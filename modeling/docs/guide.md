@@ -1746,11 +1746,11 @@ corner. Two fillets or chamfers meeting at a corner whose faces meet at differen
 hexagonal prism) are checked against each edge's own: where OCCT's corner comes out wrong, from 4.33 on a prism of radius
 5, the chamfer is built from its planes instead and the fillet fails, saying so.
 
-**Where four edges or more meet at a corner,** as at a pyramid's tip, two rounds meet in a mitre: what each of them would leave
-alone, in common. All the edges of a corner between flat faces, rounded by one radius, leave the skin
-of a ball of that radius rolling there. Anything else there (three edges of four, radii that differ, curved faces all round, a convex edge with a concave
-one) is filled with a smooth patch that is only near the round, with the warning `fillet.corner-patched`: it names the corner,
-and its values `off` and `radius` say how far off the patch is.
+**Where four edges or more meet at a corner,** as at a pyramid's tip, every edge rounded by one radius leaves the ball's
+skin; anything else leaves the mitre. The ball's skin is what a ball of that radius touches as it rolls in the corner, and the
+mitre is what each round would leave alone, in common. What can't be built so (a convex edge with a concave one, every edge
+among curved faces) is filled with a smooth patch that is only near the round, with the warning `fillet.corner-patched`: it
+names the corner, and its values `off` and `radius` say how far off the patch is.
 
 **Chamfers at their limit where faces close to a point or a line** are built on a box, a prism or any convex solid of
 flat faces, for one length on both faces: a 10 mm cube with every edge chamfered 5 is the octahedron of its faces'

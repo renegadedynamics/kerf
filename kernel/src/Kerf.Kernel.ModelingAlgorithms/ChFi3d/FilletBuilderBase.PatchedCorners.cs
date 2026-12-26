@@ -316,7 +316,7 @@ internal partial class FilletBuilderBase
     /// <summary>
     /// The corners where contours end, before anything is built: how many sharp edges meet at each, and the contours' ends there, each with
     /// the edge it ends by and whether that is convex, concave or neither (a contour that starts and ends at a corner is there twice).
-    /// None at all where no two contours end at a corner of more than three.
+    /// None at all where no corner of more than three edges has two contours ending there or more, and not as many as its edges.
     /// </summary>
     internal List<(Vertex Corner, int SharpEdges, List<(int Contour, Edge Edge, TypeOfConcavity Kind)> Ends)> ContourCorners()
     {
@@ -340,7 +340,7 @@ internal partial class FilletBuilderBase
                 corners[at].Ends.Add((contour, edge, TypeOfConcavity.Other));
             }
         }
-        if (!corners.Exists(static c => c.SharpEdges > 3 && c.Ends.Count == 2))
+        if (!corners.Exists(static c => c.SharpEdges > 3 && c.Ends.Count > 1 && c.Ends.Count < c.SharpEdges))
         {
             return [];
         }

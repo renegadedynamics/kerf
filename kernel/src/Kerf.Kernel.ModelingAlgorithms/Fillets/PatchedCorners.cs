@@ -27,8 +27,7 @@ internal static class PatchedCorners
         Told(corner, specs, Diagnostic.Warning(FilletDiagnostics.CornerPatched,
             $"The fillet's corner at {At(corner)}, where {corner.SharpEdges} edges meet and {(corner.Rounds == 1 ? "one of them is" : $"{corner.Rounds} of them are")} rounded, "
             + $"isn't held to the radius: it is filled with a smooth patch, which is up to {Off(corner)} off what a ball rolling along the edges leaves. "
-            + "Its volume and distances are out by as much there; the rounds along the edges are right."
-            + (corner.Rounds > 2 ? " Only two of the edges there, or between flat faces all of them by one radius, would be exact." : "")));
+            + "Its volume and distances are out by as much there; the rounds along the edges are right."));
 
     private static Diagnostic Reason(PatchedCorner corner, Shape shape, EdgeFillet[] specs)
     {

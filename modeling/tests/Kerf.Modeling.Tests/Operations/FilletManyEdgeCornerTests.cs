@@ -11,28 +11,52 @@ public class FilletManyEdgeCornerTests
     // A pyramid 9 high on a square of 10, its tip at (0, 0, 9)
     private static Part Pyramid() => ConvexPolyhedron.Make([new(-5, -5, 0), new(5, -5, 0), new(5, 5, 0), new(-5, 5, 0), new(0, 0, 9)]).Value;
 
+    // Four balls of radius R through one point, their centers round the axis under it: what they have in common comes to a tip of
+    // four curved edges there. Uneven: two of the four lower, so that no one ball touches all four faces
+    private static (Part Body, Vertex Tip, List<Edge> Edges, Point3D[] Centers, double R) Domes(bool uneven = false)
+    {
+        const double big = 10;
+        (double Out, double Down) = uneven ? (5, Math.Sqrt(75)) : (6, 8);
+        Point3D[] centers = [new(6, 0, -8), new(0, Out, -Down), new(-6, 0, -8), new(0, -Out, -Down)];
+        Part body = Placement.Translation(0, 0, -2) * new Box(12, 12, 4);
+        foreach (var c in centers)
+            body = body.Intersect(Placement.Translation(c.X, c.Y, c.Z) * new Sphere(big)).Value;
+        var tip = body.Vertices().Single(v => v.Position.DistanceTo(new Point3D(0, 0, 0)) < 1e-6);
+        var edges = body.Edges().Where(e => e.Vertices().Any(v => v.IsSame(tip))).OrderBy(e => Math.Atan2(e.Center().Y, e.Center().X)).ToList();
+        Assert.Equal(4, edges.Count);
+        return (body, tip, edges, centers, big);
+    }
+
     private static List<Edge> AtTip(Part pyramid) => [.. pyramid.Edges().Where(e => e.Center().Z > 1).OrderBy(e => Math.Atan2(e.Center().Y, e.Center().X))];
 
     [Fact]
-    public void Three_of_a_pyramids_four_edges_are_built_with_a_warning_and_two_or_four_without()
+    public void Any_of_a_pyramids_four_edges_are_built_without_a_warning()
     {
         Part pyramid = Pyramid();
         var edges = AtTip(pyramid);
         Assert.Equal(4, edges.Count);
-        Result<Part> three = Fillet(pyramid, edges.Take(3).ToList(), 1);
-        Assert.True(three.IsSuccess);
-        var warned = Assert.Single(three.Diagnostics, d => d.Code == FilletDiagnostics.CornerPatched);
-        Assert.False(warned.IsError);
-        Assert.Contains("(0, 0, 9)", warned.Message, StringComparison.Ordinal);
-        Assert.True(warned.TryGetValue("off", out double off) && off > 0.01);
-
-        foreach (var some in new[] { edges, [edges[0], edges[1]], [edges[0], edges[2]], [edges[0]] })
+        foreach (var some in new[] { edges, [edges[0], edges[1], edges[2]], [edges[0], edges[1]], [edges[0], edges[2]], [edges[0]] })
         {
             var made = Fillet(pyramid, some, 1);
             Assert.True(made.IsSuccess, made.Error?.Message);
             Assert.DoesNotContain(made.Diagnostics, d => d.Code == FilletDiagnostics.CornerPatched);
             Assert.True(made.Value.IsValid);
         }
+    }
+
+    [Fact]
+    public void All_four_among_curved_faces_are_built_with_a_warning()
+    {
+        var (body, tip, edges, _, _) = Domes(uneven: true);
+        Result<Part> made = Fillet(body, edges, 0.4);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        var warned = Assert.Single(made.Diagnostics, d => d.Code == FilletDiagnostics.CornerPatched);
+        Assert.False(warned.IsError);
+        Assert.Contains("where 4 edges meet and 4 of them are rounded", warned.Message, StringComparison.Ordinal);
+        Assert.True(warned.TryGetValue("off", out double off) && off is > 0.004 and < 0.4);
+        Assert.True(warned.TryGetValue("radius", out double radius) && radius == 0.4);
+        Assert.Equal(5, warned.Shapes.Length);
+        Assert.True(tip.Position.DistanceTo(new Point3D(0, 0, 0)) < 1e-6);
     }
 
     [Fact]
@@ -84,17 +108,9 @@ public class FilletManyEdgeCornerTests
     [InlineData(1, 2, 1.8)]
     public void Two_rounds_among_curved_faces_meet_in_the_miter(int first, int second, double ratio)
     {
-        // Four balls of radius R through one point, their centers round the axis under it: what they have in common comes to a tip of
-        // four curved edges there. A ball of radius r on two of them has its center R - r from both centers
-        const double Out = 6, Down = 8, r = 0.4;
-        double big = Math.Sqrt(Out * Out + Down * Down);
-        Point3D[] centers = [new(Out, 0, -Down), new(0, Out, -Down), new(-Out, 0, -Down), new(0, -Out, -Down)];
-        Part body = Placement.Translation(0, 0, -2) * new Box(12, 12, 4);
-        foreach (var c in centers)
-            body = body.Intersect(Placement.Translation(c.X, c.Y, c.Z) * new Sphere(big)).Value;
-        var tip = body.Vertices().Single(v => v.Position.DistanceTo(new Point3D(0, 0, 0)) < 1e-6);
-        var edges = body.Edges().Where(e => e.Vertices().Any(v => v.IsSame(tip))).OrderBy(e => Math.Atan2(e.Center().Y, e.Center().X)).ToList();
-        Assert.Equal(4, edges.Count);
+        // A ball of radius r on two of the balls has its center R - r from both centers
+        const double r = 0.4;
+        var (body, tip, edges, centers, big) = Domes();
         Edge one = edges[first], two = edges[second];
         var asked = new[] { new EdgeFillet((global::Kerf.Topology.Edge)one, r), new EdgeFillet((global::Kerf.Topology.Edge)two, ratio * r) };
         Part Round(params EdgeFillet[] on)

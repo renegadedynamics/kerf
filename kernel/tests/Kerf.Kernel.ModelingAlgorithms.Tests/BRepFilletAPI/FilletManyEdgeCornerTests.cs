@@ -67,6 +67,23 @@ public class FilletManyEdgeCornerTests
         return made;
     }
 
+    private static Shape Pyramid(Point3D[] p)
+    {
+        var sewing = new Sewing(1e-6);
+        foreach (int[] face in new int[][] { [3, 2, 1, 0], [0, 1, 4], [1, 2, 4], [2, 3, 4], [3, 0, 4] })
+        {
+            var polygon = new MakePolygon();
+            foreach (int i in face)
+            {
+                polygon.Add(p[i]);
+            }
+            polygon.Close();
+            sewing.Add(new MakeFace(polygon.Wire()).Shape());
+        }
+        sewing.Perform();
+        return new MakeSolid(sewing.SewedShape().AllShells()[0]).Shape();
+    }
+
     // Steiner's formula on the solid with its planes moved in by r, its corners found three planes at a time
     private static double AllRounded((Vector3D Normal, double Distance, Point3D[] Points)[] planes, double r)
     {
@@ -155,7 +172,7 @@ public class FilletManyEdgeCornerTests
         Assert.Equal(64000 - AllRounded(Planes(points), 0.4), made.IntegrateVolume(Precise).Value, 1e-6);
     }
 
-    // The two rounds asked: how far a point is outside what both leave
+    // The rounds asked: how far a point is outside what each of them leaves
     private static double Outside(Point3D p, (Vector3D Normal, double Distance, Point3D[] Points)[] planes, (Vector3D A, Vector3D B, Point3D On, double Radius)[] rounds)
     {
         double worst = planes.Max(f => f.Normal.Dot(new Vector3D(Point3D.Origin, p)) - f.Distance);
@@ -179,29 +196,30 @@ public class FilletManyEdgeCornerTests
     }
 
     [Theory]
-    [InlineData(4, 0, 1, 1.0)] // beside each other
-    [InlineData(4, 0, 2, 1.0)] // apart
-    [InlineData(5, 0, 1, 1.0)]
-    [InlineData(5, 0, 2, 1.0)]
-    [InlineData(5, 0, 2, 1.7)] // radii that differ
-    [InlineData(6, 0, 1, 1.7)]
-    [InlineData(6, 0, 3, 1.0)]
-    public void Two_rounds_at_a_tip_meet_in_the_miter(int n, int first, int second, double ratio)
+    [InlineData(4, new[] { 0, 1 }, new[] { 0.5, 0.5 })] // beside each other
+    [InlineData(4, new[] { 0, 2 }, new[] { 0.5, 0.5 })] // apart
+    [InlineData(5, new[] { 0, 1 }, new[] { 0.5, 0.5 })]
+    [InlineData(5, new[] { 0, 2 }, new[] { 0.5, 0.5 })]
+    [InlineData(5, new[] { 0, 2 }, new[] { 0.5, 0.85 })] // radii that differ
+    [InlineData(6, new[] { 0, 1 }, new[] { 0.5, 0.85 })]
+    [InlineData(6, new[] { 0, 3 }, new[] { 0.5, 0.5 })]
+    [InlineData(4, new[] { 0, 1, 2 }, new[] { 0.5, 0.5, 0.5 })] // more than two, one left sharp
+    [InlineData(5, new[] { 0, 1, 3 }, new[] { 0.5, 0.5, 0.5 })]
+    [InlineData(6, new[] { 0, 1, 2, 3, 4 }, new[] { 0.5, 0.5, 0.5, 0.5, 0.5 })]
+    [InlineData(5, new[] { 0, 1, 2, 4 }, new[] { 0.5, 0.8, 0.6, 0.4 })]
+    public void Rounds_at_a_tip_meet_in_their_miter(int n, int[] which, double[] radii)
     {
         Point3D[] points = Points(n, true);
         var planes = Planes(points);
         Shape solid = Solid(points);
-        Edge At(int i) => solid.AllEdges().Single(e => e.AllVertices() is [var v, var w] && new[] { points[i], points[n] }.All(p => v.Point.DistanceTo(p) < 1e-5 || w.Point.DistanceTo(p) < 1e-5));
-        Edge one = At(first), two = At(second);
-        const double r = 0.5;
-        ShapeWithHistory<Shape> made = solid.Fillet([new EdgeFillet(one, r), new EdgeFillet(two, ratio * r)]).Value;
-        Shape shape = Made(solid.Fillet([new EdgeFillet(one, r), new EdgeFillet(two, ratio * r)]));
-        (Vector3D, Vector3D, Point3D, double) Round(int i, double radius)
+        Edge[] edges = At(solid, points, 1);
+        ShapeWithHistory<Shape> made = solid.Fillet(Specs(edges, 1)).Value;
+        Shape shape = Made(solid.Fillet(Specs(edges, 1)));
+        var rounds = which.Select((i, k) =>
         {
             var beside = planes.Where(f => f.Points.Contains(points[i]) && f.Points.Contains(points[n])).ToArray();
-            return (beside[0].Normal, beside[1].Normal, points[i], radius);
-        }
-        var rounds = new[] { Round(first, r), Round(second, ratio * r) };
+            return (beside[0].Normal, beside[1].Normal, points[i], radii[k]);
+        }).ToArray();
         foreach (Face face in shape.AllFaces())
         {
             foreach (Point3D p in Nodes(face))
@@ -210,7 +228,7 @@ public class FilletManyEdgeCornerTests
             }
         }
 
-        // The other way round, mirrored, turned and scaled: the same
+        // In other orders, mirrored, turned and scaled: the same
         double volume = shape.IntegrateVolume(Precise).Value;
         foreach ((double scale, Func<Point3D, Point3D> move) in new (double, Func<Point3D, Point3D>)[]
         {
@@ -222,42 +240,57 @@ public class FilletManyEdgeCornerTests
         {
             Point3D[] moved = [.. points.Select(move)];
             Shape other = Solid(moved);
-            Edge Same(int i) => other.AllEdges().Single(e => new[] { moved[i], moved[n] }.All(p => e.AllVertices().Any(v => v.Point.DistanceTo(p) < 1e-5 * scale)));
-            Shape there = Made(other.Fillet([new EdgeFillet(Same(first), scale * r), new EdgeFillet(Same(second), scale * ratio * r)]));
+            Shape there = Made(other.Fillet(Specs(At(other, moved, scale), scale)));
             Assert.Equal(volume, there.IntegrateVolume(Precise).Value / Math.Pow(scale, 3), 1e-7 * volume);
             Assert.Equal(shape.AllFaces().Length, there.AllFaces().Length);
         }
-        Assert.Equal(volume, Made(solid.Fillet([new EdgeFillet(two, ratio * r), new EdgeFillet(one, r)])).IntegrateVolume(Precise).Value, 1e-7 * volume);
+        EdgeFillet[] specs = Specs(edges, 1);
+        foreach (EdgeFillet[] order in new[] { [.. Enumerable.Reverse(specs)], (EdgeFillet[])[.. specs.Skip(1), specs[0]] })
+        {
+            Assert.Equal(volume, Made(solid.Fillet(order)).IntegrateVolume(Precise).Value, 1e-7 * volume);
+        }
 
         // Each edge made a face of its own, and is gone; the faces beside it are changed, and one across the solid isn't
-        Assert.Single(made.History.Generated(one));
-        Assert.Single(made.History.Generated(two));
-        Assert.True(made.History.IsRemoved(one) && made.History.IsRemoved(two));
-        Assert.All(made.History.Generated(one).Concat(made.History.Generated(two)), g => Assert.Contains(made.Shape.AllFaces(), f => f.IsSame(g)));
+        foreach (Edge edge in edges)
+        {
+            Assert.Contains(made.Shape.AllFaces(), f => f.IsSame(Assert.Single(made.History.Generated(edge))));
+            Assert.True(made.History.IsRemoved(edge));
+        }
         foreach (Face face in solid.AllFaces())
         {
-            bool cut = face.AllEdges().Any(e => e.IsSame(one) || e.IsSame(two));
+            bool cut = face.AllEdges().Any(e => edges.Any(g => g.IsSame(e)));
             Face now = made.History.Modified(face) is { Count: > 0 } changed ? (Face)Assert.Single(changed) : face;
             Assert.Contains(made.Shape.AllFaces(), f => f.IsSame(now));
             Assert.True(!cut || !now.IsSame(face));
         }
+
+        Edge[] At(Shape on, Point3D[] p, double scale) =>
+            [.. which.Select(i => on.AllEdges().Single(e => new[] { p[i], p[n] }.All(q => e.AllVertices().Any(v => v.Point.DistanceTo(q) < 1e-5 * scale))))];
+        EdgeFillet[] Specs(Edge[] on, double scale) => [.. on.Select((e, k) => new EdgeFillet(e, scale * radii[k]))];
     }
 
     [Fact]
-    public void A_corner_with_three_of_its_four_edges_rounded_is_built_and_warned_of()
+    public void Three_edges_of_a_pyramid_and_its_whole_foot_keep_the_ball_at_the_foot()
     {
-        Point3D[] points = Points(4, false);
-        Shape solid = Solid(points);
-        Edge[] edges = [.. solid.AllEdges().Where(e => e.AllVertices().Any(v => v.Point.Z > 5)).Take(3)];
-        Result<ShapeWithHistory<Shape>> made = solid.Fillet(edges, 0.5);
-        Made(made, quiet: false);
-        Diagnostic warned = Assert.Single(made.Diagnostics, static d => d.Code == FilletDiagnostics.CornerPatched);
-        Assert.False(warned.IsError);
-        Assert.Contains("(0, 0, 9)", warned.Message, StringComparison.Ordinal);
-        Assert.Contains("where 4 edges meet and 3 of them are rounded", warned.Message, StringComparison.Ordinal);
-        Assert.True(warned.TryGetValue("off", out double off) && off is > 0.005 and < 0.5);
-        Assert.True(warned.TryGetValue("radius", out double radius) && radius == 0.5);
-        Assert.Equal(4, warned.Shapes.Length);
+        // Three of the four edges up to the tip and the four round the foot: at three of its corners all three edges are rounded, which
+        // leaves the ball's skin there; at the tip the three meet in their mitre. Each corner has a run with all its rounds, though the
+        // foot joins the three that mustn't be in one run
+        Point3D[] points = [new(-5, -5, 0), new(5, -5, 0), new(5, 5, 0), new(-5, 5, 0), new(0, 0, 9)];
+        Shape solid = Pyramid(points);
+        const double r = 0.5;
+        Edge[] up = [.. solid.AllEdges().Where(static e => e.AllVertices().Any(static v => v.Point.Z > 5))];
+        Edge[] foot = [.. solid.AllEdges().Where(static e => e.AllVertices().All(static v => v.Point.Z < 5))];
+        Shape made = Made(solid.Fillet([.. up.Take(3), .. foot], r));
+
+        // A cylinder for each edge asked, a ball at each corner that is rounded all round, and nothing for the tip or the fourth corner,
+        // where the rounds meet in a mitre
+        var kinds = made.AllFaces().Select(static f => new FaceSurfaceAdaptor(f)).GroupBy(static f => f.GetType()).ToDictionary(static g => g.Key, static g => g.ToList());
+        Assert.Equal(7, kinds[SurfaceKind.Cylinder].Count);
+        Assert.Equal(3, kinds[SurfaceKind.Sphere].Count);
+        Assert.Equal(5, kinds[SurfaceKind.Plane].Count);
+        Assert.Equal(3, kinds.Count);
+        Assert.All(kinds[SurfaceKind.Sphere], s => Assert.Equal(r, s.Sphere().Radius, 1e-9));
+        Assert.All(kinds[SurfaceKind.Cylinder], s => Assert.Equal(r, s.Cylinder().Radius, 1e-9));
     }
 
     [Fact]

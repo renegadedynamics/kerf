@@ -12,7 +12,7 @@ using EngineFuse = Kerf.Engine.Booleans.Api.Fuse;
 namespace Kerf.Fillets;
 
 /// <summary>
-/// Two rounds that meet at a corner of four edges or more, the others left sharp (lane MEC; decision 87302). Such a corner is the
+/// Rounds that meet at a corner of four edges or more, some edges left sharp (lane MEC; decisions 87302 and 87304). Such a corner is their
 /// mitre, as at three edges: each round goes on as if it were alone, and the solid keeps what both leave (or, between concave edges, what
 /// either adds). OCCT fills it with a plate instead. ChFi3d ends one round alone rightly there, across as many faces as
 /// it meets, so the rounds are shared out between runs of ChFi3d in which no two meet at such a corner, and the runs' results are put in common
@@ -23,11 +23,11 @@ internal static partial class FilletLimits
     // Counted for the tests: fillets made this way
     internal static long s_manyEdgeMitres;
 
-    // More runs than this and ChFi3d's own fillet stands: a round loop through corners takes two, or three where they're odd in number
-    private const int MostMitreRuns = 6;
+    // More runs than this and ChFi3d's own fillet stands: a corner takes as many as it has rounds, a loop through corners two or three
+    private const int MostMitreRuns = 12;
 
     /// <summary>
-    /// The fillet with its corners of two rounds and more than three edges mitred; null where there's no such corner, or where it can't be
+    /// The fillet with its corners of more than three edges mitred, where some are rounded and not all; null where there's no such corner, or where it can't be
     /// made so (the rounds there of different kinds, or the same round twice, or a run or the Boolean failed), and ChFi3d's own stands.
     /// </summary>
     /// <param name="shape">The shape filleted.</param>
@@ -46,7 +46,8 @@ internal static partial class FilletLimits
         }
         var corners = whole.InternalBuilder().ContourCorners();
         static bool Mitred((Kerf.Topology.Vertex Corner, int SharpEdges, List<(int Contour, Edge Edge, TypeOfConcavity Kind)> Ends) c) =>
-            c.SharpEdges > 3 && c.Ends is [var a, var b] && a.Contour != b.Contour && a.Kind == b.Kind && a.Kind is TypeOfConcavity.Convex or TypeOfConcavity.Concave;
+            c.SharpEdges > 3 && c.Ends.Count > 1 && c.Ends.Count < c.SharpEdges && c.Ends[0].Kind is TypeOfConcavity.Convex or TypeOfConcavity.Concave
+            && c.Ends.TrueForAll(e => e.Kind == c.Ends[0].Kind) && c.Ends.DistinctBy(static e => e.Contour).Count() == c.Ends.Count;
         var mitred = corners.FindAll(Mitred);
         if (mitred.Count == 0)
         {
@@ -54,7 +55,7 @@ internal static partial class FilletLimits
         }
         try
         {
-            return !WithoutPlates() && (Runs(true) ?? Runs(false)) is { } runs ? Made(runs) : null;
+            return !(mitred.TrueForAll(static c => c.Ends.Count == 2) && WithoutPlates()) && (Runs(true) ?? Runs(false)) is { } runs ? Made(runs) : null;
         }
         catch (Exception e) when (Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e))
         {
@@ -72,10 +73,14 @@ internal static partial class FilletLimits
                 && Validity.Problem(outcome.Shape(), "The fillet") is null && check(outcome.Shape()) is null;
         }
 
-        // Which contours each run rounds, as runs in common for each run to fuse. Contours that meet at another corner go together: where
-        // three rounds or more meet, or a convex and a concave, always; where two alike do, only if asked, as they meet in a mitre too
+        // Which contours each run rounds, as runs in common for each run to fuse. No run has two that meet at a corner to mitre. A round
+        // may be in several: what each run leaves holds all that's wanted, so in common they leave it where every corner has a run with all
+        // its rounds. Rounds that meet at another corner need that where three or more meet, as they leave the ball's skin there, or a
+        // convex and a concave; where two alike do, only if asked, as they meet in a mitre too
         List<List<bool[]>>? Runs(bool together)
         {
+            var parts = new List<int[]>();
+            var meets = new Dictionary<int, HashSet<int>>();
             int[] group = [.. Enumerable.Range(0, count + 1)];
             int Root(int c)
             {
@@ -87,85 +92,93 @@ internal static partial class FilletLimits
             }
             foreach (var corner in corners)
             {
-                if (!Mitred(corner) && corner.Ends.Count > 1
-                    && (together || corner.Ends.Count > 2 || corner.Ends[0].Kind != corner.Ends[1].Kind || corner.Ends[0].Contour == corner.Ends[1].Contour))
+                int[] ends = [.. corner.Ends.Select(static e => e.Contour).Distinct()];
+                if (Mitred(corner))
                 {
-                    foreach (var end in corner.Ends)
+                    foreach (int end in ends)
                     {
-                        group[Root(end.Contour)] = Root(corner.Ends[0].Contour);
+                        (meets.TryGetValue(end, out var others) ? others : meets[end] = []).UnionWith(ends.Where(e => e != end));
+                    }
+                }
+                else if (ends.Length > 1 && (together || ends.Length > 2 || corner.Ends.Exists(e => e.Kind != corner.Ends[0].Kind)))
+                {
+                    parts.Add(ends);
+                    foreach (int end in ends)
+                    {
+                        group[Root(end)] = Root(ends[0]);
                     }
                 }
             }
-
-            // Those that meet at a corner to mitre go in different runs: coloured, each with the first colour free
-            var apart = new Dictionary<int, HashSet<int>>();
-            var concave = new Dictionary<int, bool>();
-            foreach (var corner in mitred)
+            if (parts.Exists(p => p.Any(c => meets.TryGetValue(c, out var others) && p.Any(others.Contains))))
             {
-                int a = Root(corner.Ends[0].Contour), b = Root(corner.Ends[1].Contour);
-                bool kind = corner.Ends[0].Kind == TypeOfConcavity.Concave;
-                if (a == b || (concave.TryGetValue(a, out bool was) && was != kind) || (concave.TryGetValue(b, out was) && was != kind))
-                {
-                    return null;
-                }
-                concave[a] = concave[b] = kind;
-                (apart.TryGetValue(a, out var beside) ? beside : apart[a] = []).Add(b);
-                (apart.TryGetValue(b, out beside) ? beside : apart[b] = []).Add(a);
+                return null; // the same two rounds meet at a corner to mitre and at one that needs them both
             }
 
-            // Rounds of both kinds in one group, one of whose corners is mitred: what's in common, or in either, would undo one kind
-            foreach (var corner in corners)
+            // Those joined to a corner to mitre are shared out; the rest are in every run. Of one kind each group, as what's in common, or in
+            // either, would undo the other kind
+            var shared = new Dictionary<int, bool>();
+            foreach (var corner in mitred)
             {
+                bool kind = corner.Ends[0].Kind == TypeOfConcavity.Concave;
                 foreach (var end in corner.Ends)
                 {
-                    if (concave.TryGetValue(Root(end.Contour), out bool kind) && end.Kind != (kind ? TypeOfConcavity.Concave : TypeOfConcavity.Convex))
+                    if (!shared.TryAdd(Root(end.Contour), kind) && shared[Root(end.Contour)] != kind)
                     {
                         return null;
                     }
                 }
             }
-            var colour = new Dictionary<int, int>();
-            foreach (int start in apart.Keys)
-            {
-                var queue = new Queue<int>([start]);
-                while (queue.TryDequeue(out int at))
-                {
-                    if (colour.ContainsKey(at))
-                    {
-                        continue;
-                    }
-                    int free = 0;
-                    while (apart[at].Any(o => colour.TryGetValue(o, out int c) && c == free))
-                    {
-                        free++;
-                    }
-                    colour[at] = free;
-                    foreach (int next in apart[at])
-                    {
-                        queue.Enqueue(next);
-                    }
-                }
-            }
-            int Colours(bool kind) => colour.Where(c => concave[c.Key] == kind).Select(static c => c.Value + 1).DefaultIfEmpty(1).Max();
-            int cuts = Colours(false), adds = Colours(true);
-            if (cuts * adds > MostMitreRuns)
+            if (corners.Exists(c => c.Ends.Exists(e => shared.TryGetValue(Root(e.Contour), out bool kind) && e.Kind != (kind ? TypeOfConcavity.Concave : TypeOfConcavity.Convex))))
             {
                 return null;
             }
 
-            // A contour with no such corner is in every run, and so in what they have in common and in what either has
-            var runs = new List<List<bool[]>>();
-            for (int add = 0; add < adds; add++)
+            // Each part goes in the first run it can, one after another as they meet, which gives a loop of an even number two runs
+            List<HashSet<int>> Shared(bool kind)
             {
-                var common = new List<bool[]>();
-                for (int cut = 0; cut < cuts; cut++)
+                var runs = new List<HashSet<int>>();
+                var placed = new HashSet<int>();
+                for (int start = 1; start <= count; start++)
                 {
-                    common.Add([.. Enumerable.Range(0, count + 1).Select(c => c > 0
-                        && (!colour.TryGetValue(Root(c), out int own) || own == (concave[Root(c)] ? add : cut)))]);
+                    if (!shared.TryGetValue(Root(start), out bool own) || own != kind)
+                    {
+                        continue;
+                    }
+                    var queue = new Queue<int>([start]);
+                    while (queue.TryDequeue(out int at))
+                    {
+                        if (!placed.Add(at))
+                        {
+                            continue;
+                        }
+                        foreach (int[] part in parts.Where(p => p.Contains(at)).DefaultIfEmpty([at]))
+                        {
+                            if (!runs.Exists(r => r.IsSupersetOf(part)))
+                            {
+                                HashSet<int>? free = runs.Find(r => !part.Any(c => meets.TryGetValue(c, out var others) && others.Overlaps(r)));
+                                if (free is null)
+                                {
+                                    runs.Add(free = []);
+                                }
+                                free.UnionWith(part);
+                            }
+                            Array.ForEach(part, queue.Enqueue);
+                        }
+                        if (meets.TryGetValue(at, out var beside))
+                        {
+                            foreach (int next in beside)
+                            {
+                                queue.Enqueue(next);
+                            }
+                        }
+                    }
                 }
-                runs.Add(common);
+                return runs is [] ? [[]] : runs;
             }
-            return runs;
+            List<HashSet<int>> cuts = Shared(false), adds = Shared(true);
+            return cuts.Count * adds.Count > MostMitreRuns ? null
+                : [.. adds.Select(add => (List<bool[]>)[.. cuts.Select(cut =>
+                    (bool[])[.. Enumerable.Range(0, count + 1).Select(c => c > 0 && (!shared.TryGetValue(Root(c), out bool kind) || (kind ? add : cut).Contains(c)))])])];
         }
 
         EngineOutcome? Made(List<List<bool[]>> runs)
