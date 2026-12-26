@@ -359,6 +359,8 @@ public static partial class Shape1DExtensions
         {
             if (count < 2)
                 throw new LayerArgumentException("count must be two or greater", nameof(count));
+            Checks.Finite(start, nameof(start));
+            Checks.Finite(stop, nameof(stop));
             var placements = self.Placements(Enumerable.Range(0, count).Select(i => start + i * (stop - start) / (count - 1)));
             return positionsOnly ? [.. placements.Select(l => l.WithEulerAngles(Angle.FromDegrees(0), Angle.FromDegrees(0), Angle.FromDegrees(0)))] : placements;
         }

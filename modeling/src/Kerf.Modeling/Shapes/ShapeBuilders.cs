@@ -33,6 +33,7 @@ internal static class ShapeBuilders
     internal static Edge CircularEdge(double radius, Frame3D? plane = null, Angle? startAngle = null, Angle? endAngle = null,
                                   AngularDirection angularDirection = AngularDirection.Counterclockwise)
     {
+        Checks.Size(radius, "A circle's radius");
         Frame3D planeFrame = plane ?? Frame3D.XY;
         var ax2 = planeFrame;
         var circle = new Circle3D(ax2, radius);
@@ -50,6 +51,8 @@ internal static class ShapeBuilders
     internal static Edge EllipticalEdge(double xRadius, double yRadius, Frame3D? plane = null, Angle? startAngle = null, Angle? endAngle = null,
                                    AngularDirection angularDirection = AngularDirection.Counterclockwise)
     {
+        Checks.Size(xRadius, "An ellipse's X radius");
+        Checks.Size(yRadius, "An ellipse's Y radius");
         Frame3D planeFrame = plane ?? Frame3D.XY;
         var origin = planeFrame.Origin;
         var zDir = planeFrame.ZDirection.ToDirection();

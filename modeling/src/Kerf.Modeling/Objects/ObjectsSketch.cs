@@ -366,6 +366,7 @@ public class RegularPolygon : BaseSketchObject
 
     private static Face Build(double radius, int sideCount, bool majorRadius, double rotation, Alignment align)
     {
+        Checks.Size(radius, "A regular polygon's radius");
         var rad = majorRadius ? radius : radius / Math.Cos(Math.PI / sideCount);
         var pts = Enumerable.Range(0, sideCount + 1)
             .Select(i => new Point3D(rad * Math.Cos(i * 2 * Math.PI / sideCount + rotation * Constants.DegToRad),
@@ -513,7 +514,7 @@ public class SlotCenterToCenter : BaseSketchObject
 
     private static Face BuildShape(double separation, double height)
     {
-        if (separation < 0)
+        if (!(separation >= 0))
             throw new LayerArgumentException($"The centre separation must be positive, not {Formatting.Number(separation)}.");
         return Failures.Building(() => "slot", () => Build(separation, height));
     }
@@ -772,6 +773,11 @@ public class Trapezoid : BaseSketchObject
 
     private static Face BuildShape(double width, double height, double left, double right)
     {
+        Checks.Size(width, "A trapezoid's width");
+        Checks.Size(height, "A trapezoid's height");
+        // The tangent has a period of half a turn, so an angle past that made the trapezoid of another
+        if (!(left > 0 && left < 180 && right > 0 && right < 180))
+            throw Failures.Expected(ModelingDiagnostics.NoSolution, $"A trapezoid's bottom angles, inside it, must be between 0° and 180°; they were {Formatting.Number(left)}° and {Formatting.Number(right)}°.");
         var reductionLeft = left == 90 ? 0 : height / Math.Tan(left * Constants.DegToRad);
         var reductionRight = right == 90 ? 0 : height / Math.Tan(right * Constants.DegToRad);
         double topLeft = width / 2, topRight = width / 2, botLeft = width / 2, botRight = width / 2;

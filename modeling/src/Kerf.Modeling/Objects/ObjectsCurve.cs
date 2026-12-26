@@ -316,6 +316,8 @@ public class Airfoil : BaseWireObject
     private static (Wire, List<Point3D>) BuildShape(string code, int n, bool finiteTE)
     {
         var (m, p, t) = ParseNaca4(code);
+        if (n < 3)
+            throw new LayerArgumentOutOfRangeException("pointCount", n, $"An airfoil needs at least 3 points a side, its ends and one between; it was given {n}.");
         return Failures.Building(() => "airfoil", () => Build(m, p, t, n, finiteTE));
     }
 
@@ -381,6 +383,8 @@ public class Bezier : BaseEdgeObject
             throw new LayerArgumentException("The maximum number of control points is 25");
         if (weights is { Count: > 0 } && weights.Count != controlPoints.Count)
             throw new LayerArgumentException("Give a weight for each control point.");
+        for (int i = 0; i < controlPoints.Count; i++)
+            Checks.Finite(controlPoints[i], $"A Bézier curve's control point {i} (from 0)");
         var poles = EdgeExtensions.PointArray(controlPoints);
         BezierCurve3D curve;
         if (weights is { Count: > 0 })
@@ -551,6 +555,7 @@ public class CenterArc : BaseEdgeObject
 
     private static Edge BuildShape(Point3D center, double radius, double startAngle, double arcSize)
     {
+        Checks.Finite(center, "An arc's center");
         var direction = arcSize > 0 ? AngularDirection.Counterclockwise : AngularDirection.Clockwise;
         var normalized = Numerics.FloorMod(arcSize + 360.0, 360.0);
         var endAngle = startAngle + normalized;
@@ -561,6 +566,7 @@ public class CenterArc : BaseEdgeObject
 
     private static Edge BuildShape(Point3D center, double radius, double startAngle, CurveExtent limit)
     {
+        Checks.Finite(center, "An arc's center");
         var startRadius = new Vector3D(1, 0, 0).Rotated(Axis3D.ZAxis, Angle.FromDegrees(startAngle)) * radius;
         var arc = ShapeBuilders.CircularEdge(radius, Frame3D.At(center, startRadius, new Vector3D(0, 0, 1)));
         return CurveObjects.ShortestTrimmed(limit, arc, arc.Reversed(reconstruct: true))
@@ -846,6 +852,8 @@ public class DoubleTangentArc : BaseEdgeObject
             var bisector = arcTangent.Rotated(rotationAxis, Angle.FromDegrees(angle));
             var radius = Numerics.MinimizeNelderMead(r => Math.Abs(other.DistanceTo(arcPoint + bisector * r) - r), 0.0, 0.0, maxSize,
                                                    Constants.Tolerance);
+            if (!(radius > 0))
+                continue;   // no circle this side
             var center = arcPoint + bisector * radius;
 
             // Check for matching tangents
@@ -1019,6 +1027,7 @@ public class ParabolicCenterArc : BaseEdgeObject
     private static Edge ParabolaEdge(double focalLength, Frame3D? plane = null, Angle startAngle = default, Angle? endAngle = null,
                                     AngularDirection angularDirection = AngularDirection.Counterclockwise)
     {
+        Checks.Size(focalLength, "A parabola's focal length");
         Frame3D planeFrame = plane ?? Frame3D.XY;
         var ax2 = planeFrame;
         var parabola = new Parabola3D(ax2, focalLength);
@@ -1094,6 +1103,8 @@ public class HyperbolicCenterArc : BaseEdgeObject
     private static Edge HyperbolaEdge(double xRadius, double yRadius, Frame3D? plane = null, Angle? startAngle = null, Angle? endAngle = null,
                                      AngularDirection angularDirection = AngularDirection.Counterclockwise)
     {
+        Checks.Size(xRadius, "A hyperbola's X radius");
+        Checks.Size(yRadius, "A hyperbola's Y radius");
         Frame3D planeFrame = plane ?? Frame3D.XY;
         var origin = planeFrame.Origin;
         var zDir = planeFrame.ZDirection.ToDirection();
@@ -1527,6 +1538,8 @@ public class TangentRadiusArc : BaseEdgeObject
 
     private static Edge BuildShape(Point3D start, Vector3D tangent, double radius, double arcSize, CurveExtent? limit)
     {
+        // Its sign was dropped: the sweep's says which way it turns
+        Checks.Size(radius, "A tangent arc's radius");
         var startTangent = tangent.Normalized();
         var arcNormal = new Vector3D(0, 0, 1);
         if (Math.Abs(startTangent.Dot(arcNormal)) > Constants.Tolerance)

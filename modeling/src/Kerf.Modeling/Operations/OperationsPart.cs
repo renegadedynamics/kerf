@@ -47,6 +47,9 @@ public static partial class Operations
         if (parentSolids.Count != 1)
             throw new LayerArgumentException("Topological parent must be a single Solid");
 
+        if (!(Math.Abs(angle) < 90))
+            throw Failures.Expected(ModelingDiagnostics.DraftFailed, $"A draft's angle must be between -90° and 90°; it was {Formatting.Number(angle)}°.");
+
         // Create the drafted solid
         // A face that can't be drafted is a failure whose first error holds the face
         var newSolid = parentSolids[0].Draft(faceList, neutralPlane, Angle.FromDegrees(angle));
@@ -182,6 +185,16 @@ public static partial class Operations
         return ExtrudeCore([.. toExtrude], null, until, target, options ?? ModelExtrudeOptions.Default);
     }
 
+    // A taper of a quarter turn or more leans the sides flat or past it: its tangent has a period of half a turn, so 180° came
+    // out straight and 185° as 5°. And no length has no far end to taper to
+    private static void CheckTaper(Angle taper, double? amount)
+    {
+        if (taper.Degrees != 0 && !(Math.Abs(taper.Degrees) < 90))
+            throw Failures.Expected(ModelingDiagnostics.ExtrudeFailed, $"An extrusion's taper must be between -90° and 90°; it was {Formatting.Number(taper.Degrees)}°.");
+        if (taper.Degrees != 0 && amount == 0)
+            throw Failures.Expected(ModelingDiagnostics.ExtrudeFailed, "An extrusion by 0 makes nothing: give an amount other than 0.");
+    }
+
     private static Part ExtrudeCore(IReadOnlyList<Face> faces, double? amount, Until? until, Shape? target, ModelExtrudeOptions options,
                                     IEnumerable<IShape>? given = null)
     {
@@ -190,6 +203,7 @@ public static partial class Operations
         if (given is not null)
             log.Bring(given);
         var (dir, both, taper, clean) = (options.Direction, options.BothDirections, options.Taper.Degrees, options.Clean);
+        CheckTaper(options.Taper, amount);
         // Only the direction is read, so a face's centre of mass isn't worked out
         var normals = new List<Direction3D>();
         foreach (var face in faces)
