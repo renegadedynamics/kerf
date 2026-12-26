@@ -37,6 +37,9 @@ public static partial class SolidExtensions
             {
                 var error = drafted.Error!;
                 Shape? problem = error.Shapes is [var shape, ..] ? shape : null;
+                // A face carried back past the drafted one says so, as what to do about it isn't in the face's place (decision 86405)
+                if (error.Values.Any(v => v.Name == "carried-back"))
+                    throw Failures.Expected(ModelingDiagnostics.DraftFailed, error.Message, drafted.Diagnostics, null, [.. error.Shapes]);
                 // A face that couldn't be drafted is the problematic shape itself; a build that failed has no face
                 if (problem is { } p && p.IsFace() && faceList.FirstOrDefault(f => f.IsSame(p)) is { IsDefault: false } face)
                     throw Failures.Expected(ModelingDiagnostics.DraftFailed, $"The draft can't be added to the face at {face.Center().Describe("G6")}.",

@@ -809,6 +809,7 @@ internal sealed partial class MakeOffset
             _analyse.SetOffsetValue(_offset);
             _analyse.SetFaceOffsetMap(_faceOffset);
         }
+        _analyse.SetMoves(_faceOffset, _offset, _tol);
         _analyse.Perform(_faceComp, tolAngle, ps.Next(steps[PIOperation_Analyse]));
         Explorer eExp = new(_faceComp, ShapeKind.Edge);
         for (; eExp.More(); eExp.Next())
