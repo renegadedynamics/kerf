@@ -761,6 +761,30 @@ public class NetworkCreaseTests(ITestOutputHelper output)
         Assert.DoesNotContain(own.Diagnostics, d => d.Code == ModelingDiagnostics.NetworkCreased);
     }
 
+    [Theory]
+    [InlineData(1, true)]
+    [InlineData(1.1, true)]
+    [InlineData(2, true)]
+    [InlineData(0.8, false)]    // refused before, too, as falsely
+    public void A_narrow_strip_with_slanted_crossings_is_measured_right_and_built(double width, bool isSmooth)
+    {
+        // 200 mm long: the smooth surface was said to be 0.24 mm from a rail it meets to 3e-13, and refused, because the
+        // search for the nearest point of the rail started, and stayed, on the wrong side of a tight bend
+        double[,] u = { { 0, 0, 0, 0 }, { 0.32112, 0.342485, 0.31312, 0.35546 }, { 0.654455, 0.67582, 0.646455, 0.688795 }, { 1, 1, 1, 1 } };
+        double[,] v = { { 0, 0.3325, 0.6658, 1 }, { 0, 0.3532, 0.6865, 1 }, { 0, 0.3299, 0.6632, 1 }, { 0, 0.3574, 0.6907, 1 } };
+        var p = new Point3D[4, 4];
+        for (int i = 0; i < 4; i++)
+            for (int j = 0; j < 4; j++)
+                p[i, j] = P(200 * u[i, j], width * v[i, j], 4 * Math.Sin(3 * u[i, j]) + 0.1 * width * v[i, j] * v[i, j]);
+        var (sections, rails) = Through(p);
+        Assert.True(By(GordonLaw.Linear, () => NetworkSurface.Make(sections, rails)).IsSuccess);
+        var made = NetworkSurface.Make(sections, rails);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        output.WriteLine($"{made.Value.Report.PoleCount} poles, {made.Value.Report.Deviation.Value:G3} mm from its curves");
+        Assert.Equal(isSmooth, made.Diagnostics.All(d => d.Code != ModelingDiagnostics.NetworkCreased));
+        Assert.True(made.Value.Report.Deviation.Value < 1e-9);
+    }
+
     [Fact]
     public void The_kernel_warns_of_a_crease_where_arcs_join()
     {

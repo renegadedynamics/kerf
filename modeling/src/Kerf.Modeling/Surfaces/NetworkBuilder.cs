@@ -1158,26 +1158,61 @@ internal static partial class NetworkBuilder
         return (q, u, v);
     }
 
-    // The distance from p to the curve: Newton from the nearest of its samples and, apart, from the nearest of its measure's
-    // points (every span, so a narrow tooth's too), kept in its range; the nearer foot. A foot is a point of the curve, so
-    // the distance never understates; seeded on every span, it doesn't overstate by settling on a far local nearest
-    private static double MeasuredDistanceToCurve(Strand strand, Point3D p) =>
-        Math.Min(DistanceToCurve(strand, p), DistanceFrom(strand, p, strand.MP, strand.MT));
+    // The distance from p to the curve: Newton from the nearest point of the chords between its measure's points and, where
+    // p isn't on the curve there, from the nearest of its samples and, apart, of its measure's points (every span, so a
+    // narrow tooth's too), kept in its range; the nearest foot. A foot is a point of the curve, so the distance never
+    // understates; seeded on every span, it doesn't overstate by settling on a far local nearest. The chords are for a tight
+    // bend, as of a rail that crosses a narrow strip at a slant: the nearest of the points can lie on the bend's other
+    // side, and the steps from it stay there (decision 84108)
+    private static double MeasuredDistanceToCurve(Strand strand, Point3D p)
+    {
+        int chord = 0;
+        double part = 0, best = double.PositiveInfinity;
+        for (int k = 0; k + 1 < strand.MP.Length; k++)
+        {
+            var from = strand.MP[k];
+            double x = strand.MP[k + 1].X - from.X, y = strand.MP[k + 1].Y - from.Y, z = strand.MP[k + 1].Z - from.Z;
+            double px = p.X - from.X, py = p.Y - from.Y, pz = p.Z - from.Z, square = x * x + y * y + z * z;
+            double at = square > 0 ? Math.Clamp((px * x + py * y + pz * z) / square, 0, 1) : 0;
+            (px, py, pz) = (px - at * x, py - at * y, pz - at * z);
+            double d = px * px + py * py + pz * pz;
+            if (d < best)
+                (best, chord, part) = (d, k, at);
+        }
+        double t = strand.MT[chord] + part * (strand.MT[chord + 1] - strand.MT[chord]);
+        double found = DistanceFrom(strand, p, strand.Curve.Evaluate(t), t);
+        if (found <= 1e-13 * (1 + Math.Abs(p.X) + Math.Abs(p.Y) + Math.Abs(p.Z)))
+            return found;
+        int sample = NearestOf(strand.P, p), measured = NearestOf(strand.MP, p);
+        found = Math.Min(found, DistanceFrom(strand, p, strand.P[sample], strand.T[sample]));
+        // The measure's points take in the samples: where both start in one place they end in one
+        return strand.T[sample] == strand.MT[measured] ? found : Math.Min(found, DistanceFrom(strand, p, strand.MP[measured], strand.MT[measured]));
+    }
 
     // The distance from p to the curve: Newton from the nearest of its samples, kept in its range
-    private static double DistanceToCurve(Strand strand, Point3D p) => DistanceFrom(strand, p, strand.P, strand.T);
-
-    private static double DistanceFrom(Strand strand, Point3D p, Point3D[] points, double[] parameters)
+    private static double DistanceToCurve(Strand strand, Point3D p)
     {
-        int k0 = 0;
+        int sample = NearestOf(strand.P, p);
+        return DistanceFrom(strand, p, strand.P[sample], strand.T[sample]);
+    }
+
+    // The first of the points nearest p
+    private static int NearestOf(Point3D[] points, Point3D p)
+    {
+        int nearest = 0;
         double best = double.PositiveInfinity;
         for (int k = 0; k < points.Length; k++)
         {
-            double d = points[k].DistanceTo(p);
+            double x = points[k].X - p.X, y = points[k].Y - p.Y, z = points[k].Z - p.Z, d = x * x + y * y + z * z;
             if (d < best)
-                (best, k0) = (d, k);
+                (best, nearest) = (d, k);
         }
-        double t = parameters[k0];
+        return nearest;
+    }
+
+    private static double DistanceFrom(Strand strand, Point3D p, Point3D start, double t)
+    {
+        double best = start.DistanceTo(p);
         for (int iteration = 0; iteration < 30; iteration++)
         {
             var d = strand.Curve.Derivatives(t, 2);
