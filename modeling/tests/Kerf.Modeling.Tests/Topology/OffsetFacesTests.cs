@@ -140,4 +140,20 @@ public class OffsetFacesTests
             Assert.Equal(area * (10 + distance), made.Value.Volume, 1e-6 * area * 10);
         }
     }
+
+    /// <summary>
+    /// A hole's wall moved into a pin that stands free in it is refused, saying how far it can go, and soon: the proof that two
+    /// faces are apart ran on without end when the last cell it was allowed was a clear one.
+    /// </summary>
+    [Theory(Timeout = 60000)]
+    [InlineData(0.6, 0.1)]
+    [InlineData(0.3, 0.4)]
+    public async Task A_hole_moved_into_the_pin_in_it_is_refused_at_once(double pin, double fits)
+    {
+        Part holed = ((Part)new Box(6, 6, 6)).Subtract((Part)new Cylinder(0.7, 20)).Value;
+        Part both = holed.Add(Placement.Translation(0, 0, 3) * (Part)new Cylinder(pin, 2)).Value;
+        var wall = both.Faces().Single(f => f.GeometryKind == GeometryKind.Cylinder && f.Area > 20);
+        var moved = await Task.Run(() => Kerf.Modeling.Operations.OffsetFaces(both, [wall], 0.5));
+        Assert.Contains($"at {fits}, so the most that fits", moved.Error!.Message);
+    }
 }

@@ -451,6 +451,12 @@ internal partial class WireFixer : RootFixer
             }
             reorderOK = !StatusReorder(ExtendStatus.Fail);
         }
+        // Kerf (decision 86901): and by their curves where their vertices can't tell
+        if (_fixReorderMode != 0 && reorderOK && OrderByCurves())
+        {
+            _statusReorder |= global::Kerf.Engine.Healing.Extend.ShapeExtend.EncodeStatus(ExtendStatus.DONE1);
+            Fixed = true;
+        }
 
         if (progress.UserBreak())
         {
@@ -660,6 +666,95 @@ internal partial class WireFixer : RootFixer
         {
             // only shifted
             _statusReorder |= global::Kerf.Engine.Healing.Extend.ShapeExtend.EncodeStatus(ExtendStatus.DONE5);
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// Puts the edges of a wire on a surface closed both ways in the order in which their curves on it follow each other,
+    /// where they jump as they stand and some order of the same edges, each starting at the vertex where the one before ends,
+    /// has no jump. Returns true if the order changed.
+    /// </summary>
+    /// <remarks>
+    /// Kerf (decision 86901): a whole torus's four seam uses have one vertex, so by the vertices alone, as OCCT orders a wire,
+    /// they are in order whatever their order. Listed backwards, as a Boolean leaves them, <see cref="FixShifted"/> took each
+    /// jump from one use to the next for a curve a period out and moved it, which turned the wire inside out.
+    /// </remarks>
+    private bool OrderByCurves()
+    {
+        if (!IsReady || NbEdges() < 3 || _analyzer.Surface() is not { } surface || surface.Surface() is not { } on)
+        {
+            return false;
+        }
+        on.ParameterBounds(out double u0, out double u1, out double v0, out double v1);
+        double uRange = u1 - u0, vRange = v1 - v0;
+        if (!double.IsFinite(uRange) || !double.IsFinite(vRange) || !surface.IsUClosed(Precision()) || !surface.IsVClosed(Precision()))
+        {
+            return false;
+        }
+
+        ExtendWireData wire = WireData()!;
+        int nb = wire.EdgeCount;
+        var sae = new EdgeAnalysis();
+        var ends = new (Point2D First, Point2D Last, Vertex From, Vertex To)[nb + 1];
+        for (int i = 1; i <= nb; i++)
+        {
+            Edge edge = wire.Edge(i);
+            if (!sae.PCurve(edge, Face(), out Curve2D? curve, out double first, out double last, true))
+            {
+                return false;
+            }
+            ends[i] = (curve!.Value(first), curve.Value(last), sae.FirstVertex(edge), sae.LastVertex(edge));
+        }
+        // the tenth of a period: under FixShifted's own fifth, past which it takes a curve for one a period out
+        bool Follows(int one, int next) => Math.Abs(ends[one].Last.X - ends[next].First.X) <= 0.1 * uRange
+            && Math.Abs(ends[one].Last.Y - ends[next].First.Y) <= 0.1 * vRange;
+        bool jumps = false;
+        for (int i = 1; i <= nb && !jumps; i++)
+        {
+            jumps = !Follows(i, i < nb ? i + 1 : 1);
+        }
+        if (!jumps)
+        {
+            return false;
+        }
+
+        var order = new List<int>(nb) { 1 };
+        var used = new bool[nb + 1];
+        used[1] = true;
+        while (order.Count < nb)
+        {
+            int last = order[^1], best = 0;
+            double nearest = double.MaxValue;
+            for (int i = 2; i <= nb; i++)
+            {
+                if (used[i] || ends[i].From.IsDefault || !ends[i].From.IsSame(ends[last].To) || !Follows(last, i))
+                {
+                    continue;
+                }
+                double du = (ends[last].Last.X - ends[i].First.X) / uRange, dv = (ends[last].Last.Y - ends[i].First.Y) / vRange;
+                if (du * du + dv * dv < nearest)
+                {
+                    nearest = du * du + dv * dv;
+                    best = i;
+                }
+            }
+            if (best == 0)
+            {
+                return false;
+            }
+            used[best] = true;
+            order.Add(best);
+        }
+        if (!Follows(order[^1], 1) || !ends[order[^1]].To.IsSame(ends[1].From))
+        {
+            return false;
+        }
+
+        Edge[] edges = [.. order.Select(i => wire.Edge(i))];
+        for (int i = 1; i <= nb; i++)
+        {
+            wire.Set(edges[i - 1], i);
         }
         return true;
     }

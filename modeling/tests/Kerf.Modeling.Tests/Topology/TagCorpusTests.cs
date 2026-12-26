@@ -405,8 +405,12 @@ public class TagCorpusTests(ITestOutputHelper output)
             return;
         var shared = part.Edges().Single(e => e.Center().DistanceTo(new Point3D(3, 3, 0)) < 1e-6);
         var moved = Ops.OffsetFaces(part, [part.Faces().First(f => Math.Abs(f.Center().Y - 3) < 1e-6 && f.Center().X < 1)], 0.5).Value;
-        Assert.Equal(ModelingDiagnostics.TagUnknown, moved.Tagged(part.TagsOf(shared)[0]).Error!.Code);
-        Assert.Contains(moved.Warnings, w => w.Code == ModelingDiagnostics.TagUnknown && w.Ids.Contains(part.TagsOf(shared)[0]));
+        // The faces moved in place, the record names the moved box's edge (decision 86601) and the other's is still there: each box's
+        // has the tag. It was unknown when the record named neither
+        var on = moved.Tagged(part.TagsOf(shared)[0]).Value;
+        Assert.Equal([3, 3.5], on.Select(s => Math.Round(((Edge)s.AsShape()).Center().Y, 6)).Order());
+        Assert.All(TopoUtil.Unique(moved.Shape, ShapeKind.Solid), box => Assert.Single(on, s => TopoUtil.Unique(box, ShapeKind.Edge).Any(x => x.IsSame(s.AsShape()))));
+        Assert.Equal(part.Volume + 18, moved.Volume, 1e-6);
     }
 
     /// <summary>Two separate squares thickened together keep their tags, one way as both.</summary>

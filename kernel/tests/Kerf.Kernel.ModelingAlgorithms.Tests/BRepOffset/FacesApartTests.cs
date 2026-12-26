@@ -20,7 +20,9 @@ public class FacesApartTests(ITestOutputHelper output)
 
     [Theory]
     [InlineData(1, true)]
-    [InlineData(1e-3, true)]
+    [InlineData(0.1, true)]
+    // More cells than are tried, three million and more: nothing is said, and the distance is asked for
+    [InlineData(1e-3, false)]
     [InlineData(0, false)]
     [InlineData(-1e-3, false)]
     public void A_torus_and_a_plane_are_told_apart_by_their_gap(double gap, bool apart)

@@ -882,6 +882,8 @@ public sealed class BRepOffsetAPIMakePipeShellOracleTests(ITestOutputHelper outp
     public void Transitions_at_sharp_corners()
     {
         var anOracle = new Oracle(output, 20261101);
+        // A known item (decision 2994): this corner is trimmed in the port, and not natively
+        Tape.KnownItem("corner case 28 2 segments ellipse RightCorner", new Tape.TapePoint(3856, 613859, 2669514862, 2224, 379), KnownCauses.CrossingsOverSeams);
         int aCase = 0;
         foreach (int i in Tape.Budget(40))
         {
@@ -903,15 +905,17 @@ public sealed class BRepOffsetAPIMakePipeShellOracleTests(ITestOutputHelper outp
                                                                           global::Kerf.Construction.TransitionMode.RoundCorner })
             {
                 (Shape aProfile, string aProfKind) = RandomProfile(anOracle, aFrame, anOracle.Real(0.5, 2), true);
-                Run(new Case
+                string aName = $"corner case {aCase++} {aNb} segments {aProfKind} {aTransition}";
+                var aShellCase = new Case
                 {
-                    Name = $"corner case {aCase++} {aNb} segments {aProfKind} {aTransition}",
+                    Name = aName,
                     Spine = aSpine,
                     Sections = [new Section(aProfile, -1, false, false)],
                     Mode = anOracle.Bool() ? Mode.Default : Mode.Frenet,
                     Transition = aTransition,
                     Solid = anOracle.Bool(),
-                });
+                };
+                Tape.Item(aName, () => Run(aShellCase), anOracle);
             }
         }
         Report("corners");

@@ -518,7 +518,14 @@ public static partial class BooleanOperations
     {
         options = Unsimplified(options);
         Result<ShapeWithHistory<Shape>> result = Run(new BuilderAlgo(), shapes, options, progress, cancellationToken);
-        if (options is { CheckResult: false } || !result.TryGetValue(out ShapeWithHistory<Shape>? built))
+        if (options is { CheckResult: false })
+        {
+            return result;
+        }
+        // One that lost an edge where faces cross is proved wrong, and made again as one whose crossing stops short is; each
+        // is put to the same check of its crossings as it is made (decision 84802). Any other failure stands
+        bool lost = result.Error?.Code == BooleanDiagnostics.SectionEdgeLost;
+        if (!(lost ? result.TryGetInvalid(out ShapeWithHistory<Shape>? built) : result.TryGetValue(out built)))
         {
             return result;
         }
@@ -529,7 +536,7 @@ public static partial class BooleanOperations
         // through a disc, one solid for two and a success, where one crossing ends 3.1e-5 from the next with vertices of 5e-6
         // (decision 2300). Made again with a fuzzy value as a Boolean proved wrong is, and a failure if that has them too.
         int ends = shapes.Sum(FreeEnds);
-        if (FreeEnds(built.Shape) <= ends)
+        if (!lost && FreeEnds(built!.Shape) <= ends)
         {
             return result;
         }
@@ -541,7 +548,9 @@ public static partial class BooleanOperations
         foreach (double times in FuzzyOfTolerance)
         {
             double fuzzy = times * tolerance;
-            if (!(fuzzy > options.FuzzyTolerance) || (times > FuzzyOfTolerance[0] && !(fuzzy <= FuzzyOfSize * size)))
+            // Of one that lost an edge, the first value only: at the second, rods as thick as the tube of the ring they pass
+            // through keep two of their pieces as one solid, joined where they touch by a neck no wider than the value
+            if (!(fuzzy > options.FuzzyTolerance) || (times > FuzzyOfTolerance[0] && (lost || !(fuzzy <= FuzzyOfSize * size))))
             {
                 continue;
             }
@@ -551,11 +560,11 @@ public static partial class BooleanOperations
             {
                 string value = fuzzy.ToString("G3", System.Globalization.CultureInfo.InvariantCulture);
                 return Result<ShapeWithHistory<Shape>>.Success(other, [.. again.Diagnostics,
-                    Diagnostic.Warning(BooleanDiagnostics.RetriedWithFuzzyTolerance, $"The first attempt at this partition left a crossing of two faces short of where it should end, and this one was made with a fuzzy value of {value}.")]);
+                    Diagnostic.Warning(BooleanDiagnostics.RetriedWithFuzzyTolerance, $"The first attempt at this partition {(lost ? "lost an edge where two faces cross" : "left a crossing of two faces short of where it should end")}, and this one was made with a fuzzy value of {value}.")]);
             }
         }
 
-        return Result<ShapeWithHistory<Shape>>.Invalid(built, Diagnostic.Error(DiagnosticCode.InvalidResult,
+        return lost ? result : Result<ShapeWithHistory<Shape>>.Invalid(built!, Diagnostic.Error(DiagnosticCode.InvalidResult,
             "The partition has an edge where two faces cross that stops short of the edge it should end on, so faces it should have split are whole; a fuzzy value didn't mend it."),
             result.Diagnostics);
     }
@@ -1230,7 +1239,7 @@ public static partial class BooleanOperations
         operation.SetNonDestructive(true);
         operation.SetToFillHistory(true);
 
-        bool unsimplified = false;
+        bool unsimplified = false, suspect = false;
         Diagnostic? lost = null;
         Result<ShapeWithHistory<Shape>> result = EngineOperation.Run<Shape>(range =>
         {
@@ -1238,10 +1247,14 @@ public static partial class BooleanOperations
             s_building?.Invoke();
             bool done = operation.IsDone && !operation.HasErrors;
             // Every crossing of an object's face and a tool's at an angle is an edge of a common's, cut's or fuse's result as
-            // made, checked or not, as no later step has the crossings (decision 3342)
-            if (done && operation is BooleanOperation boolean && RuleOf(boolean) is not null)
+            // made, and of a split's or partition's, checked or not, as no later step has the crossings (decisions 3342, 84802).
+            // A section has no faces: a checked one's ends are looked at by SectionStopsShort, and an unchecked one's only where
+            // the curve is proved to go on
+            if (done)
             {
-                lost = SectionEdgesLost.Find(boolean, operation.InternalShape(), options.FuzzyTolerance);
+                lost = operation is not BooleanOperation boolean || RuleOf(boolean) is not null
+                    ? SectionEdgesLost.Find(operation, operation.InternalShape(), options.FuzzyTolerance, out suspect)
+                    : options.CheckResult ? null : SectionEdgesLost.FindInSection(boolean, operation.InternalShape(), options.FuzzyTolerance);
             }
             if (done && options.Simplify)
             {
@@ -1267,8 +1280,11 @@ public static partial class BooleanOperations
                 }
                 // Both measured frozen, as published: the unifier copied the result as made at its entry, so it's done with
                 made.TShape()?.FreezeGraph();
-                if (!Unified.Kept(made, operation.Shape(), () => InputsTolerance(operation) + options.FuzzyTolerance)
-                    && Validity.Problem(operation.Shape(), "The simplified result") is null && Validity.Problem(made, "The result as made") is null)
+                // A simplified result that moved never stands in for a valid one, nor one turned inside out for any (decision 86904):
+                // a ring drilled clear of its seams was 809.27 as made, and -834.02 and invalid simplified
+                if (!operation.KeptBySimplifying
+                    && (Validity.Problem(made, "The result as made") is null
+                        || (Unified.IsInsideOut(operation.Shape()) && !Unified.IsInsideOut(made))))
                 {
                     unsimplified = true;
                     return new EngineOutcome(done, () => made, madeHistory, operation.GetReport());
@@ -1281,27 +1297,39 @@ public static partial class BooleanOperations
         {
             result = WithWarnings(result, [Diagnostic.Warning(BooleanDiagnostics.NotSimplified, "The result wasn't simplified: merging its faces would have moved its boundary.")]);
         }
+        else if (operation.IsPartlySimplified)
+        {
+            result = WithWarnings(result, [Diagnostic.Warning(BooleanDiagnostics.NotSimplified, "The result was simplified but for some of its faces: merging those would have moved its boundary or made it invalid.")]);
+        }
+        if (lost is { Severity: Severity.Warning })
+        {
+            result = WithWarnings(result, [lost]);
+        }
         // A result that lost a crossing is proved wrong, and carried as an invalid one is, to be made again (decision 3342)
-        if (lost is not null && result.TryGetValue(out ShapeWithHistory<Shape>? partial))
+        else if (lost is not null && result.TryGetValue(out ShapeWithHistory<Shape>? partial))
         {
             return Result<ShapeWithHistory<Shape>>.Invalid(partial, lost, result.Diagnostics);
+        }
+        // An unchecked result with a crossing in doubt that no point near it shows wrong is judged by its volumes, as a checked
+        // one is: a cone cut by a ring lying across it kept the whole ring as a hole, volume -115 (decision 84802)
+        if (suspect && !options.CheckResult && result.TryGetValue(out ShapeWithHistory<Shape>? doubted))
+        {
+            Diagnostic? wrong = operation switch
+            {
+                BooleanOperation boolean when RuleOf(boolean) is { } rule => BooleanVolumes.CheckDoubted(rule, arguments, [.. boolean.Tools()], doubted.Shape, options.FuzzyTolerance),
+                SplitterOperation splitter => CheckSplit(arguments, [.. splitter.Tools()], doubted),
+                _ => null,
+            };
+            if (wrong is not null)
+            {
+                return Result<ShapeWithHistory<Shape>>.Invalid(doubted, wrong, result.Diagnostics);
+            }
         }
         if (result.TryGetValue(out ShapeWithHistory<Shape>? built) && !built.Shape.Children.Any())
         {
             return Result<ShapeWithHistory<Shape>>.Success(built, [.. result.Diagnostics, Diagnostic.Warning(BooleanDiagnostics.EmptyResult, "The result is empty.")]);
         }
         return result;
-    }
-
-    // The largest tolerance of an operation's arguments and tools, at least the kernel's confusion
-    private static double InputsTolerance(BuilderAlgo operation)
-    {
-        double largest = Kerf.Geometry.Tolerances.Linear;
-        foreach (Shape shape in operation.Arguments().Concat(operation is BooleanOperation boolean ? boolean.Tools() : []))
-        {
-            largest = Math.Max(largest, Validity.LargestTolerance(shape));
-        }
-        return largest;
     }
 
     private static NCollection_List<Shape> List(IReadOnlyList<Shape> shapes, string name)
