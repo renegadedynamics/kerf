@@ -207,6 +207,8 @@ public class FilletManyEdgeCornerTests
     [InlineData(5, new[] { 0, 1, 3 }, new[] { 0.5, 0.5, 0.5 })]
     [InlineData(6, new[] { 0, 1, 2, 3, 4 }, new[] { 0.5, 0.5, 0.5, 0.5, 0.5 })]
     [InlineData(5, new[] { 0, 1, 2, 4 }, new[] { 0.5, 0.8, 0.6, 0.4 })]
+    [InlineData(4, new[] { 0, 1, 2, 3 }, new[] { 0.5, 0.8, 0.5, 0.6 })] // all of them, with radii that differ
+    [InlineData(5, new[] { 0, 1, 2, 3, 4 }, new[] { 0.5, 0.5, 0.5, 0.5, 0.7 })]
     public void Rounds_at_a_tip_meet_in_their_miter(int n, int[] which, double[] radii)
     {
         Point3D[] points = Points(n, true);

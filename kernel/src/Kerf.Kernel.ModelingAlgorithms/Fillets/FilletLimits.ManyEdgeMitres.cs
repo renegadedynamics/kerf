@@ -12,7 +12,8 @@ using EngineFuse = Kerf.Engine.Booleans.Api.Fuse;
 namespace Kerf.Fillets;
 
 /// <summary>
-/// Rounds that meet at a corner of four edges or more, some edges left sharp (lane MEC; decisions 87302 and 87304). Such a corner is their
+/// Rounds that meet at a corner of four edges or more, unless every edge there is rounded by one radius (lane MEC; decisions 87302, 87304 and
+/// 87305), when the ball's skin is left. Such a corner is their
 /// mitre, as at three edges: each round goes on as if it were alone, and the solid keeps what both leave (or, between concave edges, what
 /// either adds). OCCT fills it with a plate instead. ChFi3d ends one round alone rightly there, across as many faces as
 /// it meets, so the rounds are shared out between runs of ChFi3d in which no two meet at such a corner, and the runs' results are put in common
@@ -27,7 +28,7 @@ internal static partial class FilletLimits
     private const int MostMitreRuns = 12;
 
     /// <summary>
-    /// The fillet with its corners of more than three edges mitred, where some are rounded and not all; null where there's no such corner, or where it can't be
+    /// The fillet with its corners of more than three edges mitred, but those with every edge rounded by one radius; null where there's no such corner, or where it can't be
     /// made so (the rounds there of different kinds, or the same round twice, or a run or the Boolean failed), and ChFi3d's own stands.
     /// </summary>
     /// <param name="shape">The shape filleted.</param>
@@ -45,9 +46,11 @@ internal static partial class FilletLimits
             return null;
         }
         var corners = whole.InternalBuilder().ContourCorners();
-        static bool Mitred((Kerf.Topology.Vertex Corner, int SharpEdges, List<(int Contour, Edge Edge, TypeOfConcavity Kind)> Ends) c) =>
-            c.SharpEdges > 3 && c.Ends.Count > 1 && c.Ends.Count < c.SharpEdges && c.Ends[0].Kind is TypeOfConcavity.Convex or TypeOfConcavity.Concave
+        static bool Mitred((Kerf.Topology.Vertex Corner, int SharpEdges, List<(int Contour, Edge Edge, TypeOfConcavity Kind, double Radius)> Ends) c) =>
+            c.SharpEdges > 3 && c.Ends.Count > 1 && c.Ends.Count <= c.SharpEdges && !AllByOneRadius(c) && c.Ends[0].Kind is TypeOfConcavity.Convex or TypeOfConcavity.Concave
             && c.Ends.TrueForAll(e => e.Kind == c.Ends[0].Kind) && c.Ends.DistinctBy(static e => e.Contour).Count() == c.Ends.Count;
+        static bool AllByOneRadius((Kerf.Topology.Vertex Corner, int SharpEdges, List<(int Contour, Edge Edge, TypeOfConcavity Kind, double Radius)> Ends) c) =>
+            c.Ends.Count == c.SharpEdges && c.Ends.TrueForAll(e => e.Radius == c.Ends[0].Radius);
         var mitred = corners.FindAll(Mitred);
         if (mitred.Count == 0)
         {

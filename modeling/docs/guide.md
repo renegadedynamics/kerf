@@ -1748,7 +1748,8 @@ hexagonal prism) are checked against each edge's own: where OCCT's corner comes 
 
 **Where four edges or more meet at a corner,** as at a pyramid's tip, every edge rounded by one radius leaves the ball's
 skin; anything else leaves the mitre. The ball's skin is what a ball of that radius touches as it rolls in the corner, and the
-mitre is what each round would leave alone, in common. What can't be built so (a convex edge with a concave one, every edge
+mitre is what each round would leave alone, in common. Every edge with radii that differ is anything else; only at a corner of three edges are
+three such rounds blended into one another instead. What can't be built so (a convex edge with a concave one, every edge
 among curved faces) is filled with a smooth patch that is only near the round, with the warning `fillet.corner-patched`: it
 names the corner, and its values `off` and `radius` say how far off the patch is.
 
