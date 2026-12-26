@@ -20,10 +20,15 @@ internal static class GordonCreases
     // Parameters nearer than this are one, as everywhere in the Gordon construction
     private const double Same = 1e-9;
 
+    // How much more than a curve's own corner the surface may turn between it and the next curve and still be excused by it:
+    // between two curves with corners the turn can peak above both, as in a wavy network of polylines
+    private const double Excused = 1.5;
+
     /// <summary>
     /// The largest crease on the lines where no curve across turns a corner of its own (<c>Free</c>), and on the others
-    /// away from the curves that do (<c>Beside</c>): a corner is its curve's own, and as far as the curves either side of
-    /// that one nothing is said of it. <paramref name="profiles"/> and <paramref name="guides"/> are the curves the
+    /// where the surface turns by more than those corners explain (<c>Beside</c>): a corner is its curve's own, and as far as
+    /// the curves either side of that one a turn of up to <see cref="Excused"/> times it is taken for it, and nothing said.
+    /// A line that turns by more, or farther off, is said to turn by the most it does anywhere. <paramref name="profiles"/> and <paramref name="guides"/> are the curves the
     /// surface was made through, <paramref name="profileV"/> and <paramref name="guideU"/> their parameters on it. Every
     /// peak that could pass <paramref name="limit"/> is refined; with <paramref name="isFull"/> false, not once a sample
     /// has passed it on a free line, as the answer is then known.
@@ -49,16 +54,28 @@ internal static class GordonCreases
                     continue;
                 BSplineCurve3D before = Row(s, (row + rows - 1) % rows), line = Row(s, row), after = Row(s, (row + 1) % rows);
                 double unit = (s.UKnot(k) - first) / length;
-                double[] corners = [.. Enumerable.Range(0, across.Count).Where(i => HasCorner(across[i], unit)).Select(i => at[i])];
-                foreach (var (from, to) in Between(corners, at, s.VKnot(1), s.VKnot(s.VKnotCount)))
+                double[] corners = [.. Enumerable.Range(0, across.Count).Where(i => HasCorner(across[i], unit)).Select(i => at[i]).Order()];
+                GordonCrease On(double from, double to)
                 {
                     var (angle, where) = Largest(Turn, s, from, to, each, limit, isFull || corners.Length > 0);
-                    ref var worst = ref (corners.Length == 0 ? ref free : ref beside);
-                    if (angle > (worst?.Angle ?? 0))
-                        worst = new GordonCrease(angle, isConstantU, s.UKnot(k), line.Evaluate(where));
+                    return new GordonCrease(angle, isConstantU, s.UKnot(k), line.Evaluate(where));
+                }
+                if (corners.Length == 0)
+                {
+                    if (On(s.VKnot(1), s.VKnot(s.VKnotCount)) is var whole && whole.Angle > (free?.Angle ?? 0))
+                        free = whole;
                     if (!isFull && free is { } known && known.Angle > limit)
                         return (free, beside);
+                    continue;
                 }
+                // Between each two curves, what the corners of those two excuse: the surface's own turn at the curve, as a
+                // smooth curve has none there whatever its speed. What is said of the line is then its largest turn anywhere
+                double[] sides = [s.VKnot(1), .. at.Where(t => t > s.VKnot(1) + Same && t < s.VKnot(s.VKnotCount) - Same).Order(), s.VKnot(s.VKnotCount)];
+                double[] own = [.. sides.Select(t => corners.Any(c => Math.Abs(c - t) <= Same || (s.IsVPeriodic && Math.Abs(Math.Abs(c - t) - (sides[^1] - sides[0])) <= Same)) ? Excused * Turn(t) : 0)];
+                GordonCrease[] cells = [.. Enumerable.Range(0, sides.Length - 1).Select(c => On(sides[c], sides[c + 1]))];
+                if (cells.Where((cell, c) => cell.Angle > limit && cell.Angle > Math.Max(own[c], own[c + 1])).Any()
+                    && cells.MaxBy(cell => cell.Angle) is var worst && worst.Angle > (beside?.Angle ?? 0))
+                    beside = worst;
 
                 double Turn(double t)
                 {
@@ -71,21 +88,6 @@ internal static class GordonCreases
             }
         }
         return (free, beside);
-    }
-
-    // The stretches of a line between the curves either side of each that turns a corner there: all of it where none does
-    private static IEnumerable<(double From, double To)> Between(double[] corners, IReadOnlyList<double> at, double first, double last)
-    {
-        double from = first;
-        foreach (double corner in corners.Order())
-        {
-            double before = at.Where(t => t < corner - Same).DefaultIfEmpty(first).Max();
-            if (before > from + Same)
-                yield return (from, before);
-            from = Math.Max(from, at.Where(t => t > corner + Same).DefaultIfEmpty(last).Min());
-        }
-        if (last > from + Same)
-            yield return (from, last);
     }
 
     /// <summary>Whether the curve turns a corner at a fraction of its range: a knot there of its degree's multiplicity, its

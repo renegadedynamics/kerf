@@ -705,6 +705,62 @@ public class NetworkCreaseTests(ITestOutputHelper output)
         Assert.Equal(isPast, Thicken(made.Value.Faces()[0], 0.3).IsSuccess);
     }
 
+    // A curve through the points in cubic pieces, smooth where they join but for a corner of so many degrees at one
+    private static IShape Cornered(Point3D[] p, int joint, double degrees)
+    {
+        int last = p.Length - 1;
+        Vector3D Along(int i) => (p[Math.Min(i + 1, last)] - p[Math.Max(i - 1, 0)]).Normalized();
+        var t = Along(joint);
+        var up = t.Cross(new Vector3D(0, 0, 1)).Cross(t).Normalized();
+        double turn = degrees * Math.PI / 180;
+        List<Point3D> poles = [p[0]];
+        List<double> knots = [0];
+        for (int i = 0; i < last; i++)
+        {
+            double h = p[i].DistanceTo(p[i + 1]);
+            var from = i == joint ? t * Math.Cos(turn) + up * Math.Sin(turn) : Along(i);
+            poles.AddRange([p[i] + from * (h / 3), p[i + 1] - Along(i + 1) * (h / 3), p[i + 1]]);
+            knots.Add(knots[^1] + h);
+        }
+        return ShapeFactory.FromCurve(new BSplineCurve3D([.. poles], [.. knots], [4, .. Enumerable.Repeat(3, last - 1), 4], 3)).Value;
+    }
+
+    [Theory]
+    [InlineData(3, 1, 1, 0.128)]
+    [InlineData(3, 2, 1, 0.254)]
+    [InlineData(4, 1, 0, 3.93)]
+    public void A_slight_corner_on_one_curve_hides_no_larger_crease(int rails, double off, int cornered, double about)
+    {
+        // Three sections, one with a corner of 0.0031 degrees at a rail: between them the surface turns there by up to a
+        // thousand times that. The corner excused all of it, or all as far as the next curve
+        var p = new Point3D[rails, 3];
+        for (int i = 0; i < rails; i++)
+            for (int j = 0; j < 3; j++)
+            {
+                double x = 10.0 * i / (rails - 1) + (j == 1 && i > 0 && i < rails - 1 ? off : 0), y = 5 * j;
+                p[i, j] = P(x, y, 1.5 * Math.Sin(x / 3) * (1 + 0.08 * (y - 5) * (y - 5)));
+            }
+        var (sections, across) = Through(p);
+        Point3D[] line = [.. Enumerable.Range(0, rails).Select(i => p[i, cornered])];
+        sections[cornered] = Cornered(line, rails / 2, 0.0031);
+        var made = NetworkSurface.Make(sections, across);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        double turn = Turn(SurfaceOf(made.Value));
+        Assert.Equal(about, turn, 0.03 * about);
+        Assert.Equal(5, ReasonOf(made));
+        var warning = made.Diagnostics.Single(d => d.Code == ModelingDiagnostics.NetworkCreased);
+        output.WriteLine(warning.Message);
+        // The figure said is the largest turn there is
+        Assert.True(warning.TryGetValue("angle", out double angle));
+        Assert.InRange(angle, turn - 2e-5, 1.01 * turn);
+        // The corner's own turn is still the curve's, and nothing is said of it: the same corner where nothing else bends
+        var straight = Enumerable.Range(0, 3).Select(j => new Line(P(0, 5 * j, 0), P(10, 5 * j, 0))).ToList<IShape>();
+        straight[1] = Cornered([P(0, 5, 0), P(5, 5, 0), P(10, 5, 0)], 1, 0.0031);
+        var own = NetworkSurface.Make(straight, [.. new[] { 0.0, 5, 10 }.Select(x => (IShape)new Line(P(x, 0, 0), P(x, 10, 0)))]);
+        Assert.InRange(Turn(SurfaceOf(own.Value)), 0.003, 0.0035);
+        Assert.DoesNotContain(own.Diagnostics, d => d.Code == ModelingDiagnostics.NetworkCreased);
+    }
+
     [Fact]
     public void The_kernel_warns_of_a_crease_where_arcs_join()
     {

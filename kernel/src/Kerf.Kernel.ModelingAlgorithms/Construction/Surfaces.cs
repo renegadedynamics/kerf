@@ -480,7 +480,7 @@ public static partial class Surfaces
                 Engine.Construction.Surfaces.GordonCreaseReason.Fairer => "the smooth surface that would take its place bends much more sharply than it, or folds",
                 Engine.Construction.Surfaces.GordonCreaseReason.Unbuilt => "the smooth surface that would take its place couldn't be made",
                 Engine.Construction.Surfaces.GordonCreaseReason.Pieces => "curves made in pieces, as arcs of 150 degrees or more are, join there",
-                Engine.Construction.Surfaces.GordonCreaseReason.Corner => "a curve given turns a corner on the same line, and its crease runs on across the surface",
+                Engine.Construction.Surfaces.GordonCreaseReason.Corner => "a curve given turns a corner on the same line, and the surface turns there by more than the corner does",
                 _ => "the surface is closed, and a closed one isn't smoothed",
             };
             double degrees = left.Crease.Angle * 180 / Math.PI;

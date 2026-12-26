@@ -545,16 +545,16 @@ internal class Gordon
                          [.. Enumerable.Range(0, _guides.Length()).Select(i => _guides.At(i)!)], _guideSurfaceParams, limit, isFull);
 
     // Says the larger crease was left, if either is worth saying, and why
-    private void Leave(GordonCreaseReason reason, GordonCrease? free, GordonCrease? beside)
+    private void Leave(GordonCreaseReason reason, GordonCrease? free, GordonCrease? beside) => Left = Larger(reason, free, beside);
+
+    private static (GordonCreaseReason Reason, GordonCrease Crease)? Larger(GordonCreaseReason reason, GordonCrease? free, GordonCrease? beside)
     {
-        if (free is { } f && f.Angle > GordonSmoothing.LeastCrease)
+        double most = Math.Max(free?.Angle ?? 0, beside?.Angle ?? 0);
+        if (!(most > GordonSmoothing.LeastCrease))
         {
-            Left = (reason, f);
+            return null;
         }
-        else if (beside is { } b && b.Angle > GordonSmoothing.LeastCrease)
-        {
-            Left = (GordonCreaseReason.Corner, b);
-        }
+        return free is { } f && f.Angle == most ? (reason, f) : (GordonCreaseReason.Corner, beside!.Value);
     }
 
     private void Build(GordonLaw law, long mostPoles, out GordonForm form)

@@ -59,7 +59,7 @@ internal static partial class NetworkBuilder
         }
         else if (reason == Corner)
         {
-            why = "a curve given turns a corner on that line, and between the other curves the surface bends there too";
+            why = "a curve given turns a corner on that line, and away from that curve the surface turns there by more than the corner does";
             wayRound = canFit ? "Round the corner in the curve, or end the curves at it and build a surface each side."
                 : "Round the corner in the curve.";
         }
