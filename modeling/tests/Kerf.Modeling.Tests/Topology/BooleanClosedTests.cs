@@ -69,8 +69,11 @@ public class BooleanClosedTests
         (Part cylinder, Part tool) = Inputs(Radius, -1e-7);
         (double one, double common) = Volumes(Radius);
 
-        // What the test stands on: the cut as first made is the cylinder whole, and proved wrong
-        Shape first = BooleanOperations.Cut([cylinder], [tool], AsMade).Value.Shape;
+        // What the test stands on: the cut as first made is the cylinder whole, and proved wrong, unchecked too (decision 84802)
+        var asMade = BooleanOperations.Cut([cylinder], [tool], AsMade);
+        Assert.Equal(BooleanDiagnostics.SectionEdgeLost, asMade.Error?.Code);
+        Assert.True(asMade.TryGetInvalid(out var wrong));
+        Shape first = wrong.Shape;
         Assert.NotNull(BooleanVolumes.Check(global::Kerf.Booleans.BooleanKind.Cut, [cylinder], [tool], first, 0));
 
         var checkedCut = BooleanOperations.Cut([cylinder], [tool], new BooleanOptions { Simplify = false });
@@ -203,7 +206,8 @@ public class BooleanClosedTests
 
     // The solid builder's warning that faces went unused, from the splits of two closed solids, still reaches the caller:
     // only the same warning about an open solid's splits, which a result built from the split faces doesn't use, is dropped
-    // (kernel decision 3355). Radius 50000, 1e-7 short, as made: the cut removes nothing (decision 2277); 2e-6 short,
+    // (kernel decision 3355). Radius 50000, 1e-7 short, as made: the cut removes nothing (decision 2277), and fails for it
+    // (kernel decision 84802), with the warning; 2e-6 short,
     // checked: the common is right, and says so
     [Fact]
     public void The_solid_builders_unused_faces_from_closed_solids_still_reach_the_caller()
@@ -211,7 +215,7 @@ public class BooleanClosedTests
         var unusedFaces = new DiagnosticCode("boolean.solid-builder-unused-faces");
         (Part cylinder, Part tool) = Inputs(50000, -1e-7);
         var cut = BooleanOperations.Cut([cylinder], [tool], AsMade);
-        Assert.True(cut.IsSuccess, cut.Error?.Message);
+        Assert.Equal(BooleanDiagnostics.SectionEdgeLost, cut.Error?.Code);
         Assert.Contains(cut.Diagnostics, d => d.Code == unusedFaces);
 
         (cylinder, tool) = Inputs(50000, -2e-6);
