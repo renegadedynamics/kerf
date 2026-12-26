@@ -87,7 +87,14 @@ internal static partial class FilletLimits
         if (others.Length == 0 && SmallestRim(neighbours, rims) is { } smallest)
         {
             others = [.. rims.Where(r => !r.Edge.IsSame(smallest.Edge))];
-            rims = [smallest];
+            if (BuildRims(shape, [smallest]) is { IsDone: true } one && ThenTheRest(one, others, rest) is { } joined)
+            {
+                return joined;
+            }
+            // Or the largest first, where it covers none of another's edge: the Boolean can join two rounds in the one order and not in the other
+            EdgeFillet largest = others.MaxBy(static r => r.Radius);
+            return BuildRims(shape, [largest]) is { IsDone: true } large
+                ? ThenTheRest(large, [.. rims.Where(r => !r.Edge.IsSame(largest.Edge))], rest, whole: true) : null;
         }
         // Feet, or mouths, that aren't all circles, as slots': each whole, the smallest radius first too
         else if (others.Length > 0 && Feet(neighbours, specs) is { } feet && rest(shape, feet[0]) is { IsSuccess: true } foot

@@ -206,6 +206,7 @@ public class FilletOverlapTests
     [InlineData("boss;o,4.28,0,0,0,2;s,5.48,6.3352,13.471,1.62,2;0.02")]
     [InlineData("boss;s,5.51,0,0,2.73,1;s,5.13,-1.4776,18.9103,2.22,2;0.02", "OneCall OneCallTheOtherWay")]
     [InlineData("boss;s,8.25,0,0,1.62,1;s,4.55,6.0483,18.8286,0.56,1;0.02", "OneCall OneCallTheOtherWay")]
+    [InlineData("boss;o,6,0,0,0,3;o,3,12.8,0,0,2;1", "SecondThenFirst")]
     public void Two_rounds_that_overlap_are_joined_whatever_the_order(string pair, string refused = "")
     {
         Pair two = Pair.Parse(pair);
