@@ -3,6 +3,7 @@
 using Kerf.Engine.Fillets.Api;
 using Kerf.Engine.Fillets.Data;
 using Kerf.Engine.Foundation;
+using Kerf.Engine.Healing.Upgrade;
 using Kerf.Engine.Meshing.Tools;
 using Kerf.Engine.Topology;
 using Kerf.Geometry;
@@ -265,7 +266,8 @@ internal static partial class FilletLimits
                     return null;
                 }
             }
-            Shape made = result!.Shape;
+            result = result!.Joined();
+            Shape made = result.Shape;
             if (made.AllSolids().Length != Math.Max(1, shape.AllSolids().Length) || Validity.Problem(made, "The fillet") is not null || check(made) is not null)
             {
                 return null;
@@ -326,30 +328,75 @@ internal static partial class FilletLimits
             {
                 return null;
             }
-            var inBoth = new HashSet<Shape>(ShapeHasher.Instance);
-            foreach (ShapeKind kind in new[] { ShapeKind.Face, ShapeKind.Edge, ShapeKind.Vertex })
+            HashSet<Shape> inBoth = SubShapes(both);
+            return new Track(From, both, s => Left(Now(s).Concat(other.Now(s)), inBoth, history), s => Left(Made(s).Concat(other.Made(s)), inBoth, history));
+        }
+
+        // What a step that made a shape of these sub-shapes left of what each was
+        private static IReadOnlyList<Shape> Left(IEnumerable<Shape> before, HashSet<Shape> inMade, History history)
+        {
+            var left = new List<Shape>();
+            foreach (Shape s in before)
             {
-                for (Explorer e = new(both, kind); e.More(); e.Next())
+                foreach (Shape now in history.IsRemoved(s) ? [] : history.Modified(s) is { Count: > 0 } changed ? changed : [s])
                 {
-                    inBoth.Add(e.Current());
-                }
-            }
-            IReadOnlyList<Shape> Left(IReadOnlyList<Shape> first, IReadOnlyList<Shape> second)
-            {
-                var left = new List<Shape>();
-                foreach (Shape s in first.Concat(second))
-                {
-                    foreach (Shape now in history.IsRemoved(s) ? [] : history.Modified(s) is { Count: > 0 } changed ? changed : [s])
+                    if (inMade.Contains(now) && !left.Exists(l => l.IsSame(now)))
                     {
-                        if (inBoth.Contains(now) && !left.Exists(l => l.IsSame(now)))
-                        {
-                            left.Add(now);
-                        }
+                        left.Add(now);
                     }
                 }
-                return left;
             }
-            return new Track(From, both, s => Left(Now(s), other.Now(s)), s => Left(Made(s), other.Made(s)));
+            return left;
+        }
+
+        private static HashSet<Shape> SubShapes(Shape shape)
+        {
+            var all = new HashSet<Shape>(ShapeHasher.Instance);
+            foreach (ShapeKind kind in new[] { ShapeKind.Face, ShapeKind.Edge, ShapeKind.Vertex })
+            {
+                for (Explorer e = new(shape, kind); e.More(); e.Next())
+                {
+                    all.Add(e.Current());
+                }
+            }
+            return all;
+        }
+
+        /// <summary>
+        /// The same with each face in one piece again. A round that ends on a face carried on past its own edge has that face larger than the
+        /// other runs have it, and the Boolean splits it where they differ: such an edge, between two pieces of one face, goes.
+        /// </summary>
+        public Track Joined()
+        {
+            var within = new HashSet<Shape>(ShapeHasher.Instance);
+            foreach (Face face in From.AllFaces())
+            {
+                if (Now(face) is { Count: > 1 } pieces)
+                {
+                    var seen = new HashSet<Shape>(ShapeHasher.Instance);
+                    foreach (Shape piece in pieces)
+                    {
+                        within.UnionWith(piece.AllEdges().Select(static e => (Shape)e).Distinct(ShapeHasher.Instance).ToList().FindAll(e => !seen.Add(e)));
+                    }
+                }
+            }
+            if (within.Count == 0)
+            {
+                return this;
+            }
+            var join = new UnifySameDomain(Shape, unifyEdges: false, unifyFaces: true);
+            foreach (Edge edge in Shape.AllEdges())
+            {
+                if (!within.Contains(edge))
+                {
+                    join.KeepShape(edge);
+                }
+            }
+            join.Build();
+            Shape joined = join.Shape();
+            HashSet<Shape> inJoined = SubShapes(joined);
+            History history = join.History()!;
+            return new Track(From, joined, s => Left(Now(s), inJoined, history), s => Left(Made(s), inJoined, history));
         }
 
         /// <summary>The whole as a history from the shape filleted.</summary>
