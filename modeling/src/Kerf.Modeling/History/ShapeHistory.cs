@@ -8,9 +8,12 @@ namespace Kerf.Modeling;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Each tracked sub-shape of an input ends up in one of four states in the result: untouched (still there,
+/// What became of each tracked sub-shape of an input is one or more of these: untouched (still there,
 /// unchanged), modified (rebuilt into one or more sub-shapes of the same kind), generating (a sub-shape of
-/// another kind was made from it, as a face is made from an edge by an extrusion) or removed. Booleans and
+/// another kind was made from it, as a face is made from an edge by an extrusion) or removed. One can be both generating
+/// and removed: a filleted edge, or a face offset to a new place. Where an operation can't tell what became of a
+/// sub-shape, its state is unknown: it isn't in the result, <see cref="IsRemoved"/> is false, and
+/// <see cref="Modified"/> and <see cref="Generated"/> give nothing. That isn't a removal. Booleans and
 /// <c>ShapeUpgrade_UnifySameDomain</c> hand over a complete record (the kernel's operations return it with their result);
 /// other algorithms answer per sub-shape and the modelling layer collects those answers.
 /// </para>
@@ -33,6 +36,10 @@ public sealed class ModelHistory
     // record is read from many threads at once: a nullable pair, as this was, is written a field at a time, and a thread
     // reading while another wrote it saw it set with its traces still null (Swarf's report of 4 December 2026)
     private Traced? _traces;
+    // Whether the operation takes away what it makes others from (a fillet, a chamfer, an offset, a draft): a chain then keeps
+    // both, that it is gone and what it made. The kernel's own chain keeps one of the two, as OCCT's, and a Boolean's record is
+    // chained so (kernel decision 74001)
+    private readonly bool _keepsMakers;
 
     private sealed record Traced(ShapeTrace Before, ShapeTrace Brought);
 
@@ -49,9 +56,10 @@ public sealed class ModelHistory
     public IReadOnlyList<Shape> AddedInputs { get; }
 
     private ModelHistory(ShapeHistory history, IEnumerable<Shape> existingInputs,
-                         IEnumerable<Shape> addedInputs)
+                         IEnumerable<Shape> addedInputs, bool keepsMakers = false)
     {
         _wrapped = history;
+        _keepsMakers = keepsMakers;
         ExistingInputs = existingInputs.ToArray();
         AddedInputs = addedInputs.ToArray();
     }
@@ -65,6 +73,9 @@ public sealed class ModelHistory
                                            IEnumerable<Shape>? addedInputs = null) =>
         new(history ?? ShapeHistory.Empty, existingInputs ?? [], addedInputs ?? []);
 
+    /// <summary>This record, of an operation that takes away what it makes others from: see <c>_keepsMakers</c>.</summary>
+    internal ModelHistory KeepingMakers() => _keepsMakers ? this : new(_wrapped, ExistingInputs, AddedInputs, keepsMakers: true);
+
     /// <summary>The kernel's history this record holds.</summary>
     public ShapeHistory ToHistory() => _wrapped;
 
@@ -74,13 +85,15 @@ public sealed class ModelHistory
     /// Collects the per-sub-shape answers of an algorithm.
     /// </summary>
     /// <remarks>
-    /// <c>IsDeleted</c> is not consulted: several algorithms answer it for the sub-shape kinds they track and
-    /// guess for the rest, so a sub-shape is removed when it is neither still in <paramref name="result"/> nor
-    /// modified into something that is. An algorithm that throws when asked about a kind it doesn't track
-    /// (<c>BRepFilletAPI_MakeFillet2d</c> only answers for edges) is taken to have no answer for it.
+    /// A sub-shape is removed only where the algorithm says so (<paramref name="removed"/>) and it is neither still in
+    /// <paramref name="result"/> nor modified. One the algorithm says nothing of, that isn't in the result, is left out of
+    /// the record, so <see cref="Unaccounted"/> finds it: its fate isn't known. It was called removed before (kernel
+    /// decision 74004), which hid what an algorithm failed to say. An algorithm that throws when asked about a kind it doesn't
+    /// track is taken to have no answer for it.
     /// </remarks>
     internal static ModelHistory FromAlgorithm(Func<Shape, IEnumerable<Shape>> modified,
                                                Func<Shape, IEnumerable<Shape>> generated,
+                                               Func<Shape, bool> removed,
                                                IEnumerable<Shape> inputs, Shape result)
     {
         var inputList = inputs.ToList();
@@ -96,10 +109,31 @@ public sealed class ModelHistory
             var gens = Answers(generated, sub).Where(IsSupportedType).ToArray();
             if (gens.Length > 0)
                 entries.Add(new(sub, ShapeHistoryKind.Generated, [.. gens]));
-            if (mods.Length == 0 && !present.Contains(sub))
+            if (mods.Length == 0 && !present.Contains(sub) && removed(sub))
                 entries.Add(new(sub, ShapeHistoryKind.Removed, []));
         }
         return new ModelHistory(ShapeHistory.Create(entries), inputList, []);
+    }
+
+    /// <summary>As the form above, of the history a kernel operation returned with <paramref name="result"/>.</summary>
+    internal static ModelHistory FromAlgorithm(ShapeHistory history, IEnumerable<Shape> inputs, Shape result) =>
+        FromAlgorithm(history.Modified, history.Generated, history.IsRemoved, inputs, result);
+
+    /// <summary>
+    /// As the form above, of an operation that replaces sub-shapes: a drafted face, or one moved by <c>OffsetFaces</c>, comes back
+    /// on a new surface, and the kernel says it generated the new one, without calling it removed. It is gone all the same,
+    /// so the record says both, and a chain of records doesn't go on naming it.
+    /// </summary>
+    internal static ModelHistory FromReplacing(ShapeHistory history, IEnumerable<Shape> inputs, Shape result)
+    {
+        var present = new HashSet<Shape>(TrackedSubshapes([result]), ShapeComparer.Same);
+        return FromAlgorithm(s => Here(history.Modified(s)), s => Here(history.Generated(s)),
+                             s => history.IsRemoved(s) || history.Generated(s).Any(g => g.Type == s.Type && present.Contains(g)), inputs, result).KeepingMakers();
+
+        // A repair's own history leaves out the faces it rebuilt for a changed edge: what became of them is unknown, not a face
+        // that isn't in the result. A solid turned forward is a new solid of the same faces, and stays named
+        IEnumerable<Shape> Here(IEnumerable<Shape> images) =>
+            images.Where(i => i.Type is not (ShapeKind.Face or ShapeKind.Edge or ShapeKind.Vertex) || present.Contains(i));
     }
 
     /// <summary>
@@ -146,14 +180,19 @@ public sealed class ModelHistory
     /// split of one up to a face): the pieces' records, then the step's, answering for what the operation started from. A
     /// piece with no record is where the operation started; with none recorded, the step's record is the whole.
     /// </summary>
-    internal static ModelHistory AfterSteps(IReadOnlyList<Shape> pieces, ModelHistory step)
+    internal static ModelHistory AfterSteps(IReadOnlyList<Shape> pieces, ModelHistory step) =>
+        AfterSteps([.. pieces.Select(p => (p, p.History))], step);
+
+    /// <summary>As the form above, of pieces whose records were read before the step ran: one that it leaves as it was has the
+    /// step's own record from then on.</summary>
+    internal static ModelHistory AfterSteps(IReadOnlyList<(Shape Piece, ModelHistory? Record)> pieces, ModelHistory step)
     {
         var earlier = new List<ModelHistory>();
         var before = new List<Shape>();
         var brought = new List<Shape>();
-        foreach (var piece in pieces)
+        foreach (var (piece, made) in pieces)
         {
-            if (piece.History is not { } record)
+            if (made is not { } record)
                 before.Add(piece);
             else if (!earlier.Contains(record))
             {
@@ -352,7 +391,7 @@ public sealed class ModelHistory
         if (!IsSupportedType(before))
             return this;
         var history = ShapeHistory.Create([.. _wrapped.Entries, new(before, ShapeHistoryKind.Modified, [after])]);
-        return new ModelHistory(history, ExistingInputs, AddedInputs);
+        return new ModelHistory(history, ExistingInputs, AddedInputs, _keepsMakers);
     }
 
     /// <summary>
@@ -364,7 +403,7 @@ public sealed class ModelHistory
         if (!IsSupportedType(before))
             return this;
         var history = ShapeHistory.Create([.. _wrapped.Entries, new(before, ShapeHistoryKind.Generated, [after])]);
-        return new ModelHistory(history, ExistingInputs, AddedInputs);
+        return new ModelHistory(history, ExistingInputs, AddedInputs, _keepsMakers);
     }
 
     /// <summary>
@@ -381,7 +420,7 @@ public sealed class ModelHistory
             .Concat(entries.Where(e => e.Kind == ShapeHistoryKind.Modified))
             .Concat(entries.Where(e => e.Kind == ShapeHistoryKind.Generated))
             .Concat(made.Where(m => IsSupportedType(m.From)).Select(m => new ShapeHistoryEntry(m.From, ShapeHistoryKind.Generated, [m.Made])));
-        return new ModelHistory(ShapeHistory.Create(ordered), ExistingInputs, AddedInputs);
+        return new ModelHistory(ShapeHistory.Create(ordered), ExistingInputs, AddedInputs, _keepsMakers);
     }
 
     /// <summary>
@@ -453,7 +492,7 @@ public sealed class ModelHistory
             .Concat(entries.Where(e => e.Kind == ShapeHistoryKind.Generated))
             .Concat(turned)
             .Concat(sources.Where(IsSupportedType).Select(s => new ShapeHistoryEntry(s, ShapeHistoryKind.Removed, [])));
-        return new ModelHistory(ShapeHistory.Create(ordered), ExistingInputs, AddedInputs);
+        return new ModelHistory(ShapeHistory.Create(ordered), ExistingInputs, AddedInputs, _keepsMakers);
     }
 
     /// <summary>This record extended with the operation that came after it.</summary>
@@ -461,12 +500,51 @@ public sealed class ModelHistory
     {
         if (later is null)
             return this;
-        return new ModelHistory(_wrapped.Then(later._wrapped), ExistingInputs, AddedInputs);
+        var chained = later._keepsMakers ? ThenKeepingMakers(_wrapped, later._wrapped) : _wrapped.Then(later._wrapped);
+        return new ModelHistory(WithoutFalseRemovals(chained, later), ExistingInputs, AddedInputs, _keepsMakers || later._keepsMakers);
+    }
+
+    // The kernel's chain, as OCCT's, calls a shape removed once all that was generated from it is gone, though the shape itself may
+    // stand: the bottom of a hollowed box whose cavity is filled again. Here it is removed only if one of the two records says so,
+    // where it was still there for the later step to start from, or stands as what it was rebuilt into (kernel decision 74001).
+    // One the earlier step left behind without saying so stays removed
+    private ShapeHistory WithoutFalseRemovals(ShapeHistory chained, ModelHistory later)
+    {
+        var doubtful = _wrapped.Entries.Where(e => e.Kind == ShapeHistoryKind.Generated).Select(e => e.Initial)
+            .Where(s => chained.IsRemoved(s) && !_wrapped.IsRemoved(s) && !later._wrapped.IsRemoved(s)).ToHashSet(ShapeComparer.Same);
+        if (doubtful.Count == 0)
+            return chained;
+        var there = new HashSet<Shape>(TrackedSubshapes(later.ExistingInputs.Concat(later.AddedInputs)), ShapeComparer.Same);
+        doubtful.RemoveWhere(s => chained.Modified(s).Count == 0 && !there.Contains(s));
+        if (doubtful.Count == 0)
+            return chained;
+        var kept = chained.Entries.Where(e => e.Kind != ShapeHistoryKind.Removed || !doubtful.Contains(e.Initial)).ToList();
+        return ShapeHistory.Create([.. kept.Where(e => e.Kind == ShapeHistoryKind.Removed), .. kept.Where(e => e.Kind != ShapeHistoryKind.Removed)]);
+    }
+
+    // The kernel's chain, which of a shape both gone and the maker of others keeps one alone, done in two so that both stay: first
+    // what the makers made, then that they are gone
+    private static ShapeHistory ThenKeepingMakers(ShapeHistory first, ShapeHistory next)
+    {
+        var entries = next.Entries.ToList();
+        bool Maker(ShapeHistoryEntry e) => e.Kind == ShapeHistoryKind.Removed && next.Generated(e.Initial).Count > 0;
+        var makers = entries.Where(Maker).ToList();
+        var chained = makers.Count == 0 ? first.Then(next)
+            : first.Then(ShapeHistory.Create(entries.Where(e => !Maker(e)))).Then(ShapeHistory.Create(makers));
+        // One the first step made is gone from its makers' images now; one it left alone, or made others from itself, is to be
+        // said gone itself
+        var made = new HashSet<Shape>(first.Entries.SelectMany(e => e.Results), ShapeComparer.Same);
+        var gone = entries.Where(e => e.Kind == ShapeHistoryKind.Removed && !made.Contains(e.Initial) && !chained.IsRemoved(e.Initial)
+                                      && chained.Modified(e.Initial).Count == 0).ToList();
+        if (gone.Count == 0)
+            return chained;
+        var all = chained.Entries.ToList();
+        return ShapeHistory.Create([.. all.Where(e => e.Kind == ShapeHistoryKind.Removed), .. gone, .. all.Where(e => e.Kind != ShapeHistoryKind.Removed)]);
     }
 
     /// <summary>This record, saying which inputs were already there and which were brought in.</summary>
     public ModelHistory WithInputs(IEnumerable<Shape> existingInputs, IEnumerable<Shape> addedInputs) =>
-        new(_wrapped, existingInputs, addedInputs);   // the kernel's history is immutable, so it is shared
+        new(_wrapped, existingInputs, addedInputs, _keepsMakers);   // the kernel's history is immutable, so it is shared
 
     // Two threads that both work it out make equal traces, and whichever is kept answers the same
     private Traced Traces
@@ -520,7 +598,10 @@ public sealed class ModelHistory
         return [.. _wrapped.Generated(shape)];
     }
 
-    /// <summary>Was an input sub-shape removed by the operation?</summary>
+    /// <summary>
+    /// Was an input sub-shape removed by the operation? False too for one whose fate isn't known: that one isn't in the result
+    /// either, and <see cref="Modified"/> and <see cref="Generated"/> give nothing for it.
+    /// </summary>
     public bool IsRemoved(Shape shape) => IsSupportedType(shape) && _wrapped.IsRemoved(shape);
 
     /// <summary>The kinds of sub-shape a history records (OCCT's <c>BRepTools_History::IsSupportedType</c>).</summary>

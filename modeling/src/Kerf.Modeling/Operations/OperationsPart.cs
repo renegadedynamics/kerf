@@ -52,7 +52,7 @@ public static partial class Operations
         var newSolid = parentSolids[0].Draft(faceList, neutralPlane, Angle.FromDegrees(angle));
 
         // Phase 5: in builder mode the drafted solid replaces the builder's part
-        return (Part)new Part([newSolid]).MadeBy(ModelHistory.Of([newSolid]), CreditRule.Carry, "Draft");
+        return (Part)new Part([newSolid]).MadeBy(ModelHistory.Of([newSolid]), CreditRule.Carry, "Draft", trust: TagTrust.Replaces);
     }
 
     /// <inheritdoc cref="Draft(IShape, IEnumerable{Face}, Frame3D, Angle)"/>
@@ -262,7 +262,7 @@ public static partial class Operations
         {
             // build123d fuses the last solid with all the others
             var last = newSolids[^1];
-            newSolids = [last.Fuse(newSolids.Take(newSolids.Count - 1)).AfterSteps(newSolids)];
+            newSolids = [FusedAfterSteps(last, newSolids.Take(newSolids.Count - 1), newSolids)];
         }
         if (clean)
         {
@@ -275,9 +275,10 @@ public static partial class Operations
         // profile's edges without naming them (the loft a taper falls back on) would have them called new. Then Select.New
         // says it doesn't know, rather than give a wrong list. Who made what needs no record: all of it is the extrusion's
         var record = Recorded([.. faces], newSolids);
+        ModelHistory? partial = null;
         if (taper != 0 && record is not null && !record.KeepsAllOf(faces.Select(f => (Shape)f), TopoUtil.MakeCompound(newSolids), everyPiece: true))
-            record = null;
-        return (Part)new Part(new ShapeList<Shape>(newSolids).Solids()).MadeBy(record, CreditRule.ConsumeAll, "Extrude");
+            (record, partial) = (null, record);
+        return (Part)new Part(new ShapeList<Shape>(newSolids).Solids()).MadeBy(record, CreditRule.ConsumeAll, "Extrude", trust: TagTrust.Replaces, partial: partial);
     }
 
     // ---- project_workplane ----
@@ -514,6 +515,15 @@ public static partial class Operations
         return ThickenCore([.. toThicken], amount, options ?? ModelThickenOptions.Default);
     }
 
+    // The pieces of an operation fused, with their records and the fuse's. Theirs are read first: pieces that don't meet are
+    // the same solids in the result, which the fuse's record is then noted of (decision 77010)
+    private static Shape FusedAfterSteps(Shape first, IEnumerable<Shape> rest, IReadOnlyList<Shape> pieces)
+    {
+        List<(Shape, ModelHistory?)> records = [.. pieces.Select(p => (p, p.History))];
+        var fused = first.Fuse(rest);
+        return fused.History is { } step ? fused.MadeBy(ModelHistory.AfterSteps(records, step)) : fused;
+    }
+
     private static Part ThickenCore(IReadOnlyList<Face> faces, double amount, ModelThickenOptions options, IEnumerable<IShape>? given = null)
     {
         using var log = HistoryLog.Open();
@@ -529,9 +539,14 @@ public static partial class Operations
             if (normalOverride is { } up)
                 QuietChecks.ThickenSide(face, up);
             foreach (var sign in both ? new[] { 1, -1 } : [1])
-                newSolids.Add(double.IsFinite(amount) && amount != 0
-                    ? Failures.Doing(() => "thicken", () => SolidExtensions.ThickenCore(face, amount, faceNormal * sign, tolerance))
-                    : throw new LayerArgumentOutOfRangeException(nameof(amount), amount, "A thickness must be a non-zero number."));
+            {
+                if (!double.IsFinite(amount) || amount == 0)
+                    throw new LayerArgumentOutOfRangeException(nameof(amount), amount, "A thickness must be a non-zero number.");
+                var slab = Failures.Doing(() => "thicken", () => SolidExtensions.ThickenCore(face, amount, faceNormal * sign, tolerance));
+                // The walls, which the kernel's record says nothing of, told from what it does say (decision 2759), before a fuse
+                // or a clean-up takes away the edges they are told by (decision 77008)
+                newSolids.Add(slab.History is { } kernels ? slab.MadeBy(kernels.NamingWalls([face], slab)) : slab);
+            }
         }
         // Each face is thickened by itself, so where two meet at a corner it is left as the slabs leave it: said (decision 3669)
         if (faces.Count > 1)
@@ -542,18 +557,17 @@ public static partial class Operations
                 return both ? new[] { way, -way } : [way];
             })], tolerance);
         if (newSolids.Count > 1)
-            newSolids = [newSolids[0].Fuse(newSolids.Skip(1)).AfterSteps(newSolids)];
+            newSolids = [FusedAfterSteps(newSolids[0], newSolids.Skip(1), newSolids)];
         if (clean)
             newSolids = [.. newSolids.Select(s => s.Clean())];
         // Each face is kept as one side of its solid, the far side generated from it and the walls from its edges: a record
         // that doesn't say where a face, edge or vertex went would call its kept self new, so it is dropped and Select.New
         // says it doesn't know (decision 2763). Thickened both ways, the face is inside and goes, so that is unknown too
         var record = Recorded([.. faces], newSolids);
+        ModelHistory? partial = null;
         if (record is not null && !record.KeepsAllOf(faces.Select(f => (Shape)f), TopoUtil.MakeCompound(newSolids), everyPiece: true))
-            record = null;
-        // The walls, which the kernel's record names nowhere, named from what it does name (decision 2759)
-        record = record?.NamingWalls(faces, TopoUtil.MakeCompound(newSolids));
+            (record, partial) = (null, record);
         // Everything thickened is the thickening's own, whatever its record says: the faces are consumed
-        return (Part)new Part(newSolids).MadeBy(record, CreditRule.ConsumeAll, "Thicken");
+        return (Part)new Part(newSolids).MadeBy(record, CreditRule.ConsumeAll, "Thicken", trust: TagTrust.Replaces, partial: partial);
     }
 }

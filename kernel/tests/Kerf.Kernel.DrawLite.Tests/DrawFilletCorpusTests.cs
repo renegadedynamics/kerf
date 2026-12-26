@@ -390,11 +390,12 @@ public class DrawFilletCorpusTests(ITestOutputHelper output) : ICorpusTest
         // 723, as 12 of modalg_7's chamfers and fillets state the fit's error plus the approximation tolerance, over their
         // scripts' checkmaxtol ceiling of 1e-4, each failing only for that (and two for figures decision 1784 pins), checked
         // by OnlyTheHonestToleranceDiffers (decision 3428). Lane OFS (0.13.0): OK 722, as bug31601's thick solid gave its input
-        // back as a success and is now refused (decision 3551), attributed.
+        // back as a success and is now refused (decision 3551), attributed. Lane FCR (0.14.0): OK 720, as the corners of simple/W4
+        // and tolblend_simple/F4 were filled with patches off the ball and are now refused (decision 86505), attributed.
         Assert.Equal(894, aScans.Count);
         Assert.Empty(aRunnableBefore);
         Assert.Equal(884, aNew.Count);
-        Assert.True(aRuns.Count(r => r.Status == "OK") >= 722, $"{aRuns.Count(r => r.Status == "OK")}");
+        Assert.True(aRuns.Count(r => r.Status == "OK") >= 720, $"{aRuns.Count(r => r.Status == "OK")}");
         Assert.Equal(84, aRuns.Count(r => r.Status.StartsWith("SKIPPED", StringComparison.Ordinal)));
         Assert.All(aRuns, Check);
     }
@@ -422,6 +423,9 @@ public class DrawFilletCorpusTests(ITestOutputHelper output) : ICorpusTest
         ["blend/simple/C8"] = "the fillet on the ball (0.11 off it before, 2.1e-6 now): its area 9781.91, OCCT's script holds its off-ball 9640.68 (decisions 2157, 2160)",
         ["blend/simple/D1"] = "the fillet on the ball, as C8's: its area 10080.1, OCCT's script holds its off-ball 9940.87 (decisions 2157, 2160)",
         ["blend/complex/A7"] = "its second fillet, which OCCT fails (its TODO), now builds, valid, its walked faces on the ball; the script expects an area of 0 (decision 2164)",
+        // Lane FCR: patches at a corner of two rounds, held against the ball (decision 86505)
+        ["blend/simple/W4"] = "the patch at its corner is folded: its area comes out negative and it can't be meshed; OCCT's script checks only the whole area (decision 86505)",
+        ["blend/tolblend_simple/F4"] = "the patch at its corner stands up to 0.033 outside the body the rounds are cut from; OCCT's script checks only the whole area (decision 86505)",
         // Unit 15W2: the evolving radius on the ball (decisions 2215 to 2217)
         // Unit 15AK: the envelope of the balls (decisions 2269, 2273)
         ["blend/buildevol/B4"] = "the surface its balls sweep folds: 10 to 20 over a radian of a cone's base, the larger balls covering the smaller "

@@ -503,7 +503,7 @@ public static class MeasureOperations
         /// </summary>
         /// <returns>
         /// Whether it does, or where the classifier couldn't decide, a failure with <see cref="MeasurementDiagnostics.ClassificationUnknown"/> naming
-        /// the point and why (decision 2941): every line it tried touched a B-spline or Bézier face too closely to prove where
+        /// the point and why (decision 2941): every line it tried touched a curved face (B-spline, Bézier, revolved or extruded) too closely to prove where
         /// it crosses, or the proof's work for the point ran out. Never a guess.
         /// </returns>
         /// <exception cref="ArgumentException">The shape is null, the point has a NaN or infinite coordinate (or one past 2e100), or the tolerance is

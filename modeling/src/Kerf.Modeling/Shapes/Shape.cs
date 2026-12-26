@@ -133,15 +133,16 @@ public static partial class ShapeExtensions
         /// more.
         /// </summary>
         /// <remarks>
-        /// Only for an algorithm whose history names every sub-shape of its inputs that it copies (as the kernel does when
+        /// <paramref name="replaces"/> for one that puts a new sub-shape of the same kind in another's place (an offset), which is
+        /// then gone (<see cref="ModelHistory.FromReplacing"/>). Only for an algorithm whose history names every sub-shape of its inputs that it copies (as the kernel does when
         /// it has to write into one), modified into its copy: one it doesn't name would be called new.
         /// </remarks>
-        internal TSelf MadeFrom(ShapeHistory history, IReadOnlyList<Shape> inputs)
+        internal TSelf MadeFrom(ShapeHistory history, IReadOnlyList<Shape> inputs, bool replaces = false)
         {
             if (HistoryLog.Current is null)
                 return self;
             // The kernel's history whole, as a Boolean's is: it already holds every relation, so nothing is asked again
-            var step = ModelHistory.FromHistory(history, inputs);
+            var step = replaces ? ModelHistory.FromReplacing(history, inputs, self.AsShape()) : ModelHistory.FromHistory(history, inputs);
             return self.MadeBy(ModelHistory.AfterSteps(inputs, step));
         }
 
@@ -168,6 +169,8 @@ internal sealed class HistoryLog : IDisposable
     private readonly HistoryLog? _outer;
     private readonly Dictionary<Shape, ModelHistory> _records = new(ShapeComparer.Same);
     private List<ModelShape>? _inputs;
+    // Those of the inputs that work on the rest: what a cut takes away, what is joined on
+    private HashSet<ModelShape>? _tools;
 
     private HistoryLog()
     {
@@ -193,7 +196,7 @@ internal sealed class HistoryLog : IDisposable
 
     /// <summary>
     /// Notes an object the operation was given, so that the lineage of what it makes reads who made each of its sub-shapes
-    /// (<see cref="ModelShape.MadeBy(ModelHistory?, CreditRule, string, IEnumerable{Shape}?)"/>). A shape given as a kernel shape brings none:
+    /// (<see cref="ModelShape.MadeBy(ModelHistory?, CreditRule, string, IEnumerable{Shape}?, TagTrust, ModelHistory?, Transform3D?)"/>). A shape given as a kernel shape brings none:
     /// what came from it is unknown from this operation on.
     /// </summary>
     internal void Bring(IShape? input)
@@ -213,6 +216,23 @@ internal sealed class HistoryLog : IDisposable
         foreach (var input in inputs)
             Bring(input);
     }
+
+    /// <summary>
+    /// Notes the objects an operation works with on the one brought first (what is cut away, joined on or intersected with):
+    /// inputs like the others, but a tag lost with one is no loss to warn of (the owner's ruling, 24 December 2026).
+    /// </summary>
+    internal void BringTools(IEnumerable<ModelShape> tools)
+    {
+        foreach (var tool in tools)
+        {
+            Bring(tool);
+            if (!_inputs!.Take(_inputs!.Count - 1).Contains(tool, ReferenceEqualityComparer.Instance))
+                (_tools ??= new(ReferenceEqualityComparer.Instance)).Add(tool);
+        }
+    }
+
+    /// <summary>Whether an input was brought as a tool (<see cref="BringTools"/>).</summary>
+    internal bool IsTool(ModelShape input) => _tools is not null && _tools.Contains(input);
 
     /// <summary>The objects the operation was given, as noted.</summary>
     internal IReadOnlyList<ModelShape> Inputs => _inputs ?? [];

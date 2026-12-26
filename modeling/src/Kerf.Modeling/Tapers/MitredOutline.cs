@@ -74,9 +74,10 @@ internal sealed class MitredOutline
 
     /// <summary>
     /// The wire made again of its sides, those that continue each other (<see cref="HasSplitSide"/>) made one, each corner
-    /// merged away within Kerf.Modeling's linear tolerance of the side that replaces it; null if none were merged.
+    /// merged away within Kerf.Modeling's linear tolerance of the side that replaces it, with the edges of
+    /// <paramref name="wire"/> each side was made of; null if none were merged.
     /// </summary>
-    public static Wire? Merged(Wire wire)
+    public static (Wire Wire, IReadOnlyList<(Edge Side, IReadOnlyList<Edge> Of)> Sides)? Merged(Wire wire)
     {
         if (Sides(wire) is not { Merged: true } read)
             return null;
@@ -94,7 +95,7 @@ internal sealed class MitredOutline
                 edges.Add(ShapeBuilders.ThreePointArcEdge(start, new Point3D(s.Cx + s.Radius * Math.Cos(middle), s.Cy + s.Radius * Math.Sin(middle), 0), finish));
             }
         }
-        return WireExtensions.MakeWireOrEmpty(edges);
+        return (WireExtensions.MakeWireOrEmpty(edges), [.. edges.Zip(read.Of)]);
     }
 
     /// <summary>The wire, if it is one of these (closed, of lines and circular arcs, no spike); null otherwise.</summary>
@@ -115,8 +116,8 @@ internal sealed class MitredOutline
     }
 
     // The wire's sides as it travels, neighbours on one line or circle joined smoothly merged into one, and the turn at the
-    // start of each; null if it isn't of lines and arcs, isn't closed, or has a spike
-    private static (Side[] Sides, double[] Turns, bool Merged)? Sides(Wire wire)
+    // start of each, and the edges each was made of; null if it isn't of lines and arcs, isn't closed, or has a spike
+    private static (Side[] Sides, double[] Turns, bool Merged, List<List<Edge>> Of)? Sides(Wire wire)
     {
         var edges = wire.OrderedEdges().ValueOrFailure().ToList();
         if (edges.Count == 0 || edges.Any(e => e.GeometryKind is not (GeometryKind.Line or GeometryKind.Circle)))
@@ -151,6 +152,7 @@ internal sealed class MitredOutline
         // corners merged away are kept, so each is within the tolerance of the side that replaces it
         bool merged = false;
         var gone = sides.Select(_ => new List<(double X, double Y)>()).ToList();
+        var of = edges.Select(e => new List<Edge> { e }).ToList();
         for (int k = sides.Count - 1; k > 0; k--)
             if (Continues(sides[k - 1], sides[k], [.. gone[k - 1], .. gone[k]], scale))
             {
@@ -159,6 +161,8 @@ internal sealed class MitredOutline
                 sides[k - 1] = Join(sides[k - 1], sides[k]);
                 sides.RemoveAt(k);
                 gone.RemoveAt(k);
+                of[k - 1].AddRange(of[k]);
+                of.RemoveAt(k);
                 merged = true;
             }
         if (sides.Count > 1 && Continues(sides[^1], sides[0], [.. gone[^1], .. gone[0]], scale))
@@ -167,6 +171,8 @@ internal sealed class MitredOutline
             gone[0].Add((sides[0].X0, sides[0].Y0));
             sides[0] = Join(sides[^1], sides[0]);
             sides.RemoveAt(sides.Count - 1);
+            of[0].AddRange(of[^1]);
+            of.RemoveAt(of.Count - 1);
             merged = true;
         }
         var n = sides.Count;
@@ -181,7 +187,7 @@ internal sealed class MitredOutline
                 return null;   // a spike
             turns[k] = turn;
         }
-        return ([.. sides], turns, merged);
+        return ([.. sides], turns, merged, of);
     }
 
     // Whether b continues a: two lines going the same way whose corner (and every corner already merged into either) lies

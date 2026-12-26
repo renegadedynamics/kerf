@@ -225,12 +225,13 @@ public class RegionTagTests
     }
 
     [Fact]
-    public void What_regions_are_made_into_refuses_their_tags_and_untagged_curves_give_what_they_gave()
+    public void What_regions_are_made_into_has_their_tags_and_untagged_curves_give_what_they_gave()
     {
         var frame = Frame();
         var regions = Regions(frame.WithTag("bottom", At(frame, 20, 0)));
         var extruded = Extrude(regions, 5).Value;
-        Assert.Equal(ModelingDiagnostics.TagNotCarried, extruded.Tagged("bottom").Error!.Code);
+        Assert.Equal(0, extruded.TaggedFace("bottom").Value.Center().Y, 9);
+        Assert.Equal(0, extruded.TaggedEdge("bottom").Value.Center().Z, 9);
         var plain = Regions(frame);
         Assert.Empty(plain.Tags);
         Assert.Equal(plain.Area, regions.Area, 12);

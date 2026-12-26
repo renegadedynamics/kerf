@@ -667,17 +667,21 @@ public class ChamferTightCornersTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void A_hole_in_the_chamfers_way_fails_the_check_and_nothing_is_built()
+    public void A_hole_in_the_chamfers_way_is_drilled_through_it()
     {
-        // A hole of radius 0.5, 1.5 in from a side: the chamfer of 3 would run through it, which the outline doesn't know
+        // A hole of radius 0.5, 1.5 in from a side: the chamfer of 3 runs through it, which the outline doesn't know: the check fails, and since
+        // decision 86101 the chamfer of the prism without the hole is drilled
         Shape prism = Prism(40, 30, 30, 1.7);
         Shape drilled = prism.Cut(Solid.Cylinder(0.5, 30, new Frame3D(new Point3D(1.5, 15, 0), Direction3D.D.Z)).Value.Shape).Value.Shape;
         Edge[] loop = [.. Top(drilled, 30).OuterWire().Value.AllEdges()];
         Assert.Equal(8, loop.Length);
         Result<ShapeWithHistory<Shape>> made = drilled.Chamfer(loop, 3, Collapse);
-        Assert.False(made.IsSuccess);
-        Assert.Equal(FilletDiagnostics.Failed, made.Error!.Code);
-        Assert.Contains("couldn't be built", made.Error.Message, StringComparison.Ordinal);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.True(new Kerf.Engine.Healing.Checks.Analyzer(made.Value.Shape).IsValid());
+
+        // The hole's middle is 1.5 under the slope, so it's 28.5 long on average
+        double plain = prism.Chamfer([.. Top(prism, 30).OuterWire().Value.AllEdges()], 3, Collapse).Value.Shape.IntegrateVolume().Value;
+        Assert.Equal(Math.PI / 4 * 28.5, plain - made.Value.Shape.IntegrateVolume().Value, 1e-3);
     }
 
     [Fact]

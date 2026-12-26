@@ -749,7 +749,7 @@ public class LoftCoverageTests
     {
         foreach (var name in Variants)
         {
-            var (sections, closed, _) = LoftRulesTests.Variant(name);
+            var (sections, closed, _) = LoftRulesTests.Variant(name, asRecorded: true);
             foreach (var rule in Rules)
                 foreach (var square in new[] { false, true })
                 {

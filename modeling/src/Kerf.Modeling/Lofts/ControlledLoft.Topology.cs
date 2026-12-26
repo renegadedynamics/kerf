@@ -731,8 +731,15 @@ internal static partial class ControlledLoft
         // the rows', their pieces where other sections split them; the caps by the end sections (a face given, modified)
         var modified = new Dictionary<Shape, List<Shape>>(ShapeComparer.Same);
         var generated = new Dictionary<Shape, List<Shape>>(ShapeComparer.Same);
+        // Its edges where the faces run on smoothly are marked so, as an extrusion's, Sweeps.Loft's and a STEP file's are
+        // (decision 86406): a draft or a fillet goes on over such an edge, and a drawing shows it as smooth
+        var marked = Failures.Get(result.MarkSmoothEdges(), () => "marking a loft's smooth edges");
+        result = marked.Shape;
         void Add(Dictionary<Shape, List<Shape>> map, Shape from, Shape to)
         {
+            // The parts were built before the marks: each in the result is its marked copy
+            if (marked.History.Modified(to) is [var its])
+                to = its;
             if (!map.TryGetValue(from, out var list))
                 map[from] = list = [];
             if (!list.Any(x => x.IsSame(to)))
@@ -869,9 +876,10 @@ internal static partial class ControlledLoft
                 foreach (var piece in loops.SelectMany(x => x.Sections[rows[capRows[c]].Section - first].Pieces))
                     Add(generated, piece.Edge, caps[c]);
         }
-        // Each piece of the result found again in the solid as it was made (the shell keeps them as built)
+        // Each piece of the result found again in the solid as it was made (the shell keeps them as built). The loft makes
+        // every part itself and names what it kept of what it was given, so the rest is gone
         var record = ModelHistory.FromAlgorithm(s => modified.TryGetValue(s, out var m) ? m : [],
-                                                s => generated.TryGetValue(s, out var g) ? g : [], given, result);
+                                                s => generated.TryGetValue(s, out var g) ? g : [], _ => true, given, result);
         if (!record.NamesEveryPieceOf(given, result))
             record = null;
         return (result, record, sides);

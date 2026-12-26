@@ -22,6 +22,9 @@ public static partial class ShapeExtensions
         return shape.IsEmpty ? default : Kerf.Measurement.MeasureOperations.CheckedBounds(shape, optimal);
     }
 
+    // A vertex's point, or the origin of any other shape's placement (decision 84504)
+    private static Point3D PositionOf(Shape shape) => shape.IsVertex() ? ((Vertex)shape).Point : shape.Placement.Origin;
+
     extension<TSelf>(TSelf self) where TSelf : IShape
     {
         // ---- Kind ----
@@ -59,13 +62,21 @@ public static partial class ShapeExtensions
             }
         }
 
-        /// <summary>The position part of the shape's Placement.</summary>
+        /// <summary>
+        /// Where the shape is: a vertex's own point, as <c>Center()</c> gives it; for any other shape the origin of its
+        /// <c>Placement</c>, which says where the shape was put, not where its geometry is.
+        /// </summary>
+        /// <remarks>
+        /// Until 0.14 a vertex gave its placement's origin too: the same point for all eight corners of a box (decision
+        /// 84504). That is still <c>vertex.Placement.Origin</c>, and it is what <c>WithPosition</c> replaces.
+        /// </remarks>
+        /// <exception cref="InvalidOperationException">The shape is empty.</exception>
         public Point3D Position
         {
             get
             {
                 self.NeedsGeometry("position");
-                return self.Placement.Origin;
+                return ShapeExtensions.PositionOf(self.AsShape());
             }
         }
 
