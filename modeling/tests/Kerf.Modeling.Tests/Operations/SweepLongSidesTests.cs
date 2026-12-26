@@ -14,6 +14,16 @@ public class SweepLongSidesTests
 
     private static Angle Deg(double degrees) => Angle.FromDegrees(degrees);
 
+    // Kernel decision 84703: a loft whose search stopped at a limit isn't said to fold
+    [Fact]
+    public void An_unfinished_search_is_told_from_a_fold()
+    {
+        Diagnostic fold = Diagnostic.Error(ConstructionDiagnostics.LoftFolds, "x");
+        Assert.False(SolidExtensions.SearchUnfinished(fold));
+        Assert.True(SolidExtensions.SearchUnfinished(fold.WithValue("steps", 2).WithValue("work-limit", 1)));
+        Assert.True(SolidExtensions.SearchUnfinished(fold.WithValue("pairs", 2).WithValue("pairs-limit", 1)));
+    }
+
     private static Sketch Gutter(double outer, double inner) => FillOutline([
         new CenterArc(P(0, 0), outer, Deg(180), Deg(180)), new Line(P(outer, 0), P(inner, 0)),
         new CenterArc(P(0, 0), inner, Deg(0), Deg(-180)), new Line(P(-inner, 0), P(-outer, 0))]).Value;
