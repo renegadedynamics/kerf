@@ -748,7 +748,11 @@ public class ConstrainedLines : BaseCurveObject
     public static Result<ConstrainedLines> Make(Tangent first, Tangent second, Func<ShapeList<Edge>, IEnumerable<Edge>>? selector = null) =>
         Failures.Try(() => new ConstrainedLines(first, second, selector));
 
-    /// <summary>The lines tangent to two curves, or to a curve and through a point.</summary>
+    /// <summary>
+    /// The lines tangent to two curves, or to a curve and through a point, each from the one contact to the other. Where the
+    /// two touch each other the contacts are one point, and the tangent there is centred on it, as long as the smaller of
+    /// the two is across (a circle's diameter).
+    /// </summary>
     /// <exception cref="ArgumentException">Both are points: there is no curve to be tangent to.</exception>
     public ConstrainedLines(Tangent first, Tangent second, Func<ShapeList<Edge>, IEnumerable<Edge>>? selector = null)
         : base(() => ConstrainedArcs.Select(CurveObjects.Solved("lines", () => Lines(first, second)), selector))

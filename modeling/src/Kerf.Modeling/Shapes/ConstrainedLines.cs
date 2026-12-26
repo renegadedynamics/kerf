@@ -436,15 +436,53 @@ internal static class ConstrainedSolvers
         var a2 = AsGccArg(two);
         var lines = Solved(Tangents2D.Lines(a1.Target, a2.Target, Angle.FromRadians(Constants.Tolerance)), "Unable to find common tangent line(s)");
         var edges = new List<Edge>();
+        var touching = new List<Point2D>();
         foreach (var line in lines)
         {
             var (pt1, pt2) = (line.Contacts[0].Point, line.Contacts[1].Point);
             var separation = pt1.DistanceTo(pt2);
-            if (double.IsNaN(separation) || separation < Constants.Tolerance)
+            if (double.IsNaN(separation))
                 continue;   // degenerate
-            edges.Add(EdgeFromLine(pt1, pt2));
+            if (separation >= Constants.Tolerance)
+                edges.Add(EdgeFromLine(pt1, pt2));
+            else if (!touching.Any(p => p.DistanceTo(pt1) < Constants.Tolerance) && TangentWhereTheyTouch(one, two, a1, a2, line.Contacts) is { } edge)
+            {
+                touching.Add(pt1);
+                edges.Add(edge);
+            }
         }
         return new ShapeList<Edge>(edges.Select(e => e));
+    }
+
+    // The tangent at the point where the two touch each other (decision 87608): there are no two contacts to end it at, so it
+    // is centred on the one, as long as the smaller of the two is across. Null where they cross there instead
+    private static Edge? TangentWhereTheyTouch(Tangent one, Tangent two, GccArg a1, GccArg a2, IReadOnlyList<TangentContact2D> contacts)
+    {
+        Vector2D? Along(GccArg arg, TangentContact2D contact)
+        {
+            if (arg.H2d is not { } curve)
+                return null;
+            var way = curve.Derivatives(contact.TargetParameter, 1).FirstDerivative;
+            return way.Magnitude > 0 ? way / way.Magnitude : null;
+        }
+        var (way1, way2) = (Along(a1, contacts[0]), Along(a2, contacts[1]));
+        if ((way1 ?? way2) is not { } way || (way1 is { } w1 && way2 is { } w2 && Math.Abs(w1.Cross(w2)) > 1e-4))
+            return null;
+        var across = new[] { one, two }.Select(Across).Where(d => d > 0).DefaultIfEmpty(0).Min();
+        var (at, half) = (contacts[0].Point, way * (across / 2));
+        return across > Constants.Tolerance ? EdgeFromLine(at - half, at + half) : null;
+    }
+
+    // How far across a target is: a circle's diameter, whatever part of it is given; of another curve the longest side of its
+    // box; 0 for a point
+    private static double Across(Tangent target)
+    {
+        if (target.Edge is not { } edge)
+            return 0;
+        if (edge.GeometryKind == GeometryKind.Circle && edge.Radius is { } radius)
+            return 2 * radius;
+        var box = edge.BoxWithWarnings();
+        return Math.Max(box.Maximum.X - box.Minimum.X, box.Maximum.Y - box.Minimum.Y);
     }
 
     internal static ShapeList<Edge> TanOrientedLines(Tangent tangent, Axis3D reference, double angle)
