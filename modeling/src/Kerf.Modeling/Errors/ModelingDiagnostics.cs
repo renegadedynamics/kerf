@@ -1360,7 +1360,8 @@ public static class ModelingDiagnostics
     /// A warning: the <see cref="NetworkSurface"/> was fitted approximately (<see cref="NetworkFit.ExactElseApproximate"/>),
     /// or within its tolerance as asked (<see cref="NetworkFit.WithinTolerance"/>, value <c>fit</c> 1, else 0), not built
     /// exactly through its curves; it is within its tolerance of them, measured. Values <c>deviation</c>, <c>tolerance</c>
-    /// and <c>fit</c>: <c>modeling.network-approximate</c>.
+    /// and <c>fit</c>; and where the fit has more poles than the surface built exactly, <c>poles</c> and <c>exact</c>, the
+    /// two counts, which the message gives too: <c>modeling.network-approximate</c>.
     /// </summary>
     public static DiagnosticCode NetworkApproximate { get; } = new("modeling.network-approximate");
 
@@ -1372,6 +1373,24 @@ public static class ModelingDiagnostics
     /// <c>bulge</c> (mm), <c>x</c>, <c>y</c>, <c>z</c>: <c>modeling.network-ripples</c>.
     /// </summary>
     public static DiagnosticCode NetworkRipples { get; } = new("modeling.network-ripples");
+
+    /// <summary>
+    /// A warning: a <see cref="NetworkSurface"/> built exactly was left with a crease of 0.003° or more between its curves,
+    /// along one of them, where the curves across it cross it at different fractions of their lengths (decision 84103).
+    /// Without it the surface is smooth there, or creased by less. A crease is left only where the smooth form can't be had:
+    /// the message says why, and the value <c>reason</c> is one of these: 1, it would take over four times the poles; 2, it would
+    /// bend much more sharply than the creased surface, or fold; 3, it couldn't be made (nor is
+    /// one tried for an approximate surface), or failed a check that this one passes; 4, the
+    /// crease is where arcs of 150° or more are made in pieces, which it can't take out; 5, a curve given turns a corner
+    /// there, and the surface turns there by more than the corner does; 6, a family is closed. A corner that a curve given turns
+    /// itself isn't one, nor a turn of up to half as much again as far as the curves either side. Other values: <c>angle</c> (degrees, the largest turn of its normal), <c>x</c>, <c>y</c>, <c>z</c>
+    /// where, and <c>rail</c> or <c>section</c> the curve it runs along (from 0): <c>modeling.network-creased</c>. A creased
+    /// face can't be thickened, hollowed or offset, and a fillet beside it can fail or be held to a smaller radius. The
+    /// message says what may help for its reason. A fit (<see cref="NetworkFit.WithinTolerance"/>) leaves no crease, but through
+    /// unevenly spaced crossings it can bend much more sharply between the curves. Provisional in 0.14: the code and its reasons
+    /// may change.
+    /// </summary>
+    public static DiagnosticCode NetworkCreased { get; } = new("modeling.network-creased");
 
     /// <summary>
     /// A <see cref="NetworkSurface"/> folds (its normal turning back or vanishing) or crosses itself. Values <c>x</c>,
