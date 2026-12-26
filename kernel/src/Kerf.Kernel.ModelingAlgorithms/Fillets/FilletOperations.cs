@@ -641,8 +641,9 @@ public static class FilletOperations
                     }
 
                     // Or whole circles mixed with other edges: the rims by their turned tool, then the rest (unit 18E)
+                    Diagnostic? overlap = null;
                     if (options.CheckResult && FilletLimits.RimsFirst(solid, specs, options,
-                                                                      (middle, rest) => middle.Fillet(rest, options, null, cancellationToken)) is { } staged)
+                                                                      (middle, rest) => middle.Fillet(rest, options, null, cancellationToken), out overlap) is { } staged)
                     {
                         return staged;
                     }
@@ -667,6 +668,11 @@ public static class FilletOperations
                     if (fit is { } known && FilletLimits.TooLarge(known, specs) is { } tooLarge)
                     {
                         faulty = [tooLarge, .. faulty];
+                    }
+
+                    if (overlap is not null)
+                    {
+                        faulty = [overlap, .. faulty];
                     }
 
                     // The reason, where it's known: an edge that ends on a seam (OCCT #26655), which couldn't be moved or the result proved (unit 15T4)
