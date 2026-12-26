@@ -219,6 +219,13 @@ internal sealed class TagReferee
                 else if (Touches(source.Shape, piece, at, !_copied))
                     source.May.Add(i);
             }
+            // Still there whole, it isn't in a longer piece as well: that is another solid's, grown past it
+            if (source.On.Any(i => Holds(_pieces[i].Piece, source.Shape)))
+                foreach (int i in source.Must.Where(i => !source.On.Contains(i)).ToList())
+                {
+                    source.Must.Remove(i);
+                    source.IfUnknown.Add(i);
+                }
         }
     }
 
@@ -445,12 +452,13 @@ internal sealed class TagReferee
             && !Of(_given[0], source.Type).Any(s => !s.IsSame(source) && went(s, piece, at));
 
         // Whether what isn't alone in reaching a piece may be its source: no other that could have gone there is nearer, or it could
-        // have gone to no nearer piece, as where several in a line are merged. A rounded offset's corner always may: which of several
+        // have gone to no nearer piece, as where several in a line are merged: for an edge, none nearer by more than the faces at its
+        // end moved, which may cut a short one's place off the merged one. A rounded offset's corner always may: which of several
         // near it was put to isn't shown by where it is, so a tag planted on a neighbour's is missed there
         bool Closest(Shape source, Shape piece, List<Point3D> at) => source.Type == ShapeKind.Vertex && faces.Rounded
             || Mean(source, at) is var own && !Of(_given[0], source.Type).Any(s => !s.IsSame(source) && Mean(s, at) < own - Near && went(s, piece, at))
             || Samples(source) is var from && Mean(piece, from) is var to
-                && !_pieces.Any(p => p.Piece.Type == piece.Type && !p.Piece.IsSame(piece) && Mean(p.Piece, from) < to - Near && went(source, p.Piece, p.At));
+                && !_pieces.Any(p => p.Piece.Type == piece.Type && !p.Piece.IsSame(piece) && Mean(p.Piece, from) < to - (source.Type == ShapeKind.Edge ? by : 0) - Near && went(source, p.Piece, p.At));
 
         // Whether a piece lies wholly on the surface a face went to: of the faces whose surfaces it lies on, this is the nearest
         bool Nearest(Shape source, List<Point3D> at)

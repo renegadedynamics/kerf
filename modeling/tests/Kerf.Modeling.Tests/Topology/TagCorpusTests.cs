@@ -551,8 +551,9 @@ public class TagCorpusTests(ITestOutputHelper output)
             crossed = (r.Next(3) == 0 ? Pick(Ops.Chamfer(before, next, again)) : Pick(Ops.Fillet(before, next, again))) ?? before;
         }
 
-        // Solids that share an edge or a corner, and the halves of one, of which one alone is changed
-        double side1 = 5 + r.Next(3), side2 = 5 + r.Next(3);
+        // Solids that share an edge or a corner, and the halves of one, of which one alone is changed. Their sizes are such that no
+        // move of one by 0.4 or 0.5 puts a corner just where the other has one: shapes alone don't tell two in one place apart
+        double side1 = 5 + r.Next(3), side2 = 5.3 + r.Next(3);
         Part first = new Box(side1, side1, side1), other = Placement.Translation((side1 + side2) / 2, (side1 + side2) / 2, r.Next(2) == 0 ? 0 : (side1 + side2) / 2) * new Box(side2, side2, side2);
         Apart("touching", Pick(first.Add(other)));
         Apart("halves", Pick(Ops.Split(first, Frame3D.At(new Point3D(0.5, 0, 0), zDirection: new Vector3D(1, r.Next(2) == 0 ? 0 : 0.3, 0)), Keep.Both)));
