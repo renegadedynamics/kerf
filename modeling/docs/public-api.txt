@@ -318,6 +318,11 @@ public sealed record Kerf.Modeling.CurveJoin : IEquatable<CurveJoin>
   public Point3D Point { get; init; }
   public bool Smooth { get; init; }
   public int Index { get; init; }
+public sealed class Kerf.Modeling.CurvePlacements : PlacementList, IEnumerable, IEnumerable<Placement>, IReadOnlyCollection<Placement>, IReadOnlyList<Placement>
+  public double Length { get; }
+  public double Spacing { get; }
+  public static Result<CurvePlacements> ByCount(IShape1D path, int count, bool rotate = true, bool endpoint = true, Vector3D? up = default)
+  public static Result<CurvePlacements> BySpacing(IShape1D path, double spacing, int? count = default, bool rotate = true, Vector3D? up = default)
 public readonly record struct Kerf.Modeling.CurvePosition : IEquatable<CurvePosition>
   public Point3D? Point { get; }
   public double? Value { get; }
@@ -331,6 +336,9 @@ public class Kerf.Modeling.Cylinder : BasePartObject, IEquatable<ModelShape>, IS
   public double Height { get; }
   public double Radius { get; }
   public static Result<Cylinder> Make(double radius, double height, Angle? sweepAngle = default, Placement? placement = default, Alignment? align = default)
+public static class Kerf.Modeling.DatumFrames
+  public static Result<Frame3D> Between(Face first, Face second)
+  public static Result<Frame3D> TangentTo(Face face, Point3D at)
 public enum Kerf.Modeling.DerivationKind
   FromSameKind = 0
   FromOtherKind = 1
@@ -842,13 +850,19 @@ public sealed record Kerf.Modeling.ModelExtrudeOptions : IEquatable<ModelExtrude
   public ModelExtrudeOptions()
   public const double DefaultMaxTaperDeviation = 0.05
   public Angle Taper { get; init; }
+  public Angle? SecondTaper { get; init; }
   public ImmutableArray<Vertex> RoundedCorners { get; init; }
   public TaperCorners TaperCorners { get; init; }
+  public ThinWall? Thin { get; init; }
   public Vector3D? Direction { get; init; }
   public bool BothDirections { get; init; }
   public bool Clean { get; init; }
+  public bool ExtendTarget { get; init; }
   public bool ReverseHoleTaper { get; init; }
+  public double EndOffset { get; init; }
   public double MaxTaperDeviation { get; init; }
+  public double StartOffset { get; init; }
+  public double? SecondAmount { get; init; }
   public static ModelExtrudeOptions Default { get; }
 public sealed record Kerf.Modeling.ModelFilletOptions : IEquatable<ModelFilletOptions>
   public ModelFilletOptions()
@@ -871,6 +885,12 @@ public sealed class Kerf.Modeling.ModelHistory
   public static ModelHistory FromHistory(ShapeHistory? history, IEnumerable<Shape>? existingInputs = default, IEnumerable<Shape>? addedInputs = default)
   public static ModelHistory FromRelocation(Shape before, Shape after)
   public static ModelHistory? Of<T>(IEnumerable<T> shapes) where T : IShape
+public sealed record Kerf.Modeling.ModelHoleOptions : IEquatable<ModelHoleOptions>
+  public ModelHoleOptions()
+  public Angle? DrillPoint { get; init; }
+  public bool FarSide { get; init; }
+  public static Angle UsualDrillPoint { get; }
+  public static ModelHoleOptions Default { get; }
 public sealed record Kerf.Modeling.ModelLoftOptions : IEquatable<ModelLoftOptions>
   public ModelLoftOptions()
   public CornerPairing CornerPairing { get; init; }
@@ -899,8 +919,16 @@ public sealed record Kerf.Modeling.ModelOffsetOptions : IEquatable<ModelOffsetOp
   public static ModelOffsetOptions Default { get; }
 public sealed record Kerf.Modeling.ModelRevolveOptions : IEquatable<ModelRevolveOptions>
   public ModelRevolveOptions()
+  public Angle? SecondAngle { get; init; }
+  public bool BothDirections { get; init; }
   public bool Clean { get; init; }
   public static ModelRevolveOptions Default { get; }
+public sealed record Kerf.Modeling.ModelRibOptions : IEquatable<ModelRibOptions>
+  public ModelRibOptions()
+  public bool BothDirections { get; init; }
+  public bool ExtendEnds { get; init; }
+  public double? Depth { get; init; }
+  public static ModelRibOptions Default { get; }
 public abstract class Kerf.Modeling.ModelShape : IEquatable<ModelShape>, IShape, IShape3D
   public Color? Color { get; }
   public ImmutableArray<Diagnostic> Warnings { get; }
@@ -1068,6 +1096,7 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode CurveToleranceUnmet { get; }
   public static DiagnosticCode CurvesEncloseNothing { get; }
   public static DiagnosticCode CurvesLeftOut { get; }
+  public static DiagnosticCode DatumFailed { get; }
   public static DiagnosticCode DerivationAmbiguous { get; }
   public static DiagnosticCode DerivationUnrecorded { get; }
   public static DiagnosticCode DraftFailed { get; }
@@ -1082,6 +1111,7 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode EncloseOpening { get; }
   public static DiagnosticCode EncloseSelfIntersects { get; }
   public static DiagnosticCode ExtentNotReached { get; }
+  public static DiagnosticCode ExtentSampled { get; }
   public static DiagnosticCode ExtrudeFailed { get; }
   public static DiagnosticCode FaceFailed { get; }
   public static DiagnosticCode FilletFailed { get; }
@@ -1089,6 +1119,7 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode ForeignSelection { get; }
   public static DiagnosticCode HoleChangedSolids { get; }
   public static DiagnosticCode HoleFailed { get; }
+  public static DiagnosticCode HolePointBreaksThrough { get; }
   public static DiagnosticCode HullFailed { get; }
   public static DiagnosticCode IntersectionCount { get; }
   public static DiagnosticCode IntersectionTangent { get; }
@@ -1186,12 +1217,18 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode PatchToleranceRaised { get; }
   public static DiagnosticCode PatchUnsettled { get; }
   public static DiagnosticCode PathNotJoined { get; }
+  public static DiagnosticCode PatternFailed { get; }
+  public static DiagnosticCode PipeFailed { get; }
   public static DiagnosticCode PointNotOnCurve { get; }
   public static DiagnosticCode PointNotOnFace { get; }
   public static DiagnosticCode PointOutsideFace { get; }
   public static DiagnosticCode PolylineCrossesItself { get; }
   public static DiagnosticCode ProjectionMisses { get; }
   public static DiagnosticCode RegionsNotPlanar { get; }
+  public static DiagnosticCode RevolveFailed { get; }
+  public static DiagnosticCode RibEndShort { get; }
+  public static DiagnosticCode RibFailed { get; }
+  public static DiagnosticCode RibNotReached { get; }
   public static DiagnosticCode SelectorNotApplicable { get; }
   public static DiagnosticCode SewInconsistent { get; }
   public static DiagnosticCode SewToleranceRaised { get; }
@@ -1227,6 +1264,7 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode ThickenCornerNotJoined { get; }
   public static DiagnosticCode ThickenFailed { get; }
   public static DiagnosticCode ThickenSideUnclear { get; }
+  public static DiagnosticCode ThinWallFailed { get; }
   public static DiagnosticCode ToleranceApplied { get; }
   public static DiagnosticCode ToleranceLarge { get; }
   public static DiagnosticCode TraceNotFlat { get; }
@@ -1371,13 +1409,15 @@ public static class Kerf.Modeling.Operations
   public static Result<ModelShape> Split<T>(IEnumerable<T> shapes, Frame3D plane, Keep keep = Keep.Top) where T : struct, IShape
   public static Result<ModelShape> Split<T>(IEnumerable<T> shapes, IShape2D tool, Keep keep = Keep.Top) where T : struct, IShape
   public static Result<Part> BoundingBox(IEnumerable<Part> shapes)
+  public static Result<Part> BoundingBox(IShape shape, double margin)
   public static Result<Part> BoundingBox(Part shape)
   public static Result<Part> Chamfer(IShape target, IEnumerable<Edge> edges, double distance, Angle angle, Face? reference = default, ChamferOptions? options = default)
   public static Result<Part> Chamfer(IShape target, IEnumerable<Edge> edges, double distance, ChamferOptions? options = default)
   public static Result<Part> Chamfer(IShape target, IEnumerable<Edge> edges, double distance, double secondDistance, Face? reference = default, ChamferOptions? options = default)
-  public static Result<Part> CutCounterBoreHole(Part part, IEnumerable<Placement> at, double radius, double counterBoreRadius, double counterBoreDepth, double? depth = default)
-  public static Result<Part> CutCounterSinkHole(Part part, IEnumerable<Placement> at, double radius, double counterSinkRadius, Angle counterSinkAngle, double? depth = default)
-  public static Result<Part> CutHole(Part part, IEnumerable<Placement> at, double radius, double? depth = default)
+  public static Result<Part> Chamfer(Part target, IEnumerable<Vertex> vertices, double distance)
+  public static Result<Part> CutCounterBoreHole(Part part, IEnumerable<Placement> at, double radius, double counterBoreRadius, double counterBoreDepth, double? depth = default, ModelHoleOptions? options = default)
+  public static Result<Part> CutCounterSinkHole(Part part, IEnumerable<Placement> at, double radius, double counterSinkRadius, Angle counterSinkAngle, double? depth = default, ModelHoleOptions? options = default)
+  public static Result<Part> CutHole(Part part, IEnumerable<Placement> at, double radius, double? depth = default, ModelHoleOptions? options = default)
   public static Result<Part> Draft(IShape target, Face face, Frame3D neutralPlane, Angle angle)
   public static Result<Part> Draft(IShape target, IEnumerable<Face> faces, Frame3D neutralPlane, Angle angle)
   public static Result<Part> Enclose(IEnumerable<IShape> surfaces, EncloseOptions? options = default)
@@ -1395,7 +1435,9 @@ public static class Kerf.Modeling.Operations
   public static Result<Part> OffsetFaces(Part target, IEnumerable<Face> faces, double distance)
   public static Result<Part> Revolve(IEnumerable<IShape> profiles, Axis3D axis, Angle? angle = default, ModelRevolveOptions? options = default)
   public static Result<Part> Revolve(IShape profile, Axis3D axis, Angle? angle = default, ModelRevolveOptions? options = default)
+  public static Result<Part> Revolve(IShape profile, Axis3D axis, Until until, Shape target, ModelRevolveOptions? options = default)
   public static Result<Part> Revolve<T>(IEnumerable<T> profiles, Axis3D axis, Angle? angle = default, ModelRevolveOptions? options = default) where T : struct, IShape
+  public static Result<Part> Rib(Part part, IShape line, Vector3D direction, double thickness, ModelRibOptions? options = default)
   public static Result<Part> Split(IEnumerable<Part> shapes, Frame3D plane, Keep keep = Keep.Top)
   public static Result<Part> Split(IEnumerable<Part> shapes, IShape2D tool, Keep keep = Keep.Top)
   public static Result<Part> Split(Part shape, Frame3D plane, Keep keep = Keep.Top)
@@ -1403,6 +1445,7 @@ public static class Kerf.Modeling.Operations
   public static Result<Part> Thicken(IEnumerable<IShape> faces, double amount, ModelThickenOptions? options = default)
   public static Result<Part> Thicken(IShape sheet, double amount, ModelThickenOptions? options = default)
   public static Result<Part> Thicken<T>(IEnumerable<T> faces, double amount, ModelThickenOptions? options = default) where T : struct, IShape
+  public static Result<Part> Web(Part part, IEnumerable<IShape> lines, Vector3D direction, double thickness, ModelRibOptions? options = default)
   public static Result<ShapeList<Wire>> ConnectEdges(IEnumerable<Edge> edges, double? tolerance = default)
   public static Result<ShapeList<Wire>> ConnectEdges(IEnumerable<IShape1D> curves, double? tolerance = default)
   public static Result<Sketch> Chamfer(Sketch target, IEnumerable<Vertex> vertices, double distance)
@@ -1436,6 +1479,7 @@ public static class Kerf.Modeling.Operations
   public static Result<Swept<ModelShape>> Sweep(IShape section, IShape1D path, ModelSweepOptions? options = default)
   public static Result<Swept<ModelShape>> Sweep<T>(IEnumerable<T> sections, IEnumerable<Edge> path, ModelSweepOptions? options = default) where T : struct, IShape
   public static Result<Swept<ModelShape>> Sweep<T>(IEnumerable<T> sections, IShape1D path, ModelSweepOptions? options = default) where T : struct, IShape
+  public static Result<Swept<Part>> Pipe(IShape1D path, double radius, double? wall = default, ModelSweepOptions? options = default)
   public static Result<Swept<Part>> Sweep(Sketch section, IShape1D path, ModelSweepOptions? options = default)
   public static Result<Swept<Sketch>> Sweep(Curve section, IShape1D path, ModelSweepOptions? options = default)
   public static Result<Wire> TangentChain(IShape within, Edge picked, Angle? tolerance = default)
@@ -2241,6 +2285,15 @@ public class Kerf.Modeling.Text : BaseSketchObject, IEquatable<ModelShape>, ISha
   public double FontSize { get; }
   public string Content { get; }
   public static Result<Text> Make(string text, double fontSize, ModelTextOptions? options = default)
+public sealed record Kerf.Modeling.ThinWall : IEquatable<ThinWall>
+  public JoinKind Join { get; init; }
+  public double InsideThickness { get; }
+  public double OutsideThickness { get; }
+  public double Thickness { get; }
+  public static ThinWall Centered(double thickness)
+  public static ThinWall Inside(double thickness)
+  public static ThinWall Outside(double thickness)
+  public static ThinWall TwoSided(double inside, double outside)
 public class Kerf.Modeling.ThreePointArc : BaseEdgeObject, IEquatable<ModelShape>, IShape, IShape1D, IShape3D
   public ThreePointArc(IEnumerable<Point3D> points)
   public ThreePointArc(Point3D point1, Point3D point2, Point3D point3)

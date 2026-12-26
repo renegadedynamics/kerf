@@ -62,6 +62,7 @@ public static partial class Operations
     /// <param name="at">Where each hole starts, its Z out of the part.</param>
     /// <param name="radius">The hole's radius.</param>
     /// <param name="depth">How deep each hole goes from its start plane; null for right through the part.</param>
+    /// <param name="options">A blind hole's drill point; null for the defaults, a flat floor. A plain hole has no head to put on the far side.</param>
     /// <returns>
     /// The drilled part, or the failure <see cref="ModelingDiagnostics.HoleFailed"/> saying which hole and why: a size
     /// that isn't a positive number, no placements, a hole starting inside the part or on no face's surface (over a pocket
@@ -72,14 +73,17 @@ public static partial class Operations
     /// code.
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="part"/>, <paramref name="at"/> or one of its placements is null.</exception>
-    public static Result<Part> CutHole(Part part, IEnumerable<Placement> at, double radius, double? depth = null)
+    public static Result<Part> CutHole(Part part, IEnumerable<Placement> at, double radius, double? depth = null, ModelHoleOptions? options = null)
     {
         var placements = Arguments(part, at);
         return Failures.Try(() =>
         {
             HoleChecks.Positive("radius", radius);
             HoleChecks.Depth(depth);
-            return Cut(part, placements, "hole", radius, depth, (length, back) => Shaft(radius, length, back), null);
+            var point = PointOf(options, radius, depth);
+            if (options?.FarSide == true)
+                throw Refused("A plain hole has no head to put on the far side: FarSide is for a counterbored or countersunk hole.");
+            return Cut(part, placements, "hole", radius, depth, (length, back) => Pointed(radius, length, back, point), null, point);
         });
     }
 
@@ -100,16 +104,20 @@ public static partial class Operations
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="part"/>, <paramref name="at"/> or one of its placements is null.</exception>
     public static Result<Part> CutCounterBoreHole(Part part, IEnumerable<Placement> at, double radius, double counterBoreRadius,
-                                                  double counterBoreDepth, double? depth = null)
+                                                  double counterBoreDepth, double? depth = null, ModelHoleOptions? options = null)
     {
         var placements = Arguments(part, at);
         return Failures.Try(() =>
         {
             HoleChecks.CounterBore(radius, counterBoreRadius, counterBoreDepth, depth);
+            var point = PointOf(options, radius, depth);
+            var seat = new HeadSeat("counterbore's floor", counterBoreDepth, radius, Cone: false,
+                                    "Give a shallower counterbore, or start the hole where the material is thicker.");
+            if (OnFarSide(options, depth))
+                return CutFromBothSides(part, placements, "counterbored hole", radius, counterBoreRadius, counterBoreDepth,
+                                        (length, back) => Shaft(counterBoreRadius, length, back), seat);
             return Cut(part, placements, "counterbored hole", counterBoreRadius, depth,
-                       (length, back) => Shaft(radius, length, back).Fuse(Shaft(counterBoreRadius, counterBoreDepth, back)),
-                       new HeadSeat("counterbore's floor", counterBoreDepth, radius, Cone: false,
-                                    "Give a shallower counterbore, or start the hole where the material is thicker."));
+                       (length, back) => Pointed(radius, length, back, point).Fuse(Shaft(counterBoreRadius, counterBoreDepth, back)), seat, point);
         });
     }
 
@@ -131,7 +139,7 @@ public static partial class Operations
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="part"/>, <paramref name="at"/> or one of its placements is null.</exception>
     public static Result<Part> CutCounterSinkHole(Part part, IEnumerable<Placement> at, double radius, double counterSinkRadius,
-                                                  Angle counterSinkAngle, double? depth = null)
+                                                  Angle counterSinkAngle, double? depth = null, ModelHoleOptions? options = null)
     {
         var placements = Arguments(part, at);
         return Failures.Try(() =>
@@ -140,21 +148,29 @@ public static partial class Operations
             var slope = Math.Tan(counterSinkAngle.Degrees / 2 * Constants.DegToRad);
             var cone = counterSinkRadius / slope;
             var down = Frame3D.At(new Point3D(0, 0, 0), zDirection: new Vector3D(0, 0, -1));
-            // Where the hole's floor cuts the cone off before it narrows to the hole, the countersink is all there is, and its
-            // floor what it has to sit on
-            double? floor = depth is { } d && d < cone && HoleChecks.SinkFloor(counterSinkRadius, cone, d) is var at0 && at0 >= radius - Constants.Tolerance ? at0 : null;
+            var point = PointOf(options, radius, depth);
+            var seat = new HeadSeat("countersink's ring (where it narrows to the hole)", (counterSinkRadius - radius) / slope, radius, Cone: true,
+                                    "Give a smaller countersink or a larger angle, or start the hole where the material is thicker.");
+            if (OnFarSide(options, depth))
+                return CutFromBothSides(part, placements, "countersunk hole", radius, counterSinkRadius, cone,
+                                        (length, back) => back > 0 ? ShapeBuilders.ConeSolid(counterSinkRadius, 0.0, length, down).Fuse(Shaft(counterSinkRadius, 0, back))
+                                            : ShapeBuilders.ConeSolid(counterSinkRadius, 0.0, length, down), seat);
+            // Where the hole's floor cuts the cone off before it narrows to the hole, the countersink is all there is but for a
+            // drill's point, and its floor what it has to sit on
+            double? floor = depth is { } d && d < cone && HoleChecks.SinkFloor(counterSinkRadius, cone, d) is var at0
+                            && at0 >= radius + (point is null ? -Constants.Tolerance : Constants.Tolerance) ? at0 : null;
+            if (floor is { } low)
+                seat = new HeadSeat("countersink's floor", depth!.Value, point is null ? low * 1e-3 : radius, Cone: false,
+                                    "Give a shallower countersink, or start the hole where the material is thicker.", low);
             return Cut(part, placements, "countersunk hole", counterSinkRadius, depth,
-                       (length, back) => floor is not null
-                           ? back > 0 ? HoleChecks.Sink(counterSinkRadius, cone, depth, down).Fuse(Shaft(counterSinkRadius, 0, back))
-                               : HoleChecks.Sink(counterSinkRadius, cone, depth, down)
-                           : back > 0
-                           ? Shaft(radius, length, back).Fuse(HoleChecks.Sink(counterSinkRadius, cone, depth, down), Shaft(counterSinkRadius, 0, back))
-                           : Shaft(radius, length, 0).Fuse(HoleChecks.Sink(counterSinkRadius, cone, depth, down)),
-                       floor is { } low
-                       ? new HeadSeat("countersink's floor", depth!.Value, low * 1e-3, Cone: false,
-                                      "Give a shallower countersink, or start the hole where the material is thicker.", low)
-                       : new HeadSeat("countersink's ring (where it narrows to the hole)", (counterSinkRadius - radius) / slope, radius, Cone: true,
-                                    "Give a smaller countersink or a larger angle, or start the hole where the material is thicker."));
+                       (length, back) =>
+                       {
+                           var sink = HoleChecks.Sink(counterSinkRadius, cone, depth, down);
+                           if (floor is not null && point is null)
+                               return back > 0 ? sink.Fuse(Shaft(counterSinkRadius, 0, back)) : sink;
+                           return back > 0 ? Pointed(radius, length, back, point).Fuse(sink, Shaft(counterSinkRadius, 0, back))
+                               : Pointed(radius, length, 0, point).Fuse(sink);
+                       }, seat, point);
         });
     }
 
@@ -171,6 +187,34 @@ public static partial class Operations
     private static Shape Shaft(double radius, double depth, double back) =>
         ShapeBuilders.CylinderSolid(radius, depth + back, Frame3D.At(new Point3D(0, 0, back), zDirection: new Vector3D(0, 0, -1)));
 
+    // A drill's point: how far its tip reaches past the full width, and the hole's radius there
+    private sealed record DrillTip(double Height, double Radius);
+
+    // The point the options ask of a hole, or null for a flat floor
+    private static DrillTip? PointOf(ModelHoleOptions? options, double radius, double? depth)
+    {
+        if (options?.DrillPoint is not { } angle)
+            return null;
+        if (!(angle.Degrees > 0 && angle.Degrees < 180))
+            throw Refused($"The drill point's angle must be more than 0° and less than 180°; it is {N(angle.Degrees)}°. 118° is usual. Leave it out for a flat floor.");
+        if (depth is null)
+            throw Refused("A hole right through the part has no floor for a drill point: give a depth, or leave the point out.");
+        return new DrillTip(radius / Math.Tan(angle.Radians / 2), radius);
+    }
+
+    private static bool OnFarSide(ModelHoleOptions? options, double? depth)
+    {
+        if (options?.FarSide != true)
+            return false;
+        if (depth is { } d)
+            throw Refused($"A head on the far side needs a hole right through the part, and this one is {N(d)} deep: leave the depth out.");
+        return true;
+    }
+
+    // A shaft with the point its drill leaves beyond its depth, if it has one
+    private static Shape Pointed(double radius, double depth, double back, DrillTip? point) => point is null ? Shaft(radius, depth, back)
+        : Shaft(radius, depth, back).Fuse(ShapeBuilders.ConeSolid(radius, 0.0, point.Height, Frame3D.At(new Point3D(0, 0, -depth), zDirection: new Vector3D(0, 0, -1))));
+
     // Where a counterbore's or countersink's head must sit: a counterbore's floor, at its depth from the start plane between
     // the hole's radius and the head's, or a countersink's cone, which narrows to the hole's radius at its ring's depth
     private sealed record HeadSeat(string What, double Depth, double Inner, bool Cone, string Advice, double? Outer = null);
@@ -179,7 +223,99 @@ public static partial class Operations
     private sealed record Start(string Where, Point3D Origin, Vector3D Z, Vector3D X);
 
     private static Part Cut(Part part, List<Placement> placements, string kind, double widest, double? depth,
-                            Func<double, double, Shape> ahead, HeadSeat? head)
+                            Func<double, double, Shape> ahead, HeadSeat? head, DrillTip? point = null)
+    {
+        var (starts, tools) = (new List<Start>(placements.Count), new List<Shape>(placements.Count));
+        if (point is not null)
+        {
+            // A pointed tool is a Boolean of its own: holes alike share one
+            var (made, make) = (new Dictionary<(double, double), Shape>(), ahead);
+            ahead = (length, back) => made.TryGetValue((length, back), out var tool) ? tool : made[(length, back)] = make(length, back);
+        }
+        AddTools(part, placements, kind, widest, depth, ahead, starts, tools);
+        if (point is not null)
+        {
+            var faces = part.Shape.Faces().Select(f => f.BoxWithWarnings()).ToList();
+            foreach (var (start, at) in starts.Zip(placements))
+                SayPointBreaksThrough(part.Shape, faces, start, at, depth!.Value, point);
+        }
+        return CutBy(part, kind, placements.Count, starts, tools, head, widest);
+    }
+
+    // Holes right through with their heads on the far side (decision 81208): each hole from its start, and each head from where its axis
+    // last leaves the part, cutting back towards the start, all in one cut. A head is a blind hole from there, so where it may start, what it
+    // removes behind that and whether it has a seat are decided as a near one's are
+    private static Part CutFromBothSides(Part part, List<Placement> placements, string kind, double radius, double widest, double headDepth,
+                                         Func<double, double, Shape> headTool, HeadSeat seat)
+    {
+        var (starts, tools) = (new List<Start>(placements.Count), new List<Shape>(2 * placements.Count));
+        AddTools(part, placements, kind, radius, null, (length, back) => Shaft(radius, length, back), starts, tools);
+        var far = starts.Select(s => FarEnd(part.Shape, s, widest)).ToList();
+        var ends = new List<Start>(placements.Count);
+        AddTools(part, far, $"{kind}'s far head", widest, headDepth, headTool, ends, tools);
+        return CutBy(part, kind, placements.Count, ends, tools, seat, widest);
+    }
+
+    // Where a hole's axis last leaves the part, its Z out of it there: on the part's skin, or in the mouth of a hole already there, whose
+    // face is flat
+    private static Placement FarEnd(Shape shape, Start start, double widest)
+    {
+        var (p, z) = (start.Origin, start.Z);
+        var minus = -z;
+        var reached = new List<double>();
+        if (Crossings(shape, p, minus, Constants.Tolerance) is { Count: > 0 } crossings)
+            reached.Add(crossings[^1]);
+        foreach (var face in shape.Faces())
+            if (face.TryGetPlane(out _) && face.NormalAt() is var normal && normal.Dot(minus) > 1e-9)
+            {
+                var t = (face.PositionAt(0.5, 0.5) - p).Dot(normal) / normal.Dot(minus);
+                if (t > Constants.Tolerance)
+                    reached.Add(t);
+            }
+        foreach (var t in reached.OrderDescending())
+        {
+            var plane = Frame3D.At(At(p, minus, t), start.X, minus);
+            var within = Math.Max(10 * Constants.Tolerance, 1e-12 * (Math.Abs(p.X) + Math.Abs(p.Y) + Math.Abs(p.Z) + widest));
+            if (StartFaces(shape, plane, plane.Origin, widest, false, within).Any(f => f.Normal.Dot(minus) > 1e-9))
+                return Placement.FromFrame(plane);
+        }
+        throw Refused($"{start.Where} has no face on the far side for its head to start from, along its axis.");
+    }
+
+    // A warning where only the point of a drill comes out of the part: the floor round it is still there, so the hole looks blind and isn't
+    private static void SayPointBreaksThrough(Shape shape, List<BoundingBox> faces, Start start, Placement at, double depth, DrillTip point)
+    {
+        // With no face near the point it comes out nowhere: a box only ever holds more than its shape
+        var tip = ShapeBuilders.ConeSolid(point.Radius, 0.0, point.Height, Frame3D.At(new Point3D(0, 0, -depth), zDirection: new Vector3D(0, 0, -1))).Moved(at);
+        var box = tip.BoxWithWarnings();
+        if (!faces.Any(f => f.Intersects(box)))
+            return;
+        var (p, z, x) = (start.Origin, start.Z, start.X);
+        var y = z.Cross(x);
+        var floor = At(p, z, -depth);
+        for (var k = 0; k < 9; k++)
+        {
+            var (across, angle) = (k == 8 ? 0 : point.Radius * (1 - 1e-6), k * Math.PI / 4);
+            if (Failures.Classified(shape, At(At(floor, x, across * Math.Cos(angle)), y, across * Math.Sin(angle)), Constants.Tolerance) != Containment.In)
+                return;   // its full width is out, or in a hole already there, which is plain to see
+        }
+        if (!(TopoUtil.BoolOp([tip], shape.Solids().Select(s => (Shape)s), BooleanKind.Cut).Solids().Sum(s => s.Volume) > 1e-9 * Math.PI * point.Radius * point.Radius * point.Height / 3))
+            return;
+        var said = Diagnostic.Warning(ModelingDiagnostics.HolePointBreaksThrough, $"{start.Where} is blind to its full width, but its drill point, {N(point.Height)} longer, comes "
+            + "out of the part or into a hole in it.");
+        var leaves = Crossings(shape, p, -z, Constants.Tolerance).Where(t => t > depth).FirstOrDefault(double.NaN);
+        // Along its axis only: said as a limit where the whole point is in the part at that depth
+        var most = leaves - point.Height;
+        if (most > 0 && most < depth && TopoUtil.BoolOp([((Shape)tip).Moved(Placement.Translation(z * (depth - most)))], shape.Solids().Select(s => (Shape)s), BooleanKind.Cut)
+                                                .Solids().Sum(s => s.Volume) <= 1e-9 * Math.PI * point.Radius * point.Radius * point.Height / 3)
+            said = (said with { Message = $"{said.Message} Along its axis the most depth that keeps the point in is {N(most)}." })
+                .WithValue(DiagnosticValue.Limit, most);
+        WarningLog.Raise(said);
+    }
+
+    // The tools for the holes at the placements, each hole's start checked
+    private static void AddTools(Part part, List<Placement> placements, string kind, double widest, double? depth, Func<double, double, Shape> ahead,
+                                 List<Start> starts, List<Shape> tools)
     {
         if (placements.Count == 0)
             throw Refused($"No placements were given for the {kind}: give one for each hole, where it starts, its Z out of the part.");
@@ -191,8 +327,6 @@ public static partial class Operations
                                 from z in new[] { bounds.Minimum.Z, bounds.Maximum.Z } select new Point3D(x, y, z)];
         var diagonal = bounds.Diagonal;
         var tolerance = Constants.Tolerance;
-        var starts = new List<Start>(placements.Count);
-        var tools = new List<Shape>(placements.Count);
         for (var n = 0; n < placements.Count; n++)
         {
             var at = placements[n];
@@ -353,10 +487,16 @@ public static partial class Operations
                 throw Refused($"{where} would remove nothing: inside its outline{(depth is { } d ? $", to its depth of {N(d)}," : "")} ahead " +
                               "of its start there is none of the part. Move it onto the face to drill, its Z pointing out of the part.");
         }
+    }
 
+    // The part less the tools of all the holes, in one cut, checked
+    private static Part CutBy(Part part, string kind, int count, List<Start> starts, List<Shape> tools, HeadSeat? head, double widest)
+    {
+        var (shape, tolerance) = (part.Shape, Constants.Tolerance);
+        var diagonal = shape.BoxWithWarnings().Diagonal;
         var cut = Failures.Get(part.Subtract(tools), () => kind);
         if (cut.IsEmpty || !(cut.Volume > 0))
-            throw Refused($"The {kind}{(placements.Count > 1 ? "s" : "")} would remove the whole part, leaving nothing. Give a smaller radius.");
+            throw Refused($"The {kind}{(count > 1 ? "s" : "")} would remove the whole part, leaving nothing. Give a smaller radius.");
 
         if (head is not null)
             foreach (var start in starts)
@@ -364,7 +504,7 @@ public static partial class Operations
                     throw Refused($"{start.Where} has nowhere for its head to sit: its {head.What}, {N(head.Depth)} from its start, would land " +
                                   $"on no material, as {NoSeat(shape, start, head, head.Outer ?? widest, diagonal, tolerance)}. {head.Advice}");
 
-        SayChangedSolids(part, cut, kind, placements.Count);
+        SayChangedSolids(part, cut, kind, count);
         return cut;
     }
 

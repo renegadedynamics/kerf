@@ -430,14 +430,14 @@ public class ArgumentLimitTests
         Part box = new Box(20, 20, 10, align: new Alignment(Align.Center, Align.Center, Align.Minimum));
         var top = box.Faces().MaxBy(f => f.Center().Z)!;
         var sketch = Placement.Translation(0, 0, 10) * new Rectangle(4, 4);
-        Shape Prism(double taper) => ((Shape)box).DraftPrism(top, [(IShape2D)(Sketch)sketch], 3, Deg(taper), throughAll: false);
+        Shape Prism(double taper) => box.Solids()[0].DraftPrism(top, [sketch.Faces()[0]], 3, Deg(taper), throughAll: false);
         Assert.True(Prism(5).Volume > 4000);
         foreach (var taper in new[] { 90.0, 180, 365, -365 })
             Assert.Contains("between -90° and 90°", Refused(() => Prism(taper)));
     }
 
     [Theory]
-    [InlineData(20 - 1e-6, 2)]
+    [InlineData(20 - 1e-6, 3)]   // Within the tolerance they touch: the third is the tangent there
     [InlineData(20 - 1e-5, 2)]
     [InlineData(20 - 1e-3, 2)]
     [InlineData(20, 3)]
@@ -450,7 +450,8 @@ public class ArgumentLimitTests
         Assert.Equal(count, lines.Count);
         foreach (var line in lines)
         {
-            // Its distance from each center is the radius
+            // Not the 1e-6 between them where they cross, and its distance from each center is the radius
+            Assert.True(line.Length > 1e-3);
             var (p, way) = (line.PositionAt(0), line.TangentAt(0));
             Assert.Equal(10, Math.Abs(p.X * way.Y - p.Y * way.X), 1e-5);
             Assert.Equal(10, Math.Abs((p.X - apart) * way.Y - p.Y * way.X), 1e-5);

@@ -1029,10 +1029,10 @@ public class HoleTests
     [Fact]
     public void Each_cut_takes_its_depth_last_and_a_countersink_its_angle()
     {
-        // A depth given by place can't be taken for another size: it is last, and a countersink's angle comes before it,
+        // A depth given by place can't be taken for another size: it is the last size, before the options, and a countersink's angle comes before it,
         // with no default, so (part, at, 2, 4, 90) is 90 degrees
         foreach (var name in new[] { nameof(CutHole), nameof(CutCounterBoreHole), nameof(CutCounterSinkHole) })
-            Assert.Equal("depth", typeof(Kerf.Modeling.Operations).GetMethod(name, BindingFlags.Public | BindingFlags.Static)!.GetParameters()[^1].Name);
+            Assert.Equal(["depth", "options"], typeof(Kerf.Modeling.Operations).GetMethod(name, BindingFlags.Public | BindingFlags.Static)!.GetParameters()[^2..].Select(p => p.Name));
         var angle = typeof(Kerf.Modeling.Operations).GetMethod(nameof(CutCounterSinkHole))!.GetParameters().Single(p => p.Name == "counterSinkAngle");
         Assert.False(angle.HasDefaultValue);
     }

@@ -140,6 +140,7 @@ internal static class ArgumentSweep
         Curves(Add, Size, Sweep);
         Placed(Add);
         Made(Add, Size, Sweep);
+        Features(Add, Size);
         return cases;
     }
 
@@ -607,5 +608,137 @@ internal static class ArgumentSweep
         Add("Interpolate at NaN", () => L(Of(Interpolate(new Line(O, new(1, 0, 0)).Edge, new Line(new(0, 1, 0), new(1, 1, 0)).Edge, NaN))), null);
         Add("Mirror", () => V(Mirror(box, Frame3D.XY)), 1000);
         Add("Rotated NaN", () => V(box.Rotated(Axis3D.ZAxis, Deg(NaN))), null);
+    }
+
+    // The arguments of the part features: second sides, offsets, thin walls, revolutions both ways, drill points, far heads, ribs, corners, pipes and placements
+    // along a curve
+    private static void Features(Adder Add, Action<string, Func<double, double>> Size)
+    {
+        var square = new Rectangle(10, 10);
+        double Lean(double h, double angle) { var end = 10 - 2 * h * Math.Tan(angle * Pi / 180); return h / 3 * (100 + 10 * end + end * end); }
+        ModelExtrudeOptions Two(double second, double? taper = null, double? other = null) =>
+            new() { SecondAmount = second, Taper = Deg(taper ?? 0), SecondTaper = other is { } o ? Deg(o) : null };
+
+        foreach (var (first, second, volume) in new[] { (3.0, 4.0, (double?)700), (3, 0, 300), (0, 4, 400), (0, 0, null), (-3, 4, 700), (3, -4, null), (3, NaN, null), (3, Infinity, null), (NaN, 4, null), (Infinity, 4, null) })
+        {
+            Add($"Extrude by {first} and {second}", () => V(Extrude(square, first, Two(second))), volume);
+            Add($"Extrude by {first} and {second}, tapered", () => V(Extrude(square, first, Two(second, 10))), volume is null ? null : Lean(Math.Abs(first), 10) + Lean(second, 10));
+            Add($"Extrude by {first} and {second}, the second tapered", () => V(Extrude(square, first, Two(second, 0, 10))), volume is null ? null : 100 * Math.Abs(first) + Lean(second, 10));
+        }
+        foreach (var angle in new[] { 90, -90, 180, 185, -185, 360, 365, NaN, Infinity })
+        {
+            Add($"Extrude, second taper {angle}°", () => V(Extrude(square, 3, Two(4, 0, angle))), null);
+            Add($"Extrude both ways, second taper {angle}°", () => V(Extrude(square, 3, new ModelExtrudeOptions { BothDirections = true, SecondTaper = Deg(angle) })), null);
+            Add($"Extrude up to a face, second taper {angle}°", () => V(Extrude(square, Until.Next, Placement.Translation(0, 0, 6) * new Box(40, 40, 2), Two(4, 0, angle))), null);
+        }
+        Add("Extrude both ways, second taper 10°", () => V(Extrude(square, 3, new ModelExtrudeOptions { BothDirections = true, SecondTaper = Deg(10) })), 300 + Lean(3, 10));
+        Add("Extrude both ways, second taper past its point", () => V(Extrude(square, 3, Two(20, 0, 45))), null);
+        Add("Extrude, a second taper to its point", () => V(Extrude(square, 3, Two(5, 0, 45))), 300 + 500 / 3.0);
+        Add("Extrude, a second taper of one side", () => V(Extrude(square, 3, new ModelExtrudeOptions { SecondTaper = Deg(10) })), null);
+        Add("Extrude, both ways and a second amount", () => V(Extrude(square, 3, new ModelExtrudeOptions { BothDirections = true, SecondAmount = 4 })), null);
+        foreach (var start in new[] { 0.0, 5, -5, 1e4 })
+            Add($"Extrude from {start}", () => V(Extrude(square, 3, new ModelExtrudeOptions { StartOffset = start })), 300);
+        foreach (var bad in new[] { NaN, Infinity, -Infinity })
+        {
+            Add($"Extrude from {bad}", () => V(Extrude(square, 3, new ModelExtrudeOptions { StartOffset = bad })), null);
+            Add($"Extrude up to {bad} past a face", () => V(Extrude(square, Until.Next, Placement.Translation(0, 0, 6) * new Box(40, 40, 2), new ModelExtrudeOptions { EndOffset = bad })), null);
+        }
+        // The slab's underside is 5 above
+        foreach (var (past, volume) in new[] { (0.0, (double?)500), (1, 600), (-1, 400), (-4.99, 1), (-5, null), (-6, null) })
+            Add($"Extrude up to {past} past a face", () => V(Extrude(square, Until.Next, Placement.Translation(0, 0, 6) * new Box(40, 40, 2), new ModelExtrudeOptions { EndOffset = past })), volume, 1e-5);
+        Add("Extrude past the end of an amount", () => V(Extrude(square, 3, new ModelExtrudeOptions { EndOffset = 1 })), null);
+
+        Size("ThinWall", s => V(Extrude(square, 3, new ModelExtrudeOptions { Thin = ThinWall.Inside(s) })));
+        Size("ThinWall outside", s => V(Extrude(square, 3, new ModelExtrudeOptions { Thin = ThinWall.Outside(s) })));
+        Size("ThinWall centered", s => V(Extrude(square, 3, new ModelExtrudeOptions { Thin = ThinWall.Centered(s) })));
+        Size("ThinWall two sided", s => V(Extrude(square, 3, new ModelExtrudeOptions { Thin = ThinWall.TwoSided(1, s) })));
+        Add("ThinWall inside", () => V(Extrude(square, 3, new ModelExtrudeOptions { Thin = ThinWall.Inside(1) })), 108);
+        Add("ThinWall outside", () => V(Extrude(square, 3, new ModelExtrudeOptions { Thin = ThinWall.Outside(1) })), 132);
+        Add("ThinWall inside, as thick as there is", () => V(Extrude(square, 3, new ModelExtrudeOptions { Thin = ThinWall.Inside(4.999) })), 3 * (100 - 0.002 * 0.002));
+        Add("ThinWall inside, thicker", () => V(Extrude(square, 3, new ModelExtrudeOptions { Thin = ThinWall.Inside(6) })), null);
+        foreach (var bad in new[] { 0, NaN, Infinity })
+            Add($"ThinWall by {bad}", () => V(Extrude(square, bad, new ModelExtrudeOptions { Thin = ThinWall.Inside(1) })), null);
+        foreach (var angle in new[] { 90.0, 185, NaN })
+            Add($"ThinWall tapered {angle}°", () => V(Extrude(square, 3, new ModelExtrudeOptions { Thin = ThinWall.Inside(1), Taper = Deg(angle) })), null);
+
+        // A square of 2 whose middle is 5 from the axis: 40 π a turn
+        var section = Placement.FromFrame(Frame3D.At(new Point3D(5, 0, 0), new Vector3D(1, 0, 0), new Vector3D(0, -1, 0))) * new Rectangle(2, 2);
+        double Turned(double first, ModelRevolveOptions options) => V(Revolve(section, Axis3D.ZAxis, Deg(first), options));
+        foreach (var (first, second, total) in new[] { (90.0, 90.0, (double?)180), (90, 0, 90), (180, 180, 360), (300, 60 * (1 + 1e-13), 360), (120.1, 239.9, 360), (300, 60 + 1e-8, 360), (-90, 45, 135), (300, 90, null), (90, -45, null), (90, 361, null),
+                                                       (90, NaN, null), (90, Infinity, null), (0, 90, null), (361, 10, null), (NaN, 90, null) })
+            Add($"Revolve {first}° and {second}°", () => Turned(first, new ModelRevolveOptions { SecondAngle = Deg(second) }), total * 40 * Pi / 360);
+        foreach (var (each, total) in new[] { (90.0, (double?)180), (-90, 180), (180, 360), (180 * (1 + 1e-13), 360), (181, null), (360, null), (0, null), (NaN, null) })
+            Add($"Revolve both ways {each}°", () => Turned(each, new ModelRevolveOptions { BothDirections = true }), total * 40 * Pi / 360);
+        Add("Revolve both ways and a second angle", () => Turned(90, new ModelRevolveOptions { BothDirections = true, SecondAngle = Deg(20) }), null);
+
+        Part block = new Box(30, 30, 10, align: new Alignment(Align.Center, Align.Center, Align.Maximum));
+        Placement[] top = [Placement.Translation(0, 0, 0)];
+        double Taken(Result<Part> cut) => 9000 - V(cut);
+        ModelHoleOptions Point(double angle) => new() { DrillPoint = Deg(angle) };
+        foreach (var angle in new[] { 0, 180, -90, 200, 450, NaN, Infinity })
+        {
+            Add($"CutHole, a point of {angle}°", () => Taken(CutHole(block, top, 3, 5, Point(angle))), null);
+            Add($"CutCounterBoreHole, a point of {angle}°", () => Taken(CutCounterBoreHole(block, top, 2, 3, 2, 5, Point(angle))), null);
+            Add($"CutCounterSinkHole, a point of {angle}°", () => Taken(CutCounterSinkHole(block, top, 2, 3, Deg(90), 5, Point(angle))), null);
+        }
+        foreach (var angle in new[] { 90.0, 118, 179 })
+            Add($"CutHole, a point of {angle}°", () => Taken(CutHole(block, top, 3, 5, Point(angle))), 45 * Pi + 9 * Pi / Math.Tan(angle * Pi / 360));
+        Add("CutHole right through, a point", () => Taken(CutHole(block, top, 3, null, Point(118))), null);
+        Add("CutHole, a far head", () => Taken(CutHole(block, top, 3, null, new ModelHoleOptions { FarSide = true })), null);
+        // Countersinks cut off by the hole's floor, with a point below it
+        double Tip(double r) => Pi * r * r * r / 3;
+        Add("CutCounterSinkHole, its cone cut off, a point", () => Taken(CutCounterSinkHole(block, top, 2, 4, Deg(90), 3, Point(90))), Frustum(4, 2, 2) + 4 * Pi + Tip(2));
+        Add("CutCounterSinkHole, its cone cut off where it meets the hole, a point", () => Taken(CutCounterSinkHole(block, top, 2, 4, Deg(90), 2, Point(90))), Frustum(4, 2, 2) + Tip(2));
+        Add("CutCounterSinkHole, its cone cut off wider than the hole, a point", () => Taken(CutCounterSinkHole(block, top, 2, 4, Deg(90), 1.5, Point(90))), Frustum(4, 2.5, 1.5) + Tip(2));
+        Add("CutCounterSinkHole, its cone cut off", () => Taken(CutCounterSinkHole(block, top, 2, 4, Deg(90), 3)), Frustum(4, 2, 2) + 4 * Pi);
+        Add("CutCounterSinkHole, a far head", () => Taken(CutCounterSinkHole(block, top, 2, 4, Deg(90), null, new ModelHoleOptions { FarSide = true })), 40 * Pi + Frustum(4, 2, 2) - 8 * Pi);
+        Add("CutCounterSinkHole, a far head, blind", () => Taken(CutCounterSinkHole(block, top, 2, 4, Deg(90), 5, new ModelHoleOptions { FarSide = true })), null);
+
+        // A gusset-like wall between two walls 20 apart, from a line 5 above the floor of a channel
+        Part channel = new Part(new Box(24, 20, 2, align: new Alignment(Align.Center, Align.Center, Align.Maximum)))
+            + Placement.Translation(-11, 0, 4) * new Box(2, 20, 8) + Placement.Translation(11, 0, 4) * new Box(2, 20, 8);
+        var held = channel.Volume;
+        var line = new Line(new Point3D(-10, 0, 5), new Point3D(10, 0, 5));
+        double Rib1(double thickness, Vector3D way, ModelRibOptions? options = null) => V(Rib(channel, line, way, thickness, options)) - held;
+        Vector3D down = new(0, 0, -1);
+        Size("Rib thickness", s => Rib1(s, down));
+        Size("Rib depth", s => Rib1(1, down, new ModelRibOptions { Depth = s }));
+        Size("Web thickness", s => V(Web(channel, [line], down, s)) - held);
+        Add("Rib", () => Rib1(1, down), 100, 1e-5);
+        Add("Rib 2 deep", () => Rib1(1, down, new ModelRibOptions { Depth = 2 }), 40, 1e-5);
+        Add("Rib 5 deep", () => Rib1(1, down, new ModelRibOptions { Depth = 5 }), 100, 1e-5);
+        Add("Rib 50 deep", () => Rib1(1, down, new ModelRibOptions { Depth = 50 }), 100, 1e-5);
+        foreach (var way in new[] { Vector3D.Zero, new Vector3D(NaN, 0, 0), new Vector3D(Infinity, 0, 0), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1) })
+            Add($"Rib toward ({way.X}, {way.Y}, {way.Z})", () => Rib1(1, way), null);
+
+        Part cube = new Box(10, 10, 10);
+        Size("Chamfer of a corner", s => V(Chamfer(cube, cube.Shape.Vertices().Take(1), s)));
+        foreach (var (d, exists) in new[] { (3.0, true), (10, true), (10 * (1 + 1e-13), true), (10.01, false) })
+            Add($"Chamfer of a corner by {d}", () => 1000 - V(Chamfer(cube, cube.Shape.Vertices().Take(1), d)), exists ? d * d * d / 6 : null);
+        foreach (var bad in new[] { NaN, Infinity, -5, -6 })
+            Add($"BoundingBox with a margin of {bad}", () => V(BoundingBox(cube, bad)), null);
+        Add("BoundingBox with a margin", () => V(BoundingBox(cube, 1)), 1728);
+        Add("BoundingBox with a margin inwards", () => V(BoundingBox(cube, -1)), 512);
+
+        var path = new Line(O, new Point3D(0, 0, 10));
+        Size("Pipe radius", s => V(Of(Pipe(path, s)).Shape));
+        Size("Pipe wall", s => V(Of(Pipe(path, 3, s)).Shape));
+        foreach (var (wall, exists) in new[] { (1.0, true), (2.999, true), (3, false), (4, false) })
+            Add($"Pipe of 3 with a wall of {wall}", () => V(Of(Pipe(path, 3, wall)).Shape), exists ? 10 * Pi * (9 - (3 - wall) * (3 - wall)) : null);
+        Add("Pipe, solid", () => V(Of(Pipe(path, 3)).Shape), 90 * Pi);
+
+        var rail = new Line(O, new Point3D(10, 0, 0));
+        double Far(Result<CurvePlacements> placed) => Of(placed) is var all ? all.Count + all[^1].Frame.Origin.X / 100 : 0;
+        Size("CurvePlacements spacing", s => Far(CurvePlacements.BySpacing(rail, s)));
+        foreach (var count in new[] { 0, -1, int.MaxValue })
+            Add($"CurvePlacements, {count}", () => Far(CurvePlacements.ByCount(rail, count)), null);
+        Add("CurvePlacements, 1", () => Far(CurvePlacements.ByCount(rail, 1)), 1);
+        Add("CurvePlacements, 5", () => Far(CurvePlacements.ByCount(rail, 5)), 5.1);
+        Add("CurvePlacements, 5, the end left out", () => Far(CurvePlacements.ByCount(rail, 5, endpoint: false)), 5.08);
+        Add("CurvePlacements 2.5 apart", () => Far(CurvePlacements.BySpacing(rail, 2.5)), 5.1);
+        Add("CurvePlacements 3 apart", () => Far(CurvePlacements.BySpacing(rail, 3)), 4.09);
+        Add("CurvePlacements 20 apart", () => Far(CurvePlacements.BySpacing(rail, 20)), 1);
+        Add("CurvePlacements 3 apart, 5", () => Far(CurvePlacements.BySpacing(rail, 3, 5)), null);
+        Add("CurvePlacements up nothing", () => Far(CurvePlacements.ByCount(rail, 5, up: Vector3D.Zero)), null);
     }
 }

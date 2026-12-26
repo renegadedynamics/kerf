@@ -27,7 +27,7 @@
   most it can be), a face moved in as far as the part is deep, and a `BSpline`'s knots that aren't numbers (it was made,
   its length NaN) or aren't as many as it needs.
 - **Refused, where a wrong shape was made with nothing said** (found by going through every argument; decision 87615): a
-  taper or draft (`Extrude`, `Draft`, `DraftPrism`) of 90° or more (180° came out straight, 185° as 5°), a `Trapezoid`'s angle outside 0° to 180° or its
+  taper or draft (`Extrude` on either side, `Draft`, `DraftPrism`) of 90° or more (180° came out straight, 185° as 5°), a `Trapezoid`'s angle outside 0° to 180° or its
   height not above 0, a `RegularPolygon` or `Superellipse` of a negative size, arcs of a radius of 0 or infinity, a
   `Bezier` or `BSpline` through a point that isn't a number, pattern placements spaced by one, an `Airfoil` of 2 points.
 - **`Text` on a path:** a `PositionOnPath` outside 0 to 1 is refused, and letters past an end of the path are a warning,

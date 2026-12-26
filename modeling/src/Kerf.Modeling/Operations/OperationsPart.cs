@@ -1,3 +1,4 @@
+using System.Globalization;
 using Kerf.Construction;
 using Kerf.Modeling;
 
@@ -75,7 +76,7 @@ public static partial class Operations
     /// </summary>
     /// <param name="profile">The face or sketch to extrude.</param>
     /// <param name="amount">The distance to extrude; its sign controls the direction.</param>
-    /// <param name="options">The direction, both ways, a taper and the clean; null for the defaults.</param>
+    /// <param name="options">The direction, the second side, a start offset, tapers, a thin wall and the clean; null for the defaults.</param>
     /// <exception cref="ArgumentNullException"><paramref name="profile"/> is null.</exception>
     /// <returns>
     /// The part, or a failure: <see cref="ModelingDiagnostics.NoFaces"/> when <paramref name="profile"/> has no faces but
@@ -99,7 +100,8 @@ public static partial class Operations
     {
         // Phase 5: in builder mode the faces default to the pending faces (on their pending planes), and the result is
         // combined with mode
-        return ExtrudeCore(FacesToExtrude(toExtrude), amount, null, null, options ?? ModelExtrudeOptions.Default, given);
+        return options?.Thin is not null ? ExtrudeCore([], amount, null, null, options, given, [toExtrude])
+            : ExtrudeCore(FacesToExtrude(toExtrude), amount, null, null, options ?? ModelExtrudeOptions.Default, given);
     }
 
     // A face's or sketch's faces, which must be some if it isn't empty: a sketch of points would extrude to nothing
@@ -114,20 +116,20 @@ public static partial class Operations
     /// <summary>The faces of the shapes extruded by <paramref name="amount"/>, as one part.</summary>
     /// <param name="faces">Faces, or shapes whose faces are extruded.</param>
     /// <param name="amount">The distance to extrude; its sign controls the direction.</param>
-    /// <param name="options">The direction, both ways, a taper and the clean; null for the defaults.</param>
+    /// <param name="options">The direction, the second side, a start offset, tapers, a thin wall and the clean; null for the defaults.</param>
     /// <inheritdoc cref="Extrude(IShape, double, ModelExtrudeOptions?)"/>
     /// <exception cref="ArgumentNullException"><paramref name="faces"/> is null.</exception>
     public static Result<Part> Extrude<T>(IEnumerable<T> faces, double amount, ModelExtrudeOptions? options = null) where T : struct, IShape
     {
         LayerArgumentNullException.ThrowIfNull(faces);
-        return Failures.Try(() => ExtrudeCore(FacesOf(Shapes(faces)), amount, null, null, options ?? ModelExtrudeOptions.Default));
+        return Failures.Try(() => ExtrudeShapes(Shapes(faces), amount, null, null, options));
     }
 
     /// <inheritdoc cref="Extrude{T}(IEnumerable{T}, double, ModelExtrudeOptions?)"/>
     public static Result<Part> Extrude(IEnumerable<IShape> faces, double amount, ModelExtrudeOptions? options = null)
     {
         var given = Listed(faces);
-        return Failures.Try(() => ExtrudeCore(FacesOf(Shapes(given)), amount, null, null, options ?? ModelExtrudeOptions.Default, given));
+        return Failures.Try(() => ExtrudeShapes(Shapes(given), amount, null, null, options, given));
     }
 
     // The faces of shapes given in a list: a face itself, as given, and another shape's faces, which it must have unless it's
@@ -144,16 +146,17 @@ public static partial class Operations
     /// <summary>
     /// The faces of a face or sketch extruded up to a face of <paramref name="target"/>: the next or last one along each
     /// face's normal (or <see cref="ModelExtrudeOptions.Direction"/>), or with <see cref="Until.Previous"/> and
-    /// <see cref="Until.First"/> the other way. <see cref="ModelExtrudeOptions.Taper"/> doesn't apply.
+    /// <see cref="Until.First"/> the other way. Each part of the face stops at the first (or last) face of the target it meets.
     /// </summary>
     /// <param name="profile">The face or sketch to extrude.</param>
     /// <param name="until">Which face of the target to extrude up to.</param>
     /// <param name="target">The object to extrude up to.</param>
-    /// <param name="options">The direction, both ways and the clean; null for the defaults.</param>
+    /// <param name="options">The direction, both ways, a start or end offset, a thin wall and the clean; null for the defaults.</param>
     /// <exception cref="ArgumentNullException"><paramref name="profile"/> or <paramref name="target"/> is null.</exception>
-    /// <exception cref="ArgumentException">The target is empty, or the extrusion doesn't reach it.</exception>
-    /// <returns>The part, or a failure, <see cref="ModelingDiagnostics.NoFaces"/> and <see cref="ModelingDiagnostics.NotPlanar"/>
-    /// as for the extrusion by an amount.</returns>
+    /// <exception cref="ArgumentException">The target is empty, or a taper is given for a side that ends at it.</exception>
+    /// <returns>The part, or a failure: <see cref="ModelingDiagnostics.ExtentNotReached"/> where the target covers only part of the profile, or none
+    /// (<see cref="ModelExtrudeOptions.ExtendTarget"/> carries its face on past its edges instead); <see cref="ModelingDiagnostics.NoFaces"/> and
+    /// <see cref="ModelingDiagnostics.NotPlanar"/> as for the extrusion by an amount.</returns>
     public static Result<Part> Extrude(IShape profile, Until until, Shape target, ModelExtrudeOptions? options = null)
     {
         LayerArgumentNullException.ThrowIfNull(profile);
@@ -162,27 +165,28 @@ public static partial class Operations
 
     internal static Part ExtrudeOrThrow(Shape toExtrude, Until until, Shape target, ModelExtrudeOptions? options, IEnumerable<IShape>? given = null)
     {
-        return ExtrudeCore(FacesToExtrude(toExtrude), null, until, target, options ?? ModelExtrudeOptions.Default, given);
+        return options?.Thin is not null ? ExtrudeCore([], null, until, target, options, given, [toExtrude])
+            : ExtrudeCore(FacesToExtrude(toExtrude), null, until, target, options ?? ModelExtrudeOptions.Default, given);
     }
 
     /// <summary>The faces of the shapes extruded up to a face of <paramref name="target"/>, as one part.</summary>
     /// <param name="faces">Faces, or shapes whose faces are extruded.</param>
     /// <param name="until">Which face of the target to extrude up to.</param>
     /// <param name="target">The object to extrude up to.</param>
-    /// <param name="options">The direction, both ways and the clean; null for the defaults.</param>
+    /// <param name="options">The direction, both ways, a start or end offset, a thin wall and the clean; null for the defaults.</param>
     /// <inheritdoc cref="Extrude(IShape, Until, Shape, ModelExtrudeOptions?)"/>
     /// <exception cref="ArgumentNullException"><paramref name="faces"/> or <paramref name="target"/> is null.</exception>
     public static Result<Part> Extrude<T>(IEnumerable<T> faces, Until until, Shape target, ModelExtrudeOptions? options = null) where T : struct, IShape
     {
         LayerArgumentNullException.ThrowIfNull(faces);
-        return Failures.Try(() => ExtrudeCore(FacesOf(Shapes(faces)), null, until, target, options ?? ModelExtrudeOptions.Default));
+        return Failures.Try(() => ExtrudeShapes(Shapes(faces), null, until, target, options));
     }
 
     /// <inheritdoc cref="Extrude{T}(IEnumerable{T}, Until, Shape, ModelExtrudeOptions?)"/>
     public static Result<Part> Extrude(IEnumerable<IShape> faces, Until until, Shape target, ModelExtrudeOptions? options = null)
     {
         var given = Listed(faces);
-        return Failures.Try(() => ExtrudeCore(FacesOf(Shapes(given)), null, until, target, options ?? ModelExtrudeOptions.Default, given));
+        return Failures.Try(() => ExtrudeShapes(Shapes(given), null, until, target, options, given));
     }
 
     internal static Part ExtrudeOrThrow(IEnumerable<Face> toExtrude, Until until, Shape target, ModelExtrudeOptions? options)
@@ -193,23 +197,46 @@ public static partial class Operations
 
     // A taper of a quarter turn or more leans the sides flat or past it: its tangent has a period of half a turn, so 180° came
     // out straight and 185° as 5°. And no length has no far end to taper to
-    private static void CheckTaper(Angle taper, double? amount)
+    private static void CheckTapers(ModelExtrudeOptions options, double? amount)
     {
-        if (taper.Degrees != 0 && !(Math.Abs(taper.Degrees) < 90))
-            throw Failures.Expected(ModelingDiagnostics.ExtrudeFailed, $"An extrusion's taper must be between -90° and 90°; it was {Formatting.Number(taper.Degrees)}°.");
-        if (taper.Degrees != 0 && amount == 0)
+        Leans(options.Taper, "taper");
+        if (options.SecondTaper is { } other)
+            Leans(other, "second taper");
+        if (amount is { } length && !double.IsFinite(length))
+            throw Failures.Expected(ModelingDiagnostics.ExtrudeFailed, $"An extrusion's amount must be a finite number; it was {Formatting.Number(length)}.");
+        // By 0 on its first side it is all on its second, if that has a length
+        if (amount == 0 && !(options.SecondAmount > 0) && (options.Taper.Degrees != 0 || options.SecondTaper is { Degrees: not 0 }))
             throw Failures.Expected(ModelingDiagnostics.ExtrudeFailed, "An extrusion by 0 makes nothing: give an amount other than 0.");
+
+        static void Leans(Angle taper, string what)
+        {
+            if (taper.Degrees != 0 && !(Math.Abs(taper.Degrees) < 90))
+                throw Failures.Expected(ModelingDiagnostics.ExtrudeFailed, $"An extrusion's {what} must be between -90° and 90°; it was {Formatting.Number(taper.Degrees)}°.");
+        }
     }
 
+    private static Part ExtrudeShapes(IEnumerable<Shape> shapes, double? amount, Until? until, Shape? target, ModelExtrudeOptions? options,
+                                      IEnumerable<IShape>? given = null) =>
+        options?.Thin is not null ? ExtrudeCore([], amount, until, target, options, given, [.. shapes])
+            : ExtrudeCore(FacesOf(shapes), amount, until, target, options ?? ModelExtrudeOptions.Default, given);
+
+    // The faces given extruded, or with a thin wall asked for the walls along the profiles given
     private static Part ExtrudeCore(IReadOnlyList<Face> faces, double? amount, Until? until, Shape? target, ModelExtrudeOptions options,
-                                    IEnumerable<IShape>? given = null)
+                                    IEnumerable<IShape>? given = null, IReadOnlyList<Shape>? walled = null)
     {
+        CheckSides(options, until is not null);
         using var log = HistoryLog.Open();
         // The object given, so what each sub-shape was derived from is known (decision 2759); all of it is the extrusion's
         if (given is not null)
             log.Bring(given);
         var (dir, both, taper, clean) = (options.Direction, options.BothDirections, options.Taper.Degrees, options.Clean);
-        CheckTaper(options.Taper, amount);
+        CheckTapers(options, amount);
+        var (strayed, joined) = (0.0, false);
+        if (walled is not null)
+        {
+            var walls = ThinWalls.Of(walled, options.Thin!, dir);
+            (faces, strayed, joined) = (walls.Faces, walls.Deviation, walls.Joined);
+        }
         // Only the direction is read, so a face's centre of mass isn't worked out
         var normals = new List<Direction3D>();
         foreach (var face in faces)
@@ -233,11 +260,19 @@ public static partial class Operations
         // in another order. Only where the prism needs no clean (lines and circles along the normal, none in line with the
         // next): a profile the clean would merge (a circle in two arcs) came out of the fuse's clean less merged, so it, and
         // an unclean extrusion, are built as before, two prisms fused
-        bool onePrism = both && amount is not null && taper == 0 && faces.Count == 1 && clean
+        // The sides said one by one: two of their own, or from a start offset (decision 81203)
+        bool sided = walled is not null || options.StartOffset != 0 || options.SecondAmount is not null || options.SecondTaper is not null;
+        bool sidesPrism = sided && amount is not null && taper == 0 && (options.SecondTaper ?? options.Taper).Degrees == 0;
+        bool onePrism = !sided && both && amount is not null && taper == 0 && faces.Count == 1 && clean
                         && TopoUtil.NothingToCleanAfterExtruding(faces[0], normals[0]);
         for (int i = 0; i < faces.Count; i++)
         {
             var (face, normal) = (faces[i], normals[i]);
+            if (sided)
+            {
+                newSolids.AddRange(Sides(face, normal, i, amount, until, target, options, rounding, sidesPrism));
+                continue;
+            }
             if (onePrism)
             {
                 var a = amount!.Value;
@@ -265,20 +300,30 @@ public static partial class Operations
                 {
                     if (target!.Value.IsEmpty)
                         throw new LayerArgumentException("The target to extrude up to is empty.", nameof(target));
-                    newSolids.Add(Failures.Doing(() => "extrude until", () => SolidExtensions.ExtrudeUntilCore(face, target.Value, normal * sign, until!.Value)));
+                    var side = Failures.Doing(() => "extrude until", () => ExtrudeUntil.Of(face, target.Value, normal * sign, until!.Value, options.EndOffset, options.ExtendTarget));
+                    newSolids.Add(both ? NamingEnds(side, face, _ => normal) : side);
                 }
             }
         }
 
         // A prism of the faces along a line, untapered and not fused, is exact by representation: its walls the profile's curves
         // extruded, its caps the faces moved (decision 3430); a taper, an extrusion up to a shape and two halves fused state nothing
-        if (amount is not null && taper == 0 && (!both || onePrism))
+        bool twoWays = both || options.SecondAmount > 0;
+        bool prisms = sided ? sidesPrism && (!twoWays || newSolids.Count == 1) : amount is not null && taper == 0 && (!both || onePrism);
+        if (prisms)
         {
-            Assured.Exact("an extrusion: exact by representation");
+            if (joined)
+                Assured.Boolean();
+            if (strayed > 0)
+                // A thin wall's side along a curve that is no line or arc is fitted, and measured on every span of its fit
+                Assured.Figure(Figure.Measured(strayed, faces.SelectMany(f => f.Edges()).Max(e => Reach(e.PositionAt(0)) + e.Length)));
+            else if (!joined)
+                Assured.Exact(walled is null ? "an extrusion: exact by representation"
+                                  : "a thin wall: lines and arcs moved across and extruded, exact by representation");
             // Kernel faces given carry no class: the extrusion is no surer than Unverified then
             Assured.Inputs(given);
         }
-        if (both && newSolids.Count > 1)
+        if (twoWays && newSolids.Count > 1)
         {
             // build123d fuses the last solid with all the others
             var last = newSolids[^1];
@@ -287,8 +332,8 @@ public static partial class Operations
         if (clean)
         {
             // Plain prisms line up with their profiles, and one with nothing to merge needs no clean: its record is the prism's
-            bool prisms = amount is not null && taper == 0 && (!both || onePrism);
-            newSolids = [.. newSolids.Select((s, i) => prisms && TopoUtil.NothingToCleanAfterExtruding(faces[i], normals[i]) ? s : s.Clean())];
+            newSolids = [.. newSolids.Select((s, i) => prisms && TopoUtil.NothingToCleanAfterExtruding(faces[i], normals[i]) ? s
+                                                      : until is null ? s.Clean() : ShapeBuilders.CleanKeepingValid(s))];
         }
 
         // A taper's record is kept only where it names what became of every part of the profile: a step that rebuilds the
@@ -296,9 +341,96 @@ public static partial class Operations
         // says it doesn't know, rather than give a wrong list. Who made what needs no record: all of it is the extrusion's
         var record = Recorded([.. faces], newSolids);
         ModelHistory? partial = null;
-        if (taper != 0 && record is not null && !record.KeepsAllOf(faces.Select(f => (Shape)f), TopoUtil.MakeCompound(newSolids), everyPiece: true))
+        if (walled is not null)
+            // What of a wall came from which curve of the profile isn't recorded, so it isn't said
+            record = null;
+        if ((taper != 0 || options.SecondTaper is { Degrees: not 0 }) && record is not null && !record.KeepsAllOf(faces.Select(f => (Shape)f), TopoUtil.MakeCompound(newSolids), everyPiece: true))
             (record, partial) = (null, record);
         return (Part)new Part(new ShapeList<Shape>(newSolids).Solids()).MadeBy(record, CreditRule.ConsumeAll, "Extrude", trust: TagTrust.Replaces, partial: partial);
+    }
+
+    // A point's largest coordinate, which the rounding of a distance measured there scales with
+    private static double Reach(Point3D p) => Math.Max(Math.Abs(p.X), Math.Max(Math.Abs(p.Y), Math.Abs(p.Z)));
+
+    // The options that say an extrusion's sides, checked against each other
+    private static void CheckSides(ModelExtrudeOptions options, bool until)
+    {
+        if (options.SecondAmount is not null && options.BothDirections)
+            throw new LayerArgumentException("SecondAmount gives the second side its own length and BothDirections gives it the first's: give one of them.", nameof(options));
+        if (options.SecondTaper is not null && options.SecondAmount is null && !options.BothDirections)
+            throw new LayerArgumentException("SecondTaper was given for an extrusion with one side: give the second a length with SecondAmount, or extrude BothDirections.", nameof(options));
+        if (options.EndOffset != 0 && !until)
+            throw new LayerArgumentException("EndOffset is from the face an extrusion runs up to, and this one is by an amount: change the amount instead.", nameof(options));
+        if (options.ExtendTarget && !until)
+            throw new LayerArgumentException("ExtendTarget is for an extrusion up to a target, and this one is by an amount.", nameof(options));
+        // A side that ends at a target has no length to taper by: it came out straight, without a word (decision 81214)
+        if (until && options.Taper.Degrees != 0 && options.SecondAmount is null)
+            throw new LayerArgumentException("An extrusion up to a target isn't tapered: leave Taper out, or extrude by an amount.", nameof(options));
+        if (until && options.Taper.Degrees != 0)
+            throw new LayerArgumentException("The side of an extrusion that ends at a target isn't tapered: leave Taper out, and give the side with a length SecondTaper.", nameof(options));
+        if (until && options.SecondTaper is { Degrees: not 0 } && options.BothDirections)
+            throw new LayerArgumentException("Both sides of the extrusion end at the target, and such a side isn't tapered: leave SecondTaper out.", nameof(options));
+    }
+
+    // One of two sides, ended by a target: its end faces, which the target gave it, as made from the profile, as those of a side by an amount are. With the profile gone
+    // between the two sides, a tag on it is then on both ends (decision 87206)
+    private static Shape NamingEnds(Shape side, Face profile, Func<Point3D, Vector3D> way)
+    {
+        if (side.History is not { } record)
+            return side;
+        var ends = side.Faces().Where(f => !Cells.Lies(f, profile) && !RunsAlong(f)).ToList();
+        return side.MadeBy(record.AddingGenerated([.. ends.Select(f => ((Shape)profile, (Shape)f))]));
+
+        bool RunsAlong(Face face) => new[] { 0.2, 0.5, 0.8 }.All(u => new[] { 0.2, 0.5, 0.8 }.All(v => way(face.PositionAt(u, v)) is var w
+            && (w.Magnitude < 1e-9 || Math.Abs(face.NormalAt(u, v).Dot(w.Normalized())) < 1e-9)));
+    }
+
+    // One face's sides: each from the face moved by the start offset, the first up to its amount or its target, the second the other
+    // way. Untapered sides by amounts are one prism, from the face moved back by the second's
+    private static List<Shape> Sides(Face face, Direction3D normal, int index, double? amount, Until? until, Shape? target,
+                                     ModelExtrudeOptions options, TaperOutline.Rounding? rounding, bool prism)
+    {
+        double first = amount is { } a ? Math.Abs(a) : 0;
+        double second = options.BothDirections ? first : options.SecondAmount ?? 0;
+        // The first side's way along the normal
+        double way = amount is < 0 || until is Until.Previous or Until.First ? -1 : 1;
+        Face Start(Vector3D by)
+        {
+            if (by.Magnitude == 0)
+                return face;
+            var given = (Shape)face;
+            var start = given.Moved(Placement.Translation(by));
+            // As a symmetric extrusion's: the profile isn't in the solid, so what is made at the start is generated from it
+            return (Face)start.MadeBy(ModelHistory.FromRelocation(given, start).GeneratingInsteadOfModifying(ModelHistory.TrackedSubshapes([given])));
+        }
+        if (prism)
+            return [Failures.Doing(() => "extrude", () => (Solid)TopoUtil.Extrude(Start(normal * (options.StartOffset - way * second)),
+                                                                                  normal * (way * (first + second))))];
+        var offset = normal * options.StartOffset;
+        var from = Start(offset);
+        var corners = rounding is null ? null : new TaperOutline.Rounding([.. rounding.At.Select(p => p + offset)]);
+        Solid By(double along, double length, double degrees) => degrees == 0
+            ? Failures.Doing(() => "extrude", () => (Solid)TopoUtil.Extrude(from, normal * (along * length)))
+            : SolidExtensions.ExtrudeTaperOf(from, normal * (along * length), degrees, options.MaxTaperDeviation, index, corners, flipInner: !options.ReverseHoleTaper);
+        Shape UpTo(Vector3D along, Until to)
+        {
+            if (target!.Value.IsEmpty)
+                throw new LayerArgumentException("The target to extrude up to is empty.", nameof(target));
+            var side = Failures.Doing(() => "extrude until", () => ExtrudeUntil.Of(from, target.Value, along, to, options.EndOffset, options.ExtendTarget));
+            return second > 0 || options.BothDirections ? NamingEnds(side, from, _ => along) : side;
+        }
+        var sides = new List<Shape>();
+        if (until is { } stop)
+        {
+            sides.Add(UpTo(normal, stop));
+            if (options.BothDirections)
+                sides.Add(UpTo(-normal, stop));
+        }
+        else if (first > 0 || second == 0)
+            sides.Add(By(way, first, options.Taper.Degrees));
+        if (second > 0)
+            sides.Add(By(-way, second, (options.SecondTaper ?? options.Taper).Degrees));
+        return sides;
     }
 
     // ---- project_workplane ----
@@ -353,16 +485,16 @@ public static partial class Operations
     /// <param name="profiles">Faces, or shapes whose faces are revolved.</param>
     /// <param name="axis">The axis to revolve about.</param>
     /// <param name="angle">The angle to revolve through, at most a full turn either way; null for a full turn, 360° (2π radians).</param>
-    /// <param name="options">The clean; null for the defaults.</param>
-    /// <exception cref="ArgumentException">No profiles are given, or <paramref name="angle"/> is 0 or more than a full turn.</exception>
+    /// <param name="options">The second side and the clean; null for the defaults.</param>
+    /// <exception cref="ArgumentException">No profiles are given, or <paramref name="angle"/> is 0 or more than a full turn, by itself or with its second side.</exception>
     /// <returns>
     /// The part, or a failure: <see cref="ModelingDiagnostics.NoFaces"/> when the profiles have no faces but aren't all
     /// empty (a sketch of points, a curve), carrying what they have.
     /// </returns>
     public static Result<Part> Revolve<T>(IEnumerable<T> profiles, Axis3D axis, Angle? angle = null, ModelRevolveOptions? options = null) where T : struct, IShape =>
-        Failures.Try(() => RevolveOrThrow(Shapes(profiles), axis, angle ?? Angle.FromDegrees(360.0), (options ?? ModelRevolveOptions.Default).Clean));
+        Failures.Try(() => RevolveOrThrow(Shapes(profiles), axis, angle ?? Angle.FromDegrees(360.0), options ?? ModelRevolveOptions.Default));
 
-    internal static Part RevolveOrThrow(IEnumerable<Shape> profiles, Axis3D axis, Angle angle, bool clean, IEnumerable<IShape>? given = null)
+    internal static Part RevolveOrThrow(IEnumerable<Shape> profiles, Axis3D axis, Angle angle, ModelRevolveOptions options, IEnumerable<IShape>? given = null)
     {
         // A revolution of the profiles is exact by representation: surfaces of revolution of their curves (decision 3430)
         Assured.Exact("a revolution: exact by representation");
@@ -376,6 +508,17 @@ public static partial class Operations
 
         // None, or past a full turn, is refused (decision 87601): whole turns were taken off, and 361° made a sliver of 1°
         var swept = SweptAngle.Degrees(angle, nameof(angle), "A revolution");
+        // Two sides are one revolution through them both, from the profile turned back by the second (decision 81205)
+        if (options.SecondAngle is not null && options.BothDirections)
+            throw new LayerArgumentException("SecondAngle gives the second side its own angle and BothDirections gives it the first's: give one of them.", nameof(options));
+        double sign = Math.Sign(swept), second = options.BothDirections ? Math.Abs(swept) : options.SecondAngle?.Degrees ?? 0;
+        if (second > 0)
+        {
+            var total = Math.Abs(swept) + second;
+            if (total > 360 * (1 + Checks.Hair))
+                throw new LayerArgumentException($"The two sides turn {Formatting.Number(Math.Abs(swept))} and {Formatting.Number(second)} degrees, more than a full turn together: they would overlap.", nameof(options));
+            swept = sign * (total > 360 * (1 - 1e-12) ? 360 : total);
+        }
 
         if (profileList.Count == 0)
             throw new LayerArgumentException("No profiles provided");
@@ -384,11 +527,128 @@ public static partial class Operations
         if (profileFaces.Count == 0 && profileList.Any(p => !p.IsEmpty))
             throw Failures.NoFaces("revolve", profileList);
 
-        var newSolids = profileFaces.Select(p => (Shape)RevolvedSolid(p, Angle.FromDegrees(swept), axis)).ToList();
-        if (clean)
+        var newSolids = profileFaces.Select(p => (Shape)RevolvedSolid(TurnedBack((Face)p, axis, -sign * second), Angle.FromDegrees(swept), axis)).ToList();
+        if (options.Clean)
             newSolids = [.. newSolids.Select(s => s.Clean())];
 
-        return (Part)new Part(newSolids).MadeBy(Recorded([.. profileFaces], newSolids), CreditRule.ConsumeAll, "Revolve");
+        // Of two sides the profile is inside: its tag goes to both ends, as an extrusion's both ways does (decision 77001)
+        return (Part)new Part(newSolids).MadeBy(Recorded([.. profileFaces], newSolids), CreditRule.ConsumeAll, "Revolve", trust: second > 0 ? TagTrust.Replaces : TagTrust.Sure);
+    }
+
+    // A profile turned about the axis, for a revolution to start from; what is made there is generated from the profile, which is inside
+    // the solid, as an extrusion both ways' is
+    private static Face TurnedBack(Face face, Axis3D axis, double degrees)
+    {
+        if (degrees == 0)
+            return face;
+        var given = (Shape)face;
+        var start = given.Moved(Placement.Rotation(axis, Angle.FromDegrees(degrees)));
+        return (Face)start.MadeBy(ModelHistory.FromRelocation(given, start).GeneratingInsteadOfModifying(ModelHistory.TrackedSubshapes([given])));
+    }
+
+    /// <summary>
+    /// The faces of the profile revolved about <paramref name="axis"/> up to <paramref name="target"/>: with <see cref="Until.Next"/> to the
+    /// first of its faces each part of the profile meets, turning as a positive angle does; with <see cref="Until.Last"/> to the last; and
+    /// with <see cref="Until.Previous"/> and <see cref="Until.First"/> the same, turning the other way.
+    /// </summary>
+    /// <param name="profile">A face or sketch, or a shape whose faces are revolved.</param>
+    /// <param name="axis">The axis to revolve about.</param>
+    /// <param name="until">Which face of the target to stop at.</param>
+    /// <param name="target">What to revolve up to: a part, or a face.</param>
+    /// <param name="options">The second side and the clean; null for the defaults.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="profile"/> is null.</exception>
+    /// <exception cref="ArgumentException">The target is empty, or the options contradict each other.</exception>
+    /// <returns>
+    /// The part, or a failure: <see cref="ModelingDiagnostics.ExtentNotReached"/> when the target doesn't stop the whole profile within a
+    /// turn (it is beside the revolution, or covers part of it), <see cref="ModelingDiagnostics.NotPlanar"/> when a face isn't planar, and
+    /// <see cref="ModelingDiagnostics.NoFaces"/> as for a revolution by an angle.
+    /// </returns>
+    public static Result<Part> Revolve(IShape profile, Axis3D axis, Until until, Shape target, ModelRevolveOptions? options = null)
+    {
+        LayerArgumentNullException.ThrowIfNull(profile);
+        return Failures.Try(() => RevolveUntil(profile, axis, until, target, options ?? ModelRevolveOptions.Default));
+    }
+
+    private static Part RevolveUntil(IShape profile, Axis3D axis, Until until, Shape target, ModelRevolveOptions options)
+    {
+        if (target.IsEmpty)
+            throw new LayerArgumentException("The target to revolve up to is empty.", nameof(target));
+        if (options.SecondAngle is not null && options.BothDirections)
+            throw new LayerArgumentException("SecondAngle gives the second side its own angle and BothDirections takes it up to the target: give one of them.", nameof(options));
+        using var log = HistoryLog.Open();
+        log.Bring([profile]);
+        var shape = profile.AsShape();
+        var faces = shape.Faces();
+        if (faces.Count == 0 && !shape.IsEmpty)
+            throw Failures.NoFaces("revolve", [shape]);
+        if (faces.Where(f => !f.TryGetPlane(out _)).Select(f => (Shape)f).ToList() is { Count: > 0 } bent)
+            throw Failures.Expected(ModelingDiagnostics.NotPlanar, "A revolution up to a target needs a planar profile.", shapes: [.. bent]);
+        var way = until is Until.Previous or Until.First ? -1 : 1;
+        var last = until is Until.Last or Until.First;
+        var solids = new List<Shape>();
+        foreach (var face in faces)
+        {
+            List<Shape> sides = [Stopped(face, axis, way, last, target)];
+            if (options.BothDirections)
+                sides.Add(Stopped(face, axis, -way, last, target));
+            else if (options.SecondAngle is { Degrees: > 0 } second)
+                sides.Add(RevolvedSolid(face, Angle.FromDegrees(-way * second.Degrees), axis));
+            if (sides.Count == 2)
+                sides = [.. sides.Select((s, i) => i == 0 || options.BothDirections ? NamingEnds(s, face, p => axis.Direction.ToVector().Cross(p - axis.Origin)) : s)];
+            // Past where the first side stopped the two would overlap, which a fuse hides
+            if (sides.Count == 2 && TopoUtil.BoolOp([sides[0]], [sides[1]], BooleanKind.Common).Solids().Sum(s => s.Volume) > 1e-9 * sides[1].Solids().Sum(s => s.Volume))
+                throw Failures.Expected(ModelingDiagnostics.RevolveFailed,
+                    "The second side runs on past where the first stops at the target: together they are more than a full turn.", shapes: target);
+            solids.Add(sides.Count == 1 ? sides[0] : sides[0].Fuse(sides.Skip(1)).AfterSteps(sides));
+        }
+        if (options.Clean)
+            solids = [.. solids.Select(ShapeBuilders.CleanKeepingValid)];
+        Assured.Boolean();
+        Assured.Inputs([profile]);
+        // The target is a kernel shape, which carries no class
+        Assured.Unclassed();
+        return (Part)new Part(new ShapeList<Shape>(solids).Solids()).MadeBy(Recorded([.. faces], solids), CreditRule.ConsumeAll, "Revolve",
+            trust: options.BothDirections || options.SecondAngle is { Degrees: > 0 } ? TagTrust.Replaces : TagTrust.Sure);
+    }
+
+    // The most a revolution turns looking for its target: short of the full turn, so that its two ends are apart
+    private const double NearlyATurn = 359.75;
+
+    // A face revolved until the target stops it: the piece holding the profile, of those the target's faces cut a nearly full turn into;
+    // up to the last face, every piece but those the target never stops
+    private static Shape Stopped(Face face, Axis3D axis, int way, bool last, Shape target)
+    {
+        var turn = Angle.FromDegrees(way * NearlyATurn);
+        var body = RevolvedSolid(face, turn, axis);
+        var end = (Face)((Shape)face).Moved(Placement.Rotation(axis, turn));
+        ModelingException Unreached(string why) => Failures.Expected(ModelingDiagnostics.ExtentNotReached, $"The revolution isn't stopped by the target: {why}", shapes: target);
+        // Any point of the profile off the axis tells how far round another is
+        var from = face.Edges().SelectMany(e => new[] { e.PositionAt(0), e.PositionAt(0.5) }).MaxBy(p => (p - axis.Origin).Cross(axis.Direction.ToVector()).Magnitude);
+        var to = ((Shape)Kerf.Construction.ShapeFactory.VertexAt(from)).Moved(Placement.Rotation(axis, turn)).Vertices()[0].Point;
+        Cells.Stop? stop;
+        try
+        {
+            stop = Cells.UpTo(body, target, face, end, new Flow.About(axis, way, from), new Flow.About(axis, -way, to), last);
+        }
+        catch (Flow.Untold e)
+        {
+            throw Failures.Expected(ModelingDiagnostics.RevolveFailed, $"Where the revolution stops at the target can't be told: {e.Message}. Revolve up to one of its faces, or by an angle.", shapes: target);
+        }
+        if (stop is null)
+            throw Unreached("the profile lies partly inside it, so where it starts from isn't told. Give a profile wholly inside or outside.");
+        if (!stop.Whole)
+            throw Unreached(string.Create(CultureInfo.InvariantCulture, $"some or all of the profile passes beside it, or through a hole in it, all the way round. (Its faces are looked for up to {NearlyATurn}° round: one further on, just behind the profile, isn't seen.)"));
+        var kept = stop.Kept;
+        if (!(Math.Abs(kept.Sum(p => Cells.On(p, face)) - face.Area) <= 1e-6 * face.Area))
+            throw Unreached("the profile lies in one of its faces, or partly inside it, so where it starts from isn't told.");
+        try
+        {
+            return Cells.Joined(kept);
+        }
+        catch (Flow.Untold e)
+        {
+            throw Failures.Expected(ModelingDiagnostics.RevolveFailed, $"The revolution up to the target came out wrong: {e.Message}. Revolve up to one of its faces, or by an angle.", shapes: target);
+        }
     }
 
     /// <summary>
@@ -398,7 +658,7 @@ public static partial class Operations
     /// <param name="profile">A face or sketch, or a shape whose faces are revolved.</param>
     /// <param name="axis">The axis to revolve about.</param>
     /// <param name="angle">The angle to revolve through, at most a full turn either way; null for a full turn, 360° (2π radians).</param>
-    /// <param name="options">The clean; null for the defaults.</param>
+    /// <param name="options">The second side and the clean; null for the defaults.</param>
     /// <exception cref="ArgumentNullException"><paramref name="profile"/> is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="angle"/> is 0, or more than a full turn.</exception>
     /// <returns>
@@ -408,7 +668,7 @@ public static partial class Operations
     public static Result<Part> Revolve(IShape profile, Axis3D axis, Angle? angle = null, ModelRevolveOptions? options = null)
     {
         LayerArgumentNullException.ThrowIfNull(profile);
-        return Failures.Try(() => RevolveOrThrow([profile.AsShape()], axis, angle ?? Angle.FromDegrees(360.0), (options ?? ModelRevolveOptions.Default).Clean, [profile]));
+        return Failures.Try(() => RevolveOrThrow([profile.AsShape()], axis, angle ?? Angle.FromDegrees(360.0), options ?? ModelRevolveOptions.Default, [profile]));
     }
 
     // ---- section ----
