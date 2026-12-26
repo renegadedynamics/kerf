@@ -77,8 +77,10 @@ internal static partial class FilletLimits
     /// edges; and every point the features are known by is on the result, or was in the corner the ball cleared or filled. A ball at rest on the
     /// rim of a hole that is cut through the round touches one of the two and the feature, and doesn't pass; against a pin beside a convex edge
     /// it does, as that stands (decision 86105), if the faces it left meet. False says only that it isn't known (decision 86107).
+    /// Beside another round it's held to a distance given (within) and not to what ChFi3d fits, as the ball just gone on up that round is less
+    /// off than that (decision 87103).
     /// </summary>
-    private static bool Rolled(Shape shape, Shape made, List<Feature> features, Neighbours neighbours, Asked blend)
+    private static bool Rolled(Shape shape, Shape made, List<Feature> features, Neighbours neighbours, Asked blend, double? within)
     {
         if (blend.Size is not { } radius || blend.ReachesOf is not RoundKind kind)
         {
@@ -86,7 +88,7 @@ internal static partial class FilletLimits
         }
 
         // The faces ChFi3d fits are off the ball by more than the tolerance asked, 1.5e-4 of 2.83 on a part of 121 faces
-        double allowed = Math.Max(Math.Max(kind.Options.Tolerances.Approximation3D, 2 * Target(radius)), FitOff * radius);
+        double allowed = within ?? Math.Max(Math.Max(kind.Options.Tolerances.Approximation3D, 2 * Target(radius)), FitOff * radius);
         var there = new Made(made);
         var rolls = new List<Roll>();
         foreach ((Edge edge, _) in blend.Reaches)
@@ -149,7 +151,7 @@ internal static partial class FilletLimits
             {
                 // A face the ball left at rest against a feature has a side along it. One that has none, a corner's patch or the ball gone on
                 // to a face past the edge's own two, isn't the features' doing
-                if (face.AllEdges().Any(e => Along(e).Any(p => beside.Any(b => b.Box.Contains(p) && Distance(p, b.Face) <= 1e-2 * radius))))
+                if (within is not null || face.AllEdges().Any(e => Along(e).Any(p => beside.Any(b => b.Box.Contains(p) && Distance(p, b.Face) <= 1e-2 * radius))))
                 {
                     return false;
                 }
