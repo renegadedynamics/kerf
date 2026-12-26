@@ -111,8 +111,7 @@ internal static class Reasons
             var outwards = face.NormalAt().Dot(Frame3D.Of(face).ZDirection) > 0;
             var deep = outwards ? -box.Minimum.Z : box.Maximum.Z;
             if (-distance >= deep - Tolerances.Linear)
-                return string.Create(System.Globalization.CultureInfo.InvariantCulture,
-                    $"Nothing would be left behind the face at {Formatting.Point(face.Center())}: the part is only {deep:G6} deep there, and it was to be moved in {-distance:G6}.");
+                return $"Nothing would be left behind the face at {Formatting.Point(face.Center())}: the part is only {Formatting.Number(deep)} deep there, and it was to be moved in {Formatting.Number(-distance)}.";
         }
         return null;
     }

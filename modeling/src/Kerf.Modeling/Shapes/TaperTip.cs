@@ -10,7 +10,10 @@ namespace Kerf.Modeling;
 internal static class TaperTip
 {
     /// <summary>The point, in the coordinates <paramref name="wire"/> is in, that its sides moved in by <paramref name="moved"/> all come to; null if they don't.</summary>
-    internal static Point3D? Of(Wire wire, double moved)
+    /// <param name="wire">The outline.</param>
+    /// <param name="moved">How far its sides move in.</param>
+    /// <param name="rounded">Whether corners are rounded: those that point in grow a round as the sides move, so there is no point.</param>
+    internal static Point3D? Of(Wire wire, double moved, bool rounded)
     {
         var edges = wire.OrderedEdges().ValueOrFailure().ToList();
         if (!(moved > 0) || edges.Count == 0)
@@ -36,6 +39,14 @@ internal static class TaperTip
             twice += p.X * q.Y - p.Y * q.X;
             perimeter += p.DistanceTo(q);
         }
+        // Moved in, a corner that points inwards is the one a round grows at
+        if (rounded)
+            for (int i = 0; i < corners.Count; i++)
+            {
+                var (a, b) = (corners[(i + 1) % corners.Count] - corners[i], corners[(i + 2) % corners.Count] - corners[(i + 1) % corners.Count]);
+                if ((a.X * b.Y - a.Y * b.X) * twice < 0)
+                    return null;
+            }
         // Where every side touches one circle, its radius is twice the area over the length round
         var radius = Math.Abs(twice) / perimeter;
         if (!Near(radius, moved))

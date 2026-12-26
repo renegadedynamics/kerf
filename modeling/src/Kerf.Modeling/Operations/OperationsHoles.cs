@@ -120,14 +120,14 @@ public static partial class Operations
     /// <paramref name="counterSinkAngle"/> degrees (82 is usual for imperial screws, 90 for metric ones).
     /// </summary>
     /// <remarks>Where the holes start, what they remove and what the result records are as for <see cref="CutHole"/>,
-    /// with the countersink's radius as the hole's outline. The countersink is a whole cone, to its tip, as
-    /// <see cref="CounterSinkHole"/>'s is. The countersink needs a seat: some of its cone's face in the result, with the
+    /// with the countersink's radius as the hole's outline. The countersink is a whole cone, to its tip, or cut off
+    /// flat at <paramref name="depth"/> where that is less, as <see cref="CounterSinkHole"/>'s is. The countersink needs a seat: some of its cone's face in the result, with the
     /// hole carrying on below the cone's lower end, its own wall or the wall of a wider hole already there, which the cone
     /// meets. A countersink whose cone ends on the far side of the material, a knife edge, is refused.</remarks>
     /// <returns>
     /// The drilled part, or the failure <see cref="ModelingDiagnostics.HoleFailed"/>, as for <see cref="CutHole"/>; and
-    /// also for a countersink no wider than the hole, an angle not between 0 and 180, a blind hole shallower than the
-    /// countersink's cone, whose tip would poke out below its floor, or a countersink with no seat.
+    /// also for a countersink no wider than the hole, an angle not between 0 and 180, or a
+    /// countersink with no seat.
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="part"/>, <paramref name="at"/> or one of its placements is null.</exception>
     public static Result<Part> CutCounterSinkHole(Part part, IEnumerable<Placement> at, double radius, double counterSinkRadius,
@@ -140,11 +140,20 @@ public static partial class Operations
             var slope = Math.Tan(counterSinkAngle.Degrees / 2 * Constants.DegToRad);
             var cone = counterSinkRadius / slope;
             var down = Frame3D.At(new Point3D(0, 0, 0), zDirection: new Vector3D(0, 0, -1));
+            // Where the hole's floor cuts the cone off before it narrows to the hole, the countersink is all there is, and its
+            // floor what it has to sit on
+            double? floor = depth is { } d && d < cone && HoleChecks.SinkFloor(counterSinkRadius, cone, d) is var at0 && at0 >= radius - Constants.Tolerance ? at0 : null;
             return Cut(part, placements, "countersunk hole", counterSinkRadius, depth,
-                       (length, back) => back > 0
-                           ? Shaft(radius, length, back).Fuse(ShapeBuilders.ConeSolid(counterSinkRadius, 0.0, cone, down), Shaft(counterSinkRadius, 0, back))
-                           : Shaft(radius, length, 0).Fuse(ShapeBuilders.ConeSolid(counterSinkRadius, 0.0, cone, down)),
-                       new HeadSeat("countersink's ring (where it narrows to the hole)", (counterSinkRadius - radius) / slope, radius, Cone: true,
+                       (length, back) => floor is not null
+                           ? back > 0 ? HoleChecks.Sink(counterSinkRadius, cone, depth, down).Fuse(Shaft(counterSinkRadius, 0, back))
+                               : HoleChecks.Sink(counterSinkRadius, cone, depth, down)
+                           : back > 0
+                           ? Shaft(radius, length, back).Fuse(HoleChecks.Sink(counterSinkRadius, cone, depth, down), Shaft(counterSinkRadius, 0, back))
+                           : Shaft(radius, length, 0).Fuse(HoleChecks.Sink(counterSinkRadius, cone, depth, down)),
+                       floor is { } low
+                       ? new HeadSeat("countersink's floor", depth!.Value, low * 1e-3, Cone: false,
+                                      "Give a shallower countersink, or start the hole where the material is thicker.", low)
+                       : new HeadSeat("countersink's ring (where it narrows to the hole)", (counterSinkRadius - radius) / slope, radius, Cone: true,
                                     "Give a smaller countersink or a larger angle, or start the hole where the material is thicker."));
         });
     }
@@ -164,7 +173,7 @@ public static partial class Operations
 
     // Where a counterbore's or countersink's head must sit: a counterbore's floor, at its depth from the start plane between
     // the hole's radius and the head's, or a countersink's cone, which narrows to the hole's radius at its ring's depth
-    private sealed record HeadSeat(string What, double Depth, double Inner, bool Cone, string Advice);
+    private sealed record HeadSeat(string What, double Depth, double Inner, bool Cone, string Advice, double? Outer = null);
 
     // One hole's start (its origin and axes) and how a message names it
     private sealed record Start(string Where, Point3D Origin, Vector3D Z, Vector3D X);
@@ -351,9 +360,9 @@ public static partial class Operations
 
         if (head is not null)
             foreach (var start in starts)
-                if (!Seated(cut.Shape, start, head, widest))
+                if (!Seated(cut.Shape, start, head, head.Outer ?? widest))
                     throw Refused($"{start.Where} has nowhere for its head to sit: its {head.What}, {N(head.Depth)} from its start, would land " +
-                                  $"on no material, as {NoSeat(shape, start, head, widest, diagonal, tolerance)}. {head.Advice}");
+                                  $"on no material, as {NoSeat(shape, start, head, head.Outer ?? widest, diagonal, tolerance)}. {head.Advice}");
 
         SayChangedSolids(part, cut, kind, placements.Count);
         return cut;

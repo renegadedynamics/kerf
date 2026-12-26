@@ -214,12 +214,12 @@ internal static class ArgumentSweep
         Size("CounterSinkHole radius", s => Cut(new CounterSinkHole(s, 5, 8, Deg(90))));
         Size("CounterSinkHole sink", s => Cut(new CounterSinkHole(3, s, 8, Deg(90))));
         Size("CounterSinkHole depth", s => Cut(new CounterSinkHole(3, 5, s, Deg(90))));
-        foreach (var (r, b, d, angle, exists) in new[] { (3.0, 5.0, 8.0, 90.0, true), (3, 5, 5, 90, true), (3, 5, 4.99, 90, false), (3, 5, 1, 90, false), (3, 3, 8, 90, false), (3, 2, 8, 90, false),
+        foreach (var (r, b, d, angle, exists) in new[] { (3.0, 5.0, 8.0, 90.0, true), (3, 5, 5, 90, true), (3, 5, 4.99, 90, true), (3, 5, 2, 90, true), (3, 5, 1, 90, true), (3, 3, 8, 90, false), (3, 2, 8, 90, false),
                                                          (3, 5, 8, 0, false), (3, 5, 8, 180, false), (3, 5, 8, -90, false), (3, 5, 8, 200, false), (3, 5, 8, 450, false), (3, 5, 8, NaN, false) })
         {
             var slope = Math.Tan(angle / 2 * Pi / 180);
             Add($"CounterSinkHole {r}, sink {b}, {d} deep, {angle}°", () => Cut(new CounterSinkHole(r, b, d, Deg(angle))),
-                exists ? Pi * r * r * d + Frustum(b, r, (b - r) / slope) - Pi * r * r * (b - r) / slope : null);
+                !exists ? null : d * slope <= b - r ? Frustum(b, b - d * slope, d) : Pi * r * r * d + Frustum(b, r, (b - r) / slope) - Pi * r * r * (b - r) / slope);
         }
         Placement[] top = [Placement.Translation(0, 0, 0)];
         double Taken(Result<Part> cut) => 9000 - V(cut);
@@ -227,7 +227,7 @@ internal static class ArgumentSweep
         Size("CutHole depth", s => Taken(CutHole(block, top, 3, s)));
         Size("CutCounterBoreHole bore's depth", s => Taken(CutCounterBoreHole(block, top, 3, 5, s, 8)));
         foreach (var angle in new[] { 0, 180, -90, 450, NaN })
-            Add($"CutCounterSinkHole {angle}°", () => Taken(CutCounterSinkHole(block, top, 3, 5, Deg(angle), 8)), null);
+            Add($"CutCounterSinkHole at {angle}°", () => Taken(CutCounterSinkHole(block, top, 3, 5, Deg(angle), 8)), null);
     }
 
     private static void Sketches(Adder Add, Action<string, Func<double, double>> Size, Swept Sweep)

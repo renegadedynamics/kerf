@@ -4,7 +4,7 @@
 
 87602. **A `Helix`'s pitch is measured along its axis on a cone too, as its height is**, so it turns height / pitch times. The kernel's cone has its parameter along the slope, and the pitch went along that: at 60° it turned twice as often as asked. A cone that narrows ends at its tip; a height past it, which ran on over the cone's other side, is refused with the height that reaches the tip.
 
-87603. **The hole objects refuse what the hole operations refuse**, by the same code: a head no wider than its hole, or as deep, or whose cone's tip would poke out below the floor. The objects made a plain hole, or one deeper than asked.
+87603. **The hole objects refuse what the hole operations refuse**, by the same code: a head no wider than its hole, or a counterbore as deep. The objects made a plain hole. **A countersink deeper than its hole is cut off flat at the hole's floor**, by both, its radius at the start as asked for: one as deep as a thin plate is ordinary, and was made by the object with its tip below the floor and refused by the operation. Where it is cut off before it narrows to the hole it is a pocket with a flat floor, which must have some of the part under it, as a counterbore's.
 
 87604. **`SlotCurve` round a closed curve is a ring**: the curve offset outwards, less the curve offset inwards, which is several holes where the slot meets itself across a waist and none where it reaches all the way across. It was the outer outline filled in.
 
@@ -24,8 +24,12 @@
 
 87612. **`DrawingOptions.IncludeSeams`**, true by default, leaves out `LineKind.Seam` lines when false.
 
-87613. **An SVG arc of more than a third of a turn is written in pieces of a quarter turn or less.** SVG gives an arc its ends and radii, and a reader works out the centre (F.6.5): near a half turn the ends' rounding moves it by about the square root of the rounding times the radius, 0.1 at a radius of 10 with three decimals. In pieces it moves about as much as the ends. A whole circle stays a `<path>`, now of four arcs, rather than a `<circle>`, so what reads the paths still finds one an edge.
+87613. **An SVG arc of more than a third of a turn is written in pieces of a quarter turn or less.** SVG gives an arc its ends and radii, and a reader works out the centre (F.6.5): near a half turn the ends' rounding moves it by about the square root of the rounding times the radius, 0.1 at a radius of 10 with three decimals. In pieces it moves about as much as the ends. A whole circle stays a `<path>`, now of four arcs, rather than a `<circle>`, so what reads the paths still finds one an edge. **An ellipse more than eight times as long as it is across is cubics instead**: the rounding of an end across it moved the centre as much along it as it is longer, 1.09 for 150 x 0.1 and 11 for 150 x 0.01.
 
 87614. **The sight-line check passes a covered line that lies on one rightly visible** (within 1e-7 of the shapes' size, at nine points along it: OCCT #1699's covered edge, 1.6e-5 beside another, is still found): the far rim of a pipe and the lower half of the curve another meets it in lie on its near rim, and the page is right. So the check says the page is right, not that each line's `IsVisible` is.
+
+87616. **A number past a limit by a hair is the limit**: 1e-9 of it for a full turn, a place on a path, a helix's height, an arc's radius or a slot as wide as it is high; 1e-7 for a wedge's top; and 1e-6 for a knot below the one before (two as near are one knot already). Strict limits (a taper of 90°) have none.
+
+87617. **`ConstrainedLines` gives only lines that run along what they touch**, to 0.01 of a radian where they do. Two circles crossing by 1e-6 had a third, 1e-6 long, across them.
 
 87615. **What the sweep found besides the issues is refused** (`Checks`): a radius of 0 or infinity of a circle's, ellipse's, parabola's or hyperbola's arc, which made a curve of no length or of none that is a number; a regular polygon, superellipse or trapezoid of a negative size, mirrored or turned; a trapezoid's angle outside 0° to 180°; a taper or a draft of a quarter turn or more, whose tangent has a period of half a turn, so that 180° came out straight and 185° as 5°; a point that isn't a number in a Bézier curve or a B-spline, a spacing, radius or place that isn't in the pattern placements; an airfoil of fewer than three points a side. A `TangentRadiusArc` dropped a negative radius's sign, though the sweep's says which way it turns, and refuses it.

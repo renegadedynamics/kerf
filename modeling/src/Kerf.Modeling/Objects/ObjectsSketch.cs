@@ -601,7 +601,7 @@ public class SlotOverall : BaseSketchObject
     private static Face BuildShape(double width, double height)
     {
         // As wide as it is high, to rounding, it is a circle
-        if (Math.Abs(width - height) <= 1e-12 * height)
+        if (Math.Abs(width - height) <= Math.Min(Checks.Hair * height, 2 * Constants.Tolerance))
             return new Circle(width / 2).SingleFace();
         if (!(width >= height))
             throw Failures.Expected(ModelingDiagnostics.NoSolution, $"Slot requires that width > height. Got: width={Formatting.Number(width)}, height={Formatting.Number(height)}");

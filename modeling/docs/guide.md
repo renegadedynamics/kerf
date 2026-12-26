@@ -504,7 +504,7 @@ inside the part, or on no face's surface (in the air off it, saying how far); in
 the part or lies along the face (or along a wall beside the start, in a corner); it would remove nothing; its head has
 no seat (the message says why: how thick the material at the start is, or that a hole as wide as the head is already
 there); it would remove all of the part; or a size is wrong (a counterbore or countersink no wider than the hole, a
-blind hole no deeper than its counterbore or than its countersink's cone). Starting where the mouth runs off a curved
+blind hole no deeper than its counterbore; a countersink deeper than its hole is cut off at the hole's floor). Starting where the mouth runs off a curved
 face, on a torus or a free-form face with some of the part behind the start plane meeting it, or from inside a bore
 too narrow for the hole at its angle, fails too, as above. A start level with a face but over a pocket or an opening
 wider than the hole's outline is on no face, and fails, as a hole placed from the stock's top before the pocket was cut

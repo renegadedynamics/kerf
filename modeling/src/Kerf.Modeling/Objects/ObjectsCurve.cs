@@ -455,8 +455,9 @@ public class BSpline : BaseEdgeObject
         var knotList = knots.ToList();
         if (knotList.Count == 0)
             throw new LayerArgumentException("B-spline requires at least one knot");
+        // Down by no more than two may be apart and still be one knot, below, it is a repeated one with rounding on it
         for (int i = 0; i < knotList.Count; i++)
-            if (!double.IsFinite(knotList[i]) || (i > 0 && knotList[i] < knotList[i - 1]))
+            if (!double.IsFinite(knotList[i]) || (i > 0 && knotList[i] < knotList[i - 1] - Constants.Tolerance))
                 throw Failures.Expected(ModelingDiagnostics.ConstructionFailed, $"A B-spline's knots must be finite numbers that never go down: knot {i} (from 0) is {Formatting.Number(knotList[i])}{(i > 0 ? $", after {Formatting.Number(knotList[i - 1])}" : "")}.");
         var poleList = controlPoints.ToList();
         for (int i = 0; i < poleList.Count; i++)
@@ -1266,7 +1267,7 @@ public class Helix : BaseEdgeObject
         if (coneAngle.Degrees < 0)
         {
             var most = radius / -Math.Tan(coneAngle.Degrees * Constants.DegToRad);
-            if (height > most * (1 + 1e-12))
+            if (height > most * (1 + Checks.Hair))
                 throw radius == 0
                     ? new LayerArgumentOutOfRangeException(nameof(radius), radius, $"A helix on a cone that narrows ({Formatting.Number(coneAngle.Degrees)}°) needs a radius above 0 to start from; it was 0.")
                     : new LayerArgumentOutOfRangeException(nameof(height), height,
@@ -1868,7 +1869,7 @@ public class RadiusArc : BaseEdgeObject
         Apart(start, end);
         var length = (end - start).Magnitude / 2.0;
         var root = radius * radius - length * length;
-        if (Math.Abs(root) <= 1e-12 * length * length)
+        if (root <= 1e-12 * length * length && root >= -2 * Checks.Hair * length * length)
             root = 0;   // Half the way between the ends, to rounding: a half turn
         if (!(root >= 0))
             throw Failures.Expected(ModelingDiagnostics.NoSolution,

@@ -209,6 +209,51 @@ public class SvgTests
         }
     }
 
+    [Theory]
+    [InlineData(150, 0.01)]
+    [InlineData(150, 0.1)]
+    [InlineData(150, 10)]
+    [InlineData(0.1, 150)]
+    [InlineData(20, 2.4)]
+    public void A_flat_ellipse_is_read_back_where_it_is(double x, double y)
+    {
+        // As arcs, 150 x 0.1 came back 1.09 out and 150 x 0.01 by 11: an end's rounding across it moves the centre along it
+        double longer = Math.Max(x, y), across = Math.Min(x, y);
+        var axis = new Axis2D(new Point2D(0, 0), x > y ? new Direction2D(1, 0) : new Direction2D(0, 1));
+        foreach (double sweep in new[] { 0.3, 0.5, 1.0, 1.7, 2 })
+        {
+            for (int turn = 0; turn < 18; turn++)
+            {
+                double from = turn * Math.PI / 9 + 0.1;
+                var ellipse = new EllipseCurve2D(axis, longer, across);
+                Curve2D arc = new TrimmedCurve2D(ellipse, from, from + sweep * Math.PI);
+                Curve2D frame = new TrimmedCurve2D(new LineCurve2D(new Point2D(-x, -y), new Direction2D(x, y)), 0, 2 * Math.Sqrt(x * x + y * y));
+                var drawing = new LineDrawing(Camera.Top, [new DrawnEdge(arc, LineKind.Sharp, true, default), new DrawnEdge(frame, LineKind.Smooth, true, default)]);
+                XElement path = Paths(XDocument.Parse(Svg.WriteToString(drawing)), "visible").Single(p => (string?)p.Attribute("class") == "sharp");
+                string[] t = ((string)path.Attribute("d")!).Split(' ');
+                Assert.DoesNotContain("A", t);
+                double N(int i) => double.Parse(t[i], CultureInfo.InvariantCulture);
+                (double px, double py, double worst) = (N(1), N(2), 0);
+                for (int i = 3; i < t.Length; i += 7)
+                {
+                    Assert.Equal("C", t[i]);
+                    for (int k = 0; k <= 8; k++)
+                    {
+                        double s = k / 8.0, a = (1 - s) * (1 - s) * (1 - s), b = 3 * s * (1 - s) * (1 - s), c = 3 * s * s * (1 - s), e = s * s * s;
+                        var at = new Point2D(a * px + b * N(i + 1) + c * N(i + 3) + e * N(i + 5) - 5 - x, -(a * py + b * N(i + 2) + c * N(i + 4) + e * N(i + 6) - 5 - y));
+                        worst = Math.Max(worst, ellipse.Project(at).Min(p => p.Point.DistanceTo(at)));
+                    }
+
+                    (px, py) = (N(i + 5), N(i + 6));
+                }
+
+                Assert.True(worst < 0.002, $"{sweep} of a half turn from {from}: {worst:G3} off");
+                Point2D end = arc.Evaluate(arc.LastParameter);
+                Assert.True(Math.Abs(px - 5 - x - end.X) < 0.001 && Math.Abs(5 + y - py - end.Y) < 0.001);
+            }
+        }
+    }
+
     [Fact]
     public void A_stream_that_cant_be_written_is_a_failure()
     {

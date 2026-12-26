@@ -193,7 +193,7 @@ public class ArgumentLimitTests
         Assert.Equal(427.2566, block.Volume - (block - new CounterBoreHole(3, 5, 4, 8)).Volume, 4);
         foreach (var (r, bore, deep, depth) in new[] { (3.0, 2.0, 4.0, 8.0), (3, 3, 4, 8), (3, 5, 9, 8), (3, 5, 8, 8), (3, 5, 0, 8), (0, 5, 4, 8) })
             Assert.Contains(CutCounterBoreHole(block, top, r, bore, deep, depth).Error!.Message, Refused(() => new CounterBoreHole(r, bore, deep, depth)));
-        foreach (var (r, sink, depth, angle) in new[] { (3.0, 2.0, 8.0, 90.0), (3, 5, 1, 90), (3, 5, 8, 0), (3, 5, 8, 180) })
+        foreach (var (r, sink, depth, angle) in new[] { (3.0, 2.0, 8.0, 90.0), (3, 3, 8, 90), (3, 5, 8, 0), (3, 5, 8, 180) })
             Assert.Contains(CutCounterSinkHole(block, top, r, sink, Deg(angle), depth).Error!.Message, Refused(() => new CounterSinkHole(r, sink, depth, Deg(angle))));
         Assert.Equal(ModelingDiagnostics.HoleFailed, CounterBoreHole.Make(3, 2, 4, 8).Error!.Code);
     }
@@ -374,6 +374,87 @@ public class ArgumentLimitTests
         Assert.Contains("between 0° and 180°", Refused(() => new Trapezoid(10, 3, Deg(240), Deg(60))));
         Assert.Contains("above 0", Refused(() => new CenterArc(O, 0, Deg(0), Deg(90))));
         Assert.Contains("finite", Refused(() => new GridPlacements(double.NaN, 1, 2, 2)));
+    }
+
+    // ---- found by the review ----
+
+    [Fact]
+    public void A_star_tapered_to_its_point_with_its_corners_rounded_is_no_pyramid()
+    {
+        // Every side touches a circle of the same radius, so sharp it comes to a point; rounded, its inner corners grow arcs
+        var star = new Polygon([.. Enumerable.Range(0, 8).Select(i => { double r = i % 2 == 0 ? 10 : 4, a = i * Math.PI / 4; return new Point3D(r * Math.Cos(a), r * Math.Sin(a), 0); })]);
+        var amount = 40 * Math.Sin(Math.PI / 4) / Math.Sqrt(116 - 80 * Math.Cos(Math.PI / 4));   // 3.66891
+        var sharp = Extrude(star, amount, new ModelExtrudeOptions { Taper = Deg(45) }).Value;
+        Assert.Equal(star.Area * amount / 3, sharp.Volume, 5);
+        Refused(() => Extrude(star, amount, new ModelExtrudeOptions { Taper = Deg(45), TaperCorners = TaperCorners.Rounded }));
+        // A square has no inner corner to round
+        Assert.Equal(500 / 3.0, Extrude(new Rectangle(10, 10), 5, new ModelExtrudeOptions { Taper = Deg(45), TaperCorners = TaperCorners.Rounded }).Value.Volume, 6);
+    }
+
+    [Fact]
+    public void A_hair_past_a_limit_is_the_limit()
+    {
+        Point3D[] three = [new(10, 0, 0), new(10, 10, 0), new(0, 10, 0), new(0, 0, 0)];
+        Assert.Equal(new BSpline(three, [0, 0, 0, 0.3, 0.3, 1, 1], 2).Edge.Length, new BSpline(three, [0, 0, 0, 0.1 + 0.2, 0.3, 1, 1], 2).Edge.Length, 9);
+        var path = new Line(O, new Point3D(100, 0, 0));
+        foreach (var at in new[] { 1.0000000001, -1e-10 })
+            Assert.True(new Text("H", 6, new ModelTextOptions { Path = path, PositionOnPath = at }).Area > 0);
+        Assert.Equal(12.5 * Math.PI, new RadiusArc(O, new Point3D(25, 0, 0), 12.5 * (1 - 1e-10)).Edge.Length, 6);
+        Assert.Equal(25 * Math.PI, new SlotOverall(10 * (1 - 1e-10), 10).Area, 6);
+        Assert.Equal(20 * Math.PI, new CenterArc(O, 10, Deg(0), Deg(360 * (1 + 1e-10))).Edge.Length, 6);
+        Assert.Equal(new Wedge(2, 2, 2, (0.3, 0), (0.3, 2)).Volume, new Wedge(2, 2, 2, (0.1 + 0.2, 0), (0.3, 2)).Volume, 9);
+    }
+
+    [Fact]
+    public void The_limit_a_refusal_gives_works()
+    {
+        // Each figure is said in full, or rounded to the side that works, and read back from the words
+        static double Said(string words, string before) =>
+            double.Parse(System.Text.RegularExpressions.Regex.Match(words, System.Text.RegularExpressions.Regex.Escape(before) + @"(-?[0-9.E+-]*[0-9])").Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+        foreach (var (radius, cone) in new[] { (3.0, -17.0), (1 / 3.0, -41.3), (12.7, -3) })
+            Assert.True(new Helix(1, Said(Refused(() => new Helix(1, 1e4, radius, coneAngle: Deg(cone))), "tip at a height of "), radius, coneAngle: Deg(cone)).Edge.Length > 0);
+        foreach (var side in new[] { 10.0, 20 / 3.0, 7.1234567890123 })
+            Assert.True(new RectangleRounded(20, side, Said(Refused(() => new RectangleRounded(20, side, 9)), "give at most ")).Area > 0);
+        foreach (var end in new[] { new Point3D(10 / 3.0, 1.7, 0), new Point3D(1.1, 7.7, 0) })
+            Assert.True(new RadiusArc(O, end, Said(Refused(() => new RadiusArc(O, end, 0.5)), "at least ")).Edge.Length > 0);
+        var ball = new Sphere(5.0000004);
+        Assert.Equal(10.0000008, Said(Refused(() => Offset(ball, -6)), "the solid is "), 7);
+        Part box = new Box(20 / 1.7, 20, 10, align: new Alignment(Align.Center, Align.Center, Align.Minimum));
+        var sides = box.Faces().Where(f => Math.Abs(f.NormalAt().Z) < 0.5).ToList();
+        Assert.True(Draft(box, sides, Frame3D.XY, Deg(Said(Refused(() => Draft(box, sides, Frame3D.XY, Deg(60))), "about this plane is about "))).IsSuccess);
+    }
+
+    [Fact]
+    public void A_draft_prism_leaned_flat_or_past_is_refused()
+    {
+        Part box = new Box(20, 20, 10, align: new Alignment(Align.Center, Align.Center, Align.Minimum));
+        var top = box.Faces().MaxBy(f => f.Center().Z)!;
+        var sketch = Placement.Translation(0, 0, 10) * new Rectangle(4, 4);
+        Shape Prism(double taper) => ((Shape)box).DraftPrism(top, [(IShape2D)(Sketch)sketch], 3, Deg(taper), throughAll: false);
+        Assert.True(Prism(5).Volume > 4000);
+        foreach (var taper in new[] { 90.0, 180, 365, -365 })
+            Assert.Contains("between -90° and 90°", Refused(() => Prism(taper)));
+    }
+
+    [Theory]
+    [InlineData(20 - 1e-6, 2)]
+    [InlineData(20 - 1e-5, 2)]
+    [InlineData(20 - 1e-3, 2)]
+    [InlineData(20, 3)]
+    [InlineData(20 + 1e-6, 4)]
+    [InlineData(20 + 1e-3, 4)]
+    public void Circles_that_nearly_touch_have_only_true_tangents(double apart, int count)
+    {
+        CenterArc one = new(O, 10, Deg(0), Deg(360)), two = new(new Point3D(apart, 0, 0), 10, Deg(0), Deg(360));
+        var lines = new ConstrainedLines(one, two).Edges();
+        Assert.Equal(count, lines.Count);
+        foreach (var line in lines)
+        {
+            // Its distance from each center is the radius
+            var (p, way) = (line.PositionAt(0), line.TangentAt(0));
+            Assert.Equal(10, Math.Abs(p.X * way.Y - p.Y * way.X), 1e-5);
+            Assert.Equal(10, Math.Abs((p.X - apart) * way.Y - p.Y * way.X), 1e-5);
+        }
     }
 
     // ---- 270 ----

@@ -313,6 +313,11 @@ public class Wedge : BasePartObject
     {
         if (!(xsize > 0 && ysize > 0 && zsize > 0))
             throw new LayerArgumentException("xsize, ysize & zsize must all be greater than zero");
+        // Turned over by no more than rounding, it is a ridge
+        if (xmin > xmax && xmin - xmax <= Tolerances.Linear)
+            xmax = xmin;
+        if (zmin > zmax && zmin - zmax <= Tolerances.Linear)
+            zmax = zmin;
         if (xmin > xmax || zmin > zmax)
             throw new LayerArgumentException($"A wedge's top must have its least before its most: along {(xmin > xmax ? "X" : "Z")} it runs from {Formatting.Number(xmin > xmax ? xmin : zmin)} (topMinimum) to {Formatting.Number(xmin > xmax ? xmax : zmax)} (topMaximum).", "topMinimum");
         return Failures.Building(() => "wedge", () => WedgeSolid(xsize, ysize, zsize, xmin, zmin, xmax, zmax));
@@ -479,10 +484,10 @@ public class CounterSinkHole : BaseHole
     /// A countersunk hole down from the origin to <paramref name="depth"/>, a cylinder of the countersink's radius
     /// reaching as far above. For one right through a part, use <see cref="Operations.CutCounterSinkHole"/> with no depth.
     /// </summary>
-    /// <remarks>Left null, <paramref name="counterSinkAngle"/> 82° (1.431169987 radians).</remarks>
+    /// <remarks>The countersink is a cone to its tip, or cut off flat at <paramref name="depth"/> where that is less, as in a
+    /// thin plate. Left null, <paramref name="counterSinkAngle"/> 82° (1.431169987 radians).</remarks>
     /// <exception cref="ModelingException">
-    /// <see cref="ModelingDiagnostics.HoleFailed"/>: the countersink is no wider than the hole, its cone would reach below the
-    /// hole's floor, its angle isn't between 0° and 180°, or a size isn't above 0, as
+    /// <see cref="ModelingDiagnostics.HoleFailed"/>: the countersink is no wider than the hole, its angle isn't between 0° and 180°, or a size isn't above 0, as
     /// <see cref="Operations.CutCounterSinkHole"/> has it (<see cref="Make"/> gives the same as a result).
     /// </exception>
     public CounterSinkHole(double radius, double counterSinkRadius, double depth, Angle? counterSinkAngle = null)
@@ -500,8 +505,12 @@ public class CounterSinkHole : BaseHole
     {
         var coneHeight = counterSinkRadius / Math.Tan(angle / 2.0 * Constants.DegToRad);
         var down = Frame3D.At(new Point3D(0, 0, 0), zDirection: new Vector3D(0, 0, -1));
-        return ShapeBuilders.CylinderSolid(radius, depth, down)
-            .Fuse(ShapeBuilders.ConeSolid(counterSinkRadius, 0.0, coneHeight, down), ShapeBuilders.CylinderSolid(counterSinkRadius, depth));
+        var sink = HoleChecks.Sink(counterSinkRadius, coneHeight, depth, down);
+        var above = ShapeBuilders.CylinderSolid(counterSinkRadius, depth);
+        // Cut off before it narrows to the hole, the countersink is all there is
+        return depth < coneHeight && HoleChecks.SinkFloor(counterSinkRadius, coneHeight, depth) >= radius - Constants.Tolerance
+            ? sink.Fuse(above)
+            : ShapeBuilders.CylinderSolid(radius, depth, down).Fuse(sink, above);
     }
 
 #pragma warning disable CS1591 // The constructor's parameters

@@ -443,8 +443,12 @@ internal static class ConstrainedSolvers
             var separation = pt1.DistanceTo(pt2);
             if (double.IsNaN(separation))
                 continue;   // degenerate
-            if (separation >= Constants.Tolerance)
+            // A line between two curves nearly touching is so short that the solver's tolerance is as long: two circles crossing
+            // by 1e-6 had a third tangent, 1e-6 long, across them rather than along
+            if (separation >= Constants.Tolerance && Touches(a1, line.Contacts[0], pt2 - pt1) && Touches(a2, line.Contacts[1], pt2 - pt1))
                 edges.Add(EdgeFromLine(pt1, pt2));
+            else if (separation >= NearlyTouching)
+                continue;
             else if (!touching.Any(p => p.DistanceTo(pt1) < Constants.Tolerance) && TangentWhereTheyTouch(one, two, a1, a2, line.Contacts) is { } edge)
             {
                 touching.Add(pt1);
@@ -454,18 +458,26 @@ internal static class ConstrainedSolvers
         return new ShapeList<Edge>(edges.Select(e => e));
     }
 
+    // As short as this, a line between two curves is where they touch or cross
+    private const double NearlyTouching = 1e-4;
+
+    private static Vector2D? AlongAt(GccArg arg, TangentContact2D contact)
+    {
+        if (arg.H2d is not { } curve)
+            return null;
+        var way = curve.Derivatives(contact.TargetParameter, 1).FirstDerivative;
+        return way.Magnitude > 0 ? way / way.Magnitude : null;
+    }
+
+    // Whether a line runs along what it is to touch where it does: to a degree or so, which a true tangent is far within
+    private static bool Touches(GccArg arg, TangentContact2D contact, Vector2D way) =>
+        AlongAt(arg, contact) is not { } along || Math.Abs(along.Cross(way)) <= 1e-2 * way.Magnitude;
+
     // The tangent at the point where the two touch each other (decision 87608): there are no two contacts to end it at, so it
     // is centred on the one, as long as the smaller of the two is across. Null where they cross there instead
     private static Edge? TangentWhereTheyTouch(Tangent one, Tangent two, GccArg a1, GccArg a2, IReadOnlyList<TangentContact2D> contacts)
     {
-        Vector2D? Along(GccArg arg, TangentContact2D contact)
-        {
-            if (arg.H2d is not { } curve)
-                return null;
-            var way = curve.Derivatives(contact.TargetParameter, 1).FirstDerivative;
-            return way.Magnitude > 0 ? way / way.Magnitude : null;
-        }
-        var (way1, way2) = (Along(a1, contacts[0]), Along(a2, contacts[1]));
+        var (way1, way2) = (AlongAt(a1, contacts[0]), AlongAt(a2, contacts[1]));
         if ((way1 ?? way2) is not { } way || (way1 is { } w1 && way2 is { } w2 && Math.Abs(w1.Cross(w2)) > 1e-4))
             return null;
         var across = new[] { one, two }.Select(Across).Where(d => d > 0).DefaultIfEmpty(0).Min();

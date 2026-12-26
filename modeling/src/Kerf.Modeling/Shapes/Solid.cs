@@ -274,7 +274,7 @@ public static partial class SolidExtensions
 
         // Tapered to a point, there is no outline at the far end to follow
         if (!exactOnly && taper > 0 && profileWires.Count == 1 && merged[0] is var one
-            && TaperTip.Of(one?.Wire ?? outer, direction.Magnitude * Math.Tan(taper * Constants.DegToRad)) is { } tip)
+            && TaperTip.Of(one?.Wire ?? outer, direction.Magnitude * Math.Tan(taper * Constants.DegToRad), rounding is not null) is { } tip)
         {
             var pointed = TaperTip.Solid(profile, local.FromLocalCoordinates(tip) + direction);
             return mergeRecord is not null && pointed.History is { } made ? pointed.MadeBy(mergeRecord.Merge(made)) : pointed;

@@ -26,6 +26,7 @@ internal static class HoleChecks
                           "Give a deeper hole or a shallower counterbore.");
     }
 
+    // Its cone may be deeper than the hole, whose floor then cuts it off (Sink): a countersink in a thin plate is one
     internal static void CounterSink(double radius, double counterSinkRadius, Angle counterSinkAngle, double? depth)
     {
         Positive("radius", radius);
@@ -36,11 +37,22 @@ internal static class HoleChecks
         if (counterSinkRadius <= radius)
             throw Refused($"The countersink must be wider than the hole: its radius is {N(counterSinkRadius)} and the hole's {N(radius)}. " +
                           "Give a larger countersink radius, or cut a plain hole.");
-        var cone = counterSinkRadius / Math.Tan(counterSinkAngle.Degrees / 2 * Constants.DegToRad);
-        if (depth is { } d && d < cone * (1 - 1e-12))   // as deep, to rounding, will do
-            throw Refused($"The hole must be at least {N(cone)} deep, the depth of the countersink's cone to its tip, or the tip would poke out " +
-                          $"below the hole's floor; it is {N(d)} deep. Give a deeper hole, or a smaller countersink.");
     }
+
+    /// <summary>
+    /// A countersink's cone, from <paramref name="counterSinkRadius"/> at <paramref name="down"/>'s origin to its tip
+    /// <paramref name="cone"/> along it, or cut off flat at the hole's <paramref name="depth"/> where that is less.
+    /// </summary>
+    internal static Shape Sink(double counterSinkRadius, double cone, double? depth, Frame3D down)
+    {
+        if (!(depth < cone))
+            return ShapeBuilders.ConeSolid(counterSinkRadius, 0.0, cone, down);
+        var floor = SinkFloor(counterSinkRadius, cone, depth.Value);
+        return ShapeBuilders.ConeSolid(counterSinkRadius, floor > Constants.Tolerance ? floor : 0, depth.Value, down);
+    }
+
+    /// <summary>The radius a countersink's cone has at a depth, above its tip.</summary>
+    internal static double SinkFloor(double counterSinkRadius, double cone, double depth) => counterSinkRadius * (cone - depth) / cone;
 
     internal static void Positive(string what, double value)
     {

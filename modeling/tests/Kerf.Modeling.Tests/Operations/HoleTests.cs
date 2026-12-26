@@ -985,8 +985,25 @@ public class HoleTests
         Fails(CutCounterBoreHole(Plate, [Top], 2, 4, 3, depth: 3), "deeper than its counterbore");
         Fails(CutCounterSinkHole(Plate, [Top], 2, 1, Angle.FromDegrees(90)), "wider than the hole");
         Fails(CutCounterSinkHole(Plate, [Top], 2, 4, Angle.FromDegrees(180)), "angle");
-        // A 90 degree countersink of radius 4 is a cone 4 deep: a hole 3 deep would have its tip poking out below
-        Fails(CutCounterSinkHole(Plate, [Top], 2, 4, Angle.FromDegrees(90), depth: 3), "at least 4 deep");
+    }
+
+    [Fact]
+    public void A_countersink_deeper_than_its_hole_is_cut_off_at_the_holes_floor()
+    {
+        // A 90 degree countersink of radius 4 is a cone 4 deep. In a hole 3 deep it narrows to the hole 2 down (56 pi / 3), and
+        // the hole goes on 1 (4 pi): its tip inside it was refused, and by the hole object left poking out below
+        double wide = 56 * Math.PI / 3, frustum = Math.PI / 3 * (16 + 4 * 2.5 + 6.25) * 1.5;
+        Cut(CutCounterSinkHole(Plate, [Top], 2, 4, Angle.FromDegrees(90), depth: 3), 12000 - wide - 4 * Math.PI);
+        // 1.5 deep it never narrows to the hole: a pocket with a flat floor, of radius 2.5; and 2 deep just does
+        Cut(CutCounterSinkHole(Plate, [Top], 2, 4, Angle.FromDegrees(90), depth: 1.5), 12000 - frustum);
+        Cut(CutCounterSinkHole(Plate, [Top], 2, 4, Angle.FromDegrees(90), depth: 2), 12000 - wide);
+        // The same by the objects, and through a plate as thin as the cone is deep
+        foreach (var (depth, taken) in new[] { (3.0, wide + 4 * Math.PI), (2, wide), (1.5, frustum) })
+            Near(12000 - taken, (Plate - Top * new CounterSinkHole(2, 4, depth, Angle.FromDegrees(90))).Volume);
+        Near(2700 - Math.PI * (1.7 * 1.7 * 3 + (3.15 * 3.15 + 3.15 * 1.7 - 2 * 1.7 * 1.7) * 1.45 / 3),
+             (new Box(30, 30, 3) - Placement.Translation(0, 0, 1.5) * new CounterSinkHole(1.7, 3.15, 3, Angle.FromDegrees(90))).Volume);
+        // Out through the far face, a floor has nothing to sit on, as the ring hasn't
+        Fails(CutCounterSinkHole(new Box(40, 30, 1), [At(0, 0, 0.5)], 2, 4, Angle.FromDegrees(90), depth: 1.5), "only 1 thick");
     }
 
     [Fact]

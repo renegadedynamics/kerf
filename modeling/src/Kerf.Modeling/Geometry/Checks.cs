@@ -6,6 +6,9 @@ namespace Kerf.Modeling;
 /// numbers without a word (decision 87609).</summary>
 internal static class Checks
 {
+    /// <summary>How far past a limit, as a part of its size, a number worked out to be on it may be by rounding.</summary>
+    internal const double Hair = 1e-9;
+
     /// <summary>Refuses a size that isn't above 0 and finite; <paramref name="what"/> says whose it is ("An arc's radius").</summary>
     internal static void Size(double value, string what)
     {

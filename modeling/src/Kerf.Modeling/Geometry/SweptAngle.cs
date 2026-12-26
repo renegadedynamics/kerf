@@ -8,7 +8,7 @@ namespace Kerf.Modeling;
 /// </summary>
 internal static class SweptAngle
 {
-    // The kernel's own allowance (its angular tolerance, 1e-12 radians)
+    // The kernel's own allowance (its angular tolerance, 1e-12 radians), below which there is no angle, or no gap left of a turn
     private static readonly double Rounding = Angle.FromRadians(1e-12).Degrees;
 
     /// <summary>The angle in degrees, exactly ±360 where it is a full turn within a hair.</summary>
@@ -24,7 +24,8 @@ internal static class SweptAngle
             throw new LayerArgumentOutOfRangeException(paramName, angle, double.IsNaN(degrees)
                 ? $"{what} needs an angle that is a number: more than 0° and at most 360°, or as much the other way."
                 : $"{what} of {Formatting.Number(degrees)}° makes nothing: give an angle of more than 0° and at most 360°, or as much the other way.");
-        if (size > 360 + Rounding)
+        // Past the full turn a sum of steps may be further out
+        if (size > 360 * (1 + Checks.Hair))
             throw new LayerArgumentOutOfRangeException(paramName, angle,
                 $"{what} of {Formatting.Number(degrees)}° is more than a full turn: give at most 360° either way.");
         return size > 360 - Rounding ? Math.CopySign(360, degrees) : degrees;

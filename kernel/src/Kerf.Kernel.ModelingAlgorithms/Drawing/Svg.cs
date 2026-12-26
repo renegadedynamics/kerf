@@ -442,6 +442,9 @@ public static class Svg
     /// <summary>Numbers rounded to a number of decimals, without trailing zeros or a negative zero.</summary>
     private sealed class NumberFormat(int decimals)
     {
+        /// <summary>The least difference it writes.</summary>
+        public double Step { get; } = Math.Pow(10, -decimals);
+
         private readonly string _format = decimals == 0 ? "0" : "0." + new string('#', decimals);
 
         public string N(double value)
@@ -521,6 +524,27 @@ public static class Svg
 
             Point2D start = basis.Evaluate(u0);
             Move(d, start);
+
+            // On a flat ellipse the rounding of an arc's ends across it moves the centre a reader works out as much along it as
+            // the ellipse is longer than it is across (1 mm for 150 x 0.1): it is written as cubics, which round where they are
+            double longer = Math.Max(rx, ry), across = Math.Min(rx, ry);
+            if (longer > 8 * across)
+            {
+                // A cubic for a quarter turn strays 2.8e-4 of the radius, and less by the sixth power of the angle
+                double most = 0.5 * Math.PI * Math.Min(1, Math.Pow(format.Step / 2 / (2.8e-4 * longer * page.Scale), 1.0 / 6));
+                int cubics = Math.Max(1, (int)Math.Ceiling(span / most - 1e-9));
+                double part = span / cubics, reach = 4.0 / 3 * Math.Tan(part / 4);
+                Vector2D x = a0 - centre, y = b0 - centre;
+                Point2D On(double u, double off) => centre + x * (Math.Cos(u) - off * Math.Sin(u)) + y * (Math.Sin(u) + off * Math.Cos(u));
+                for (int i = 0; i < cubics; i++)
+                {
+                    double from = u0 + part * i, to = i == cubics - 1 ? u1 : u0 + part * (i + 1);
+                    Segment(d, [basis.Evaluate(from), On(from, reach), On(to, -reach), basis.Evaluate(to)], 0, 3);
+                }
+
+                return;
+            }
+
             int pieces = span <= 2 * Math.PI / 3 + 1e-9 ? 1 : (int)Math.Ceiling(span / (Math.PI / 2) - 1e-9);
             for (int i = 1; i <= pieces; i++)
             {

@@ -82,7 +82,8 @@ Result written = Svg.Write(drawing, stream);
   `Kerf.Color`, width, dashes); hidden lines dashed grey by default, or left out (`IncludeHidden = false`). One
   `<path>` per edge, its kind as its `class` (`sharp`, `outline`…) for styling.
 - Lines are `L`; arcs of circles and ellipses `A`, one of more than a third of a turn in pieces of a quarter or less (a
-  whole circle four), so that the ends' rounding doesn't move its centre (decision 87613); polynomial B-splines and Bézier curves of
+  whole circle four), so that the ends' rounding doesn't move its centre, and an ellipse more than eight times as long as it is across
+  cubics (decision 87613); polynomial B-splines and Bézier curves of
   degree 1 to 3 Bézier segments (`L`, `Q`, `C`: the spline's interior knots inserted to the degree's multiplicity);
   anything else (rational curves, higher degrees, offsets) a polyline within `Tolerance` page units.
 - **Page:** sizes in `Unit`s (mm by default; cm, in, pt, px). With no page size and no scale, full size (1 page unit a

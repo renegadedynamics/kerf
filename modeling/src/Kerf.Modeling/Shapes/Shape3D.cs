@@ -164,6 +164,9 @@ public static partial class Shape3DExtensions
 
         private Shape DPrismCore(Face? basis, IEnumerable<Face> faces, double? depth, double taper, Face? upToFace, bool thruAll, bool additive)
         {
+            // Its tangent has a period of half a turn: 365° was made as 5° (decision 87615)
+            if (!(Math.Abs(taper) < 90))
+                throw new LayerArgumentOutOfRangeException(nameof(taper), taper, $"A draft prism's taper must be between -90° and 90°; it was {Formatting.Number(taper)}°.");
             var shape = self.AsShape();
             var noBasis = new Face();
             // BRepFeat_MakeDPrism, its sketch face not modified
@@ -449,7 +452,7 @@ public static partial class Shape3DExtensions
                 var across = Math.Min(size.X, Math.Min(size.Y, size.Z));
                 if (-2 * thickness >= across - Tolerances.Linear)
                     throw Failures.Expected(ModelingDiagnostics.OffsetFailed,
-                        $"The offset by {Formatting.Number(thickness)} leaves nothing: the solid is {across.ToString("G6", System.Globalization.CultureInfo.InvariantCulture)} across at its narrowest, so inwards it must be less than half that.",
+                        $"The offset by {Formatting.Number(thickness)} leaves nothing: the solid is {Formatting.Number(across)} across at its narrowest, so inwards it must be less than half that.",
                         made.IsFailure ? made.Diagnostics : default);
             }
             // The kernel's account of faces that met, or of a face past its centre, is the failure as it stands

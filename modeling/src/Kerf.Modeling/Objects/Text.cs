@@ -135,6 +135,9 @@ public class Text : BaseSketchObject
         if (textAlign.V is not (Kerf.Fonts.TextAlign.Bottom or Kerf.Fonts.TextAlign.Center or Kerf.Fonts.TextAlign.Top or Kerf.Fonts.TextAlign.TopFirstLine))
             throw new LayerArgumentException($"Vertical TextAlign must be Bottom, Center, Top, or TopFirstLine. Got {textAlign.V}", nameof(ModelTextOptions.VerticalAlignment));
 
+        // Past an end by no more than rounding, it is the end
+        if (positionOnPath is < 0 and >= -Checks.Hair or > 1 and <= 1 + Checks.Hair)
+            positionOnPath = Math.Round(positionOnPath);
         if (path is not null && !(positionOnPath >= 0 && positionOnPath <= 1))
             throw new LayerArgumentOutOfRangeException(nameof(ModelTextOptions.PositionOnPath), positionOnPath,
                 $"A text's position on its path must be from 0, the path's start, to 1, its end; it was {Formatting.Number(positionOnPath)}.");
