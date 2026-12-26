@@ -452,13 +452,13 @@ internal sealed class TagReferee
             && !Of(_given[0], source.Type).Any(s => !s.IsSame(source) && went(s, piece, at));
 
         // Whether what isn't alone in reaching a piece may be its source: no other that could have gone there is nearer, or it could
-        // have gone to no nearer piece, as where several in a line are merged: for an edge, none nearer by more than the faces at its
-        // end moved, which may cut a short one's place off the merged one. A rounded offset's corner always may: which of several
+        // have gone to no nearer piece, as where several in a line are merged: along an edge's own line, none nearer by more than the
+        // faces at its end moved, which may cut a short one's place off the merged one. A rounded offset's corner always may: which of several
         // near it was put to isn't shown by where it is, so a tag planted on a neighbour's is missed there
         bool Closest(Shape source, Shape piece, List<Point3D> at) => source.Type == ShapeKind.Vertex && faces.Rounded
             || Mean(source, at) is var own && !Of(_given[0], source.Type).Any(s => !s.IsSame(source) && Mean(s, at) < own - Near && went(s, piece, at))
             || Samples(source) is var from && Mean(piece, from) is var to
-                && !_pieces.Any(p => p.Piece.Type == piece.Type && !p.Piece.IsSame(piece) && Mean(p.Piece, from) < to - (source.Type == ShapeKind.Edge ? by : 0) - Near && went(source, p.Piece, p.At));
+                && !_pieces.Any(p => p.Piece.Type == piece.Type && !p.Piece.IsSame(piece) && Mean(p.Piece, from) < to - (source.Type == ShapeKind.Edge && ((Edge)source).GeometryKind == GeometryKind.Line && at.All(q => OffLine((Edge)source, q) <= Near) ? by : 0) - Near && went(source, p.Piece, p.At));
 
         // Whether a piece lies wholly on the surface a face went to: of the faces whose surfaces it lies on, this is the nearest
         bool Nearest(Shape source, List<Point3D> at)
