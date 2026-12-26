@@ -2710,6 +2710,12 @@ internal sealed partial class MakeOffset
             theShell.Free(true);
             bb.Add(theShell, newSphericalFace);
             isModified = true;
+            // Kerf: recorded of the apex, as the sphere at any other vertex is; OCCT names it nowhere (decision 77011)
+            if (!_initOffsetFace.HasImage(apex))
+            {
+                _initOffsetFace.SetRoot(apex);
+                _initOffsetFace.Bind(apex, newSphericalFace);
+            }
             if (!theShell.ClosedFlag)
             {
                 if (Tool.IsClosed(theShell))

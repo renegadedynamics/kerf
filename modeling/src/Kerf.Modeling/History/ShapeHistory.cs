@@ -180,14 +180,19 @@ public sealed class ModelHistory
     /// split of one up to a face): the pieces' records, then the step's, answering for what the operation started from. A
     /// piece with no record is where the operation started; with none recorded, the step's record is the whole.
     /// </summary>
-    internal static ModelHistory AfterSteps(IReadOnlyList<Shape> pieces, ModelHistory step)
+    internal static ModelHistory AfterSteps(IReadOnlyList<Shape> pieces, ModelHistory step) =>
+        AfterSteps([.. pieces.Select(p => (p, p.History))], step);
+
+    /// <summary>As the form above, of pieces whose records were read before the step ran: one that it leaves as it was has the
+    /// step's own record from then on.</summary>
+    internal static ModelHistory AfterSteps(IReadOnlyList<(Shape Piece, ModelHistory? Record)> pieces, ModelHistory step)
     {
         var earlier = new List<ModelHistory>();
         var before = new List<Shape>();
         var brought = new List<Shape>();
-        foreach (var piece in pieces)
+        foreach (var (piece, made) in pieces)
         {
-            if (piece.History is not { } record)
+            if (made is not { } record)
                 before.Add(piece);
             else if (!earlier.Contains(record))
             {

@@ -85,7 +85,7 @@ internal static partial class ControlledLoft
         }
         if (points.Length != 1)
             throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.TagAmbiguous, string.Create(CultureInfo.InvariantCulture,
-                $"The tag \"{tag}\" names {points.Length} points of section {s + 1}, where a loft joins one point of each section."))
+                $"The tag \"{tag}\" is on {points.Length} points of section {s + 1}, where a loft joins one point of each section."))
                 .WithIds(tag).WithValue("section", s).WithValue("matches", points.Length).WithShapes(section)]);
         return points[0].Point;
     }
