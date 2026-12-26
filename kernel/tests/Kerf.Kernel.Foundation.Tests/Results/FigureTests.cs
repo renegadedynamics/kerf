@@ -1,6 +1,6 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
-// Figure and FigureBasis: a stated figure and how it was obtained (decision 97601).
+// Figure and FigureBasis: a stated figure and how it was obtained (decision 3483).
 
 namespace Kerf.Kernel.Foundation.Tests.Results;
 

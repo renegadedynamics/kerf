@@ -21,7 +21,7 @@ using EngineFuse = Kerf.Engine.Booleans.Api.Fuse;
 namespace Kerf.Fillets;
 
 /// <summary>
-/// The rolling-ball chamfer (<see cref="ChamferMode.RollingBall"/>; lane SC2, decision 90703, placeholder): the face through the
+/// The rolling-ball chamfer (<see cref="ChamferMode.RollingBall"/>; lane SC2, decision 3598): the face through the
 /// contacts of a ball of the given radius rolled along the edge between its faces, the chord of the fillet of that radius.
 /// Where every section of an edge is the same (a straight edge between planes, or between a plane and a cylinder along it, or two;
 /// a circle or arc between surfaces turned about its axis, straight in section), the ball's contacts are found in closed form and
@@ -39,7 +39,7 @@ internal static partial class FilletLimits
         BallDistances(shape, specs, out offFace, out _);
 
     /// <summary>As <see cref="BallDistances(Shape, EdgeChamfer[], out Diagnostic?)"/>, with the chords of the edges whose ball rolls on
-    /// past a flat onto a round (decision 93502, placeholder), for the result to be checked against.</summary>
+    /// past a flat onto a round (decision 3605), for the result to be checked against.</summary>
     public static EdgeChamfer[]? BallDistances(Shape shape, EdgeChamfer[] specs, out Diagnostic? offFace, out List<RolledChord> rolled)
     {
         offFace = null;
@@ -97,7 +97,7 @@ internal static partial class FilletLimits
             double on = r * corner.ContactPerRadius;
 
             // Unless a contact runs past its flat's end onto a round tangent to it: the ball rolled on there, or refused, saying why
-            // (decision 93502, placeholder). The chamfer by these distances would put that contact on the chain at the distance as a
+            // (decision 3605). The chamfer by these distances would put that contact on the chain at the distance as a
             // chord (decision 3199), which isn't where the ball touches it
             IReadOnlyList<Face> beside = neighbours.Faces(spec.Edge);
             if (beside.Count == 2 && !beside[0].IsSame(beside[1]))
@@ -428,17 +428,20 @@ internal static partial class FilletLimits
         History history = new(filletHistory);
         if (cut is not null)
         {
-            history.Merge(cut);
+            history.Merge(cut, keepsMakers: true);
         }
         if (fused is not null)
         {
-            history.Merge(fused);
+            history.Merge(fused, keepsMakers: true);
         }
         foreach (EdgeChamfer spec in specs)
         {
+            // Its own chords, one for each face its fillet made, and not every edge's (decision 77006)
+            IReadOnlyList<Shape> made = filletHistory.Generated(spec.Edge);
+            Face[] own = [.. chords.Where((_, i) => made.Any(m => m.IsSame(faces[i])))];
             foreach (Face face in solid.AllFaces())
             {
-                if (chords.Any(c => OnSameSurface(face, c)))
+                if (own.Any(c => OnSameSurface(face, c)))
                 {
                     history.AddGenerated(spec.Edge, face);
                 }

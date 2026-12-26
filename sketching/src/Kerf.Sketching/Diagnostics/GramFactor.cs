@@ -1,7 +1,7 @@
 namespace Kerf.Sketching.Diagnostics;
 
 /// <summary>
-/// The LDLᵀ factor of J·Jᵀ − shift·I for the rows of a Jacobian (Swarf's request 24), sparse, in the rows' minimum-degree
+/// The LDLᵀ factor of J·Jᵀ − shift·I for the rows of a Jacobian, sparse, in the rows' minimum-degree
 /// order (<see cref="RowOrdering"/>, the order that keeps it sparse), with no pivoting. By Sylvester's law of inertia its
 /// negative pivots count the eigenvalues under the shift, the singular values of J under √shift: so the check for another
 /// answer near says "none within" from a count, never from an estimate of the least singular value (which errs towards

@@ -655,7 +655,7 @@ internal class IntQuadQuad
         } // else { //#0
     }
 
-    // Kerf (decision 93301): the points where the cylinder only touches the quadric. A touch is a local maximum of the
+    // Kerf (decision 3715): the points where the cylinder only touches the quadric. A touch is a local maximum of the
     // discriminant DIS(theta) that is a double root, the surfaces on one side of each other around it. OCCT finds it as
     // a root of DIS and drops it ("We simply have a tangent point", its point commented out); and the roots of a double
     // root are found as none, one or two by rounding, so a sphere resting on a cylinder gave nothing. DIS is a
@@ -843,7 +843,7 @@ internal class IntQuadQuad
         //
         CoordinateSystem tAx3 = cone.CoordinateSystem;
         tAx3 = tAx3.WithOrigin(cone.Apex);
-        // Kerf: made in the cone's system from the quadric's surface, not rewritten from its global coefficients (decision 97901)
+        // Kerf: made in the cone's system from the quadric's surface, not rewritten from its global coefficients (decision 3600)
         quad.LocalCoefficients(tAx3, out qxx, out qyy, out qzz, out qxy, out qxz, out qyz, out qx, out qy, out qz, out q1);
         //
         tgAngle = 1.0 / (Math.Tan(cone.SemiAngle.Radians));

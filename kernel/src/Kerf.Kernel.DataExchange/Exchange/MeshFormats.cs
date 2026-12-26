@@ -4,6 +4,7 @@ using System.Buffers.Binary;
 using System.Globalization;
 using System.Text;
 using Kerf.Engine.Exchange.Gltf;
+using Kerf.Engine.Exchange.Mesh;
 using Kerf.Engine.Exchange.Obj;
 using Kerf.Engine.Exchange.Stl;
 using Kerf.Engine.Exchange.ThreeMf;
@@ -263,6 +264,11 @@ public static class Stl
             if (value.ToTriangleMesh() is { } triangles)
             {
                 bodies.Add(triangles);
+                // Faces that enclose nothing, by the topology and then by the mesh as written (decision 3670)
+                if (OpenFaces.Candidates(placed) is { Count: > 0 } open && OpenFaces.MeshOpen(triangles) && OpenFaces.Warning(open, node.Name) is { } warning)
+                {
+                    warnings.Add(warning);
+                }
             }
             else if (ExchangeTree.NothingWritten(placed, node.Name) is { } nothing)
             {
@@ -445,7 +451,8 @@ public static class Gltf
     /// or a node hierarchy an assembly. A mesh with no triangles (points or lines) is an assembly of nothing.
     /// </summary>
     /// <returns>The model, with warnings: <see cref="ExchangeDiagnostics.PrimitiveSkipped"/> for a primitive of points or lines, or without
-    /// positions, which isn't read; <see cref="ExchangeDiagnostics.ExtensionIgnored"/> for a required extension of the looks only;
+    /// positions, which isn't read; <see cref="ExchangeDiagnostics.ContentSkipped"/> for copies, skins, morph targets, hiding and unknown
+    /// extensions, which aren't read; <see cref="ExchangeDiagnostics.ExtensionIgnored"/> for a required extension of the looks only;
     /// <see cref="ExchangeDiagnostics.TrianglesDropped"/> where a mesh has triangles with two corners at one point, which are left out. Or
     /// a failure (<c>exchange.malformed</c>).</returns>
     /// <exception cref="ArgumentNullException"><paramref name="stream"/> is null.</exception>
@@ -499,6 +506,8 @@ public static class Gltf
                 Diagnostic warning = Diagnostic.Warning(new DiagnosticCode(code), message);
                 warnings.Add(mesh < 0 ? warning : warning.WithValue("mesh", mesh).WithValue("primitive", primitive));
             }
+
+            warnings.AddRange(reader.Skips.Select(s => Diagnostic.Warning(ExchangeDiagnostics.ContentSkipped, s.Message).WithValue("count", s.Count)));
 
             return ExchangeTree.FromTree(tree, productNames: false, meshes: true, warnings) is { } model
                 ? Result<ModelNode>.Success(model, [.. warnings])
@@ -624,7 +633,8 @@ public static class Gltf
         cancellationToken = Cancellation.Effective(cancellationToken);
         using Cancellation.Scope cancellation = Cancellation.Enter(cancellationToken);
         Cancellation.ThrowIfRequested(cancellationToken);
-        var writer = new GltfTreeWriter(new GltfWriterOptions { InputLengthUnit = options.Unit.MillimetersPerUnit() / 1000.0, Generator = WriteTolerances.Mark(options.Producer) });
+        var open = new OpenFaces.Asked(warns: false);
+        var writer = new GltfTreeWriter(new GltfWriterOptions { InputLengthUnit = options.Unit.MillimetersPerUnit() / 1000.0, Generator = WriteTolerances.Mark(options.Producer), OpenFaces = open.Faces });
         var warnings = new List<Diagnostic>();
         if (ExchangeTree.OutOfRange([model], options.Unit.MillimetersPerUnit() / 1000.0, "glTF", WriteTolerances.Mesh(options.LinearDeflection, options.AngularDeflection?.Radians), warnings) is { } outOfRange)
         {
@@ -634,7 +644,7 @@ public static class Gltf
         Engine.Exchange.Documents.Tree tree;
         try
         {
-            tree = ExchangeTree.ToTree(model, WriteTolerances.Mesh(options.LinearDeflection, options.AngularDeflection?.Radians), warnings);
+            tree = ExchangeTree.ToTree(model, WriteTolerances.Mesh(options.LinearDeflection, options.AngularDeflection?.Radians), warnings, open);
         }
         catch (Exception e) when (ExchangeTree.IsMeshRefused(e))
         {
@@ -741,7 +751,7 @@ public static class ThreeMf
         Engine.Exchange.Documents.Tree tree;
         try
         {
-            tree = ExchangeTree.ToTree(items, WriteTolerances.Mesh(options.LinearDeflection, options.AngularDeflection?.Radians), warnings);
+            tree = ExchangeTree.ToTree(items, WriteTolerances.Mesh(options.LinearDeflection, options.AngularDeflection?.Radians), warnings, new OpenFaces.Asked(warns: true));
         }
         catch (Exception e) when (ExchangeTree.IsMeshRefused(e))
         {

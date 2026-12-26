@@ -637,7 +637,7 @@ internal static class AdaptorOracleInputs
     /// at (U, V); each throws on both sides or on neither.
     /// </summary>
     internal static void SameSurfaceEval(Oracle theO, N.Adaptor3d_Surface theN, SurfaceAdaptorBase theP, double U, double V,
-                                         int theMaxN, string theWhat, double theTol = Oracle.Tolerance)
+                                         int theMaxN, string theWhat, double theTol = Oracle.Tolerance, bool theIsSingular = false)
     {
         SameSurfaceEval(theO,
                         (P, DU, DV) => theN.D1(U, V, P, DU, DV),
@@ -646,12 +646,12 @@ internal static class AdaptorOracleInputs
                         (nu, nv) => theN.DN(U, V, nu, nv),
                         P => theN.D0(U, V, P),
                         () => theP.EvalD0(U, V), () => theP.EvalD1(U, V), () => theP.EvalD2(U, V), () => theP.EvalD3(U, V),
-                        (nu, nv) => theP.DN(U, V, nu, nv), theMaxN, theWhat, theTol);
+                        (nu, nv) => theP.DN(U, V, nu, nv), theMaxN, theWhat, theTol, theP.GetType() == SurfaceKind.OffsetSurface, theIsSingular);
     }
 
     /// <summary>As the adaptor form, for two surfaces.</summary>
     internal static void SameSurfaceEval(Oracle theO, N.Geom_Surface theN, Surface theP, double U, double V,
-                                         int theMaxN, string theWhat, double theTol = Oracle.Tolerance)
+                                         int theMaxN, string theWhat, double theTol = Oracle.Tolerance, bool theIsSingular = false)
     {
         SameSurfaceEval(theO,
                         (P, DU, DV) => theN.D1(U, V, P, DU, DV),
@@ -660,7 +660,15 @@ internal static class AdaptorOracleInputs
                         (nu, nv) => theN.DN(U, V, nu, nv),
                         P => theN.D0(U, V, P),
                         () => theP.EvalD0(U, V), () => theP.EvalD1(U, V), () => theP.EvalD2(U, V), () => theP.EvalD3(U, V),
-                        (nu, nv) => theP.DN(U, V, nu, nv), theMaxN, theWhat, theTol);
+                        (nu, nv) => theP.DN(U, V, nu, nv), theMaxN, theWhat, theTol, IsOffset(theP), theIsSingular);
+
+        // One evaluated as an offset, no simpler surface standing in for it (reversing one drops that surface)
+        static bool IsOffset(Surface theS) => theS switch
+        {
+            TrimmedSurface aTrimmed => IsOffset(aTrimmed.BasisSurface),
+            OffsetSurface anOffset => !anOffset.HasEvalRepresentation,
+            _ => false,
+        };
     }
 
     private static void SameSurfaceEval(Oracle theO,
@@ -671,7 +679,7 @@ internal static class AdaptorOracleInputs
                                         Action<N.gp_Pnt> theND0,
                                         Func<Point3D> thePD0, Func<Surface.ResD1> thePD1, Func<Surface.ResD2> thePD2,
                                         Func<Surface.ResD3> thePD3, Func<int, int, Vector3D> thePDN, int theMaxN, string theWhat,
-                                        double theTol)
+                                        double theTol, bool theIsOffset, bool theIsSingular)
     {
         using var P = new N.gp_Pnt(0, 0, 0);
         using var DU = new N.gp_Vec(0, 0, 0);
@@ -736,7 +744,29 @@ internal static class AdaptorOracleInputs
                 {
                     using (aNDN)
                     {
+                        // An offset's derivatives with more orders in u than in v are wrong natively (they leave out part of
+                        // the normal's: occt-defects.md, OffsetSurfaceUtils). Native's are read, for the replay's order, and
+                        // the port's held instead to its own D1 to D3, which are compared with native's above. Not at
+                        // singular points, where D1 to D3 and DN disagree natively in v too: OffsetSurfaceDerivativeTests
+                        // holds those orders to the surface's with u and v exchanged
+                        bool isWrong = theIsOffset && aNu > aNv;
+                        bool wasNotComparing = theO.NotComparing;
+                        theO.NotComparing |= isWrong;
                         theO.Same(aNDN!, aDN, $"{theWhat} DN({aNu}, {aNv})", theTol);
+                        theO.NotComparing = wasNotComparing;
+                        if (isWrong && !theIsSingular)
+                        {
+                            Vector3D anOwn = (aNu, aNv) switch
+                            {
+                                (1, 0) => aR1.D1U,
+                                (2, 0) => aR2.D2U,
+                                (3, 0) => aR3.D3U,
+                                (2, 1) => aR3.D3UUV,
+                                _ => throw new ArgumentOutOfRangeException(nameof(theMaxN), "D1 to D3 give no such derivative"),
+                            };
+                            double aGap = (aDN - anOwn).Magnitude;
+                            Assert.True(aGap <= 1e-9 * Math.Max(1, anOwn.Magnitude), $"{theWhat} DN({aNu}, {aNv}): {aDN}, but D{n} gives {anOwn}");
+                        }
                     }
                 }
             }

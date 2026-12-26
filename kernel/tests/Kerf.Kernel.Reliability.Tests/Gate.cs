@@ -7,7 +7,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.Reliability.Tests;
 
 /// <summary>
-/// The corpus audit gate (decision 99301) on the reliability tests' successful results: each result's edges given their
+/// The corpus audit gate (decision 3491) on the reliability tests' successful results: each result's edges given their
 /// figures (<see cref="AssuranceGate"/>) once per test process, an understatement not in <c>assurance-understated.tsv</c>
 /// failing the test that made it. The case is the test's name and what it made: <c>reliability/&lt;test&gt;/&lt;result&gt;</c>.
 /// </summary>

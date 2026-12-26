@@ -6,7 +6,7 @@ namespace Kerf.Tests.Shared;
 
 /// <summary>
 /// How much slower this machine runs now than a quiet one, for the tests that guard a cost in wall-clock time (lane TIM,
-/// decision 97502: Kerf's own limits are counted work; a test's bound on how long something takes is the one place time
+/// decision 3695: Kerf's own limits are counted work; a test's bound on how long something takes is the one place time
 /// stays): a fixed piece of arithmetic timed now, against what it takes on a quiet machine, at least 1. A bound times it
 /// stretches with the machine's load (the suites side by side) and stays as tight as it was on a quiet machine.
 /// </summary>

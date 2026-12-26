@@ -1,4 +1,4 @@
-// Decision 99001: the loft fold proof's tips, caps and creases bound their rounding rigorously. Their numbers checked
+// Decision 3592: the loft fold proof's tips, caps and creases bound their rounding rigorously. Their numbers checked
 // against exact rational arithmetic (the tips' directions, the chords' distances), and the proofs attacked the ways a
 // reviewer would: tips, caps on a column closed to a point, creases that cross and that clear, each at scales 1e-3 and
 // 1e3 and 1e6 from the origin, where every outcome must be the one at the origin, at scale 1.
@@ -76,7 +76,7 @@ public class LoftFoldRigourTests(Xunit.Abstractions.ITestOutputHelper output)
                 scale = Math.Max(scale, Math.Max(Math.Abs(point.X), Math.Max(Math.Abs(point.Y), Math.Abs(point.Z))));
                 poles[i, j] = H4.Of(point, rational ? Math.Pow(2, random.Next(-10, 11)) * (1 + random.NextDouble()) : 1);
             }
-        // The poles' own bound: as decision 98205 carries one, here a few hundred ulps
+        // The poles' own bound: as decision 3591 carries one, here a few hundred ulps
         const double error = 1e-13;
         var (vectors, errors) = ControlledLoft.DirectionsOf(poles, error, scale * (1 + 1e-15), tip, reaches);
         // The exact poles within ρ of those given (relative to their weights): moved by that, each coordinate, and the

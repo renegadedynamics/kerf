@@ -45,7 +45,7 @@ public static class FilletDiagnostics
     /// <summary>
     /// An error: the algorithm's fillet or chamfer isn't the edge's round (or chamfer) beside something it ran into, and the round
     /// couldn't be cut and checked in its place: <c>fillet.off-round</c>. Either its surface leaves the round, as its ball came to
-    /// rest on the edge of something beside the edge, such as a hole's rim in a face (lane FF; decision 3177), or it
+    /// rest on the edge of something beside the edge, such as a hole's rim in a face (decision 3177), or it
     /// removed a feature beside the edge that the round doesn't wholly take, such as a hole or a bore (decision 3189). The message says which, and names the edge.
     /// </summary>
     public static DiagnosticCode OffRound { get; } = new("fillet.off-round");
@@ -54,23 +54,23 @@ public static class FilletDiagnostics
     /// An error: a chamfer's faces came out off the lengths asked from their edges by more than its tolerance (a share of the
     /// length, and the edge's tolerance), and built again along guides kept to the edges they were off too, or that build
     /// failed: <c>fillet.off-distance</c>. ChFi3d keeps a chamfer's length from a guide it makes smooth by moving it off the
-    /// edge, by more where the edge's curve is a rational one unevenly parametrized (lane CHP, decision 96902).
+    /// edge, by more where the edge's curve is a rational one unevenly parametrized (decision 3456).
     /// </summary>
     public static DiagnosticCode OffDistance { get; } = new("fillet.off-distance");
 
     /// <summary>
     /// A warning: the fillet or chamfer is wider than a wall of the part beside its edge, and cuts through it into the space
-    /// behind (lane FF; decision 3179): <c>fillet.through-wall</c>. The result is the edge's round (or chamfer)
+    /// behind (decision 3179): <c>fillet.through-wall</c>. The result is the edge's round (or chamfer)
     /// cut as if that space came after it; a smaller size keeps the wall closed. The message names the edges.
     /// </summary>
     public static DiagnosticCode ThroughWall { get; } = new("fillet.through-wall");
 
     /// <summary>
     /// A warning: the fillet or chamfer is wider than a face beside its edge, and runs past the face's end, where the face meets
-    /// the next one at a convex edge (lane FF round 2; decision 3183): <c>fillet.past-face-end</c>. The result is the
+    /// the next one at a convex edge (decision 3183): <c>fillet.past-face-end</c>. The result is the
     /// edge's round (or chamfer) as if the face went on, cut where the part is: it meets the faces past that end at an edge, not
     /// tangent, and the face it runs past is gone where it ran past. Past both faces' ends at the same place along the edge, the
-    /// same, as if both went on, and the message says it runs past both (decision 93504, placeholder). The message names the
+    /// same, as if both went on, and the message says it runs past both (decision 3607). The message names the
     /// edges, and its <see cref="DiagnosticValue.Limit"/> is the largest size that keeps the face (past both, both faces), where
     /// that's known: where a face's far edge doesn't run along the edge, the least width found is said instead.
     /// </summary>
@@ -91,20 +91,30 @@ public static class FilletDiagnostics
 
     /// <summary>
     /// ChFi3d couldn't build the chamfer, and Kerf's own construction, which carries the chamfer faces on until they meet
-    /// (or builds a rolling-ball chamfer from its fillet), spent its work budget before it finished (decision 97504):
+    /// (or builds a rolling-ball chamfer from its fillet), spent its work budget before it finished (decision 3697):
     /// <c>fillet.work-limit-reached</c>, its values <c>steps</c> (taken) and <c>work-limit</c> (the budget, in steps). The
     /// message names the budget and <see cref="ChamferOptions.WorkLimitScale"/>, which raises it. ChFi3d's own failure follows
-    /// it among the diagnostics. It replaces <c>fillet.timed-out</c>: there is no time limit (decision 97502).
+    /// it among the diagnostics. It replaces <c>fillet.timed-out</c>: there is no time limit (decision 3695).
     /// </summary>
     public static DiagnosticCode WorkLimitReached { get; } = new("fillet.work-limit-reached");
 
     /// <summary>
     /// The size doesn't fit: more than the width of a face beside a straight or circular edge, or just that, where this case
-    /// can't yet be built, or past the ends of both faces beside an edge at the same place along it where that isn't built (decision 93504): <c>fillet.too-large</c>. It names the edges that don't fit, and carries the most that fits as its
+    /// can't yet be built, or past the ends of both faces beside an edge at the same place along it where that isn't built (decision 3607): <c>fillet.too-large</c>. It names the edges that don't fit, and carries the most that fits as its
     /// <see cref="DiagnosticValue.Limit"/> value where the message gives it (a size above it can't fit; one at it may not
     /// be buildable either, as <c>FindMaximumFilletRadius</c> finds).
     /// </summary>
     public static DiagnosticCode TooLarge { get; } = new("fillet.too-large");
+
+    /// <summary>
+    /// An error: the fillet or chamfer reaches a feature on a face beside its edges, a pin or boss standing on it or a pocket or
+    /// hole sunk in it, and there's no answer with the feature in place, or none could be built (decision 86101):
+    /// <c>fillet.reaches-feature</c>. The message names the feature by a point of its foot and says under which size it keeps clear of
+    /// it, its <see cref="DiagnosticValue.Limit"/>, where the faces are planes or square to one another; the diagnostic's
+    /// shapes are the edges asked, then the feature's faces. A fillet over that size still builds where its ball can rest against
+    /// the foot of what stands there (decision 86105): the limit is the size that is clear, not the largest that builds.
+    /// </summary>
+    public static DiagnosticCode ReachesFeature { get; } = new("fillet.reaches-feature");
 
     /// <summary>
     /// A 2D fillet's radius or chamfer's distance is too small to build at a corner: <c>fillet.too-small</c>, with the

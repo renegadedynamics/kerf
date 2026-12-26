@@ -26,7 +26,7 @@ Writes <Out>/kerf-cad-skill-<version>.zip, whose root is the folder kerf-cad/ (t
 there by hand.
 
 .EXAMPLE
-powershell -NoProfile -File skill\build-skill.ps1 -Out C:\Users\me\source\nuget-release\0.12.1 -Marketplace ..\kerf-claude
+powershell -NoProfile -File skill\build-skill.ps1 -Out C:\Users\me\source\nuget-release\0.13.0 -Marketplace ..\kerf-claude
 #>
 param(
     [Parameter(Mandatory)] [string] $Out,

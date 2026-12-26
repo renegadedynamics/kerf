@@ -149,14 +149,13 @@ public class MovedOffsetTests
     [MemberData(nameof(Reflections))]
     public void A_shape_placed_by_a_reflection_is_offset_as_its_mirror_image(string how)
     {
-        // Kerf reads a solid placed by a reflection inside out (its volume is negative), and OCCT's offset gave such solids
-        // inside out (-2.3e102) or wrong; the branch first refused them. Each offset takes the shape as Transformed with
-        // copyGeometry (Mirrored) makes it, and answers for the shape's own faces (review 1)
+        // OCCT leaves the reflection in the placement, reads such a solid inside out, and offset it inside out (-2.3e102) or
+        // wrong. Moved gives the shape as Transformed with copyGeometry (Mirrored) makes it (decision 3659)
         Transform3D t = Reflection(how);
         Solid cone = Solid.Cone(10, 0, 20).Value.Shape;
         Shape reflected = ((Shape)cone).Moved(new Placement(t));
         Shape mirrored = ((Shape)cone).Transformed(t, copyGeometry: true).Value.Shape;
-        Assert.True(reflected.IntegrateVolume().Value < 0);
+        Assert.Equal(2000 * Math.PI / 3, reflected.IntegrateVolume().Value, 1e-6);
         double volume = 2000 * Math.PI / 3, area = Math.PI * 10 * Slant + 100 * Math.PI;
         double meanCurvature = Math.PI * C * Slant + 10 * Math.PI * (Math.PI / 2 + Alpha);
         Exactly(Math.PI / 12 * Math.Pow(21 + 1 / S, 3), reflected.Offset(1, Mitred), "solid +1 mitred");
@@ -188,16 +187,19 @@ public class MovedOffsetTests
             SameHistory(box, box.ThickSolid([box.AllFaces()[0]], -1, options).Value, boxMirrored,
                         boxMirrored.ThickSolid([boxMirrored.AllFaces()[0]], -1, options).Value);
         }
-        // A face alone placed by a reflection is the face mirrored alone, whose normal is the mirror image's turned round (a
-        // face's own normal has no material to follow): its side thickens towards the axis with a positive thickness
+        // The reflected solid's side faces out, as the mirror image's does. A face mirrored alone has the mirror image's normal
+        // turned round (a face's own normal has no material to follow), placed or not: it thickens towards the axis
         Face side = Of<ConicalSurface>(reflected);
         Face sideMirrored = (Face)((Shape)Of<ConicalSurface>(cone)).Transformed(t, copyGeometry: true).Value.Shape;
         double inwards = Turned((0, 20), (10, 0), (10 - 2 * C, -2 * S), (0, 20 - 2 / S));
-        Exactly(inwards, side.Thicken(2, Mitred), "side +2 mitred");
+        double outwards = Turned((0, 20), (10, 0), (10 + 2 * C, 2 * S), (0, 20 + 2 / S));
+        Exactly(outwards, side.Thicken(2, Mitred), "side +2 mitred");
+        Exactly(outwards, Of<ConicalSurface>(mirrored).Thicken(2, Mitred), "mirror image's side +2 mitred");
+        Exactly(inwards, Of<ConicalSurface>(cone).Moved(new Placement(t)).Thicken(2, Mitred), "face placed +2 mitred");
         Exactly(inwards, sideMirrored.Thicken(2, Mitred), "face mirrored +2 mitred");
-        Exactly(Turned((0, 20), (10, 0), (10 + 2 * C, 2 * S), (0, 20 + 2 / S)), side.Thicken(-2, Mitred), "side -2 mitred");
+        Exactly(inwards, side.Thicken(-2, Mitred), "side -2 mitred");
         // A refusal names the shape's own face
-        var past = side.Thicken(12, Mitred);
+        var past = side.Thicken(-12, Mitred);
         Assert.Equal(OffsetDiagnostics.TooLarge, past.Error!.Code);
         Assert.True(past.Error.Shapes.Single().IsSame(side));
         // A compound of it, as the compound of its mirror image (which offsets to a shell, refused, as OCCT makes it)
@@ -248,22 +250,12 @@ public class MovedOffsetTests
     }
 
     [Fact]
-    public void A_face_placed_by_a_reflection_inside_a_shell_is_refused_naming_it()
+    public void A_shell_of_reflected_faces_is_thickened()
     {
-        // Applying a face's own reflection to its geometry alone would part it from its neighbours, so such a shell is refused
+        // Moved makes the mirror part of the geometry (decision 3659). Placed by it, the faces were refused, and still are where
+        // data holds them so (ReflectedPlacementTests)
         Shape reflected = ((Shape)Solid.Cone(10, 0, 20).Value.Shape).Moved(new Placement(Reflection("mirror")));
-        Shell shell = Shell.Create(reflected.AllFaces());
-        var made = shell.Thicken(1, Mitred);
-        Assert.False(made.IsSuccess);
-        Assert.Equal(DiagnosticCode.InvalidInput, made.Error!.Code);
-        Assert.Contains("placed by a reflection inside the shape", made.Error.Message, StringComparison.Ordinal);
-        Assert.Contains(made.Error.Shapes.Single(), shell.AllFaces().Select(f => (Shape)f), ShapeComparer.Same);
-        // One solid placed by a reflection put in a compound twice: mirrored part by part, it would come apart into two copies.
-        // Said as that, not as a face placed by a reflection inside a shell (review 2)
-        Shape solid = ((Shape)Solid.Box(10, 10, 10).Value.Shape).Moved(new Placement(Reflection("mirror")));
-        var twice = ((Shape)Compound.Create([solid, solid])).Offset(1, Mitred);
-        Assert.Equal(DiagnosticCode.InvalidInput, twice.Error!.Code);
-        Assert.Contains("placed by a reflection is in it more than once", twice.Error.Message, StringComparison.Ordinal);
+        Exactly(Math.PI / 12 * Math.Pow(21 + 1 / S, 3) - 2000 * Math.PI / 3, Shell.Create(reflected.AllFaces()).Thicken(1, Mitred), "shell +1 mitred");
     }
 
     [Fact]

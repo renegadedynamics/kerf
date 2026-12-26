@@ -1,4 +1,4 @@
-// Review 1 of WFC: its repros, each now right or refused loudly (decisions 94702, 94703, 94704, 94706)
+// Review 1 of WFC: its repros, each now right or refused loudly (decisions 3720, 3721, 3722, 3724)
 using System.Diagnostics;
 using Kerf.Construction;
 using Kerf.Geometry;
@@ -25,7 +25,33 @@ public class WireframeCurveReviewTests(ITestOutputHelper output)
 
     private static Edge Circle(Point3D center, Direction3D normal, double r) => ShapeFactory.Circle(new Circle3D(new Frame3D(center, normal), r)).Value;
     private static Edge Segment(Point3D a, Point3D b) => ShapeFactory.Line(a, b).Value;
-    private static List<Point3D> Along(Edge edge, int n = 2000) => [.. Enumerable.Range(0, n + 1).Select(i => edge.PositionAt((double)i / n))];
+
+    // Points of the edge from its start to its end, no farther apart than n even lengths of it are: even places of its curve's
+    // parameter (a place by length costs a search), those of a longer step filled in between
+    internal static List<Point3D> Along(Edge edge, int n = 2000)
+    {
+        Assert.True(edge.TryGetCurve(out var curve, out var range));
+        double step = edge.Length / n;
+        var points = new List<Point3D> { curve.Evaluate(range.Minimum) };
+        void To(double from, double to, Point3D end)
+        {
+            double middle = 0.5 * (from + to);
+            if (points[^1].DistanceTo(end) > step && middle > from && middle < to)
+            {
+                To(from, middle, curve.Evaluate(middle));
+                To(middle, to, end);
+                return;
+            }
+            points.Add(end);
+        }
+        double At(int i) => i == n ? range.Maximum : range.Minimum + range.Length * i / n;
+        for (int i = 0; i < n; i++)
+            To(At(i), At(i + 1), curve.Evaluate(At(i + 1)));
+        if (points[0].DistanceTo(edge.StartPoint()) > points[^1].DistanceTo(edge.StartPoint()))
+            points.Reverse();
+        return points;
+    }
+
     private static string Codes<T>(Result<T> r) => string.Join(", ", r.Diagnostics.Select(d => d.Code.ToString()));
 
     private void Say<T>(string what, Result<T> r)
@@ -232,7 +258,7 @@ public class WireframeCurveReviewTests(ITestOutputHelper output)
     [Fact]
     public void R7_any_time_limit_ends_in_success_or_the_limit_reached()
     {
-        // Under Cancellation.Within (decision 97501; the curves have no time option of their own, 97502): every call either
+        // Under Cancellation.Within (decision 3694; the curves have no time option of their own, 3695): every call either
         // makes its curve or throws TimeLimitExceededException, never a refusal for the time
         var sections = new[] { 0.0, 5, 10 }.Select(y => (IShape)new Line(P(0, y, 0), P(10, y, y)));
         var rails = new[] { 0.0, 5, 10 }.Select(x => (IShape)new Line(P(x, 0, 0), P(x, 10, x)));
@@ -349,7 +375,7 @@ public class WireframeCurveReviewTests(ITestOutputHelper output)
         // Plan distance from the hyperbola (x − 1)(y − 1) = k, to first order: |g| / |grad g|
         double worst = Along(made.Value.Edge, 4000).Max(q => Math.Abs((q.X - 1) * (q.Y - 1) - k) / Math.Sqrt((q.X - 1) * (q.X - 1) + (q.Y - 1) * (q.Y - 1)));
         output.WriteLine($"deviation {made.Value.Report.Deviation.Value:G3}, plan distance to the true curve {worst:G3}");
-        // Asked tighter than the section reaches but within the default it is given, said (decision 97804), and its report
+        // Asked tighter than the section reaches but within the default it is given, said (decision 3703), and its report
         // states at least what it reached: never a curve said within 1e-6 that is 2.6e-5 off
         if (made.Diagnostics.FirstOrDefault(d => d.Code == ModelingDiagnostics.CurveToleranceUnmet) is { } unmet)
         {

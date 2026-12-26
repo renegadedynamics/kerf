@@ -81,7 +81,7 @@ public class SweepWireKernelTests
         Assert.Equal([20.0, 20.0], corner.EdgeLengths.Select(l => Math.Round(l, 9)));
     }
 
-    // Decision 92701: a disc of the bend's own radius reaches its centre and doesn't pass it (Touches, the ratio 1, proved);
+    // Decision 3684: a disc of the bend's own radius reaches its centre and doesn't pass it (Touches, the ratio 1, proved);
     // within the tolerance either side of it is at it; a hair past it, by more than the tolerance, folds (found at or past
     // 1, not a touch); a hair inside it by more, which the support's polygons (a millionth of the reach above it) may take as
     // reaching it, is under 1
@@ -116,7 +116,7 @@ public class SweepWireKernelTests
         }
     }
 
-    // Decision 92701: the sweep's own fold check takes a torus whose tube reaches its axis to within the tolerance as a horn
+    // Decision 3684: the sweep's own fold check takes a torus whose tube reaches its axis to within the tolerance as a horn
     // torus, which touches the axis, and one whose tube passes it by more as passing through it (decision 2866)
     [Theory]
     [InlineData(0.0, true)]
@@ -340,7 +340,7 @@ public class SweepWireKernelTests
         var swept = Sweeps.Sweep(disc, spine);
         Assert.True(swept.IsSuccess, swept.Error?.Message);
         Assert.DoesNotContain(swept.Diagnostics, d => d.Code == ConstructionDiagnostics.SweptWithFrenet);
-        // Fitted to 1e-5 (decision 93201, placeholder; 108.904680 at 1e-4). Pappus: pi times the cubic's length, 34.6654317,
+        // Fitted to 1e-5 (decision 3427; 108.904680 at 1e-4). Pappus: pi times the cubic's length, 34.6654317,
         // is 108.9046654: 1.5e-7 of itself under, as 1e-4's was over, both far inside what the fit allows (its area times
         // the tolerance, 2e-3)
         Assert.Equal(108.904649, Volume(swept.Value.Shape), 5);

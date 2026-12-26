@@ -21,8 +21,7 @@ internal static class BooleanIssueShapes
     /// <summary>
     /// OCCT #1629's thread: a block with a bore, and a helical groove fused with a core of the bore's radius. With the groove's
     /// swept faces stating the tolerance OCCT gives them (<paramref name="asOcctStatesIt"/>, 1e-7, at up to 1.6e-5 from the true
-    /// sweep), at some depths the cut gives two solids, one of them inside out; stating the fit's error (kernel decision 93202,
-    /// placeholder), the cut is right at once.
+    /// sweep), at some depths the cut gives two solids, one of them inside out; stating the fit's error (kernel decision 3428), the cut is right at once.
     /// </summary>
     public static (Shape Part, Shape Tool) Thread(double depth, double pitch, double inner, double outer, double side, double deep,
                                                   bool asOcctStatesIt = false)

@@ -33,6 +33,7 @@ internal sealed class ProductMesh
         public readonly List<int> Indices = [];      // three per triangle, from 0
         public readonly List<int> NodeIds = [];      // per node, if shared: the part's mesh point (SharedPoints), -1 for one face's
         public bool HasNormals = true;
+        public bool Open;                            // its faces enclose nothing: drawn from both sides
 
         // Sharing: the group's node of each part node (and normal, a crease giving a node a normal per face)
         public Dictionary<(int Id, float X, float Y, float Z), int>? ByNode;
@@ -66,13 +67,19 @@ internal sealed class ProductMesh
     /// group holds a point once per normal, and <see cref="Group.NodeIds"/> names the point of each of its nodes, for a
     /// writer sharing nodes across groups.
     /// </remarks>
-    public static ProductMesh Make(DocumentProduct part, bool toComputeNormals, bool toMergeFaces = true, bool toShareNodes = false)
+    /// <param name="part">The part.</param>
+    /// <param name="toComputeNormals">Work out normals where a triangulation has none.</param>
+    /// <param name="toMergeFaces">One group for all of a colour's faces.</param>
+    /// <param name="toShareNodes">Share the nodes of edges.</param>
+    /// <param name="open">The faces that enclose nothing (<see cref="OpenFaces"/>), kept in groups of their own; null to
+    /// tell none apart.</param>
+    public static ProductMesh Make(DocumentProduct part, bool toComputeNormals, bool toMergeFaces = true, bool toShareNodes = false,
+                                   HashSet<Shape>? open = null)
     {
         SharedPoints? sharing = toShareNodes ? new SharedPoints(null) : null;
         Dictionary<Shape, Style> faceStyles = FaceStyles(part);
         var groups = new List<Group>();
-        var byColor = new Dictionary<ColorWithAlpha, Group>();
-        Group? inherited = null;
+        var byColor = new Dictionary<(ColorWithAlpha?, bool), Group>();
 
         for (var exp = new Explorer(part.Shape, ShapeKind.Face); exp.More(); exp.Next())
         {
@@ -92,29 +99,12 @@ internal sealed class ProductMesh
                 continue;
             }
 
-            Group aGroup;
-            if (!toMergeFaces)
+            bool isOpen = open is { Count: > 0 } && open.Contains(face);
+            if (!toMergeFaces || !byColor.TryGetValue((color, isOpen), out Group? aGroup))
             {
-                aGroup = new Group { Color = color };
+                aGroup = new Group { Color = color, Open = isOpen };
                 groups.Add(aGroup);
-            }
-            else if (color is ColorWithAlpha key)
-            {
-                if (!byColor.TryGetValue(key, out aGroup!))
-                {
-                    aGroup = new Group { Color = key };
-                    byColor.Add(key, aGroup);
-                    groups.Add(aGroup);
-                }
-            }
-            else
-            {
-                if (inherited is null)
-                {
-                    inherited = new Group();
-                    groups.Add(inherited);
-                }
-                aGroup = inherited;
+                byColor.TryAdd((color, isOpen), aGroup);
             }
             AddFace(aGroup, face, tri, loc, toComputeNormals, sharing);
         }

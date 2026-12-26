@@ -99,7 +99,8 @@ public sealed class TopoStepNativeTests(ITestOutputHelper output)
     [Fact]
     public void StepToTopoDS_translates_the_corpus_as_native()
     {
-        // The healing at poles as OCCT 8.0.1 has it, so that the native recordings replay (Kerf decisions 2424, 2425)
+        // The healing at poles and seams as OCCT 8.0.1 has it, so that the native recordings replay (Kerf decisions 2424, 2425,
+        // 3639 to 3642). So this doesn't test what a read does with a seam or a vertex loop: Modeling's StepCutBallsTests do
         using IDisposable aNativeHealing = global::Kerf.Engine.Healing.Analysis.NativeHealingAtPoles.Scope();
         StepProtocol aProtocol = TopoStepRecorder.Protocol();
         global::Kerf.Engine.Healing.ShapeAlgo.Init(); // as STEPControl_Controller does natively
@@ -136,7 +137,7 @@ public sealed class TopoStepNativeTests(ITestOutputHelper output)
             HashSet<string>? aRestatedLines = null;
             if (aFileDiffs.Count > 0)
             {
-                // Decision 98101: the file translated again with the healing's SameParameter stated as OCCT states it
+                // Decision 3627: the file translated again with the healing's SameParameter stated as OCCT states it
                 using IDisposable aNativeStatement = global::Kerf.Engine.Healing.Fixes.NativeSameParameterStatement.Scope();
                 var aRestatedModel = new StepModel();
                 aRestatedModel.SetProtocol(aProtocol);
@@ -195,13 +196,13 @@ public sealed class TopoStepNativeTests(ITestOutputHelper output)
         Assert.Empty(aDiffs);
         Assert.Equal(aRun == aBlocks.Count ? KnownDifferences.Count : aAttributed, aAttributed);
         Assert.Equal(aRun == aBlocks.Count ? RewoundItems : aRewound, aRewound);
-        // Decision 98101: the healing states the curves it keeps by their measure on every knot span, so the items whose
+        // Decision 3627: the healing states the curves it keeps by their measure on every knot span, so the items whose
         // translation carries such tolerances, or curves the healing chose by them, differ; each is native's with OCCT's
         // statement
         Assert.Equal(aRun == aBlocks.Count ? RestatedItems : aRestated, aRestated);
     }
 
-    // The corpus's items that are native's only with OCCT's statement of SameParameter (decision 98101)
+    // The corpus's items that are native's only with OCCT's statement of SameParameter (decision 3627)
     private const int RestatedItems = 84;
 
     // The corpus's items with complex triangulated faces or surface sets, in five of its files (decision 2309)

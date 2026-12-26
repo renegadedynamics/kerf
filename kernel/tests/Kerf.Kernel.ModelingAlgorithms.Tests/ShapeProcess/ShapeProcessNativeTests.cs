@@ -222,6 +222,13 @@ public class ShapeProcessNativeTests(ITestOutputHelper output)
         // sphereETR.rle: native 'ToV4 1 dc602c52770556d8 2 6 2 3 985b5b2468e78999 2 7f63ad0fcf747b0a cbf29ce484222325' port
         // 'ToV4 1 e366b5dd9939ac41 2 6 2 3 985b5b2468e78999 2 7f63ad0fcf747b0a cbf29ce484222325'
         ["93F81952BE441F24"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): sphereETR.rle:",
+        // CTO900_pro6050a.rle: native 'OP:BSplineRestriction 1 85ed0b30ba22e49f 8 18 12 11 4fc722efb26a19b0 0 cbf29ce484222325
+        // cbf29ce484222325' port 'OP:BSplineRestriction 1 0d5e12bea5b63836 8 18 12 11 4fc722efb26a19b0 0 cbf29ce484222325
+        // cbf29ce484222325': no tolerance differs. An edge with two curves on a cylinder whose one face uses it once keeps, in
+        // native's result, BRepTools_Modifier's placeholder (the line along U at V = 0) as its second curve there, 499 from the
+        // edge under a tolerance of 1e-7; Kerf stores the one curve, and the text is native's but for that curve and the numbers
+        // of those after it
+        ["4DCE375C80D164DE"] = "lane KMU's modifier without its placeholder curve (fix/understated-made-tolerances): CTO900_pro6050a.rle:",
     };
 
     private static string Metadata(string theKey) =>
@@ -314,9 +321,9 @@ public class ShapeProcessNativeTests(ITestOutputHelper output)
         }
         string aBRep = Text(aRes);
         ulong aHash = ShapeUpgradeNativeTests.Hash(aBRep);
-        if (s_dump is not null && s_name is not null)
+        if (s_dump is not null && s_name.Value is not null)
         {
-            File.WriteAllText(Path.Combine(s_dump, $"{s_name}.{(theRun.StartsWith("OP:", StringComparison.Ordinal) ? theRun[3..] : theRun)}.brep"), aBRep);
+            File.WriteAllText(Path.Combine(s_dump, $"{s_name.Value}.{(theRun.StartsWith("OP:", StringComparison.Ordinal) ? theRun[3..] : theRun)}.brep"), aBRep);
         }
 
         Dictionary<Shape, Shape> aMap = theContext.Map();
@@ -364,8 +371,7 @@ public class ShapeProcessNativeTests(ITestOutputHelper output)
     // KERF_SHPROC_DUMP: a directory the results' texts are written to, as the recorder's SHPROCREC_DUMP
     private static readonly string? s_dump = Environment.GetEnvironmentVariable("KERF_SHPROC_DUMP");
 
-    [ThreadStatic]
-    private static string? s_name;
+    private static readonly AsyncLocal<string?> s_name = new();
 
     private static string Run(string theRun, Func<string> theBody)
     {
@@ -424,25 +430,32 @@ public class ShapeProcessNativeTests(ITestOutputHelper output)
         "FixFaceSize", "DropSmallSolids", "DropSmallEdges", "FixShape", "SplitClosedEdges", "SplitCommonVertex",
     ];
 
-    /// <summary>The recorder's runs on a frozen shape.</summary>
+    /// <summary>
+    /// The recorder's runs on a frozen shape, in its order: made side by side, each from the shape as given, as one input's
+    /// runs take minutes (decision 71002).
+    /// </summary>
     internal static List<string> Runs(in Shape theShape)
     {
-        var aRecords = new List<string>
+        Shape aShape = theShape;
+        var aRuns = new List<Func<string>>
         {
-            Sequence(theShape, "data", "data1"),
-            Sequence(theShape, "MDTV", "ToV4"),
-            Sequence(theShape, "res", "remove1v"),
-            Sequence(theShape, "res", "merge1v"),
-            Sequence(theShape, "IGES", "ToIGES"),
-            Sequence(theShape, "IGES", "FromIGES"),
-            Sequence(theShape, "STEP", "ToSTEP"),
-            Sequence(theShape, "STEP", "FromSTEP"),
+            () => Sequence(aShape, "data", "data1"),
+            () => Sequence(aShape, "MDTV", "ToV4"),
+            () => Sequence(aShape, "res", "remove1v"),
+            () => Sequence(aShape, "res", "merge1v"),
+            () => Sequence(aShape, "IGES", "ToIGES"),
+            () => Sequence(aShape, "IGES", "FromIGES"),
+            () => Sequence(aShape, "STEP", "ToSTEP"),
+            () => Sequence(aShape, "STEP", "FromSTEP"),
         };
         for (global::Kerf.Engine.Healing.Process.ShapeProcess.Operation anOperation = global::Kerf.Engine.Healing.Process.ShapeProcess.Operation.First; anOperation <= global::Kerf.Engine.Healing.Process.ShapeProcess.Operation.Last; anOperation++)
         {
-            aRecords.Add(Operation(theShape, anOperation));
+            global::Kerf.Engine.Healing.Process.ShapeProcess.Operation aRun = anOperation;
+            aRuns.Add(() => Operation(aShape, aRun));
         }
-        return aRecords;
+        var aRecords = new string[aRuns.Count];
+        Parallel.For(0, aRecords.Length, i => aRecords[i] = aRuns[i]());
+        return [.. aRecords];
     }
 
     // The records natively different, attributed (input and run). test.brep merge1v: ShapeFix_FixSmallSolid's Merge
@@ -534,12 +547,12 @@ public class ShapeProcessNativeTests(ITestOutputHelper output)
             {
                 aInstances.TryAdd(i, true);
             }
-            s_name = aSections[i].Name;
+            s_name.Value = aSections[i].Name;
             List<string> aRecords = Runs(aShape);
             aSnap.AssertUnchanged(aShape);
             if (!aRecords.SequenceEqual(aSections[i].Lines, StringComparer.Ordinal))
             {
-                // Decision 98101: the healing states the curves it keeps by their measure on every knot span, which moves
+                // Decision 3627: the healing states the curves it keeps by their measure on every knot span, which moves
                 // tolerances (and what later steps make of them) from native's; an input whose records differ is run again
                 // with the SameParameter stated as OCCT states it, and those records are the ones compared
                 using IDisposable aNativeStatement = global::Kerf.Engine.Healing.Fixes.NativeSameParameterStatement.Scope();

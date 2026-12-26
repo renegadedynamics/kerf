@@ -305,6 +305,61 @@ public class IntSurfTests
         Assert.Equal(new Vector3D(0, 0, 2), global::Kerf.Engine.Intersection.Walking.InteriorPointTool.Direction3d(aP));
     }
 
+    // Lane RH1 (decision 3577): the confused points go in one pass, and they are the points that removing them one at a
+    // time, as OCCT does, removes: the same line left, the same index at each removal, on lines of runs of confused points
+    // at their starts, middles and ends, and down to the two points that are always kept.
+    [Fact]
+    public void RemoveConfusedPoints_removes_what_removing_one_at_a_time_does()
+    {
+        var aRandom = new Random(20261222);
+        for (int aCase = 0; aCase < 400; aCase++)
+        {
+            int n = aCase < 8 ? aCase : aRandom.Next(1, 60);
+            double x = 0;
+            var aXs = new List<double>();
+            for (int k = 0; k < n; k++)
+            {
+                // A step of nothing, of half the distance, of just under and just over it, or of a clear one
+                x += aRandom.Next(5) switch { 0 => 0.0, 1 => 0.5, 2 => 0.999, 3 => 1.001, _ => 3.0 };
+                aXs.Add(x);
+            }
+            global::Kerf.Engine.Intersection.Walking.LineOn2S aOnce = new(), aOneByOne = new();
+            foreach (double at in aXs)
+            {
+                aOnce.Add(IntSurf_LineOn2S_Test.buildPoint(new Point3D(at, 0, 0), at, 0, at, 1));
+                aOneByOne.Add(IntSurf_LineOn2S_Test.buildPoint(new Point3D(at, 0, 0), at, 0, at, 1));
+            }
+
+            // OCCT's loop (IntPatch_WLine::ComputeVertexParameters)
+            var aWant = new List<int>();
+            int nb = aOneByOne.PointCount;
+            for (int i = 2; i <= nb && nb > 2; i++)
+            {
+                if (aOneByOne.Value(i - 1).Value().DistanceSquaredTo(aOneByOne.Value(i).Value()) < 1.0)
+                {
+                    aOneByOne.RemovePoint(i);
+                    nb--;
+                    aWant.Add(i);
+                    i--;
+                }
+            }
+
+            List<int> aRemoved = aOnce.RemoveConfusedPoints(1.0);
+            Assert.Equal(aWant, aRemoved);
+            Assert.Equal(aOneByOne.PointCount, aOnce.PointCount);
+            for (int i = 1; i <= aOnce.PointCount; i++)
+            {
+                Assert.Equal(aOneByOne.Value(i).Value(), aOnce.Value(i).Value());
+            }
+            if (aRemoved.Count > 0)
+            {
+                // The boxes are found again from the points left
+                Assert.True(aOnce.IsOutBox(new Point3D(x + 1000, 0, 0)));
+                Assert.False(aOnce.IsOutBox(aOnce.Value(aOnce.PointCount).Value()));
+            }
+        }
+    }
+
     [Fact]
     public void SetPeriod_reads_both_surfaces()
     {

@@ -1,0 +1,45 @@
+# Today's links in Kerf.Kernel.ModelingAlgorithms that go against the order of its areas, one "User -> Used" a line. This list only gets shorter:
+# don't add to it, and delete a line once its link is gone (the test says so). See kernel/docs/areas.md.
+
+# Intersection. To cut: call Geom2dInt directly
+PatchIntersection -> CurveCurveIntersection2D
+
+# Core. To cut: move LargestCurvature down
+GeometryOperations -> SweepMeasures
+
+# Core. To cut: pass a delegate
+Kerf.Construction.LocalFrame -> ShapeToleranceFixer
+
+# Core. To cut: an interface in Core with the report, which the exception implements
+OperationDiagnostics -> BooleanFailureException
+
+# Core. To cut: move Fixed to Healing
+ShapeFactory -> FixOptions
+ShapeFactory -> HealingOperations
+
+# Core. To cut: split by area; same codes and texts
+StatusDiagnostics -> BRepFeat
+StatusDiagnostics -> Error
+StatusDiagnostics -> ErrorStatus
+StatusDiagnostics -> FilletDiagnostics
+StatusDiagnostics -> OffsetDiagnostics
+StatusDiagnostics -> SimpleOffsetStatus
+StatusDiagnostics -> StatusError
+StatusDiagnostics -> ThruSectionErrorStatus
+
+# Core. To cut: pass the check in as a delegate, or move the method up
+Validity -> HealingOperations
+Validity -> ValidationOptions
+Validity -> ValidationReport
+
+# Healing. To cut: move IsTurned down
+Unified -> TurnedSpheres
+
+# Healing. To cut: move ComputeTolerance to IntTools
+UnifySameDomain -> AlgoTools
+
+# Fillets. To cut: pass a delegate, or build the ruled face directly
+FilletLimits -> Fill
+
+# Sweeps and lofts. To cut: move the four codes; keep the public members
+OffsetWire -> OffsetDiagnostics

@@ -10,7 +10,7 @@ using Sheet = Kerf.Engine.Intersection.EdgeFace.FreeformBand.Sheet;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.Measurement;
 
 /// <summary>
-/// The edge–face intersector's check that the surface near a piece is one sheet over a plane (decision 92801, review 8's
+/// The edge–face intersector's check that the surface near a piece is one sheet over a plane (decision 3583, review 8's
 /// M2), on boxes of track parameters whose answer is known: a saddle's and a sphere's patches one sheet (polynomial and
 /// rational, by the mean value form), a ramp's turn one sheet and its turn and a half not, a sphere's band round more than
 /// half its axis not, a pole's fan one sheet (by degree), both poles not, and an offset's pole refused.
@@ -64,7 +64,7 @@ public class EdgeFaceOneSheetTests
     public void An_offset_saddle_is_one_sheet_and_an_offset_spheres_pole_is_refused()
     {
         Assert.Equal(Sheet.Injective, Band(new OffsetSurface(Saddle(), 0.05)).ShownOver(0.2, 0.4, 0.2, 0.4));
-        // Decision 92801: an offset's pole fan isn't shown (its boundary is no Bézier curve): refused, never read across
+        // Decision 3583: an offset's pole fan isn't shown (its boundary is no Bézier curve): refused, never read across
         Assert.Equal(Sheet.Unshown, Band(new OffsetSurface(NurbsSphere(), 0.2, skipContinuityCheck: true)).ShownOver(0.3, 0.4, 0.99, 1));
     }
 

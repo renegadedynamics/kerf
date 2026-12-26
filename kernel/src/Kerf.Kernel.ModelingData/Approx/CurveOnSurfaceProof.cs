@@ -7,7 +7,7 @@ using Kerf.Topology;
 
 namespace Kerf.Engine.Approximation;
 
-/// <summary>What a proof of a curve on a surface's distance from its 3D curve came to (decision 98301).</summary>
+/// <summary>What a proof of a curve on a surface's distance from its 3D curve came to (decision 3434).</summary>
 internal enum CurveOnSurfaceVerdict
 {
     /// <summary>The distance is proved at most <see cref="CurveOnSurfaceBound.Bound"/>, itself at most the target.</summary>
@@ -24,7 +24,7 @@ internal enum CurveOnSurfaceVerdict
 }
 
 /// <summary>
-/// The result of <see cref="CurveOnSurfaceProof.Of"/> (decision 98301).
+/// The result of <see cref="CurveOnSurfaceProof.Of"/> (decision 3434).
 /// </summary>
 /// <param name="Verdict">What the proof came to.</param>
 /// <param name="Bound">Where <see cref="CurveOnSurfaceVerdict.Proved"/>, the proved bound on |C(t) − S(c(t))| over the
@@ -38,7 +38,7 @@ internal readonly record struct CurveOnSurfaceBound(CurveOnSurfaceVerdict Verdic
                                                     int Pieces, string? Reason);
 
 /// <summary>
-/// Kerf (decision 98301): a proved bound on the distance an edge's tolerance states, |C(t) − S(c(t))| for t over the
+/// Kerf (decision 3434): a proved bound on the distance an edge's tolerance states, |C(t) − S(c(t))| for t over the
 /// edge's range, between a 3D curve C and a curve c on a surface S at the same parameter. The range is cut at the knots
 /// of both curves into polynomial (or rational) pieces; on each piece the three are modelled as Taylor models in
 /// t − t₀ with interval coefficients and remainders (<see cref="TaylorSpace"/>, every operation rounded outward), C and
@@ -74,7 +74,7 @@ internal static partial class CurveOnSurfaceProof
                                          in Placement surfacePlacement, double first, double last, double target,
                                          int budget = DefaultBudget)
     {
-        // The models are made about a point near the curve (decision 98301): every coordinate less it, so far from the
+        // The models are made about a point near the curve (decision 3434): every coordinate less it, so far from the
         // origin their rounding is that of the geometry's size, not of its distance from the origin
         double[] origin = Origin(curve, curvePlacement, first, last);
         double[] none = [0, 0, 0];
@@ -197,7 +197,7 @@ internal static partial class CurveOnSurfaceProof
                 if (!(middle > a && middle < b))
                 {
                     // Neither proved nor refuted here, at rounding: the rest of the range is still searched (decision
-                    // 98906), so a point beyond the target elsewhere is still found and the verdict is Refuted, not
+                    // 3441), so a point beyond the target elsewhere is still found and the verdict is Refuted, not
                     // Unproved
                     if (stuck is null)
                     {

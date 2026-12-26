@@ -484,7 +484,7 @@ internal class ExtPRevS : Transient
     /// </summary>
     internal bool IsAnalytic => _isAnalyticallyComputable;
 
-    /// <summary>Kerf (decision 94803): how many extrema, last in the list, the sampled search added after OCCT's (decision 94801).</summary>
+    /// <summary>Kerf (decision 3481): how many extrema, last in the list, the sampled search added after OCCT's (decision 3479).</summary>
     internal int AddedCount => _isAnalyticallyComputable ? 0 : _extPS.AddedThisPerform;
 
     public int ExtCount

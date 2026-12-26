@@ -37,6 +37,11 @@ namespace Kerf.Engine.Measurement.Distance;
 /// <see cref="DistanceShapeShape"/>), holds no point of the boundary, so it lies wholly inside the face or wholly
 /// outside: its centre tells which, and a box outside is set aside.
 /// </para>
+/// <para>
+/// A surface with a crease inside it (<see cref="Creases"/>, decision 3454): no bound with a second derivative holds in a box
+/// across one, which is divided at the crease; and a least point can be on a crease with the distance sloping towards it on
+/// both sides, so a box that slopes to one gives way to the crease itself, searched as a box of no width.
+/// </para>
 /// </remarks>
 internal static class FaceNearest
 {
@@ -47,8 +52,10 @@ internal static class FaceNearest
     /// What the search found: a point of the face nearer than the limit by more than the tolerance, if any, and whether
     /// none nearer than <see cref="Nearest"/> (or the limit) by more than the tolerance is left; where not,
     /// <see cref="Lower"/> is a bound below the distance from the point to every point of the face left unsearched.
+    /// <see cref="OnBoundary"/>: the nearest point not taken because it is on the face's boundary, whose distance is its
+    /// edges' (decision 3473), or infinity.
     /// </summary>
-    internal readonly record struct Outcome(Foot? Nearest, bool Proven, double Lower);
+    internal readonly record struct Outcome(Foot? Nearest, bool Proven, double Lower, double OnBoundary = double.PositiveInfinity);
 
     // The most boxes one search divides the face into: a search that settles at all settles in a few hundred, and one
     // that doesn't is near a surface equidistant from the point along a curve (its centre of curvature)
@@ -82,7 +89,7 @@ internal static class FaceNearest
                 (poles, offset) = (basisPoles, new Offset(new TransformedSurface(basis, location.Transform), distance));
             }
 
-            search = new State(face, point, limit, tolerance, poles, offset, inFace);
+            search = new State(face, point, limit, tolerance, poles, offset, inFace, poles.Creases);
             var (dULo, dUHi, dVLo, dVHi) = poles.Domain;
             double slack = 1e-9 * (1 + Math.Max(Math.Abs(search.U1), Math.Abs(search.V1)));
             if (search.U0 < dULo - slack || search.U1 > dUHi + slack || search.V0 < dVLo - slack || search.V1 > dVHi + slack)
@@ -91,19 +98,21 @@ internal static class FaceNearest
                 return new Outcome(null, false, Math.Max(0.0, boxDistance));
             }
 
-            if (search.Meridians() is { } branches)
+            search.Run();
+            if (poles.Creases is not null && search.Unsettled < search.Best - tolerance)
             {
-                foreach (var (u, target) in branches)
+                // Not settled: a search that takes no heed of creases can come on a nearer point, which is real, though
+                // nothing it proves is
+                var careless = new State(face, point, limit, tolerance, poles, offset, inFace, null);
+                careless.Run();
+                search.OnBoundary = Math.Min(search.OnBoundary, careless.OnBoundary);
+                if (careless.Found is not null && careless.Best < search.Best)
                 {
-                    search.AlongMeridian(u, target);
+                    (search.Best, search.Found) = (careless.Best, careless.Found);
                 }
             }
-            else
-            {
-                search.OverFace();
-            }
 
-            return new Outcome(search.Found, search.Unsettled >= search.Best - tolerance, Math.Max(0.0, Math.Min(search.Unsettled, search.Best)));
+            return new Outcome(search.Found, search.Unsettled >= search.Best - tolerance, Math.Max(0.0, Math.Min(search.Unsettled, search.Best)), search.OnBoundary);
         }
         catch (Exception e) when (Foundation.Refusal.IsFailure(e))
         {
@@ -123,6 +132,8 @@ internal static class FaceNearest
         private readonly double _tolerance;
         private readonly double _faceTolerance;
         private readonly PoleBounds _poles;
+        // Where the searched surface is only continuous; null where nowhere
+        private readonly Creases? _creases;
         private readonly Offset? _offset;
         // The surface whose distance is searched and bounded: the face's own, or for an offset the surface it is offset from,
         // and how much nearer than that the offset can be (|d|): each offset point is within |d| of its basis point, so no
@@ -141,10 +152,27 @@ internal static class FaceNearest
 
         public double Best;
         public double Unsettled = double.PositiveInfinity;
+
+        /// <summary>The nearest point on the face's boundary (decision 3473), so not kept; infinity where none was met.</summary>
+        public double OnBoundary = double.PositiveInfinity;
+
+        // A point nearer than any kept, on the boundary: the edges' distance stands for it, and where it's there only as its
+        // side couldn't be told (decision 3474) it is left, not proved further
+        private void NoteBoundary(Containment side, double distance)
+        {
+            if (side == Containment.On)
+            {
+                OnBoundary = Math.Min(OnBoundary, distance);
+                if (_sideUndecided)
+                {
+                    Unsettled = Math.Min(Unsettled, distance);
+                }
+            }
+        }
         public Foot? Found;
 
         public State(in Face face, in Point3D point, double limit, double tolerance, PoleBounds poles, Offset? offset,
-            Func<double, double, Containment>? inFace)
+            Func<double, double, Containment>? inFace, Creases? creases)
         {
             _inFace = inFace;
             _offset = offset;
@@ -154,8 +182,9 @@ internal static class FaceNearest
             _axis = _searched.GetType() == SurfaceKind.SurfaceOfRevolution ? _searched.AxeOfRevolution() : null;
             _point = point;
             _tolerance = tolerance;
-            _faceTolerance = Tool.Tolerance(face);
+            _faceTolerance = FootSide.Tolerance(face, _surface);
             _poles = poles;
+            _creases = creases;
             Best = limit;
             BrepTools.UVBounds(face, out U0, out U1, out V0, out V1);
         }
@@ -305,6 +334,21 @@ internal static class FaceNearest
             return Math.Sqrt(dx * dx + dy * dy + dz * dz);
         }
 
+        /// <summary>The search: along the curve of a revolution where that will do, else over the face.</summary>
+        public void Run()
+        {
+            if (Meridians() is not { } branches)
+            {
+                OverFace();
+                return;
+            }
+
+            foreach (var (u, target) in branches)
+            {
+                AlongMeridian(u, target);
+            }
+        }
+
         /// <summary>The search along the curve of a revolution, at the parameter u of one of the point's parallels.</summary>
         public void AlongMeridian(double u, in Point3D target)
         {
@@ -342,6 +386,26 @@ internal static class FaceNearest
                 }
 
                 double speed = sizes.V, bend = sizes.VV;
+                if (_creases?.InsideV(box.V0, box.V1) is { } crease)
+                {
+                    // The curve bends sharply inside: nearer than its first derivative and its poles allow it isn't
+                    double apart = Math.Max(Math.Max(below, hullDistance), distance - speed * h);
+                    if (!double.IsFinite(apart))
+                    {
+                        Unsettled = 0;
+                        return;
+                    }
+
+                    if (apart < Best - _tolerance)
+                    {
+                        AtCorner(u, crease, target);
+                        boxes.Enqueue((box.V0, crease, sizes, boundedLength), apart);
+                        boxes.Enqueue((crease, box.V1, sizes, boundedLength), apart);
+                    }
+
+                    continue;
+                }
+
                 // g = |C − T|²: g' = 2 r·C', |g''| ≤ 2 |C'|² + 2 |r| |C''|
                 double m = 2 * speed * speed + 2 * (distance + speed * h) * bend;
                 double squared = distance * distance - 2 * Math.Abs(r.Dot(d1)) * h - 0.5 * m * h * h;
@@ -380,6 +444,16 @@ internal static class FaceNearest
             }
         }
 
+        // A sharp bend of a revolution's curve, along its crease, at the parallel's u: a point, so its distance is its own
+        private void AtCorner(double u, double crease, in Point3D target)
+        {
+            double distance = _surface.Value(0.0, crease).DistanceTo(target);
+            if (distance < Best - _tolerance)
+            {
+                Candidate(u, crease, distance, u, crease, u, crease, false, fixedU: true, fixedV: true);
+            }
+        }
+
         /// <summary>The search over the face's parameters.</summary>
         public void OverFace()
         {
@@ -402,6 +476,15 @@ internal static class FaceNearest
 
                 double cu = 0.5 * (box.U0 + box.U1), cv = 0.5 * (box.V0 + box.V1), hu = 0.5 * (box.U1 - box.U0), hv = 0.5 * (box.V1 - box.V0);
                 double area = (box.U1 - box.U0) * (box.V1 - box.V0);
+                bool alongU = false, alongV = false; // the box is a crease's: of no width in u, or in v
+                double? creaseU = null, creaseV = null;
+                if (_creases is not null)
+                {
+                    (alongU, alongV) = (hu == 0, hv == 0);
+                    area = (alongU ? 1 : box.U1 - box.U0) * (alongV ? 1 : box.V1 - box.V0);
+                    (creaseU, creaseV) = (_creases.InsideU(box.U0, box.U1), _creases.InsideV(box.V0, box.V1));
+                }
+
                 PoleBounds.Sizes s;
                 double boundedArea, hullDistance = 0;
                 if (!(area > box.Area / 16))
@@ -417,7 +500,7 @@ internal static class FaceNearest
                 }
 
                 // The searched surface's distance at the centre (the basis's, for an offset), and bounds on it
-                var (searched, lower, reach, sloping) = Plain(cu, cv, hu, hv, s);
+                var (searched, lower, reach, sloping, down) = Plain(cu, cv, hu, hv, s, (creaseU ?? creaseV) is not null);
                 lower = Math.Max(below, Math.Max(lower, hullDistance));
                 double far = searched + reach;
                 if (!double.IsFinite(lower))
@@ -429,7 +512,7 @@ internal static class FaceNearest
                 double distance = _offset is null ? searched : _surface.Value(cu, cv).DistanceTo(_point);
                 if (distance < Best - _tolerance)
                 {
-                    Candidate(cu, cv, distance, box.U0, box.V0, box.U1, box.V1, _offset is null && far < Best);
+                    Candidate(cu, cv, distance, box.U0, box.V0, box.U1, box.V1, _offset is null && far < Best, alongU, alongV);
                 }
 
                 if (_offset is not null && searched < Best + _shift - _tolerance)
@@ -442,8 +525,32 @@ internal static class FaceNearest
 
                 // Where the distance slopes all across the box it has no least point inside it, so the face's nearest isn't
                 // there: it is a stationary point inside the face, or on the face's boundary, which is no nearer than Best
-                if (lower >= Best + _shift - _tolerance || sloping)
+                if (lower >= Best + _shift - _tolerance || (sloping && _creases is null))
                 {
+                    continue;
+                }
+
+                if (sloping)
+                {
+                    // Unless it slopes down to a crease, past which it can rise again: the box's least is then on it. A side
+                    // that is the face's own end is its boundary
+                    double toU = down.U < 0 ? box.U0 : box.U1, toV = down.V < 0 ? box.V0 : box.V1;
+                    bool creasedU = down.U != 0 && toU > U0 && toU < U1 && _creases!.AtU(toU);
+                    bool creasedV = down.V != 0 && toV > V0 && toV < V1 && _creases!.AtV(toV);
+                    if ((down.U == 0 || creasedU) && (down.V == 0 || creasedV))
+                    {
+                        boxes.Enqueue((creasedU ? toU : box.U0, creasedU ? toU : box.U1, creasedV ? toV : box.V0, creasedV ? toV : box.V1,
+                                       s, double.NaN), lower);
+                    }
+
+                    continue;
+                }
+
+                if (alongU && alongV)
+                {
+                    // Two creases' crossing, a point: Candidate has taken it if it is inside the face (an offset's points
+                    // there are many, so left)
+                    Unsettled = _offset is null ? Unsettled : Math.Min(Unsettled, lower - _shift);
                     continue;
                 }
 
@@ -459,27 +566,38 @@ internal static class FaceNearest
                 }
 
                 // Divided across its longer side, as the surface measures it
+                // (at a crease in it, if any)
                 if (s.U * hu >= s.V * hv && hu > 1e-15 * (1 + Math.Abs(cu)))
                 {
+                    cu = creaseU ?? cu;
                     boxes.Enqueue((box.U0, cu, box.V0, box.V1, s, boundedArea), lower);
                     boxes.Enqueue((cu, box.U1, box.V0, box.V1, s, boundedArea), lower);
                 }
                 else
                 {
+                    cv = creaseV ?? cv;
                     boxes.Enqueue((box.U0, box.U1, box.V0, cv, s, boundedArea), lower);
                     boxes.Enqueue((box.U0, box.U1, cv, box.V1, s, boundedArea), lower);
                 }
             }
         }
 
-        // A box's centre's distance, a bound below its points' distances, and how far they can be beyond the centre's
-        private (double Distance, double Lower, double Reach, bool Sloping) Plain(double cu, double cv, double hu, double hv, PoleBounds.Sizes s)
+        // A box's centre's distance, a bound below its points' distances, and how far they can be beyond the centre's;
+        // whether the distance slopes all across the box, and in each parameter it does which way is down
+        private (double Distance, double Lower, double Reach, bool Sloping, (int U, int V) Down) Plain(double cu, double cv, double hu, double hv,
+            PoleBounds.Sizes s, bool creased)
         {
             _searched.D1(cu, cv, out Point3D at, out Vector3D su, out Vector3D sv);
             var r = new Vector3D(_point, at);
             double distance = r.Magnitude;
             double reach = s.U * hu + s.V * hv;
             double lower = distance - reach;
+            if (creased)
+            {
+                // The second derivatives' bounds don't hold across a crease
+                return (distance, lower, reach, false, default);
+            }
+
             // g = |S − P|²: its gradient 2 r·S_u, 2 r·S_v; its second derivatives at most 2 |S_a| |S_b| + 2 |r| |S_ab|
             double far = distance + reach;
             double muu = 2 * s.U * s.U + 2 * far * s.UU, mvv = 2 * s.V * s.V + 2 * far * s.VV, muv = 2 * s.U * s.V + 2 * far * s.UV;
@@ -487,7 +605,14 @@ internal static class FaceNearest
                              - 0.5 * (muu * hu * hu + 2 * muv * hu * hv + mvv * hv * hv);
             lower = Math.Max(lower, Math.Sqrt(Math.Max(0, squared)));
             // g's gradient changes over the box by at most its second derivatives' bounds times the half-widths
-            bool sloping = 2 * Math.Abs(r.Dot(su)) > muu * hu + muv * hv || 2 * Math.Abs(r.Dot(sv)) > muv * hu + mvv * hv;
+            // (on a box of no width, along a crease, only along it)
+            bool slopingU = 2 * Math.Abs(r.Dot(su)) > muu * hu + muv * hv, slopingV = 2 * Math.Abs(r.Dot(sv)) > muv * hu + mvv * hv;
+            if (_creases is not null)
+            {
+                (slopingU, slopingV) = (slopingU && hu > 0, slopingV && hv > 0);
+            }
+
+            bool sloping = slopingU || slopingV;
             // The surface leaves its tangent plane at the centre by at most half its second derivatives' bound
             Vector3D normal = su.Cross(sv);
             double length = normal.Magnitude;
@@ -502,6 +627,12 @@ internal static class FaceNearest
                 // g is convex over the box, so at least its value at any point y of it plus its gradient there times the
                 // way to x: from y, the box's own least found by Newton's method, that is close to g's least over the box
                 var (yu, yv, _) = Refine(_searched, cu, cv, cu - hu, cu + hu, cv - hv, cv + hv);
+                if (_creases is not null)
+                {
+                    // The derivatives on this side of a crease: the bound is any point's of the box, so one just inside
+                    (yu, yv) = (Beside(yu, cu, hu, _creases.AtU(yu)), Beside(yv, cv, hv, _creases.AtV(yv)));
+                }
+
                 _searched.D1(yu, yv, out Point3D on, out Vector3D yu1, out Vector3D yv1);
                 var ry = new Vector3D(_point, on);
                 double g = ry.Dot(ry) - 2 * Math.Abs(ry.Dot(yu1)) * Math.Max(yu - cu + hu, cu + hu - yu)
@@ -509,7 +640,14 @@ internal static class FaceNearest
                 lower = Math.Max(lower, Math.Sqrt(Math.Max(0, g)));
             }
 
-            return (distance, lower, reach, sloping);
+            return (distance, lower, reach, sloping, (slopingU ? -Math.Sign(r.Dot(su)) : 0, slopingV ? -Math.Sign(r.Dot(sv)) : 0));
+        }
+
+        // A box's side that is a crease, moved into the box by more than a parameter's rounding (its middle at most)
+        private static double Beside(double at, double middle, double half, bool crease)
+        {
+            double step = Math.Max(1e-9 * half, 1e-14 * (1 + Math.Abs(at)));
+            return !crease || half == 0 ? at : step >= half ? middle : at < middle ? at + step : at - step;
         }
 
         // Whether g = |S - P|^2 is convex over the box: its Hessian, 2 (J^T J + r.S''), has J^T J's least eigenvalue at
@@ -518,6 +656,13 @@ internal static class FaceNearest
         private static bool Convex(in Vector3D su, in Vector3D sv, PoleBounds.Sizes s, double hu, double hv, double far)
         {
             double e = su.Dot(su), f = su.Dot(sv), g = sv.Dot(sv);
+            if (hu == 0 || hv == 0)
+            {
+                // Along a crease: convex along it is enough
+                double speed = Math.Sqrt(hu == 0 ? g : e), bend = hu == 0 ? s.VV : s.UU, turn = bend * (hu + hv);
+                return speed > turn && (speed - turn) * (speed - turn) > far * bend;
+            }
+
             double least = 0.5 * (e + g) - Math.Sqrt(0.25 * (e - g) * (e - g) + f * f);
             double sigma = Math.Sqrt(Math.Max(0, least));
             double moveU = s.UU * hu + s.UV * hv, moveV = s.UV * hu + s.VV * hv;
@@ -534,7 +679,8 @@ internal static class FaceNearest
         // A point nearer than the nearest found: refined by Newton's method, and kept if it's inside the face (a point on
         // its boundary is the edges'). The box the centre is of, and whether all of it is nearer than Best (so on one side
         // of the face), save classifying the centre where a point of the box is known to be outside
-        private void Candidate(double u, double v, double distance, double u0, double v0, double u1, double v1, bool wholly)
+        private void Candidate(double u, double v, double distance, double u0, double v0, double u1, double v1, bool wholly,
+            bool fixedU = false, bool fixedV = false)
         {
             foreach (var (ku, kv, known) in _classified)
             {
@@ -545,14 +691,24 @@ internal static class FaceNearest
                 }
             }
 
-            var (ru, rv, refined) = Refine(u, v);
+            // On a crease, along it
+            var (ru, rv, refined) = fixedU || fixedV
+                ? Refine(_surface, u, v, fixedU ? u : U0, fixedU ? u : U1, fixedV ? v : V0, fixedV ? v : V1) : Refine(u, v);
             Containment foot = refined < Best - _tolerance && refined <= distance ? Classify(ru, rv) : Containment.Unknown;
             if (foot == Containment.In)
             {
                 (Best, Found) = (refined, new Foot(ru, rv, _surface.Value(ru, rv), refined));
             }
-            else if (foot != Containment.Out && (wholly ? Side(u0, v0, u1, v1, u, v) : Classify(u, v)) == Containment.In)
+            else if (foot != Containment.Out)
             {
+                NoteBoundary(foot, refined);
+                Containment centre = wholly ? Side(u0, v0, u1, v1, u, v) : Classify(u, v);
+                NoteBoundary(centre, distance);
+                if (centre != Containment.In)
+                {
+                    return;
+                }
+
                 // Where Newton's method went outside the face from the centre, the centre is taken to be outside too: the way
                 // down from a point inside the face nearer than Best can't cross the boundary, which is no nearer than Best.
                 // Only what is found depends on this, not what is proved, which is the bounds' alone
@@ -614,14 +770,16 @@ internal static class FaceNearest
             }
 
             // One explorer for the search: it keeps the face's bounds, and each classification starts it again
-            _explorer ??= new FaceExplorer(_face);
+            _explorer ??= FootSide.Explorer(_face);
             _classifier.Perform(_explorer, new Point2D(u, v), _faceTolerance);
+            _sideUndecided |= _classifier.IsUndecided;
             return _classifier.State();
         }
 
         private bool? _natural;
         private bool _secondDerivatives = true;
         private FaceExplorer? _explorer;
+        private bool _sideUndecided; // a point's side of the boundary couldn't be told (decision 3474)
 
         // Whether the face is the whole of its parameters' box: every edge's curve on it runs along a side of the box (a
         // seam, a pole's degenerate edge or the box's own edge), so a point of the box is inside the face, and the
@@ -687,7 +845,13 @@ internal static class FaceNearest
                 double gu = r.Dot(su), gv = r.Dot(sv);
                 double huu = su.Dot(su) + r.Dot(suu), hvv = sv.Dot(sv) + r.Dot(svv), huv = su.Dot(sv) + r.Dot(suv);
                 double det = huu * hvv - huv * huv, du, dv;
-                if (det > 0 && huu > 0)
+                if (u0 == u1 || v0 == v1)
+                {
+                    // Along one parameter only (or none): the other's slope and bend are a crease's one side's
+                    du = u0 == u1 ? 0 : -gu / (huu > 0 ? huu : Math.Max(1e-300, su.Dot(su)));
+                    dv = v0 == v1 ? 0 : -gv / (hvv > 0 ? hvv : Math.Max(1e-300, sv.Dot(sv)));
+                }
+                else if (det > 0 && huu > 0)
                 {
                     (du, dv) = (-(hvv * gu - huv * gv) / det, -(huu * gv - huv * gu) / det);
                 }

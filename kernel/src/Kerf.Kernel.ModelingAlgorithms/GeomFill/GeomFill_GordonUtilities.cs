@@ -976,7 +976,7 @@ internal static class GordonUtilities
     }
 
     /// <summary>
-    /// Kerf (decision 96102): the largest value of <paramref name="f"/> found on every span between the sorted
+    /// Kerf (decision 3521): the largest value of <paramref name="f"/> found on every span between the sorted
     /// <paramref name="breaks"/>, <paramref name="samplesPerSpan"/> intervals a span, with every local peak refined by
     /// golden section between its neighbouring samples. Sampled: the largest found, not a bound. Observes a caller's
     /// time limit once a span.
@@ -1079,7 +1079,7 @@ internal static class GordonUtilities
             return true;
         }
 
-        /// <summary>Kerf: the target parameters of the map's breakpoints (decision 96102).</summary>
+        /// <summary>Kerf: the target parameters of the map's breakpoints (decision 3521).</summary>
         public IEnumerable<double> TargetBreaks()
         {
             for (int paramIdx = 0; paramIdx < _target.Size(); ++paramIdx)
@@ -1088,7 +1088,7 @@ internal static class GordonUtilities
             }
         }
 
-        /// <summary>Kerf: the target parameter mapped to a source one, the map's inverse, clamped (decision 96102).</summary>
+        /// <summary>Kerf: the target parameter mapped to a source one, the map's inverse, clamped (decision 3521).</summary>
         public double Inverse(double sourceParameter)
         {
             if (_source.IsEmpty() || sourceParameter <= _source.First())
@@ -1420,7 +1420,7 @@ internal static class GordonUtilities
         }
 
         // Kerf: the rebuilt curve measured against the one it replaces on every span of its own knots, of the law's
-        // breaks and of the source's knots, peaks refined (decision 96102); OCCT measured it at its own samples only,
+        // breaks and of the source's knots, peaks refined (decision 3521); OCCT measured it at its own samples only,
         // where it interpolates them
         CurveAdaptor newCurveAdaptor = new(curve);
         BSplineCurve3D rebuilt = curve;

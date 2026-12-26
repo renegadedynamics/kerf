@@ -7,7 +7,7 @@ using Kerf.Geometry;
 using Kerf.Modeling;
 
 /// <summary>
-/// Lengths along a periodic B-spline over a range that isn't its own period (decision 92103): the same curve, so the twin's
+/// Lengths along a periodic B-spline over a range that isn't its own period (decision 3687): the same curve, so the twin's
 /// length over the range taken into the period, turn by turn. The reference is the non-periodic twin's spans in exact
 /// rationals (<see cref="ExactSpans"/>), on ordinary knots (p = 1) and knots crowded a few ulps toward 1 (p = 8).
 /// </summary>

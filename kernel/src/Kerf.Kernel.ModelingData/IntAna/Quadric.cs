@@ -327,7 +327,7 @@ internal sealed class Quadric
             case Kind.Cone:
                 // Placed at its apex, radius 0 there: placed at its circle of reference, the constant term is the difference of
                 // that radius squared and the terms that cancel it (16 − 32 + 16 for a cone of radius 4 and height 6), its
-                // rounding moving the double root of a line through the apex by its square root (the review of 97901)
+                // rounding moving the double root of a line through the apex by its square root (the review of 3600)
                 ApexCone(_cone).Translated(shift).Transformed(turn).Coefficients(out cxx, out cyy, out czz, out cxy, out cxz, out cyz, out cx, out cy, out cz, out cCte);
                 return;
             case Kind.Sphere:
@@ -364,7 +364,7 @@ internal sealed class Quadric
     /// its size of the origin in every coordinate, where the global coefficients serve. A plane's always do: its
     /// coefficients are linear, rounded by ε times the reach, the coordinates' own rounding there.</summary>
     /// <remarks>
-    /// Review of 97901 (lane SCL2): the first round switched at 1024 whatever the size, and parts of radius 20 to 5000 a
+    /// Review of 3600 (lane SCL2): the first round switched at 1024 whatever the size, and parts of radius 20 to 5000 a
     /// few thousand from the origin, where the global form loses nothing that matters, took the local form's other
     /// rounding: a cylinder and a sphere of radius 20 almost tangent along a circle (OCCT's bug27431, at 2536) gave 7 section curves for OCCT's
     /// 4, and Booleans of cylinders of radius 5000 (CrossingsApartTests, BooleanVolumeTests) other gaps.

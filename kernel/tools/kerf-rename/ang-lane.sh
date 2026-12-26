@@ -47,7 +47,7 @@ out="${1:-$common/kerf-tools/work/ang-lane-${branch//\//-}-$(date +%Y%m%d-%H%M%S
 mkdir -p "$out"
 echo "Report folder: $out"
 
-slotsh="${SLOT:-$HOME/.claude/projects/c--Users-jpdca-source-swarf/offline/win/slot.sh}"
+slotsh="${SLOT:-}"   # a slot helper, where several runs share the machine
 if [ -f "$slotsh" ]; then
   # shellcheck disable=SC1090
   source "$slotsh"

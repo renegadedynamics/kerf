@@ -1,6 +1,7 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using System.Diagnostics;
+using Kerf.Construction;
 using Kerf.Engine.Classification;
 using Kerf.Engine.Topology;
 using Kerf.Exchange;
@@ -12,7 +13,7 @@ using Xunit;
 namespace Kerf.Kernel.DataExchange.Tests.PublicApi;
 
 /// <summary>
-/// Decision 97201 (Swarf's "never hang"): <c>trj7_b1-ec-214.stp</c> (OCCT's corpus) has a B-spline face whose last u span
+/// Decision 3467 (Swarf's "never hang"): <c>trj7_b1-ec-214.stp</c> (OCCT's corpus) has a B-spline face whose last u span
 /// is 3.7e-7 wide (knots 0, 1, 1.000000368584, degree 5), its pcurves bulging to u = 1.00089, 2,400 widths past it, where
 /// that span's polynomial lands a million millimetres off: the face can't be cut into patches there, and its box is the
 /// whole space. Every line from every point may reach it, so none can be proved, and the point is UNKNOWN; the classifier
@@ -101,7 +102,7 @@ public class ClassifierEveryLineStepTests
             return;
         }
 
-        // Every line tried, as before decision 97201: hundreds of lines, each honouring the cancellation
+        // Every line tried, as before decision 3467: hundreds of lines, each honouring the cancellation
         SClassifier.s_tryEveryLine = true;
         try
         {
@@ -109,16 +110,35 @@ public class ClassifierEveryLineStepTests
             classifier.Perform(Points[1], 1e-7);
             Assert.Equal(Containment.Unknown, classifier.StateOrUnknown());
 
-            using var cancel = new CancellationTokenSource();
+            using var cancel = new Kerf.Tests.Shared.SoonCancelled(TimeSpan.FromMilliseconds(50));
             using Cancellation.Scope scope = Cancellation.Use(cancel.Token);
-            var watch = Stopwatch.StartNew();
-            cancel.CancelAfter(TimeSpan.FromMilliseconds(50));
             Assert.ThrowsAny<OperationCanceledException>(() => classifier.Perform(Points[2], 1e-7));
-            Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), $"{watch.Elapsed}");
+            Assert.True(cancel.Since < TimeSpan.FromSeconds(5), $"{cancel.Since}");
         }
         finally
         {
             SClassifier.s_tryEveryLine = false;
         }
+    }
+
+    // Decision 3471: a solid held that the classifier can't decide a point in leaves the distance to the skin, unproved, and
+    // doesn't fail the whole (OCCT's bug31430, an invalid solid)
+    [Fact]
+    public void A_solid_held_that_cant_be_classified_leaves_the_distance_unproved()
+    {
+        string path = Path.Combine(RWStlNativeTests.OcctTestDataDir, "brep", "bug31430.brep");
+        if (!File.Exists(path))
+        {
+            // The corpus (tools/get-occt-testdata.ps1) isn't here
+            return;
+        }
+
+        using FileStream data = File.OpenRead(path);
+        Shape held = Compound.Create([Brep.Read(data).Value]);
+        Result<DistanceResult> result = held.Distance(ShapeFactory.VertexAt(new Point3D(379.81149473715703, 704.8022497888873, 803.9257769851272)));
+        Assert.Equal(17.9751518, result.Value.Value, 6);
+        Diagnostic warning = Assert.Single(result.Diagnostics);
+        Assert.Equal(MeasurementDiagnostics.DistanceUnproven, warning.Code);
+        Assert.True(warning.TryGetValue("lower", out double lower) && lower == 0);
     }
 }

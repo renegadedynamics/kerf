@@ -272,7 +272,7 @@ public class LoftEndsProofTests
         Assert.True(start.Proved, "not proved");
         var bound = start.CurvatureFromRequestedBound!.Value.Value;
         Assert.InRange(bound, 0, 1e-6);
-        // Proved (decision 98203: the Taylor models' rounding audited); the search Measured (decision 97601)
+        // Proved (decision 3589: the Taylor models' rounding audited); the search Measured (decision 3483)
         Assert.Equal(FigureBasis.Proved, start.CurvatureFromRequestedBound!.Value.Basis);
         // Where the search was spared and the proved bound is larger, the figure is that bound, Proved (decision 3217)
         var read = start.CurvatureFromRequested!.Value;
@@ -607,7 +607,7 @@ public class LoftEndsProofTests
         // 6e-5 along it at 1e-3, 1e4 out; degree 25 by the power 21), where g = Jᵀ(Φ − S) has a near-singular Jacobian
         // within the foot's first box, so neither Narrower nor Krawczyk's test on that box places the foot. It is now
         // placed by Krawczyk's operator from a small box about the path, the rest of the first box shown to hold no zero
-        // of g (decision 3218). Built under the default work budget (decision 97503), which no machine's load changes
+        // of g (decision 3218). Built under the default work budget (decision 3696), which no machine's load changes
         Point3D Q(double x, double y, double z) => new(offset + scale * x, scale * y, scale * z);
         var face = Bunched(power, 0.37, 0, degree: degree, scale: scale, offset: offset);
         var z = lift * 1e-6 * Math.Max(1, 5 * scale);
@@ -644,7 +644,7 @@ public class LoftEndsProofTests
         var start = Proved(made.Value.Surface, made.Value.Report, [face], section, 5 * scale, exact: ClosedForm.Parabolic(Q(0, 0, 0), scale));
         // The straight section is moved to its foot: straight down by the lift
         Assert.InRange(start.SectionMoved!.Value.Value, 0.99 * z, 1.01 * z);
-        // Measured on every span, every peak refined (decision 98702): not below a dense measure, the loft's edge along the
+        // Measured on every span, every peak refined (decision 3516): not below a dense measure, the loft's edge along the
         // section at 4001 places, each place's distance from the section given (no more than its move at the same place)
         Assert.Equal(FigureBasis.Measured, start.SectionMoved!.Value.Basis);
         var given = (Shape)section;
@@ -667,7 +667,7 @@ public class LoftEndsProofTests
         var on = Made(0);
         Assert.True(on.IsSuccess, on.Error?.Message);
         Assert.Equal(0, on.Value.Report.Start!.SectionMoved?.Value);
-        // Nothing moved: an exact 0 (decision 97601)
+        // Nothing moved: an exact 0 (decision 3483)
         Assert.Equal(new Figure(0, FigureBasis.Exact), on.Value.Report.Start!.SectionMoved);
         Assert.Null(on.Value.Report.Start!.SectionMovedAt);
         var off = Made(1.5 * 5e-6);
@@ -729,12 +729,20 @@ public class LoftEndsProofTests
 
     [Theory]
     [InlineData(0.4)]
+    [InlineData(0.2)]
+    [InlineData(0.3)]
+    [InlineData(0.41)]
+    [InlineData(0.8)]
     public void A_closed_section_off_a_periodic_patch_face_is_brought_onto_it_and_capped(double lift)
     {
         // A periodic B-spline tube (8 poles round, oval), its rim at z = 0 the section, drawn moved a fraction of the hold
         // across its plane: brought back onto the face within the plane, seam and all, the solid capped and proved. (Without the snap
         // 19cf2dc75 refused it loft-not-proved after a minute. The rim given on the face itself, and 0.05 of the hold
         // off, is refused before the proof, its oblique curvature not fitted near (−6.46, 6.30, 0): not this decision's)
+        // The circle's vertex lands on the rim a hair (3e-8 of a face) from a knot of it. The face that starts there started
+        // with a span as thin as the hair, which turned over in it or not by the last bits of the platform's sines: at 0.4 the
+        // loft was refused as folding on Linux and built on Windows, and at the other four it was refused on Windows. The
+        // breakpoint is now put at the knot (decision 3460)
         var (face, tube) = PeriodicTube();
         var rim = tube.VIsoCurve(1);
         var given = ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.FromCurve(rim).Value]).Value;
@@ -744,6 +752,48 @@ public class LoftEndsProofTests
         Assert.True(made.IsSuccess, made.Error?.Message);
         var start = Proved(made.Value, [face], section, 10);
         Assert.InRange(start.SectionMoved!.Value.Value, 1e-3 * lift * hold, 1.01 * lift * hold);
+    }
+
+    [Theory]
+    [InlineData(1.0)]
+    [InlineData(1e3)]
+    [InlineData(1e4)]
+    public void A_seam_moved_to_a_knot_is_reported_where_the_solid_has_it(double scale)
+    {
+        // Decision 3460 puts the breakpoint a hair from the spline's knot at the knot, and the report still said where the
+        // pairing had chosen it: 4.4e-5 mm from the solid's vertex at 10 mm, 0.044 mm at 1e4 mm (review 1 of the lane)
+        double[] radii = [1.03, 0.95, 0.99, 1.06, 0.97, 1.02, 0.94, 1.05];
+        var poles = radii.Select((r, i) => P(10 * scale * r * Math.Cos(Math.PI / 4 * i), 10 * scale * r * Math.Sin(Math.PI / 4 * i), 20 * scale)).ToArray();
+        var spline = new BSplineCurve3D(poles, [.. Enumerable.Range(0, 9).Select(k => (double)k)], [.. Enumerable.Repeat(1, 9)], 3, true);
+        var section = ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.FromCurve(spline).Value]).Value;
+        LoftedPart Made(double turn)
+        {
+            var made = Loft([ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Circle(new Circle3D(Frame3D.At(P(0, 0, 0), new Vector3D(Math.Cos(turn), Math.Sin(turn), 0), Up), 8 * scale)).Value]).Value, section], new ModelLoftOptions());
+            Assert.True(made.IsSuccess, made.Error?.Message);
+            return made.Value;
+        }
+        // The turn of the circle that puts the seam chosen on the spline a hair from the knot at 3: found from turns that put it
+        // 1e-3 and 2e-3 of a span either side (nearer, but not within the hair, the loft is refused), by the cubic through them
+        double Seam(double turn) => DenseMeasure.ParameterNear(spline, new Interval(0, 8), Made(turn).Report.Seams[1]) - 3;
+        var knot = spline.Evaluate(3);
+        double x0 = Math.Atan2(knot.Y, knot.X) + 0.02, x1 = x0 + 0.01, y0 = Seam(x0), y1 = Seam(x1);
+        double Next(double want) => x1 - (y1 - want) * (x1 - x0) / (y1 - y0);
+        for (int i = 0; i < 20 && Math.Abs(y1 - 2e-3) > 1e-6; i++)
+        {
+            double x2 = Next(2e-3);
+            (x0, y0, x1, y1) = (x1, y1, x2, Seam(x2));
+        }
+        Assert.InRange(y1, 1.9e-3, 2.1e-3);
+        (double Turn, double At)[] known = [.. new[] { 1e-3, -1e-3, -2e-3 }.Select(want => Next(want)).Select(x => (x, Seam(x))), (x1, y1)];
+        double Turn(double want) => known.Sum(a => known.Where(b => b != a).Aggregate(a.Turn, (product, b) => product * (want - b.At) / (a.At - b.At)));
+        foreach (double hair in new[] { 5e-6, 1e-6, -5e-6 })     // of a span: 6e-7 and 1e-7 of the way round, about
+        {
+            var made = Made(Turn(hair));
+            var ends = made.Part.Vertices().Select(v => v.Point).ToList();
+            Assert.True(made.Report.Seams[1].DistanceTo(knot) <= 1e-9 * scale, $"{hair}: the seam {made.Report.Seams[1].DistanceTo(knot):G3} mm from the knot");
+            foreach (var at in made.Report.Seams.Concat(made.Report.Connectors.SelectMany(c => new[] { c.From, c.To })))
+                Assert.True(ends.Min(q => q.DistanceTo(at)) <= 1e-9 * scale, $"{hair}: {ends.Min(q => q.DistanceTo(at)):G3} mm from a vertex");
+        }
     }
 
     // A periodic cubic B-spline tube round the z axis from z = −10 to 0, its 8 poles round at radii 10 ± 5%, narrowing down
@@ -780,7 +830,7 @@ public class LoftEndsProofTests
     [Fact]
     public void A_proof_past_its_work_budget_is_refused_naming_it_and_proved_within_the_default()
     {
-        // Decision 97503 (the owner, in place of 3217's time limit): the proofs' work is budgeted, counted not timed, so a
+        // Decision 3696 (the owner, in place of 3217's time limit): the proofs' work is budgeted, counted not timed, so a
         // loft whose proof would run on is refused loft-not-proved, the message naming the budget and how to raise it, the
         // same on every machine. The degree-20 face bunched by the power 13 takes its proof a few hundred milliseconds; a
         // millionth of the budget refuses it, and the default proves it

@@ -137,15 +137,18 @@ public sealed class ShapeHistory
     /// inputs with <paramref name="next"/>'s results.
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="next"/> is null.</exception>
-    public ShapeHistory Then(ShapeHistory next)
+    public ShapeHistory Then(ShapeHistory next) => Then(next, keepsMakers: false);
+
+    /// <summary>As the form above; <paramref name="keepsMakers"/> as <see cref="History.Merge(History?, bool)"/>'s.</summary>
+    internal ShapeHistory Then(ShapeHistory next, bool keepsMakers)
     {
         KernelArgumentNullException.ThrowIfNull(next);
         History merged = ToEngine();
-        merged.Merge(next._history);
+        merged.Merge(next._history, keepsMakers);
         return new ShapeHistory(merged);
     }
 
-    /// <summary>The histories in order, each having run on the previous one's result (<see cref="Then"/>).</summary>
+    /// <summary>The histories in order, each having run on the previous one's result (<see cref="Then(ShapeHistory)"/>).</summary>
     /// <exception cref="ArgumentNullException">A history is null.</exception>
     public static ShapeHistory Compose(params ReadOnlySpan<ShapeHistory> histories)
     {

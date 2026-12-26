@@ -11,10 +11,10 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.Construction;
 
 /// <summary>
-/// Lane SW3, lead B (decision 93801): the sampled fold check of lofts and sweeps (<c>SurfaceFolds</c>) never compared
+/// Lane SW3, lead B (decision 3647): the sampled fold check of lofts and sweeps (<c>SurfaceFolds</c>) never compared
 /// neighbours across a sample whose normal vanished, and coplanar triangles never cross, so a loft pinched on a sample row
 /// and a flat bow-tie built silently. Each sample is now compared with the next one that has a normal. A loft whose side
-/// passes through a planar cap inside its outline (overshooting below its first section and back) is refused (decision 93802).
+/// passes through a planar cap inside its outline (overshooting below its first section and back) is refused (decision 3648).
 /// </summary>
 public class FlatFoldTests
 {
@@ -86,8 +86,8 @@ public class FlatFoldTests
     public void A_loft_overshooting_back_through_its_cap_is_refused(int sections, double wobble, double height)
     {
         // Through closely spaced uneven rings the smooth loft's side runs below its first ring and back up through the cap
-        // at z = 0 inside its rim: made, valid and silent on base (decision 93802)
-        // Lane SCX (decision 99401, placeholder): the side also crosses itself, which the crossing check now finds first
+        // at z = 0 inside its rim: made, valid and silent on base (decision 3648)
+        // Lane SCX (decision 3610): the side also crosses itself, which the crossing check now finds first
         // (the coaxial rings' profile in (r, z) crosses itself: 9 rings at r 9.39, z 14.89; 16 rings five times, the
         // first at r 7.05, z 4.67), so either reason may be given
         var loft = Sweeps.Loft(Rings(sections, wobble, height));

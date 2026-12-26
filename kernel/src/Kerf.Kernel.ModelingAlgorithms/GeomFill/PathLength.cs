@@ -48,7 +48,7 @@ internal sealed class PathLength
     public PathLength(CurveAdaptorBase curve, double first, double last)
     {
         _curve = curve;
-        // Kerf (decision 92101, fix-up 2): a curve with a knot span a few ulps wide is measured by the curve measures, span by
+        // Kerf (decision 3685, fix-up 2): a curve with a knot span a few ulps wide is measured by the curve measures, span by
         // span with each narrow span from its start; halving at the parameter there rounds onto a few parameters
         if (global::Kerf.Engine.Measurement.NarrowSpan.AnyIn(curve))
         {

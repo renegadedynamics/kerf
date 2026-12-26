@@ -371,6 +371,7 @@ internal partial class ImpPrmIntersection
             nblines = iwalk.LineCount;
             for (int j = 1; j <= nblines; j++)
             {
+                Cancellation.ThrowIfRequested(); // Kerf (decision 3577)
                 PatchTheIWLineOfTheIWalking iwline = iwalk.Value(j);
                 LineOn2S thelin = iwline.Line();
 
@@ -447,6 +448,10 @@ internal partial class ImpPrmIntersection
                     //
                     for (k = 2; k <= nbpts; ++k)
                     {
+                        if ((k & 0xFFF) == 0)
+                        {
+                            Cancellation.ThrowIfRequested(); // Kerf: a long line stops when asked (decision 3577)
+                        }
                         valpt = thelin.Value(k).Value();
                         quad.Parameters(valpt, ref u1, ref v1);
                         //
@@ -1251,6 +1256,7 @@ internal partial class ImpPrmIntersection
 
         for (int i = 1, nbLin = _slin.Length(); i <= nbLin; i++)
         {
+            Cancellation.ThrowIfRequested(); // Kerf (decision 3577)
             PointLine l = (PointLine)_slin.Value(i);
 
             if (!reversed)

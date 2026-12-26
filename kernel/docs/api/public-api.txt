@@ -30,6 +30,7 @@ public sealed record Kerf.Exchange.BrepWriteOptions : IEquatable<BrepWriteOption
   public bool WithTriangles { get; init; }
   public static BrepWriteOptions Default { get; }
 public static class Kerf.Exchange.ExchangeDiagnostics
+  public static DiagnosticCode ContentSkipped { get; }
   public static DiagnosticCode CurveOffEdge { get; }
   public static DiagnosticCode CurveOnFaceMissing { get; }
   public static DiagnosticCode EntitySkipped { get; }
@@ -40,6 +41,7 @@ public static class Kerf.Exchange.ExchangeDiagnostics
   public static DiagnosticCode InvalidFace { get; }
   public static DiagnosticCode LimitExceeded { get; }
   public static DiagnosticCode Malformed { get; }
+  public static DiagnosticCode MirrorInside { get; }
   public static DiagnosticCode NotFinite { get; }
   public static DiagnosticCode NothingDone { get; }
   public static DiagnosticCode OutOfRange { get; }
@@ -48,6 +50,7 @@ public static class Kerf.Exchange.ExchangeDiagnostics
   public static DiagnosticCode RootScaled { get; }
   public static DiagnosticCode SolidNotClosed { get; }
   public static DiagnosticCode Stopped { get; }
+  public static DiagnosticCode SurfaceNotClosed { get; }
   public static DiagnosticCode ToleranceGrown { get; }
   public static DiagnosticCode ToleranceRaised { get; }
   public static DiagnosticCode ToleranceUnderstated { get; }
@@ -2003,6 +2006,10 @@ public sealed record Kerf.Construction.SweepBend : IEquatable<SweepBend>
   public double Radius { get; init; }
   public double Ratio { get; init; }
   public int Edge { get; init; }
+public sealed record Kerf.Construction.SweepCrease : IEquatable<SweepCrease>
+  public SweepCrease(Angle Bend, Point3D Point)
+  public Angle Bend { get; init; }
+  public Point3D Point { get; init; }
 public enum Kerf.Construction.SweepFrame
   CorrectedFrenet = 0
   Frenet = 1
@@ -2028,6 +2035,8 @@ public sealed record Kerf.Construction.SweepMeasure : IEquatable<SweepMeasure>
   public ImmutableArray<double> EdgeLengths { get; init; }
   public Point3D TiltPoint { get; init; }
   public SweepBend Tightest { get; init; }
+  public SweepRailPass? RailPass { get; init; }
+  public SweepThrough? Through { get; init; }
   public double Reach { get; init; }
 public sealed record Kerf.Construction.SweepOptions : IEquatable<SweepOptions>
   public SweepOptions()
@@ -2043,6 +2052,7 @@ public sealed record Kerf.Construction.SweepOptions : IEquatable<SweepOptions>
   public bool MoveProfileToPath { get; init; }
   public bool TryOtherFrames { get; init; }
   public bool TurnProfileNormalToPath { get; init; }
+  public bool? TurnCircles { get; init; }
   public double Tolerance { get; init; }
   public static SweepOptions Default { get; }
 public sealed record Kerf.Construction.SweepPathFrames : IEquatable<SweepPathFrames>
@@ -2050,6 +2060,58 @@ public sealed record Kerf.Construction.SweepPathFrames : IEquatable<SweepPathFra
   public Angle? ClosingTwist { get; init; }
   public ImmutableArray<ImmutableArray<CurveFrame>> Edges { get; init; }
   public double Length { get; init; }
+public sealed record Kerf.Construction.SweepRailPass : IEquatable<SweepRailPass>
+  public SweepRailPass(Angle Turn, double Within, double Distance, double Abscissa, Point3D Point)
+  public Angle Turn { get; init; }
+  public Point3D Point { get; init; }
+  public double Abscissa { get; init; }
+  public double Distance { get; init; }
+  public double Within { get; init; }
+public enum Kerf.Construction.SweepSize
+  Area = 0
+  Width = 1
+public sealed record Kerf.Construction.SweepSpan : IEquatable<SweepSpan>
+  public SweepSpan(int First, int Second, SweepStray Swell, SweepStray Pinch, Angle Turn)
+  public Angle Turn { get; init; }
+  public SweepStray Pinch { get; init; }
+  public SweepStray Swell { get; init; }
+  public int First { get; init; }
+  public int Second { get; init; }
+public sealed record Kerf.Construction.SweepStray : IEquatable<SweepStray>
+  public SweepStray(double Share, SweepSize Measure, double Size, double FirstSize, double SecondSize, double Abscissa, Point3D Point)
+  public Point3D Point { get; init; }
+  public SweepSize Measure { get; init; }
+  public double Abscissa { get; init; }
+  public double FirstSize { get; init; }
+  public double SecondSize { get; init; }
+  public double Share { get; init; }
+  public double Size { get; init; }
+public sealed record Kerf.Construction.SweepThrough : IEquatable<SweepThrough>
+  public SweepThrough(double Before, double After, ImmutableArray<SweepSpan> Spans, Angle LargestLean, Point3D LeanPoint)
+  public Angle LargestLean { get; init; }
+  public ImmutableArray<SweepSpan> Spans { get; init; }
+  public Point3D LeanPoint { get; init; }
+  public SweepCrease? Crease { get; init; }
+  public double After { get; init; }
+  public double Before { get; init; }
+  public Result<SweepWalls> WallsTo(SweepThrough other)
+public sealed record Kerf.Construction.SweepWall : IEquatable<SweepWall>
+  public SweepWall(int First, int Second, double Share, double Size, double FirstSize, double SecondSize, double Abscissa, Point3D Point)
+  public Point3D Point { get; init; }
+  public double Abscissa { get; init; }
+  public double FirstSize { get; init; }
+  public double SecondSize { get; init; }
+  public double Share { get; init; }
+  public double Size { get; init; }
+  public int First { get; init; }
+  public int Second { get; init; }
+public sealed record Kerf.Construction.SweepWalls : IEquatable<SweepWalls>
+  public SweepWalls(double Least, double Proved, double Abscissa, Point3D Point, ImmutableArray<SweepWall> Spans)
+  public ImmutableArray<SweepWall> Spans { get; init; }
+  public Point3D Point { get; init; }
+  public double Abscissa { get; init; }
+  public double Least { get; init; }
+  public double Proved { get; init; }
 public static class Kerf.Construction.Sweeps
   public static Result<ShapeWithHistory<Face>> Ruled(Edge first, Edge second)
   public static Result<ShapeWithHistory<Shape>> Extrude<TShape>(this TShape profile, Vector3D direction, ExtrudeOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default) where TShape : struct, IShape<TShape>
@@ -2386,6 +2448,7 @@ public static class Kerf.Fillets.FilletDiagnostics
   public static DiagnosticCode OffRound { get; }
   public static DiagnosticCode PastFaceEnd { get; }
   public static DiagnosticCode RadiusChangesAtACorner { get; }
+  public static DiagnosticCode ReachesFeature { get; }
   public static DiagnosticCode SelfIntersecting { get; }
   public static DiagnosticCode SizeNotComputed { get; }
   public static DiagnosticCode TangencyError { get; }
@@ -2721,6 +2784,7 @@ public static class Kerf.Healing.HealingOperations
   public static Result<ShapeWithHistory<Shape>> FixFace(this Face face, bool checkResult = true)
   public static Result<ShapeWithHistory<Shape>> FixWireframe<TShape>(this TShape shape, double tolerance) where TShape : struct, IShape<TShape>
   public static Result<ShapeWithHistory<Shape>> FixWireframe<TShape>(this TShape shape, double tolerance, WireframeFixOptions? options) where TShape : struct, IShape<TShape>
+  public static Result<ShapeWithHistory<Shape>> MarkSmoothEdges<TShape>(this TShape shape, Angle? tolerance = default) where TShape : struct, IShape<TShape>
   public static Result<ShapeWithHistory<Shape>> RaiseTolerances<TShape>(this TShape shape, IEnumerable<(Shape Part, double Tolerance)> raises) where TShape : struct, IShape<TShape>
   public static Result<ShapeWithHistory<Shape>> Sew(IEnumerable<Shape> shapes, SewOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default)
   public static Result<ShapeWithHistory<Shape>> Simplify<TShape>(this TShape shape, SimplifyOptions? options = default) where TShape : struct, IShape<TShape>
@@ -2816,6 +2880,7 @@ public sealed record Kerf.Measurement.EdgeFigure : IEquatable<EdgeFigure>
   public string? Reason { get; init; }
 public static class Kerf.Measurement.EdgeFigures
   public const int DefaultBudget = 1500
+  public static ImmutableArray<Result<EdgeFigure>> Of(IReadOnlyList<Edge> edges, IReadOnlyList<IReadOnlyList<Face>> faces, int budget = 1500)
   public static Result<EdgeFigure> Of(Edge edge, IEnumerable<Face> faces, int budget = 1500)
 public sealed class Kerf.Measurement.FaceParameterClassifier
   public Face Face { get; }
@@ -3043,6 +3108,7 @@ public static class Kerf.Offsets.OffsetDiagnostics
   public static DiagnosticCode FaceLeftOut { get; }
   public static DiagnosticCode FacesMeet { get; }
   public static DiagnosticCode Failed { get; }
+  public static DiagnosticCode Incomplete { get; }
   public static DiagnosticCode InvalidShellCount { get; }
   public static DiagnosticCode JoinChanged { get; }
   public static DiagnosticCode JoinRefused { get; }

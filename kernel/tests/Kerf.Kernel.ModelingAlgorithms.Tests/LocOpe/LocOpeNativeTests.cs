@@ -67,7 +67,7 @@ public class LocOpeNativeTests(ITestOutputHelper output)
         ["49D4D096EBCC3C79"] = "decision 2973, a prism or revolution codes a profile's corner G1 only within 1e-12 radians, not 0.00175 (upstream 3f3d32d9f3, BRepSweep_Trsf): CFE900_id160gdu.rle's REVOLD result, the regularity of its shallow corners' edges",
         // CFE900_id160gdu.rle: the LFORM result's shape hash, its counts and the rest of the record the same
         ["CCC7DD8A4A3F1808"] = "decision 2973, a prism or revolution codes a profile's corner G1 only within 1e-12 radians, not 0.00175 (upstream 3f3d32d9f3, BRepSweep_Trsf): CFE900_id160gdu.rle's LFORM result, the regularity of its shallow corners' edges",
-        // Decision 93202 (placeholder): the draft prism's sides are swept (BRepFill_Draft, BRepFill_Sweep) and now state their
+        // Decision 3428: the draft prism's sides are swept (BRepFill_Draft, BRepFill_Sweep) and now state their
         // fit's error; with the faces stating as OCCT does (StatesAsOcct) both results below are native's, hash for hash
 
         // CFE900_ger60gdc.rle: the DPRISM result's curves' hashes (its faces' tolerances), its counts and the rest the same

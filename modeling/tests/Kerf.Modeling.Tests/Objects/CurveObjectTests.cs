@@ -47,8 +47,9 @@ public class CurveObjectTests
         var powerup = new Spline([new SplinePoint(new Point3D(0, 0, 0)) { Tangents = [new SplineTangent.Along(new Vector3D(1, 0, 0))], Weight = 0.5 }, new Point3D(50, 0, 50), new SplinePoint(new Point3D(100, 0, 0)) { Tangents = [new SplineTangent.Along(new Vector3D(1, 0, 0))], Weight = 2 }]);
         var corner = new RadiusArc(powerup.PositionAt(1), new Point3D(100, 60, 0), -30);
         var screw = new Helix(75, 150, 15, center: new Point3D(75, 40, 15), direction: new Vector3D(-1, 0, 0));
-        var s1 = new Spline([new SplinePoint(corner.PositionAt(1)) { Tangents = [new SplineTangent.Along(corner.TangentAt(1))] }, new SplinePoint(screw.PositionAt(0)) { Tangents = [new SplineTangent.Along(screw.TangentAt(0))] }]);
-        var s2 = new Spline([new SplinePoint(screw.PositionAt(1)) { Tangents = [new SplineTangent.Along(screw.TangentAt(1))] }, new Point3D(-100, 30, 10), new SplinePoint(powerup.PositionAt(0)) { Tangents = [new SplineTangent.Along(powerup.TangentAt(0))] }]);
+        // The weights are the lengths build123d gives these tangents: its own depend on how the model is turned (decision 3652)
+        var s1 = new Spline([new SplinePoint(corner.PositionAt(1)) { Tangents = [new SplineTangent.Along(corner.TangentAt(1))], Weight = 1.4055638569974525 }, new SplinePoint(screw.PositionAt(0)) { Tangents = [new SplineTangent.Along(screw.TangentAt(0))], Weight = 1.0002902730211014 }]);
+        var s2 = new Spline([new SplinePoint(screw.PositionAt(1)) { Tangents = [new SplineTangent.Along(screw.TangentAt(1))], Weight = 1.4713670301211845 }, new Point3D(-100, 30, 10), new SplinePoint(powerup.PositionAt(0)) { Tangents = [new SplineTangent.Along(powerup.TangentAt(0))], Weight = 3.065990522137294 }]);
         var rollerCoaster = Operations.ConnectEdges([powerup, corner, screw, s1, s2]).Value[0];
         // Python's 678.9785865257071 is of the objects built in a BuildLine, and agrees; built directly, Python gave 678.99108, too few Gauss points (decision 1768)
         Check.AlmostEqual(678.9785864926869, rollerCoaster.Length, 5);

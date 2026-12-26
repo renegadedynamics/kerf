@@ -131,6 +131,8 @@ internal sealed class Pipe
             }
         }
         tol = 1.00005 * Math.Sqrt(tolTol);
+        // Kerf (lane KMU): 23 even points miss a peak between them; the every-span measure is the figure where it finds more
+        tol = global::Kerf.Engine.Approximation.SameParameterDeviation.Covering(tol, global::Kerf.Engine.Healing.Analysis.EdgeAnalysis.MeasuredSameParameterDeviation(anEdge, aFace));
         if (tol >= initTol)
         {
             BrepBuilder bb = new();

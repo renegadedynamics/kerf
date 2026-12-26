@@ -9,7 +9,7 @@ using Xunit.Abstractions;
 namespace Kerf.Kernel.DrawLite.Tests;
 
 /// <summary>
-/// Decision 99301: the corpus audit gate (<see cref="AssuranceGate"/>, run on every case the corpus tests run through
+/// Decision 3491: the corpus audit gate (<see cref="AssuranceGate"/>, run on every case the corpus tests run through
 /// <see cref="SharedCorpus"/>) and its ledger, <c>assurance-understated.tsv</c>, which only shrinks. Both sides: an edge whose
 /// tolerance is set under its distance from its faces fails the gate, and the same Boolean left alone passes; the ledger
 /// covers what it lists, also where indices shift or a tolerance is raised honestly, but not a distance grown.
@@ -20,10 +20,10 @@ public class AssuranceGateTests(ITestOutputHelper output)
     /// The ledger's rows when this was last lowered: the ledger only shrinks, so a change that adds a row must raise this,
     /// in view of its review. Lower it as rows go.
     /// </summary>
-    internal const int PinnedRows = 114;
+    internal const int PinnedRows = 45;
 
     /// <summary>The inputs ledger's rows (<see cref="AssuranceGate.InputsName"/>) when it was last lowered: likewise.</summary>
-    internal const int PinnedInputRows = 1011;
+    internal const int PinnedInputRows = 1009;
 
     [Fact]
     public void The_ledgers_read_hold_only_understatements_by_origin_and_only_shrink()

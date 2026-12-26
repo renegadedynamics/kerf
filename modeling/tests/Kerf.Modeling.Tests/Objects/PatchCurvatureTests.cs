@@ -1,5 +1,5 @@
-// Patch's curvature continuity (PatchOptions.CurvatureTo, decisions 93101 to 93104) and four-sided loops asked tangent on the
-// variational fill (decision 93102): each patch's bending measured here against its neighbors' closed-form curvature,
+// Patch's curvature continuity (PatchOptions.CurvatureTo, decisions 3486 to 3489) and four-sided loops asked tangent on the
+// variational fill (decision 3487): each patch's bending measured here against its neighbors' closed-form curvature,
 // independently of the patch's own measure; the corners no surface can bend at refused with their closed-form figures.
 using Kerf.Construction;
 using Kerf.Healing;
@@ -187,7 +187,7 @@ public class PatchCurvatureTests(ITestOutputHelper output)
         double here = Against(face, hole, Enumerable.Range(0, n), a, b);
         output.WriteLine(FormattableString.Invariant($"measured here against the closed form: {here:G3}"));
         Assert.True(report.CurvatureError?.Value <= 1e-3, $"{report.CurvatureError?.Value}");
-        // Measured along every span, every peak refined (decision 97601)
+        // Measured along every span, every peak refined (decision 3483)
         Assert.Equal(FigureBasis.Measured, report.CurvatureError!.Value.Basis);
         Assert.All(report.Edges, e => Assert.Equal(FigureBasis.Measured, e.CurvatureError!.Value.Basis));
         Assert.True(here <= 1e-3, $"{here}");
@@ -341,7 +341,7 @@ public class PatchCurvatureTests(ITestOutputHelper output)
     [Fact]
     public void A_curvature_tolerance_given_is_held_and_refused_past_with_the_edge_and_figure()
     {
-        // 1e-9 is past what any approximating fill reaches (decision 93101): refused, naming the edge and the figure
+        // 1e-9 is past what any approximating fill reaches (decision 3486): refused, naming the edge and the figure
         var (faces, hole) = Holed(4, 0.05, 0.02);
         var (made, _) = Timed(hole, new PatchOptions { CurvatureTo = [.. faces], CurvatureTolerance = 1e-9 });
         Assert.False(made.IsSuccess);
@@ -395,7 +395,7 @@ public class PatchCurvatureTests(ITestOutputHelper output)
     [InlineData(0.15, 0.1)]
     public void A_four_sided_hole_asked_tangent_is_the_fill_and_no_less_tangent_than_the_plate(double a, double b)
     {
-        // Results change (decision 93102): a four-sided loop asked tangent was the degree-3 plate; it is the variational fill.
+        // Results change (decision 3487): a four-sided loop asked tangent was the degree-3 plate; it is the variational fill.
         // The plate (pinned by the test hook) is measured beside it, as the old result was
         var (faces, hole) = Holed(4, a, b);
         var (made, ms) = Timed(hole, new PatchOptions { TangentTo = [.. faces] });
@@ -489,7 +489,7 @@ public class PatchCurvatureTests(ITestOutputHelper output)
     [Fact]
     public void A_four_sided_tangent_hole_is_filled_to_the_end_whatever_the_clock()
     {
-        // Decision 97505 (the owner, in place of 93105's time split): the fill runs to the end of its own bounds and the
+        // Decision 3698 (the owner, in place of 3490's time split): the fill runs to the end of its own bounds and the
         // plate is tried only where it refuses, never chosen by the clock. The same patch with no limit and inside a
         // generous Cancellation.Within, to the bit
         var (faces, hole) = Holed(4, 0.05, 0.02);
@@ -509,7 +509,7 @@ public class PatchCurvatureTests(ITestOutputHelper output)
     [Fact]
     public void A_patch_stopped_by_a_time_limit_throws_it_and_never_falls_to_the_plate()
     {
-        // A time limit reached is a cancellation, loud and its own (decision 97501): never a refusal a host would keep, and
+        // A time limit reached is a cancellation, loud and its own (decision 3694): never a refusal a host would keep, and
         // never the plate in the fill's place, tangent or curvature. A limit of a tick has passed before the patch starts
         var (faces, hole) = Holed(4, 0.05, 0.02);
         foreach (var options in new[] { new PatchOptions { TangentTo = [.. faces] }, new PatchOptions { CurvatureTo = [.. faces] } })

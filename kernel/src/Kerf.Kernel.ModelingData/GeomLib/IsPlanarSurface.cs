@@ -7,7 +7,6 @@ using Kerf.Engine.Foundation;
 using Kerf.Engine.Geometry.Adaptors;
 using Kerf.Geometry;
 using static Kerf.Geometry.CurveKind;
-using static Kerf.Geometry.Continuity;
 using static Kerf.Geometry.SurfaceKind;
 
 namespace Kerf.Engine.Geometry.Library;
@@ -132,25 +131,17 @@ internal sealed class IsPlanarSurface
 
             default:
             {
-                int nbU, nbV, ii, jj, kk;
-                nbU = 8 + 3 * AS.NbUIntervals(CN);
-                nbV = 8 + 3 * AS.NbVIntervals(CN);
-                double umin, umax, vmin, vmax, du, dv, u, v;
-                s.ParameterBounds(out umin, out umax, out vmin, out vmax);
-                du = (umax - umin) / (nbU - 1);
-                dv = (vmax - vmin) / (nbV - 1);
-                NCollection_Array1<Point3D> pnts = new(1, nbU * nbV);
-                for (ii = 0, kk = 1; ii < nbU; ii++)
+                // Kerf (decision 3508): by the knot spans; a spline smooth at its knots is one interval of CN
+                int spansU = AS.NbUIntervals(KnotSpans.EveryKnot), spansV = AS.NbVIntervals(KnotSpans.EveryKnot);
+                int smoothU = AS.NbUIntervals(Continuity.CN), smoothV = AS.NbVIntervals(Continuity.CN);
+                if ((spansU > smoothU || spansV > smoothV) && type == SurfaceKind.BSplineSurface
+                    && Settled(Samples(s, smoothU, smoothV), tol, s, AS.BSpline(), ref _plan) is { } settled)
                 {
-                    u = umin + du * ii;
-                    for (jj = 0; jj < nbV; jj++, kk++)
-                    {
-                        v = vmin + dv * jj;
-                        s.D0(u, v, out pnts[kk]);
-                    }
+                    _isPlan = settled;
+                    break;
                 }
 
-                _isPlan = Controle(pnts, tol, s, ref _plan);
+                _isPlan = Controle(Samples(s, spansU, spansV), tol, s, ref _plan, out _);
                 break;
             }
         }
@@ -169,10 +160,93 @@ internal sealed class IsPlanarSurface
         return _plan;
     }
 
-    private static bool Controle(NCollection_Array1<Point3D> poles, double tol, Surface s, ref Plane3D plan)
+    // OCCT's grid: eight points and three for each interval, each way
+    private static NCollection_Array1<Point3D> Samples(Surface s, int intervalsU, int intervalsV)
+    {
+        int nbU = 8 + 3 * intervalsU, nbV = 8 + 3 * intervalsV;
+        s.ParameterBounds(out double umin, out double umax, out double vmin, out double vmax);
+        double du = (umax - umin) / (nbU - 1), dv = (vmax - vmin) / (nbV - 1);
+        NCollection_Array1<Point3D> pnts = new(1, nbU * nbV);
+        for (int ii = 0, kk = 1; ii < nbU; ii++)
+        {
+            double u = umin + du * ii;
+            for (int jj = 0; jj < nbV; jj++, kk++)
+            {
+                s.D0(u, vmin + dv * jj, out pnts[kk]);
+            }
+        }
+        return pnts;
+    }
+
+    // Kerf (decision 3509): what a few samples of a smooth spline surface (OCCT's grid for it) and its poles prove, so that
+    // the grid of every span, a million points at 330 spans each way, is only for what they leave open (null). The gap the
+    // grid's test reads is a mean (the root of the mean square distance to the points' best plane), so it is never over
+    // the largest distance to any plane. Hence: poles (of positive weights: the surface is in their hull) all within the
+    // tolerance of one plane keep every grid's gap within it; and points of the surface, however often each is counted,
+    // whose gap is over the tolerance have, for any plane, one further from it than that
+    private static bool? Settled(NCollection_Array1<Point3D> few, double tol, Surface s, BSplineSurface spline, ref Plane3D plan)
+    {
+        Plane3D found = plan;
+        if (!Controle(few, tol, s, ref found, out double gap))
+        {
+            return gap >= tol ? false : null;
+        }
+
+        NCollection_Array2<Point3D> poles = spline.InternalPoles();
+        NCollection_Array2<double>? weights = spline.InternalWeights();
+        double furthest = -1;
+        int atU = poles.LowerRow(), atV = poles.LowerCol();
+        bool positive = true;
+        for (int i = poles.LowerRow(); i <= poles.UpperRow(); i++)
+        {
+            for (int j = poles.LowerCol(); j <= poles.UpperCol(); j++)
+            {
+                positive &= weights is null || weights[i, j] > 0;
+                double d = found.DistanceTo(poles[i, j]);
+                if (!(d <= furthest))
+                {
+                    (furthest, atU, atV) = (d, i, j);
+                }
+            }
+        }
+        if (positive && furthest < tol)
+        {
+            plan = found;
+            return true;
+        }
+
+        // Not planar if the surface itself is clearly off (ten times the tolerance) where the furthest pole pulls it
+        s.ParameterBounds(out double umin, out double umax, out double vmin, out double vmax);
+        double u = PulledAt(spline.InternalUKnotSequence(), spline.UDegree, atU - poles.LowerRow());
+        double v = PulledAt(spline.InternalVKnotSequence(), spline.VDegree, atV - poles.LowerCol());
+        s.D0(Math.Clamp(u, umin, umax), Math.Clamp(v, vmin, vmax), out Point3D off);
+        int nb = few.Length();
+        NCollection_Array1<Point3D> weighed = new(1, 2 * nb);
+        for (int i = 1; i <= nb; i++)
+        {
+            weighed[i] = few[i];
+            weighed[nb + i] = off;
+        }
+        global::Kerf.Engine.Geometry.Library.GeomLib.Inertia(weighed, out _, out _, out _, out _, out _, out gap);
+        return gap >= 10 * tol ? false : null;
+    }
+
+    // The mean of the knots a pole counts, near where it pulls the most. A periodic spline's poles are counted otherwise, and
+    // this may be another place: then only the grid of every span is asked, nothing wrong is said
+    private static double PulledAt(NCollection_Array1<double> knots, int degree, int pole)
+    {
+        double sum = 0;
+        for (int k = 1; k <= degree; k++)
+        {
+            sum += knots[Math.Min(knots.Lower() + pole + k, knots.Upper())];
+        }
+        return sum / degree;
+    }
+
+    private static bool Controle(NCollection_Array1<Point3D> poles, double tol, Surface s, ref Plane3D plan, out double gz)
     {
         bool isPlan = false;
-        double gx, gy, gz;
+        double gx, gy;
         Point3D bary;
         Direction3D dx, dy;
         double tolSingular = global::Kerf.Engine.Foundation.Precision.Confusion();
@@ -264,7 +338,7 @@ internal sealed class IsPlanarSurface
             }
             default:
             {
-                nb = 8 + 3 * ac.NbIntervals(CN);
+                nb = 8 + 3 * ac.NbIntervals(KnotSpans.EveryKnot);
                 break;
             }
         }

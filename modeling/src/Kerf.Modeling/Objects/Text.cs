@@ -31,7 +31,8 @@ public class Text : BaseSketchObject
     /// would throw as a <see cref="ModelingException"/>, with the same error. The failure has the kernel's code,
     /// <c>font.missing-glyph</c> naming the characters, <c>font.text-empty</c>, <c>kerf.invalid-input</c> for a size that isn't
     /// positive, <c>font.malformed</c> or <c>font.limit-exceeded</c> for a font file that can't be read, <c>kerf.invalid-result</c>
-    /// carrying the text where a glyph's face isn't valid, or <see cref="ModelingDiagnostics.TextFailed"/>; a font replaced by
+    /// carrying the text where a glyph's face isn't valid, or <see cref="ModelingDiagnostics.TextFailed"/>, also where there is no
+    /// file at <see cref="ModelTextOptions.FontPath"/> (decision 3683); a font replaced by
     /// Liberation Sans is a success with the warning <c>font.substituted</c>. A text carried by a failure (one whose face
     /// isn't valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;Text&gt;</c> holds only a Text, so
     /// <c>TryGetInvalid</c> is false (decision 3037); the constructor's <see cref="ModelingException"/> keeps it.
@@ -43,7 +44,6 @@ public class Text : BaseSketchObject
     /// <exception cref="ArgumentNullException"><paramref name="text"/> is null.</exception>
     /// <exception cref="ArgumentException"><see cref="ModelTextOptions.SingleLineWidth"/> isn't positive, or an alignment
     /// is for the other direction.</exception>
-    /// <exception cref="FileNotFoundException"><see cref="ModelTextOptions.FontPath"/> doesn't exist.</exception>
     public static Result<Text> Make(string text, double fontSize, ModelTextOptions? options = null)
     {
         LayerArgumentNullException.ThrowIfNull(text);
@@ -62,10 +62,9 @@ public class Text : BaseSketchObject
     /// <exception cref="ArgumentNullException"><paramref name="text"/> is null.</exception>
     /// <exception cref="ArgumentException"><see cref="ModelTextOptions.SingleLineWidth"/> isn't positive, or an alignment
     /// is for the other direction.</exception>
-    /// <exception cref="FileNotFoundException"><see cref="ModelTextOptions.FontPath"/> doesn't exist.</exception>
     /// <exception cref="ModelingException">
     /// The text can't be made: it is empty, a character has no glyph in the font (the message says which), the size isn't
-    /// positive, the font file can't be read, or a glyph's face isn't valid. The codes are the kernel's
+    /// positive, there is no font file at the path or it can't be read, or a glyph's face isn't valid. The codes are the kernel's
     /// (<c>font.missing-glyph</c>, <c>font.malformed</c>…); <see cref="Make"/> gives the same as a result.
     /// </exception>
     public Text(string text, double fontSize, ModelTextOptions? options = null)
@@ -170,7 +169,9 @@ public class Text : BaseSketchObject
         if (fontPath is not null)
         {
             if (!File.Exists(fontPath))
-                throw new FileNotFoundException($"No font file at {fontPath}", fontPath);
+                // What is on the disk isn't misuse: a failure, which Make gives as its result (decision 3683)
+                throw Failures.Expected(ModelingDiagnostics.TextFailed, $"There is no font file at {fontPath}.", [],
+                                        new FileNotFoundException($"No font file at {fontPath}", fontPath));
             IReadOnlyList<Kerf.Fonts.Font> fonts;
             using (var stream = File.OpenRead(fontPath))
                 fonts = Failures.Get(Kerf.Fonts.Font.ReadCollection(stream), () => $"font {fontPath}");

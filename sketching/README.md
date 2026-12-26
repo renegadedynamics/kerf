@@ -24,7 +24,7 @@ Result<SketchSolution> solved = sketch.Solve();
 if (solved.TryGetValue(out var solution))
 {
     Point2D corner = solution.Position("top.start");                       // (40, 20)
-    Sketch face = FillOutline(solution.Edges().Select(e => (Shape)e.Edge));    // 800 mm²
+    Sketch face = FillOutline(solution.Edges().Select(e => (Shape)e.Edge)).Value;    // 800 mm²
 }
 else
 {

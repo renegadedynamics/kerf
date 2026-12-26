@@ -15,11 +15,23 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
+/// The tests of what one check hands the next, run with nothing beside them: whether a check hands its work on is read from
+/// the whole process's count of reports (<c>ScopeReports</c>, decision 3125), so a test elsewhere that reports meanwhile (a
+/// box with no finite bound, a fit past its tolerance) rightly stops the hand-on these tests ask for.
+/// </summary>
+[CollectionDefinition(Name, DisableParallelization = true)]
+public sealed class CountsReports
+{
+    public const string Name = "Work handed on where nothing reported";
+}
+
+/// <summary>
 /// One operation's Boolean checks hand each other their faces' work inside the operation's scope (<see cref="BooleanChecks"/>,
 /// decision 3124): a check takes what the one before it put back, the verdicts are those without the scope, and
 /// nothing is held once the scope ends. Work that reported, or that another thread's or another setting's check would make
 /// differently, is never handed on.
 /// </summary>
+[Collection(CountsReports.Name)]
 public class OperationClassifiersTests
 {
     private static readonly BooleanOptions Unchecked = new() { CheckResult = false, Simplify = false };
@@ -316,6 +328,53 @@ public class OperationClassifiersTests
         {
             CurveSurfaceIntersector.s_boxUnknown = null;
             SolidExplorer.s_indexFrom = 0;
+        }
+    }
+
+    [Fact]
+    public void A_report_made_elsewhere_while_a_check_runs_stops_its_hand_on_and_changes_no_verdict()
+    {
+        (Shape plate, Shape[] pins, Shape result) = Cut();
+        string? alone = BooleanVolumes.Check(BooleanKind.Cut, [plate], pins, result)?.Message;
+        using (BooleanChecks.Use())
+        {
+            CheckWork work = BooleanChecks.ForACheck()!;
+            // The count is the process's (decision 3125): another thread reports once, while the check asks a face's box (the
+            // hook only says when; no box is made unknown)
+            int asked = 0;
+            SolidExplorer.s_indexFrom = 1;
+            CurveSurfaceIntersector.s_boxUnknown = _ =>
+            {
+                if (asked++ == 0)
+                {
+                    var elsewhere = new Thread(ScopeReports.Made);
+                    elsewhere.Start();
+                    elsewhere.Join();
+                }
+                return false;
+            };
+            try
+            {
+                Reset();
+                Assert.Equal(alone, BooleanVolumes.Check(BooleanKind.Cut, [plate], pins, result)?.Message);
+            }
+            finally
+            {
+                CurveSurfaceIntersector.s_boxUnknown = null;
+                SolidExplorer.s_indexFrom = 0;
+            }
+            Assert.True(asked > 0, "no box was asked for");
+            Assert.True(FaceIntersectors.s_made > 0, "the check made nothing");
+            Assert.Equal((0, 0), work.Held);
+
+            // With nothing reporting, the next check makes its own and hands it on
+            Reset();
+            Assert.Equal(alone, BooleanVolumes.Check(BooleanKind.Cut, [plate], pins, result)?.Message);
+            int made = FaceIntersectors.s_made;
+            Assert.True(made > 0 && FaceIntersectors.s_taken == 0, $"made {made}, taken {FaceIntersectors.s_taken}");
+            Reset();
+            Assert.Equal(alone, BooleanVolumes.Check(BooleanKind.Cut, [plate], pins, result)?.Message);
+            Assert.Equal((0, made), (FaceIntersectors.s_made, FaceIntersectors.s_taken));
         }
     }
 

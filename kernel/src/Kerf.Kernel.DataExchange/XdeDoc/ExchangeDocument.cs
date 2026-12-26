@@ -917,7 +917,7 @@ internal sealed class ExchangeDocument
         Placement compLoc = GetLocation(Label(userL));
         compLoc = compLoc.Multiplied(curSh.Placement);
         supLoc = supLoc.Multiplied(compLoc);
-        Shape copySh = curSh.Located(supLoc);
+        Shape copySh = curSh.LocatedAsPlacement(supLoc);
         if (IsSameInstance(shape, copySh))
         {
             labels.Prepend(Label(userL));

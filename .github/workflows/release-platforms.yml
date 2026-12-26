@@ -1,0 +1,151 @@
+# The checks a release needs beyond ci.yml's (kernel/docs/ci.md, "For a release"): macOS arm64, Linux's drift report
+# against Windows' recorded results, and the packages packed on Windows and run on Linux and macOS. Run by hand only, on
+# the release's branch: Actions, "Release platforms", "Run workflow"; or
+#   gh workflow run release-platforms.yml --ref release/<version>-prep
+# Not on a push or a schedule: macOS runs only for a release (kernel/docs/ci.md, "Usage").
+name: Release platforms
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: release-platforms-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: 1
+  DOTNET_CLI_TELEMETRY_OPTOUT: 1
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: 1
+  # Tests that fail off Windows, left out there: kernel/docs/ci.md lists each and why (a Windows-only C runtime call, or
+  # results that hang on the last bits of the C runtime's sines and powers)
+  MACOS_FILTER: "FullyQualifiedName!=Kerf.Kernel.Foundation.Tests.Standard_StreamInputTests.Atoi_is_the_C_runtimes&FullyQualifiedName!=Kerf.Kernel.ModelingData.Tests.AdvApp2Var_ApproxAFunc2VarTests.SinCos_C0_ReproducesOcctsUnderestimatedError&FullyQualifiedName!=Kerf.Modeling.Tests.Objects.ConstructorFailureTests.A_large_triangle_finds_its_sides&FullyQualifiedName!=Kerf.Modeling.Tests.Topology.FilletRimSweepTests.Within_tolerance_of_a_limit_is_the_limit_and_it_is_built&FullyQualifiedName!=Kerf.Modeling.Tests.Topology.FilletRimSweepTests.A_fine_sweep_either_side_changes_outcome_once"
+
+jobs:
+  # The suites that compare the port bit for bit with native OCCT's results as recorded on Windows x64, run on Linux as
+  # a report: where Linux's C runtime rounds a sine or a power differently, the result differs from the recording. The
+  # step summary lists the tests that differ; the job fails only if the suite doesn't build or run (kernel/docs/ci.md)
+  linux-drift:
+    name: ${{ matrix.suite.name }} (linux, report)
+    strategy:
+      fail-fast: false
+      matrix:
+        suite:
+          - { name: ModelingAlgorithms, project: kernel/tests/Kerf.Kernel.ModelingAlgorithms.Tests }
+          - { name: DataExchange, project: kernel/tests/Kerf.Kernel.DataExchange.Tests }
+          - { name: DrawLite, project: kernel/tests/Kerf.Kernel.DrawLite.Tests }
+          - { name: Oracle, project: kernel/tests/Kerf.Kernel.Oracle.Tests }
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      DOTNET_PROCESSOR_COUNT: 24
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+        with:
+          data: 'true'
+      - run: |
+          set +e
+          dotnet test ${{ matrix.suite.project }} -c Release --logger trx --results-directory test-results --blame-hang-timeout 20m 2>&1 | tee test.log
+          code=${PIPESTATUS[0]}
+          summary=$(grep -E '^(Passed|Failed)! ' test.log)
+          failed=$(grep -E '^  Failed ' test.log | sed -E 's/^  Failed //; s/ \[[^]]*\]$//')
+          {
+            echo "### ${{ matrix.suite.name }} on Linux, against Windows' recorded results"
+            echo
+            echo "${summary:-no result: the suite did not run}"
+            echo
+            if [ -n "$failed" ]; then echo '```'; echo "$failed"; echo '```'; fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ -z "$summary" ]; then exit 1; fi
+          if [ "$code" -ne 0 ]; then echo "::warning title=${{ matrix.suite.name }} on Linux::$(echo "$failed" | wc -l) tests differ from Windows' recorded results (kernel/docs/ci.md)"; fi
+          exit 0
+
+  # On macOS, two jobs rather than one a suite, as its runners are few: Kerf.slnx built and the shorter suites run in
+  # one, Kerf.Modeling's in the other
+  macos:
+    name: Build and suites (macos)
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+        with:
+          data: 'true'
+      - run: dotnet build Kerf.slnx -c Release
+      - run: |
+          status=0
+          for p in sketching/tests/Kerf.Sketching.Tests kernel/tests/Kerf.Kernel.Foundation.Tests kernel/tests/Kerf.Kernel.ModelingData.Tests kernel/tests/Kerf.Kernel.PublicApi.Tests kernel/tests/Kerf.Kernel.Reliability.Tests; do
+            dotnet test "$p" -c Release --no-build --filter "$MACOS_FILTER" --logger trx --results-directory test-results --blame-hang-timeout 20m || status=1
+          done
+          exit $status
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-results-macos
+          path: test-results
+          retention-days: 14
+
+  macos-modeling:
+    name: Kerf.Modeling (macos)
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      - run: dotnet test modeling/tests/Kerf.Modeling.Tests -c Release --filter "$MACOS_FILTER" --logger trx --results-directory test-results --blame-hang-timeout 20m
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-results-Kerf.Modeling-macos
+          path: test-results
+          retention-days: 14
+
+  # kernel/tools/pack-nuget.ps1 packs the six packages and checks them on Windows (its smoke test runs win-x64 builds);
+  # its smoke program, the packages and the bits Kerf.Sketching solved go to the Linux and macOS jobs below
+  pack:
+    name: Pack (windows)
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      - shell: pwsh
+        run: |
+          $work = Join-Path $env:RUNNER_TEMP 'pack'
+          $out = Join-Path $env:RUNNER_TEMP 'packages'
+          ./kernel/tools/pack-nuget.ps1 -Out $out -Work $work | Tee-Object -Variable log
+          $line = @($log | Where-Object { $_ -match '^Kerf\.Sketching solved the same numbers, to the bit, in all \d+ runs: ([0-9A-F]{64})$' })
+          if ($line.Count -ne 1) { throw "pack-nuget.ps1 printed no solved bits" }
+          Copy-Item (Join-Path $work 'smoke/Program.cs'), (Join-Path $work 'smoke/smoke.csproj') $out
+          $bits = $line[0].Substring($line[0].Length - 64)
+          [IO.File]::WriteAllText((Join-Path $out 'windows-bits.txt'), $bits)
+          "Windows x64's solved bits: $bits"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: packages
+          path: ${{ runner.temp }}/packages
+          retention-days: 14
+
+  # The packages packed on Windows, restored and run on Linux and macOS: built for no runtime and published ReadyToRun,
+  # Kerf.Sketching's solved bits compared with Windows' (.github/scripts/package-smoke.ps1)
+  package-smoke:
+    name: Packages (${{ matrix.os }})
+    needs: pack
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      - uses: actions/download-artifact@v8
+        with:
+          name: packages
+          path: ${{ runner.temp }}/packages
+      - shell: pwsh
+        run: ./.github/scripts/package-smoke.ps1 -Packages (Join-Path $env:RUNNER_TEMP 'packages') -Work (Join-Path $env:RUNNER_TEMP 'smoke')

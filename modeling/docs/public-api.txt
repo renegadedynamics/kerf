@@ -41,8 +41,8 @@ public class Kerf.Modeling.Assembly : ModelShape, IEquatable<ModelShape>, IShape
   public Assembly(IEnumerable<ModelShape> children, string label = "", Color? color = default)
   public Assembly(Shape shape, string label = "", Color? color = default)
   public IReadOnlyList<ModelShape> Children { get; }
-  public (bool Intersect, (ModelShape? A, ModelShape? B) Shapes, double Volume) FindIntersectingChildren(bool includeParent = false, double? tolerance = default)
   public Assembly WithChildren(IEnumerable<ModelShape> children)
+  public IntersectingChildren FindIntersectingChildren(bool includeParent = false, double? tolerance = default)
   public override string ToString()
 public sealed record Kerf.Modeling.AssuranceCheck : IEquatable<AssuranceCheck>
   public AssuranceCheck(string Code, CheckBasis Basis)
@@ -631,6 +631,13 @@ public static class Kerf.Modeling.Importers
   public static Task<Result<ModelShape>> ImportStepAsync(string path, ImportOptions? options = default, CancellationToken cancellationToken = default)
   public static Task<Result<ModelShape>> ImportStlAsync(Stream stream, LengthUnit modelUnit = LengthUnit.Millimeter, ImportOptions? options = default, CancellationToken cancellationToken = default)
   public static Task<Result<ModelShape>> ImportStlAsync(string path, LengthUnit modelUnit = LengthUnit.Millimeter, ImportOptions? options = default, CancellationToken cancellationToken = default)
+public sealed record Kerf.Modeling.IntersectingChildren : IEquatable<IntersectingChildren>
+  public IntersectingChildren(bool Intersect, (ModelShape? A, ModelShape? B) Shapes, double Volume)
+  public (ModelShape? A, ModelShape? B) Shapes { get; init; }
+  public ImmutableArray<Diagnostic> Warnings { get; init; }
+  public bool Intersect { get; init; }
+  public double Volume { get; init; }
+  public static (bool Intersect, (ModelShape? A, ModelShape? B) Shapes, double Volume) op_Implicit(IntersectingChildren found)
 public class Kerf.Modeling.IntersectingLine : BaseEdgeObject, IEquatable<ModelShape>, IShape, IShape1D, IShape3D
   public IntersectingLine(Point3D start, Vector3D direction, Shape other)
   public static Result<IntersectingLine> Make(Point3D start, Vector3D direction, Shape other)
@@ -1017,7 +1024,7 @@ public static class Kerf.Modeling.ModelShapeOperations
   public static Sketch ToSplines(this Sketch shape, int degree = 3, double? tolerance = default, bool nurbs = false)
   public static Sketch TransformGeometry(this Sketch shape, GeneralTransform3D matrix)
   public static Sketch TransformShape(this Sketch shape, GeneralTransform3D matrix)
-  public static T Clean<T>(this T shape) where T : ModelShape
+  public static T Clean<T>(this T shape, bool mergeTagged = false) where T : ModelShape
   public static T Fix<T>(this T shape) where T : ModelShape
   public static T Located<T>(this T shape, Placement placement) where T : ModelShape
   public static T Mirrored<T>(this T shape, Frame3D mirrorPlane) where T : ModelShape
@@ -1082,6 +1089,7 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode BridgeLoops { get; }
   public static DiagnosticCode BridgeNotContinuous { get; }
   public static DiagnosticCode ChamferFailed { get; }
+  public static DiagnosticCode ChamferSmoothJoint { get; }
   public static DiagnosticCode ConstructionFailed { get; }
   public static DiagnosticCode CurveApproximate { get; }
   public static DiagnosticCode CurveInexact { get; }
@@ -1094,6 +1102,8 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode DraftFailed { get; }
   public static DiagnosticCode DxfNotPlanar { get; }
   public static DiagnosticCode DxfTextAsOutlines { get; }
+  public static DiagnosticCode EdgesBranch { get; }
+  public static DiagnosticCode EdgesRepeated { get; }
   public static DiagnosticCode EncloseInvalid { get; }
   public static DiagnosticCode EncloseNoVolume { get; }
   public static DiagnosticCode EncloseNotManifold { get; }
@@ -1153,9 +1163,11 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode LoftRailUnsettled { get; }
   public static DiagnosticCode LoftRailsCross { get; }
   public static DiagnosticCode LoftRingTwisted { get; }
+  public static DiagnosticCode LoftRingTwistsBack { get; }
   public static DiagnosticCode LoftSeamIgnored { get; }
   public static DiagnosticCode LoftSectionEdgeOn { get; }
   public static DiagnosticCode LoftSectionNotSquare { get; }
+  public static DiagnosticCode LoftSurfaceClosed { get; }
   public static DiagnosticCode LoftTagLoopsDiffer { get; }
   public static DiagnosticCode LoftTagsCollapse { get; }
   public static DiagnosticCode LoopNotClosed { get; }
@@ -1185,6 +1197,7 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode NotSplit { get; }
   public static DiagnosticCode NothingExported { get; }
   public static DiagnosticCode NothingProjected { get; }
+  public static DiagnosticCode OffsetFacesOverlap { get; }
   public static DiagnosticCode OffsetFailed { get; }
   public static DiagnosticCode PatchCornerOverconstrained { get; }
   public static DiagnosticCode PatchDegenerate { get; }
@@ -1208,6 +1221,7 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode PointNotOnCurve { get; }
   public static DiagnosticCode PointNotOnFace { get; }
   public static DiagnosticCode PointOutsideFace { get; }
+  public static DiagnosticCode PolylineCrossesItself { get; }
   public static DiagnosticCode ProjectionMisses { get; }
   public static DiagnosticCode RegionsNotPlanar { get; }
   public static DiagnosticCode RevolveFailed { get; }
@@ -1218,6 +1232,7 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode SewInconsistent { get; }
   public static DiagnosticCode SewToleranceRaised { get; }
   public static DiagnosticCode SheetFailed { get; }
+  public static DiagnosticCode SplineEndStops { get; }
   public static DiagnosticCode SplineFailed { get; }
   public static DiagnosticCode SplinePointsCoincident { get; }
   public static DiagnosticCode SplineTangentUndefined { get; }
@@ -1226,23 +1241,32 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode SplitSideUnknown { get; }
   public static DiagnosticCode SweepCorner { get; }
   public static DiagnosticCode SweepCornerTooTight { get; }
+  public static DiagnosticCode SweepCreases { get; }
+  public static DiagnosticCode SweepHolesAmbiguous { get; }
+  public static DiagnosticCode SweepHolesDiffer { get; }
+  public static DiagnosticCode SweepOvershoot { get; }
+  public static DiagnosticCode SweepRunsOn { get; }
   public static DiagnosticCode SweepTilted { get; }
   public static DiagnosticCode SweepTooTight { get; }
+  public static DiagnosticCode SweepTurnsOver { get; }
   public static DiagnosticCode SweepUpAlongPath { get; }
   public static DiagnosticCode TagAmbiguous { get; }
   public static DiagnosticCode TagLost { get; }
-  public static DiagnosticCode TagNotCarried { get; }
   public static DiagnosticCode TagNotFound { get; }
+  public static DiagnosticCode TagUnknown { get; }
   public static DiagnosticCode TaperApproximate { get; }
   public static DiagnosticCode TaperChangesShape { get; }
   public static DiagnosticCode TaperCornerGap { get; }
   public static DiagnosticCode TaperInexact { get; }
   public static DiagnosticCode TaperNotOffset { get; }
   public static DiagnosticCode TextFailed { get; }
+  public static DiagnosticCode ThickenCornerNotJoined { get; }
   public static DiagnosticCode ThickenFailed { get; }
+  public static DiagnosticCode ThickenSideUnclear { get; }
   public static DiagnosticCode ThinWallFailed { get; }
   public static DiagnosticCode ToleranceApplied { get; }
   public static DiagnosticCode ToleranceLarge { get; }
+  public static DiagnosticCode TraceNotFlat { get; }
 public sealed class Kerf.Modeling.ModelingException : ResultFailureException, ISerializable
   public bool TryGetInvalid(out Shape invalid)
 public sealed record Kerf.Modeling.ModelingTolerances : IEquatable<ModelingTolerances>

@@ -70,7 +70,7 @@ internal sealed partial class MakeOffset
     private double _tol;
 
     // The fit of the arc join's pipes: OCCT's 1e-4, or the offset's tolerance where tighter, at least the confusion
-    // (decision 97811)
+    // (decision 3710)
     private static double PipeFit(double tolerance) => Math.Min(1.0e-4, Math.Max(tolerance, global::Kerf.Engine.Foundation.Precision.Confusion()));
     private Shape _initialShape = new();
     private Shape _shape = new();
@@ -96,17 +96,17 @@ internal sealed partial class MakeOffset
     private bool _done;
     private Error _error;
     private readonly OffsetMakeLoops _makeLoops = new();
+
+    /// <summary>Whether the faces' loops join vertices only within their own tolerances, not OCCT's 0.001 (Kerf, decision 3739).</summary>
+    internal bool LoopsByTolerances { set => _makeLoops.ByTolerances = value; }
+
+    /// <summary>Whether that made any loop other than OCCT's 0.001 would have.</summary>
+    internal bool LoopsKeptApart => _makeLoops.KeptApart;
     private bool _isPerformSewing; // Handle bad walls in thicksolid mode.
     // Kerf: a vertex's sphere was left out as it would enclose nothing, so the shells are sewn (unit 15O)
     private bool _spheresLeftOut;
     private bool _isPlanar;
     private Shape _badShape = new();
-    // Kerf: the fit of the arc join's pipes (GeomFill along curved edges) the run used, PipeFit(tol) (decision 97811), and
-    // the fit a thick solid that came out as its input is made again with, more closely (decision 98502), null for PipeFit's
-    private double _pipeFit;
-    private double? _pipeFitAsked;
-    // Kerf: how many of those pipes the run built (decision 98502: with none, a closer fit changes nothing)
-    private int _pipesBuilt;
     private readonly Dictionary<Shape, Shape> _facePlanfaceMap = new(ShapeHasher.Instance);
     private readonly NCollection_List<Shape> _generated = new();
     private readonly HashSet<Shape> _resMap = new(ShapeHasher.Instance);
@@ -509,6 +509,7 @@ internal sealed partial class MakeOffset
         _done = false;
         _generated.Clear();
         _resMap.Clear();
+        _sourcesRound = null;
     }
 
     //=================================================================================================
@@ -746,8 +747,15 @@ internal sealed partial class MakeOffset
         FinishOverlay(overlay);
     }
 
+    /// <summary>
+    /// Kerf (decision 3555): the caller's sub-shapes (faces, and the edges and vertices of round joins) whose offset face
+    /// the last run's loop building left with no loop, so that it went into the shell untrimmed; for a failure's message.
+    /// </summary>
+    internal IReadOnlyList<Shape> SourcesWithoutLoops { get; private set; } = [];
+
     private void InternalMakeOffsetShape(ProgressRange range)
     {
+        SourcesWithoutLoops = [];
         _done = false;
         _spheresLeftOut = false;
         //
@@ -801,6 +809,7 @@ internal sealed partial class MakeOffset
             _analyse.SetOffsetValue(_offset);
             _analyse.SetFaceOffsetMap(_faceOffset);
         }
+        _analyse.SetMoves(_faceOffset, _offset, _tol);
         _analyse.Perform(_faceComp, tolAngle, ps.Next(steps[PIOperation_Analyse]));
         Explorer eExp = new(_faceComp, ShapeKind.Edge);
         for (; eExp.More(); eExp.Next())
@@ -1006,49 +1015,6 @@ internal sealed partial class MakeOffset
     /// </summary>
     public void MakeThickSolid(ProgressRange range = default)
     {
-        // Kerf (decision 98502): what a retry starts again from, the caller's arguments as they were before the first run
-        // (only from a run's start after Initialize: a second run without it starts from the first's copies)
-        ThickSolidArguments arguments = new(this);
-        bool canRetry = _copies is null;
-        _pipeFitAsked = null;
-        _pipeFit = 0;
-        RunThickSolid(range);
-        // the first fit, PipeFit of the tolerance as the run raised it to the shape's own (EvalMax)
-        double first = _pipeFit;
-        // A thick solid that came out as its input (decision 98501) is made again with the pipes fitted more closely, a decade at
-        // a time from a tenth of the first fit down to the confusion: on OCCT's CHE900 part (offset/shape/A1) the pipes at 1e-4
-        // left the offset's faces in four shells with free edges that the 3D unwinding threw away, at 1e-5 they make the 5 mm
-        // wall. A pass that comes out as the input again, or fails, is followed by the next; the last one's status stands
-        try
-        {
-            for (double fit = first / 10; TriesTighterPipes && canRetry && _pipesBuilt > 0 && GaveItsInput && fit >= global::Kerf.Engine.Foundation.Precision.Confusion() * 0.999; fit /= 10)
-            {
-                Cancellation.ThrowIfRequested();
-                arguments.Restore(this);
-                _pipeFitAsked = fit;
-                try
-                {
-                    RunThickSolid(default);
-                }
-                catch (Exception e) when (e is not OperationCanceledException)
-                {
-                    // an attempt that throws leaves the first refusal standing, as it was: not done, the input given back
-                    _done = false;
-                    _error = global::Kerf.Engine.Offsets.Error.UnknownError;
-                    _offsetShape.Nullify();
-                    GaveItsInput = true;
-                    break;
-                }
-            }
-        }
-        finally
-        {
-            _pipeFitAsked = null;
-        }
-    }
-
-    private void RunThickSolid(ProgressRange range)
-    {
         using WorkingOverlay? overlay = BeginOverlay();
         InternalMakeThickSolid(range);
         FinishOverlay(overlay);
@@ -1056,64 +1022,14 @@ internal sealed partial class MakeOffset
 
 
     /// <summary>
-    /// Kerf: whether the last thick solid was refused for having come out as its input, the offset left out (decision 98501).
+    /// Kerf: whether the last thick solid was refused for having come out as its input, the offset left out (decision 3551).
     /// </summary>
     internal bool GaveItsInput { get; private set; }
-
-    /// <summary>Whether a thick solid that came out as its input is made again with closer pipes (decision 98502); off, for
-    /// tests, it is refused at the first fit.</summary>
-    internal bool TriesTighterPipes { get; set; } = true;
-
-    /// <summary>The pipe fit the last run used (decisions 97811, 98502), for tests; 0 before any pipe.</summary>
-    internal double LastPipeFit => _pipeFit;
-
-    // A thick solid's arguments, to run it again from them (decision 98502): Initialize's, the closing faces and the faces'
-    // own offsets, and the linearization flag, all as the caller gave them (before a run's overlay copies them)
-    private readonly struct ThickSolidArguments
-    {
-        private readonly Shape _shape;
-        private readonly double _offset, _tol;
-        private readonly bool _inter, _thickening, _removeIntEdges, _isLinearizationAllowed;
-        private readonly global::Kerf.Geometry.JoinKind _join;
-        private readonly Shape[] _faces;
-        private readonly KeyValuePair<Shape, double>[] _faceOffsets;
-
-        public ThickSolidArguments(MakeOffset maker)
-        {
-            _shape = maker._initialShape;
-            _offset = maker._offset;
-            _tol = maker._tol;
-            _inter = maker._inter;
-            _thickening = maker._thickening;
-            _removeIntEdges = maker._removeIntEdges;
-            _isLinearizationAllowed = maker._isLinearizationAllowed;
-            _join = maker._join;
-            _faces = [.. maker._originalFaces];
-            _faceOffsets = [.. maker._faceOffset];
-        }
-
-        public void Restore(MakeOffset maker)
-        {
-            maker.Initialize(_shape, _offset, _tol, global::Kerf.Engine.Offsets.OffsetMode.Skin, _inter, false, _join, _thickening, _removeIntEdges);
-            maker._isLinearizationAllowed = _isLinearizationAllowed;
-            // Kept by OCCT's Clear, and read by SetFaces before the run fills it again
-            maker._facePlanfaceMap.Clear();
-            foreach (Shape face in _faces)
-            {
-                maker._originalFaces.Add(face);
-            }
-            foreach (KeyValuePair<Shape, double> faceOffset in _faceOffsets)
-            {
-                maker._faceOffset[faceOffset.Key] = faceOffset.Value;
-            }
-        }
-    }
 
     private void InternalMakeThickSolid(ProgressRange range)
     {
         OpenShellEdges = [];
         GaveItsInput = false;
-        _pipesBuilt = 0;
         //--------------------------------------------------------------
         // Construction of shell parallel to shell (initial without cap).
         //--------------------------------------------------------------
@@ -1195,7 +1111,7 @@ internal sealed partial class MakeOffset
             }
             if (nbOF == nbF)
             {
-                // Kerf (decision 98501): OCCT takes as many faces as the input had for a null offset and reports success.
+                // Kerf (decision 3551): OCCT takes as many faces as the input had for a null offset and reports success.
                 // Asked to move a face, that can be the input given back: on the CHE900 part (offset/shape/A1) the 3D
                 // unwinding threw away every shell of the offset but the opening's face, which glued to the kept faces
                 // closed the input again. Where it holds the input's volume, signed, about the input's centre, it is
@@ -1231,7 +1147,7 @@ internal sealed partial class MakeOffset
 
     //=================================================================================================
 
-    // How close, of the input's volume, a thick solid's volume is to be the input's (decision 98501): the input given back
+    // How close, of the input's volume, a thick solid's volume is to be the input's (decision 3551): the input given back
     // measured equal to 1e-15 of it on every such case of OCCT's corpus; a wall differs by its thickness times its area, past
     // this for any thickness above the confusion short of a part a million times longer than thick
     private const double SameVolume = 1.0e-9;
@@ -1239,7 +1155,7 @@ internal sealed partial class MakeOffset
     // How close, of the cube root of the input's volume, the thick solid's centre is to be the input's
     private const double SameCentre = 1.0e-6;
 
-    // Whether the thick solid made is the input (decision 98501): its volume, signed, to SameVolume of the input's, and its
+    // Whether the thick solid made is the input (decision 3551): its volume, signed, to SameVolume of the input's, and its
     // centre to SameCentre of the input's size. Signed, as the glued solid is measured before an outward one is turned the
     // right way out: a slab under a box's bottom, as large as the box, measures as minus the box until then, and its centre
     // is below the bottom, not in the box
@@ -2040,12 +1956,9 @@ internal sealed partial class MakeOffset
                                 find = true;
                             }
                         }
-                        // Kerf (decision 97811): the pipe's fit is the offset's tolerance where that is tighter than
-                        // OCCT's 1e-4, so a shell checked to its tolerance isn't refused for its rolling faces' fit; a thick
-                        // solid that came out as its input is made again with closer pipes (decision 98502)
-                        _pipeFit = _pipeFitAsked ?? PipeFit(_tol);
-                        Offset of = new(e, eOn1, eOn2, curOffset, e1f, e1l, tol: _pipeFit);
-                        _pipesBuilt++;
+                        // Kerf (decision 3710): the pipe's fit is the offset's tolerance where that is tighter than
+                        // OCCT's 1e-4, so a shell checked to its tolerance isn't refused for its rolling faces' fit
+                        Offset of = new(e, eOn1, eOn2, curOffset, e1f, e1l, tol: PipeFit(_tol));
                         mapSF[e] = of;
                     }
                 }
@@ -2798,6 +2711,12 @@ internal sealed partial class MakeOffset
             theShell.Free(true);
             bb.Add(theShell, newSphericalFace);
             isModified = true;
+            // Kerf: recorded of the apex, as the sphere at any other vertex is; OCCT names it nowhere (decision 77011)
+            if (!_initOffsetFace.HasImage(apex))
+            {
+                _initOffsetFace.SetRoot(apex);
+                _initOffsetFace.Bind(apex, newSphericalFace);
+            }
             if (!theShell.ClosedFlag)
             {
                 if (Tool.IsClosed(theShell))
@@ -2990,7 +2909,8 @@ internal sealed partial class MakeOffset
                 return;
             }
             Face f = ShapeCasts.Face(modif[i - 1]);
-            Inter2d.Compute(_asDes, f, newEdges, _tol, _edgeIntEdges, dmvv, ps.Next());
+            // Kerf (decision 3553): the round joins' pipes are where two sections are one curve fitted twice
+            Inter2d.Compute(_asDes, f, newEdges, _tol, _edgeIntEdges, dmvv, ps.Next(), sharedStretches: true);
         }
         //
         Inter2d.FuseVertices(dmvv, _asDes, _imageVV);
@@ -3025,6 +2945,20 @@ internal sealed partial class MakeOffset
         else
         {
             _makeLoops.Build(lf, _asDes, _imageOffset, _imageVV, ps.Next(lf.Extent()));
+            // Kerf (decision 3555): the faces the intersections touched that came out with no loop. OCCT binds no image for
+            // them, so the face goes into the shell whole, untrimmed, and the 3D unwinding throws its shell away; that is
+            // right for a face the offset swallows and the cause of most failures otherwise, so they are kept to be named
+            // in a failure's message, never a failure's reason
+            List<Shape> withoutLoops = [];
+            foreach (Shape root in _initOffsetFace.Roots())
+            {
+                Shape offsetFace = _initOffsetFace.Image(root).First();
+                if (modif.Contains(offsetFace) && !_faces.Contains(offsetFace) && !_imageOffset.HasImage(offsetFace))
+                {
+                    withoutLoops.Add(InternalOriginal(root));
+                }
+            }
+            SourcesWithoutLoops = withoutLoops;
         }
         if (!ps.More())
         {
@@ -5323,35 +5257,12 @@ internal sealed partial class MakeOffset
         // OCCT's switch falls through from VERTEX to EDGE to FACE.
         if (type == ShapeKind.Vertex)
         {
-            if (_analyse.HasAncestor(theS))
+            // Kerf: OCCT's search among the ends of its edges' offsets could take the far end of one (decision 74003)
+            if (_resMap.Count == 0)
             {
-                HashSet<Shape> mFence = new(ShapeHasher.Instance);
-                NCollection_List<Shape> la = _analyse.Ancestors(theS);
-                NCollection_List<Shape>.Iterator itLA = new(la);
-                for (; _generated.IsEmpty() && itLA.More(); itLA.Next())
-                {
-                    Shape e = itLA.Value();
-                    if (!_initOffsetEdge.HasImage(e))
-                    {
-                        continue;
-                    }
-                    NCollection_List<Shape> leIm = new();
-                    _initOffsetEdge.LastImage(e, leIm);
-                    NCollection_List<Shape>.Iterator itLEIm = new(leIm);
-                    for (; _generated.IsEmpty() && itLEIm.More(); itLEIm.Next())
-                    {
-                        Iterator itV = new(itLEIm.Value());
-                        for (; itV.More(); itV.Next())
-                        {
-                            if (!mFence.Add(itV.Value()))
-                            {
-                                _generated.Append(itV.Value());
-                                break;
-                            }
-                        }
-                    }
-                }
+                Exploration.MapShapes(_offsetShape, _resMap);
             }
+            AppendVertexImages(theS, _generated);
         }
         if (type == ShapeKind.Vertex || type == ShapeKind.Edge)
         {
@@ -5403,16 +5314,13 @@ internal sealed partial class MakeOffset
             it.ChangeValue() = InternalFinal(it.Value());
         }
 
-        for (NCollection_List<Shape>.Iterator it = new(_generated); it.More();)
+        InternalKeepPresent(_generated);
+
+        // Kerf: an edge the offset bound nothing to, by the two faces beside it (decision 74003)
+        _edgeUnsure = false;
+        if (type == ShapeKind.Edge && _generated.IsEmpty())
         {
-            if (_resMap.Contains(it.Value()))
-            {
-                it.Next();
-            }
-            else
-            {
-                _generated.Remove(it);
-            }
+            AppendTiedEdge(theS, _generated);
         }
 
         return _generated;
@@ -5461,7 +5369,33 @@ internal sealed partial class MakeOffset
         }
 
         InternalAppendKept(shape0, _generated);
+        InternalKeepPresent(_generated);
         return _generated;
+    }
+
+    /// <summary>
+    /// Kerf: leaves in <paramref name="list"/> only what is in the result, each once: a seam's offset is in its list twice, and an
+    /// opening's list can hold the cap its rim was cut from, which OCCT's <c>Modified</c> gives though the result hasn't it
+    /// (decision 74003).
+    /// </summary>
+    internal void InternalKeepPresent(NCollection_List<Shape> list)
+    {
+        if (_resMap.Count == 0)
+        {
+            Exploration.MapShapes(_offsetShape, _resMap);
+        }
+        HashSet<Shape> once = new(ShapeHasher.Instance);
+        for (NCollection_List<Shape>.Iterator it = new(list); it.More();)
+        {
+            if (_resMap.Contains(it.Value()) && once.Add(it.Value()))
+            {
+                it.Next();
+            }
+            else
+            {
+                list.Remove(it);
+            }
+        }
     }
 
     /// <summary>
@@ -5538,7 +5472,9 @@ internal sealed partial class MakeOffset
             return false;
         }
 
-        return InternalGenerated(s).IsEmpty() && InternalModified(s).IsEmpty();
+        // Kerf: nor is a vertex or an edge deleted whose image can't be told from another's (decision 74003)
+        return InternalGenerated(s).IsEmpty() && !(s.Type == ShapeKind.Vertex && _vertexUnsure) && !(s.Type == ShapeKind.Edge && _edgeUnsure)
+            && InternalModified(s).IsEmpty();
     }
 
     //=================================================================================================

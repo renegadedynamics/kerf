@@ -140,6 +140,10 @@ internal class InterferencePolygon2d : PolygonInterference
         double farApart = (Math.Abs(d1) + Math.Abs(d2)) * (1 + 1e-9) + 1e-9;
         for (iObje1 = 1; iObje1 <= n1; iObje1++)
         {
+            if ((iObje1 & 0xFFF) == 0)
+            {
+                Cancellation.ThrowIfRequested(); // Kerf: a long line stops when asked (decision 3577)
+            }
             bSO.SetVoid();
             obje1.Segment(iObje1, out p1b, out p1e);
             bSO.Add(p1b);
@@ -198,6 +202,11 @@ internal class InterferencePolygon2d : PolygonInterference
         double farApart = 2 * Math.Abs(d) * (1 + 1e-9) + 1e-9;
         for (iObje1 = 1; iObje1 <= n; iObje1++)
         {
+            // Each segment is held against all those after it
+            if ((iObje1 & 0x3F) == 0)
+            {
+                Cancellation.ThrowIfRequested(); // Kerf: a long line stops when asked (decision 3577)
+            }
             bSO.SetVoid();
             obje.Segment(iObje1, out p1b, out p1e);
             bSO.Add(p1b);

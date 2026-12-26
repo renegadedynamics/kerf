@@ -9,8 +9,8 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
-/// Elementary faces that only touch (decision 93301) and Booleans on the pairs whose sections were silently wrong
-/// (decisions 93301, 93302): each judged by its closed form, on both of <c>SectionCurves</c>'s routes; a Boolean must be
+/// Elementary faces that only touch (decision 3715) and Booleans on the pairs whose sections were silently wrong
+/// (decisions 3715, 3716): each judged by its closed form, on both of <c>SectionCurves</c>'s routes; a Boolean must be
 /// right or loud.
 /// </summary>
 public class SectionTouchTests
@@ -31,7 +31,7 @@ public class SectionTouchTests
     }
 
     // A sphere r = 0.5 resting on the outside of a cylinder r = 1 (axis z) at one point: the point is the section. Before
-    // decision 93301 none of these five placements gave it (IntQuadQuad dropped the discriminant's double root, or
+    // decision 3715 none of these five placements gave it (IntQuadQuad dropped the discriminant's double root, or
     // rounding made it a loop a hair wide that the section dropped)
     [Theory]
     [InlineData(0)]
@@ -124,13 +124,13 @@ public class SectionTouchTests
         }
     }
 
-    // Curves that keep away from the sphere's polar axis keep their p-curves and the asked 1e-7 (decision 93302 measures
+    // Curves that keep away from the sphere's polar axis keep their p-curves and the asked 1e-7 (decision 3716 measures
     // the reach on the curve itself, in the smaller radius, and puts the 1e-5 back after the line it's for). Before, the
     // reach was the cylinder axis's distance from the pole against the radius, in sphere radii, and the 1e-5 stayed for
     // the pair's later lines: a horizontal cylinder r = 0.5 at height 0.475 or 0.49 in a sphere r = 1 (the curve 0.2 from
     // the pole) and a cylinder r = 1 at 3.5 off the axis of a sphere r = 100 came out at 1.7e-5 to 1.9e-5 and 9.9e-6
     // A cylinder r = 1 whose axis is 1.001 off a sphere r = 100's passes 1e-3 from its polar axis: within the reach, its
-    // curve is approximated in 3D only and states a looser (honest) tolerance. Before decision 93302 it was one curve
+    // curve is approximated in 3D only and states a looser (honest) tolerance. Before decision 3716 it was one curve
     // of half the length, a success
     [Theory]
     [InlineData(1, 0.5, 0.475, 1e-6)]
@@ -185,7 +185,7 @@ public class SectionTouchTests
 
     // Booleans of a ball r = 1 and a cylinder r = 0.5 whose axis is d off: right (the closed form's volume, to 1e-7; the
     // branch gives 1e-8) or refused, never a wrong success; and a ball resting on a cylinder: nothing in common, the cut
-    // and fuse whole. Before decision 93302, 0.5005 gave a cut of 5e-7 (true 2.98395) and a fuse of 3.14159 (true
+    // and fuse whole. Before decision 3716, 0.5005 gave a cut of 5e-7 (true 2.98395) and a fuse of 3.14159 (true
     // 6.12555) as successes; 0.499, 0.4995, 0.5001 and 0.501 were refused and are right now
     [Theory]
     [InlineData(0.49)]

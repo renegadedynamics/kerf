@@ -6,7 +6,7 @@ using Kerf.Geometry;
 namespace Kerf.Kernel.ModelingData.Tests;
 
 /// <summary>
-/// Lane SCL (decision 97901): a quadric's coefficients made in a local system from its surface, not rewritten from the
+/// Lane SCL (decision 3600): a quadric's coefficients made in a local system from its surface, not rewritten from the
 /// global ones, so intersections far from the origin keep the accuracy they have at it. 1e6 from the origin a line met a
 /// sphere of radius 10 1e-4 off it, and 1e8 from it the equation kept no digits of the radius. Each case is measured at
 /// the origin and moved by 1e3, 1e6 and 1e8, against the closed form, and must agree within the numeric floor there
@@ -94,7 +94,7 @@ public class IntAna_FarFromOriginTests
         Assert.True(worst <= Floor(o), $"o {o}: the section is {worst:G3} off the surfaces");
     }
 
-    // The review of 97901: a line along a cone's axis meets it only at its apex, in a double root, which an error e in the
+    // The review of 3600: a line along a cone's axis meets it only at its apex, in a double root, which an error e in the
     // equation's constant term moves by √e. With the global coefficients 512 from the origin it fell 1.07e-5 before the
     // apex, and with the cone placed at its circle of reference (16 − 32 + 16 for radius 4, height 6) 7.5e-8; with the cone
     // placed at its apex it falls on it

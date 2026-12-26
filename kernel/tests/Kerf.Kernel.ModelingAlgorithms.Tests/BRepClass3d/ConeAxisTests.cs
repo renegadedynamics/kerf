@@ -43,7 +43,7 @@ public class ConeAxisTests
         }
     }
 
-    // The review of 97901: moved along x past 1024 (where the quadrics' coefficients are made in a local system), the point
+    // The review of 3600: moved along x past 1024 (where the quadrics' coefficients are made in a local system), the point
     // 8.3e-4 from the side at tolerance 1e-3 read IN; 512 away it read IN before any of that. Wherever the cone is, the
     // point within the tolerance of its side is ON, and further in IN
     [Theory]

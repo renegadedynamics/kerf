@@ -1,4 +1,4 @@
-// A face extruded both ways, untapered and cleaned, is one prism over twice the amount (lane PRF, decision 92205), where it
+// A face extruded both ways, untapered and cleaned, is one prism over twice the amount (lane PRF, decision 3563), where it
 // was two prisms fused and cleaned. The owner's condition: what Swarf names a face or edge by must find the same one. Swarf
 // names them by geometric selectors (and, as a warned last resort, by number, which this changes). These pin, for the
 // inputs the base build was dumped on: the volume, area, counts, validity and Select.New as the base build gave them; the

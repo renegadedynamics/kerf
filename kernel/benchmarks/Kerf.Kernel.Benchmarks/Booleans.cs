@@ -388,7 +388,7 @@ public static class Booleans
     }
 
     /// <summary>
-    /// Decision 98302: the cost of proving the Booleans' new edges' distances from their faces
+    /// Decision 3435: the cost of proving the Booleans' new edges' distances from their faces
     /// (<c>SectionEdgeDistances.Of</c>), against the serial Boolean, timed interleaved (a Boolean, then its proof, five
     /// times after a warm-up; medians), with the edges' verdicts. Run in Release: <c>-- booleans-proof [filter]</c>.
     /// </summary>

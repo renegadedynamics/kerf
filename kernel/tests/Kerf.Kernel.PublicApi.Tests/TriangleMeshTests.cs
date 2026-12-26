@@ -169,12 +169,20 @@ public class TriangleMeshTests(Xunit.Abstractions.ITestOutputHelper output)
         int[] corners = cube.Triangles.ToArray();
         long buffers = 8L * positions.Length + 4L * corners.Length;
 
+        // The least of five: where making one of these large buffers itself starts a garbage collection, the thread's
+        // unused allocation block (8 kB) is given up and counted as allocated: 8,248 bytes over the buffers for 80, about
+        // once in 90 meshes on Windows, and the 11,528,296 bytes Linux once gave. What the action allocates is in all five
         long Allocated(Action action)
         {
             action(); // warm
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            action();
-            return GC.GetAllocatedBytesForCurrentThread() - before;
+            long least = long.MaxValue;
+            for (int i = 0; i < 5; i++)
+            {
+                long before = GC.GetAllocatedBytesForCurrentThread();
+                action();
+                least = Math.Min(least, GC.GetAllocatedBytesForCurrentThread() - before);
+            }
+            return least;
         }
 
         long made = Allocated(() => _ = new TriangleMesh(positions, corners));

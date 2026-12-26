@@ -162,6 +162,17 @@ public class StepReadCheckTests
     }
 
     [Fact]
+    public void A_tolerance_that_comes_out_infinite_is_reported()
+    {
+        // Decision 3745: part of a ring turned from a hyperbola, a hole through it, with 3D curves only. The healing leaves a
+        // vertex with an infinite tolerance; the warning about it threw out of the read
+        Result<ModelNode> read = Step.Read(Path.Combine(AppContext.BaseDirectory, "STEPControl", "Inputs", "turned-hyperbola-ring.stp"));
+        Assert.True(read.IsSuccess, read.Error?.Message);
+        Diagnostic grown = Assert.Single(read.Diagnostics, d => d.Code == ExchangeDiagnostics.ToleranceGrown);
+        Assert.True(grown.TryGetValue("largest", out double largest) && largest == double.MaxValue, grown.Message);
+    }
+
+    [Fact]
     public void Slivers_read_invalid_are_reported()
     {
         // Decision 2427: bug30790.step holds about 150 faces between two coincident edges, of no area; the healing says
@@ -176,16 +187,16 @@ public class StepReadCheckTests
         Assert.True(read.IsSuccess, read.Error?.Message);
         Diagnostic warning = Assert.Single(read.Diagnostics, d => d.Code == ExchangeDiagnostics.InvalidFace);
         // and the tolerances its healing grew to reach its slivers' edges, 479.553 at most (decision 3380; 479.709 before
-        // decision 98101 left the straying curves not SameParameter)
+        // decision 3627 left the straying curves not SameParameter)
         Diagnostic grown = Assert.Single(read.Diagnostics, d => d.Code == ExchangeDiagnostics.ToleranceGrown);
-        // and the 142 edges the healing left not SameParameter, said in their own right (decision 98104)
+        // and the 142 edges the healing left not SameParameter, said in their own right (decision 3630)
         Diagnostic off = Assert.Single(read.Diagnostics, d => d.Code == ExchangeDiagnostics.CurveOffEdge);
         Assert.True(off.TryGetValue("count", out double offEdges) && offEdges == 142, off.Message);
         Assert.True(off.TryGetValue("largest", out double offLargest) && offLargest > 479 && offLargest < 481, off.Message);
         Assert.Equal(3, read.Diagnostics.Length);
         Assert.True(grown.TryGetValue("largest", out double largest) && largest > 400, grown.Message);
         var invalid = read.Value.ToShape().Value.AllFaces().Where(face => !face.Validate().IsValid).ToList();
-        // Decision 98101: 142 faces whose wires run four edges, about 480 long, each with a short edge (0.57) whose curve
+        // Decision 3627: 142 faces whose wires run four edges, about 480 long, each with a short edge (0.57) whose curve
         // on the face the healing fitted 479.7 off it; stated at that tolerance before, each face checked valid by it.
         // Past ten times its edge's size and 1 such a curve is left not SameParameter at the edge's own tolerance, and its
         // face checks invalid

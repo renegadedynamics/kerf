@@ -121,6 +121,56 @@ public class BRepLibStaticsTests
         Assert.True(BrepLibrary.BuildCurve3d(anE)); // existing curve
     }
 
+    // Lane KMU (decision 3502): a fit that can't reach the tolerance asked (three turns of a helix as one cubic) is stated at
+    // its measured distance, not at the tolerance asked; a fit that reaches it keeps the tolerance asked, and OCCT's
+    // statement stands in the native comparisons' scope
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void BuildCurve3d_states_what_its_fit_reached(bool isNative)
+    {
+        static (Edge, Face) Helix(double theTurns)
+        {
+            var aB = new BrepBuilder();
+            var aCyl = new CylindricalSurface(new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0)), 3);
+            Face aF = new();
+            aB.MakeFace(ref aF, aCyl, Conf);
+            Edge anE = new();
+            aB.MakeEdge(ref anE);
+            aB.UpdateEdge(anE, new LineCurve2D(new Point2D(0, 0), new Direction2D(1, 0.3)), aF, Conf);
+            aB.Range(anE, 0.0, theTurns * 2 * Math.PI);
+            Wire aW = new();
+            aB.MakeWire(ref aW);
+            aB.Add(aW, anE);
+            aB.Add(aF, aW);
+            return (anE, aF);
+        }
+
+        using IDisposable? aScope = isNative ? global::Kerf.Engine.Approximation.SameParameterDeviation.NativeScope() : null;
+        // cut at one cubic segment: the fit ends far from the helix
+        (Edge aCut, Face aCutFace) = Helix(3);
+        Assert.True(BrepLibrary.BuildCurve3d(aCut, 1e-5, Continuity.C1, 3, 1));
+        double aMeasured = global::Kerf.Engine.Healing.Analysis.EdgeAnalysis.MeasuredSameParameterDeviation(aCut, aCutFace);
+        double aDense = MaxDeviation(aCut, aCutFace);
+        Assert.True(aMeasured > 1e-3, $"the cut fit is {aMeasured:G6} off: the case no longer cuts the fit");
+        Assert.True(aMeasured >= aDense * (1 - 1e-9));
+        if (isNative)
+        {
+            Assert.Equal(1e-5, Tool.Tolerance(aCut));
+        }
+        else
+        {
+            Assert.True(Tool.Tolerance(aCut) >= aMeasured, $"stated {Tool.Tolerance(aCut):G6}, measured {aMeasured:G6}");
+            Assert.True(Tool.Tolerance(aCut) <= 1.0011 * aMeasured);
+        }
+
+        // the default fit reaches the tolerance asked, which stands (no false raise)
+        (Edge aFit, Face aFitFace) = Helix(0.25);
+        Assert.True(BrepLibrary.BuildCurve3d(aFit, 1e-5));
+        Assert.True(global::Kerf.Engine.Healing.Analysis.EdgeAnalysis.MeasuredSameParameterDeviation(aFit, aFitFace) <= 1e-5);
+        Assert.Equal(1e-5, Tool.Tolerance(aFit));
+    }
+
     [Fact]
     public void BuildCurves3d_approximates_curves_on_a_cylinder()
     {

@@ -6,7 +6,7 @@ namespace Kerf;
 
 /// <summary>
 /// A wall-clock limit set with <see cref="Cancellation.Within"/> was reached, and what Kerf was doing inside it stopped
-/// (decision 97501). It is a cancellation: nothing was changed (decision 1855), and there is no result to keep or cache, as
+/// (decision 3694). It is a cancellation: nothing was changed (decision 1855), and there is no result to keep or cache, as
 /// the same work may finish on a quieter machine or given longer. It is told apart from a user's cancel, which throws a plain
 /// <see cref="OperationCanceledException"/>, so a limit reached is loud.
 /// </summary>

@@ -26,7 +26,7 @@ namespace Kerf.Modeling;
 /// </remarks>
 public static class FrameExtensions
 {
-    // The query rule's reach for a frame and a point compared with it: the distance between them is the size (decision 97807)
+    // The query rule's reach for a frame and a point compared with it: the distance between them is the size (decision 3706)
     private static double ContainsReach(Point3D origin, Point3D point) =>
         ToleranceSizes.Query(origin.DistanceTo(point), PointExtensions.Extent(origin, point));
 
@@ -190,12 +190,12 @@ public static class FrameExtensions
             => Placement.FromTransform(new Transform3D().WithChangeOfCoordinates(new CoordinateSystem(frame), new CoordinateSystem(other)));
 
         /// <summary>True if the point lies in the frame's plane, within <paramref name="tolerance"/>; null, the default, for the
-        /// query rule's for the frame's origin and the point (<see cref="ModelingTolerances.Query"/>, decision 97807: 1e-6 under 1 m).</summary>
+        /// query rule's for the frame's origin and the point (<see cref="ModelingTolerances.Query"/>, decision 3706: 1e-6 under 1 m).</summary>
         public bool Contains(Point3D point, double? tolerance = null) =>
             frame.Plane3D.Contains(point, tolerance ?? ContainsReach(frame.Origin, point));
 
         /// <summary>True if the whole axis lies in the frame's plane, within <paramref name="tolerance"/> (linear, and angular in
-        /// radians); null, the default, for the query rule's for the frame's origin and the axis's (decision 97807).</summary>
+        /// radians); null, the default, for the query rule's for the frame's origin and the axis's (decision 3706).</summary>
         public bool Contains(Axis3D axis, double? tolerance = null)
         {
             double reach = tolerance ?? ContainsReach(frame.Origin, axis.Origin);
@@ -249,7 +249,7 @@ public static class FrameExtensions
 
         /// <summary>
         /// True if the origins are at most <paramref name="linearTolerance"/> apart (null, the default, for
-        /// <c>Point3D.IsNear</c>'s reach: 1e-5, or 1e-9 of the largest coordinate past 10 m, decision 97807) and the X directions and the Z directions each turn by at most
+        /// <c>Point3D.IsNear</c>'s reach: 1e-5, or 1e-9 of the largest coordinate past 10 m, decision 3706) and the X directions and the Z directions each turn by at most
         /// <paramref name="angularTolerance"/> (null, the default, for <see cref="Constants.NearAngularTolerance"/>, 1e-5
         /// radians), as <c>Point3D.IsNear</c> and <c>Direction3D.IsNear</c> (<c>==</c> is exact). A tolerance test, not an
         /// equality: don't key a set by it.

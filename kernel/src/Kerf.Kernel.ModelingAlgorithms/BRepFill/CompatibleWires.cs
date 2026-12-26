@@ -36,7 +36,7 @@ namespace Kerf.Engine.Construction.Filling;
 /// sweeps) read the algorithm's own containers through the <c>Internal</c> forms.
 /// </para>
 /// </remarks>
-internal sealed class CompatibleWires
+internal sealed partial class CompatibleWires
 {
     private NCollection_Sequence<Shape> _work = new();
     private double _percent;

@@ -45,7 +45,7 @@ public class MergedEnumTests
     [Fact]
     public void Each_continuity_the_modelling_layer_took_keeps_its_meaning_and_the_others_are_refused()
     {
-        // BlendCurve, which took C0, C1 and C2 here, is BridgeCurve since 0.13, with its own GeometricContinuity (decision 92401)
+        // BlendCurve, which took C0, C1 and C2 here, is BridgeCurve since 0.13, with its own GeometricContinuity (decision 3442)
         foreach (Continuity other in new[] { Continuity.G1, Continuity.G2, Continuity.C3, Continuity.CN })
             KerfAssert.Throws<ArgumentOutOfRangeException>(() => new Box(1, 2, 3).Edges().First().ConnectedEdges(new Box(1, 2, 3).Shape, other));
     }

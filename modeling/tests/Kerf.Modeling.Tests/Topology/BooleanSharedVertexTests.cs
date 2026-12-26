@@ -3,7 +3,7 @@ using Kerf.Booleans;
 namespace Kerf.Modeling.Tests;
 
 /// <summary>
-/// Kernel decision 95201: the pave filler's parallel MakePCurves solvers raise the tolerances of vertices they share
+/// Kernel decision 3574: the pave filler's parallel MakePCurves solvers raise the tolerances of vertices they share
 /// (<c>AttachExistingPCurve</c> without a lock, <c>UpdateVertices</c> under one), and a raise is now an atomic maximum, so
 /// a Boolean run in parallel from several threads at once gives the serial result, byte for byte, every time.
 /// </summary>

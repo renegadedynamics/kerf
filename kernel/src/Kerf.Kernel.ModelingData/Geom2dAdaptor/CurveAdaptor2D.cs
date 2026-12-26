@@ -438,6 +438,7 @@ internal class CurveAdaptor2D : Curve2DAdaptorBase
                     cont = 3;
                     break;
                 case CN:
+                case KnotSpans.EveryKnot:
                     cont = degree;
                     break;
                 default:
@@ -474,6 +475,9 @@ internal class CurveAdaptor2D : Curve2DAdaptorBase
                     break;
                 case C2:
                     baseS = C3;
+                    break;
+                case KnotSpans.EveryKnot:
+                    baseS = KnotSpans.EveryKnot;
                     break;
                 default:
                     baseS = CN;
@@ -523,6 +527,7 @@ internal class CurveAdaptor2D : Curve2DAdaptorBase
                     cont = 3;
                     break;
                 case CN:
+                case KnotSpans.EveryKnot:
                     cont = degree;
                     break;
                 default:
@@ -559,6 +564,9 @@ internal class CurveAdaptor2D : Curve2DAdaptorBase
                     break;
                 case C2:
                     baseS = C3;
+                    break;
+                case KnotSpans.EveryKnot:
+                    baseS = KnotSpans.EveryKnot;
                     break;
                 default:
                     baseS = CN;
@@ -660,9 +668,12 @@ internal class CurveAdaptor2D : Curve2DAdaptorBase
             && (u == _first || u == _last))
         {
             BSplineCurve2D bSpline = bSplineData.Curve;
+            // Kerf (decision 3571): the span of the parameter brought into the period as the evaluation brings it. OCCT's
+            // LocateU stops at the last knot where that goes to the first, and the last span was evaluated there
+            double at = bSpline.IsPeriodic ? global::Kerf.Engine.Geometry.Splines.CacheParams.Within(u, bSpline.FirstParameter, bSpline.LastParameter) : u;
             if (u == _first)
             {
-                bSpline.LocateU(_first, PosTol, out spanStart, out spanFinish);
+                bSpline.LocateU(at, PosTol, out spanStart, out spanFinish);
                 if (spanStart < 1)
                 {
                     spanStart = 1;
@@ -674,7 +685,7 @@ internal class CurveAdaptor2D : Curve2DAdaptorBase
             }
             else if (u == _last)
             {
-                bSpline.LocateU(_last, PosTol, out spanStart, out spanFinish);
+                bSpline.LocateU(at, PosTol, out spanStart, out spanFinish);
                 if (spanFinish > bSpline.KnotCount)
                 {
                     spanFinish = bSpline.KnotCount;

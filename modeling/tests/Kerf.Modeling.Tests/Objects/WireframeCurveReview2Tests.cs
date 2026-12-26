@@ -1,4 +1,4 @@
-// Review 2 of WFC: its repros, each right or refused for the right reason (decisions 94702, 94704)
+// Review 2 of WFC: its repros, each right or refused for the right reason (decisions 3720, 3722)
 using System.Diagnostics;
 using Kerf.Construction;
 using Kerf.Geometry;
@@ -25,7 +25,7 @@ public class WireframeCurveReview2Tests(ITestOutputHelper output)
 
     private static Edge Circle(Point3D center, Direction3D normal, double r) => ShapeFactory.Circle(new Circle3D(new Frame3D(center, normal), r)).Value;
     private static Edge Segment(Point3D a, Point3D b) => ShapeFactory.Line(a, b).Value;
-    private static List<Point3D> Along(Edge edge, int n = 2000) => [.. Enumerable.Range(0, n + 1).Select(i => edge.PositionAt((double)i / n))];
+    private static List<Point3D> Along(Edge edge, int n = 2000) => WireframeCurveReviewTests.Along(edge, n);
 
     private string Say<T>(string what, Result<T> r, long ms = -1)
     {
@@ -63,13 +63,27 @@ public class WireframeCurveReview2Tests(ITestOutputHelper output)
         if (made.IsFailure)
             return;
         // Distance off the face over the hole: r − distance to its center, along x near it
-        var e = made.Value.Edge;
+        var (most, longest) = OffTheFace(made.Value.Edge, r, tol);
+        output.WriteLine($"deviation {made.Value.Report.Deviation.Value:G3} exact {made.Value.Report.Exact}; furthest off the face {most:G3}; longest stretch more than tol off {longest:G3} ({longest / tol:G3} tol)");
+        Assert.True(most <= Math.Max(made.Value.Report.Deviation.Value, tol), $"off the face by {most:G3}, more than the deviation {made.Value.Report.Deviation.Value:G3} and the tolerance");
+        Assert.True(longest <= 2.5 * tol, $"off the face for {longest:G3}");
+    }
+
+    // The furthest off the face over the hole and the longest stretch more than tol off it, at 200,001 even places of the
+    // curve's parameter over the stretch three radii either side of the hole's center (only its ends found by length: a
+    // place by length costs a search)
+    private static (double Most, double Longest) OffTheFace(Edge e, double r, double tol)
+    {
+        double X(double f) => e.PositionAt(Math.Clamp(f, 0, 1)).X;
+        Assert.True(e.TryGetCurve(out var curve, out var range));
+        double from = ParameterAt(curve, range, X((51.01 - 3 * r) / 100)), to = ParameterAt(curve, range, X((51.01 + 3 * r) / 100));
+        const int n = 200000;
         double most = 0, run = 0, longest = 0, prev = double.NaN;
-        int n = 200000;
         for (int i = 0; i <= n; i++)
         {
-            double f = (51.01 - 3 * r) / 100 + 6 * r / 100 * i / n;
-            var q = e.PositionAt(Math.Clamp(f, 0, 1));
+            var q = curve.Evaluate(from + (to - from) * i / n);
+            // The spacing is the check's reach: no wider than even places of length would give
+            Assert.False(Math.Abs(q.X - prev) > 1.01 * 6 * r / n, $"a step of {Math.Abs(q.X - prev):G3}");
             double off = r - Math.Sqrt((q.X - 1.01) * (q.X - 1.01) + q.Y * q.Y);
             most = Math.Max(most, off);
             if (off > tol)
@@ -82,15 +96,29 @@ public class WireframeCurveReview2Tests(ITestOutputHelper output)
                 run = 0;
             prev = q.X;
         }
-        output.WriteLine($"deviation {made.Value.Report.Deviation.Value:G3} exact {made.Value.Report.Exact}; furthest off the face {most:G3}; longest stretch more than tol off {longest:G3} ({longest / tol:G3} tol)");
-        Assert.True(most <= Math.Max(made.Value.Report.Deviation.Value, tol), $"off the face by {most:G3}, more than the deviation {made.Value.Report.Deviation.Value:G3} and the tolerance");
-        Assert.True(longest <= 2.5 * tol, $"off the face for {longest:G3}");
+        return (most, longest);
+    }
+
+    // The curve's parameter where it reaches an x (it runs along x, either way), by halving
+    private static double ParameterAt(Curve3D curve, Interval range, double x)
+    {
+        double low = range.Minimum, high = range.Maximum;
+        bool rising = curve.Evaluate(high).X > curve.Evaluate(low).X;
+        for (int i = 0; i < 60; i++)
+        {
+            double middle = 0.5 * (low + high);
+            if (curve.Evaluate(middle).X < x == rising)
+                low = middle;
+            else
+                high = middle;
+        }
+        return 0.5 * (low + high);
     }
 
     [Fact]
     public void H1b_a_hole_of_three_times_tolerance_at_the_default_tolerance()
     {
-        // The default is 1e-5 of the size now, about 1e-3 here (decision 97804): a hole of three times that
+        // The default is 1e-5 of the size now, about 1e-3 here (decision 3703): a hole of three times that
         var top = HoledTop((1.01, 3e-3));
         var made = ProjectedCurve.Make(Segment(P(-50, 0, 5), P(50, 0, 5)), [top], new ProjectionOptions { Direction = V(0, 0, -1) });
         Say("hole r 3e-4 at default tolerance", made);
@@ -328,7 +356,8 @@ public class WireframeCurveReview2Tests(ITestOutputHelper output)
 
     // ---- (5) time ----
 
-    [Fact]
+    [TimingFact]
+    [Trait("Category", "Timing")]
     public void Z_timings()
     {
         var cyl = CylinderPart(P(0, 0, -5), Z, X, 3, 0, 2 * Math.PI, 0, 10);

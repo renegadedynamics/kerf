@@ -10,7 +10,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.Construction;
 
 /// <summary>
-/// Lane SCX, review 1 (L1; decision 99401, placeholder): the crossing check's grid closes on itself across a face's seam,
+/// Lane SCX, review 1 (L1; decision 3610): the crossing check's grid closes on itself across a face's seam,
 /// found by the seam's edge, not by the grid's first and last samples meeting: with 51 samples or more across the closed
 /// direction those never met within the hundredth of a step asked, so the seam's cells counted as far apart.
 /// </summary>

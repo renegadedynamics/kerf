@@ -11,7 +11,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepFilletAPI;
 
 /// <summary>
-/// A round or chamfer past the ends of both faces beside its edge (lane SCP; decision 93504, placeholder). Past both is decided where
+/// A round or chamfer past the ends of both faces beside its edge (lane SCP; decision 3607). Past both is decided where
 /// the two sides' stretches past their faces' ends overlap along the edge, not "both somewhere" (FF round 12's N3). Where they do, the
 /// algorithm's own result is returned with <c>fillet.past-face-end</c> only where it's proved the round as if both faces went on, cut
 /// where the part is; else it's refused, as before. Every expected volume is worked here from the section, not read from the code.
@@ -362,7 +362,7 @@ public class FilletPastBothTests
     [Fact]
     public void A_chamfer_past_its_faces_to_a_slanted_end_is_built_as_on_base()
     {
-        // Built, as on base, warned as past a face's end (93506's F4); the end check, whose planes are square to the edge, isn't asked
+        // Built, as on base, warned as past a face's end (3609's F4); the end check, whose planes are square to the edge, isn't asked
         // at an end that isn't
         Shape part = SlantedEnd(out Edge[] edge);
         var made = part.Chamfer(edge, 2);

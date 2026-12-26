@@ -97,7 +97,7 @@ public static class MeshDiagnostics
     /// ellipses 5 × 0.5 meshed 7.86% short, every point within 0.90 of the deflection). A shortfall past <c>bound</c> means
     /// the mesh is off its surface; within it, that the deflection is coarse for the part. Only forward and reversed faces
     /// count, as in the solid's volume. Open shells, solids with a face not meshed, and solids whose volume can't be
-    /// measured aren't compared; a mesh holding more than its solid isn't warned of (the owner's ruling, as is the 5%).
+    /// measured aren't compared; a mesh holding more than its solid isn't warned of.
     /// </summary>
     public static DiagnosticCode VolumeShort { get; } = new("mesh.volume-short");
 
@@ -157,7 +157,7 @@ public sealed record MeshSolidOptions
 
     /// <summary>
     /// The tolerance past which a merged face is warned of (<c>mesh.faces-merged</c>), in the mesh's units: 0.001 by
-    /// default, a thousandth of a millimetre, the smallest figure Swarf shows (the owner, 4 December 2026). Below it the
+    /// default, a thousandth of a millimetre. Below it the
     /// merge is said by <see cref="MeshSolid"/>'s figures alone, which <see cref="TriangleMesh.MakeSolid"/> gives.
     /// </summary>
     public double MergeWarningThreshold { get; init; } = 0.001;
@@ -292,7 +292,7 @@ public sealed partial class TriangleMesh
     internal double[] UnitFloors { get; init; } = [];
 
     /// <summary>
-    /// The solid these triangles bound (Swarf's request 38, decisions 2803 to 2806): its faces flat, each the triangles
+    /// The solid these triangles bound (decisions 2803 to 2806): its faces flat, each the triangles
     /// in one plane to within <see cref="MeshSolidOptions.PlanarTolerance"/> merged, its edges straight, shared by the
     /// faces on either side as the triangles share them, so nothing is sewn. Points are one where their numbers are
     /// equal, and only then. Several pieces are several solids (a compound), a piece inside another facing in its cavity.
@@ -1069,7 +1069,7 @@ public sealed partial class TriangleMesh
 }
 
 /// <summary>
-/// Where a shape's meshes are (Swarf's request 38, decisions 2808 and 2809): every mesh-only face in it, at any depth of
+/// Where a shape's meshes are (decisions 2808 and 2809): every mesh-only face in it, at any depth of
 /// compounds. A face whose triangles close on their own is a mesh of its own, so two closed meshes side by side act as two
 /// solids in a compound do (touching, overlapping or one inside the other, each measured alone and summed, a Boolean
 /// deciding what overlaps); the faces open on their own (a mesh split over several faces or glTF primitives) are gathered

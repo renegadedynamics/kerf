@@ -1,4 +1,4 @@
-// The RND4 review's attack (decisions 99001, 99004), a subset that runs in about a minute a theory: lofts that cross or
+// The RND4 review's attack (decisions 3592, 3595), a subset that runs in about a minute a theory: lofts that cross or
 // fold by tiny amounts at caps and creases, at scales 1 and 1e-3 and 1e6 from the origin, each checked against a truth
 // known in closed form or a dense measure of the built faces; a proved overshoot against an independent dense measure.
 namespace Kerf.Modeling.Tests.Topology;

@@ -311,9 +311,10 @@ public static partial class Operations
     /// </summary>
     /// <param name="curves">The edges, wires or curve objects; empty ones are left out.</param>
     /// <param name="tolerance">How far apart two ends may be and still join; null, the default, for the query rule's for the
-    /// curves together (<see cref="ModelingTolerances.Query"/>, decision 97807): 1e-6 under 1 m, 1e-9 of their size beyond
+    /// curves together (<see cref="ModelingTolerances.Query"/>, decision 3706): 1e-6 under 1 m, 1e-9 of their size beyond
     /// (1e-9 absolute before 0.13).</param>
-    /// <returns>The wires, or the kernel's failure.</returns>
+    /// <returns>The wires, or the kernel's failure. With warnings: <see cref="ModelingDiagnostics.EdgesRepeated"/> where an edge
+    /// lies along another given, and <see cref="ModelingDiagnostics.EdgesBranch"/> where more than two end at a point.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="curves"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="tolerance"/> is negative, infinite or not a number.</exception>
     public static Result<ShapeList<Wire>> ConnectEdges(IEnumerable<IShape1D> curves, double? tolerance = null)
@@ -322,7 +323,12 @@ public static partial class Operations
         if (tolerance is { } given && !(given >= 0 && double.IsFinite(given)))
             throw new LayerArgumentOutOfRangeException(nameof(tolerance), tolerance, "A tolerance must be a distance of zero or more.");
         var edges = curves.SelectMany(c => c.Edges()).ToList();
-        return Failures.Try(() => OneD.EdgesToWires(edges, tolerance ?? ToleranceSizes.Query([.. edges.Select(e => (Shape)e)])));
+        return Failures.Try(() =>
+        {
+            double within = tolerance ?? ToleranceSizes.Query([.. edges.Select(e => (Shape)e)]);
+            QuietChecks.Connected(edges, within);
+            return OneD.EdgesToWires(edges, within);
+        });
     }
 
     /// <inheritdoc cref="ConnectEdges(IEnumerable{IShape1D}, double?)"/>
@@ -378,6 +384,11 @@ public static partial class Operations
     /// tail, a second closed curve) is an error, where build123d's <c>make_face</c> drops it silently. An edge given twice,
     /// or one lying along another, isn't left out. For faces from any set of curves, use <c>FindRegions</c>.
     /// </summary>
+    /// <remarks>
+    /// <b>How sure</b> (<see cref="ModelShape.Assurance"/>, decision 84501): Exact for a flat face of lines and arcs that lie on the
+    /// curves given and meet to rounding. Otherwise Unverified, the reason saying why; <see cref="ModelShape.Verify"/> then
+    /// proves the edges where they are still pieces of the curves given.
+    /// </remarks>
     /// <returns>
     /// The face, in a sketch (no edges give an empty one), or a failure: <see cref="ModelingDiagnostics.LoopNotClosed"/>
     /// where the edges don't close into a loop, carrying them; <see cref="ModelingDiagnostics.CurvesLeftOut"/> where edges
@@ -387,20 +398,20 @@ public static partial class Operations
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="edges"/> is null.</exception>
     /// <exception cref="ArgumentException">An object isn't an edge, wire or curve.</exception>
-    public static Result<Sketch> FillOutline<T>(IEnumerable<T> edges) where T : struct, IShape => FillOutlineOf(Shapes(edges), []);
+    public static Result<Sketch> FillOutline<T>(IEnumerable<T> edges) where T : struct, IShape => FillOutlineOf(Shapes(edges), [], () => Assured.Selected(edges));
 
-    private static Result<Sketch> FillOutlineOf(IEnumerable<Shape> edges, List<IShape> given)
+    private static Result<Sketch> FillOutlineOf(IEnumerable<Shape> edges, List<IShape> given, Action takeIn)
     {
         LayerArgumentNullException.ThrowIfNull(edges);
         return Failures.Carrying(() =>
         {
             var warnings = ImmutableArray<Diagnostic>.Empty;
-            var made = MakeFaceOrThrow(edges, given, ref warnings);
+            var made = MakeFaceOrThrow(edges, given, takeIn, ref warnings);
             return Result<Sketch>.Success(made, warnings);
         });
     }
 
-    private static Sketch MakeFaceOrThrow(IEnumerable<Shape> edges, List<IShape> given, ref ImmutableArray<Diagnostic> warnings)
+    private static Sketch MakeFaceOrThrow(IEnumerable<Shape> edges, List<IShape> given, Action takeIn, ref ImmutableArray<Diagnostic> warnings)
     {
         // Phase 5: in builder mode the edges default to the pending edges, and the face is combined with mode
         var outerEdges = new List<Edge>();
@@ -418,7 +429,7 @@ public static partial class Operations
         // One closed wire of them all is the face, as it always was; otherwise the loop among them, if there is one, so
         // that what's left out is said whatever the order (unit 16F)
         // A closed edge chained with others (the same circle given twice, or two circles meeting at their seams) isn't one
-        // loop: the wire passes its seam twice. Such a wire goes to LoopAmong, which drops the duplicate (decision 92204)
+        // loop: the wire passes its seam twice. Such a wire goes to LoopAmong, which drops the duplicate (decision 3562)
         var loop = wires.Count == 1 && wires[0].IsClosed && !HoldsClosedEdgeAmongOthers(wires[0]) ? wires[0] : LoopAmong(outerEdges) ?? wires[0];
         if (!loop.IsClosed)
             throw Failures.Expected(ModelingDiagnostics.LoopNotClosed,
@@ -444,6 +455,9 @@ public static partial class Operations
             throw CurvesLeftOut(leftOut, outerEdges.Count, pendingFace);
         if (pendingFace.NormalAt().Z < 0)   // flip up-side-down faces
             pendingFace = (Face)(-pendingFace);
+        // How sure it is, from what came out and what was given (decision 84501)
+        takeIn();
+        OutlineAssurance.State([pendingFace], outerEdges);
         // A step of its own, so what is made from the face and its edges can be asked about (decision 2762)
         var sketch = (Sketch)new Sketch([pendingFace]).MadeFromCurves("FillOutline");
         // Tags on what was given, carried to the face's edges and vertices (decision 3404). Every edge given is the face's,
@@ -510,7 +524,7 @@ public static partial class Operations
         if (closed.Count == 0)
             return CycleAmong(ends.Select(e => (e.Edge, e.Start, e.End)).ToList());
         // A closed edge is a loop by itself: chained with another (two circles meeting at their seams) the wire passes the
-        // seam twice, so the loop is the closed edge alone, and the other is said to be left out (decision 92204)
+        // seam twice, so the loop is the closed edge alone, and the other is said to be left out (decision 3562)
         if (HoldsClosedEdgeAmongOthers(closed[0]))
             return OneD.EdgesToWires([ends.First(e => ClosesOnItself(e.Edge)).Edge], 1e-9)[0];
         return closed[0];
@@ -522,7 +536,7 @@ public static partial class Operations
     // A closed wire of edges that form a cycle when chaining them end to end didn't close (an arc, its diameter and the
     // other half of its circle: the chain runs arc, diameter, other half and stays open, though arc and diameter close),
     // or null if they form none. The edges' ends are grouped into points, and a walk finds a cycle among them (decision
-    // 92204): so the loop is found, and the edge it leaves out is said to be left out rather than the loop not closed
+    // 3562): so the loop is found, and the edge it leaves out is said to be left out rather than the loop not closed
     private static Wire? CycleAmong(List<(Edge Edge, Point3D Start, Point3D End)> edges)
     {
         if (edges.Count < 2)
@@ -611,7 +625,7 @@ public static partial class Operations
         $"({Formatting.Component(p.X, null)}, {Formatting.Component(p.Y, null)}, {Formatting.Component(p.Z, null)})";
 
     // Whether two edges run between the same ends (either way) along the same carrier: each lies on the other (decision
-    // 92206). Both ways, as an edge can lie on part of a longer one between the same ends (a full circle and an arc that
+    // 3564). Both ways, as an edge can lie on part of a longer one between the same ends (a full circle and an arc that
     // starts and ends at its seam); each way is a few comparisons
     private static bool Coincident(Edge a, Edge b)
     {
@@ -637,10 +651,10 @@ public static partial class Operations
         return leftOut;
     }
 
-    // Whether an edge lies on another: on its carrier, within its range (decision 92206)
+    // Whether an edge lies on another: on its carrier, within its range (decision 3564)
     private static bool EdgeLiesOn(Edge edge, Edge on) => OnSameCurve(edge, on) || LiesAlong(edge, [on]);
 
-    // Whether an edge lies along some edges: they are on its carrier, and their ranges on it cover its own (decision 92206).
+    // Whether an edge lies along some edges: they are on its carrier, and their ranges on it cover its own (decision 3564).
     // Lying along lets an edge be dropped without a word, so it is decided exactly, never by sampling: the same line, the
     // same circle or ellipse, or the same spline definition (or the very same curve object); anything else isn't lying
     // along, however close, and is said to be left out
@@ -660,7 +674,7 @@ public static partial class Operations
         return spans.Count > 0 && carrier.CoveredBy(spans);
     }
 
-    // The curve an edge runs along, compared exactly with another edge's (decision 92206): a line (a line, or a spline of
+    // The curve an edge runs along, compared exactly with another edge's (decision 3564): a line (a line, or a spline of
     // degree 1 with two poles), a circle, an ellipse, a spline (B-spline or Bezier) by its definition, or any other curve by
     // its object alone. Each kind is compared only with its own kind, within the tolerance; another edge on the same carrier
     // gives its span in this edge's parameter on it (for a line, the distance along it), and the edge lies along those
@@ -956,7 +970,7 @@ public static partial class Operations
             : $"the first from {Point(first.PositionAt(0))} to {Point(first.PositionAt(1))}";
         var count = leftOut.Count == 1 ? $"1 of the {given} edges given isn't" : $"{leftOut.Count} of the {given} edges given aren't";
         // An edge between the same ends as one of the loop's: a copy defined another way (a refit, a spline for a line) or a
-        // near miss, which isn't shown to lie on it (decision 92206). Asked only on failure, and only of the ends
+        // near miss, which isn't shown to lie on it (decision 3564). Asked only on failure, and only of the ends
         var twin = face.Edges().Where(b => SameEnds(first, b)).Cast<Edge?>().FirstOrDefault();
         var alike = twin is not { } like ? "" : $" It runs between the same ends as the loop's edge from {Point(like.PositionAt(0))} to "
             + $"{Point(like.PositionAt(1))}, but isn't the same line, circle, ellipse or spline definition, so it can't be shown "
@@ -1045,7 +1059,8 @@ public static partial class Operations
     /// fused into a Sketch. Connected edges are traced together, for neat transitions.
     /// </summary>
     /// <returns>The faces, in a sketch (nothing to trace gives an empty one), or a failure where the sweep or the fuse
-    /// can't be built, with the kernel's code.</returns>
+    /// can't be built, with the kernel's code. With the warning <see cref="ModelingDiagnostics.TraceNotFlat"/> where the faces
+    /// don't lie in one plane.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="lines"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="lineWidth"/> isn't a positive number.</exception>
     public static Result<Sketch> Trace<T>(IEnumerable<T> lines, double lineWidth = 1) where T : struct, IShape => TraceOf(Shapes(lines), lineWidth);
@@ -1072,7 +1087,14 @@ public static partial class Operations
         var newFaces = new List<Face>();
         foreach (var toTrace in traceWires)
         {
-            var tracePen = toTrace.PerpendicularLine(lineWidth, 0);
+            // A path that starts along Z has no direction across it in the XY plane, so its own plane is taken, or for a
+            // straight line the XZ plane
+            var along = toTrace.TangentAt(0);
+            var up = new Vector3D(0, 0, 1);
+            Frame3D? own = along.CrossMagnitude(up) > 1e-9 ? null
+                : Frame3D.At(default, null, toTrace.CommonPlane() is { } plane && Math.Abs(plane.ZDirection.Z) < 1e-6 ? plane.ZDirection : new Vector3D(0, 1, 0));
+            var tracePen = toTrace.PerpendicularLine(lineWidth, 0, own);
+            QuietChecks.TraceFlat(toTrace, tracePen);
             newFaces.AddRange(ShapeBuilders.SweptShell(tracePen, toTrace, new SweepOptions { Transition = TransitionMode.RightCorner }).Faces());
         }
 

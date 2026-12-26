@@ -7,6 +7,7 @@ using Kerf.Engine.Collections;
 using Kerf.Engine.Construction.Library;
 using Kerf.Engine.Construction.Surfaces;
 using Kerf.Engine.Foundation;
+using Kerf.Engine.Geometry.Adaptors;
 using Kerf.Engine.Measurement;
 using Kerf.Engine.Measurement.Distance;
 using Kerf.Engine.Topology;
@@ -1028,7 +1029,10 @@ internal static class Fill
             if (!Tool.Degenerated(Ecur))
             {
                 EdgeCurveAdaptor ecur = new(Ecur);
-                acr[nbEdges] += AbscissaPoint.Length(ecur);
+                // Kerf (decision 3510): a spline smooth at its knots is one interval of CN to AbscissaPoint, whose length of
+                // it whole and of its two halves then differ, and a loft cuts its sections by these lengths
+                acr[nbEdges] += ecur.NbIntervals(KnotSpans.EveryKnot) > ecur.NbIntervals(Continuity.CN)
+                    ? global::Kerf.Topology.CurveMeasures.Measure(ecur) : AbscissaPoint.Length(ecur);
             }
         }
 
