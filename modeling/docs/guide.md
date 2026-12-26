@@ -1584,6 +1584,14 @@ no warning unless the round cuts into the notch's floor (`fillet.through-wall`),
 proud of the faces there. A pocket whose near wall runs along the edge counts as the face's end: `fillet.past-face-end`,
 its limit the wall's distance from the edge.
 
+**A fillet or chamfer that reaches something on a face beside its edges**: a pocket or a hole is cut through it, as if
+drilled after it. A pin or a boss has no such answer, and fails, the message naming it and, where the faces are flat or
+square to one another, the size under which the blend keeps clear of it (the `limit` of the kernel's
+`fillet.reaches-feature`). Use a smaller size, or add the pin after the blend. A fillet over that size can still build
+beside something wide enough for the ball to rest against: near a boss of radius 3 whose foot is 0.5 from the edge, a
+fillet of 3.2 rolls between the wall and the foot, a narrower round there with the boss whole. So
+`FindMaximumFilletRadius` can give more than that size. A chamfer has no ball, and fails.
+
 **An outline offset in its plane past a curve's tightest bend is near its distance, not exact,** and says so with the
 warning `offset.approximated`: where an edge other than a line or an arc bends tighter than the distance on the side
 it's offset to (text drawn out, an ellipse drawn in), the kernel puts a polyline in its place, a thousandth of the
