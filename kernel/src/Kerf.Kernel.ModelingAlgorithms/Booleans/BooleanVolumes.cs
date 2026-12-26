@@ -144,6 +144,14 @@ public static class BooleanVolumes
             static a => Checked(a.kind, a.arguments, a.tools, a.result, a.fuzzyTolerance, remade: false));
 
     /// <summary>
+    /// <see cref="Check(BooleanKind, IReadOnlyList{Shape}, IReadOnlyList{Shape}, Shape, double)"/> of an unchecked result with a
+    /// crossing in doubt (decision 84802): whether its faces close isn't asked, as that says nothing of a crossing left out.
+    /// </summary>
+    internal static Diagnostic? CheckDoubted(BooleanKind rule, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape result, double fuzzyValue) =>
+        ExpectedFailures.Verdict((rule, arguments, tools, result, fuzzyValue),
+            static a => Checked(a.rule, a.arguments, a.tools, a.result, a.fuzzyValue, remade: false, doubted: true));
+
+    /// <summary>
     /// <see cref="Check(BooleanKind, IReadOnlyList{Shape}, IReadOnlyList{Shape}, Shape, double)"/> of a result made again:
     /// judged by its inputs' tolerances alone, not by any tolerance its own making grew (decision
     /// 2822). A retry with a fuzzy value as large as two near-coincident inputs' offset made them one solid, its tolerance grew to
@@ -153,7 +161,7 @@ public static class BooleanVolumes
         Checked(rule, arguments, tools, result, fuzzyValue, remade: true);
 
     private static Diagnostic? Checked(BooleanKind rule, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape result, double fuzzyValue,
-                                       bool remade)
+                                       bool remade, bool doubted = false)
     {
         try
         {
@@ -161,7 +169,7 @@ public static class BooleanVolumes
             // what the others say of a result is as it was; and after it, one whose tolerance the Boolean grew to a part of its
             // size, which nothing of can be shown (decision 2821)
             // (asked once: where a distance was unsure they were asked inside, before the second reading, decision 3030)
-            return Judged(rule, arguments, tools, result, fuzzyValue, remade, out bool askedAfter)
+            return Judged(rule, arguments, tools, result, fuzzyValue, remade, doubted, out bool askedAfter)
                 ?? (askedAfter ? null : Afterwards(rule, arguments, tools, result));
         }
         catch (UnconfirmedMeasureException e)
@@ -182,7 +190,7 @@ public static class BooleanVolumes
 
     // Whether the proofs after the points' were asked already, and passed (decision 3030)
     private static Diagnostic? Judged(BooleanKind rule, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape result, double fuzzyValue,
-                                      bool remade, out bool askedAfter)
+                                      bool remade, bool doubted, out bool askedAfter)
     {
         KernelArgumentNullException.ThrowIfNull(arguments);
         KernelArgumentNullException.ThrowIfNull(tools);
@@ -199,7 +207,7 @@ public static class BooleanVolumes
         outcome.Add(result);
         // Its classifiers are destroyed when it's done, so their extrema's nodes go back to the budget at once (decision 3023);
         // what it built for its faces goes on to the operation's next check only where it was done to the end (decision 3124)
-        using var shared = new Shared(arguments, tools, result, remade, BooleanChecks.ForACheck());
+        using var shared = new Shared(arguments, tools, result, remade, BooleanChecks.ForACheck()) { Doubted = doubted };
         Diagnostic? verdict = Read(rule, shared.Reading, Judging(rule, arguments, tools, result, fuzzyValue, outcome, shared),
                                    () => Afterwards(rule, arguments, tools, result),
                                    () => Judging(rule, arguments, tools, result, fuzzyValue, outcome, shared));
@@ -1950,7 +1958,7 @@ public static class BooleanVolumes
     private static Diagnostic? ProvedOpen(BooleanKind rule, Shared shared)
     {
         BoundingBox box = shared.Result.Box;
-        if (box.IsEmpty || !shared.Trustworthy)
+        if (shared.Doubted || box.IsEmpty || !shared.Trustworthy)
         {
             return null;
         }
@@ -2455,6 +2463,9 @@ public static class BooleanVolumes
 
         // What the point questions are asked of: one object and one tool, as what several mean together isn't plain
         public bool OneEach => arguments.Count == 1 && tools.Count == 1;
+
+        // An unchecked result, asked only what a crossing left out would show (CheckDoubted)
+        public bool Doubted { get; init; }
 
         // One object, for a cut of it by several tools (decision 2944)
         public bool OneArgument => arguments.Count == 1;

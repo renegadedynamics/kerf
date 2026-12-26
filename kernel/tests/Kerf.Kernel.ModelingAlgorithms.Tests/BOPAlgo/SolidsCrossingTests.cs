@@ -2,6 +2,8 @@
 
 using Kerf.Booleans;
 using Kerf.Construction;
+using Kerf.Engine.Intersection.CurveSurface;
+using Kerf.Engine.Topology.Brep;
 using Kerf.Geometry;
 using Kerf.Healing;
 using Kerf.Measurement;
@@ -66,6 +68,70 @@ public class SolidsCrossingTests
         int before = BooleanVolumes.s_pointsAsked;
         Assert.Null(BooleanVolumes.Check(BooleanKind.Fuse, [rods[0]], rods[1..], made));
         Assert.InRange(BooleanVolumes.s_pointsAsked - before, 0, 200);
+    }
+
+    private static Shape Plate(Point3D at, double radius) =>
+        BooleanOperations.Cut([Box(-10, -10, 0, 20, 20, 5)], [Rod(new(at.X, at.Y, -1), new(0, 0, 1), radius, 7)], Unchecked).Value.Shape;
+
+    // The points offered of the solids, and the lines put to their faces to find them
+    private static (int Points, int Lines) Asked(Shape a, Shape b)
+    {
+        Shape[] solids = [a, b];
+        var crossing = new SolidsCrossing(solids, [.. solids.Select(static s => s.BoundsOrThrow(optimal: false))], static _ => 0.01);
+        int before = CurveSurfaceIntersector.s_linesIntersected, points = 0;
+        foreach (var (i, j) in crossing.Near())
+        {
+            points += crossing.Points(i, j, 1e-6).Count();
+        }
+        return (points, CurveSurfaceIntersector.s_linesIntersected - before);
+    }
+
+    public static TheoryData<string, double> Loose => new()
+    {
+        { "straight", 0.5 }, { "straight", 0.93 }, { "straight", 0.999 }, { "off", 0.93 }, { "off", 0.999 }, { "leaning", 0.93 }, { "leaning", 0.99 },
+        { "bolt", 0.93 }, { "ball", 0.93 },
+    };
+
+    // A pin in its hole is told from the plate by formula: a ray or two, where it took 147 lines
+    [Theory]
+    [MemberData(nameof(Loose))]
+    public void A_pin_loose_in_its_hole_costs_a_ray_or_two(string kind, double ratio)
+    {
+        const double hole = 3;
+        double radius = hole * ratio, gap = hole - radius, slope = 0.8 * gap / 6;
+        Shape pin = kind switch
+        {
+            "off" => Rod(new(0.54 * gap, 0.72 * gap, -3), new(0, 0, 1), radius, 12),
+            "leaning" => Rod(new(-5.5 * slope, 0, -3), new(slope, 0, 1), radius * 0.999, 12),
+            "bolt" => BooleanOperations.Fuse([Rod(new(0, 0, -3), new(0, 0, 1), radius, 8.5)], [Rod(new(0, 0, 5.01), new(0, 0, 1), 4.5, 2)], Unchecked).Value.Shape,
+            "ball" => Primitives.Sphere(radius, new Frame3D(new Point3D(0, 0, 2.5), Direction3D.UnitZ)).Value.Shape,
+            _ => Rod(new(0, 0, -3), new(0, 0, 1), radius, 12),
+        };
+        (int points, int lines) = Asked(Plate(default, hole), pin);
+        Assert.Equal(0, points);
+        Assert.InRange(lines, 0, 12);
+    }
+
+    public static TheoryData<string> Overlapping => ["beside", "leaning", "no hole", "off its hole", "wider", "inside"];
+
+    // What the formulas mustn't pass: pins that do go through the plate, by little or much
+    [Theory]
+    [MemberData(nameof(Overlapping))]
+    public void A_pin_through_the_plate_is_not_told_apart(string kind)
+    {
+        (Point3D hole, Shape pin) = kind switch
+        {
+            // Beside a hole, on an axis along it
+            "beside" => (new Point3D(-5, 0, 0), Rod(new(4, 0, -3), new(0, 0, 1), 2.8, 12)),
+            // So far that its side goes through the hole's rim
+            "leaning" => (new Point3D(0, 0, 0), Rod(new(-1.65, 0, -3), new(0.3, 0, 1), 2.8, 12)),
+            "no hole" => (new Point3D(-7, -7, 0), Rod(new(3, 3, -3), new(0, 0, 1), 2.8, 12)),
+            "off its hole" => (new Point3D(0, 0, 0), Rod(new(0.5, 0, -3), new(0, 0, 1), 2.8, 12)),
+            "wider" => (new Point3D(0, 0, 0), Rod(new(0, 0, -3), new(0, 0, 1), 3.2, 12)),
+            // Whole in the plate, no face meeting another
+            _ => (new Point3D(-7, -7, 0), Rod(new(4, 4, 1), new(0, 0, 1), 2, 3)),
+        };
+        Assert.InRange(Asked(Plate(hole, hole == Point3D.Origin ? 3 : 1), pin).Points, 2, int.MaxValue);
     }
 
     // Rings linked as a chain, which no box tells apart: the lines find nothing inside two

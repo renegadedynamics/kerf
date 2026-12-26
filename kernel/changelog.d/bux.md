@@ -15,6 +15,12 @@
   (issue 235; decision 84801).
 - **Fixed: a small ball cut from the side of an oval bar could run on without end** (issue 241; decision 84802). It is now
   refused in about 2 s (`boolean.section-edge-lost`); the right cut still isn't made.
+- **Fixed: a ring round an oval bar could be joined at one end of the oval only** (issue 243; decision 84801). Its cut, union
+  and common are right.
+- **Fixed: a ball half in a bar could be taken whole, and one of four ball feet left unjoined, with no error** (issues 242 and
+  244; decision 84802). Both now fail with `boolean.section-edge-lost`; the feet joined one after another are right.
+- **A ring and a shank as thick as its tube** (issue 248; decision 84802): rings of 8 by 2 and 12 by 3 now fail, and one of 8
+  by 1 is right.
 - **Known limit:** a union of several can still lose part of one tool with nothing said: a ring against a cylinder's side, with
   a pin elsewhere (one row of issue 236). Join them one at a time.
 - **Fixed: a pipe shell round a right corner could leave the two tubes untrimmed, through each other** (decision 84801), where

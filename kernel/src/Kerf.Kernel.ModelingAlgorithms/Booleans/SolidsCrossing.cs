@@ -5,25 +5,24 @@ using Kerf.Engine.Geometry.Bounds;
 using Kerf.Engine.Intersection.CurveSurface;
 using Kerf.Engine.Measurement;
 using Kerf.Geometry;
-using Kerf.Measurement;
 using Kerf.Topology;
 
 namespace Kerf.Booleans;
 
 /// <summary>
 /// Looks for two solids that go through each other among many (decision 84804). Pairs whose boxes, along the axes and then
-/// oriented, share no more than a depth are passed over. The rest are crossed by lines: seven by seven of them each way along
+/// oriented, share no more than a depth are passed over, and so are those an axis tells apart by formula. The rest are crossed by lines: seven by seven of them each way along
 /// the axes of the smaller solid's oriented box, over the part of it the other's box reaches. Where a line runs inside both
 /// solids for more than twice the depth, by where it crosses their faces, the middle of that stretch is offered as a point deep
 /// inside both. The lines only choose the points: what is asked of a point proves it or doesn't.
 /// </summary>
-internal sealed class SolidsCrossing(IReadOnlyList<Shape> solids, IReadOnlyList<BoundingBox> boxes, Func<int, double> size)
+internal sealed partial class SolidsCrossing(IReadOnlyList<Shape> solids, IReadOnlyList<BoundingBox> boxes, Func<int, double> size)
 {
     // The lines each way over a region: together 147 a pair, most of which cross nothing
     private const int Lines = 7;
 
     private readonly Obb?[] _oriented = new Obb?[solids.Count];
-    private readonly (CurveSurfaceIntersector Face, BoundingBox Box)[]?[] _faces = new (CurveSurfaceIntersector, BoundingBox)[]?[solids.Count];
+    private readonly FaceOf[]?[] _faces = new FaceOf[]?[solids.Count];
 
     /// <summary>The pairs whose boxes meet, each once: the boxes in the order of where they start along X.</summary>
     internal IEnumerable<(int First, int Second)> Near()
@@ -60,6 +59,10 @@ internal sealed class SolidsCrossing(IReadOnlyList<Shape> solids, IReadOnlyList<
         {
             yield break;
         }
+        if (ApartAboutAnAxis(i, j, low, high, depth))
+        {
+            yield break;
+        }
         Obb first = Oriented(i), second = Oriented(j);
         if (first.IsVoid || second.IsVoid || first.IsOut(second))
         {
@@ -87,7 +90,7 @@ internal sealed class SolidsCrossing(IReadOnlyList<Shape> solids, IReadOnlyList<
             }
         }
         // The solid with fewer faces first: only the lines that run inside it are put to the other
-        (CurveSurfaceIntersector Face, BoundingBox Box)[] some = Faces(i), rest = Faces(j);
+        FaceOf[] some = Faces(i), rest = Faces(j);
         if (some.Length > rest.Length)
         {
             (some, rest) = (rest, some);
@@ -109,8 +112,8 @@ internal sealed class SolidsCrossing(IReadOnlyList<Shape> solids, IReadOnlyList<
             {
                 continue;
             }
-            CurveSurfaceIntersector[] Met((CurveSurfaceIntersector Face, BoundingBox Box)[] faces) =>
-                [.. faces.Where(face => face.Box.IsEmpty || (Reaches(face.Box, u) && Reaches(face.Box, v))).Select(static face => face.Face)];
+            CurveSurfaceIntersector[] Met(FaceOf[] faces) =>
+                [.. faces.Where(face => face.Box.IsEmpty || (Reaches(face.Box, u) && Reaches(face.Box, v))).Select(static face => face.Crossed)];
             for (int n = 0; n < Lines * Lines; n++)
             {
                 Cancellation.ThrowIfRequested();
@@ -156,8 +159,10 @@ internal sealed class SolidsCrossing(IReadOnlyList<Shape> solids, IReadOnlyList<
         // Whether the solid with more faces is out of the whole region, less the depth at each end of it, by the lines
         bool Clear()
         {
-            CurveSurfaceIntersector[] near = [.. rest.Where(face => face.Box.IsEmpty || (Reaches(face.Box, 0, depth) && Reaches(face.Box, 1, depth) && Reaches(face.Box, 2, depth)))
-                .Select(static face => face.Face)];
+            Point3D middle = centre + axes[0] * (0.5 * (from[0] + to[0])) + axes[1] * (0.5 * (from[1] + to[1])) + axes[2] * (0.5 * (from[2] + to[2]));
+            CurveSurfaceIntersector[] near = [.. rest.Where(face => (face.Box.IsEmpty || (Reaches(face.Box, 0, depth) && Reaches(face.Box, 1, depth) && Reaches(face.Box, 2, depth)))
+                    && !(face.IsFlat(middle, out double off) && off > 0.5 * Enumerable.Range(0, 3).Sum(k => (to[k] - from[k] - 2 * depth) * Math.Abs(axes[k].Dot(face.Normal)))))
+                .Select(static face => face.Crossed)];
             for (int k = 0; k < 3; k++)
             {
                 for (int n = 0; n < Lines * Lines; n++)
@@ -175,11 +180,9 @@ internal sealed class SolidsCrossing(IReadOnlyList<Shape> solids, IReadOnlyList<
             }
             for (int k = 0; k < 3; k++)
             {
-                List<(double From, double To)> inside = Inside([.. rest.Select(static face => face.Face)], Line(k, Lines * Lines / 2), far, out bool doubt);
-                if (!doubt)
+                if (Holds(rest, middle, axes[k]) is { } holds)
                 {
-                    double middle = 0.5 * (from[k] + to[k]);
-                    return !inside.Any(stretch => stretch.From <= middle && middle <= stretch.To);
+                    return !holds;
                 }
             }
             return false;
@@ -214,8 +217,7 @@ internal sealed class SolidsCrossing(IReadOnlyList<Shape> solids, IReadOnlyList<
     // From the solid's own faces and edges, not a mesh of it, which may lie inside it
     private Obb Oriented(int i) => _oriented[i] ??= Bounds.OBB(solids[i], isTriangulationUsed: false);
 
-    private (CurveSurfaceIntersector Face, BoundingBox Box)[] Faces(int i) =>
-        _faces[i] ??= [.. solids[i].AllFaces().Select(static face => (new CurveSurfaceIntersector(face, Tolerances.Linear), face.BoundsOrThrow(optimal: false)))];
+    private FaceOf[] Faces(int i) => _faces[i] ??= [.. solids[i].AllFaces().Select(static face => new FaceOf(face))];
 
     private static double Room(in Obb box) => box.XHSize() * box.YHSize() * box.ZHSize();
 

@@ -1309,7 +1309,7 @@ public static partial class BooleanOperations
         {
             Diagnostic? wrong = operation switch
             {
-                BooleanOperation boolean when RuleOf(boolean) is { } rule => BooleanVolumes.Check(rule, arguments, [.. boolean.Tools()], doubted.Shape, options.FuzzyTolerance),
+                BooleanOperation boolean when RuleOf(boolean) is { } rule => BooleanVolumes.CheckDoubted(rule, arguments, [.. boolean.Tools()], doubted.Shape, options.FuzzyTolerance),
                 SplitterOperation splitter => CheckSplit(arguments, [.. splitter.Tools()], doubted),
                 _ => null,
             };
