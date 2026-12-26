@@ -173,7 +173,8 @@ public class FilletOverlapTests
         Shape part = bare;
         foreach (Block[] call in calls)
         {
-            Result<ShapeWithHistory<Shape>> made = part.Fillet([.. call.SelectMany(b => pair.Edges(part, b))]);
+            EdgeFillet[] edges = [.. call.SelectMany(b => pair.Edges(part, b))];
+            Result<ShapeWithHistory<Shape>> made = part.Fillet(edges);
             if (!made.IsSuccess)
             {
                 failure = made.Error;
@@ -181,6 +182,10 @@ public class FilletOverlapTests
             }
             part = made.Value.Shape;
             Assert.True(part.Validate().IsValid);
+
+            // Every edge made a round, and it is there
+            Shape[] faces = [.. part.AllFaces().Select(static f => (Shape)f)];
+            Assert.All(edges, e => Assert.Contains(made.Value.History.Generated(e.Edge), f => faces.Any(x => x.IsSame(f))));
         }
         failure = null;
         return Math.Abs(part.IntegrateVolume(Precise).Value - bare.IntegrateVolume(Precise).Value) / Math.Pow(pair.Scale, 3);

@@ -221,7 +221,7 @@ internal static partial class FilletLimits
         try
         {
             // What keeps two rounds whole that overlap is no result (decision 87102)
-            if (done.IsSuccess && KeptTwice(shape, done.Value.Shape) is { } crossed)
+            if (done.IsSuccess && KeptTwice(shape, done.Value.Shape, blend.Edges) is { } crossed)
             {
                 done = Result<ShapeWithHistory<Shape>>.Failure(Twice(blend, crossed));
             }
@@ -330,7 +330,7 @@ internal static partial class FilletLimits
         {
             return null;
         }
-        (Shape Shape, History History)? right = Joined(blended.Shape, history, features, way, shape, rounds ? blend.Largest : 0, out List<Feature> blocked, out Shape? partly, out List<Diagnostic> kept);
+        (Shape Shape, History History)? right = Joined(blended.Shape, history, features, way, shape, blend.Edges, rounds ? blend.Largest : 0, out List<Feature> blocked, out Shape? partly, out List<Diagnostic> kept);
         if (right is { } answer)
         {
             if (done.IsSuccess && !rounds && Agrees(answer.Shape, done.Value.Shape, plain, features))
@@ -574,7 +574,7 @@ internal static partial class FilletLimits
 
     // The part's blend with the features put back: null where one stands or is sunk where no answer is known (blocked), with the blend
     // and the features that go with it whatever their place (partly)
-    private static (Shape Shape, History History)? Joined(Shape blended, History history, List<Feature> features, int way, Shape part, double round, out List<Feature> blocked, out Shape? partly,
+    private static (Shape Shape, History History)? Joined(Shape blended, History history, List<Feature> features, int way, Shape part, Edge[] edges, double round, out List<Feature> blocked, out Shape? partly,
                                                              out List<Diagnostic> kept)
     {
         kept = [];
@@ -610,7 +610,7 @@ internal static partial class FilletLimits
             }
             // Two rounds that overlap, each kept whole: valid, and wrong (decision 87102)
             // Or joined along an edge that is only roughly where they cross: a chord of it, 0.014 off, on a hole beside a square one
-            if (KeptTwice(part, made.Shape) is not null || (round > 0 && Roughly([result, .. solids], made.Shape, round)))
+            if (KeptTwice(part, made.Shape, edges) is not null || (round > 0 && Roughly([result, .. solids], made.Shape, round)))
             {
                 return null;
             }

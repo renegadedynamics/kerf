@@ -25,12 +25,15 @@ internal static partial class FilletLimits
     /// Where a result keeps two overlapping rounds whole, or null. Rounds tangent to one face cross next to it at a small angle, and the Boolean
     /// can miss where they do: the result checks as valid, and what the two share is in its volume twice, which breaks no rule of volumes.
     /// Their contacts on the face still cross, at a large angle, and what is inside both comes out as a face of its own, on the same surface the other
-    /// way up, that meets the rest at the crossings. No right result has one, so this is exact at any size (decision 87102).
+    /// way up, that meets the rest at the crossings: exact at any size. A right result can have a face turned over too, as the end of a pin that the
+    /// round of the bar it stands on lays bare; but there the material the round took was over it, and here nothing the round does could have made
+    /// it: a round that fills clears nothing in front of a face, and one that cuts puts nothing behind it (decision 87102).
     /// </summary>
-    private static Point3D? KeptTwice(Shape before, Shape made)
+    private static Point3D? KeptTwice(Shape before, Shape made, IEnumerable<Edge> blended)
     {
         var had = new HashSet<Shape>(before.AllFaces().Select(static f => (Shape)f), ShapeHasher.Instance);
         Dictionary<Shape, List<Face>>? at = null;
+        Neighbours? neighbours = null;
         foreach (Face face in made.AllFaces())
         {
             if (had.Contains(face))
@@ -50,13 +53,31 @@ internal static partial class FilletLimits
             }
             foreach (Vertex vertex in face.AllVertices())
             {
-                if (at[vertex].Any(f => !f.IsSame(face) && Turned(face, f, Tool.Pnt(vertex))) && !before.AllFaces().Any(f => Holds(f, face)))
+                if (at[vertex].Any(f => !f.IsSame(face) && Turned(face, f, Tool.Pnt(vertex))) && Impossible(face))
                 {
                     return Tool.Pnt(vertex);
                 }
             }
         }
         return null;
+
+        bool Impossible(Face turned)
+        {
+            var surface = new FaceSurfaceAdaptor(turned);
+            if (InteriorOf(turned) is not { } inside || !Foot(surface, inside, out _, out _, out Vector3D normal))
+            {
+                return true;
+            }
+            neighbours ??= new Neighbours(before);
+            int turn = blended.Select(e => (Turn: Turn(neighbours, e), Off: Distance(inside, e))).Where(static e => e.Turn != 0).DefaultIfEmpty().MinBy(static e => e.Off).Turn;
+            if (turn == 0)
+            {
+                return false;
+            }
+            var classifier = new Kerf.Engine.Classification.SolidClassifier(before);
+            classifier.Perform(inside + Outward(turned, normal) * (turn * 10 * Tolerance), Tolerance);
+            return classifier.State() == (turn > 0 ? Containment.In : Containment.Out);
+        }
     }
 
     // Whether two faces that meet at a point are on one surface, each the other way up
@@ -71,17 +92,6 @@ internal static partial class FilletLimits
         return first.GetType() == second.GetType() && IsElementary(first)
             && Foot(first, at, out _, out _, out Vector3D up) && Foot(second, at, out _, out _, out Vector3D down) && Outward(one, up).Dot(Outward(other, down)) < -1 + 1e-9
             && InteriorOf(one) is { } inside && Foot(second, inside, out _, out Point3D foot, out _) && (foot - inside).Magnitude <= Tolerance;
-    }
-
-    // Whether a face, the same way up, covers a point inside another
-    private static bool Holds(Face face, Face other)
-    {
-        var surface = new FaceSurfaceAdaptor(face);
-        var its = new FaceSurfaceAdaptor(other);
-        return surface.GetType() == its.GetType() && InteriorOf(other) is { } at
-            && Foot(surface, at, out Point2D uv, out Point3D foot, out Vector3D normal) && (foot - at).Magnitude <= Tolerance
-            && Foot(its, at, out _, out _, out Vector3D own) && Outward(face, normal).Dot(Outward(other, own)) > 0
-            && new FClass2d(ShapeCasts.Face(face.Oriented(Orientation.Forward)), 1e-9).Perform(uv) == Containment.In;
     }
 
     private static Point3D? InteriorOf(Face face)

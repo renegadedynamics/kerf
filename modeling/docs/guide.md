@@ -1644,12 +1644,12 @@ beside something wide enough for the ball to rest against: near a boss of radius
 fillet of 3.2 rolls between the wall and the foot, a narrower round there with the boss whole. So
 `FindMaximumFilletRadius` can give more than that size. A chamfer has no ball, and fails.
 
-**Two bosses close enough for the fillets at their feet to overlap** give one of two right parts. Joined, with a crease between them: always so where the
-smaller is made first or both have one radius, as the later ball can't go into the earlier foot. Or, with the larger made
-first, the smaller's ball rolled on up the larger's foot, which is tangent to the plate, leaving the space between them
-filled; which of the two is given then, or in one call, is by what the kernel can build. The two differ little: by up to
-1.1 in volume for bosses of radius 6 and 3 with fillets of 1 and 2. Two that can't be joined where they cross fail, and the message says so: make the larger first, or
-change a radius a little.
+**Two bosses close enough for the fillets at their feet to overlap** give the two fillets joined, with a crease between them, whichever is made
+first and in one call or two; so do the rims of two holes. Where the kernel can't join them the call fails, and the message says that they
+overlap. That is mostly where they only just do: a radius a tenth larger often joins, and one a tenth smaller is often clear. Two cases differ
+with the larger made first. Beside a wall's fillet, a bend, or a boss that hangs over the plate's edge, the smaller rolls on
+up it, with no crease. And where the larger covers part of the second boss's foot, the smaller follows the edge that is left, up and over the
+larger. Make the smaller first, or both in one call, to have the two joined.
 
 **An outline offset in its plane past a curve's tightest bend is near its distance, not exact,** and says so with the
 warning `offset.approximated`: where an edge other than a line or an arc bends tighter than the distance on the side
