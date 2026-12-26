@@ -7,7 +7,7 @@ internal static partial class SurfaceFolds
     // Kerf (decision 84703, placeholder): the work a search for crossings may take, in pairs of triangles compared (about
     // 0.1 to 0.5 µs each), the others charged at about what they cost beside one; and the most pairs kept to be asked
     private const long MostWork = 1L << 32;
-    private const int MostKept = 1 << 26;
+    private const int MostKept = 1 << 25;
     private const int ApproachCost = 64, ConfirmCost = 1024;
 
     // The most cells whose finer triangles are kept at once (about 9 KB each)
@@ -208,7 +208,7 @@ internal static partial class SurfaceFolds
                 }
             }
 
-            found.Sort(static (a, b) => a.X != b.X ? a.X.CompareTo(b.X) : a.Y != b.Y ? a.Y.CompareTo(b.Y) : a.Z != b.Z ? a.Z.CompareTo(b.Z) : a.Item.CompareTo(b.Item));
+            found.Sort(ByCube);
         }
 
         /// <summary>
@@ -276,56 +276,91 @@ internal static partial class SurfaceFolds
         }
 
         /// <summary>
-        /// Whether the cubes could have come to a pair of <paramref name="item"/>'s by a cube of an item numbered up to
-        /// <paramref name="maker"/>: whether it shares a cube with one. If not, none of its pairs has a <see cref="Turn"/> of
-        /// such a maker's.
+        /// The items in the order of the earliest <see cref="Turn"/> a pair of theirs with a later item could have, up to where
+        /// <paramref name="first"/>, the earliest found so far, comes before any that is left. Each item is come to by the first
+        /// item it shares a cube with, by the first cube they share: no pair of its own is of an earlier maker, nor of that maker
+        /// by an earlier cube.
         /// </summary>
-        public bool Reached(int item, int maker)
+        public IEnumerable<int> InTurn(Func<Place?> first)
         {
-            ref readonly Box box = ref _boxes[item];
-            if (_count == 0 || !IsNumber(box))
+            var left = new int[_count];
+            for (int at = 0; at < _count; at++)
             {
-                return false;
+                left[at] = _nodes[at].Hi - _nodes[at].Lo;
             }
 
-            var (x0, y0, z0) = Key(box.X0, box.Y0, box.Z0);
-            var (x1, y1, z1) = Key(box.X1, box.Y1, box.Z1);
-            Span<int> todo = stackalloc int[64];
-            int left = 0;
-            todo[left++] = 0;
-            while (left > 0)
+            var taken = new bool[_boxes.Length];
+            var come = new List<(long X, long Y, long Z, int Item)>();
+            for (int maker = 0; maker < _boxes.Length && _count > 0 && left[0] > 0; maker++)
             {
-                int at = todo[--left];
-                ref readonly Node node = ref _nodes[at];
-                if (node.Least > maker || !Shares(node.Box))
+                Cancellation.ThrowIfRequested();
+                if (!IsNumber(_boxes[maker]))
                 {
                     continue;
                 }
 
-                if (node.Second > 0)
+                come.Clear();
+                Come(0, Range(_boxes[maker]), left, taken, come);
+                come.Sort(ByCube);
+                foreach (var (x, y, z, item) in come)
                 {
-                    todo[left++] = node.Second;
-                    todo[left++] = at + 1;
-                    continue;
-                }
+                    if (first() is { } found && found.CompareTo(new Place(maker, x, y, z, item, 0)) < 0)
+                    {
+                        yield break;
+                    }
 
+                    yield return item;
+                }
+            }
+        }
+
+        // The items under a node not come to before that share a cube with the range, and the first they share; how many
+        private int Come(int at, in Cubes range, int[] left, bool[] taken, List<(long X, long Y, long Z, int Item)> come)
+        {
+            ref readonly Node node = ref _nodes[at];
+            if (left[at] == 0 || !Range(node.Box).Shares(range))
+            {
+                return 0;
+            }
+
+            int count = 0;
+            if (node.Second > 0)
+            {
+                count = Come(at + 1, range, left, taken, come) + Come(node.Second, range, left, taken, come);
+            }
+            else
+            {
                 for (int i = node.Lo; i < node.Hi; i++)
                 {
-                    if (_items[i] <= maker && Shares(_boxes[_items[i]]))
+                    int item = _items[i];
+                    if (!taken[item] && Range(_boxes[item]) is var own && own.Shares(range))
                     {
-                        return true;
+                        taken[item] = true;
+                        count++;
+                        come.Add((Math.Max(own.X0, range.X0), Math.Max(own.Y0, range.Y0), Math.Max(own.Z0, range.Z0), item));
                     }
                 }
             }
 
-            return false;
+            left[at] -= count;
+            return count;
+        }
 
-            bool Shares(in Box other)
-            {
-                var (kx0, ky0, kz0) = Key(other.X0, other.Y0, other.Z0);
-                var (kx1, ky1, kz1) = Key(other.X1, other.Y1, other.Z1);
-                return kx0 <= x1 && kx1 >= x0 && ky0 <= y1 && ky1 >= y0 && kz0 <= z1 && kz1 >= z0;
-            }
+        private static int ByCube((long X, long Y, long Z, int Item) a, (long X, long Y, long Z, int Item) b) =>
+            a.X != b.X ? a.X.CompareTo(b.X) : a.Y != b.Y ? a.Y.CompareTo(b.Y) : a.Z != b.Z ? a.Z.CompareTo(b.Z) : a.Item.CompareTo(b.Item);
+
+        // The cubes a box touches
+        private Cubes Range(in Box box)
+        {
+            var (x0, y0, z0) = Key(box.X0, box.Y0, box.Z0);
+            var (x1, y1, z1) = Key(box.X1, box.Y1, box.Z1);
+            return new Cubes(x0, y0, z0, x1, y1, z1);
+        }
+
+        private readonly record struct Cubes(long X0, long Y0, long Z0, long X1, long Y1, long Z1)
+        {
+            public bool Shares(in Cubes other) =>
+                X0 <= other.X1 && X1 >= other.X0 && Y0 <= other.Y1 && Y1 >= other.Y0 && Z0 <= other.Z1 && Z1 >= other.Z0;
         }
 
         private (long X, long Y, long Z) Key(double x, double y, double z) =>

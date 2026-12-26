@@ -800,14 +800,9 @@ internal static partial class SurfaceFolds
             var close = new List<int>();
             Place? first = null;
             Point3D where = default;
-            for (int s = 0; s < count; s++)
+            foreach (int s in tree.InTurn(() => first))
             {
                 Cancellation.ThrowIfRequested();
-                if (first is { } least && !tree.Reached(s, least.Maker))
-                {
-                    continue;
-                }
-
                 tree.After(s, close);
                 if (!work.Spend(1 + close.Count))
                 {
@@ -1506,24 +1501,19 @@ internal static partial class SurfaceFolds
         // neighbour's cells in triangles where the surfaces don't meet. Kerf (decision 3688): every
         // pair, not only faces that meet elsewhere; the long cells of a coarse fit along a bent path stray from
         // their surface by more than a thin section is thick, and opposite sides 0.1 apart were found crossing. The one
-        // given is the first confirmed in the order the cubes gave them (decision 84702, placeholder): once one is, only a
-        // triangle that shares a cube with an item up to its maker can have an earlier, and the others are passed over
-        var pairs = new Pairs(all, boxes, adjacent, policy);
+        // given is the first confirmed in the order the cubes gave them (decision 84702, placeholder), and the triangles are
+        // come to in that order, so that the search ends soon after it
+        var pairs = new Pairs(all, boxes, adjacent, policy, work.MostKept);
         var close = new List<int>();
         Place? first = null;
         Finding crossing = default;
-        for (int t = 0; t < all.Length && !work.Spent; t++)
+        foreach (int t in tree.InTurn(() => first))
         {
             // Kerf (decision 3688): a thin section's many faces along a long path make many cells, and
             // the pairs took minutes; stopped when asked
             Cancellation.ThrowIfRequested();
-            if (first is { } least && !tree.Reached(t, least.Maker))
-            {
-                continue;
-            }
-
             tree.After(t, close);
-            if (!work.Spend(1 + close.Count) || !work.Keep(pairs.Near.Count))
+            if (!work.Spend(1 + close.Count))
             {
                 break;
             }
@@ -1551,6 +1541,12 @@ internal static partial class SurfaceFolds
                     break;
                 }
             }
+
+            // The near pairs are asked only if none crosses
+            if (work.Spent || first is null && !work.Keep(pairs.Kept))
+            {
+                break;
+            }
         }
 
         if (first is not null)
@@ -1563,21 +1559,28 @@ internal static partial class SurfaceFolds
             return work.Stopped;
         }
 
+        // The nearest first, those as far apart as each other in the cubes' order (decision 84702, placeholder): of those the
+        // first that crosses is given, and which that is is asked only once one does, with nothing kept beside the pairs
         List<(int S, int T, double Apart)> near = pairs.Near;
-        InTurn(near, tree);
-        var asked = new HashSet<long>();
+        OnceEach(near, tree);
+        near.Sort(static (a, b) => a.Apart != b.Apart ? a.Apart.CompareTo(b.Apart) : a.S != b.S ? a.S.CompareTo(b.S) : a.T.CompareTo(b.T));
+        double within = 0;
         foreach (var (si, ti, apart) in near)
         {
             Cancellation.ThrowIfRequested();
-            // Each two cells once, by their nearest triangles: the grids' come first, two a cell
-            if (!asked.Add(((long)(si >> 1) << 32) | (uint)(ti >> 1)))
+            if (first is not null && apart != within)
+            {
+                break;
+            }
+
+            if (first is { } before && tree.Turn(si, ti)!.Value.CompareTo(before) >= 0)
             {
                 continue;
             }
 
             if (!work.Spend(ApproachCost))
             {
-                return work.Stopped;
+                break;
             }
 
             Cell s = all[si], t = all[ti];
@@ -1585,16 +1588,40 @@ internal static partial class SurfaceFolds
             adjacent.TryGetValue(s.Face < t.Face ? (s.Face, t.Face) : (t.Face, s.Face), out List<Edge>? shared);
             if (Approaches(s, ps, t, pt, shared, policy, out Point3D found))
             {
-                return new Finding(s.Face, found, s.Face == t.Face ? "crosses itself" : $"crosses face {t.Face}");
+                (first, within) = (tree.Turn(si, ti), apart);
+                crossing = new Finding(s.Face, found, s.Face == t.Face ? "crosses itself" : $"crosses face {t.Face}");
             }
         }
 
-        return null;
+        return first is not null ? crossing : work.Spent ? work.Stopped : null;
+    }
+
+    // Of the near pairs, the first to be asked of each two cells': the nearest, then the cubes' first. A grid's triangles come
+    // first, two a cell. In place, as there can be many
+    private static void OnceEach(List<(int S, int T, double Apart)> near, BoxTree tree)
+    {
+        near.Sort((a, b) =>
+        {
+            int by = (a.S >> 1).CompareTo(b.S >> 1);
+            by = by != 0 ? by : (a.T >> 1).CompareTo(b.T >> 1);
+            by = by != 0 ? by : a.Apart.CompareTo(b.Apart);
+            return by != 0 || a == b ? by : tree.Turn(a.S, a.T)!.Value.CompareTo(tree.Turn(b.S, b.T)!.Value);
+        });
+        int kept = 0;
+        for (int i = 0; i < near.Count; i++)
+        {
+            if (kept == 0 || near[i].S >> 1 != near[kept - 1].S >> 1 || near[i].T >> 1 != near[kept - 1].T >> 1)
+            {
+                near[kept++] = near[i];
+            }
+        }
+
+        near.RemoveRange(kept, near.Count - kept);
     }
 
     // The pairs of triangles the search has come to that are to be asked further. A method of its own a triangle, as the
     // runtime compiles well what is called often: the search is one call a shape, and its loop stayed as first compiled
-    private sealed class Pairs(Cell[] all, Box[] boxes, Dictionary<(int, int), List<Edge>> adjacent, double policy)
+    private sealed class Pairs(Cell[] all, Box[] boxes, Dictionary<(int, int), List<Edge>> adjacent, double policy, int most)
     {
         // The edges the last two faces asked share: a triangle's pairs come in runs of the same two faces
         private (int, int) _faces = (-1, -1);
@@ -1605,6 +1632,9 @@ internal static partial class SurfaceFolds
 
         /// <summary>The pairs within reach that don't cross and face each other, and how far apart they are.</summary>
         public List<(int S, int T, double Apart)> Near { get; } = [];
+
+        /// <summary>How many near pairs there were, up to one more than are kept.</summary>
+        public int Kept { get; private set; }
 
         /// <summary>Takes the pairs of a triangle and those after it that are close to it.</summary>
         public void Take(int ia, List<int> close)
@@ -1649,29 +1679,12 @@ internal static partial class SurfaceFolds
             else if (s.Grid is not null && t.Grid is not null
                      && Closest(s, t, out Point3D ps, out Point3D pt) is var apart && apart <= reach && Facing(s, t, ps, pt))
             {
-                Near.Add((ia, ib, apart));
-            }
-        }
-    }
-
-    // The near pairs by how far apart they are, those as far as each other in the cubes' order (decision 84702, placeholder)
-    private static void InTurn(List<(int S, int T, double Apart)> near, BoxTree tree)
-    {
-        near.Sort(static (a, b) => a.Apart != b.Apart ? a.Apart.CompareTo(b.Apart) : a.S != b.S ? a.S.CompareTo(b.S) : a.T.CompareTo(b.T));
-        for (int from = 0, to; from < near.Count; from = to)
-        {
-            for (to = from + 1; to < near.Count && near[to].Apart == near[from].Apart; to++)
-            {
-            }
-
-            if (to - from > 1)
-            {
-                Cancellation.ThrowIfRequested();
-                var tied = near.GetRange(from, to - from).OrderBy(p => tree.Turn(p.S, p.T)!.Value).ToList();
-                for (int i = 0; i < tied.Count; i++)
+                if (Near.Count < most)
                 {
-                    near[from + i] = tied[i];
+                    Near.Add((ia, ib, apart));
                 }
+
+                Kept = Math.Min(Kept, most) + 1;
             }
         }
     }
