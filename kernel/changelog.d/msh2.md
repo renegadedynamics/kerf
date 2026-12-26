@@ -5,3 +5,5 @@
 - **Fixed: the ring between a post and a cap a hair smaller was left out at many deflections,** with `mesh.faces-not-meshed` (issue 237;
   decision 84451). The issue's oval post with a cap 0.0005 to 0.05 smaller is now written closed at all 36 settings tried (22 before). A slot and
   an oval that touch their round foot's outline are written closed at all 14 each (issues 245 and 251).
+- **Fixed: a round post touching the side of its round foot was open there at most deflections,** 3 or 6 sides, with `mesh.open` (issue 251;
+  decision 84451). Posts of 5 and 9 on a foot of 10, and of 6 on one of 25, are written closed at all 14 settings tried each.

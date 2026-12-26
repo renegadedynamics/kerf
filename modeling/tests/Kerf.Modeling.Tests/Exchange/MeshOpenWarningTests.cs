@@ -99,6 +99,9 @@ public class MeshOpenWarningTests
     [Theory]
     [InlineData("oval", 10, 9)]
     [InlineData("slot", 10, 5)]
+    [InlineData("cylinder", 10, 5)]
+    [InlineData("cylinder", 10, 9)]
+    [InlineData("cylinder", 25, 6)]
     public void A_post_touching_its_foots_outline_is_written_closed(string post, double foot, double size)
     {
         var up = new Alignment(Align.Center, Align.Center, Align.Minimum);
@@ -135,16 +138,10 @@ public class MeshOpenWarningTests
         }
     }
 
-    // A cylinder touching the side of the one it stands on, 37 degrees from both circles' first points. At these settings
-    // it is still open
-    private static readonly Part Unmended = Round(foot: 10, post: 4.5, degrees: 37);
-
-    private static Part Round(double foot, double post, double degrees)
-    {
-        var up = new Alignment(Align.Center, Align.Center, Align.Minimum);
-        double angle = degrees * Math.PI / 180;
-        return (Part)new Cylinder(foot, 5, align: up) + Placement.Translation((foot - post) * Math.Cos(angle), (foot - post) * Math.Sin(angle), 5) * new Cylinder(post, 10, align: up);
-    }
+    // An oval post with a cap smaller in its wide axis only: the ring between them has no width at two places, and at some
+    // settings the mesh is still open there
+    private static readonly Part Unmended = Loft([(Sketch)new Ellipse(11, 10.9), (Sketch)(Placement.Translation(0, 0, 20) * new Ellipse(10, 9.9))]).Value.Part
+        + (Part)(Placement.Translation(0, 0, 20) * Extrude(new Ellipse(9.999, 9.9), 6).Value);
 
     [Fact]
     public void A_step_of_0_00003_is_meshed_closed()
@@ -157,13 +154,13 @@ public class MeshOpenWarningTests
     [Fact]
     public void A_closed_solid_whose_mesh_is_open_says_so_with_how_many_sides()
     {
-        Result<ShapeMesh> meshed = Unmended.Shape.Mesh(new MeshOptions { LinearDeflection = 0.01, AngularDeflection = Angle.FromRadians(0.1) });
+        Result<ShapeMesh> meshed = Unmended.Shape.Mesh(new MeshOptions { LinearDeflection = 0.2, AngularDeflection = Angular });
         Diagnostic said = Assert.Single(meshed.Diagnostics, d => d.Code.Value == Code);
         Assert.Equal(Severity.Warning, said.Severity);
         Assert.True(said.TryGetValue("count", out double count));
 
         var stream = new MemoryStream();
-        Result written = Exporters3D.ExportStl(Unmended, stream, new StlWriteOptions { LinearDeflection = 0.01, AngularDeflection = Angle.FromRadians(0.1) });
+        Result written = Exporters3D.ExportStl(Unmended, stream, new StlWriteOptions { LinearDeflection = 0.2, AngularDeflection = Angular });
         Assert.Equal(count, Assert.Single(written.Diagnostics, d => d.Code.Value == Code).TryGetValue("count", out double again) ? again : -1);
         Assert.Equal(count, OddSides(MeshFileReading.BinaryStl(stream.ToArray()).Joined().WithoutSlivers()));
         Assert.Contains($"{count} sides of its triangles have no other triangle beside", said.Message);
@@ -179,9 +176,9 @@ public class MeshOpenWarningTests
         var stream = new MemoryStream();
         Result written = format switch
         {
-            "stl" => Exporters3D.ExportStl(Unmended, stream, new StlWriteOptions { LinearDeflection = 0.01, AngularDeflection = Angle.FromRadians(0.1) }),
-            "glb" => Exporters3D.ExportGltf(Unmended, stream, new GltfWriteOptions { LinearDeflection = 0.01, AngularDeflection = Angle.FromRadians(0.1) }),
-            _ => Exporters3D.ExportThreeMf(Unmended, stream, new ThreeMfWriteOptions { LinearDeflection = 0.01, AngularDeflection = Angle.FromRadians(0.1) }),
+            "stl" => Exporters3D.ExportStl(Unmended, stream, new StlWriteOptions { LinearDeflection = 0.2, AngularDeflection = Angular }),
+            "glb" => Exporters3D.ExportGltf(Unmended, stream, new GltfWriteOptions { LinearDeflection = 0.2, AngularDeflection = Angular }),
+            _ => Exporters3D.ExportThreeMf(Unmended, stream, new ThreeMfWriteOptions { LinearDeflection = 0.2, AngularDeflection = Angular }),
         };
         Assert.True(written.IsSuccess);
         Assert.Single(written.Diagnostics, d => d.Code.Value == Code);

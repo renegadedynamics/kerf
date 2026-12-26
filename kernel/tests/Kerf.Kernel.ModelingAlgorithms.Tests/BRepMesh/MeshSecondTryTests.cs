@@ -54,16 +54,14 @@ public class MeshSecondTryTests
     }
 
     [Theory]
-    [InlineData(9.99975, 9.9, 0.1, 0.2, false)]
-    [InlineData(9.99975, 9.9, 0.1, 0.2, true)]
-    [InlineData(9.99975, 9.9, 0.3, 0.2, false)]
-    [InlineData(10, 9.89975, 0.3, 0.05, false)]
-    [InlineData(10, 9.8999, 0.3, 0.05, false)]
-    [InlineData(10, 9.89999, 0.3, 0.05, false)]
-    [InlineData(10, 9.899999, 0.3, 0.05, false)]
-    public void A_ring_of_no_width_at_two_places_is_given_up_before_it_is_meshed(double wide, double narrow, double angle, double deflection, bool parallel)
+    [InlineData(10, 9.899999, 0, 0.3, 0.05, false)]
+    [InlineData(10, 9.899999, 0, 0.3, 0.05, true)]
+    [InlineData(10, 9.899999, 0, 0.5, 0.05, false)]
+    [InlineData(9.99999, 9.89999, 0.00001, 0.3, 0.05, false)]
+    [InlineData(9.99999, 9.89999, 0.00001, 0.5, 0.05, false)]
+    public void A_ring_of_no_width_at_a_place_or_two_is_given_up_before_it_is_meshed(double wide, double narrow, double off, double angle, double deflection, bool parallel)
     {
-        MeshContext context = Meshed(Post(wide, narrow), parallel, angle, deflection);
+        MeshContext context = Meshed(Post(wide, narrow, off: off), parallel, angle, deflection);
         var (first, second, taken) = Models(context);
         Assert.False(taken);
         for (int i = 0; i < second.FacesNb(); i++)
@@ -126,28 +124,82 @@ public class MeshSecondTryTests
     }
 
     // A cap that touches the post's edge at one place. Its outline is small and soon free of crossings, but for a node all but on a
-    // link, so it is meshed, and most of the work goes in walks and cuts that come to nothing. They are what ends it
+    // link, so it is meshed, and much of the work goes in walks and cuts that come to nothing. They are what ends it
     [Fact]
     public void Walks_and_cuts_that_come_to_nothing_are_counted_and_end_the_attempt()
     {
-        MeshContext context = Meshed(Post(9.995, 9.895, off: 0.005), false, 0.5, 0.05);
+        Shape post = Post(9.995, 9.895, off: 0.005);
+        MeshWork took = Meshed(post, false, 0.5, 0.05).SecondWork!;
+        Assert.False(took.IsOver);
+        MeshContext context = Meshed(post, false, 0.5, 0.05, (MeshWork.Floor, took.Vain - 1));
         var (first, second, taken) = Models(context);
         Assert.False(taken);
         Assert.Contains(Enumerable.Range(0, first.FacesNb()), i => first.GetFace(i).Open && !second.GetFace(i).CrossedStill);
-        // (steps are handed on some 65,000 at a time, and one step counts its whole polygon)
-        Assert.InRange(context.SecondWork!.Vain, MeshWork.VainFloor, MeshWork.VainFloor + (1 << 18));
-        Assert.True(context.SecondWork.IsOver);
+        Assert.True(context.SecondWork!.IsOver);
+        // The search for crossings alone can't have taken so much
+        long search = Enumerable.Range(0, second.FacesNb()).Sum(i =>
+        {
+            var checker = new FaceChecker(second.GetFace(i), context.GetParameters(), strict: true, touching: true);
+            checker.Perform();
+            return checker.Steps;
+        });
+        Assert.InRange(CrossedOutlines.Rounds * search, 1, took.Vain);
         for (int i = 0; i < first.FacesNb(); i++)
         {
             Assert.True(first.GetFace(i).Meshed);
         }
     }
 
+    // A round post on a round foot, touching its outline from inside at one place (issue 251)
+    private static Shape Standing(double foot, double post)
+    {
+        return Cylinder(0, -5, foot).Fuse(Cylinder(foot - post, 0, post)).Value.Shape;
+
+        static Shape Cylinder(double x, double z, double radius) =>
+            new ApiMakeCylinder(new Frame3D(new Point3D(x, 0, z), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0)), radius, 5).Shape();
+    }
+
+    // Beside the place the second point of the post's circle is on the middle of the foot's first chord. No chords cross, so the first
+    // look found nothing, and halving both would leave the same figure at half the size (decision 84451)
+    [Theory]
+    [InlineData(0.1, false)]
+    [InlineData(0.1, true)]
+    [InlineData(0.3, false)]
+    [InlineData(0.3, true)]
+    public void Of_a_node_and_the_chord_it_lies_on_only_the_chord_is_halved(double angle, bool parallel)
+    {
+        MeshContext context = Meshed(Standing(10, 5), parallel, angle, 0.2);
+        var (first, second, taken) = Models(context);
+        Assert.True(taken);
+        int ring = Assert.Single(Enumerable.Range(0, first.FacesNb()), i => first.GetFace(i).Open);
+        Assert.False(first.GetFace(ring).Crossed);
+        Assert.False(second.GetFace(ring).Open || second.GetFace(ring).IsSet(StatusModel.Failure));
+        int[] was = Points(first.GetFace(ring)), now = Points(second.GetFace(ring));
+        Assert.Equal(was.Length, now.Length);
+        Assert.Single(was.Zip(now), n => n.First != n.Second);
+        Assert.InRange(now.Sum() - was.Sum(), 1, 4);
+
+        static int[] Points(FaceModel face) =>
+            [.. Enumerable.Range(0, face.WiresNb()).SelectMany(w => Enumerable.Range(0, face.GetWire(w).EdgesNb()).Select(e => face.GetWire(w).GetEdge(e).GetCurve().ParametersNb()))];
+    }
+
+    [Fact]
+    public void The_look_for_nodes_on_chords_is_counted()
+    {
+        MeshContext context = Meshed(Standing(10, 5), false, 0.1, 0.2);
+        ModelModel first = Models(context).First;
+        FaceModel ring = Enumerable.Range(0, first.FacesNb()).Select(first.GetFace).Single(f => f.Open);
+        var checker = new FaceChecker(ring, context.GetParameters(), strict: true, touching: true);
+        Assert.False(checker.Perform());
+        // Once in the first model, and in the second once with no touches asked for and once with them, before anything is divided
+        Assert.InRange(context.SecondWork!.Vain, (2 * checker.Steps) + 1, MeshWork.VainFloor / 10);
+    }
+
     [Fact]
     public void A_face_given_up_keeps_its_first_mesh_and_the_others_are_mended()
     {
         // Two posts apart, one with a ring whose outlines halving parts, and one with one it doesn't
-        MeshContext context = Meshed(Post(9.99975, 9.9).Fuse(Post(9.9999, 9.9, at: 40)).Value.Shape, false, 0.25, 0.2);
+        MeshContext context = Meshed(Post(9.99975, 9.9).Fuse(Post(9.99999, 9.89999, at: 40, off: 0.00001)).Value.Shape, false, 0.3, 0.05);
         var (first, second, taken) = Models(context);
         Assert.True(taken);
         FaceModel[][] open = [.. Enumerable.Range(0, first.FacesNb()).Where(i => first.GetFace(i).Open).Select(i => new[] { first.GetFace(i), second.GetFace(i) })];
@@ -155,6 +207,6 @@ public class MeshSecondTryTests
         Assert.NotEmpty(left);
         Assert.NotEmpty(mended);
         Assert.All(left, f => Assert.Equal(CrossedOutlines.Links(f[0]), CrossedOutlines.Links(f[1])));
-        Assert.All(mended, f => Assert.InRange(CrossedOutlines.Links(f[1]), 2 * CrossedOutlines.Links(f[0]), 5000));
+        Assert.All(mended, f => Assert.InRange(CrossedOutlines.Links(f[1]), CrossedOutlines.Links(f[0]) + 1, 5000));
     }
 }
