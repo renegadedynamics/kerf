@@ -1204,9 +1204,13 @@ public class Helix : BaseEdgeObject
                                      Angle coneAngle = default, bool leftHanded = false) =>
         Failures.Try(() => new Helix(pitch, height, radius, center, direction, coneAngle, leftHanded));
 
-    /// <summary>A helix about <paramref name="direction"/> through <paramref name="center"/>.</summary>
+    /// <summary>
+    /// A helix about <paramref name="direction"/> through <paramref name="center"/>. The pitch and the height are measured
+    /// along the axis, on a cone too: it turns height / pitch times.
+    /// </summary>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="pitch"/> or <paramref name="height"/> isn't above 0 and
-    /// finite, or <paramref name="radius"/> isn't finite and above 0 (at least 0 on a cone).</exception>
+    /// finite, <paramref name="radius"/> isn't finite and above 0 (at least 0 on a cone), <paramref name="coneAngle"/> isn't
+    /// between -90° and 90°, or the cone narrows to its tip before <paramref name="height"/>.</exception>
     public Helix(double pitch, double height, double radius, Point3D? center = null, Vector3D? direction = null, Angle coneAngle = default,
                  bool leftHanded = false)
         : base(() => Checked(pitch, height, radius, coneAngle) ?? Failures.Building(() => "helix", () => ShapeBuilders.HelixEdge(pitch, height, radius, center ?? new Point3D(0, 0, 0), direction ?? new Vector3D(0, 0, 1),
@@ -1225,6 +1229,19 @@ public class Helix : BaseEdgeObject
         if (!double.IsFinite(radius) || radius < 0 || (radius == 0 && coneAngle.Degrees == 0))
             throw new LayerArgumentOutOfRangeException(nameof(radius), radius,
                 $"A helix's radius must be finite and above 0 (at least 0 on a cone, which grows from it); it was {radius}.");
+        if (!(Math.Abs(coneAngle.Degrees) < 90))
+            throw new LayerArgumentOutOfRangeException(nameof(coneAngle), coneAngle,
+                $"A helix's cone angle must be between -90° and 90°, from the axis; it was {Formatting.Number(coneAngle.Degrees)}°.");
+        // A cone that narrows ends at its tip: past it the helix went on, on the cone's other side (decision 87602)
+        if (coneAngle.Degrees < 0)
+        {
+            var most = radius / -Math.Tan(coneAngle.Degrees * Constants.DegToRad);
+            if (height > most * (1 + 1e-12))
+                throw radius == 0
+                    ? new LayerArgumentOutOfRangeException(nameof(radius), radius, $"A helix on a cone that narrows ({Formatting.Number(coneAngle.Degrees)}°) needs a radius above 0 to start from; it was 0.")
+                    : new LayerArgumentOutOfRangeException(nameof(height), height,
+                        $"A helix of radius {Formatting.Number(radius)} on a cone of {Formatting.Number(coneAngle.Degrees)}° reaches the cone's tip at a height of {Formatting.Number(most)}; its height was {Formatting.Number(height)}. Give at most that.");
+        }
         return null;
     }
 }

@@ -166,7 +166,8 @@ internal static class ShapeBuilders
 
     // Before D3, the public Edge.MakeHelix
     /// <summary>
-    /// A helix of a given pitch, height and radius, on a cylinder or, with a cone <paramref name="coneAngle"/> (degrees), on a cone.
+    /// A helix of a given pitch, height and radius, on a cylinder or, with a <paramref name="coneAngle"/>, on a cone. The pitch
+    /// is measured along the axis, as the height is, on a cone too (decision 87602).
     /// </summary>
     internal static Edge HelixEdge(double pitch, double height, double radius, Point3D? center = null, Vector3D? normal = null,
                                  Angle coneAngle = default, bool leftHanded = false)
@@ -178,9 +179,11 @@ internal static class ShapeBuilders
         Surface surface = coneAngle.Degrees == 0.0
             ? new CylindricalSurface(ax3, radius)
             : new ConicalSurface(ax3, coneAngle, radius);
-        // A segment in the surface's (u, v) domain
-        var lineDir = new Vector3D((leftHanded ? -1 : 1) * 2 * Math.PI, pitch, 0).Normalized();
-        var lineLength = height / lineDir.Y / Math.Cos(coneAngle.Degrees * Constants.DegToRad);
+        // A segment in the surface's (u, v) domain. A cone's v runs along its slope, so both the pitch and the height, which
+        // are along the axis, are longer there
+        var cos = Math.Cos(coneAngle.Degrees * Constants.DegToRad);
+        var lineDir = new Vector3D((leftHanded ? -1 : 1) * 2 * Math.PI, pitch / cos, 0).Normalized();
+        var lineLength = height / lineDir.Y / cos;
         var origin2d = new Point2D(0, 0);
         var dir2d = new Direction2D(lineDir.X, lineDir.Y);
         var line = new LineCurve2D(origin2d, dir2d);
