@@ -1,17 +1,17 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
-namespace Kerf.Booleans;
+namespace Kerf.Engine.Topology.Adaptors;
 
 /// <summary>
 /// Whether an attempt at the Boolean being made was refused because a curve ran away round a surface: a section's end moved
 /// more than four turns round it, or a face over more than a million of its periods (decisions 86701 and 86702). Such an
 /// attempt used to run for minutes or days, so what the ways of making the Boolean again gave after it was never seen, and
-/// some were valid and wrong: a cut that removed nothing. From then on a way is kept only if <see cref="PointProof"/> proves
+/// some were valid and wrong: a cut that removed nothing. From then on a way is kept only if <see cref="Kerf.Booleans.PointProof"/> proves
 /// it (decision 86705).
 /// </summary>
 /// <remarks>
-/// A scope of an ambient setting, as <see cref="BooleanChecks"/> is, round one Boolean and the ways it is made again; one opened
-/// inside another is part of it. Not kept by <see cref="BooleanChecks"/>, whose scope may hold a whole rebuild's Booleans.
+/// A scope of an ambient setting, as <see cref="Kerf.Booleans.BooleanChecks"/> is, round one Boolean and the ways it is made again; one opened
+/// inside another is part of it. Not kept by <see cref="Kerf.Booleans.BooleanChecks"/>, whose scope may hold a whole rebuild's Booleans.
 /// </remarks>
 internal static class RunawayCurves
 {
