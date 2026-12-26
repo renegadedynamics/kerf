@@ -352,6 +352,28 @@ public class BRepLibMeshTests
     }
 
     [Fact]
+    public void PointCloudShape_by_density_puts_points_where_a_surface_with_its_own_placement_is()
+    {
+        // Decision 83012: a face can hold its surface in a frame of its own; the points were put where the surface is drawn
+        Placement aLoc = Placement.Translation(100, 200, 300) * Placement.Rotation(Angle.FromDegrees(31), Angle.Zero, Angle.Zero);
+        Shape aBox = BrepTools.CopyForWrite(TestShapes.Frozen(TestShapes.Box(1, 1, 1)), out _);
+        var aB = new BrepBuilder();
+        foreach (Face aF in BRepGPropTestShapes.Faces(aBox))
+        {
+            aB.UpdateFace(aF, (Surface)Tool.Surface(aF)!.Transformed(aLoc.Transform.Inverted()), aLoc, Conf);
+        }
+
+        var aCloud = new Collector(aBox);
+        Assert.True(aCloud.GeneratePointsByDensity(0.3));
+        Assert.Equal(24, aCloud.Points.Count);
+        foreach ((Point3D aP, _, _, _) in aCloud.Points)
+        {
+            double[] x = [aP.X, aP.Y, aP.Z];
+            Assert.All(x, static v => Assert.InRange(v, -1e-9, 1 + 1e-9));
+        }
+    }
+
+    [Fact]
     public void PointCloudShape_with_the_computed_density_gives_one_point_per_face()
     {
         // OCCT divides each face's area by the given density, 0 here: one point per face (occt-issues.md)

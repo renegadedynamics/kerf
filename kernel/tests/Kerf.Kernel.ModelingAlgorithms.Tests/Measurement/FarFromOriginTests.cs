@@ -150,10 +150,11 @@ public class FarFromOriginTests
     [Theory]
     [InlineData(1e6)]
     [InlineData(1e8)]
-    public void A_mesh_solids_moments_are_the_origins(double far)
+    public void A_mesh_and_a_solids_moments_are_the_origins(double far)
     {
         // Each mesh's sums are about its own middle; the parts' were added about the world's origin
-        Shape mesh = Cylinder(9, 24).Mesh(new MeshOptions { LinearDeflection = 0.1 }).Value.ToTriangleMesh()!.ToFace().AsShape();
+        Shape alone = Cylinder(9, 24).Mesh(new MeshOptions { LinearDeflection = 0.1 }).Value.ToTriangleMesh()!.ToFace().AsShape();
+        Shape mesh = Compound.Create([alone, Solid.Box(24, 20, 16).Value.Shape.AsShape().Moved(Placement.Translation(40, 0, 0))]).AsShape();
         MassProperties near = mesh.Measure(Dimension.Volume).Value, there = mesh.Moved(At(far)).Measure(Dimension.Volume).Value;
         double[] a = [near.PrincipalMoments.I1, near.PrincipalMoments.I2, near.PrincipalMoments.I3], b = [there.PrincipalMoments.I1, there.PrincipalMoments.I2, there.PrincipalMoments.I3];
         Array.Sort(a);
@@ -244,6 +245,28 @@ public class FarFromOriginTests
     }
 
     [Theory]
+    [InlineData(1e6)]
+    [InlineData(1e7)]
+    [InlineData(1e8)]
+    public void A_sound_booleans_result_is_valid_wherever_it_is_placed(double far)
+    {
+        // Drawn turned near the origin, then only moved: 38 of 576 such results were called wrong from 1 km, by the check's
+        // own rounding (check.invalid-same-parameter-flag). Every one of these four turns failed at one of the distances
+        (Shape rod, Shape ring, _) = Pair("rod cut ring");
+        for (int k = 0; k < 4; k++)
+        {
+            Transform3D turn = Placement.Rotation(Angle.FromDegrees(31 * k), Angle.FromDegrees(17 * k), Angle.FromDegrees(53 * k)).Transform;
+            Shape drawn = BooleanOperations.Fuse(rod.Transformed(turn, copyGeometry: true).Value.Shape, ring.Transformed(turn, copyGeometry: true).Value.Shape).Value.Shape;
+            Assert.True(drawn.Validate().IsValid);
+            foreach (Placement at in new[] { Placement.Translation(Way * far), At(far) })
+            {
+                ValidationReport there = drawn.Moved(at).Validate();
+                Assert.True(there.IsValid, $"turn {k}: {string.Join(", ", there.Problems.Select(static p => p.Code).Distinct())}");
+            }
+        }
+    }
+
+    [Theory]
     [InlineData(0)]
     [InlineData(1e8)]
     public void A_placed_wrong_shapes_problems_name_its_own_sub_shapes(double far)
@@ -317,6 +340,30 @@ public class FarFromOriginTests
         _ = chamfer ? maker.RemoveChamfer(taken) : maker.RemoveFillet(taken);
         maker.Build();
         Shape result = maker.Shape();
+        Assert.Equal(100 - 2 * 4 * (1 - Math.PI / 4), result.IntegrateArea().Value, 1e-9);
+        Assert.True(result.Validate().IsValid);
+    }
+
+    [Fact]
+    public void A_finished_face_that_was_moved_has_its_fillet_taken_off()
+    {
+        // The filleted face moved as a whole, so that every edge has the placement
+        Face square = Square();
+        var corners = new HashSet<Shape>(square.AsShape().SubShapes<Kerf.Topology.Vertex>().Select(static v => v.AsShape()), ShapeHasher.Instance).Select(static v => ShapeCasts.Vertex(v)).ToList();
+        var maker = new MakeFillet2D(square);
+        foreach (int k in new[] { 0, 2, 1 })
+        {
+            maker.AddFillet(corners[k], k == 1 ? 1.5 : 2);
+            Assert.Equal(ConstructionError.IsDone, maker.Status());
+        }
+
+        maker.Build();
+        var builder = new PlanarBuilder();
+        builder.Init(ShapeCasts.Face(square.AsShape().Moved(At(100))), ShapeCasts.Face(maker.Shape().Moved(At(100))));
+        Assert.Equal(3, builder.FilletCount);
+        Edge between = builder.FilletEdges().Select(static e => ShapeCasts.Edge(e)).Single(static e => Math.Abs(e.AsShape().IntegrateLength().Value - 1.5 * Math.PI / 2) < 1e-9);
+        builder.RemoveFillet(between);
+        Shape result = builder.Result().AsShape();
         Assert.Equal(100 - 2 * 4 * (1 - Math.PI / 4), result.IntegrateArea().Value, 1e-9);
         Assert.True(result.Validate().IsValid);
     }

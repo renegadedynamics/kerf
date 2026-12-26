@@ -915,9 +915,9 @@ internal class StepWriter
     }
 
     // Kerf (decision 83019): from here up a real whose 13 digits don't read back as it is written with every digit it needs.
-    // OCCT writes 12 decimals below 1000 and 13 digits above, so a coordinate of 6e7 (a part 100 km off) was rounded to
-    // 1e-5, a hundred times the tolerance its edges meet to: cylinders and rings came back not valid from 10 km
-    private const double WholeFrom = 1000.0;
+    // OCCT writes 13 digits, so a coordinate of 6e7 (a part 100 km off) was rounded by up to 5e-6, fifty times the tolerance
+    // its edges meet to: cylinders and rings came back not valid from 10 km. Below 1e5 the rounding is 5e-9 at most
+    private const double WholeFrom = 1e5;
 
     // The shortest text that reads back as the same number, with the point a STEP real must have
     private static string Whole(double val)
@@ -937,7 +937,7 @@ internal class StepWriter
     {
         //    Floating point value, cleaned of trailing "0000" and "E+00"
         int lng = _thefloatw.Write(val, out string lval);
-        if (Math.Abs(val) >= WholeFrom && double.IsFinite(val)
+        if (Math.Abs(val) >= WholeFrom && double.IsFinite(val) && !NativeRealDigits.IsNative
             && !(double.TryParse(lval, NumberStyles.Float, CultureInfo.InvariantCulture, out double read) && read == val))
         {
             lval = Whole(val);

@@ -208,7 +208,7 @@ internal sealed partial class PlanarBuilder
         //  syntaxe invalide sur NT
         //  const occ::handle<Geom_Curve>& c1 =
         //    BRep_Tool::Curve(E, loc1, f1, L1);
-        Curve3D? c1 = Tool.Curve(e, out Placement at1, out f1, out l1);
+        Curve3D? c1 = Tool.Curve(e, out _, out f1, out l1);
 
         for (int i = 0; i < map.Count; i++)
         {
@@ -216,9 +216,8 @@ internal sealed partial class PlanarBuilder
             //  syntaxe invalide sur NT
             //    const occ::handle<Geom_Curve>& c2 =
             //      BRep_Tool::Curve(currentEdge, loc2, f2, L2);
-            Curve3D? c2 = Tool.Curve(currentEdge, out Placement at2, out f2, out l2);
-            // Kerf (decision 83012): and in one place; OCCT takes one curve placed twice for one edge
-            if (c1 == c2 && at1.IsEqual(at2)
+            Curve3D? c2 = Tool.Curve(currentEdge, out _, out f2, out l2);
+            if (c1 == c2
                 && (((f1 > f2 && f1 < l2) || (l1 > f2 && l1 < l2))
                     || ((f1 > l2 && f1 < f2) || (l1 > l2 && l1 < f2))))
             {

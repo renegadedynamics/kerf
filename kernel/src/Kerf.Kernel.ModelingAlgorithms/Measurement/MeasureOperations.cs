@@ -136,7 +136,7 @@ public static class MeasureOperations
                 return measured.TryGetValue(out MassProperties? value) ? value : throw new UnconfirmedMeasureException(measured.Diagnostics.First(d => d.IsError));
             }
 
-            return ToMassProperties(Integrate(s, dimension, options ?? Moments, closed: true), dimension);
+            return ToMassProperties(Integrate(s, dimension, options ?? Moments, closed: true), dimension, s);
         }
 
         /// <summary>
@@ -429,7 +429,7 @@ public static class MeasureOperations
 
             try
             {
-                MassProperties mixed = ToMassProperties(Integrate(s, dimension, options ?? Moments, closed: true), dimension);
+                MassProperties mixed = ToMassProperties(Integrate(s, dimension, options ?? Moments, closed: true), dimension, s);
                 return dimension == Dimension.Volume ? Result<MassProperties>.Success(mixed, [.. parts.VolumeWarnings()]) : mixed;
             }
             catch (UnconfirmedMeasureException e)
@@ -440,7 +440,7 @@ public static class MeasureOperations
 
         try
         {
-            return ToMassProperties(Integrate(s, dimension, options ?? Moments, closed: true), dimension);
+            return ToMassProperties(Integrate(s, dimension, options ?? Moments, closed: true), dimension, s);
         }
         catch (UnconfirmedMeasureException e)
         {
@@ -1092,10 +1092,12 @@ public static class MeasureOperations
         }
     }
 
-    internal static MassProperties ToMassProperties(Properties props, Dimension dimension)
+    internal static MassProperties ToMassProperties(Properties props, Dimension dimension, Shape shape = default)
     {
         double mass = props.Mass();
-        Point3D centre = props.CentreOfMass();
+        // Without mass there is no centre: the origin of the shape's placement is given, as OCCT gives it, not the point the
+        // sums were taken about (decision 83013)
+        Point3D centre = Math.Abs(mass) < 1e-20 && !shape.IsDefault ? new Point3D(0, 0, 0).Transformed(shape.Placement.Transform) : props.CentreOfMass();
         props.StaticMoments(out double mx, out double my, out double mz);
         (double, double, double) moments = (0, 0, 0);
         (Direction3D, Direction3D, Direction3D) axes = (Direction3D.UnitX, Direction3D.UnitY, Direction3D.UnitZ);
