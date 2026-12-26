@@ -46,7 +46,8 @@ internal static class FacesApart
             {
                 continue;
             }
-            if (left == 0 || ball < gap)
+            // At or past the last: a clear cell, passed over above, may have been the last itself
+            if (left <= 0 || ball < gap)
             {
                 return false;
             }
