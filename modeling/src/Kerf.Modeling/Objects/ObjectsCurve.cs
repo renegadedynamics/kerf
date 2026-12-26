@@ -1290,34 +1290,105 @@ public class FilletPolyline : BaseWireObject
 
         // Each corner's round, and how much it takes of its two sides, which depends on the angle between them alone: a
         // point the path goes straight on through has no corner, and a sharp one takes nothing
-        var rounds = new (double Radius, double Reach, double Turn)[count];
-        for (int i = openEnds; i < count - openEnds; i++)
+        var rounds = Rounds([.. Enumerable.Range(0, count).Select(i => i < openEnds || i >= count - openEnds ? 0.0 : radii[i - openEnds])]);
+        if (Tight(rounds) is { } tight)
+            throw DoesNotFit(tight);
+
+        (double Radius, double Reach, double Turn)[] Rounds(double[] radius)
         {
-            var radius = radii[i - openEnds];
-            if (radius == 0)
-                continue;
-            var (before, after) = (sides[(i - 1 + count) % count].Along, sides[i].Along);
-            var turn = Math.Atan2(before.Cross(after).Magnitude, before.Dot(after));
-            if (radius < Constants.Tolerance)
-                throw Failures.Expected(ModelingDiagnostics.FilletFailed,
-                    $"The corner at {Formatting.Point(points[i])} can't be filleted with a radius of {Formatting.Number(radius)}: it is under the "
-                    + $"tolerance of {Formatting.Number(Constants.Tolerance)}. A radius of 0 leaves the corner sharp.");
-            if (radius * turn < Constants.Tolerance)
-                continue;
-            if (Math.PI - turn < 1e-9)
-                throw Failures.Expected(ModelingDiagnostics.FilletFailed,
-                    $"The corner at {Formatting.Point(points[i])} can't be filleted: the path turns straight back on itself there, and no arc touches both of its sides.");
-            rounds[i] = (radius, radius * Math.Tan(turn / 2), turn);
+            var made = new (double Radius, double Reach, double Turn)[count];
+            for (int i = openEnds; i < count - openEnds; i++)
+            {
+                if (radius[i] == 0)
+                    continue;
+                var (before, after) = (sides[(i - 1 + count) % count].Along, sides[i].Along);
+                var turn = Math.Atan2(before.Cross(after).Magnitude, before.Dot(after));
+                if (radius[i] < Constants.Tolerance)
+                    throw Failures.Expected(ModelingDiagnostics.FilletFailed,
+                        $"The corner at {Formatting.Point(points[i])} can't be filleted with a radius of {Formatting.Number(radius[i])}: it is under the "
+                        + $"tolerance of {Formatting.Number(Constants.Tolerance)}. A radius of 0 leaves the corner sharp.");
+                if (radius[i] * turn < Constants.Tolerance)
+                    continue;
+                if (Math.PI - turn < 1e-9)
+                    throw Failures.Expected(ModelingDiagnostics.FilletFailed,
+                        $"The corner at {Formatting.Point(points[i])} can't be filleted: the path turns straight back on itself there, and no arc touches both of its sides.");
+                made[i] = (radius[i], radius[i] * Math.Tan(turn / 2), turn);
+            }
+            return made;
         }
 
-        // Two rounds may meet on a side, or one use up an end side, exactly; past that the path would turn back on itself
-        for (int i = 0; i < sideCount; i++)
+        // The first side its rounds don't fit on. Two rounds may meet on a side, or one use up an end side, exactly; past that
+        // the path would turn back on itself, and a line shorter than the tolerance can't be left between them
+        int? Tight((double Radius, double Reach, double Turn)[] given)
         {
-            int next = (i + 1) % count;
-            var (from, to, _, length) = sides[i];
-            var left = length - rounds[i].Reach - rounds[next].Reach;
-            if (left < -Tolerances.Linear || (left > Tolerances.Linear && left < Constants.Tolerance && rounds[i].Reach + rounds[next].Reach > 0))
-                throw DoesNotFit(from, to, length, left, rounds[i], rounds[next], AllRadiusThatFits(sides, rounds));
+            for (int i = 0; i < sideCount; i++)
+            {
+                var taken = given[i].Reach + given[(i + 1) % count].Reach;
+                var left = sides[i].Length - taken;
+                if (left < -Tolerances.Linear || (left > Tolerances.Linear && left < Constants.Tolerance && taken > 0))
+                    return i;
+            }
+            return null;
+        }
+
+        // The figure as said, rounded down from the largest that fits to the first of fewer digits with which the whole path builds
+        string? Said(double largest, Func<double, double[]> radiusOf)
+        {
+            for (int digits = 6; digits > 0 && largest >= Constants.Tolerance; digits--)
+            {
+                var unit = Math.Pow(10, Math.Floor(Math.Log10(largest)) - digits + 1);
+                foreach (var steps in new[] { Math.Round(largest / unit), Math.Floor(largest / unit), Math.Floor(largest / unit) - 1 })
+                {
+                    var said = Formatting.Number(double.Parse((steps * unit).ToString("G6", System.Globalization.CultureInfo.InvariantCulture), System.Globalization.CultureInfo.InvariantCulture));
+                    var value = double.Parse(said, System.Globalization.CultureInfo.InvariantCulture);
+                    if (value < Constants.Tolerance || value > largest * (1 + 1e-9))
+                        continue;
+                    var tried = radiusOf(value);
+                    if (tried.All(r => r == 0 || r >= Constants.Tolerance) && Tight(Rounds(tried)) is null)
+                        return said;
+                }
+            }
+            return null;
+        }
+
+        ModelingException DoesNotFit(int tight)
+        {
+            static string Reach(double value) => value.ToString("G6", System.Globalization.CultureInfo.InvariantCulture);
+            int next = (tight + 1) % count;
+            var (from, to, _, length) = sides[tight];
+            var (first, second) = (rounds[tight], rounds[next]);
+            var left = length - first.Reach - second.Reach;
+            var side = $"the side from {Formatting.Point(from)} to {Formatting.Point(to)}, {Reach(length)} long";
+            var (corner, only) = first.Reach > 0 ? (from, first) : (to, second);
+            var what = first.Reach > 0 && second.Reach > 0
+                ? $"the rounds at its two ends, of radius {Formatting.Number(first.Radius)} and {Formatting.Number(second.Radius)}, take {Reach(first.Reach)} and {Reach(second.Reach)} of it"
+                : $"the round at {Formatting.Point(corner)}, of radius {Formatting.Number(only.Radius)}, takes {Reach(only.Reach)} of it";
+            var why = left < 0
+                ? $"The radius is too large for {side}: {what}."
+                : $"The radius all but uses up {side}: {what}, which leaves {Reach(left)}, under the tolerance of {Formatting.Number(Constants.Tolerance)}.";
+
+            double[] given = [.. rounds.Select(r => r.Radius)];
+            // Every radius made smaller alike: the largest part of them that fits every side
+            var part = Enumerable.Range(0, sideCount).Select(i => (sides[i].Length, Reach: rounds[i].Reach + rounds[(i + 1) % count].Reach))
+                .Where(s => s.Reach > 0).Min(s => s.Length / s.Reach);
+            var radiuses = given.Where(r => r > 0).Distinct().ToList();
+            if (radiuses.Count == 1)
+                return Refused(Said(radiuses[0] * part, value => [.. given.Select(r => r > 0 ? value : 0)]) is { } all
+                    ? $"The largest radius that fits the whole path is {all}." : null);
+
+            // One of the two corners' own radius, the others as they are; or, where another side is too short as well, all of them
+            var single = new[] { tight, next }.Where(i => given[i] > 0).Select(i =>
+            {
+                var room = new[] { (Side: i, Other: (i + 1) % count), (Side: (i - 1 + count) % count, Other: (i - 1 + count) % count) }
+                    .Min(s => sides[s.Side].Length - rounds[s.Other].Reach);
+                return (At: points[i], Said: room > 0 ? Said(given[i] * room / rounds[i].Reach, value => [.. given.Select((r, k) => k == i ? value : r)]) : null);
+            }).Where(s => s.Said is not null).Select(s => $"{s.Said} at {Formatting.Point(s.At)}").ToList();
+            if (single.Count > 0)
+                return Refused($"The largest radius that fits, the others as they are, is {string.Join(", or ", single)}.");
+            return Refused(Said(part, value => [.. given.Select(r => r * value)]) is { } times ? $"All the radii together fit at {times} times what they are." : null);
+
+            ModelingException Refused(string? fits) =>
+                Failures.Expected(ModelingDiagnostics.FilletFailed, $"{why} {fits ?? "No radius fits it."}");
         }
 
         // The arcs, from the side before each corner to the side after it, and the lines left between them
@@ -1341,49 +1412,6 @@ public class FilletPolyline : BaseWireObject
         int[] order = close ? [sideCount - 1, .. Enumerable.Range(0, sideCount - 1)]
             : sideCount == 1 ? [0] : [0, sideCount - 1, .. Enumerable.Range(1, sideCount - 2)];
         return WireExtensions.MakeWireOrEmpty([.. order.Select(Left).OfType<Edge>(), .. arcs]);
-    }
-
-    // The largest radius that every rounded corner could have at once, or null where they were given radii of their own
-    private static double? AllRadiusThatFits((Point3D From, Point3D To, Vector3D Along, double Length)[] sides, (double Radius, double Reach, double Turn)[] rounds)
-    {
-        var given = rounds.Where(r => r.Radius > 0).Select(r => r.Radius).Distinct().ToList();
-        if (given.Count != 1)
-            return null;
-        return Enumerable.Range(0, sides.Length)
-            .Select(i => (sides[i].Length, Reach: rounds[i].Reach + rounds[(i + 1) % rounds.Length].Reach))
-            .Where(s => s.Reach > 0).Min(s => given[0] * s.Length / s.Reach);
-    }
-
-    private static ModelingException DoesNotFit(Point3D from, Point3D to, double length, double left,
-        (double Radius, double Reach, double Turn) first, (double Radius, double Reach, double Turn) second, double? all)
-    {
-        // Rounded down, so that the radius said does fit
-        static string Down(double value)
-        {
-            var unit = Math.Pow(10, Math.Floor(Math.Log10(value)) - 5);
-            var nearest = Math.Round(value / unit) * unit;
-            return Formatting.Number(double.Parse((Math.Abs(nearest - value) <= 1e-9 * value ? nearest : Math.Floor(value / unit) * unit)
-                .ToString("G6", System.Globalization.CultureInfo.InvariantCulture), System.Globalization.CultureInfo.InvariantCulture));
-        }
-        static string Reach(double value) => value.ToString("G6", System.Globalization.CultureInfo.InvariantCulture);
-        static string Largest(double reach, (double Radius, double Reach, double Turn) round) =>
-            reach > Constants.Tolerance ? Down(round.Radius * reach / round.Reach) : "none";
-
-        var side = $"the side from {Formatting.Point(from)} to {Formatting.Point(to)}, {Reach(length)} long";
-        var (corner, only) = first.Reach > 0 ? (from, first) : (to, second);
-        var what = first.Reach > 0 && second.Reach > 0
-            ? $"the rounds at its two ends, of radius {Formatting.Number(first.Radius)} and {Formatting.Number(second.Radius)}, take {Reach(first.Reach)} and {Reach(second.Reach)} of it"
-            : $"the round at {Formatting.Point(corner)}, of radius {Formatting.Number(only.Radius)}, takes {Reach(only.Reach)} of it";
-        var why = left < 0
-            ? $"The radius is too large for {side}: {what}."
-            : $"The radius all but uses up {side}: {what}, which leaves {Reach(left)}, under the tolerance of {Formatting.Number(Constants.Tolerance)}.";
-        var fits = all is { } radius
-            ? $"The largest radius that fits the whole path is {Down(radius)}"
-            : first.Reach > 0 && second.Reach > 0
-                ? $"The largest radius that fits is {Largest(length - second.Reach, first)} at {Formatting.Point(from)} beside the other as it is, or "
-                  + $"{Largest(length - first.Reach, second)} at {Formatting.Point(to)}"
-                : $"The largest radius that fits on it is {Down(only.Radius * length / only.Reach)}";
-        return Failures.Expected(ModelingDiagnostics.FilletFailed, $"{why} {fits}.");
     }
 }
 

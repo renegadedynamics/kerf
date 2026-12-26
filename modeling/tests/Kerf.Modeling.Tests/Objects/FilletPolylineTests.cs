@@ -58,6 +58,50 @@ public class FilletPolylineTests
         Assert.Contains("largest radius that fits the whole path is 10.", made.Error!.Message);
     }
 
+    private static void TheRadiusSaidBuilds(Result<FilletPolyline> refused, Func<double, Result<FilletPolyline>> with)
+    {
+        Assert.True(refused.IsFailure);
+        const string before = "fits the whole path is ";
+        string said = refused.Error!.Message[(refused.Error.Message.IndexOf(before, StringComparison.Ordinal) + before.Length)..].TrimEnd('.');
+        var built = with(double.Parse(said, System.Globalization.CultureInfo.InvariantCulture));
+        Assert.True(built.IsSuccess, $"{refused.Error.Message} But: {built.Error?.Message}");
+    }
+
+    // The radius named was rounded to one that left a line shorter than the tolerance, and was refused in its turn, naming itself
+    [Fact]
+    public void TheRadiusARefusalNamesBuilds()
+    {
+        Point3D[] path = [P(0, 1), P(0, 0), P(0.2, 0), P(-0.8, 1)];
+        TheRadiusSaidBuilds(FilletPolyline.Make(path, 0.06), r => FilletPolyline.Make(path, r));
+
+        var random = new Random(3);
+        int named = 0;
+        for (int k = 0; k < 300; k++)
+        {
+            Point3D[] p = [.. Enumerable.Range(0, 5).Select(_ => P(10 * random.NextDouble(), 10 * random.NextDouble()))];
+            double[] radii = [.. Enumerable.Range(0, 3).Select(_ => 0.2 + 4 * random.NextDouble())];
+            if (FilletPolyline.Make(p, radii) is not { IsFailure: true } refused)
+                continue;
+            string message = refused.Error!.Message;
+            var parts = System.Text.RegularExpressions.Regex.Matches(message[message.IndexOf(". ", StringComparison.Ordinal)..], @"([\d.E-]+) at \(([^)]*)\)");
+            if (System.Text.RegularExpressions.Regex.Match(message, @"fit at ([\d.E-]+) times") is { Success: true } times)
+            {
+                double part = double.Parse(times.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+                Assert.True(FilletPolyline.Make(p, [.. radii.Select(r => r * part)]).IsSuccess, message);
+                named++;
+            }
+            foreach (System.Text.RegularExpressions.Match one in parts)
+            {
+                int corner = Enumerable.Range(1, 3).Single(i => Kerf.Modeling.Formatting.Point(p[i]) == $"({one.Groups[2].Value})");
+                double[] changed = [.. radii];
+                changed[corner - 1] = double.Parse(one.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+                Assert.True(FilletPolyline.Make(p, changed).IsSuccess, message);
+                named++;
+            }
+        }
+        Assert.True(named > 100, $"{named} figures");
+    }
+
     [Fact]
     public void EachCornersOwnRadius()
     {
@@ -148,7 +192,8 @@ public class FilletPolylineTests
                 Assert.Equal(sides + turn.Sum(t => radius * (t - 2 * Math.Tan(t / 2))), path.Length, 5);
                 IsSmooth(path, close);
             }
-            Assert.True(FilletPolyline.Make(p, 1.001 * largest, close).IsFailure);
+            TheRadiusSaidBuilds(FilletPolyline.Make(p, 1.001 * largest, close), r => FilletPolyline.Make(p, r, close));
+            TheRadiusSaidBuilds(FilletPolyline.Make(p, 1.7 * largest, close), r => FilletPolyline.Make(p, r, close));
         }
     }
 
