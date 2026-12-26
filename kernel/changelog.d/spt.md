@@ -10,8 +10,11 @@
   decision 87402). A cut or union of several tools that comes out wrong is made with half of them, then with the rest. **New
   warning `boolean.retried-one-after-another`** (`BooleanDiagnostics.RetriedOneAfterAnother`).
 - **Fixed: a cut could lose part or all of its tool with nothing said, under an edge or a vertex of very large tolerance**
-  (decision 87403): 8% of a small ball cut from a tube (now right), and all of a cone's tip on a ring's side (now refused). Such a result is made again
-  as above, and the better one given; or it fails (`kerf.invalid-result`) where there is none and points say it is wrong.
+  (decision 87403): 8% of a small ball cut from a tube (now right), and all of a cone's tip on a
+  ring's side (now refused). Such a result is made again as above, and the better one given; or it fails (`kerf.invalid-result`) where there is none and points say it is wrong.
+- **Fixed: a union could lose whole solids with nothing said where one side held several** (decision 87406): a plate with a
+  ball touching it, joined to a rod through the ball, lost the ball. Crossings between a union's tools are now looked at too,
+  and unions, cuts and commons of several solids are checked at points on those solids' faces.
 - **A Boolean whose solids couldn't be built, or that met a point it couldn't place, is made again** as other failed ones are
   (decision 87405), called from Kerf.Modeling too.
 - **A Boolean that is refused after all takes longer to say so**, since more is tried first. One that is right as made

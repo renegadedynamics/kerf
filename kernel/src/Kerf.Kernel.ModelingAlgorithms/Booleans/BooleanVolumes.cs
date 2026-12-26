@@ -370,6 +370,7 @@ public static class BooleanVolumes
                 _ => null,
             }) ?? ProvedByPoints(rule, shared, fuzzyValue, Math.Min(a.Sum, b.Sum)) ?? ProvedByInputFaces(rule, shared, fuzzyValue, Math.Min(a.Sum, b.Sum))
               ?? ProvedInsideTools(rule, shared, fuzzyValue, Math.Min(a.Sum, b.Sum))
+              ?? ProvedLostOfSeveral(rule, shared, fuzzyValue)
               ?? ProvedThroughEachOther(rule, shared, fuzzyValue)
               // Kerf (decision 3148): a common of loose inputs, which those proofs ask only as deep as the loose tolerance, is asked
               // at a sound input's depth for a point in both inputs and out of it: what only that tolerance could excuse isn't
@@ -1747,6 +1748,94 @@ public static class BooleanVolumes
         return null;
     }
 
+    // Kerf (decision 87406): the proofs above ask an object of one solid and a tool of one solid, or a cut's several tools, as what
+    // several solids mean together isn't plain, and the volume of several proves little: a fuse is only known to be as large as its
+    // largest solid. A plate and a ball with a rod through it, all one object, fused with a small ball, gave the plate and the small
+    // ball alone, 65065 for 71828, valid and inside every rule. But what a point on one solid's face says needs no other: it is in the
+    // union, whatever the others are; it is in the cut if it is the object's and out of each tool; and in the common if a solid of
+    // the other side holds it. Two such points well outside the result prove that the result lost a part
+    private static Diagnostic? ProvedLostOfSeveral(BooleanKind rule, Shared shared, double fuzzyValue)
+    {
+        (Classified[] objects, Classified[] tools) = shared.Solids();
+        if (objects.Length == 1 && tools.Length == 1)
+        {
+            return null;
+        }
+        ResultBoundary boundary = shared.Boundary;
+        Classified result = shared.Result;
+        bool empty = result.Box.IsEmpty;
+        int found = 0;
+        Point3D first = default;
+        foreach ((Classified own, bool isObject) in objects.Select(static o => (o, true)).Concat(tools.Select(static t => (t, false))))
+        {
+            if (rule == BooleanKind.Cut && !isObject)
+            {
+                break;
+            }
+            Classified[] others = isObject ? tools : objects;
+            double depth = -1;
+            foreach (Face face in own.Shape.AllFaces())
+            {
+                Cancellation.ThrowIfRequested();
+                if (boundary.Has(face)
+                    || (face.BoundsOrThrow(optimal: false) is var faceBox && (faceBox.IsEmpty || !(faceBox.Minimum.DistanceTo(faceBox.Maximum) <= UnboundedFace)))
+                    || (rule == BooleanKind.Intersect && !others.Any(o => o.Box.Intersects(faceBox))))
+                {
+                    continue;
+                }
+                FaceSurfaceAdaptor surface = Bounded(face, out double fromU, out double toU, out double fromV, out double toV);
+                if (!double.IsFinite(fromU + toU + fromV + toV))
+                {
+                    continue;
+                }
+                FaceClassifier2D inFace = shared.FaceClassifiers.Of(face);
+                ResultBoundary.Here onIt = boundary.Near(face, surface);
+                for (int k = 0; k < InputFaceGrid * InputFaceGrid; k++)
+                {
+                    double u = fromU + (toU - fromU) * (k / InputFaceGrid + 1) / (InputFaceGrid + 1), v = fromV + (toV - fromV) * (k % InputFaceGrid + 1) / (InputFaceGrid + 1);
+                    var uv = new Point2D(u, v);
+                    if (inFace.Perform(uv) != Containment.In || onIt.HoldsInFace(uv))
+                    {
+                        continue;
+                    }
+                    Point3D point = surface.Value(u, v);
+                    if (onIt.HoldsOnPlane(point) || (!empty && result.Quick(point) != Containment.Out))
+                    {
+                        continue;
+                    }
+                    if (depth < 0)
+                    {
+                        if (!shared.Trustworthy)
+                        {
+                            return null;
+                        }
+                        depth = OverlapDepth * Math.Cbrt(VolumeOf(own.Shape)) + MarginOfTolerance * (shared.LargestTolerance + fuzzyValue);
+                    }
+                    bool should = rule switch
+                    {
+                        BooleanKind.Fuse => true,
+                        BooleanKind.Cut => others.All(o => o.Quick(point) == Containment.Out && o.Deep(point, depth)),
+                        _ => others.Any(o => o.Quick(point) == Containment.In && o.Deep(point, depth)),
+                    };
+                    if (!should || !(empty || result.Deep(point, depth)))
+                    {
+                        continue;
+                    }
+                    if (found++ == 0)
+                    {
+                        first = point;
+                    }
+                    if (found >= 2)
+                    {
+                        return Diagnostic.Error(DiagnosticCode.InvalidResult, string.Create(CultureInfo.InvariantCulture,
+                            $"The {Name(rule)}'s result is wrong: it lost part of an input, as the point ({Figure(first.X)}, {Figure(first.Y)}, {Figure(first.Z)}) and others are on its solids' faces, should be in the result and are outside it."));
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
     // A fuse no larger than its larger input holds the smaller one inside it, or has lost part of it: OCCT #1643 gives the body alone,
     // with the lip's part outside it gone, which no rule of volume can see (decision 1937). Two points on the smaller input's faces,
     // well outside the result, prove the second; the volume lost can be too small for a grid inside it to reach.
@@ -2424,6 +2513,10 @@ public static class BooleanVolumes
             {
                 tool.Destroy();
             }
+            foreach (Classified solid in _solids is { } solids ? solids.Objects.Concat(solids.Tools) : [])
+            {
+                solid.Destroy();
+            }
             // Kerf (decision 3124): what it built for its faces, to the operation's next check, where the check ran
             // to its end, no classification failed, nothing was reported to the scopes an operation warns from meanwhile, and
             // the settings are still those the work was made under
@@ -2463,6 +2556,20 @@ public static class BooleanVolumes
 
         // Each tool's classifier, the first the one Tool asks
         public Classified[] ToolsClassified => _tools ??= [Tool, .. tools.Skip(1).Select(t => new Classified(t, _intersectors, Reading))];
+
+        // Each side's solids, one by one, classified each by itself
+        public (Classified[] Objects, Classified[] Tools) Solids()
+        {
+            if (_solids is not { } solids)
+            {
+                Classified[] Of(IReadOnlyList<Shape> shapes) =>
+                    [.. shapes.SelectMany(static s => s.AllSolids()).Select(s => new Classified(s.AsShape(), _intersectors, Reading))];
+                _solids = solids = (Of(arguments), Of(tools));
+            }
+            return solids;
+        }
+
+        private (Classified[] Objects, Classified[] Tools)? _solids;
 
         public Classified Argument => _argument ??= new Classified(arguments[0], _intersectors, Reading);
 
