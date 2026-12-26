@@ -15,7 +15,7 @@
 - **Fixed: a union could lose whole solids with nothing said where one side held several** (decision 87406): a plate with a
   ball touching it, joined to a rod through the ball, lost the ball. Crossings between a union's tools are now looked at too,
   and unions, cuts and commons of several solids are checked at points on those solids' faces.
-  Of 21,000 sums and cuts of 3 to 5 ordinary solids that often touch, 302 were silently wrong and 1,053 refused; now none
+  Of 21,000 sums and cuts of 3 to 5 ordinary solids that often touch, 304 were silently wrong and 1,058 refused; now none
   is wrong and 22 are refused.
 - **A Boolean whose solids couldn't be built, or that met a point it couldn't place, is made again** as other failed ones are
   (decision 87405), called from Kerf.Modeling too.
