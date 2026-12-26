@@ -1225,7 +1225,7 @@ public class FilletPolyline : BaseWireObject
         Failures.Try(() => new FilletPolyline(points, radius, close));
 
     /// <summary>A polyline with every corner filleted to <paramref name="radius"/>.</summary>
-    /// <exception cref="ArgumentException">Fewer than two points, or a negative radius.</exception>
+    /// <exception cref="ArgumentException">Fewer than two points, or a radius that is negative or not finite.</exception>
     public FilletPolyline(IEnumerable<Point3D> points, double radius, bool close = false)
         : base(() => BuildShape([.. points], null, radius, close))
     {
@@ -1242,7 +1242,7 @@ public class FilletPolyline : BaseWireObject
         Failures.Try(() => new FilletPolyline(points, radii, close));
 
     /// <summary>A polyline with each corner filleted to its own radius (one per corner, in order).</summary>
-    /// <exception cref="ArgumentException">Fewer than two points, a radius count that doesn't match the corners, or a negative radius.</exception>
+    /// <exception cref="ArgumentException">Fewer than two points, a radius count that doesn't match the corners, or a radius that is negative or not finite.</exception>
     public FilletPolyline(IEnumerable<Point3D> points, IEnumerable<double> radii, bool close = false)
         : base(() => BuildShape([.. points], [.. radii], 0, close))
     {
@@ -1265,8 +1265,8 @@ public class FilletPolyline : BaseWireObject
         else if (radii.Count != points.Count - openEnds * 2)
             throw new LayerArgumentException($"radius list length ({radii.Count}) must match angle count ({points.Count - openEnds * 2})");
         foreach (var r in radii)
-            if (r < 0)
-                throw new LayerArgumentException($"radius {r} must be non-negative");
+            if (!(r >= 0) || double.IsInfinity(r))
+                throw new LayerArgumentException($"radius {r} must be non-negative and finite");
         return Failures.Building(() => "fillet polyline", () => Build(points, radii, close, openEnds));
     }
 
@@ -1276,74 +1276,142 @@ public class FilletPolyline : BaseWireObject
         if (close && points.Count < 3)
             throw Failures.Expected(ModelingDiagnostics.ConstructionFailed, "A closed FilletPolyline needs three or more distinct points.");
 
-        // The polyline
-        var edges = Enumerable.Range(0, points.Count - 1).Select(i => ShapeBuilders.LineEdge(points[i], points[i + 1])).ToList();
-        if (close && (edges[0].PositionAt(0) - edges[^1].PositionAt(1)).Magnitude > 1e-5)
-            edges.Add(ShapeBuilders.LineEdge(edges[^1].PositionAt(1), edges[0].PositionAt(0)));
-        var wireOfLines = WireExtensions.MakeWireOrEmpty(edges);
-
-        // The wire's vertices in the order of the points, so the fillets are in order
-        var wireVertices = wireOfLines.Vertices();
-        var orderedVertices = points.Select(p => wireVertices.MinBy(v => (p - v.Point).Magnitude)!).ToList();
-
-        // A fillet edge for each corner, or null for a sharp one (keyed as build123d's dict, so a repeated vertex counts once)
-        var wireEdges = wireOfLines.Edges();
-        var vertexToEdges = new List<(Vertex Vertex, List<Edge> Edges)>();
-        foreach (var v in orderedVertices)
-            if (!vertexToEdges.Any(entry => entry.Vertex == v))
-                vertexToEdges.Add((v, [.. wireEdges.Where(e => e.Vertices().Contains(v, ShapeComparer<Vertex>.Same))]));
-        var fillets = new List<Edge?>();
-        for (int i = 0; i < vertexToEdges.Count; i++)
+        // The sides: side i leaves point i. One of no length is refused as a line is
+        int count = points.Count, sideCount = close ? count : count - 1;
+        var sides = new (Point3D From, Point3D To, Vector3D Along, double Length)[sideCount];
+        for (int i = 0; i < sideCount; i++)
         {
-            var (vertex, corner) = vertexToEdges[i];
-            if (corner.Count != 2)
-                continue;
-            var currentRadius = radii[i - openEnds];
-            if (currentRadius == 0)
-            {
-                fillets.Add(null);
-                continue;
-            }
-            var others = corner.SelectMany(e => e.Vertices()).Where(ve => !ve.IsSame(vertex)).Distinct(ShapeComparer<Vertex>.Same).ToList();
-            var thirdEdge = ShapeBuilders.LineEdge(others[0].Point, others[1].Point);
-            var filletFace = FaceExtensions.MakeFromWires(WireExtensions.MakeWireOrEmpty([.. corner, thirdEdge]), null, null).Fillet2DOrThrow(currentRadius, [vertex]);
-            fillets.Add(filletFace.Edges().Where(GeometryKind.Circle)[0]);
+            var (from, to) = (points[i], points[(i + 1) % count]);
+            var length = (to - from).Magnitude;
+            if (length <= Tolerances.Linear)
+                ShapeBuilders.LineEdge(from, to);
+            sides[i] = (from, to, (to - from) / length, length);
         }
 
-        // The lines joining the fillets
-        var interior = new List<Edge>();
-        var endEdges = new List<Edge>();
-        if (close)
+        // Each corner's round, and how much it takes of its two sides, which depends on the angle between them alone: a
+        // point the path goes straight on through has no corner, and a sharp one takes nothing
+        var rounds = Rounds([.. Enumerable.Range(0, count).Select(i => i < openEnds || i >= count - openEnds ? 0.0 : radii[i - openEnds])]);
+        if (Tight(rounds) is { } tight)
+            throw DoesNotFit(tight);
+
+        (double Radius, double Reach, double Turn)[] Rounds(double[] radius)
         {
-            for (int i = 0; i < fillets.Count; i++)
+            var made = new (double Radius, double Reach, double Turn)[count];
+            for (int i = openEnds; i < count - openEnds; i++)
             {
-                var previous = fillets[(i - 1 + fillets.Count) % fillets.Count];
-                var current = fillets[i];
-                var start = previous is not { } before ? orderedVertices[(i - 1 + orderedVertices.Count) % orderedVertices.Count].Point : before.PositionAt(1);
-                var end = current is not { } arc ? orderedVertices[i].Point : arc.PositionAt(0);
-                interior.Add(ShapeBuilders.LineEdge(start, end));
+                if (radius[i] == 0)
+                    continue;
+                var (before, after) = (sides[(i - 1 + count) % count].Along, sides[i].Along);
+                var turn = Math.Atan2(before.Cross(after).Magnitude, before.Dot(after));
+                if (radius[i] < Constants.Tolerance)
+                    throw Failures.Expected(ModelingDiagnostics.FilletFailed,
+                        $"The corner at {Formatting.Point(points[i])} can't be filleted with a radius of {Formatting.Number(radius[i])}: it is under the "
+                        + $"tolerance of {Formatting.Number(Constants.Tolerance)}. A radius of 0 leaves the corner sharp.");
+                if (radius[i] * turn < Constants.Tolerance)
+                    continue;
+                if (Math.PI - turn < 1e-9)
+                    throw Failures.Expected(ModelingDiagnostics.FilletFailed,
+                        $"The corner at {Formatting.Point(points[i])} can't be filleted: the path turns straight back on itself there, and no arc touches both of its sides.");
+                made[i] = (radius[i], radius[i] * Math.Tan(turn / 2), turn);
             }
+            return made;
         }
-        else
+
+        // The first side its rounds don't fit on. Two rounds may meet on a side, or one use up an end side, exactly; past that
+        // the path would turn back on itself, and a line shorter than the tolerance can't be left between them
+        int? Tight((double Radius, double Reach, double Turn)[] given)
         {
-            for (int i = 0; i < fillets.Count - 1; i++)
+            for (int i = 0; i < sideCount; i++)
             {
-                var current = fillets[i];
-                var next = fillets[i + 1];
-                // + 1 as the first vertex has no fillet
-                var start = current is not { } arc ? orderedVertices[i + 1].Point : arc.PositionAt(1);
-                var end = next is not { } after ? orderedVertices[i + 2].Point : after.PositionAt(0);
-                interior.Add(ShapeBuilders.LineEdge(start, end));
+                var taken = given[i].Reach + given[(i + 1) % count].Reach;
+                var left = sides[i].Length - taken;
+                if (left < -Tolerances.Linear || (left > Tolerances.Linear && left < Constants.Tolerance && taken > 0))
+                    return i;
             }
-            var startEdge = fillets[0] is { } first
-                ? ShapeBuilders.LineEdge(wireOfLines.PositionAt(0), first.PositionAt(0))
-                : ShapeBuilders.LineEdge(wireOfLines.PositionAt(0), orderedVertices[1].Point);
-            var endEdge = fillets[^1] is { } last
-                ? ShapeBuilders.LineEdge(last.PositionAt(1), wireOfLines.PositionAt(1))
-                : ShapeBuilders.LineEdge(orderedVertices[^2].Point, wireOfLines.PositionAt(1));
-            endEdges = [startEdge, endEdge];
+            return null;
         }
-        return WireExtensions.MakeWireOrEmpty([.. endEdges, .. interior, .. fillets.OfType<Edge>()]);
+
+        // The figure as said, rounded down from the largest that fits to the first of fewer digits with which the whole path builds
+        string? Said(double largest, Func<double, double[]> radiusOf)
+        {
+            for (int digits = 6; digits > 0 && largest >= Constants.Tolerance; digits--)
+            {
+                var unit = Math.Pow(10, Math.Floor(Math.Log10(largest)) - digits + 1);
+                foreach (var steps in new[] { Math.Round(largest / unit), Math.Floor(largest / unit), Math.Floor(largest / unit) - 1 })
+                {
+                    var said = Formatting.Number(double.Parse((steps * unit).ToString("G6", System.Globalization.CultureInfo.InvariantCulture), System.Globalization.CultureInfo.InvariantCulture));
+                    var value = double.Parse(said, System.Globalization.CultureInfo.InvariantCulture);
+                    if (value < Constants.Tolerance || value > largest * (1 + 1e-9))
+                        continue;
+                    var tried = radiusOf(value);
+                    if (tried.All(r => r == 0 || r >= Constants.Tolerance) && Tight(Rounds(tried)) is null)
+                        return said;
+                }
+            }
+            return null;
+        }
+
+        ModelingException DoesNotFit(int tight)
+        {
+            static string Reach(double value) => value.ToString("G6", System.Globalization.CultureInfo.InvariantCulture);
+            int next = (tight + 1) % count;
+            var (from, to, _, length) = sides[tight];
+            var (first, second) = (rounds[tight], rounds[next]);
+            var left = length - first.Reach - second.Reach;
+            var side = $"the side from {Formatting.Point(from)} to {Formatting.Point(to)}, {Reach(length)} long";
+            var (corner, only) = first.Reach > 0 ? (from, first) : (to, second);
+            var what = first.Reach > 0 && second.Reach > 0
+                ? $"the rounds at its two ends, of radius {Formatting.Number(first.Radius)} and {Formatting.Number(second.Radius)}, take {Reach(first.Reach)} and {Reach(second.Reach)} of it"
+                : $"the round at {Formatting.Point(corner)}, of radius {Formatting.Number(only.Radius)}, takes {Reach(only.Reach)} of it";
+            var why = left < 0
+                ? $"The radius is too large for {side}: {what}."
+                : $"The radius all but uses up {side}: {what}, which leaves {Reach(left)}, under the tolerance of {Formatting.Number(Constants.Tolerance)}.";
+
+            double[] given = [.. rounds.Select(r => r.Radius)];
+            // Every radius made smaller alike: the largest part of them that fits every side
+            var part = Enumerable.Range(0, sideCount).Select(i => (sides[i].Length, Reach: rounds[i].Reach + rounds[(i + 1) % count].Reach))
+                .Where(s => s.Reach > 0).Min(s => s.Length / s.Reach);
+            var radiuses = given.Where(r => r > 0).Distinct().ToList();
+            if (radiuses.Count == 1)
+                return Refused(Said(radiuses[0] * part, value => [.. given.Select(r => r > 0 ? value : 0)]) is { } all
+                    ? $"The largest radius that fits the whole path is {all}." : null);
+
+            // One of the two corners' own radius, the others as they are; or, where another side is too short as well, all of them
+            var single = new[] { tight, next }.Where(i => given[i] > 0).Select(i =>
+            {
+                var room = new[] { (Side: i, Other: (i + 1) % count), (Side: (i - 1 + count) % count, Other: (i - 1 + count) % count) }
+                    .Min(s => sides[s.Side].Length - rounds[s.Other].Reach);
+                return (At: points[i], Said: room > 0 ? Said(given[i] * room / rounds[i].Reach, value => [.. given.Select((r, k) => k == i ? value : r)]) : null);
+            }).Where(s => s.Said is not null).Select(s => $"{s.Said} at {Formatting.Point(s.At)}").ToList();
+            if (single.Count > 0)
+                return Refused($"The largest radius that fits, the others as they are, is {string.Join(", or ", single)}.");
+            return Refused(Said(part, value => [.. given.Select(r => r * value)]) is { } times ? $"All the radii together fit at {times} times what they are." : null);
+
+            ModelingException Refused(string? fits) =>
+                Failures.Expected(ModelingDiagnostics.FilletFailed, $"{why} {fits ?? "No radius fits it."}");
+        }
+
+        // The arcs, from the side before each corner to the side after it, and the lines left between them
+        Point3D Start(int i) => points[i] + sides[i].Along * rounds[i].Reach;
+        Point3D End(int i) => points[i] - sides[(i - 1 + count) % count].Along * rounds[i].Reach;
+        Edge? Left(int i)
+        {
+            int next = (i + 1) % count;
+            return sides[i].Length - rounds[i].Reach - rounds[next].Reach <= Tolerances.Linear ? null : ShapeBuilders.LineEdge(Start(i), End(next));
+        }
+        Edge Arc(int i)
+        {
+            var (before, after) = (sides[(i - 1 + count) % count].Along, sides[i].Along);
+            var normal = before.Cross(after);
+            var toCenter = normal.Cross(before).Normalized();
+            return ShapeBuilders.CircularEdge(rounds[i].Radius, Frame3D.At(End(i) + toCenter * rounds[i].Radius, -toCenter, normal),
+                                              Angle.FromDegrees(0), Angle.FromRadians(rounds[i].Turn));
+        }
+        var arcs = Enumerable.Range(0, count).Where(i => rounds[i].Radius > 0).Select(Arc);
+        // The ends' lines first, then those between the corners, then the arcs; a closed path from the side before its first point
+        int[] order = close ? [sideCount - 1, .. Enumerable.Range(0, sideCount - 1)]
+            : sideCount == 1 ? [0] : [0, sideCount - 1, .. Enumerable.Range(1, sideCount - 2)];
+        return WireExtensions.MakeWireOrEmpty([.. order.Select(Left).OfType<Edge>(), .. arcs]);
     }
 }
 
