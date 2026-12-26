@@ -262,9 +262,10 @@ internal class MeshContext : ToolContext
     /// <inheritdoc cref="FirstModel"/>
     internal ModelModel? SecondModel { get; private set; }
 
-    // (one the first model has no triangles of may have none turned over: nothing else vouches for a mesh of it)
+    // (one the first model has no triangles of, or folded ones kept for want of others, may have none turned over: nothing else
+    // vouches for a mesh of it)
     private static bool IsMoreFolded(FaceModel first, FaceModel second) =>
-        second.MadeTriangulation is { } now && MeshRefinement.IsMoreFolded(second.GetSurface(), first.MadeTriangulation ?? new Triangulation(), now, null);
+        second.MadeTriangulation is { } now && MeshRefinement.IsMoreFolded(second.GetSurface(), (first.FoldedKept ? null : first.MadeTriangulation) ?? new Triangulation(), now, null);
 
     // Whether one of the faces has a mesh in the first model, if only in part, and none in the second
     private static bool Loses(ModelModel first, ModelModel second, List<int> faces) =>
@@ -273,7 +274,7 @@ internal class MeshContext : ToolContext
     // Of a face that has been meshed: whether nothing came of it
     private static bool IsLost(FaceModel dFace) => dFace.IsSet(StatusModel.Failure) || dFace.MadeTriangulation is not { TriangleCount: > 0 };
 
-    private static bool IsFaulty(FaceModel dFace) => IsLost(dFace) || dFace.Open;
+    private static bool IsFaulty(FaceModel dFace) => IsLost(dFace) || dFace.Open || dFace.FoldedKept;
 
     private static List<int> Faces(ModelModel model, Predicate<FaceModel> which)
     {

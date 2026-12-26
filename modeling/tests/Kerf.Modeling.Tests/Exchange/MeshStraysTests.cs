@@ -861,6 +861,27 @@ public class MeshStraysTests
         }
     }
 
+    [Fact]
+    public void Triangles_folded_about_internal_edges_are_kept_and_said_where_the_face_would_have_none()
+    {
+        // A round post with one on it that dips in from its circle fifteen times by 0.001. The sum leaves internal edges on a flat
+        // face, whose mesh is folded and can't be made again: the face was left out, a sixth of the part's volume (decision 84453)
+        const double radius = 4.455987572882319;
+        Point3D At(double angle)
+        {
+            double r = radius - 0.0010708661308098234 * Math.Pow(0.5 - 0.5 * Math.Cos(15 * angle), 1.087119749787785);
+            return new(r * Math.Cos(angle), r * Math.Sin(angle), 0);
+        }
+
+        Part under = (Part)Extrude(new Circle(radius), 5).Value;
+        Part over = (Part)Extrude(FillOutline([new Spline(Enumerable.Range(0, 120).Select(i => At(2 * Math.PI * i / 120)), true)]).Value, 5).Value;
+        Part sum = under + Placement.Translation(0, 0, 5) * over;
+        var meshed = sum.Shape.Mesh(new MeshOptions { LinearDeflection = 0.026051143424499885, AngularDeflection = Angle.FromRadians(0.5) });
+        Assert.InRange(Volume(meshed.Value) / sum.Volume, 0.995, 1.0);
+        Assert.Single(meshed.Diagnostics, d => d.Code.Value == "mesh.faces-not-meshed");
+        Assert.All(meshed.Value.Faces, f => Assert.True(f.TriangleCount > 0));
+    }
+
     // Issue 253: a drilled cone was up to 4.1 times its deflection off, with a warning on nearly every one
     [Theory]
     [InlineData(5, 0.1)]

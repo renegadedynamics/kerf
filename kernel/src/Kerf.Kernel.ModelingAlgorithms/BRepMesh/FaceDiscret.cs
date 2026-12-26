@@ -147,6 +147,7 @@ internal class FaceDiscret : ModelAlgo
             meshingAlgo.Perform(dFace, _parameters, range);
 
             Retry(dFace, deflection, range);
+            KeepFolded(dFace, deflection, range);
             dFace.Open = dFace.MadeTriangulation is not null && !IsWholeByNodes(dFace) && !IsWhole(dFace, strict: true);
         }
         catch (Exception exception) when (IsCaughtFailure(exception))
@@ -256,6 +257,35 @@ internal class FaceDiscret : ModelAlgo
         }
     }
 
+    // Kerf: meshes a face left with no triangles once more and keeps those that fold about its internal edges, where their area was
+    // about the face's own (decision 84453). It has a mesh that covers it nearly once instead of none, and is said not to be sound
+    private void KeepFolded(FaceModel dFace, double deflection, ProgressRange range)
+    {
+        if (!dFace.FoldedDropped || dFace.MadeTriangulation is { TriangleCount: > 0 } || dFace.EdgesOffSurface || !range.More())
+        {
+            return;
+        }
+
+        var first = new Made(dFace);
+        dFace.UnsetStatus(StatusModel.Failure);
+        dFace.SetDeflection(deflection);
+        dFace.FoldedKept = true;
+        _algoFactory!.GetAlgo(dFace.GetSurface().GetType(), _parameters)!.Perform(dFace, _parameters, range);
+        long steps = MeshWork.Measure * (long)(dFace.MadeTriangulation?.TriangleCount ?? 0);
+        _parameters.Work?.Count(steps, 0);
+        if (dFace.IsSet(StatusModel.Failure) || dFace.MadeTriangulation is not { TriangleCount: > 0 } mesh || !HasOwnArea(dFace, mesh))
+        {
+            first.Restore(dFace);
+            dFace.FoldedKept = false;
+        }
+
+        dFace.Holed = dFace.FoldedKept;
+    }
+
+    /// <summary>Kerf: whether the mesh's area is within 2 per cent of the face's own (decision 84453).</summary>
+    internal static bool HasOwnArea(FaceModel dFace, Triangulation mesh) =>
+        OwnArea(dFace) is { } own && Math.Abs(Area(mesh) - own) <= 0.02 * own;
+
     /// <summary>
     /// Kerf: gives a face the mesh made of the same one in another model of the shape, where neither has points the other doesn't,
     /// so that it isn't made twice; whether it did (decision 84406).
@@ -269,7 +299,7 @@ internal class FaceDiscret : ModelAlgo
         }
 
         new Made(from).Restore(dFace);
-        (dFace.Open, dFace.Holed, dFace.Meshed) = (from.Open, from.Holed, true);
+        (dFace.Open, dFace.Holed, dFace.FoldedKept, dFace.Meshed) = (from.Open, from.Holed, from.FoldedKept, true);
         budget?.Commit(dFace.MadeTriangulation?.TriangleCount ?? 0);
         return true;
 
@@ -355,16 +385,15 @@ internal class FaceDiscret : ModelAlgo
     }
 
     // The area of the face's mesh, zero if it has none
-    private static double Area(FaceModel dFace)
+    private static double Area(FaceModel dFace) => dFace.MadeTriangulation is { } mesh ? Area(mesh) : 0.0;
+
+    private static double Area(Triangulation mesh)
     {
         double area = 0.0;
-        if (dFace.MadeTriangulation is { } mesh)
+        for (int i = 1; i <= mesh.TriangleCount; ++i)
         {
-            for (int i = 1; i <= mesh.TriangleCount; ++i)
-            {
-                mesh.Triangle(i).Get(out int a, out int b, out int c);
-                area += 0.5 * (mesh.Node(b) - mesh.Node(a)).Cross(mesh.Node(c) - mesh.Node(a)).Magnitude;
-            }
+            mesh.Triangle(i).Get(out int a, out int b, out int c);
+            area += 0.5 * (mesh.Node(b) - mesh.Node(a)).Cross(mesh.Node(c) - mesh.Node(a)).Magnitude;
         }
 
         return area;

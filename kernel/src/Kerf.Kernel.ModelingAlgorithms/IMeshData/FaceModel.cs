@@ -55,6 +55,18 @@ internal abstract class FaceModel : TessellatedShapeModel, IStatusOwnerModel
     internal bool Holed { get; set; }
 
     /// <summary>
+    /// Kerf: whether triangles of the face that fold about its internal edges, and couldn't be made again, were dropped though their
+    /// area is about the face's own (decision 84453).
+    /// </summary>
+    internal bool FoldedDropped { get; set; }
+
+    /// <summary>
+    /// Kerf: whether such triangles are kept, as the face would have none without them (decision 84453). It is then always said to
+    /// have a hole, and counts as a faulty one.
+    /// </summary>
+    internal bool FoldedKept { get; set; }
+
+    /// <summary>
     /// Kerf: whether the healer joined the face's internal edges to its outline, without which the face was lost (decision
     /// 3734).
     /// </summary>

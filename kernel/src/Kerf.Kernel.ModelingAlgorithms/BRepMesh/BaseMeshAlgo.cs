@@ -391,13 +391,18 @@ internal abstract class BaseMeshAlgo : MeshAlgo
             Point2D[] at = StructureNodes(triangulation.NodeCount);
             if (!ConstrainedMesh.IsSound(triangulation, at, outline))
             {
-                if ((ConstrainedMesh.Made(triangulation, at, inside, outline, _structure!.Count) ?? MadeByWires(triangulation, at)) is not { } sound)
+                if ((ConstrainedMesh.Made(triangulation, at, inside, outline, _structure!.Count) ?? MadeByWires(triangulation, at)) is { } sound)
                 {
+                    triangulation = sound;
+                }
+                else if (!_dFace!.FoldedKept)
+                {
+                    // (if nothing else comes of the face it is meshed once more and they are kept)
+                    _structure.Count(MeshWork.Measure * (long)triangulation.TriangleCount);
+                    _dFace.FoldedDropped |= FaceDiscret.HasOwnArea(_dFace, triangulation);
                     Broke = true;
                     return;
                 }
-
-                triangulation = sound;
             }
 
             // (and a triangle there that is the right way round in the parameters can still face against the surface)
