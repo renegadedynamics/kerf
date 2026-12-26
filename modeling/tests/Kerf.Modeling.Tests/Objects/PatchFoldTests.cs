@@ -259,6 +259,38 @@ public class PatchFoldTests
         }
     }
 
+    // A notch in a tube's wall, its arc whole and part of the upright beside it, asked as a plate, which can't be made with
+    // both held: it is made as without the switch, and that is said
+    [Fact]
+    public void A_plate_that_cannot_hold_an_edge_along_part_of_an_edge_is_made_without_it_and_says_so()
+    {
+        const double Radius = 8, Up = 6;
+        var rod = new Cylinder(Radius, 20).Cut([(IShape)(Placement.Translation(Radius, Radius, 10) * new Box(2 * Radius, 2 * Radius, 20))]);
+        Face side = rod.Faces().Where(f => f.GeometryKind == GeometryKind.Cylinder).MaxBy(f => f.Area);
+        Edge arc = side.Edges().Where(e => e.GeometryKind == GeometryKind.Circle).MinBy(e => e.PositionAt(0.5).DistanceTo(P(5.6, 5.6, 0)));
+        Edge over = Curve(x =>
+        {
+            double r = Radius + 0.5 * x * x * (1 - x);
+            return P(r * Math.Cos(x * Math.PI / 2), r * Math.Sin(x * Math.PI / 2), Up);
+        }, 1);
+        IShape[] loop = [arc, Line(P(Radius, 0, 0), P(Radius, 0, Up)), over, Line(P(0, Radius, Up), P(0, Radius, 0))];
+        var options = new PatchOptions { TangentTo = [side], Tolerance = 0.005, AngularTolerance = Angle.FromDegrees(0.05), VariationalFirst = false };
+        var today = Patch.Make(loop, options);
+        Assert.True(today.IsSuccess, today.Error?.Message);
+        PatchBuilder.PartsBeside.Value = true;
+        try
+        {
+            var made = Patch.Make(loop, options);
+            Assert.True(made.IsSuccess, made.Error?.Message);
+            Assert.Equal(today.Value.Area, made.Value.Area);
+            Assert.Contains(made.Diagnostics, d => d.Code == ModelingDiagnostics.PatchTangentFace && !d.IsError && d.Message.Contains("with it held the patch couldn't be made"));
+        }
+        finally
+        {
+            PatchBuilder.PartsBeside.Value = false;
+        }
+    }
+
     // A wall like Ribbon's, its two ends bent out in the middle by 3 mm, which makes six sides: a fill
     private static IShape[] BentRibbon(double degrees)
     {
@@ -350,6 +382,15 @@ public class PatchFoldTests
             Assert.False(near.IsError);
             Assert.InRange(Value(near, "distance"), 0.3 * -poke, tolerance);
         }
+    }
+
+    // Asked with a token of its own, so that nothing else in it is told to stop
+    [Fact]
+    public void The_search_for_a_fills_crossing_can_be_cancelled()
+    {
+        var fill = Patch.Make(BentRibbon(335), new PatchOptions { Tolerance = 0.05 }).Value.Faces()[0];
+        Assert.Null(PatchBuilder.CrossingIn(fill, 0, CancellationToken.None));
+        Assert.ThrowsAny<OperationCanceledException>(() => PatchBuilder.CrossingIn(fill, 0, new CancellationToken(true)));
     }
 
     // The fill's surface crosses itself beyond a corner, outside the loop: the patch is sound, and is made
@@ -521,6 +562,18 @@ public class PatchFoldTests
         }
     }
 
+    // Here neither proof can tell, and the grid of normals sees a fold that a far finer one doesn't: the exact patch is made
+    // and said not to be proved, not given up for the blend (decision 84302)
+    [Fact]
+    public void An_exact_patch_the_proof_cannot_decide_on_is_looked_at_more_finely()
+    {
+        var made = Exactly(Square(243));
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Equal(PatchConstruction.Coons, made.Value.Report.Construction);
+        Assert.False(IsBlend(made));
+        Assert.Contains("couldn't be shown not to fold", Folds(made)!.Message);
+    }
+
     // Four arcs on a square's corners, moved: another run of random loops
     private static Edge[] Square(int seed)
     {
@@ -650,6 +703,22 @@ public class PatchFoldTests
         var made = Patch.Make(square, new PatchOptions { Points = [P(0, 0, 1)], Tolerance = tolerance });
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.InRange(made.Value.Report.Deviation!.Value, 0, tolerance);
+    }
+
+    // Three times how far this loop's plate is off is over a hundredth of the loop's size: no tolerance to try
+    [Fact]
+    public void A_plate_refused_for_lying_far_off_names_no_tolerance_out_of_all_measure()
+    {
+        var loop = Bowed(Arcs(9), 0.8252);
+        const double Tolerance = 0.01;
+        var refused = Patch.Make(loop.Cast<IShape>(), new PatchOptions { Tolerance = Tolerance });
+        Assert.Equal(ModelingDiagnostics.PatchInexact, refused.Error!.Code);
+        var said = System.Text.RegularExpressions.Regex.Match(refused.Error.Message, @"surface is (\S+) mm off");
+        Assert.True(said.Success, refused.Error.Message);
+        // Near enough for a tolerance to be named, were it not for its size
+        Assert.InRange(double.Parse(said.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture), 0.15, 100 * Tolerance);
+        Assert.DoesNotContain("A Tolerance of", refused.Error.Message);
+        Assert.Contains("Patch the loop in parts", refused.Error.Message);
     }
 
     [Fact]

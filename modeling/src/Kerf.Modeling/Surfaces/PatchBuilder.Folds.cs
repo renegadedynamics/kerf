@@ -38,7 +38,7 @@ internal static partial class PatchBuilder
 
         // Whether the proof has the say over a grid of normals that sees a fold: it does where it knows, and where it doesn't
         // if neither a fold nor a crossing is found on grids far finer
-        public bool OverGrid => Proof.Outcome != SurfaceFoldOutcome.NotProved || !PatchBuilder.Folds(_face, FinerFoldGrid) && CrossingIn(_face, 0) is null;
+        public bool OverGrid => Proof.Outcome != SurfaceFoldOutcome.NotProved || !PatchBuilder.Folds(_face, FinerFoldGrid) && CrossingIn(_face, 0, Cancellation.Current) is null;
     }
 
     // A Coons patch that folds or passes through itself, as the error; null if it is proved not to, or that isn't known,
@@ -86,7 +86,7 @@ internal static partial class PatchBuilder
             return null;
         if (proof.Outcome == SurfaceFoldOutcome.Folds && proof.At is { } fold && Holds(face, fold))
             return Refused("folds over itself", fold);
-        if (CrossingIn(face, tolerance) is not var (at, apart))
+        if (CrossingIn(face, tolerance, Cancellation.Current) is not var (at, apart))
             return null;
         if (apart == 0)
             return Refused("passes through itself, or comes within a micron of it,", at);
@@ -104,12 +104,12 @@ internal static partial class PatchBuilder
     // face's boundary with the two sheets of the face no more than the tolerance from each other there, and how far that is
     // at most. From each two triangles of a grid over it that cross, by Newton's method to a point the surface has at two
     // parameters, and from there along the curve the two sheets cross in to where that lies deepest in the face. Null if
-    // none is found, which a crossing smaller than the grid's cells may be
-    private static (Point3D At, double Apart)? CrossingIn(Face face, double tolerance)
+    // none is found, which a crossing smaller than the grid's cells may be. The classifier looks for a cancellation itself, at
+    // each of the grid's points, and `cancel` is for the rest
+    internal static (Point3D At, double Apart)? CrossingIn(Face face, double tolerance, CancellationToken cancel)
     {
         if (!face.ToSurface().TryGetValue(out var surface))
             return null;
-        var cancel = Cancellation.Current;
         var classifier = face.ParameterClassifier();
         var (bu, bv) = surface.Bounds;
         const int n = CrossingGrid;
@@ -120,7 +120,6 @@ internal static partial class PatchBuilder
         var reach = new bool[n, n];
         for (int i = 0; i <= n; i++)
         {
-            Cancellation.ThrowIfRequested(cancel);
             for (int j = 0; j <= n; j++)
             {
                 double u = bu.Minimum + i * du, v = bv.Minimum + j * dv;
