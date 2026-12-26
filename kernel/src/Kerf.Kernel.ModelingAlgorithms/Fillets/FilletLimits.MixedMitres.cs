@@ -111,9 +111,16 @@ internal static partial class FilletLimits
                 }
                 singles.Add(single.AllSolids()[0]);
             }
-            if (Boolean(new EngineCommon(), singles[0], singles.Skip(1), out _) is not { } common || common.AllSolids().Length != 1)
+
+            // One after another: several tools in one Boolean count as what any of them holds, not what all do (decision 87307)
+            Shape common = singles[0];
+            foreach (Shape single in singles.Skip(1))
             {
-                return null;
+                if (Boolean(new EngineCommon(), common, [single], out _) is not { } both || both.AllSolids().Length != 1)
+                {
+                    return null;
+                }
+                common = both;
             }
             double expected = Integral.Volume(common);
             return Differs(actual, expected) ? Wrong(actual, expected) : null;

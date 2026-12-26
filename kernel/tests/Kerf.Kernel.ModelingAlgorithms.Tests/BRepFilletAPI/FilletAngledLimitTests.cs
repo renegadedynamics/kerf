@@ -317,6 +317,26 @@ public class FilletAngledLimitTests
         return 8 * (37.5 * root - r * r * (1 / root - Math.PI / 6)) - top + Over(AtEnd, 0, Math.PI / 3);
     }
 
+    [Fact]
+    public void A_corner_of_two_angles_is_held_to_what_every_edge_leaves_not_any_of_them()
+    {
+        // The same corner with a third edge across the prism, along its foot: the right answer passes and one with an edge left out doesn't. In one
+        // Boolean the second and third counted as what either has, and the right answer was refused (decision 87307)
+        Shape hex = Prism(8, Hexagon);
+        Edge top = TopEdge(hex, 8, Hexagon[0], Hexagon[1]);
+        Edge upright = AtCorner(hex, 8, Hexagon[1]).Single(Upright);
+        Edge foot = hex.AllEdges().Single(e => e.AllVertices().All(static v => Math.Abs(v.Point.Z) < 1e-9)
+                                               && e.AllVertices().All(v => new[] { Hexagon[3], Hexagon[4] }.Any(p => Math.Abs(v.Point.X - p.X) + Math.Abs(v.Point.Y - p.Y) < 1e-9)));
+        Edge[] edges = [upright, top, foot];
+        Shape Alone(Edge edge) => Made(hex.Chamfer([edge], 4.4), "alone");
+        Shape two = Kerf.Booleans.BooleanOperations.Intersect([Alone(upright)], [Alone(top)]).Value.Shape;
+        Shape three = Kerf.Booleans.BooleanOperations.Intersect([two], [Alone(foot)]).Value.Shape;
+        Assert.True(two.IntegrateVolume(Precise).Value - three.IntegrateVolume(Precise).Value > 1);
+        Diagnostic? Wrong(Shape made) => FilletLimits.WrongAtMixedMitre(hex, edges, made, e => Alone(e), "chamfer", "length", 4.4, static _ => 4.4);
+        Assert.Null(Wrong(three));
+        Assert.NotNull(Wrong(two));
+    }
+
     private static double DistanceToLine((double X, double Y) p, (double X, double Y) a, (double X, double Y) b) =>
         Math.Abs((b.X - a.X) * (a.Y - p.Y) - (a.X - p.X) * (b.Y - a.Y)) / Math.Sqrt((b.X - a.X) * (b.X - a.X) + (b.Y - a.Y) * (b.Y - a.Y));
 }
