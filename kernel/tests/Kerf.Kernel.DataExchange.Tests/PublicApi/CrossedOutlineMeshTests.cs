@@ -2,6 +2,7 @@
 
 using Kerf.Exchange;
 using Kerf.Geometry;
+using Kerf.Measurement;
 using Kerf.Meshing;
 using Kerf.Topology;
 using Xunit;
@@ -50,7 +51,7 @@ public class CrossedOutlineMeshTests
     [Theory]
     [InlineData(0.398)]
     [InlineData(1.99)]
-    public void A_face_whose_edges_leave_a_vertex_along_each_other_is_meshed_whole_or_said_to_be_open(double deflection)
+    public void A_face_whose_edges_leave_a_vertex_along_each_other_is_meshed_whole(double deflection)
     {
         // The nodes beside the vertex lie on each other's links however often those are halved, so the outline is never clear of
         // itself
@@ -66,6 +67,29 @@ public class CrossedOutlineMeshTests
         Result<ShapeMesh> meshed = solid.Mesh(new MeshOptions { LinearDeflection = deflection, AngularDeflection = Angle.FromRadians(0.5) });
         int open = meshed.Value.ToPointTriangleArray().SelectMany(q => new[] { (q.A, q.B), (q.B, q.C), (q.C, q.A) })
             .CountBy(e => (Math.Min(e.Item1, e.Item2), Math.Max(e.Item1, e.Item2))).Count(e => e.Value % 2 == 1);
-        Assert.Equal(open > 0, meshed.Diagnostics.Any(d => d.Code.Value == "mesh.open"));
+        Assert.Equal(0, open);
+        Assert.DoesNotContain(meshed.Diagnostics, d => d.Code.Value is "mesh.open" or "mesh.faces-not-meshed");
+    }
+
+    [Theory]
+    [InlineData(0.028)]
+    [InlineData(0.56)]
+    public void A_ring_far_narrower_than_the_deflection_is_covered(double deflection)
+    {
+        // OCCT's bug28377: a ring 0.00005 wide round half a circle of radius 14, a lone face, so nothing says it if its mesh
+        // is a triangle or two across the circle. It needs over sixteen times the points it had
+        string path = Path.Combine(RWStlNativeTests.OcctTestDataDir, "brep", "bug28377_problemface.brep");
+        if (!File.Exists(path))
+        {
+            // The corpus (tools/get-occt-testdata.ps1) isn't here
+            return;
+        }
+
+        using FileStream data = File.OpenRead(path);
+        Shape face = Brep.Read(data).Value;
+        ShapeMesh mesh = face.Mesh(new MeshOptions { LinearDeflection = deflection, AngularDeflection = Angle.FromRadians(0.5) }).Value;
+        Point3D[] at = [.. mesh.ToPointArray()];
+        double area = mesh.ToPointTriangleArray().Sum(t => (at[t.B] - at[t.A]).Cross(at[t.C] - at[t.A]).Magnitude / 2), own = face.IntegrateArea().Value;
+        Assert.InRange(area, 0.9 * own, 1.1 * own);
     }
 }

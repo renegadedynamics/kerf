@@ -75,11 +75,10 @@ internal abstract class BaseMeshAlgo : MeshAlgo
             _limit = Deflection.AskedLimit(dFace, parameters);
             _made = !ToAsked && dFace.RaisedDeflection > 0 ? dFace.RaisedDeflection : dFace.GetDeflection();
             _raised = _made > _limit * (1 + 1e-9);
-            _structure = new DataStructureOfDelaun(storage: MeshWorkStorage.Rent()) { InProportion = true, WalksLimited = parameters.SecondTry };
+            _structure = new DataStructureOfDelaun(storage: MeshWorkStorage.Rent()) { InProportion = true, Work = parameters.Work };
             if (parameters.Budget is { } budget)
             {
                 _structure.MaxCircleEntries = budget.MaxCircleEntries;
-                _structure.GivenUp = parameters.SecondTry ? budget : null;
             }
 
             _nodesMap = new List<Point3D>();
@@ -115,7 +114,7 @@ internal abstract class BaseMeshAlgo : MeshAlgo
 
         if (_structure is not null)
         {
-            dFace.Walks = (_structure.WalkSteps, _structure.WalkLimit);
+            _structure.HandOnWork();
         }
 
         _dFace = null; // Do not hold link to face.
@@ -380,6 +379,8 @@ internal abstract class BaseMeshAlgo : MeshAlgo
             return;
         }
 
+        _structure!.Count(MeshWork.Measure * (long)triangulation.TriangleCount);
+
         CollectNodes(triangulation);
 
         // Kerf: a triangulation with a hole or a fold about the face's internal edges is made again on the same nodes (decision
@@ -390,7 +391,7 @@ internal abstract class BaseMeshAlgo : MeshAlgo
             Point2D[] at = StructureNodes(triangulation.NodeCount);
             if (!ConstrainedMesh.IsSound(triangulation, at, outline))
             {
-                if (ConstrainedMesh.Made(triangulation, at, inside, outline) is not { } sound)
+                if (ConstrainedMesh.Made(triangulation, at, inside, outline, _structure!.Count) is not { } sound)
                 {
                     Broke = true;
                     return;
@@ -441,6 +442,7 @@ internal abstract class BaseMeshAlgo : MeshAlgo
             if (furthest > limit
                 && MeshRefinement.Refined(_dFace!.GetSurface(), Checker(), triangulation, EdgeLinks(), _raised ? found.Past : found.Suspects, limit, _parameters.MinSize, most, Nearer * furthest) is { } refined)
             {
+                _structure!.Count(MeshWork.Measure * (long)refined.TriangleCount);
                 // It takes the first's place only if it is nearer, with no more folds and no more triangles of no width
                 MeshMeasure after = Measured(refined, out _, found);
                 if ((IsNearer(after, measure) || Math.Max(after.Footed, after.Unfooted) <= limit)

@@ -5,6 +5,7 @@
 using Kerf.Engine.Foundation;
 using Kerf.Engine.Foundation.Std;
 using Kerf.Engine.Geometry;
+using Kerf.Engine.Meshing.Tools;
 using Kerf.Geometry;
 
 namespace Kerf.Engine.Meshing;
@@ -111,6 +112,7 @@ internal class DelaunayDeflectionControlMeshAlgo<RangeSplitter> : DelaunayNodeIn
             {
                 break;
             }
+            GetStructure().Count(MeshWork.Control * (long)GetStructure().ElementsOfDomain().Extent());
             // Iterate on current triangles
             if (_couplesMap is null)
             {
@@ -610,6 +612,7 @@ internal class DelaunayDeflectionControlMeshAlgo<RangeSplitter> : DelaunayNodeIn
         NCollection_PackedMapOfInteger usedNodes = new();
         List<int> circlesList =
             _circles!.Select(GetRangeSplitter().Scale(new Point2D(pnt2d), true).XY());
+        GetStructure().Count(_circles.LastInspected);
 
         Span<int> nodes = stackalloc int[3];
         foreach (int circle in circlesList)

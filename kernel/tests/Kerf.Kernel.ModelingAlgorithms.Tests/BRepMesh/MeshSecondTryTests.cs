@@ -13,25 +13,25 @@ using Xunit;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
-/// The second attempt at a shape with a face whose outline's chords cross is bounded by a count of its work (decision 84406).
+/// The second attempt at a shape with a face whose outline's chords cross is bounded by one count of all its work (decision 84406).
 /// A cap smaller than its post in one axis only leaves a ring of no width at two places, whose outline crosses however it is
 /// divided: the triangulator's walks round it took up to 88 s, and the face was left open all the same.
 /// </summary>
 public class MeshSecondTryTests
 {
-    private static Shape Oval(double wide, double narrow, double z) =>
-        new MakeWire(new MakeEdge(new Ellipse3D(new Frame3D(new Point3D(0, 0, z), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0)), wide, narrow)).Edge()).Wire();
+    private static Shape Oval(double wide, double narrow, double z, double x = 0, double y = 0) =>
+        new MakeWire(new MakeEdge(new Ellipse3D(new Frame3D(new Point3D(x, y, z), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0)), wide, narrow)).Edge()).Wire();
 
-    private static Shape Post(double wide, double narrow)
+    private static Shape Post(double wide, double narrow, double at = 0, double off = 0)
     {
-        Shape post = Sweeps.Loft([Oval(11, 10.9, 0), Oval(10, 9.9, 20)], new LoftOptions { MakeSolid = true }).Value.Shape;
-        Shape cap = Sweeps.Loft([Oval(wide, narrow, 20), Oval(wide, narrow, 26)], new LoftOptions { MakeSolid = true, Ruled = true }).Value.Shape;
+        Shape post = Sweeps.Loft([Oval(11, 10.9, 0, at), Oval(10, 9.9, 20, at)], new LoftOptions { MakeSolid = true }).Value.Shape;
+        Shape cap = Sweeps.Loft([Oval(wide, narrow, 20, at, off), Oval(wide, narrow, 26, at, off)], new LoftOptions { MakeSolid = true, Ruled = true }).Value.Shape;
         return post.Fuse(cap).Value.Shape;
     }
 
-    private static MeshContext Meshed(Shape shape, bool parallel, double angle, double deflection)
+    private static MeshContext Meshed(Shape shape, bool parallel, double angle, double deflection, (long All, long Vain)? floors = null)
     {
-        var context = new MeshContext();
+        var context = new MeshContext { WorkFloors = floors ?? (MeshWork.Floor, MeshWork.VainFloor) };
         var mesher = new IncrementalMesh();
         mesher.SetShape(shape);
         mesher.ChangeParameters() = new ToolParameters { Deflection = deflection, Angle = angle, InParallel = parallel, Budget = new MeshBudget(10_000_000) };
@@ -39,23 +39,15 @@ public class MeshSecondTryTests
         return context;
     }
 
-    // Whatever the step, the outlines of a second attempt grow no more than their bound, and no face's walks take more steps
-    // than theirs: counts, so the machine's speed doesn't come into it
-    private static (ModelModel First, ModelModel Second, bool Taken) AssertBounded(double wide, double narrow, bool parallel, double angle, double deflection)
+    private static (ModelModel First, ModelModel Second, bool Taken) Models(MeshContext context)
     {
-        MeshContext context = Meshed(Post(wide, narrow), parallel, angle, deflection);
         ModelModel second = Assert.IsAssignableFrom<ModelModel>(context.SecondModel), first = Assert.IsAssignableFrom<ModelModel>(context.FirstModel);
         for (int i = 0; i < second.FacesNb(); i++)
         {
-            FaceModel face = second.GetFace(i);
-            long before = CrossedOutlines.Links(first.GetFace(i)), links = CrossedOutlines.Links(face);
             if (first.GetFace(i).Open)
             {
-                Assert.InRange(links, 1, CrossedOutlines.MostGrowth * before);
+                Assert.InRange(CrossedOutlines.Links(second.GetFace(i)), 1, Math.Max(CrossedOutlines.SmallOutline, CrossedOutlines.MostGrowth * CrossedOutlines.Links(first.GetFace(i))));
             }
-
-            // (the count is looked at every 64 steps, each of a polygon no longer than the outline and its links inside)
-            Assert.InRange(face.Walks.Steps, 0, Delaun.WalkLimit(links) + 64 * 4 * links);
         }
 
         return (first, second, ReferenceEquals(second, context.GetModel()));
@@ -71,28 +63,96 @@ public class MeshSecondTryTests
     [InlineData(10, 9.899999, 0.3, 0.05, false)]
     public void A_ring_of_no_width_at_two_places_is_given_up_before_it_is_meshed(double wide, double narrow, double angle, double deflection, bool parallel)
     {
-        var (first, second, taken) = AssertBounded(wide, narrow, parallel, angle, deflection);
+        MeshContext context = Meshed(Post(wide, narrow), parallel, angle, deflection);
+        var (first, second, taken) = Models(context);
         Assert.False(taken);
         for (int i = 0; i < second.FacesNb(); i++)
         {
             Assert.Equal(first.GetFace(i).Open, second.GetFace(i).CrossedStill);
-            Assert.Equal(0, second.GetFace(i).Walks.Steps);
             Assert.Null(second.GetFace(i).MadeTriangulation);
         }
+
+        // All of it was the search for crossings and the points put on for them, and a small part of what is allowed
+        Assert.Equal(context.SecondWork!.Vain, context.SecondWork.Done);
+        Assert.InRange(context.SecondWork.Done, 1, MeshWork.VainFloor / 2);
     }
 
     [Theory]
-    [InlineData(0.25)]
-    [InlineData(0.5)]
-    public void A_ring_whose_outlines_are_parted_is_meshed_whole_in_about_as_many_steps_as_it_has_links(double angle)
+    [InlineData(0.25, false)]
+    [InlineData(0.5, false)]
+    [InlineData(0.5, true)]
+    public void A_ring_whose_outlines_are_parted_is_meshed_whole_with_next_to_no_work_in_vain(double angle, bool parallel)
     {
-        var (_, second, taken) = AssertBounded(9.99975, 9.9, false, angle, 0.2);
+        MeshContext context = Meshed(Post(9.99975, 9.9), parallel, angle, 0.2);
+        var (_, second, taken) = Models(context);
         Assert.True(taken);
         for (int i = 0; i < second.FacesNb(); i++)
         {
             FaceModel face = second.GetFace(i);
             Assert.False(face.Open || face.IsSet(StatusModel.Failure) || face.CrossedStill);
-            Assert.InRange(face.Walks.Steps, 0, 8 * CrossedOutlines.Links(face));
         }
+
+        Assert.InRange(context.SecondWork!.Vain, 1, MeshWork.VainFloor / 3);
+    }
+
+    // The limits are of counts, so the machine's speed and the threads don't come into it: with one step fewer allowed than the
+    // attempt takes it is ended, whichever thread takes the last, and the first mesh stands, every face of it
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void An_attempt_is_ended_by_the_first_step_too_many_and_the_first_mesh_stands(bool parallel)
+    {
+        Shape post = Post(9.99975, 9.9);
+        MeshWork took = Meshed(post, !parallel, 0.5, 0.2).SecondWork!;
+        foreach ((long all, long vain) in new[] { (took.Done - 1, took.Vain), (took.Done, took.Vain - 1), (took.Done, took.Vain) })
+        {
+            MeshContext context = Meshed(post, parallel, 0.5, 0.2, (all, vain));
+            var (first, _, taken) = Models(context);
+            Assert.Equal((all, vain) == (took.Done, took.Vain), taken);
+            Assert.NotEqual(taken, context.SecondWork!.IsOver);
+            if (taken)
+            {
+                Assert.Equal((took.Done, took.Vain), (context.SecondWork.Done, context.SecondWork.Vain));
+                continue;
+            }
+
+            for (int i = 0; i < first.FacesNb(); i++)
+            {
+                Assert.True(first.GetFace(i).Meshed);
+            }
+        }
+    }
+
+    // A cap that touches the post's edge at one place. Its outline is small and soon free of crossings, but for a node all but on a
+    // link, so it is meshed, and most of the work goes in walks and cuts that come to nothing. They are what ends it
+    [Fact]
+    public void Walks_and_cuts_that_come_to_nothing_are_counted_and_end_the_attempt()
+    {
+        MeshContext context = Meshed(Post(9.995, 9.895, off: 0.005), false, 0.5, 0.05);
+        var (first, second, taken) = Models(context);
+        Assert.False(taken);
+        Assert.Contains(Enumerable.Range(0, first.FacesNb()), i => first.GetFace(i).Open && !second.GetFace(i).CrossedStill);
+        // (steps are handed on some 65,000 at a time, and one step counts its whole polygon)
+        Assert.InRange(context.SecondWork!.Vain, MeshWork.VainFloor, MeshWork.VainFloor + (1 << 18));
+        Assert.True(context.SecondWork.IsOver);
+        for (int i = 0; i < first.FacesNb(); i++)
+        {
+            Assert.True(first.GetFace(i).Meshed);
+        }
+    }
+
+    [Fact]
+    public void A_face_given_up_keeps_its_first_mesh_and_the_others_are_mended()
+    {
+        // Two posts apart, one with a ring whose outlines halving parts, and one with one it doesn't
+        MeshContext context = Meshed(Post(9.99975, 9.9).Fuse(Post(9.9999, 9.9, at: 40)).Value.Shape, false, 0.25, 0.2);
+        var (first, second, taken) = Models(context);
+        Assert.True(taken);
+        FaceModel[][] open = [.. Enumerable.Range(0, first.FacesNb()).Where(i => first.GetFace(i).Open).Select(i => new[] { first.GetFace(i), second.GetFace(i) })];
+        FaceModel[][] left = [.. open.Where(f => f[1].Open)], mended = [.. open.Where(f => !f[1].Open)];
+        Assert.NotEmpty(left);
+        Assert.NotEmpty(mended);
+        Assert.All(left, f => Assert.Equal(CrossedOutlines.Links(f[0]), CrossedOutlines.Links(f[1])));
+        Assert.All(mended, f => Assert.InRange(CrossedOutlines.Links(f[1]), 2 * CrossedOutlines.Links(f[0]), 5000));
     }
 }

@@ -28,11 +28,11 @@
   face would come out open. At some deflections a narrow step can still be left open or unmeshed, and says so.
 - **Partly fixed: a post whose cap, or whose foot, is a hair smaller or larger than it, or touches its outline, was open at many
   deflections, often with nothing said** (issues 237, 245 and 251; decision 84406). Over three posts lofted from ovals with steps up to 0.05, at six
-  deflections each, 80 of 144 meshes were open or of the wrong volume (up to 24% too much), 42 of them in silence. 37 are now, and every one says so,
-  nearly all with `mesh.faces-not-meshed`: the ring of the step isn't meshed there. An oval post touching its round foot is closed at 10 of 14 settings
+  deflections each, 80 of 144 meshes were open or of the wrong volume (up to 24% too much), 42 of them in silence. 35 are now, and every one says so
+  with `mesh.faces-not-meshed`: the ring of the step isn't meshed there. An oval post touching its round foot is closed at 10 of 14 settings
   (4 before, 6 open in silence) and says so at the other 4. A slot of 20 x 10 on a round foot is written closed at the
   exporter's own settings, where it had 86 open sides and 2.9% too little volume. A cylinder of 5 on one of 10, touching its side, still has 3 open sides at some
-  settings, and says so.
+  settings, and so do many round posts off their foot's centre: these aren't mended, only warned of.
 - **Fixed: a cone with a hole through its side was meshed 3.5 to 4 times its deflection off** (issue 253; decision 84402), with a warning. It is now within it.
 - **A closed solid whose mesh is open all the same now says so:** `mesh.open`, a warning of `Mesher.Mesh` and of the writers that
   mesh, with the number of open sides (`count`). The code was an error of `TriangleMesh` only; its new use is provisional.
@@ -48,6 +48,7 @@
 - **Cost:** 1.0 to 1.7 times as long on hollowed lofts with loose edges, up to 2.1 on parts with a face that is split (2.5 on
   one turned part, 32 ms against 13), and about the same elsewhere: over 693 cases the middle ratio is 1.04. Faces with internal edges whose
   inside was left out take 2.9 to 4.4 times (147 ms against 33 at most), as they are now meshed in full. **A part whose narrow step came out open can take much
-  longer,** as it is meshed twice and has more triangles: of 1,163 meshes of such posts that are right, 17 take over 5 times as long and
-  4 over 10 times. The most is 1.1 s against 12 ms, for a step of 0.00005. Where nothing is gained it costs a few times the first mesh at most, as the second attempt is
-  bounded by the work it does (at most 0.1 s more). A finished mesh is made no finer where the edges are loose.
+  longer,** as it is meshed twice and has more triangles: of 2,201 meshes of such posts that are right, 335 take
+  over twice as long, 68 over 5 times and 35 over 10 times, and all of those were open before. The longest is 1.0 s against 7 ms for a step of 0.00005, and 3.2 s for
+  one of 0.00001. Where nothing is gained it is bounded by a count of its work: at most 0.31 s more was measured on those posts, and 0.76 s on
+  other parts, where the first mesh takes 1.4 s. A finished mesh is made no finer where the edges are loose.

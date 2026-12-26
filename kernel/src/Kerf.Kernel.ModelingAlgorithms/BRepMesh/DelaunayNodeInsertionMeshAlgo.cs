@@ -3,6 +3,7 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using Kerf.Engine.Foundation;
+using Kerf.Engine.Meshing.Tools;
 using Kerf.Geometry;
 using static Kerf.Topology.Containment;
 
@@ -112,6 +113,7 @@ internal class DelaunayNodeInsertionMeshAlgo<RangeSplitter> : NodeInsertionMeshA
         for (int nodeIt = 1; nodesIt.More(); nodesIt.Next(), ++nodeIt)
         {
             Point2D pnt2d = nodesIt.Value();
+            GetStructure().Count(MeshWork.Outline * (long)GetClassifier().Points);
             if (GetClassifier().Perform(pnt2d) == In)
             {
                 vertexIndexes.Add(
@@ -140,6 +142,7 @@ internal class DelaunayNodeInsertionMeshAlgo<RangeSplitter> : NodeInsertionMeshA
         for (int nodeIt = 1; nodesIt.More(); nodesIt.Next(), ++nodeIt)
         {
             Point2D pnt2d = nodesIt.Value();
+            GetStructure().Count(MeshWork.Outline * (long)GetClassifier().Points);
             if (GetClassifier().Perform(pnt2d) == In)
             {
                 isAdded = true;

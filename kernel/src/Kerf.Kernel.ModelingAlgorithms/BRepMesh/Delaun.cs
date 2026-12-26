@@ -511,7 +511,8 @@ internal sealed class Delaun
     private NCollection_PackedMapOfInteger GetEdgesByType(DegreeOfFreedom edgeType)
     {
         NCollection_PackedMapOfInteger result = new();
-        NCollection_PackedMapOfInteger.Iterator edgeIt = new(_meshData!.LinksOfDomain());
+        _meshData!.Count(Tools.MeshWork.Link * (long)_meshData.LinksOfDomain().Extent());
+        NCollection_PackedMapOfInteger.Iterator edgeIt = new(_meshData.LinksOfDomain());
 
         for (; edgeIt.More(); edgeIt.Next())
         {
@@ -792,7 +793,7 @@ internal sealed class Delaun
             // Kerf: a long boundary comes here with no range (decision 1855)
             if ((index & 63) == 0)
             {
-                ThrowIfStopped();
+                Cancellation.ThrowIfRequested();
             }
 
             // Taken and put back, as this can be reached again from within CreateTriangles below
@@ -808,6 +809,7 @@ internal sealed class Delaun
             // order without moving them (unit 10J: List.RemoveAt was 7% of meshing, performance.md).
             List<int> circlesList = _circles.Select(vertex.Coord());
             int circlesLeft = circlesList.Count;
+            _meshData.Count(1 + _circles.LastInspected);
 
             int onEgdeId = 0, triangleId = 0;
             for (int circleIt = 0; circleIt < circlesList.Count; circleIt++)
@@ -878,6 +880,7 @@ internal sealed class Delaun
                         }
                     }
 
+                    _meshData.Count(1 + cursor / 2);
                     DeleteTriangle(circle, loopEdges);
                     circlesList[cursor] = RemovedCircle;
                     circlesLeft--;
@@ -952,8 +955,9 @@ internal sealed class Delaun
         while (linkStack.Count != 0)
         {
             int currentLinkId = linkStack.Pop();
+            _meshData!.Count(Tools.MeshWork.Link);
 
-            PairOfIndex pair = _meshData!.ElementsConnectedTo(currentLinkId);
+            PairOfIndex pair = _meshData.ElementsConnectedTo(currentLinkId);
             if (pair.IsEmpty)
             {
                 return false;
@@ -1125,7 +1129,6 @@ internal sealed class Delaun
     private void FrontierAdjust()
     {
         NCollection_PackedMapOfInteger frontier = Frontier();
-        _meshData!.WalkLimit = _meshData.WalkSteps + WalkLimit(frontier.Extent());
 
         List<int> failedFrontiers = new();
         NCollection_IntDataMap<bool> loopEdges = new(10);
@@ -1236,27 +1239,6 @@ internal sealed class Delaun
 
     private int _polygonSteps;
 
-    /// <summary>
-    /// Kerf: the most steps the walks of a frontier of so many links take where no two of its links cross or touch, counted as
-    /// above (decision 84406). Each walk then closes, and the polygons they close lie side by side in the face. A face of n outline
-    /// nodes is about n triangles, with 3n sides, so the polygons' lengths come to 3n at most, and none is longer than n: a walk
-    /// of length l takes l²/2 steps, and all of them 1.5n². Where links cross, a walk goes most of the way round, finds no way to
-    /// close and backs out link by link, and so does the next link's, three times over: n³ steps, and the face is left open. The
-    /// steps of cutting the closed polygons into triangles come out of the same count: an uncrossed outline's are of three or four
-    /// links, with nothing or little to cut, while a crossed one's can be of hundreds, which takes as many steps as the walks.
-    /// </summary>
-    internal static long WalkLimit(long links) => 3 * links * links / 2;
-
-    // Kerf: stops where the user breaks it off, or where the mesh is part of a second try that another face has ended already
-    private void ThrowIfStopped()
-    {
-        Cancellation.ThrowIfRequested();
-        if (_meshData!.GivenUp is { RefusedFaces: > 0 })
-        {
-            throw new Tools.MeshFaceRefusedException("Another face of this second try has been given up, so it isn't taken");
-        }
-    }
-
     // Counts a step of the frontier's walks against a polygon of this length, and stops where they come to too many
     private void Step(int length)
     {
@@ -1266,13 +1248,7 @@ internal sealed class Delaun
             return;
         }
 
-        ThrowIfStopped();
-        if (_meshData.WalksLimited && _meshData.WalkLimit > 0 && _meshData.WalkSteps > _meshData.WalkLimit)
-        {
-            throw new Tools.MeshFaceRefusedException(
-                $"The frontier's walks took {_meshData.WalkSteps} steps, more than an uncrossed frontier's can ({_meshData.WalkLimit}): its links cross");
-        }
-
+        Cancellation.ThrowIfRequested();
         if (_meshData.InProportion && _meshData.WalkSteps > PolygonWorkFloor + PolygonWorkPerLink * _meshData.LinkCount)
         {
             throw new Tools.MeshFaceRefusedException(
@@ -1280,14 +1256,11 @@ internal sealed class Delaun
         }
     }
 
-    // Counts a step of cutting up a polygon a walk closed. Only a second try's count: a first mesh's limit is of its walks alone
+    // Counts the work of cutting up a polygon a walk closed, for a mesh whose work is counted
     private void StepOfCut(int length)
     {
-        if (_meshData!.WalksLimited)
-        {
-            Step(length);
-        }
-        else if ((++_polygonSteps & 63) == 0)
+        _meshData!.CountVain(Tools.MeshWork.Cut * (long)length);
+        if ((++_polygonSteps & 63) == 0)
         {
             Cancellation.ThrowIfRequested();
         }
@@ -1448,6 +1421,7 @@ internal sealed class Delaun
         DataStructureOfDelaun.LinkedListOfInteger.Iterator linkIt = new(_meshData!.LinksConnectedTo(pivotNode));
         for (; linkIt.More(); linkIt.Next())
         {
+            _meshData.Count(1);
             int neighbourLinkInfo = linkIt.Value();
             int neighbourLinkId = Math.Abs(neighbourLinkInfo);
 
@@ -1551,6 +1525,7 @@ internal sealed class Delaun
                      ref linkBndBox);
 
         int polyLen = polygon.Length();
+        _meshData!.CountVain(polyLen + 1);
         // Don't check intersection with the last link
         if (isSkipLastEdge)
         {
@@ -1590,16 +1565,19 @@ internal sealed class Delaun
 
     private void AddTriangle(ReadOnlySpan<int> edgesId, ReadOnlySpan<bool> edgesOri, ReadOnlySpan<int> nodesId)
     {
+        _meshData!.Count(Tools.MeshWork.Triangle);
         int newTriangleId =
-            _meshData!.AddElement(new Triangle(edgesId, edgesOri, DegreeOfFreedom.Free));
+            _meshData.AddElement(new Triangle(edgesId, edgesOri, DegreeOfFreedom.Free));
 
         bool isAdded = true;
         if (_initCircles)
         {
+            long cells = _circles.CellsFilled;
             isAdded = _circles.Bind(newTriangleId,
                                      GetVertex(nodesId[0]).Coord(),
                                      GetVertex(nodesId[1]).Coord(),
                                      GetVertex(nodesId[2]).Coord());
+            _meshData.Count(Tools.MeshWork.Cell * (_circles.CellsFilled - cells));
         }
 
         if (!isAdded)
@@ -1746,6 +1724,7 @@ internal sealed class Delaun
         // Try to infect neighbor nodes
         for (; neighborsIt.More(); neighborsIt.Next())
         {
+            _meshData.Count(1);
             int neighborLinkId = neighborsIt.Value();
             if (survivedLinks.Contains(neighborLinkId))
             {
@@ -1815,6 +1794,8 @@ internal sealed class Delaun
             return false;
         }
 
+        _meshData!.CountVain(Tools.MeshWork.Corner * (long)polyLen);
+
         Xy centerPointXY = GetVertex(vertexId).Coord();
 
         MeshVertex firstVertex = GetVertex(polygonVertices[0]);
@@ -1872,6 +1853,7 @@ internal sealed class Delaun
 
         for (; neighborsIt.More(); neighborsIt.Next())
         {
+            _meshData.Count(1);
             int neighborLinkId = neighborsIt.Value();
             MeshEdge neighborLink = GetEdge(neighborLinkId);
             int otherNode = neighborLink.FirstNode();
@@ -2224,6 +2206,7 @@ internal sealed class Delaun
                 }
 
                 nextPolyIt = polyIt;
+                StepOfCut(polyLen - polyIt);
             }
 
             _ = curVec;

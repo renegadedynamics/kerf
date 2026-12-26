@@ -1,5 +1,6 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
+using Kerf.Engine.Meshing.Tools;
 using Kerf.Geometry;
 using Kerf.Meshing;
 
@@ -94,9 +95,9 @@ internal sealed class ConstrainedMesh
     /// itself, passes through a node or isn't closed. A link of <paramref name="inside"/>, the internal edges', the lesser node
     /// first, that crosses another or the outline is left out.
     /// </summary>
-    public static Triangulation? Made(Triangulation mesh, Point2D[] at, HashSet<(int, int)> inside, HashSet<(int, int)> outline)
+    public static Triangulation? Made(Triangulation mesh, Point2D[] at, HashSet<(int, int)> inside, HashSet<(int, int)> outline, Action<long>? count = null)
     {
-        var made = new ConstrainedMesh(at);
+        var made = new ConstrainedMesh(at) { _steps = count };
         if (outline.Count == 0 || !made.PutIn())
         {
             return null;
@@ -178,6 +179,9 @@ internal sealed class ConstrainedMesh
 
     private int Turn(int a, int b, int c) => ExactPredicates.Orient2D(_at[a].X, _at[a].Y, _at[b].X, _at[b].Y, _at[c].X, _at[c].Y);
 
+    // Counts the triangles passed through and changed (decision 84406)
+    private Action<long>? _steps;
+
     private static (int, int) Key(int a, int b) => a < b ? (a, b) : (b, a);
 
     // Every node, in strips to and fro, so that each is found near the one before
@@ -215,6 +219,7 @@ internal sealed class ConstrainedMesh
         int t = _last, on = -1;
         for (int step = 0; ; step++)
         {
+            _steps?.Invoke(MeshWork.Link);
             if (step > _nodes.Count)
             {
                 return false;
@@ -301,6 +306,7 @@ internal sealed class ConstrainedMesh
         // Each has the node for its last corner; the side across from it is changed over where the corner beyond is in its circle
         while (doubtful.TryPop(out var at))
         {
+            _steps?.Invoke(MeshWork.Corner);
             int k = _nodes[3 * at.T] == at.Node ? 1 : _nodes[3 * at.T + 1] == at.Node ? 2 : 0;
             int o = _beside[3 * at.T + k];
             if (o >= 0 && IsInCircle(at.T, Beyond(at.T, k)))
@@ -362,6 +368,7 @@ internal sealed class ConstrainedMesh
                 return (t, k);
             }
 
+            _steps?.Invoke(MeshWork.Link);
             // Round a, anticlockwise: across the side that comes to it
             t = _beside[3 * t + (k + 2) % 3];
         }
@@ -393,6 +400,7 @@ internal sealed class ConstrainedMesh
             long most = 100L + 10L * across.Count * across.Count;
             while (across.TryDequeue(out (int P, int Q) link))
             {
+                _steps?.Invoke(MeshWork.Corner);
                 if (most-- == 0)
                 {
                     return false;
@@ -460,6 +468,7 @@ internal sealed class ConstrainedMesh
         int side = (k + 1) % 3;
         while (true)
         {
+            _steps?.Invoke(MeshWork.Corner);
             across.Enqueue(Key(_nodes[3 * t + side], _nodes[3 * t + (side + 1) % 3]));
             int next = Beyond(t, side), o = _beside[3 * t + side], turn = next == b ? 0 : Turn(a, b, next);
             if (turn == 0)
@@ -483,6 +492,7 @@ internal sealed class ConstrainedMesh
         var doubtful = new Stack<(int, int)>(made);
         while (doubtful.TryPop(out (int P, int Q) link))
         {
+            _steps?.Invoke(MeshWork.Corner);
             (int t, int k) = Side(link.P, link.Q);
             if (t < 0 || _kept.Contains(link) || _beside[3 * t + k] < 0)
             {

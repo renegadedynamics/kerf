@@ -124,12 +124,6 @@ internal class FaceDiscret : ModelAlgo
             return;
         }
 
-        if (_parameters.SecondTry && _parameters.Budget is { RefusedFaces: > 0 })
-        {
-            // Kerf: a second try with a face given up isn't taken, whatever its other faces come to (decision 84406)
-            return;
-        }
-
         dFace.Meshed = true;
 
         try
@@ -260,6 +254,26 @@ internal class FaceDiscret : ModelAlgo
 
             return Limit() * length;
         }
+    }
+
+    /// <summary>
+    /// Kerf: gives a face the mesh made of the same one in another model of the shape, where neither has points the other doesn't,
+    /// so that it isn't made twice; whether it did (decision 84406).
+    /// </summary>
+    internal static bool Take(FaceModel dFace, FaceModel from, MeshBudget? budget)
+    {
+        // (ends of internal edges may have been moved for the mesh)
+        if (dFace.Meshed || !from.Meshed || from.IsSet(StatusModel.UserBreak) || HasInternalEdge(from) || !Edges(dFace).Select(Points).SequenceEqual(Edges(from).Select(Points)))
+        {
+            return false;
+        }
+
+        new Made(from).Restore(dFace);
+        (dFace.Open, dFace.Holed, dFace.Meshed) = (from.Open, from.Holed, true);
+        budget?.Commit(dFace.MadeTriangulation?.TriangleCount ?? 0);
+        return true;
+
+        static int Points((EdgeModel Edge, PCurveModel PCurve) edge) => edge.PCurve.ParametersNb();
     }
 
     // What an algorithm leaves on a face it meshes

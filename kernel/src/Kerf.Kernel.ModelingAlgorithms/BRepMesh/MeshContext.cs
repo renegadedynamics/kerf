@@ -69,77 +69,140 @@ internal class MeshContext : ToolContext
         }
 
         ToolParameters parameters = GetParameters();
-        using ProgressScope scope = new(range, null, 4);
+        MeshWork firstWork = parameters.Work = new MeshWork(long.MaxValue, long.MaxValue);
+        using ProgressScope scope = new(range, null, 5);
         if (!mesher.Perform(first, parameters, crossed, scope.Next()))
         {
             return false;
         }
 
+        FirstModel = first;
         ProgressRange secondRange = scope.Next(), rest = scope.Next(2);
-        if (Faces(first, f => f.Open) is { Count: > 0 } open && parameters.Budget is not { RefusedFaces: > 0 }
-            && Remade(first, open, crossed, secondRange) is { } second)
+        ModelModel? second = null;
+        if (Faces(first, f => f.Open) is { Count: > 0 } open && parameters.Budget is not { RefusedFaces: > 0 })
         {
-            int faults = Faces(second, IsFaulty).Count;
-            bool better = faults < crossed.Count(i => IsFaulty(first.GetFace(i))) && !Faces(second, IsLost).Exists(i => !crossed.Contains(i));
-            if (!better)
+            long limit = firstWork.Done;
+            second = Remade(first, open, crossed, limit, secondRange, out bool isOverBeside);
+            if (isOverBeside)
             {
-                // Others may have been lost by it: the first model is meshed in full before the second is given up for that
-                if (!base.DiscretizeFaces(rest))
+                // The faces beside the mended ones took it over the limit, as they may do with no new points either. How much
+                // the first mesh takes with them is known once it has them, as it must if this attempt is to be left there
+                if (!mesher.Perform(first, parameters, Faces(first, _ => true), rest))
                 {
                     return false;
                 }
 
-                better = faults < Faces(first, IsFaulty).Count && !Loses(first, second, Faces(second, _ => true));
+                rest = new ProgressRange();
+                if (firstWork.Done > Math.Max(limit, SecondWork!.Done > WorkFloors.All ? WorkFloors.All : WorkFloors.Vain))
+                {
+                    second = Remade(first, open, crossed, firstWork.Done, scope.Next(), out _);
+                }
             }
-
-            if (better)
-            {
-                parameters.Budget?.Commit(Triangles(second) - Triangles(first));
-                SetModel(second);
-            }
-
-            // (whichever it is has been meshed in full)
-            return true;
         }
 
-        return base.DiscretizeFaces(rest);
+        if (second is null)
+        {
+            return base.DiscretizeFaces(rest);
+        }
+
+        int faults = Faces(second, IsFaulty).Count;
+        bool better = faults < crossed.Count(i => IsFaulty(first.GetFace(i))) && !Faces(second, IsLost).Exists(i => !crossed.Contains(i));
+        if (!better)
+        {
+            // Others may have been lost by it: the first model is meshed in full before the second is given up for that
+            for (int i = 0; i < first.FacesNb(); i++)
+            {
+                FaceDiscret.Take(first.GetFace(i), second.GetFace(i), parameters.Budget);
+            }
+
+            if (!base.DiscretizeFaces(rest))
+            {
+                return false;
+            }
+
+            better = faults < Faces(first, IsFaulty).Count && !Loses(first, second, Faces(second, _ => true));
+        }
+
+        if (better)
+        {
+            parameters.Budget?.Commit(Triangles(second) - Triangles(first));
+            SetModel(second);
+        }
+
+        // (whichever it is has been meshed in full)
+        return true;
     }
 
     // The shape's model made again, no crossing let by on the open faces, and meshed. Null where that leaves as many of the
     // faces that crossed open or unmeshed, loses one of them, turns triangles of one over against its surface (as an outline
-    // that truly crosses itself does), or takes more triangles than are allowed, or the user breaks it off
-    private ModelModel? Remade(ModelModel first, List<int> open, List<int> crossed, ProgressRange range)
+    // that truly crosses itself does), or takes more triangles than are allowed, or more work than the first mesh did (limit)
+    // and the least allowed, or the user breaks it off. A face given up is left as the first model has it. isOverBeside:
+    // whether all was well but for the work, which passed the limit in the faces beside those that crossed
+    private ModelModel? Remade(ModelModel first, List<int> open, List<int> crossed, long limit, ProgressRange range, out bool isOverBeside)
     {
-        FirstModel = first;
+        isOverBeside = false;
         int faults = crossed.Count(i => IsFaulty(first.GetFace(i)));
         ToolParameters parameters = GetParameters();
         parameters.Budget = parameters.Budget?.Another();
-        parameters.SecondTry = true;
-        var again = new MeshContext(_meshType);
-        again.SetShape(GetShape());
-        again.SetModelHealer(new ModelHealer([.. open]));
-        again.ChangeParameters() = parameters;
+        MeshWork work = parameters.Work = SecondWork = new MeshWork(Math.Max(WorkFloors.All, limit), Math.Max(WorkFloors.Vain, limit));
         using ProgressScope scope = new(range, null, 2);
+        bool isBeside = false;
         try
         {
-            if (!(again.BuildModel() && again.DiscretizeEdges() && again.HealModel() && again.PreProcessModel())
-                || (SecondModel = again.GetModel()) is not { } model || open.TrueForAll(i => model.GetFace(i).Crossed || model.GetFace(i).CrossedStill))
+            // Without the faces given up, if there are others: the points put on their edges are no use, so the model once more
+            List<int> able = open;
+            if (Divided(able, parameters) is not { } again || (able = Able(again.GetModel()!)).Count == 0
+                || (able.Count < open.Count && ((again = Divided(able, parameters)) is null || Able(again.GetModel()!).Count < able.Count)))
             {
                 return null;
             }
 
+            ModelModel model = again.GetModel()!;
             var mesher = (FaceDiscret)again.GetFaceDiscret()!;
-            return mesher.Perform(model, parameters, crossed, scope.Next()) && parameters.Budget is not { RefusedFaces: > 0 }
-                && crossed.Count(i => IsFaulty(model.GetFace(i))) < faults
-                && !Loses(first, model, crossed) && !crossed.Exists(i => IsMoreFolded(first.GetFace(i), model.GetFace(i)))
-                && mesher.Perform(model, parameters, Faces(model, _ => true), scope.Next()) && parameters.Budget is not { RefusedFaces: > 0 }
-                    ? model : null;
+            if (!Mesh(crossed, scope.Next()) || crossed.Count(i => IsFaulty(model.GetFace(i))) >= faults
+                || Loses(first, model, crossed) || crossed.Exists(i => IsMoreFolded(first.GetFace(i), model.GetFace(i))))
+            {
+                return null;
+            }
+
+            isBeside = true;
+            return Mesh(Faces(model, _ => true), scope.Next()) ? model : null;
+
+            // Of the faces whose outlines were divided, those not given up (a flat crossing the healer lets by meshes whole as a rule)
+            List<int> Able(ModelModel of) => able.FindAll(i => !of.GetFace(i).CrossedStill);
+
+            // (a face with no new points has the mesh the first model has of it, if that is made)
+            bool Mesh(List<int> faces, ProgressRange part) =>
+                mesher.Perform(model, parameters, faces.FindAll(i => !FaceDiscret.Take(model.GetFace(i), first.GetFace(i), parameters.Budget)), part)
+                && parameters.Budget is not { RefusedFaces: > 0 };
         }
-        catch (MeshTooLargeException)
+        catch (Exception e) when (e is MeshTooLargeException or MeshAttemptOverException)
         {
+            isOverBeside = isBeside && work.IsOver;
             return null;
         }
     }
+
+    // The shape's model made again, the crossings on these faces divided; null where it can't be
+    private MeshContext? Divided(List<int> faces, in ToolParameters parameters)
+    {
+        var again = new MeshContext(_meshType);
+        again.SetShape(GetShape());
+        again.SetModelHealer(new ModelHealer([.. faces]));
+        again.ChangeParameters() = parameters;
+        bool made = again.BuildModel() && again.DiscretizeEdges() && again.HealModel() && again.PreProcessModel();
+        SecondModel = again.GetModel();
+        return made && SecondModel is not null ? again : null;
+    }
+
+    /// <summary>
+    /// The least work a second attempt is allowed, where the first mesh took less, and the least of that crossings cause: others
+    /// for the tests.
+    /// </summary>
+    internal (long All, long Vain) WorkFloors { get; set; } = (MeshWork.Floor, MeshWork.VainFloor);
+
+    /// <summary>The work of the last second attempt, null if there was none: for the tests.</summary>
+    internal MeshWork? SecondWork { get; private set; }
 
     /// <summary>The shape's first model, and the one made again, taken or not, where it was: for the tests.</summary>
     internal ModelModel? FirstModel { get; private set; }

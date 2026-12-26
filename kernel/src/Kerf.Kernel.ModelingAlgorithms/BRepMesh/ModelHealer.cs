@@ -47,6 +47,10 @@ internal class ModelHealer : ModelAlgo
     // Kerf: the faces, by their places in the model, whose outlines may not cross at all
     private readonly HashSet<int>? _strict;
 
+    // Kerf: whether their outlines have been divided. The work from there on is a second attempt's own, and is counted: the first
+    // model took what comes before
+    private bool _isDivided;
+
     /// <summary>A healer.</summary>
     public ModelHealer()
     {
@@ -90,6 +94,7 @@ internal class ModelHealer : ModelAlgo
         AmplifyEdges();
         if (_strict is not null)
         {
+            _isDivided = true;
             foreach (FaceModel dFace in CrossedOutlines.Divide(_strict.Select(_model.GetFace), _parameters))
             {
                 Process(dFace);
@@ -192,6 +197,11 @@ internal class ModelHealer : ModelAlgo
             {
                 FaceChecker checker = new(dFace, _parameters);
                 bool isClear = checker.Perform();
+                if (_isDivided)
+                {
+                    _parameters.Work?.Count(checker.Steps, checker.Steps);
+                }
+
                 dFace.Crossed = checker.LetBy || !isClear;
                 if (!isClear)
                 {

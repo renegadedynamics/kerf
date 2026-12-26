@@ -76,10 +76,6 @@ internal abstract class FaceModel : TessellatedShapeModel, IStatusOwnerModel
     /// <summary>Kerf: whether the face has been through its algorithm, so that it isn't meshed twice.</summary>
     internal bool Meshed { get; set; }
 
-    /// <summary>Kerf: the steps the triangulator's walks round the outline took when the face was last meshed, and the most they
-    /// may take in a second try (decision 84406).</summary>
-    internal (long Steps, long Limit) Walks { get; set; }
-
     /// <summary>
     /// Kerf: the deflection the face is to be made to, raised by its edges' tolerances or not (decision 84401); 0 until worked
     /// out. A control's last pass puts its own furthest distance in the face's deflection, and a second try at a face lost or

@@ -35,10 +35,19 @@ internal static class CrossedOutlines
 
     /// <summary>
     /// The most a face's outline may grow, as a multiple of its links: as if every chord were halved four times, which brings
-    /// them 256 times nearer their curves. The triangulator's work goes with the square of the outline, so this bounds a second
-    /// attempt by the size of the first, however narrow the ring is.
+    /// them 256 times nearer their curves. That ties an attempt to the size of the first mesh, however narrow the ring is.
     /// </summary>
     internal const int MostGrowth = 16;
+
+    /// <summary>
+    /// The links an outline may have, its crossings divided once more, whatever it had and however they go: so small a face costs
+    /// next to nothing, and one of a few dozen links can need more than sixteen times as many.
+    /// </summary>
+    internal const int SmallOutline = 2000;
+
+    // The links of an outline whose nodes only lie on other links that may be left to the triangulator, which meshes some such. Where
+    // it can't, its walks take up to about a quarter of the cube of the links: for this many, the work in vain an attempt may do
+    private const int TouchingOutline = 500;
 
     // How a face's crossings have gone: its outline's links before any was halved, the crossings of the round before, and the
     // rounds in which they neither doubled nor fell away
@@ -57,7 +66,7 @@ internal static class CrossedOutlines
 
             _last = crossings;
             // An outline that has hardly grown costs little, so it has all its rounds
-            return !(_slow >= SlowRounds && HasGrown(now)) && now + crossings <= MostGrowth * links;
+            return now + crossings <= SmallOutline || (!(_slow >= SlowRounds && HasGrown(now)) && now + crossings <= MostGrowth * links);
         }
 
         // Whether the outline has grown by over half. Until then a node on another link isn't taken for a crossing: the
@@ -101,14 +110,16 @@ internal static class CrossedOutlines
             {
                 Cancellation.ThrowIfRequested();
                 var checker = new FaceChecker(dFace, parameters, strict: true, touching: progress[dFace].HasGrown(Links(dFace)));
-                if (checker.Perform())
+                bool isClear = checker.Perform();
+                parameters.Work?.Count(checker.Steps, checker.Steps);
+                if (isClear)
                 {
                     continue;
                 }
 
                 if (!progress[dFace].IsWorthwhile(checker.Crossings.Count, Links(dFace)))
                 {
-                    dFace.CrossedStill = true;
+                    dFace.CrossedStill = IsHopeless(dFace, parameters);
                     continue;
                 }
 
@@ -127,6 +138,8 @@ internal static class CrossedOutlines
             bool any = false;
             foreach ((EdgeModel dEdge, SortedSet<int> of) in chords)
             {
+                long steps = MeshWork.Point * (1L + dEdge.PCurvesNb()) * of.Count;
+                parameters.Work?.Count(steps, steps);
                 if (round < Rounds && Halve(dEdge, of, parameters.MinSize))
                 {
                     any = true;
@@ -142,7 +155,7 @@ internal static class CrossedOutlines
                 // No more to be had by halving, as where two edges touch: the outline crosses however it is divided
                 foreach (FaceModel dFace in left)
                 {
-                    dFace.CrossedStill = true;
+                    dFace.CrossedStill = IsHopeless(dFace, parameters);
                 }
             }
 
@@ -150,6 +163,20 @@ internal static class CrossedOutlines
         }
 
         return changed;
+    }
+
+    // Whether the outline isn't worth meshing, its crossings not gone: they aren't of nodes on links alone, or it is a long one
+    private static bool IsHopeless(FaceModel dFace, in ToolParameters parameters)
+    {
+        if (Links(dFace) > TouchingOutline)
+        {
+            return true;
+        }
+
+        var checker = new FaceChecker(dFace, parameters, strict: true);
+        bool isClear = checker.Perform();
+        parameters.Work?.Count(checker.Steps, checker.Steps);
+        return !isClear;
     }
 
     // Puts a point in the middle of these chords of the edge, by the numbers of their first points, on its curve and on each of

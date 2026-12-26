@@ -112,6 +112,28 @@ public class MeshOpenWarningTests
         }
     }
 
+    // Outlines of a few dozen links, which take more work or more points for their size than larger ones do
+    [Fact]
+    public void Small_outlines_are_mended_too()
+    {
+        var up = new Alignment(Align.Center, Align.Center, Align.Minimum);
+        // Two cylinders of a radius, one a hair off the other's axis: 95 links before, 826 after
+        AssertClosed(new Cylinder(17.18, 40) + Placement.Translation(0.0005, 0, 0) * new Cylinder(17.18, 10), 0.02);
+        // A slot on a round foot, touching its outline at two places: 31 links
+        Sketch slot = Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(0), Angle.FromDegrees(139.35107223659338)) * new SlotOverall(9.949210462312936, 3.3369783585590045);
+        AssertClosed(new Cylinder(4.974605231156468, 2.613350645590523, align: up) + (Part)(Placement.Translation(0, 0, 2.613350645590523) * Extrude(slot, 2.613350645590523).Value), 0.0658);
+
+        static void AssertClosed(Part part, double deflection)
+        {
+            var stream = new MemoryStream();
+            Result written = Exporters3D.ExportStl(part, stream, new StlWriteOptions { LinearDeflection = deflection, AngularDeflection = Angle.FromRadians(0.5) });
+            var mesh = MeshFileReading.BinaryStl(stream.ToArray()).Joined().WithoutSlivers();
+            Assert.Equal(0, mesh.OpenEdges());
+            Assert.InRange(mesh.Volume(), 0.98 * part.Volume, part.Volume);
+            Assert.DoesNotContain(written.Diagnostics, d => d.Severity != Severity.Info);
+        }
+    }
+
     // An oval post with a cap smaller in its wide axis only: the ring between them has no width at two places, where no number of
     // points keeps its outlines apart, and the mesh is still open
     private static readonly Part Unmended = Loft([(Sketch)new Ellipse(11, 10.9), (Sketch)(Placement.Translation(0, 0, 20) * new Ellipse(10, 9.9))]).Value.Part

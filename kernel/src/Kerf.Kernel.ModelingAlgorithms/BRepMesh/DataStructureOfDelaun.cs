@@ -54,19 +54,38 @@ internal sealed class DataStructureOfDelaun : Transient
     /// <see cref="Delaun.PolygonWorkPerLink"/>).</summary>
     public bool InProportion { get; set; }
 
-    /// <summary>Kerf: whether a face is refused once its frontier's walks have taken more steps than an uncrossed
-    /// frontier's can, as a second try's is (decision 84406; see <see cref="Delaun.WalkLimit"/>).</summary>
-    public bool WalksLimited { get; set; }
+    /// <summary>Kerf: what counts the work of a mesh that may be tried again, or is (decision 84406); null for others.</summary>
+    public Tools.MeshWork? Work { get; set; }
 
-    /// <summary>Kerf: the count of faces a second try has given up, null for a first mesh. One is enough for the whole try not
-    /// to be taken, so the others, which may be meshing at the same time, stop as soon as they see it (decision 84406).</summary>
-    public Tools.MeshBudget? GivenUp { get; set; }
+    private long _steps, _vain;
+
+    /// <summary>Kerf: counts steps of work, handed on to <see cref="Work"/> a good many at a time, as faces mesh in parallel.</summary>
+    public void Count(long steps)
+    {
+        _steps += steps;
+        if (_steps > 1 << 16)
+        {
+            HandOnWork();
+        }
+    }
+
+    /// <summary>Kerf: counts steps of the work that crossings cause.</summary>
+    public void CountVain(long steps)
+    {
+        _vain += steps;
+        Count(steps);
+    }
+
+    /// <summary>Kerf: hands on what steps are counted and not handed on yet.</summary>
+    public void HandOnWork()
+    {
+        (long steps, long vain) = (_steps, _vain);
+        (_steps, _vain) = (0, 0);
+        Work?.Count(steps, vain);
+    }
 
     /// <summary>Kerf: the steps the frontier's walks have taken, each counted as the length of the polygon it is checked against.</summary>
     public long WalkSteps { get; set; }
-
-    /// <summary>Kerf: the most they may take where they are limited, as last worked out.</summary>
-    public long WalkLimit { get; set; }
     private readonly NCollection_PackedMapOfInteger _elementsOfDomain;
     private readonly NCollection_PackedMapOfInteger _linksOfDomain;
     private readonly LinkedListOfInteger.Iterator _cleanLinkIterator = new(); // Kept: a link is cleaned twice for each triangle (unit 11B)

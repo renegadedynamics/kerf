@@ -61,6 +61,7 @@ internal class FaceChecker : Transient
     private readonly ToolParameters _parameters; // OCCT holds a reference; the caller's doesn't change meanwhile
     private readonly bool _strict, _touching; // Kerf
     private int _letBy; // Kerf
+    private long _boxes, _pairs; // Kerf
     private readonly HashSet<(EdgeModel Edge, int Index)> _crossings = []; // Kerf
 
     private NCollection_Array1<List<Segment>?>? _wiresSegments;
@@ -94,6 +95,9 @@ internal class FaceChecker : Transient
         _wiresIntersectingEdges = null;
         return _intersectingEdges.Count == 0;
     }
+
+    /// <summary>Kerf: the work it took.</summary>
+    public long Steps => MeshWork.Box * _boxes + MeshWork.Pair * _pairs;
 
     /// <summary>Kerf: whether <see cref="Perform"/> let a crossing by, flat or of a small loop (never if strict).</summary>
     public bool LetBy => Volatile.Read(ref _letBy) != 0;
@@ -158,6 +162,8 @@ internal class FaceChecker : Transient
             }
         }
 
+        Interlocked.Add(ref _boxes, selector.Boxes + segments1.Count);
+        Interlocked.Add(ref _pairs, selector.Pairs);
         if (selector.LetBy)
         {
             Volatile.Write(ref _letBy, 1);
@@ -287,12 +293,22 @@ internal class FaceChecker : Transient
         public bool LetBy { get; private set; }
 
         // Indicates should the given box be rejected or not.
-        public override bool Reject(in Box2d box) => _box.IsOut(box);
+        public override bool Reject(in Box2d box)
+        {
+            Boxes++;
+            return _box.IsOut(box);
+        }
+
+        // Kerf: the boxes and segments looked at
+        public long Boxes { get; private set; }
+
+        public long Pairs { get; private set; }
 
         // Accepts segment with the given index in case if it fits conditions.
         public override bool Accept(in int segmentIndex)
         {
             Segment segment = _segments![segmentIndex];
+            Pairs++;
 
             Point2D intPnt = new();
             GeomTool.IntFlag intStatus =
