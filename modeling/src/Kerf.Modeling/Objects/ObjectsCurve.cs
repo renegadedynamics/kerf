@@ -1692,6 +1692,16 @@ public class PolarLine : BaseEdgeObject
     private static Edge Build(Point3D start, double length, double? angle, Vector3D? direction, LengthMode lengthMode)
     {
         var (dir, a) = Direction(angle, direction);
+        // A line straight up has no run to give, nor a level one a rise: rounding left about 1e-16 of it, and the line was
+        // 1e17 long (decision 87605)
+        if (lengthMode != LengthMode.Diagonal
+            && !(Math.Abs(lengthMode == LengthMode.Horizontal ? Math.Cos(a * Constants.DegToRad) : Math.Sin(a * Constants.DegToRad)) > 1e-12))
+        {
+            var way = angle is null ? $"along {Formatting.Point(new Point3D(dir.X, dir.Y, dir.Z))}" : $"at {Formatting.Number(a)}°";
+            throw Failures.Expected(ModelingDiagnostics.NoSolution, lengthMode == LengthMode.Horizontal
+                ? $"A line {way} has no run along X, so none runs {Formatting.Number(length)}. Give another angle, or the line's own length (LengthMode.Diagonal)."
+                : $"A line {way} has no rise along Y, so none rises {Formatting.Number(length)}. Give another angle, or the line's own length (LengthMode.Diagonal).");
+        }
         var lengthVector = lengthMode switch
         {
             LengthMode.Diagonal => dir * length,
