@@ -1902,9 +1902,9 @@ public sealed record Kerf.Construction.GordonSurface : IEquatable<GordonSurface>
   public Figure Deviation { get; init; }
   public ImmutableArray<double> GuideParameters { get; init; }
   public ImmutableArray<double> ProfileParameters { get; init; }
-  public Result<GordonSurface>? Creased()
   public bool IsApproximate { get; init; }
   public double ContactGap { get; init; }
+  public Result<GordonSurface>? Creased()
 public sealed record Kerf.Construction.HelixOptions : IEquatable<HelixOptions>
   public HelixOptions()
   public Continuity Continuity { get; init; }
