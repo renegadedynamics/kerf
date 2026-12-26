@@ -687,6 +687,10 @@ internal sealed class MovedInPlace : History.IAlgorithm
         return null;
     }
 
+    // Whether an edge runs forward round a face, as the face is on its surface
+    private static bool RunsForward(Edge edge, Face face) =>
+        face.Oriented(Orientation.Forward).AllEdges().First(e => e.IsSame(edge)).Orientation == Orientation.Forward;
+
     private Side SideOf(Edge edge)
     {
         List<Face> faces = _facesOfEdge[edge];
@@ -988,6 +992,14 @@ internal sealed class MovedInPlace : History.IAlgorithm
             }
         }
         Builder.Range(edge, t0, t1);
+        if (onSheets.Count == 2 && Of(onSheets[0].Sheet) is var its && ReferenceEquals(its.Surface, Of(onSheets[1].Sheet).Surface) && its.At.Equals(Of(onSheets[1].Sheet).At)
+            && Tool.IsClosed(side.Edge, onSheets[0].Sheet.Face))
+        {
+            // Two faces of one surface that meet along its old seam: the edge has a curve for each on it, first the one of the face it runs
+            // forward round. Written one after the other, the last would stand for both
+            bool forward = RunsForward(side.Edge, onSheets[0].Sheet.Face);
+            onSheets = [(onSheets[0].Sheet, onSheets[forward ? 0 : 1].One, onSheets[forward ? 1 : 0].One)];
+        }
         foreach ((Sheet sheet, Curve2D one, Curve2D? two) in onSheets)
         {
             (Surface surface, Placement at) = Of(sheet);

@@ -412,6 +412,48 @@ public class OffsetFacesInPlaceTests(ITestOutputHelper output)
         }
     }
 
+    // A round body turned about its own upright axis and cut to one side and to a height: its seams are cut through, and two faces of one
+    // surface can meet along what is left of one
+    private static Shape CutRound(string kind, double turn, double side, double top)
+    {
+        Shape round = kind switch
+        {
+            "ring" => Ring(0, 0, 0, 10, 3),
+            "ball" => Ball(0, 0, 0, 8),
+            "post" => Upright(0, 0, -6, 6, 8),
+            _ => Solid.Cone(9, 5, 12, new Frame3D(new Point3D(0, 0, -6), Direction3D.D.Z)).Value.Shape,
+        };
+        round = round.Transformed(Transform3D.Rotation(new Axis3D(new Point3D(0, 0, 0), Direction3D.D.Z), Angle.FromDegrees(turn))).Value.Shape;
+        return round.Intersect(Box(side, -40, -40, 40, 40, top)).Value.Shape.AllSolids()[0];
+    }
+
+    [Theory]
+    [InlineData("ring", 0, 2, 1)]
+    [InlineData("ring", 180, 2, 1)]
+    [InlineData("ring", 33, -1, 2.5)]
+    [InlineData("ring", 90, -8.5, 1)]
+    [InlineData("ball", 0, 2, 1)]
+    [InlineData("ball", 180, -3, 2.5)]
+    [InlineData("post", 0, 2, 1)]
+    [InlineData("post", 180, -3, 2.5)]
+    [InlineData("cone", 0, 2, 1)]
+    [InlineData("cone", 180, -3, 2.5)]
+    public void A_round_body_cut_through_its_seams_moves(string kind, double turn, double side, double top)
+    {
+        Shape part = CutRound(kind, turn, side, top);
+        // The flat faces square to an axis at a height along it, a ring's side being two
+        Face[] Across(Vector3D way, double at) =>
+        [
+            .. part.AllFaces().Where(f => new FaceSurfaceAdaptor(f) is var a && a.GetType() == SurfaceKind.Plane && Math.Abs(new Vector3D(a.Plane().CoordinateSystem.ZDirection).Dot(way)) > 1 - 1e-9
+                && f.AllVertices().All(v => Is(new Vector3D(new Point3D(0, 0, 0), v.Point).Dot(way), at))),
+        ];
+        foreach (double by in new[] { -0.4, 0.3 })
+        {
+            Moved(part, Across(new Vector3D(0, 0, 1), top), by, Volume(CutRound(kind, turn, side, top + by)));
+            Moved(part, Across(new Vector3D(1, 0, 0), side), by, Volume(CutRound(kind, turn, side - by, top)));
+        }
+    }
+
     // Half a ball on a box, copied as it is scaled, which trims its curves: the top moved down shows more of the ball
     [Theory]
     [InlineData(1, 0.04)]
