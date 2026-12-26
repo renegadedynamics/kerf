@@ -399,6 +399,13 @@ internal static partial class PairNearest
             result = Combine(result, Tube(b, a, result?.Distance ?? limit, tolerance, sa, tubeFirst: false), tolerance);
         }
 
+        // Two cylinders neither tube settles (a pin's side over the hole crossing its bore, as near all along the hole's
+        // rim), from where their sides can be nearest at all
+        if (result is not { Proven: true } && ka == SurfaceKind.Cylinder && kb == SurfaceKind.Cylinder)
+        {
+            result = Combine(result, SkewCylinders(a, b, result?.Distance ?? limit, tolerance), tolerance);
+        }
+
         return result;
     }
 
@@ -1552,6 +1559,75 @@ internal static partial class PairNearest
         bool settled = !within || fa is not null || Math.Max(0, lower) >= best - Math.Max(tolerance, Share * best);
         return new Outcome(fa, fb, best, settled, settled ? best : Math.Max(0, lower),
                            Floor: Bound.Of(!within || fa is not null ? best - tolerance : Math.Min(best - tolerance, Math.Max(0, lower))));
+    }
+
+    // Decision 84205: two cylinders whose axes aren't parallel. A nearest pair inside both faces, apart, is square to both
+    // sides, so its line meets both axes and is square to them: the axes' common perpendicular, where each side has two
+    // points. A pair that touches inside both is on the curve the whole sides cross in. A piece of that curve either leaves
+    // one of the faces, through its boundary, which is measured apart, or is inside both all round. The thinner cylinder's
+    // line nearest the other's axis meets every piece, so where neither of its two crossings is inside both faces no piece
+    // is. Null where one is, for the search to find the crossing
+    private static Outcome? SkewCylinders(Element a, Element b, double limit, double tolerance)
+    {
+        Cylinder3D ca = a.Analytic!.Cylinder(), cb = b.Analytic!.Cylinder();
+        var da = new Vector3D(ca.Axis.Direction);
+        var db = new Vector3D(cb.Axis.Direction);
+        Vector3D across = da.Cross(db);
+        double sine = across.Magnitude;
+        // Nearly parallel, the perpendicular's place along the axes is lost to rounding
+        if (sine < 1e-4)
+        {
+            return null;
+        }
+
+        Point3D oa = ca.Axis.Origin, ob = cb.Axis.Origin;
+        Vector3D n = across / sine;
+        var between = new Vector3D(oa, ob);
+        Point3D pa = oa.Translated(da * (between.Cross(db).Dot(n) / sine)), pb = ob.Translated(db * (between.Cross(da).Dot(n) / sine));
+        double offset = between.Dot(n);
+
+        (double U, double V, bool Inside) On(Element x, in Cylinder3D c, in Point3D p)
+        {
+            global::Kerf.Engine.Geometry.ElSLib.Parameters(c, p, out double u, out double v);
+            return (Period(u, x.U0), v, Inside(x, u, v));
+        }
+
+        if (Math.Abs(offset) <= ca.Radius + cb.Radius + tolerance)
+        {
+            // The thinner's line nearest the other's axis, against the other's side
+            bool isAThinner = ca.Radius <= cb.Radius;
+            (Cylinder3D thin, Cylinder3D wide) = isAThinner ? (ca, cb) : (cb, ca);
+            (Point3D start, Vector3D along) = isAThinner ? (pa, da) : (pb, db);
+            double towards = isAThinner ? offset : -offset;
+            start = start.Translated(n * (towards >= 0 ? thin.Radius : -thin.Radius));
+            double aside = Math.Abs(towards) - thin.Radius;
+            double half = Math.Sqrt(Math.Max(0, wide.Radius * wide.Radius - aside * aside)) / sine;
+            foreach (double t in (ReadOnlySpan<double>)[-half, half])
+            {
+                Point3D at = start.Translated(along * t);
+                if (On(a, ca, at).Inside && On(b, cb, at).Inside)
+                {
+                    return null;
+                }
+            }
+        }
+
+        double best = limit;
+        Foot? fa = null, fb = null;
+        foreach (double ea in (ReadOnlySpan<double>)[1, -1])
+        {
+            foreach (double eb in (ReadOnlySpan<double>)[1, -1])
+            {
+                Point3D qa = pa.Translated(n * (ea * ca.Radius)), qb = pb.Translated(n * (eb * cb.Radius));
+                double d = qa.DistanceTo(qb);
+                if (d < best - tolerance && On(a, ca, qa) is (var ua, var va, true) && On(b, cb, qb) is (var ub, var vb, true))
+                {
+                    (best, fa, fb) = (d, new Foot(ua, va, qa), new Foot(ub, vb, qb));
+                }
+            }
+        }
+
+        return new Outcome(fa, fb, best, true, best, Floor: Bound.Of(best - tolerance));
     }
 
     // Two surfaces turned about one axis (cylinders and cones): their profiles in the meridian are segments, whose distance

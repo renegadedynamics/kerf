@@ -97,6 +97,37 @@ public class WorkKeptBetweenPointsTests
         Assert.InRange(PairNearest.s_sidesClassified, 0, 2000);
     }
 
+    [Theory]
+    [InlineData(0.8, 0, 0.3)]
+    [InlineData(2.1, 0, 0.3)]
+    [InlineData(0.8, 0.12, 0.18)]
+    public void A_pin_in_a_bore_crossed_by_a_round_hole_is_as_near_as_the_bores_side(double hole, double aside, double expected)
+    {
+        // Issue 229: the pin's side is as near all along the hole's rim, and the hole's whole side runs through the pin
+        var across = new Frame3D(new Point3D(-20, 0, 0), new Direction3D(1, 0, 0));
+        Shape body = Moved(Solid.Box(18, 18, 22).Value.Shape, -9, -9, -11)
+            .Cut(Moved(Solid.Cylinder(4.5, 40).Value.Shape, 0, 0, -20)).Value.Shape
+            .Cut(Solid.Cylinder(hole, 40, across).Value.Shape).Value.Shape;
+        Shape pin = Moved(Solid.Cylinder(4.2, 17).Value.Shape, aside, 0, -8.5);
+
+        Result<DistanceResult> distance = pin.Distance(body);
+
+        Assert.Empty(distance.Diagnostics);
+        Assert.Equal(expected, distance.Value.Value, 1e-9);
+    }
+
+    [Fact]
+    public void Cylinders_whose_sides_cross_are_still_found_to_touch()
+    {
+        // A rod through the middle of a tube's wall, neither's edge near the crossing
+        Face side = Solid.Cylinder(5, 30).Value.Shape.SubShapes<Face>().First(f => SurfaceOf(f) is CylindricalSurface);
+        var across = new Frame3D(new Point3D(-20, 1, 15), new Direction3D(1, 0.2, 0.1));
+        Face rod = Solid.Cylinder(2, 40, across).Value.Shape.SubShapes<Face>().First(f => SurfaceOf(f) is CylindricalSurface);
+
+        Assert.Equal(0, side.Distance(rod).Value.Value, 1e-6);
+        Assert.Equal(0, rod.Distance(side).Value.Value, 1e-6);
+    }
+
     // --- Points onto a surface
 
     [Fact]
