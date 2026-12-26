@@ -632,7 +632,8 @@ internal sealed class FClass2d
             if (++periods > ManyPeriods)
             {
                 Cancellation.ThrowIfRequested();
-                if (periods > MostPeriods)
+                // Told from the face's range, at once: a million steps for each point asked about took 20 s of issue 247
+                if (periods == ManyPeriods + 1 && !(Turns(isUPer, _umax - _umin, uperiod) * Turns(isVPer, _vmax - _vmin, vperiod) <= MostPeriods))
                 {
                     throw new ConstructionErrorException("The curves bounding a face run over more than a million periods of its surface, so no point can be placed in it.");
                 }
@@ -743,6 +744,8 @@ internal sealed class FClass2d
             }
         } // for (;;)
     }
+
+    private static double Turns(bool periodic, double range, double period) => periodic ? Math.Max(1, range / period) : 1;
 
     /// <summary>OCCT's Destroy: clears the polygons, after which every point is IN.</summary>
     internal void Destroy() => _tabClass.Clear();

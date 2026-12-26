@@ -1,4 +1,6 @@
+using Kerf.Booleans;
 using Kerf.Geometry;
+using Kerf.Measurement;
 using Kerf.Topology;
 using Xunit;
 using static Kerf.Modeling.Operations;
@@ -36,6 +38,94 @@ public class SwarfIssues2Issue247Tests
         Result<Part> common = ring.Intersect(ball), cut = ring.Subtract(ball);
         Assert.True(common.IsFailure || Math.Abs(common.Value.Volume - 0.504) < 0.02);
         Assert.True(cut.IsFailure || Math.Abs(ring.Volume - cut.Value.Volume - 0.504) < 0.02);
+    }
+
+    private static Part Ball(double radius, Point3D centre, Direction3D axis, Direction3D seam) =>
+        (Part)(Placement.FromFrame(Frame3D.At(centre, xDirection: seam, zDirection: axis)) * new Sphere(radius));
+
+    // Refused, or right: the volume the body and the balls share, by points sampled in the balls
+    private static void RefusedOr(double shared, double within, double alone, Result<Part> made)
+    {
+        if (!made.IsFailure)
+        {
+            Assert.Equal(shared, alone - made.Value.Volume, within);
+        }
+    }
+
+    /// <summary>A sheet has no inside for points to prove, so its cut isn't made with the ball turned: it removed nothing, valid (decision 86703).</summary>
+    [Fact]
+    public void A_sheet_is_not_cut_by_a_ball_turned()
+    {
+        Shape sheet = new Torus(14.76, 7.53).Faces().Single();
+        Part ball = Ball(2.85, new Point3D(14.37, -2.15, -5.67), new Direction3D(0.03, 0.75, -0.66), new Direction3D(0, -0.66, -0.75));
+        Result<ShapeWithHistory<Shape>> cut = BooleanOperations.Cut([sheet], [ball.Shape]);
+        if (!cut.IsFailure)
+        {
+            Assert.Equal(17.1, ((Face)sheet).Area - cut.Value.Shape.SubShapes<Face>().Sum(f => f.Area), 0.2);
+            Assert.DoesNotContain(cut.Diagnostics, d => d.Code == BooleanDiagnostics.RetriedWithSpheresTurned);
+        }
+    }
+
+    /// <summary>Four balls about a ring or a bar, a pole of each near its side: one was lost, or a quarter of what they share (decisions 86702 and 86703).</summary>
+    [Fact]
+    public void Four_balls_are_all_cut_and_joined_or_refused()
+    {
+        Part ring = new Torus(5.714057037008022, 1.9398541217214782);
+        Part ball = Ball(1.499453444591171, new Point3D(6.820474913969094, -0.07233599471721543, 1.2383193591012238),
+                         new Direction3D(0.5618266898960931, 0.048241574273710106, -0.8258471535532429), new Direction3D(0.8229464482957054, 0.06916194951599722, 0.5638934012529588));
+        Four(ring, ball, 30.94, 0.4);
+
+        Part bar = Extrude(new Ellipse(14.24952051567357, 14.24952051567357), 16.81265364997678).Value;
+        ball = Ball(3.4489475711366087, new Point3D(13.027496662060656, 1.348514517793388, 0.6105757139362757),
+                    new Direction3D(0.3541178979697255, -0.39099304642342875, 0.8495439670705864), new Direction3D(-0.9209697759228727, 0.012072887848845495, 0.38944693761225435));
+        Four(bar, ball, 309.77, 4);
+
+        static void Four(Part body, Part ball, double shared, double within)
+        {
+            Part[] balls = [.. Enumerable.Range(0, 4).Select(i => (Part)(Placement.Rotation(Axis3D.ZAxis, Angle.FromDegrees(90 * i)) * ball))];
+            RefusedOr(shared, within, body.Volume, body.Subtract(balls));
+            RefusedOr(shared, within, body.Volume + 4 * ball.Volume, body.Add(balls));
+        }
+    }
+
+    /// <summary>Two unions the base refused, whose older ways of making again passed a wrong result when an end beside a pole was moved with held steps (decision 86701).</summary>
+    [Fact]
+    public void A_union_with_a_ball_s_pole_near_is_right_or_refused()
+    {
+        const double a = 13.16097329285041, h = 17.056153268113803;
+        IShape[] sides = [new Spline(new Point3D(a, 0, 0), new Point3D(a * (1 - 0.30131274606162345), 0, h / 2), new Point3D(a * 0.8, 0, h)), new Line(new Point3D(a * 0.8, 0, h), new Point3D(0, 0, h)),
+                          new Line(new Point3D(0, 0, h), new Point3D(0, 0, 0)), new Line(new Point3D(0, 0, 0), new Point3D(a, 0, 0))];
+        Part vase = Revolve(FillOutline(sides).Value, Axis3D.ZAxis).Value;
+        Part ball = Ball(0.8515442168358928, new Point3D(9.947375407201998, 0.35957175521607715, 8.343115455784467),
+                         new Direction3D(-0.8800676119886653, -0.4222584665681228, 0.2172067810638182), new Direction3D(0.1977433272311305, 0.0899722186741769, 0.9761160670752266));
+        RefusedOr(0.0396, 1e-3, vase.Volume + ball.Volume, vase.Add(ball));
+
+        Part bar = Extrude(new Ellipse(6.726748729928746, 5.173829761959429), 13.88183651393365).Value;
+        ball = Ball(0.9739694728571308, new Point3D(5.906022023934261, 0.45601762853539757, 6.222041392004267),
+                    new Direction3D(0.8424616324913043, -0.468205258217872, 0.2665374907160759), new Direction3D(-0.2305183531166897, 0.13389262415180703, 0.963827));
+        RefusedOr(3.759, 0.02, bar.Volume + ball.Volume, bar.Add(ball));
+    }
+
+    /// <summary>GitHub issue 241's cut: an attempt whose section ended 5.6 turns round the pole ran past 100 s, and it's refused now, so the next way is reached (decision 86701).</summary>
+    [Fact]
+    public void An_end_moved_many_turns_round_a_pole_is_refused_and_the_cut_made_another_way()
+    {
+        Part bar = Extrude(new Ellipse(15, 10), 12).Value;
+        Part ball = Ball(1, new Point3D(15, 0.5, 6), new Direction3D(0.02, 0, 1), new Direction3D(1, 0, -0.02));
+        using (Cancellation.Within(TimeSpan.FromSeconds(90)))
+        {
+            Assert.Equal(5652.88956, bar.Subtract(ball).Value.Volume, 1e-4);
+        }
+    }
+
+    /// <summary>A cut made right before is made the same way still, by an attempt whose section ends 1.8 turns round the pole (decision 86701).</summary>
+    [Fact]
+    public void A_cut_right_before_is_unchanged()
+    {
+        Part bar = new Cylinder(9.188442795625162, 4935.173136003806 / (Math.PI * 9.188442795625162 * 9.188442795625162), align: new Alignment(Align.Center, Align.Center, Align.Minimum));
+        Part ball = Ball(2.4794329126306653, new Point3D(10.345804626064517, 0.28077023921955635, 9.006324734811704),
+                         new Direction3D(-0.4667858944585482, -0.11323970000933019, -0.8770904737119941), new Direction3D(0.8843703572228849, -0.059769862507672286, -0.46294344665550774));
+        Assert.Equal(4924.936556462581, bar.Subtract(ball).Value.Volume, 1e-6);
     }
 
     /// <summary>A Boolean that takes seconds stops soon after its limit (decision 86704).</summary>

@@ -1026,6 +1026,11 @@ internal partial class PaveFiller
             onSurfaces[side] = onSurface;
             ends[2 * side] = Nearest(surface, start, aOn);
             ends[2 * side + 1] = Nearest(surface, end, bOn);
+            if (Winds(surface, start, ends[2 * side]) || Winds(surface, end, ends[2 * side + 1]))
+            {
+                throw new ConstructionErrorException(
+                    "The end of a section's curve on a face, moved to its vertex, would wind round the face's surface.");
+            }
         }
 
         if (!open)
@@ -1112,79 +1117,36 @@ internal partial class PaveFiller
         }
     }
 
-    /// <summary>
-    /// The point of the surface's parameters nearest a point in space, from one near it. Beside a pole, where the surface
-    /// hardly moves with a parameter, a full step can go 1e13 periods round it (issue 247): one longer than the surface's own
-    /// range can't be to a point nearby, and the steps are then taken again, each held to a quarter of the range and halved
-    /// until it comes nearer (decision 86701).
-    /// </summary>
-    internal static Point2D Nearest(Surface surface, in Point2D from, in Point3D to)
+    // Whether an end moved beside a pole went many turns round it: the curve through it winds as often, and what then asks for
+    // its nearest point to each ray ran issue 241's cut (5.6 turns) past 100 s. The limit is measured, not derived: over 24,000
+    // Booleans the attempts that were kept moved an end 1.8 turns at most, or over 1e8. Those over a million turns are left to
+    // the classifier, which refuses them if it's asked (decision 86702), as it wasn't for some that were kept (decision 86701)
+    private static bool Winds(Surface surface, in Point2D from, in Point2D to)
     {
-        surface.ParameterBounds(out double u1, out double u2, out double v1, out double v2);
-        double wide = u2 - u1, high = v2 - v1;
+        return Far(surface.IsUPeriodic, surface.IsUPeriodic ? surface.UPeriod : 0, to.X - from.X)
+               || Far(surface.IsVPeriodic, surface.IsVPeriodic ? surface.VPeriod : 0, to.Y - from.Y);
+
+        static bool Far(bool periodic, double period, double moved) => periodic && Math.Abs(moved) > 4 * period && Math.Abs(moved) <= 1e6 * period;
+    }
+
+    // The point of the surface's parameters nearest a point in space, from one near it
+    private static Point2D Nearest(Surface surface, in Point2D from, in Point3D to)
+    {
         double u = from.X, v = from.Y;
         for (int i = 0; i < 4; ++i)
         {
-            if (!NearerBy(surface, u, v, to, out double stepU, out double stepV, out _))
+            surface.D1(u, v, out Point3D at, out Vector3D du, out Vector3D dv);
+            Vector3D off = new(at, to);
+            double uu = du.Dot(du), uv = du.Dot(dv), vv = dv.Dot(dv), determinant = uu * vv - uv * uv;
+            if (!(determinant > 1e-12 * uu * vv))
             {
                 break;
             }
-            if (!(Math.Abs(stepU) <= wide && Math.Abs(stepV) <= high))
-            {
-                return NearestHeld(surface, from, to, 0.25 * wide, 0.25 * high);
-            }
-            u += stepU;
-            v += stepV;
+
+            double pu = off.Dot(du), pv = off.Dot(dv);
+            u += (pu * vv - pv * uv) / determinant;
+            v += (pv * uu - pu * uv) / determinant;
         }
         return new Point2D(u, v);
-    }
-
-    // Nearest, by steps held to a longest one, each only where it comes nearer
-    private static Point2D NearestHeld(Surface surface, in Point2D from, in Point3D to, double longestU, double longestV)
-    {
-        double u = from.X, v = from.Y;
-        for (int i = 0; i < 16; ++i)
-        {
-            if (!NearerBy(surface, u, v, to, out double stepU, out double stepV, out double away) || !double.IsFinite(stepU) || !double.IsFinite(stepV))
-            {
-                break;
-            }
-            stepU = Math.Clamp(stepU, -longestU, longestU);
-            stepV = Math.Clamp(stepV, -longestV, longestV);
-            int halved = 0;
-            while (halved < 16 && !(surface.Value(u + stepU, v + stepV).DistanceTo(to) < away))
-            {
-                stepU *= 0.5;
-                stepV *= 0.5;
-                ++halved;
-            }
-            if (halved == 16)
-            {
-                break;
-            }
-            u += stepU;
-            v += stepV;
-        }
-        return new Point2D(u, v);
-    }
-
-    // The least-squares step in the parameters from one point towards another in space, and how far apart they are; false
-    // where the surface's derivatives give none
-    private static bool NearerBy(Surface surface, double u, double v, in Point3D to, out double stepU, out double stepV, out double away)
-    {
-        surface.D1(u, v, out Point3D at, out Vector3D du, out Vector3D dv);
-        Vector3D off = new(at, to);
-        away = at.DistanceTo(to);
-        double uu = du.Dot(du), uv = du.Dot(dv), vv = dv.Dot(dv), determinant = uu * vv - uv * uv;
-        if (!(determinant > 1e-12 * uu * vv))
-        {
-            stepU = stepV = 0;
-            return false;
-        }
-
-        double pu = off.Dot(du), pv = off.Dot(dv);
-        stepU = (pu * vv - pv * uv) / determinant;
-        stepV = (pv * uu - pu * uv) / determinant;
-        return true;
     }
 }

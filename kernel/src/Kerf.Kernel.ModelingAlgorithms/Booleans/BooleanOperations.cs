@@ -950,6 +950,11 @@ public static partial class BooleanOperations
     private static Result<ShapeWithHistory<Shape>>? WithSpheresTurned(BooleanKind rule, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools,
                                                            BooleanOptions? options, CancellationToken cancellationToken, Shape? grown = null, Shape? first = null, double reach = 0)
     {
+        // The last way is only kept where it's proved for these very inputs, so it isn't tried where it can't be (decision 86703)
+        if (reach > 0 && !PointProof.Covers(arguments, tools))
+        {
+            return null;
+        }
         // A bug met in the turning fails the Boolean, as the seams' turning does (review 4's S1)
         var spheresTurned = TurnedSpheres.Turn(arguments, tools, options?.FuzzyTolerance ?? 0, out Diagnostic? fault, reach);
         if (fault is not null)
@@ -975,7 +980,7 @@ public static partial class BooleanOperations
             || (options is { CheckResult: false } && !built.Shape.Validate().IsValid)
             || Grown(arguments, tools, built.Shape, reach > 0 ? EdgesTolerance(built.Shape) : Vertices(grown ?? first))
             || (grown is { } grownFirst && !WithinTolerance(grownFirst, built.Shape))
-            || !Consistent(rule, turned.Arguments, turned.Tools, built.Shape, options, cancellationToken)
+            || !Consistent(rule, turned.Arguments, turned.Tools, built.Shape, options, cancellationToken, always: reach > 0)
             || BooleanVolumes.CheckAgain(rule, arguments, tools, built.Shape, options?.FuzzyTolerance ?? 0) is not null
             || (reach > 0 && !PointProof.Holds(rule, arguments, tools, built.Shape)))
         {
@@ -990,11 +995,13 @@ public static partial class BooleanOperations
     // their faces holds (decision 2820): the two share their intersections, and right they agree far closer (spheres 1e-5 apart
     // to 1e-11). A ball in a torus's tube 1e-5 off its circle, turned, was cut right and fused 60% of the difference out. One
     // more Boolean, only where a turned result is about to be kept; one of several on a side isn't asked
+    // The last way's (always) is asked with several on a side too, no two of which meet (PointProof.Covers), so their volumes are
+    // summed (decision 86703)
     // Made the other way round (swapped), the other Boolean is too, as its intersections are what the result's were (decision 3477)
     private static bool Consistent(BooleanKind rule, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape result,
-                                   BooleanOptions? options, CancellationToken cancellationToken, bool swapped = false)
+                                   BooleanOptions? options, CancellationToken cancellationToken, bool swapped = false, bool always = false)
     {
-        if (arguments.Count != 1 || tools.Count != 1)
+        if (!always && (arguments.Count != 1 || tools.Count != 1))
         {
             return true;
         }
@@ -1009,14 +1016,14 @@ public static partial class BooleanOperations
         {
             return false;
         }
-        double a = BooleanVolumes.VolumeOf(arguments[0]), b = BooleanVolumes.VolumeOf(tools[0]);
+        double a = arguments.Sum(BooleanVolumes.VolumeOf), b = tools.Sum(BooleanVolumes.VolumeOf);
         double r = MeasureOperations.VolumeOrNaN(result, SameVolumeMeasured);
         double o = built.Shape.Children.Any() ? MeasureOperations.VolumeOrNaN(built.Shape, SameVolumeMeasured) : 0;
         double expected = rule == BooleanKind.Fuse ? a + b - o : a - o;
         // Made with a fuzzy value, the two agree to what it moves over their faces (decision 3477: bug25983_1's fuse and common
         // at 6.9e-4, its faces stating 1e-7, agree to 4e-4 of 268 of area)
         double band = Math.Max(Math.Max(BooleanVolumes.LargestTolerance(arguments, tools, null), options?.FuzzyTolerance ?? 0), Kerf.Geometry.Tolerances.Linear)
-                      * (MeasureOperations.AreaOrNaN(arguments[0], SameVolumeMeasured) + MeasureOperations.AreaOrNaN(tools[0], SameVolumeMeasured));
+                      * arguments.Concat(tools).Sum(static s => MeasureOperations.AreaOrNaN(s, SameVolumeMeasured));
         return Math.Abs(r - expected) <= 0.1 * band + SameVolumeMeasured.Tolerance * (a + b);
     }
 
