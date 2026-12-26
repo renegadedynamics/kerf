@@ -188,8 +188,9 @@ internal abstract class Flow
             if (face.ToSurface().ValueOrFailure().TryGetSphere(out var sphere))
                 foreach (var side in new[] { sphere.Radius, -sphere.Radius })
                 {
+                    // Asked only where the edges don't go past the plane that way already: a distance to a round face takes longer than all the rest
                     var p = sphere.CoordinateSystem.Origin + normal * side;
-                    if ((side > 0 ? high < Past(p) : low > Past(p)) && face.DistanceTo(p) <= skin)
+                    if (!(side > 0 ? high > skin : low < -skin) && Cells.Near(box, p, skin) && face.DistanceTo(p) <= skin)
                         (low, high) = (Math.Min(low, Past(p)), Math.Max(high, Past(p)));
                 }
             // Which way it crosses past the plane, at a point well clear of it: the face's own normal, turned about if the point is this side of it

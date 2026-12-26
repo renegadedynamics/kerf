@@ -296,7 +296,7 @@ internal static class Cells
         static IEnumerable<Point3D> Points(Face face) => face.Edges().SelectMany(e => new[] { 0, 0.31, 0.5, 0.77 }.Select(t => e.PositionAt(t)));
     }
 
-    private static bool Near(in BoundingBox box, Point3D p, double within) =>
+    internal static bool Near(in BoundingBox box, Point3D p, double within) =>
         p.X >= box.Minimum.X - within && p.X <= box.Maximum.X + within && p.Y >= box.Minimum.Y - within && p.Y <= box.Maximum.Y + within
         && p.Z >= box.Minimum.Z - within && p.Z <= box.Maximum.Z + within;
 }
