@@ -239,6 +239,28 @@ public class BRepLibMeshTests
     }
 
     [Fact]
+    public void EnsureNormalConsistency_of_a_placed_shape_is_the_drawn_ones()
+    {
+        // Decision 83012: the normals were stored as the placed face has them, in a mesh its readers place again
+        Shell aRoof = MeshedRoof(0.05);
+        List<Face> aDrawn = BRepGPropTestShapes.Faces(aRoof);
+        Placement aTurn = Placement.Translation(100, 200, 300) * Placement.Rotation(Angle.FromDegrees(90), Angle.FromDegrees(20), Angle.FromDegrees(40));
+        Shape aPlaced = aRoof.AsShape().Moved(aTurn);
+        Shape aNear = BrepLibrary.NormalConsistencyEnsured(aRoof, out _, 0.1), aFar = BrepLibrary.NormalConsistencyEnsured(aPlaced, out _, 0.1);
+        List<Face> a = BRepGPropTestShapes.Faces(aNear), b = BRepGPropTestShapes.Faces(aFar);
+        Assert.Equal(aDrawn.Count, b.Count);
+        for (int i = 0; i < a.Count; i++)
+        {
+            Triangulation aT = Tool.Triangulation(a[i], out Placement aAt)!, bT = Tool.Triangulation(b[i], out Placement bAt)!;
+            for (int k = 1; k <= aT.NodeCount; k++)
+            {
+                Direction3D aWorld = aT.Normal(k).Transformed(aAt.Transform).Transformed(aTurn.Transform);
+                Assert.True(bT.Normal(k).Transformed(bAt.Transform).IsNear(aWorld, Angle.FromRadians(1e-6)), $"face {i}, node {k}");
+            }
+        }
+    }
+
+    [Fact]
     public void ComputeNormals_writes_into_an_unfrozen_triangulation_only()
     {
         Solid aBox = MeshedBox(0.0);

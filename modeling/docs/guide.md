@@ -2379,7 +2379,7 @@ using Kerf.Meshing;
 
 Result<Kerf.Meshing.ShapeMesh> result = part.Shape.Mesh(new MeshOptions { LinearDeflection = 0.05, AngularDeflection = Angle.FromRadians(0.3) });
 if (result.IsFailure) Console.WriteLine(result.Error);           // mesh.failed: why
-foreach (var d in result.Diagnostics) Console.WriteLine(d);      // mesh.faces-not-meshed: which faces were left out
+foreach (var d in result.Diagnostics) Console.WriteLine(d);      // mesh.faces-refused: which faces were left out
 var m = result.Value;                                            // NodePositions, Normals, Triangles, Faces, Edges
 ```
 
@@ -2452,6 +2452,13 @@ Result<Part> holed = Operations.MeshToSolid(stl).Value.Subtract(new Cylinder(2, 
 An open surface has no inside to print: `ExportStl` and `ExportThreeMf` write it as it is and warn,
 `exchange.surface-not-closed`, naming the part and how many of its faces enclose nothing. `ExportGltf` gives such faces a
 material drawn from both sides (`doubleSided`), as a viewer otherwise shows them from in front only.
+
+STL and 3MF hold a mesh's points in single precision, about seven digits: a kilometre from the origin a point is moved by
+up to 0.05 mm, and a small part's thin triangles come out flat. `ExportStl` and `ExportThreeMf` then warn,
+`exchange.precision-lost`, saying how far the points were moved and how many triangles were spoilt: write the part near
+the origin, or as STEP, which keeps every digit. STL has nowhere to keep a placement, so it warns of a part placed far off
+too; 3MF writes a part's own placement apart. `ExportGltf` needs no warning: a part further from its origin than 256
+times its size is written about a point near it, its node holding the way back.
 
 A closed part's mesh is written closed, wherever it is placed: in 3MF the faces share their edges' vertices, so a
 slicer reads it as one watertight mesh; in glTF and STL a vertex shared by faces has the same coordinates in each (since
@@ -3370,6 +3377,12 @@ Shape whole = Kerf.Booleans.BooleanOperations.Fuse([plate], [Extrude([ring, tab]
   Part rounded = Fillet(box, box.Edges(), 1).Value;           // near the origin
   Part placed = Placement.Translation(1e8, 0, 0) * rounded;   // then moved
   ```
+- **`placement * frame` moves a frame along the frame's own axes,** not the world's: `Placement.Translation(0, 0, 5) *
+  Frame3D.XZ` is 5 along the XZ plane's normal, which is -Y. To move a frame as a part is moved, so that it stays with the
+  part, write `frame.Transformed(placement.Transform)`.
+- **A viewer's buffers are single precision.** `ViewerMesh`'s `NodePositions` (and the kernel's `ShapeMesh`'s) hold global
+  coordinates in seven digits, so a part a kilometre away shakes by 0.05 mm on the screen. Triangulate the part without
+  its placement (`part.Shape.Located(new Placement())`), and give the renderer `part.Placement` as the model's matrix.
 - **Input that builds, but likely not what was meant,** is a warning with the result, new in 0.13.0: a `Sweep`'s section
   that starts off square to its path (`modeling.sweep-tilted`; draw it on `path.PlacementAt(0)`), a `Polyline` that
   crosses itself or doubles back (`modeling.polyline-crosses-itself`), `ConnectEdges` given a branch or an edge twice

@@ -86,6 +86,35 @@ internal static class ShapeBoxes
     /// </summary>
     internal static ShapeBox Compute(Shape shape, bool optimal, bool useTriangulation)
     {
+        ShapeBox here = InPlace(shape, optimal, useTriangulation);
+        // Kerf (decision 83015): far from the origin the box is worked out again near it, moved back and rounded outward. A box
+        // is searched for by halving a face's parameters until its points stop moving, and where they are only known to 1.5e-8
+        // (100 km off) the search stopped early: boxes up to 7 mm too large on parts of 30 mm. Told by the box just worked out,
+        // so a shape near the origin costs nothing more; the figure in place is kept where the shape can't be moved or the
+        // box near the origin is known less well
+        if (Kerf.Construction.LocalFrame.ShiftOf(here, shape) is not { } shift)
+        {
+            return here;
+        }
+
+        ShapeBox near = InPlace(shape.MovedAsPlacement(Placement.Translation(shift)), optimal, useTriangulation);
+        return near.IsKnown && !near.Box.IsEmpty ? ShapeBox.Known(MovedBack(near.Box, shift)) : here;
+    }
+
+    // The box moved back by the shift, each side a unit in the last place further out than either rounding on the way could
+    // have brought it in: the subtraction's, and the shape's points' own where it is
+    private static BoundingBox MovedBack(in BoundingBox near, in Vector3D shift)
+    {
+        static double Unit(double value, double shift) => Math.BitIncrement(Math.Max(Math.Abs(value), Math.Abs(shift))) - Math.Max(Math.Abs(value), Math.Abs(shift));
+        static double Down(double value, double shift) => value - shift - 2 * Unit(value - shift, shift);
+        static double Up(double value, double shift) => value - shift + 2 * Unit(value - shift, shift);
+        Point3D lo = near.Minimum, hi = near.Maximum;
+        return new BoundingBox(new Point3D(Down(lo.X, shift.X), Down(lo.Y, shift.Y), Down(lo.Z, shift.Z)),
+                               new Point3D(Up(hi.X, shift.X), Up(hi.Y, shift.Y), Up(hi.Z, shift.Z)));
+    }
+
+    private static ShapeBox InPlace(Shape shape, bool optimal, bool useTriangulation)
+    {
         ShapeBox asked = Asked(shape, optimal, useTriangulation);
         if (asked.IsKnown || !(asked.Reason!.TryGetValue("faces", out double faces) && faces > 0))
         {

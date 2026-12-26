@@ -32,7 +32,7 @@ public static class MeasureOperations
     extension<TShape>(TShape shape) where TShape : struct, IShape<TShape>
     {
         /// <summary>The volume the shape's faces bound, whatever the shape is (OCCT's <c>BRepGProp::VolumeProperties</c>): zero for a shape
-        /// without faces; for an open shell, the signed volume of the cone from its location's origin.</summary>
+        /// without faces; for an open shell, the signed volume of the cone from the middle of its vertices.</summary>
         /// <returns>The figure, or a failure with <see cref="MeasurementDiagnostics.AccuracyUnconfirmed"/> naming the face and why where it
         /// couldn't be confirmed to the tolerance (decision 2460); an approximation kept past its tolerance on the way is the
         /// result's warning (decision 2797). Before 0.11 it threw (decision 3008).</returns>

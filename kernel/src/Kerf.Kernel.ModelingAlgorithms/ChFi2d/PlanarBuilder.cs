@@ -208,7 +208,7 @@ internal sealed partial class PlanarBuilder
         //  syntaxe invalide sur NT
         //  const occ::handle<Geom_Curve>& c1 =
         //    BRep_Tool::Curve(E, loc1, f1, L1);
-        Curve3D? c1 = Tool.Curve(e, out _, out f1, out l1);
+        Curve3D? c1 = Tool.Curve(e, out Placement at1, out f1, out l1);
 
         for (int i = 0; i < map.Count; i++)
         {
@@ -216,8 +216,9 @@ internal sealed partial class PlanarBuilder
             //  syntaxe invalide sur NT
             //    const occ::handle<Geom_Curve>& c2 =
             //      BRep_Tool::Curve(currentEdge, loc2, f2, L2);
-            Curve3D? c2 = Tool.Curve(currentEdge, out _, out f2, out l2);
-            if (c1 == c2
+            Curve3D? c2 = Tool.Curve(currentEdge, out Placement at2, out f2, out l2);
+            // Kerf (decision 83012): and in one place; OCCT takes one curve placed twice for one edge
+            if (c1 == c2 && at1.IsEqual(at2)
                 && (((f1 > f2 && f1 < l2) || (l1 > f2 && l1 < l2))
                     || ((f1 > l2 && f1 < f2) || (l1 > l2 && l1 < f2))))
             {
@@ -385,7 +386,6 @@ internal sealed partial class PlanarBuilder
         Edge newEdge1 = new(), newEdge2 = new();
         Vertex v, v1, v2;
         var makeEdge = new LibraryMakeEdge();
-        Placement loc;
         double first, last;
 
         Exploration.Vertices(e1, out firstVertex, out lastVertex);
@@ -413,22 +413,20 @@ internal sealed partial class PlanarBuilder
                 //  syntaxe invalide sur NT
                 //      const occ::handle<Geom_Curve>& curve =
                 //	BRep_Tool::Curve(E1, loc, first, last);
-                Curve3D? curve = Tool.Curve(e1, out loc, out first, out last);
+                Curve3D? curve = Tool.Curve(e1, out first, out last); // placed (decision 83012)
                 makeEdge.Init(curve!, commonVertex, lastVertex);
                 newEdge1 = makeEdge.InternalEdge();
                 newEdge1.Orient(e1.Orientation);
-                newEdge1.Location(e1.Placement);
             } // if (firstVertex ...
             else if (lastVertex.IsSame(connectionE1Fillet))
             {
                 //  syntax wrong on NT
                 //      const occ::handle<Geom_Curve>& curve =
                 //	BRep_Tool::Curve(E1, loc, first, last);
-                Curve3D? curve = Tool.Curve(e1, out loc, out first, out last);
+                Curve3D? curve = Tool.Curve(e1, out first, out last); // placed (decision 83012)
                 makeEdge.Init(curve!, firstVertex, commonVertex);
                 newEdge1 = makeEdge.InternalEdge();
                 newEdge1.Orient(e1.Orientation);
-                newEdge1.Location(e1.Placement);
             } // else if (lastVertex ...
         } // else ...
 
@@ -457,22 +455,20 @@ internal sealed partial class PlanarBuilder
                 //  syntax wrong on NT
                 //      const occ::handle<Geom_Curve>& curve =
                 //	BRep_Tool::Curve(E2, loc, first, last);
-                Curve3D? curve = Tool.Curve(e2, out loc, out first, out last);
+                Curve3D? curve = Tool.Curve(e2, out first, out last); // placed (decision 83012)
                 makeEdge.Init(curve!, commonVertex, lastVertex);
                 newEdge2 = makeEdge.InternalEdge();
                 newEdge2.Orient(e2.Orientation);
-                newEdge2.Location(e2.Placement);
             } // if (firstVertex ...
             else if (lastVertex.IsSame(connectionE2Fillet))
             {
                 //  syntax wrong on NT
                 //      const occ::handle<Geom_Curve>& curve =
                 //	BRep_Tool::Curve(E2, loc, first, last);
-                Curve3D? curve = Tool.Curve(e2, out loc, out first, out last);
+                Curve3D? curve = Tool.Curve(e2, out first, out last); // placed (decision 83012)
                 makeEdge.Init(curve!, firstVertex, commonVertex);
                 newEdge2 = makeEdge.InternalEdge();
                 newEdge2.Orient(e2.Orientation);
-                newEdge2.Location(e2.Placement);
             } // else if (lastVertex ...
         } // else ...
 

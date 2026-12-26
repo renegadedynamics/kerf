@@ -9,6 +9,7 @@ using Kerf.Engine.Exchange.Documents;
 using Kerf.Engine.Exchange.Mesh;
 using Kerf.Engine.Foundation;
 using Kerf.Engine.Meshing.Tools;
+using Kerf.Geometry;
 using System.Buffers.Binary;
 using System.Text.Json;
 
@@ -381,7 +382,38 @@ internal sealed class GltfTreeWriter
     }
 
     // A part's accessors: per group, its position, normal and index accessors
-    private sealed record PartAccessors(ProductMesh Mesh, List<(int Position, int Normal, int Indices)> Groups);
+    private sealed record PartAccessors(ProductMesh Mesh, List<(int Position, int Normal, int Indices)> Groups, Vector3D? Apart);
+
+    // Kerf (decision 83018): how many times its size a part may reach from its own origin before its positions, which glTF
+    // holds in single precision, are written about a point near it and its node carries the way back. At this, rounding
+    // moves a point by at most 3e-5 of the part's size; a part nearer is written as before, to the byte
+    private const double FarFactor = 256;
+
+    // The point a far part's positions are written about, a power of two no less than its size on every axis, so that taking
+    // it from a coordinate is exact and the node's matrix holds it exactly; null for a part near its origin
+    private static Vector3D? ApartOf(ProductMesh mesh)
+    {
+        double[] min = [double.MaxValue, double.MaxValue, double.MaxValue], max = [double.MinValue, double.MinValue, double.MinValue];
+        foreach (ProductMesh.Group group in mesh.Groups)
+        {
+            for (int i = 0; i < group.Positions.Count; i++)
+            {
+                min[i % 3] = Math.Min(min[i % 3], group.Positions[i]);
+                max[i % 3] = Math.Max(max[i % 3], group.Positions[i]);
+            }
+        }
+
+        double size = Math.Sqrt((max[0] - min[0]) * (max[0] - min[0]) + (max[1] - min[1]) * (max[1] - min[1]) + (max[2] - min[2]) * (max[2] - min[2]));
+        double reach = Math.Max(Math.Max(Math.Max(Math.Abs(min[0]), Math.Abs(max[0])), Math.Max(Math.Abs(min[1]), Math.Abs(max[1]))), Math.Max(Math.Abs(min[2]), Math.Abs(max[2])));
+        if (!(size > 0) || !double.IsFinite(reach) || !(reach > FarFactor * size))
+        {
+            return null;
+        }
+
+        double grid = Math.Pow(2, Math.Ceiling(Math.Log2(size)));
+        double Middle(int axis) => Math.Round(0.5 * (min[axis] + max[axis]) / grid) * grid;
+        return new Vector3D(Middle(0), Middle(1), Middle(2));
+    }
 
     private Model? Build(Tree tree, string? binUri, ProgressRange progress)
     {
@@ -435,12 +467,13 @@ internal sealed class GltfTreeWriter
             }
             partsPS.Next();
             ProductMesh mesh = ProductMesh.Make(part, Options.WriteNormals, Options.MergeFaces, toShareNodes: true, Options.OpenFaces);
+            Vector3D? apart = ApartOf(mesh);
             var groups = new List<(int, int, int)>();
             foreach (ProductMesh.Group aGroup in mesh.Groups)
             {
-                groups.Add(WriteGroup(model, aGroup, converter));
+                groups.Add(WriteGroup(model, aGroup, converter, apart ?? new Vector3D(0, 0, 0)));
             }
-            var result = new PartAccessors(mesh, groups);
+            var result = new PartAccessors(mesh, groups, apart);
             parts.Add(part, result);
             return result;
         }
@@ -508,6 +541,10 @@ internal sealed class GltfTreeWriter
             else
             {
                 node.Mesh = MeshOf(product, aStyle);
+                if (node.Mesh >= 0 && parts[product].Apart is { } apart)
+                {
+                    node.Matrix = converter.MapMatrix(instance.Location.Transform * Transform3D.Translation(apart));
+                }
             }
             return index;
         }
@@ -527,7 +564,7 @@ internal sealed class GltfTreeWriter
         return model;
     }
 
-    private static (int Position, int Normal, int Indices) WriteGroup(Model model, ProductMesh.Group theGroup, CoordinateConverter converter)
+    private static (int Position, int Normal, int Indices) WriteGroup(Model model, ProductMesh.Group theGroup, CoordinateConverter converter, in Vector3D apart)
     {
         int nbNodes = theGroup.NbNodes;
         byte[] positions = new byte[nbNodes * 12];
@@ -535,7 +572,7 @@ internal sealed class GltfTreeWriter
         float[] max = [float.MinValue, float.MinValue, float.MinValue];
         for (int i = 0; i < nbNodes; i++)
         {
-            double x = theGroup.Positions[3 * i], y = theGroup.Positions[3 * i + 1], z = theGroup.Positions[3 * i + 2];
+            double x = theGroup.Positions[3 * i] - apart.X, y = theGroup.Positions[3 * i + 1] - apart.Y, z = theGroup.Positions[3 * i + 2] - apart.Z;
             converter.Map(ref x, ref y, ref z);
             float[] p = [(float)x, (float)y, (float)z];
             for (int k = 0; k < 3; k++)

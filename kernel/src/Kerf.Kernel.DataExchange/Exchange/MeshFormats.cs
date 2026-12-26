@@ -204,7 +204,8 @@ public static class Stl
     /// normal is worked out from its corners as written. A shape's mesh is written as <see cref="ShapeMesh.ToTriangleMesh"/>
     /// gives it. The mark is <see cref="StlWriteOptions.Producer"/>.
     /// </summary>
-    /// <returns>Success.</returns>
+    /// <returns>Success, with the warning <see cref="ExchangeDiagnostics.PrecisionLost"/> for a mesh so far from the origin that single
+    /// precision moves its points by more than 1e-4 of its size, or leaves triangles flat.</returns>
     /// <exception cref="ArgumentNullException">An argument is null.</exception>
     /// <exception cref="OperationCanceledException">The operation was cancelled.</exception>
     public static Result Write(TriangleMesh mesh, Stream stream, StlWriteOptions? options = null, CancellationToken cancellationToken = default)
@@ -213,7 +214,7 @@ public static class Stl
         KernelArgumentNullException.ThrowIfNull(stream);
         cancellationToken = Cancellation.Effective(cancellationToken);
         Cancellation.ThrowIfRequested(cancellationToken);
-        return WriteBodies([mesh], stream, options ?? StlWriteOptions.Default, [], cancellationToken);
+        return WriteBodies([(mesh, null, null)], stream, options ?? StlWriteOptions.Default, [], cancellationToken);
     }
 
     /// <summary>
@@ -222,8 +223,9 @@ public static class Stl
     /// (as drawn, its own placement applied last: decision 2704); a part's mesh is written as it is, placed by its
     /// assemblies once, in double precision. Colours aren't written (STL's are not standard).
     /// </summary>
-    /// <returns>Success, with the meshes' warnings (<c>mesh.deflection-exceeded</c>, <c>mesh.faces-not-meshed</c>, <c>mesh.volume-short</c>);
-    /// or a part's meshing failure; or a failure (<c>exchange.write-failed</c>) for a model without triangles.</returns>
+    /// <returns>Success, with the meshes' warnings (<c>mesh.deflection-exceeded</c>, <c>mesh.faces-refused</c>, <c>mesh.volume-short</c>)
+    /// and <see cref="ExchangeDiagnostics.PrecisionLost"/> for a part so far from the origin that single precision moves its points by more
+    /// than its mesh's tolerance; or a part's meshing failure; or a failure (<c>exchange.write-failed</c>) for a model without triangles.</returns>
     /// <exception cref="ArgumentNullException">An argument is null.</exception>
     /// <exception cref="OperationCanceledException">The operation was cancelled.</exception>
     public static Result Write(ModelNode model, Stream stream, StlWriteOptions? options = null, CancellationToken cancellationToken = default) =>
@@ -238,14 +240,14 @@ public static class Stl
         options ??= StlWriteOptions.Default;
         cancellationToken = Cancellation.Effective(cancellationToken);
         Cancellation.ThrowIfRequested(cancellationToken);
-        var bodies = new List<TriangleMesh>();
+        var bodies = new List<(TriangleMesh Mesh, double? Tolerance, string? Name)>();
         var warnings = new List<Diagnostic>();
         Diagnostic? failure = Collect(model, new Placement(), WriteTolerances.Mesh(options.LinearDeflection, options.AngularDeflection?.Radians), bodies, warnings, cancellationToken);
         return failure is not null ? Result.Failure(failure, [.. warnings]) : WriteBodies(bodies, stream, options, warnings, cancellationToken);
     }
 
     // The parts of a model as meshes, each with the placement its assemblies give it (null for none)
-    private static Diagnostic? Collect(ModelNode node, Placement placement, MeshOptions mesh, List<TriangleMesh> bodies,
+    private static Diagnostic? Collect(ModelNode node, Placement placement, MeshOptions mesh, List<(TriangleMesh Mesh, double? Tolerance, string? Name)> bodies,
                                        List<Diagnostic> warnings, CancellationToken cancellationToken)
     {
         Cancellation.ThrowIfRequested(cancellationToken);
@@ -263,7 +265,7 @@ public static class Stl
             // A shape with no faces (a wire) adds nothing, and says so (decision 2743)
             if (value.ToTriangleMesh() is { } triangles)
             {
-                bodies.Add(triangles);
+                bodies.Add((triangles, mesh.LinearDeflection, node.Name));
                 // Faces that enclose nothing, by the topology and then by the mesh as written (decision 3670)
                 if (OpenFaces.Candidates(placed) is { Count: > 0 } open && OpenFaces.MeshOpen(triangles) && OpenFaces.Warning(open, node.Name) is { } warning)
                 {
@@ -280,7 +282,7 @@ public static class Stl
 
         if (node.Mesh is { } part)
         {
-            bodies.Add(placement.IsIdentity ? part : part.Placed(placement.Transform));
+            bodies.Add((placement.IsIdentity ? part : part.Placed(placement.Transform), null, node.Name));
             return null;
         }
 
@@ -302,16 +304,21 @@ public static class Stl
         name is not null && (d.Code == MeshDiagnostics.FacesNotMeshed || d.Code == MeshDiagnostics.Failed || d.Code == MeshDiagnostics.VolumeShort) ? d with { Message = $"In {name}: {d.Message}" } : d;
 
     // The STL of the meshes, all in one list of facets
-    private static Result WriteBodies(IReadOnlyList<TriangleMesh> bodies, Stream stream, StlWriteOptions options,
+    private static Result WriteBodies(IReadOnlyList<(TriangleMesh Mesh, double? Tolerance, string? Name)> bodies, Stream stream, StlWriteOptions options,
                                       List<Diagnostic> warnings, CancellationToken cancellationToken)
     {
         var facets = new List<(float[] Points, Triangle[] Triangles)>(bodies.Count);
         long count = 0;
-        foreach (TriangleMesh mesh in bodies)
+        foreach ((TriangleMesh mesh, double? tolerance, string? name) in bodies)
         {
             if (ExchangeTree.OutOfRange(mesh, 1.0, "STL", null) is { } outOfRange)
             {
                 return Result.Failure(outOfRange, [.. warnings]);
+            }
+
+            if (SinglePrecision.Lost(mesh.PointPositions.Span, mesh.Triangles.Span, tolerance, "STL", name) is { } lost)
+            {
+                warnings.Add(lost);
             }
 
             facets.Add((Single(mesh), Triangles(mesh)));
@@ -526,7 +533,7 @@ public static class Gltf
     /// (decision 2704); meshes are written as they are.
     /// </summary>
     /// <returns>Success, with a warning (<c>mesh.deflection-exceeded</c>) for each part meshed further from its surfaces than
-    /// the deflection, <c>mesh.faces-not-meshed</c> for each part with faces left without triangles, <c>mesh.volume-short</c>
+    /// the deflection, <c>mesh.faces-refused</c> for each part with faces left without triangles, <c>mesh.volume-short</c>
     /// for each closed solid whose mesh holds noticeably less than it (decision 3095), and
     /// <c>measurement.box-fallback</c> for each part whose box isn't known, so judged by its mesh (decision 2682); or a
     /// failure (<c>exchange.write-failed</c>).</returns>
@@ -697,7 +704,7 @@ public static class ThreeMf
     /// named by their nodes' names; the <c>Application</c> metadata is <see cref="ThreeMfWriteOptions.Producer"/>.
     /// </summary>
     /// <returns>Success, with a warning (<c>mesh.deflection-exceeded</c>) for each part meshed further from its surfaces than
-    /// the deflection, <c>mesh.faces-not-meshed</c> for each part with faces left without triangles, <c>mesh.volume-short</c>
+    /// the deflection, <c>mesh.faces-refused</c> for each part with faces left without triangles, <c>mesh.volume-short</c>
     /// for each closed solid whose mesh holds noticeably less than it (decision 3095), and
     /// <c>measurement.box-fallback</c> for each part whose box isn't known, so judged by its mesh (decision 2682); or a
     /// failure (<c>exchange.write-failed</c>).</returns>
@@ -738,6 +745,7 @@ public static class ThreeMf
         Cancellation.ThrowIfRequested(cancellationToken);
         var writer = new TreeWriter(new WriteOptions
         {
+            MeshTolerance = options.LinearDeflection ?? WriteTolerances.Tolerance,
             InputLengthUnit = options.Unit.MillimetersPerUnit() / 1000.0,
             OutputLengthUnit = options.FileUnit is { } file ? file.MillimetersPerUnit() / 1000.0 : null,
             Producer = WriteTolerances.Mark(options.Producer),
@@ -760,6 +768,7 @@ public static class ThreeMf
 
         bool done = writer.Write(tree, stream, new ProgressIndicator(cancellationToken).Start());
         Cancellation.ThrowIfRequested(cancellationToken);
+        warnings.AddRange(writer.Lost);
         return done ? Result.Success([.. warnings]) : Result.Failure(Diagnostic.Error(ExchangeDiagnostics.WriteFailed, "The model couldn't be written as 3MF."), [.. warnings]);
     }
 
@@ -802,7 +811,7 @@ public static class Obj
     /// <see cref="ObjWriteOptions.LinearDeflection"/> and <see cref="ObjWriteOptions.AngularDeflection"/>, as drawn (decision 2704).
     /// </summary>
     /// <returns>Success, with a warning (<c>mesh.deflection-exceeded</c>) for each part meshed further from its surfaces than
-    /// the deflection, <c>mesh.faces-not-meshed</c> for each part with faces left without triangles, <c>mesh.volume-short</c>
+    /// the deflection, <c>mesh.faces-refused</c> for each part with faces left without triangles, <c>mesh.volume-short</c>
     /// for each closed solid whose mesh holds noticeably less than it (decision 3095), and
     /// <c>measurement.box-fallback</c> for each part whose box isn't known, so judged by its mesh (decision 2682); or a
     /// failure (<c>exchange.write-failed</c>).</returns>

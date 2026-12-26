@@ -108,8 +108,8 @@ public static class MeshDiagnostics
     /// </summary>
     public static DiagnosticCode DeflectionUnknown { get; } = new("mesh.deflection-unknown");
 
-    /// <summary>The code of a warning that some faces couldn't be meshed: <c>mesh.faces-not-meshed</c>.</summary>
-    public static DiagnosticCode FacesNotMeshed { get; } = new("mesh.faces-not-meshed");
+    /// <summary>The code of a warning that some faces couldn't be meshed: <c>mesh.faces-refused</c>.</summary>
+    public static DiagnosticCode FacesNotMeshed { get; } = new("mesh.faces-refused");
 
     /// <summary>
     /// Some faces were refused, as what their mesh would take is out of proportion to the face, from a damaged surface or
@@ -1182,10 +1182,10 @@ public sealed record MeshParts
             throw new UnconfirmedMeasureException(problem);
         }
 
-        var total = new Kerf.Engine.Measurement.Properties();
+        Kerf.Engine.Measurement.Properties? total = null;
         foreach (TriangleMesh mesh in Meshes)
         {
-            total.Add(mesh.PropertiesOf(dimension));
+            Add(mesh.PropertiesOf(dimension));
         }
 
         foreach (Shape shape in MixedShapes)
@@ -1193,16 +1193,21 @@ public sealed record MeshParts
             for (var exp = new Explorer(shape, ShapeKind.Face); exp.More(); exp.Next())
             {
                 Face face = ShapeCasts.Face(exp.Current());
-                total.Add(TriangleMesh.IsMeshOnly(face) ? TriangleMesh.Gathered([face])!.PropertiesOf(dimension) : integrate(face));
+                Add(TriangleMesh.IsMeshOnly(face) ? TriangleMesh.Gathered([face])!.PropertiesOf(dimension) : integrate(face));
             }
         }
 
         if (!Remainder.IsDefault)
         {
-            total.Add(integrate(Remainder));
+            Add(integrate(Remainder));
         }
 
-        return total;
+        return total ?? new Kerf.Engine.Measurement.Properties();
+
+        // Summed about the first part's centre (decision 83013): about the world's origin, the moments of parts far from it
+        // lose their digits in the square of the distance
+        void Add(Kerf.Engine.Measurement.Properties part) =>
+            (total ??= new Kerf.Engine.Measurement.Properties(part.CentreOfMass())).Add(part);
     }
 
     /// <summary>The warnings the meshes' checks give for a volume (triangles turned round).</summary>

@@ -48,6 +48,16 @@ internal static class LocalFrame
         {
             return null;
         }
+        return ShiftOf(box);
+    }
+
+    /// <summary>As <see cref="Shift"/>, by <paramref name="known"/>, the shape's box, where it is finite, and by its loose box
+    /// where it isn't.</summary>
+    internal static Vector3D? ShiftOf(in ShapeBox known, Shape shape) =>
+        known.TryGetBox(out BoundingBox box) ? ShiftOf(box) : Shift(shape);
+
+    private static Vector3D? ShiftOf(in BoundingBox box)
+    {
         if (box.IsEmpty)
         {
             return null;

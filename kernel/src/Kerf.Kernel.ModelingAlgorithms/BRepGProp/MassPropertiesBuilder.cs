@@ -120,9 +120,28 @@ internal static class MassPropertiesBuilder
 
     private static Point3D RoughBaryCenter(in Shape s) => RoughBaryCenter(s, out _);
 
+    // Kerf (decision 83013): the point a shape's properties are summed about: the middle of its vertices, which its faces are
+    // integrated about already. OCCT sums them about the origin of the shape's placement, however far off, and takes the
+    // central moments from the difference of two figures as large as the distance squared: a part of 30 mm baked 1 km off
+    // had its principal moments 1e-5 out, and 100 km off by 8%. The mass isn't touched (an
+    // open shape's cone is taken from the middle already): only the sum's own point moves, and not where the mass is all
+    // that's asked. A shape with no vertices or mesh to tell its middle by keeps its placement's origin
+    private static Point3D Reference(in Shape s, bool massOnly = false)
+    {
+        if (massOnly)
+        {
+            return new Point3D(0, 0, 0).Transformed(s.Placement.Transform);
+        }
+
+        Point3D middle = RoughBaryCenter(s, out _, out bool found);
+        return found ? middle : new Point3D(0, 0, 0).Transformed(s.Placement.Transform);
+    }
+
     // Kerf: and the shortest gap worth closing in it (GapClosures.SmallestGap), from the same vertices' box, so the faces'
     // integration doesn't read them again (decision 3407)
-    private static Point3D RoughBaryCenter(in Shape s, out double smallestGap)
+    private static Point3D RoughBaryCenter(in Shape s, out double smallestGap) => RoughBaryCenter(s, out smallestGap, out _);
+
+    private static Point3D RoughBaryCenter(in Shape s, out double smallestGap, out bool found)
     {
         int i;
         var ex = new Explorer();
@@ -144,7 +163,8 @@ internal static class MassPropertiesBuilder
         smallestGap = minX > maxX ? global::Kerf.Engine.Foundation.Precision.Confusion()
             : GapClosures.SmallestGap(Math.Sqrt((maxX - minX) * (maxX - minX) + (maxY - minY) * (maxY - minY) + (maxZ - minZ) * (maxZ - minZ)));
 
-        if (i > 0)
+        found = i > 0;
+        if (found)
         {
             xyz /= i;
         }
@@ -159,6 +179,7 @@ internal static class MassPropertiesBuilder
                 if (tri is not null && tri.NodeCount > 0)
                 {
                     xyz = tri.Node(1).XYZ();
+                    found = true;
                     if (!locDummy.IsIdentity)
                     {
                         locDummy.Transform.Transforms(ref xyz);
@@ -177,7 +198,7 @@ internal static class MassPropertiesBuilder
     /// of mass and inertia.
     /// </summary>
     /// <param name="s">The shape.</param>
-    /// <param name="lProps">The system to fill; reset first, its reference point at the shape's location.</param>
+    /// <param name="lProps">The system to fill; reset first, its reference point the middle of the shape's vertices.</param>
     /// <param name="skipShared">Count an edge met again (IsSame) once.</param>
     /// <param name="useTriangulation">Measure edges with a polygon on the polygon.</param>
     /// <param name="settled">Halve each curve's spans until its length settles, rather than OCCT's fixed Gauss points (decision 1768).</param>
@@ -187,9 +208,7 @@ internal static class MassPropertiesBuilder
                                         bool useTriangulation = false,
                                         bool settled = false)
     {
-        // find the origin
-        Point3D p = new(0, 0, 0);
-        p = p.Transformed(s.Placement.Transform);
+        Point3D p = Reference(s);
         lProps.Assign(new Properties(p));
 
         var bac = new EdgeCurveAdaptor();
@@ -350,7 +369,7 @@ internal static class MassPropertiesBuilder
     /// of mass and inertia, by Gauss integration with numbers of points chosen by the types of the surfaces and curves.
     /// </summary>
     /// <param name="s">The shape.</param>
-    /// <param name="sProps">The system to fill; reset first, its reference point at the shape's location.</param>
+    /// <param name="sProps">The system to fill; reset first, its reference point the middle of the shape's vertices.</param>
     /// <param name="skipShared">Count a face met again (IsSame) once.</param>
     /// <param name="useTriangulation">Measure faces with a triangulation on the triangulation.</param>
     /// <param name="closeGaps">Close each gap the faces' boundaries have inside a vertex's tolerance, in their parameters
@@ -361,9 +380,7 @@ internal static class MassPropertiesBuilder
                                          bool useTriangulation = false,
                                          bool closeGaps = false)
     {
-        // find the origin
-        Point3D p = new(0, 0, 0);
-        p = p.Transformed(s.Placement.Transform);
+        Point3D p = Reference(s);
         sProps.Assign(new Properties(p));
         SurfacePropertiesCore(s, sProps, 1.0, skipShared, useTriangulation, closeGaps: closeGaps);
     }
@@ -381,7 +398,7 @@ internal static class MassPropertiesBuilder
     /// integration to the relative error <paramref name="eps"/> of each face's area.
     /// </summary>
     /// <param name="s">The shape.</param>
-    /// <param name="sProps">The system to fill; reset first, its reference point at the shape's location.</param>
+    /// <param name="sProps">The system to fill; reset first, its reference point the middle of the shape's vertices.</param>
     /// <param name="eps">The relative error to integrate to.</param>
     /// <param name="skipShared">Count a face met again (IsSame) once.</param>
     /// <param name="massOnly">Only the area is wanted, so <see cref="Properties.Mass"/> is all that means anything afterwards,
@@ -396,9 +413,7 @@ internal static class MassPropertiesBuilder
     public static double SurfaceProperties(in Shape s, Properties sProps, double eps, bool skipShared = false, bool massOnly = false,
                                            bool closeGaps = false, bool confirm = false, bool useTriangulation = false)
     {
-        // find the origin
-        Point3D p = new(0, 0, 0);
-        p = p.Transformed(s.Placement.Transform);
+        Point3D p = Reference(s, massOnly);
         sProps.Assign(new Properties(p));
         double errorMax = SurfacePropertiesCore(s, sProps, eps, skipShared, useTriangulation, massOnly, closeGaps: closeGaps, confirm: confirm);
         return errorMax;
@@ -1067,7 +1082,7 @@ internal static class MassPropertiesBuilder
     /// rigid placement is computed once and moved.
     /// </summary>
     /// <param name="s">The shape.</param>
-    /// <param name="vProps">The system to fill; reset first, its reference point at the shape's location.</param>
+    /// <param name="vProps">The system to fill; reset first, its reference point the middle of the shape's vertices.</param>
     /// <param name="onlyClosed">Count only the closed shells (BRep_Tool.IsClosed).</param>
     /// <param name="skipShared">Count a face met again (IsSame, with the same orientation) or a shell met again once.</param>
     /// <param name="useTriangulation">Measure faces with a triangulation on the triangulation.</param>
@@ -1080,9 +1095,7 @@ internal static class MassPropertiesBuilder
                                         bool useTriangulation = false,
                                         bool closeGaps = false)
     {
-        // find the origin
-        Point3D p = new(0, 0, 0);
-        p = p.Transformed(s.Placement.Transform);
+        Point3D p = Reference(s);
         vProps.Assign(new Properties(p));
         if (onlyClosed)
         {
@@ -1124,7 +1137,7 @@ internal static class MassPropertiesBuilder
     /// the relative error <paramref name="eps"/> of each face's contribution.
     /// </summary>
     /// <param name="s">The shape.</param>
-    /// <param name="vProps">The system to fill; reset first, its reference point at the shape's location.</param>
+    /// <param name="vProps">The system to fill; reset first, its reference point the middle of the shape's vertices.</param>
     /// <param name="eps">The relative error to integrate to.</param>
     /// <param name="onlyClosed">Count only the closed shells (BRepTool.IsClosed).</param>
     /// <param name="skipShared">Count a face met again (IsSame, with the same orientation) or a shell met again once.</param>
@@ -1147,9 +1160,7 @@ internal static class MassPropertiesBuilder
                                           bool confirm = false,
                                           bool useTriangulation = false)
     {
-        // find the origin
-        Point3D p = new(0, 0, 0);
-        p = p.Transformed(s.Placement.Transform);
+        Point3D p = Reference(s, massOnly);
         vProps.Assign(new Properties(p));
         int i;
         double errorMax = 0.0, error = 0.0;
@@ -1305,7 +1316,7 @@ internal static class MassPropertiesBuilder
     /// integration (<see cref="VinertGK"/>) to the tolerance <paramref name="eps"/>.
     /// </summary>
     /// <param name="s">The shape.</param>
-    /// <param name="vProps">The system to fill; reset first, its reference point at the shape's location.</param>
+    /// <param name="vProps">The system to fill; reset first, its reference point the middle of the shape's vertices.</param>
     /// <param name="eps">The tolerance of the integration.</param>
     /// <param name="onlyClosed">Count only the shells that BRepCheck_Shell finds closed.</param>
     /// <param name="isUseSpan">Integrate span by span on B-spline faces.</param>
@@ -1322,10 +1333,9 @@ internal static class MassPropertiesBuilder
                                             bool iFlag = false,
                                             bool skipShared = false)
     {
-        Point3D p = new(0, 0, 0);
+        Point3D p = Reference(s);
         double error = 0.0;
 
-        p = p.Transformed(s.Placement.Transform);
         vProps.Assign(new Properties(p));
 
         if (onlyClosed)
@@ -1489,10 +1499,9 @@ internal static class MassPropertiesBuilder
                                             bool iFlag = false,
                                             bool skipShared = false)
     {
-        Point3D p = new(0, 0, 0);
+        Point3D p = Reference(s);
         double error = 0.0;
 
-        p = p.Transformed(s.Placement.Transform);
         vProps.Assign(new Properties(p));
 
         if (onlyClosed)
