@@ -1,4 +1,5 @@
 using Kerf.Booleans;
+using Kerf.Measurement;
 
 namespace Kerf.Modeling;
 
@@ -492,10 +493,25 @@ internal static class ShapeAlgebra
         var result = found.Count == 1 ? found[0] : ShapeExtensions.MakeComposite(found);
         // Only tidying, so a clean that spoils a good result is left out, as BoolOp did a moment ago with this same clean (decision 1882)
         var cleaned = result.Clean();
-        if (cleaned.IsValid || !result.IsValid)
+        if (cleaned.IsSame(result))
             return cleaned;
-        WarningLog.Raise(ModelingDiagnostics.NotCleaned, "Boolean operation unable to clean: that would make its result invalid");
+        // Valid isn't enough: an oval bar's common with a ring, right as made and refused this clean by BoolOp's check, was given
+        // here with a volume of -2.07 (kernel decision 87404)
+        bool valid = cleaned.IsValid || !result.IsValid;
+        if (valid && SameVolume(cleaned, result))
+            return cleaned;
+        WarningLog.Raise(ModelingDiagnostics.NotCleaned, "Boolean operation unable to clean: that would " + (valid ? "change its result's volume" : "make its result invalid"));
         return result;
+    }
+
+    // Whether a clean kept a result's volume, its sign too. Asked only of solids whose faces it changed; one that can't be
+    // measured isn't the same
+    private static bool SameVolume(Shape cleaned, Shape result)
+    {
+        if (!result.Solids().Any())
+            return true;
+        var (after, before) = (cleaned.IntegrateVolume(), result.IntegrateVolume());
+        return after.IsSuccess && before.IsSuccess && Math.Abs(after.Value - before.Value) <= 1e-6 * Math.Abs(before.Value);
     }
 
     /// <summary>What this compound has in common with others, always as a compound.</summary>
