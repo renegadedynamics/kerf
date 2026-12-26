@@ -71,6 +71,11 @@ internal static partial class FilletLimits
         var neighbours = new Neighbours(shape);
         EdgeFillet[] rims = [.. specs.Where(s => ReadRim(neighbours, s.Edge) is not null)];
         EdgeFillet[] others = [.. specs.Where(s => !rims.Contains(s) && !IsSeam(neighbours, s.Edge))]; // a seam ChFi3d passes over
+        if (others.Length == 0 && LargestRim(neighbours, rims) is { } largest)
+        {
+            others = [.. rims.Where(r => !r.Edge.IsSame(largest.Edge))];
+            rims = [largest];
+        }
         if (rims.Length == 0 || others.Length == 0)
         {
             return null;

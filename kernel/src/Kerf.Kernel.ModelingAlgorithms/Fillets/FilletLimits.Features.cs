@@ -309,7 +309,13 @@ internal static partial class FilletLimits
         {
             return null;
         }
-        (Shape Shape, History History)? right = Joined(blended.Shape, history, features, way, out List<Feature> blocked, out Shape? partly, out List<Diagnostic> kept);
+        (Shape Shape, History History)? right = Joined(blended.Shape, history, features, way, shape, out List<Feature> blocked, out Shape? partly, out List<Diagnostic> kept, out bool twice);
+        if (twice)
+        {
+            // Nothing to hold the algorithm's own to but the ball: rolled on up the other round, or at rest beside it, it's right as it is
+            return done.IsSuccess && Meets(shape, done.Value.Shape, blend) && BallClears(shape, done.Value.Shape, way, blend) ? (Result<ShapeWithHistory<Shape>>?)null
+                : Result<ShapeWithHistory<Shape>>.Failure([Reaches(shape, features, blend, overlaps: true), .. done.IsFailure ? done.Diagnostics : []]);
+        }
         if (right is { } answer)
         {
             if (done.IsSuccess && Agrees(answer.Shape, done.Value.Shape, plain, features))
@@ -546,10 +552,11 @@ internal static partial class FilletLimits
 
     // The part's blend with the features put back: null where one stands or is sunk where no answer is known (blocked), with the blend
     // and the features that go with it whatever their place (partly)
-    private static (Shape Shape, History History)? Joined(Shape blended, History history, List<Feature> features, int way, out List<Feature> blocked, out Shape? partly,
-                                                             out List<Diagnostic> kept)
+    private static (Shape Shape, History History)? Joined(Shape blended, History history, List<Feature> features, int way, Shape part, out List<Feature> blocked, out Shape? partly,
+                                                             out List<Diagnostic> kept, out bool twice)
     {
         kept = [];
+        twice = false;
         // Pockets go with convex edges and bosses with concave ones, whatever the order
         Feature[] commuting = [.. features.Where(f => !f.Mixed && way != 0 && f.Stands == way > 0)];
         Feature[] others = [.. features.Where(f => !commuting.Contains(f))];
@@ -578,6 +585,12 @@ internal static partial class FilletLimits
                 : Kerf.Booleans.BooleanOperations.Cut([result], solids, AsItIs);
             if (!joined.TryGetValue(out ShapeWithHistory<Shape>? made) || made.Shape.AllSolids().Length != blended.AllSolids().Length)
             {
+                return null;
+            }
+            // Two rounds that overlap, each kept whole: valid, and wrong (decision 87102)
+            if (CountedTwice(result, made.Shape, now, part))
+            {
+                twice = true;
                 return null;
             }
             kept.AddRange(joined.Diagnostics.Where(static d => d.Severity == Severity.Warning));
@@ -1097,7 +1110,7 @@ internal static partial class FilletLimits
             .WithShapes(blend.Edges.Select(static e => (Shape)e));
 
     // The failure: which feature, and the size that keeps clear of it, where every edge beside its foot gives that
-    private static Diagnostic Reaches(Shape shape, List<Feature> features, Asked blend)
+    private static Diagnostic Reaches(Shape shape, List<Feature> features, Asked blend, bool overlaps = false)
     {
         string size = SizeName(blend), start = Start(blend);
         var neighbours = new Neighbours(shape);
@@ -1128,7 +1141,8 @@ internal static partial class FilletLimits
         }
         Point3D at = Tool.Pnt(nearest.Feet[0].Foot.AllVertices()[0]);
         string what = nearest.Stands ? "standing on" : "sunk in";
-        string said = $"{start}: the one {what} it at {At(at)} would be left with part or all of its foot gone";
+        string said = $"{start}: the one {what} it at {At(at)} " + (overlaps
+            ? $"overlaps the {blend.What}, and the two couldn't be joined where they cross" : "would be left with part or all of its foot gone");
         bool known = limit is { } l && double.IsFinite(l) && l > Tolerance;
         // Above it a round can still build, its ball resting against the foot of what stands there (decisions 3186 and 86105)
         said += !known ? $". A smaller {size} may keep clear of it."
