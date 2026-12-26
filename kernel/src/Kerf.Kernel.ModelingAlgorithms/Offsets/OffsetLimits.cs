@@ -298,8 +298,9 @@ internal static class OffsetLimits
     /// A point of such a face, moved, lies past the centre, nearer to the rest of the face it came from than the distance, so no
     /// face the offset makes rightly passes there square to the way the point moved. Which way that face faces doesn't matter, as a
     /// repair can turn it over. Points on the input's own faces, which a wall keeps, are passed over: moved by twice the radius, a
-    /// face comes to lie on its own surface again. Moved so, a face can also be put back where it came from, so no more faces may
-    /// pass through a point of the face itself than the one a wall keeps.
+    /// face comes to lie on its own surface again. Moved so, a face can also be put back where it came from, so of a wall
+    /// only the one it keeps may pass through a point of the face itself. (An offset that leaves a face where it was lacks material
+    /// there, which <see cref="OffsetReach"/> says.)
     /// </remarks>
     internal static Diagnostic? TurnedOver(Shape input, IReadOnlyCollection<Face> openings, double distance, Shape result, string what)
     {
@@ -327,7 +328,7 @@ internal static class OffsetLimits
                     continue;
                 }
                 Point3D point = on.Value(at.X, at.Y), moved = point + normal * distance;
-                if (made.Where((f, k) => Passes(f, boxes[k], point, normal)).Count() > (openings.Count > 0 ? 1 : 0)
+                if (openings.Count > 0 && made.Where((f, k) => Passes(f, boxes[k], point, normal)).Count() > 1
                     || made.Where((f, k) => Passes(f, boxes[k], moved, normal)).Any() && !Array.Exists(faces, f => Passes(f, null, moved, null)))
                 {
                     return Turned(face, bend, asked, what);
