@@ -126,8 +126,13 @@ public class CrossingSearchTests
         }
 
         Assert.Null(SurfaceFolds.Problem(made, ConstructionDiagnostics.SweepFolds, "sweep", "Advice.", work: new SurfaceFolds.Work(whole.Done)));
-        Assert.True(whole.Kept > 0);
-        Unfinished(SurfaceFolds.Problem(made, ConstructionDiagnostics.SweepFolds, "sweep", "Advice.", work: new SurfaceFolds.Work(whole.Most, whole.Kept - 1)), "pairs", "pairs-limit", whole.Kept - 1);
+
+        // Pairs are kept where parts come near each other without touching: a spring's turns, their sides two radii of the wire apart
+        Shape spring = Spring(4, 3);
+        var turns = new SurfaceFolds.Work();
+        Assert.Null(SurfaceFolds.Problem(spring, ConstructionDiagnostics.SweepFolds, "sweep", "Advice.", work: turns));
+        Assert.True(turns.Kept > 0);
+        Unfinished(SurfaceFolds.Problem(spring, ConstructionDiagnostics.SweepFolds, "sweep", "Advice.", work: new SurfaceFolds.Work(turns.Most, turns.Kept - 1)), "pairs", "pairs-limit", turns.Kept - 1);
 
         static void Unfinished(Diagnostic? problem, string done, string limit, long most)
         {
@@ -143,6 +148,16 @@ public class CrossingSearchTests
         }
     }
 
+    // A wire of radius 1 coiled at radius 10
+    private static Shape Spring(double pitch, int turns)
+    {
+        const double radius = 10;
+        double slope = Math.Atan(pitch / (2 * Math.PI * radius));
+        var across = new Frame3D(new Point3D(radius, 0, 0), new Direction3D(0, Math.Cos(slope), Math.Sin(slope)), Direction3D.UnitX);
+        return Sweeps.Sweep(Wire.FromEdges([Edge.Circle(new Circle3D(across, 1)).Value]).Value, Sweeps.Helix(radius, pitch, turns * pitch).Value,
+                            new SweepOptions { Frame = SweepFrame.Frenet, CheckResult = false }).Value.Shape;
+    }
+
     // Once a crossing is confirmed only what could come before it in the order is searched: a spring whose turns overlap
     // was searched to its end before the first of its thousands of crossings was given
     [Fact]
@@ -153,11 +168,7 @@ public class CrossingSearchTests
 
         static long Steps(int turns)
         {
-            const double radius = 10, pitch = 1.5;
-            double slope = Math.Atan(pitch / (2 * Math.PI * radius));
-            var across = new Frame3D(new Point3D(radius, 0, 0), new Direction3D(0, Math.Cos(slope), Math.Sin(slope)), Direction3D.UnitX);
-            Shape made = Sweeps.Sweep(Wire.FromEdges([Edge.Circle(new Circle3D(across, 1)).Value]).Value, Sweeps.Helix(radius, pitch, turns * pitch).Value,
-                                      new SweepOptions { Frame = SweepFrame.Frenet, CheckResult = false }).Value.Shape;
+            Shape made = Spring(1.5, turns);
             var work = new SurfaceFolds.Work();
             Diagnostic? problem = SurfaceFolds.Problem(made, ConstructionDiagnostics.SweepFolds, "sweep", "Advice.", work: work);
             Assert.Contains("crosses", problem?.Message ?? "", StringComparison.Ordinal);
