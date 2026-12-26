@@ -18,6 +18,9 @@ internal static partial class TopoUtil
     /// <summary>The name of a shape's kind, for messages.</summary>
     internal static string KindName(Shape shape) => shape.IsDefault ? "Shape" : shape.Type.ToString();
 
+    /// <summary>The kind with its article: "an Edge", "a Wire".</summary>
+    internal static string KindWithArticle(Shape shape) => (KindName(shape) is ['A' or 'E' or 'I' or 'O' or 'U', ..] ? "an " : "a ") + KindName(shape);
+
     /// <summary>
     /// A result of the type of <paramref name="original"/> moved rigidly by <paramref name="moved"/>: an object keeps its class
     /// and attributes, without a history, and the positions it keeps move with it (decision 3120).

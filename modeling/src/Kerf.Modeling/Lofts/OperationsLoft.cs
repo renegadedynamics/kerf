@@ -266,6 +266,18 @@ public static partial class Operations
         return faces.Count == 0 && wires.Count == 1 ? wires[0] : shape;
     }
 
+    // A surface loft's section: as a loft's, and a curve of one edge (an arc, a line, a spline) as the wire of that edge,
+    // since a curve object doesn't show whether it holds an edge or a wire (decision 84105)
+    private static Shape SurfaceSection(Shape shape)
+    {
+        var section = LoftSection(shape);
+        if (section.IsDefault || section.Type is not (ShapeKind.Edge or ShapeKind.Compound))
+            return section;
+        if (section.Type == ShapeKind.Compound && (section.Faces().Count > 0 || section.Wires().Count > 0 || section.Edges().Count != 1))
+            return section;
+        return Wire.FromEdges([section.Edges()[0]]).TryGetValue(out var wire) ? wire : section;
+    }
+
     /// <summary>
     /// A solid lofted through closed sections (wires, or faces, each hole carried through every section) whose points are joined as asked: seams and
     /// connectors between consecutive sections, paired by arc length or parameter between them, shaped between them by one
@@ -418,9 +430,10 @@ public static partial class Operations
     /// on a closed section, carrying a face's surface on across the section's edge.
     /// </para>
     /// </remarks>
-    /// <param name="sections">The sections, in order: wires, open or closed alike, and points at the ends.</param>
+    /// <param name="sections">The sections, in order: wires, open or closed alike, and points at the ends. An edge, or a
+    /// curve object of one edge (an arc, a line, a spline), is taken as the wire of that edge.</param>
     /// <param name="options">How to join them; null for <see cref="ModelLoftOptions.Default"/>.</param>
-    /// <exception cref="ArgumentException">Fewer than two sections (three for a ring), one that isn't a wire or a point, a
+    /// <exception cref="ArgumentException">Fewer than two sections (three for a ring), one that isn't a wire, an edge or a point, a
     /// point not first or last, only points, or seams not one per section.</exception>
     public static Result<LoftedSurface> SurfaceLoft(IEnumerable<Shape> sections, ModelLoftOptions? options = null) => SurfaceLoft<Shape>(sections, options);
 
@@ -431,13 +444,13 @@ public static partial class Operations
         LayerArgumentNullException.ThrowIfNull(sections);
         options ??= ModelLoftOptions.Default;
         var given = sections.ToList();
-        var list = given.Select(s => s is null ? default : LoftSection(s.AsShape())).ToList();
+        var list = given.Select(s => s is null ? default : SurfaceSection(s.AsShape())).ToList();
         if (list.Count < (options.Closed ? 3 : 2))
             throw new LayerArgumentException(options.Closed ? "A closed loft needs three sections or more." : "A loft needs two sections or more.", nameof(sections));
         if (list.Any(s => s.IsDefault))
             throw new LayerArgumentException("A section can't be a null shape.", nameof(sections));
         if (list.FindIndex(s => s.Type != ShapeKind.Wire && s.Type != ShapeKind.Vertex) is var other and >= 0)
-            throw new LayerArgumentException($"Section {other} is a {list[other].Type}, where a surface loft takes wires and points.", nameof(sections));
+            throw new LayerArgumentException($"Section {other} is {TopoUtil.KindWithArticle(list[other])}, where a surface loft takes wires, edges and points.", nameof(sections));
         if (!options.Seams.IsEmpty && options.Seams.Length != list.Count)
             throw new LayerArgumentException($"Give one seam for each of the {list.Count} sections, or none.", nameof(options));
         CheckPoints(list, options);

@@ -82,6 +82,19 @@ public static class ConstructionDiagnostics
     /// </summary>
     public static DiagnosticCode GordonFailed { get; } = new("construction.gordon-failed");
 
+    /// <summary>A Gordon surface left with a crease of 0.003° or more between its curves, as no smooth one could take its
+    /// place (<see cref="Surfaces.Gordon"/>, a warning): <c>construction.gordon-creased</c>, with why as its value
+    /// <c>reason</c>: 1 it would take over four times the poles, 2 it would bend much more sharply than this one, or
+    /// fold, 3 it couldn't be made (nor is
+    /// one tried for an approximate surface), or failed a check of the caller's (<see cref="GordonSurface.Creased"/>), 4 curves made in pieces, as arcs of 150° or more are, join there, 5 a curve given turns a
+    /// corner on the same line, and the surface turns there by more than the corner does, 6 the surface is closed. Other values:
+    /// <c>angle</c> (degrees, the largest turn of its normal
+    /// on such a line), <c>x</c>, <c>y</c>, <c>z</c> where, and <c>u</c> or <c>v</c>, the
+    /// line's parameter. A corner of a curve given isn't warned of itself, nor a turn of up to half as much
+    /// again as far as the curves either side. Provisional in 0.14: the code and its reasons may
+    /// change.</summary>
+    public static DiagnosticCode GordonCreased { get; } = new("construction.gordon-creased");
+
     /// <summary>A helix couldn't be built: <c>construction.helix-failed</c>.</summary>
     public static DiagnosticCode HelixFailed { get; } = new("construction.helix-failed");
 
