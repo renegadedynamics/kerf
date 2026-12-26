@@ -42,10 +42,13 @@ internal partial class FilletBuilderBase
     private bool _mayJoin;
 
     public bool PerformTwoCornerbyInter(int index) =>
-        PerformTwoCornerbyInter(index, false) || (_miterFailed && _mayJoin && PerformTwoCornerbyInter(index, true));
+        PerformTwoCornerbyInter(index, false)
+        || (_miterFailed && _mayJoin
+            && (PerformTwoCornerbyInter(index, true) || (_miterFailed && PerformTwoCornerbyInter(index, false, forced: true))));
 
-    // inOneCurve: the rounds meet in one curve though their contacts on the pivot are more than OCCT's 10 tolerances apart
-    private bool PerformTwoCornerbyInter(int index, bool inOneCurve)
+    // inOneCurve: the rounds meet in one curve though their contacts on the pivot are more than OCCT's 10 tolerances apart; forced: the
+    // short curve between them is asked for in every way though it is only a few tolerances long
+    private bool PerformTwoCornerbyInter(int index, bool inOneCurve, bool forced = false)
     {
         _done = false;
         _miterFailed = false;
@@ -176,7 +179,7 @@ internal partial class FilletBuilderBase
         bool mended = inOneCurve && gap >= 10.0 * _tolapp3d;
         // The searches below lay a chamfer's corner only to its tolerance. Where that is coarse beside the chamfer, 1e-4 for one of
         // 0.006, the corner is left to unit 15U4, which cuts it from the chamfers' own surfaces
-        bool mends = this is not ChBuilder || _tolapp3d <= joined;
+        bool mends = this is not ChBuilder || _tolapp3d <= 3.0 * joined;
         // Kerf (decision 86506): contacts nearer each other than their own tolerance are one point as far as they are known. Where
         // the two curves of a mitre with a gap can't be laid between them, the rounds meet in one curve, as OCCT has them do
         // within 10 tolerances; its search refuses ends further off than half a hundredth of its length
@@ -544,13 +547,14 @@ internal partial class FilletBuilderBase
             // Kerf (decision 86501): the curve is as long as the gap between the two rounds' contacts on the pivot. Where that
             // is 10 to about 30 tolerances OCCT finds no curve in a window as small, or finds it and refuses it, since it runs
             // on past the ends, and its walk can't lay 30 points on one so short. So it is asked for again cut at the ends, in
-            // windows three times as wide each time. A curve of fewer tolerances isn't forced where the contacts may be joined.
+            // windows three times as wide each time. Where the contacts may be joined that is tried
+            // before a curve of fewer tolerances is forced.
             bool found = ChFi3d_ComputeCurves(hf, bigHS, pardeb, parfin, ref gc, ref pGc1, ref pGc2, _tolapp3d, _tol2d, out tolreached);
             if (!found && onePoint && PerformTwoCornerbyInter(index, true))
             {
                 return _done;
             }
-            for (int widened = 0; mends && !_mayJoin && !found && widened <= 5; widened++)
+            for (int widened = 0; mends && (forced || !_mayJoin) && !found && widened <= 5; widened++)
             {
                 mended = true;
                 if (widened > 0)
