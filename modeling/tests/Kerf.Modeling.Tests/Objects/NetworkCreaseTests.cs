@@ -328,6 +328,49 @@ public class NetworkCreaseTests(ITestOutputHelper output)
         Assert.DoesNotContain(made.Diagnostics, d => d.Code == ModelingDiagnostics.NetworkCreased);
     }
 
+    // Uneven crossings, 4 x 4 on 10 x 10, a wave of a height
+    private static (List<IShape> Sections, List<IShape> Rails) Uneven(int seed, double by, double height)
+    {
+        var at = Moved(4, 4, seed, by);
+        var p = new Point3D[4, 4];
+        for (int i = 0; i < 4; i++)
+            for (int j = 0; j < 4; j++)
+                p[i, j] = P(10 * at[i, j].U, 10 * at[i, j].V, height * Math.Sin(5 * at[i, j].U) * Math.Cos(4 * at[i, j].V));
+        return Through(p);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(13)]
+    [InlineData(8)]
+    public void A_nearly_flat_network_is_smoothed_though_it_bends_several_times_a_bend_that_is_next_to_none(int seed)
+    {
+        // Five thousandths of a millimetre high on 10 mm, and creased by 0.03 to 0.05 degrees. Smooth, it bends 2.3 to 3.9
+        // times as sharply near some place, at a radius of over twenty times its size: too slight to turn it away for
+        var (sections, rails) = Uneven(seed, 0.15, 0.005);
+        var before = By(GordonLaw.Linear, () => NetworkSurface.Make(sections, rails));
+        Assert.InRange(Turn(SurfaceOf(before.Value)), 0.02, 0.06);
+        var made = NetworkSurface.Make(sections, rails);
+        Assert.DoesNotContain(made.Diagnostics, d => d.Code == ModelingDiagnostics.NetworkCreased);
+        Assert.Equal(6, SurfaceOf(made.Value).UDegree);
+        var kernel = Surfaces.Gordon([.. sections.Select(OfOne)], [.. rails.Select(OfOne)], 1e-5).Value;
+        GordonFairness Judged(double slight) => GordonFairness.Of(SurfaceOf(made.Value), SurfaceOf(before.Value), kernel.GuideParameters, kernel.ProfileParameters, slight);
+        output.WriteLine($"{Judged(GordonFairness.SlightBend)}, without the floor {Judged(1e-12)}");
+        Assert.False(Judged(1e-12).IsFair);
+    }
+
+    [Theory]
+    [InlineData(18, 0.22)]
+    [InlineData(25, 0.22)]
+    [InlineData(27, 0.15)]
+    public void A_bend_beside_a_crossing_is_seen_between_the_middle_of_a_span_and_its_ends(int seed, double by)
+    {
+        // At three points a span each way these read as bending 1.60 to 1.78 times as sharply near the worst place, and would
+        // be kept smooth; it is 2.06 to 2.52 times, seen at nine
+        var (sections, rails) = Uneven(seed, by, 1);
+        Assert.Equal(2, ReasonOf(NetworkSurface.Make(sections, rails)));
+    }
+
     // ---- The smooth law ----
 
     [Theory]
@@ -678,6 +721,28 @@ public class NetworkCreaseTests(ITestOutputHelper output)
         Assert.All(Enumerable.Range(1, surface.VKnots.Count - 2), k => Assert.True(surface.VMultiplicities[k] < surface.VDegree));
         Assert.Equal(5, ReasonOf(made));    // the corner's crease runs on between the splines beyond the curves next to it
         Assert.False(Thicken(made.Value.Faces()[0], 0.05).IsSuccess);
+    }
+
+    [Fact]
+    public void What_the_warning_advises_for_a_corner_is_a_way_round()
+    {
+        // Sections with corners at the inner rails: the curves ended there, and a surface built each side
+        var p = Wave(0.3);
+        var (sections, rails) = Through(p);
+        for (int j = 0; j < 4; j++)
+            sections[j] = Bent(Enumerable.Range(0, 4).Select(i => p[i, j]));
+        var made = NetworkSurface.Make(sections, rails);
+        Assert.Equal(5, ReasonOf(made));
+        var message = made.Diagnostics.Single(d => d.Code == ModelingDiagnostics.NetworkCreased).Message;
+        output.WriteLine(message);
+        Assert.Contains("End the curves at the corner and build a surface each side", message);
+        Assert.DoesNotContain("Round the corner", message);
+        Assert.False(Thicken(made.Value.Faces()[0], 0.05).IsSuccess);
+        for (int i = 0; i < 3; i++)
+        {
+            var part = NetworkSurface.Make([.. Enumerable.Range(0, 4).Select(j => (IShape)new Line(p[i, j], p[i + 1, j]))], [rails[i], rails[i + 1]]);
+            Assert.True(Thicken(part.Value.Faces()[0], 0.05).IsSuccess);
+        }
     }
 
     [Theory]

@@ -60,16 +60,16 @@ internal static partial class NetworkBuilder
         else if (reason == Corner)
         {
             why = "a curve given turns a corner on that line, and away from that curve the surface turns there by more than the corner does";
-            wayRound = canFit ? "Round the corner in the curve, or end the curves at it and build a surface each side."
-                : "Round the corner in the curve.";
+            // Parted at their corners, all 32 networks tried gave parts that thicken; with the corners rounded none of 8 did
+            wayRound = "End the curves at the corner and build a surface each side of it. A corner rounded with a piece of its own takes away the crease but not the joins, which Thicken refuses all the same.";
         }
         else
         {
             why = $"its curves cross the {name}s at different fractions of their lengths, and the exact construction bends where they do";
             // Why no smooth surface was made in its place, and only what would help there
             wayRound = reason == Closed || !canFit ? "A closed network isn't smoothed. Space the crossings alike along every curve."
-                : reason == Fairer ? $"The smooth form would bend much more sharply than this one, or fold, for the crossings are spaced too unevenly. Spacing them more alike along every curve usually helps. A fit (NetworkSurfaceOptions.Fit) leaves no crease, but most bend more sharply still between the curves, or fold and are refused."
-                : reason == TooLarge ? $"The smooth form would take over four times the poles, as where each curve has knots of its own or there are many curves. {fit}, but {look}; or make each family's curves through as many points spaced alike."
+                : reason == Fairer ? $"The smooth form would bend much more sharply than this one, or fold, for the crossings are spaced too unevenly. Spacing them more alike along every curve usually helps; if Thicken then refuses the surface though nothing is warned of, its creases are under 0.003°, and fitting it takes them out. Fitting this one isn't advised: a fit (NetworkSurfaceOptions.Fit) leaves no crease, but most bend more sharply still between the curves, or fold and are refused."
+                : reason == TooLarge ? $"The smooth form would take over four times the poles, as where each curve has knots of its own or there are many curves. {fit}, but {look}{(sections.Count < 8 && rails.Count < 8 ? "; or make each family's curves through as many points spaced alike" : ". With eight curves or more a family, spacing the crossings alike still leaves over half as they were")}."
                 : $"The smooth form couldn't be made. {fit}, but {look}; or space the crossings alike along every curve.";
         }
         var warning = Diagnostic.Warning(ModelingDiagnostics.NetworkCreased, string.Create(CultureInfo.InvariantCulture,
