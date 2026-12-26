@@ -386,6 +386,12 @@ public class ChFi3dBuilderNativeTests
             return;
         }
         FilletBuilderBase aB = RunEndToEnd(aCase);
+        if (theName == "b3d_fail_box_top_edges_r6")
+        {
+            // Its corners were filled with patches off the ball, an invalid result as native's is; refused since decision 86505
+            Assert.False(aB.IsDone, theName);
+            return;
+        }
         Assert.True(aB.IsDone, theName);
         Shape aMine = aB.Shape();
         bool aValid = new Analyzer(aMine).IsValid();
