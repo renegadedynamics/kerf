@@ -92,7 +92,9 @@ public class Cone : BasePartObject
     /// <remarks>Left null, <paramref name="sweepAngle"/> 360° (2π radians).</remarks>
     public Cone(double bottomRadius, double topRadius, double height, Angle? sweepAngle = null, Placement? placement = null,
                 Alignment? align = null)
-        : base(() => Failures.Building(() => "cone", () => ShapeBuilders.ConeSolid(bottomRadius, topRadius, height, angle: Angle.FromDegrees((sweepAngle?.Degrees ?? 360)))), placement, align ?? Centered)
+        : base(() => bottomRadius == 0 && topRadius == 0
+                   ? throw new LayerArgumentException("A cone of radii 0 and 0 is a line: one of its radii must be above 0.")
+                   : Failures.Building(() => "cone", () => ShapeBuilders.ConeSolid(bottomRadius, topRadius, height, angle: Angle.FromDegrees((sweepAngle?.Degrees ?? 360)))), placement, align ?? Centered)
     {
         (BottomRadius, TopRadius, Height, SweepAngle, Align) = (bottomRadius, topRadius, height, sweepAngle ?? Angle.FromDegrees(360), align ?? Centered);
     }
@@ -309,8 +311,10 @@ public class Wedge : BasePartObject
 
     private static Solid BuildShape(double xsize, double ysize, double zsize, double xmin, double zmin, double xmax, double zmax)
     {
-        if (xsize <= 0 || ysize <= 0 || zsize <= 0)
+        if (!(xsize > 0 && ysize > 0 && zsize > 0))
             throw new LayerArgumentException("xsize, ysize & zsize must all be greater than zero");
+        if (xmin > xmax || zmin > zmax)
+            throw new LayerArgumentException($"A wedge's top must have its least before its most: along {(xmin > xmax ? "X" : "Z")} it runs from {Formatting.Number(xmin > xmax ? xmin : zmin)} (topMinimum) to {Formatting.Number(xmin > xmax ? xmax : zmax)} (topMaximum).", "topMinimum");
         return Failures.Building(() => "wedge", () => WedgeSolid(xsize, ysize, zsize, xmin, zmin, xmax, zmax));
     }
 

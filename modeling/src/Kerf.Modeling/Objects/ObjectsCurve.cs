@@ -817,6 +817,11 @@ public class DoubleTangentArc : BaseEdgeObject
         Failures.Try(() => new DoubleTangentArc(point, tangent, other, keep));
 
     /// <summary>An arc from <paramref name="point"/> along <paramref name="tangent"/>, tangent to <paramref name="other"/>.</summary>
+    /// <remarks>
+    /// It looks to each side of the tangent for the arc that <paramref name="other"/> lies outside the circle of;
+    /// <paramref name="keep"/> chooses between the two. Where only one side has one, Top and Bottom both give it: an arc that
+    /// goes round <paramref name="other"/>, touching it from outside it, isn't looked for.
+    /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="other"/> is null.</exception>
     /// <exception cref="ArgumentException">The keep isn't Top or Bottom.</exception>
     /// <exception cref="ModelingException">
@@ -1841,12 +1846,23 @@ public class RadiusArc : BaseEdgeObject
     {
     }
 
+    /// <summary>Refuses an arc whose two ends are one point: it could go any way round.</summary>
+    internal static void Apart(Point3D start, Point3D end)
+    {
+        if (start.DistanceTo(end) <= Tolerances.Linear)
+            throw Failures.Expected(ModelingDiagnostics.NoSolution, $"The arc's ends are the same point, {Formatting.Point(start)}, so it could lie any way: give two points, or a CenterArc for a whole circle.");
+    }
+
     private static Edge BuildShape(Point3D start, Point3D end, double radius, bool shortSagitta)
     {
+        Apart(start, end);
         var length = (end - start).Magnitude / 2.0;
         var root = radius * radius - length * length;
-        if (root < 0)
-            throw Failures.Expected(ModelingDiagnostics.NoSolution, "Arc radius is not large enough to reach the end point.");
+        if (Math.Abs(root) <= 1e-12 * length * length)
+            root = 0;   // Half the way between the ends, to rounding: a half turn
+        if (!(root >= 0))
+            throw Failures.Expected(ModelingDiagnostics.NoSolution,
+                $"Arc radius is not large enough to reach the end point: the ends are {Formatting.Number(2 * length)} apart, so it must be at least {Formatting.Number(length)}; it was {Formatting.Number(Math.Abs(radius))}.");
         var sagitta = shortSagitta ? Math.Abs(radius) - Math.Sqrt(root) : -Math.Abs(radius) - Math.Sqrt(root);
         return new SagittaArc(start, end, radius > 0 ? sagitta : -sagitta);
     }
@@ -1873,6 +1889,7 @@ public class SagittaArc : BaseEdgeObject
 
     private static Edge BuildShape(Point3D start, Point3D end, double sagitta)
     {
+        RadiusArc.Apart(start, end);
         var midPoint = ((end.ToVector() + start.ToVector()) * 0.5).ToPoint();
         var sagittaVector = ((end - start).Normalized() * Math.Abs(sagitta)).Rotated(Axis3D.ZAxis, Angle.FromDegrees(sagitta > 0 ? 90 : -90));
         return new ThreePointArc(start, midPoint + sagittaVector, end);
@@ -1895,8 +1912,19 @@ public class TangentArc : BaseEdgeObject
     /// <summary>An arc from <paramref name="start"/> to <paramref name="end"/> along <paramref name="tangent"/> at the first point, or at the last.</summary>
     public TangentArc(Point3D start, Point3D end, Vector3D tangent, bool tangentFromFirst = true)
         : base(() => Failures.Building(() => "tangent arc",
-                                 () => tangentFromFirst ? ShapeBuilders.TangentArcEdge(start, tangent.Normalized(), end) : ShapeBuilders.TangentArcEdge(end, tangent.Normalized(), start)))
+                                 () => tangentFromFirst ? Arc(start, tangent, end) : Arc(end, tangent, start)))
     {
+    }
+
+    private static Edge Arc(Point3D from, Vector3D tangent, Point3D to)
+    {
+        RadiusArc.Apart(from, to);
+        var (way, chord) = (tangent.Normalized(), (to - from).Normalized());
+        if (way.Cross(chord).Magnitude <= 1e-12)
+            throw Failures.Expected(ModelingDiagnostics.NoSolution, way.Dot(chord) > 0
+                ? $"The tangent at {Formatting.Point(from)} points straight at the other end, {Formatting.Point(to)}: that is a Line, not an arc."
+                : $"The tangent at {Formatting.Point(from)} points straight away from the other end, {Formatting.Point(to)}, so no arc leaves along it and reaches there.");
+        return ShapeBuilders.TangentArcEdge(from, way, to);
     }
 
     /// <summary>

@@ -335,7 +335,8 @@ public static partial class Operations
     private static Solid RevolvedSolid(Face section, Angle angle, Axis3D axis) =>
         Failures.Doing(() => "revolve", () =>
         {
-            var revolved = Failures.Get(section.Revolve(axis, angle, copyProfile: true), () => "revolve");
+            var revolved = Reasons.Said(ModelingDiagnostics.ConstructionFailed, () => Failures.Get(section.Revolve(axis, angle, copyProfile: true), () => "revolve"),
+                                        () => Reasons.CrossesAxis(section, axis));
             return ((Solid)revolved.Shape).MadeFrom(revolved.History, [section]);
         });
 

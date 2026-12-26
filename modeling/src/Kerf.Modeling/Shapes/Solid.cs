@@ -44,7 +44,7 @@ public static partial class SolidExtensions
                 if (problem is { } p && p.IsFace() && faceList.FirstOrDefault(f => f.IsSame(p)) is { IsDefault: false } face)
                     throw Failures.Expected(ModelingDiagnostics.DraftFailed, $"The draft can't be added to the face at {face.Center().Describe("G6")}.",
                                             drafted.Diagnostics, null, p);
-                throw Failures.Expected(ModelingDiagnostics.DraftFailed, "The drafted solid couldn't be built.", drafted.Diagnostics, null,
+                throw Failures.Expected(ModelingDiagnostics.DraftFailed, "The drafted solid couldn't be built." + Reasons.MostDraft(angle.Degrees, a => self.Draft(faceList.Select(f => f), dir, Angle.FromDegrees(a), pln).IsSuccess), drafted.Diagnostics, null,
                                         problem is { } q ? [q] : []);
             }
             var result = (Solid)built.Shape;
@@ -271,6 +271,14 @@ public static partial class SolidExtensions
         }
         var profileWires = new List<Wire> { profile.OuterWire().ValueOrFailure() };
         profileWires.AddRange(profile.InnerWires());
+
+        // Tapered to a point, there is no outline at the far end to follow
+        if (!exactOnly && taper > 0 && profileWires.Count == 1 && merged[0] is var one
+            && TaperTip.Of(one?.Wire ?? outer, direction.Magnitude * Math.Tan(taper * Constants.DegToRad)) is { } tip)
+        {
+            var pointed = TaperTip.Solid(profile, local.FromLocalCoordinates(tip) + direction);
+            return mergeRecord is not null && pointed.History is { } made ? pointed.MadeBy(mergeRecord.Merge(made)) : pointed;
+        }
 
         // The outline the sections follow: a taper past where it changes shape would be a solid crossing itself, so it
         // fails first, saying how far along (Swarf's request 32), as does one the kernel can't offset (31)

@@ -221,7 +221,9 @@ public class Polygon : BaseSketchObject
     public Polygon(params Point3D[] points) : this((IEnumerable<Point3D>)points) { }
 
     private Polygon(List<Point3D> pts, Angle rotation, Alignment? align)
-        : base(() => Failures.Building(() => "polygon", () => FaceExtensions.MakeFromWires(ShapeBuilders.PolygonWire(pts), null, null)), rotation,
+        : base(() => Failures.Building(() => "polygon", () => Reasons.Said(ModelingDiagnostics.ConstructionFailed,
+                   // Three points or fewer can make a face of no width that the kernel takes; more are looked into once it fails
+                   () => pts.Count <= 3 && Reasons.NoPolygon(pts) is { } why ? throw new LayerArgumentException(why) : FaceExtensions.MakeFromWires(ShapeBuilders.PolygonWire(pts), null, null), () => Reasons.NoPolygon(pts))), rotation,
                align ?? new Alignment(Kerf.Modeling.Align.None, Kerf.Modeling.Align.None))
     {
         (_points, Align) = (pts, TwoAxes(align ?? new Alignment(Kerf.Modeling.Align.None, Kerf.Modeling.Align.None)));
@@ -290,10 +292,13 @@ public class RectangleRounded : BaseSketchObject
     public static Result<RectangleRounded> Make(double width, double height, double radius, Angle rotation = default, Alignment? align = null) =>
         Failures.Try(() => new RectangleRounded(width, height, radius, rotation, align));
 
-    /// <summary>A rounded rectangle; a radius of 0 gives a plain rectangle.</summary>
+    /// <summary>
+    /// A rounded rectangle; a radius of 0 gives a plain rectangle, and one of half the smaller side round ends (of a square,
+    /// a circle).
+    /// </summary>
     /// <exception cref="ArgumentException">The radius is negative.</exception>
     /// <exception cref="ModelingException">
-    /// <see cref="ModelingDiagnostics.NoSolution"/>: the width or height is no more than twice the radius; or the rectangle
+    /// <see cref="ModelingDiagnostics.NoSolution"/>: the width or height is less than twice the radius; or the rectangle
     /// couldn't be made (<see cref="Make"/> gives the same as a result).
     /// </exception>
     public RectangleRounded(double width, double height, double radius, Angle rotation = default, Alignment? align = null)
@@ -308,12 +313,31 @@ public class RectangleRounded : BaseSketchObject
             throw new LayerArgumentException($"The radius must not be negative, not {Formatting.Number(radius)}.", nameof(radius));
         return Failures.Building(() => "rounded rectangle", () =>
         {
-            if (width <= 2 * radius || height <= 2 * radius)
-                throw Failures.Expected(ModelingDiagnostics.NoSolution, "width and height must be > 2*radius");
             var face = ShapeBuilders.RectangleFace(width, height);
+            // Half the smaller side, to rounding, is the limit and makes a slot, or of a square a circle (decision 87607)
+            var most = Math.Min(width, height) / 2;
+            if (!(radius <= most + Tolerances.Linear / 2))
+                throw Failures.Expected(ModelingDiagnostics.NoSolution,
+                    $"A rectangle {Formatting.Number(width)} by {Formatting.Number(height)} can't have corners of radius {Formatting.Number(radius)}: give at most {Formatting.Number(most)}, half its smaller side.");
+            if (radius > 0 && radius >= most - Tolerances.Linear / 2)
+                return RoundEnded(width, height);
             // A radius of 0 is the rectangle, which the 2D fillet refuses (decision 1999)
             return radius == 0 ? face : face.Fillet2DOrThrow(radius, face.Vertices());
         });
+    }
+
+    // Rounded by half its smaller side: a circle, or two lines with half circles between
+    private static Face RoundEnded(double width, double height)
+    {
+        var r = Math.Min(width, height) / 2;
+        if (Math.Abs(width - height) <= Tolerances.Linear)
+            return FaceExtensions.MakeFromWires(ShapeBuilders.CircleWire(r), null, null);
+        // Made along X, anticlockwise from the lower left; a taller one is turned a quarter
+        var half = Math.Max(width, height) / 2 - r;
+        Point3D P(double x, double y) => width > height ? new Point3D(x, y, 0) : new Point3D(-y, x, 0);
+        return FaceExtensions.MakeFromWires(WireExtensions.MakeWireOrEmpty([
+            ShapeBuilders.LineEdge(P(-half, -r), P(half, -r)), ShapeBuilders.ThreePointArcEdge(P(half, -r), P(half + r, 0), P(half, r)),
+            ShapeBuilders.LineEdge(P(half, r), P(-half, r)), ShapeBuilders.ThreePointArcEdge(P(-half, r), P(-half - r, 0), P(-half, -r))]), null, null);
     }
 
     /// <summary>The size along X.</summary>
@@ -463,7 +487,7 @@ public class SlotCenterPoint : BaseSketchObject
     /// (<see cref="Make"/> gives the same as a result).
     /// </exception>
     public SlotCenterPoint(Point3D center, Point3D point, double height, Angle rotation = default)
-        : base(() => Failures.Building(() => "slot", () => BuildShape(center, point, height)), rotation, null)
+        : base(() => { Slots.Width(height); return Failures.Building(() => "slot", () => BuildShape(center, point, height)); }, rotation, null)
     {
         (_slotCenter, _point, Height) = (center, point, height);
     }
@@ -473,9 +497,9 @@ public class SlotCenterPoint : BaseSketchObject
     private static Face BuildShape(Point3D center, Point3D point, double height)
     {
         var halfLine = point - center;
-        if (halfLine.Magnitude <= 0)
+        if (!(halfLine.Magnitude > Constants.Tolerance))
             throw Failures.Expected(ModelingDiagnostics.NoSolution,
-                $"Distance between center and point must be greater than 0 Got: distance = {Formatting.Number(halfLine.Magnitude)} (computed)");
+                $"The slot's center and the center of its end arc are {Formatting.Number(halfLine.Magnitude)} apart, too short to make its straight sides: more than {Formatting.Number(Constants.Tolerance)} is needed (a Circle is a slot of no length).");
         var wires = OneD.EdgesToWires(((IEnumerable<Edge>)[ShapeBuilders.LineEdge(point, center), ShapeBuilders.LineEdge(center, center - halfLine)]).Select(e => (IShape1D)e).SelectMany(w => w.Edges()), 1e-9);
         return FaceExtensions.MakeFromWires((Wire)wires[0].Offset2D(height / 2), null, null);
     }
@@ -516,6 +540,7 @@ public class SlotCenterToCenter : BaseSketchObject
     {
         if (!(separation >= 0))
             throw new LayerArgumentException($"The centre separation must be positive, not {Formatting.Number(separation)}.");
+        Slots.Width(height);
         return Failures.Building(() => "slot", () => Build(separation, height));
     }
 
@@ -558,19 +583,23 @@ public class SlotOverall : BaseSketchObject
     /// (<see cref="Make"/> gives the same as a result).
     /// </exception>
     public SlotOverall(double width, double height, Angle rotation = default, Alignment? align = null)
-        : base(() => Failures.Building(() => "slot", () => BuildShape(width, height)), rotation, align ?? Centered)
+        : base(() => { Slots.Width(height); return Failures.Building(() => "slot", () => BuildShape(width, height)); }, rotation, align ?? Centered)
     {
         (Width, Height) = (width, height);
     }
 
     private static Face BuildShape(double width, double height)
     {
-        if (width < height)
+        // As wide as it is high, to rounding, it is a circle
+        if (Math.Abs(width - height) <= 1e-12 * height)
+            return new Circle(width / 2).SingleFace();
+        if (!(width >= height))
             throw Failures.Expected(ModelingDiagnostics.NoSolution, $"Slot requires that width > height. Got: width={Formatting.Number(width)}, height={Formatting.Number(height)}");
-        if (width > height)
-            return FaceExtensions.MakeFromWires((Wire)WireExtensions.MakeWireOrEmpty([ShapeBuilders.LineEdge(new Point3D(-width / 2 + height / 2, 0, 0), new Point3D(0, 0, 0)),
-                                            ShapeBuilders.LineEdge(new Point3D(0, 0, 0), new Point3D(width / 2 - height / 2, 0, 0))]).Offset2D(height / 2), null, null);
-        return new Circle(width / 2).SingleFace();
+        if ((width - height) / 2 <= Constants.Tolerance)
+            throw Failures.Expected(ModelingDiagnostics.ConstructionFailed,
+                $"A slot {Formatting.Number(width)} by {Formatting.Number(height)} is too short to make its straight sides, {Formatting.Number(width - height)} long: more than {Formatting.Number(2 * Constants.Tolerance)}, or a width equal to the height for a circle.");
+        return FaceExtensions.MakeFromWires((Wire)WireExtensions.MakeWireOrEmpty([ShapeBuilders.LineEdge(new Point3D(-width / 2 + height / 2, 0, 0), new Point3D(0, 0, 0)),
+                                        ShapeBuilders.LineEdge(new Point3D(0, 0, 0), new Point3D(width / 2 - height / 2, 0, 0))]).Offset2D(height / 2), null, null);
     }
 
     /// <summary>The overall width.</summary>
