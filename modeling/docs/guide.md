@@ -1233,10 +1233,10 @@ What you get, and what is refused:
   and 4, fit the network (below). A fit has no crease, but look at it before using it: through unevenly spaced crossings it
   can bend many times more sharply between the curves, and nothing warns of that. For reason 2 most do.
 - That warning also marks a switch between two surfaces. A small edit, as one more point on one spline or a crossing moved
-  slightly, can turn a smooth network into a creased one or back, and it then moves between its curves: by up to 1 mm on
-  a car-like body of 200 mm, and up to 2% of the size of a strongly curved patch. At the very limit rounding decides, so
-  such a network can come out smooth on one kind of computer and creased on another. Few are that near: about 1 in 100
-  uneven networks is within 1% of a limit.
+  slightly, can turn a smooth network into a creased one or back, and it then moves between its curves: by up to 0.7 mm
+  on a nose-like shape of 120 mm, and up to 1.6% of the size of a strongly curved patch. At the very limit rounding decides, so
+  such a network can come out smooth on one kind of computer and creased on another. Few are that near: 4 of 747 uneven
+  networks tried were within 1% of a limit.
 - Arcs of 150° or more, and circles, can't be thickened, hollowed or offset in an exact network even without a crease (half
   a cylinder), because of the joins between their pieces. Fit the network, or use arcs under 150°. A closed one can't be
   fitted: build it in parts.
