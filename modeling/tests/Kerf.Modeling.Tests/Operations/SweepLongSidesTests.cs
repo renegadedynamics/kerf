@@ -31,11 +31,11 @@ public class SweepLongSidesTests
     // without the mend the tests fail here and the larger ones aren't run
     private static void ASmallOneIsCheap()
     {
-        long before = GC.GetTotalAllocatedBytes();
+        long before = GC.GetAllocatedBytesForCurrentThread();
         var down = Placement.Rotation(Deg(40), Deg(35), Deg(30));
         Point3D D(double x, double y) => (down * Placement.Translation(x, y, 0)).Origin;
         _ = Along(Gutter(0.3, 0.21), [D(0, 0), D(15, 0), D(22.5, 15 * Math.Sqrt(3) / 2)], false, D3(down), 10);
-        Assert.InRange(GC.GetTotalAllocatedBytes() - before, 1, 250_000_000);
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 1, 250_000_000);
 
         static Vector3D D3(Placement down) => (down * Placement.Translation(0, 0, 1)).Origin - down.Origin;
     }
