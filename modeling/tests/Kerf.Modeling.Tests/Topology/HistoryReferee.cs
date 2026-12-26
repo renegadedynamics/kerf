@@ -13,7 +13,8 @@ using Kerf.Modeling;
 /// <param name="Rounded">Whether the parts between moved faces are rounded: a corner's image is then only somewhere no
 /// further out than its faces, not where they meet.</param>
 /// <param name="Keeps">Whether the parts are kept where they were too, beside their moved images (a shell's walls).</param>
-internal sealed record FaceMoves(Func<Face, double> Offsets, Func<Face, (Vector3D Normal, Point3D At)?>? Tilted = null, bool Rounded = false, bool Keeps = false)
+/// <param name="Tight">Whether a curved face's surface is judged past its own edges as closely as within them.</param>
+internal sealed record FaceMoves(Func<Face, double> Offsets, Func<Face, (Vector3D Normal, Point3D At)?>? Tilted = null, bool Rounded = false, bool Keeps = false, bool Tight = false)
 {
     /// <summary>An operation that leaves what it doesn't cut away where it was.</summary>
     public static FaceMoves None { get; } = new(_ => 0);
@@ -105,6 +106,47 @@ internal static class HistoryReferee
         return faults;
     }
 
+    /// <summary>
+    /// Whether an edge or corner of the input could have gone to one of its own kind (the image, and points of it), by the surfaces
+    /// of the faces that meet at it, each where the operation moves it. Bodies that only touch there each go their own way, so
+    /// those of one body are enough. One image may stand for two parts whose gap closed, so only some of it need be near; the
+    /// corner of a closed edge alone may be anywhere along it.
+    /// </summary>
+    internal static Func<Shape, Shape, List<Point3D>, bool> Went(Shape input, FaceMoves moves)
+    {
+        var solids = TopoUtil.Unique(input, ShapeKind.Solid).ToList();
+        var bodies = (solids.Count > 0 ? solids : [input]).Select(Round).ToList();
+        var faces = bodies.SelectMany(b => b.Keys).Where(s => s.Type == ShapeKind.Face).Distinct(ShapeComparer.Same).ToList();
+        // A drafted face turns about a line, so its edges go no further than the angle's sine of the part's size
+        double most = faces.Max(f => moves.Tilted?.Invoke((Face)f) is not null ? 0.2 : Math.Abs(moves.Offsets((Face)f)));
+        int way = faces.Any(f => moves.Offsets((Face)f) < 0) ? -1 : 1;
+        // Of each body its own: a face two share goes outwards from the one and from the other
+        var surfaces = bodies.ToDictionary(b => b, b => b.Keys.Where(s => s.Type == ShapeKind.Face).ToDictionary(f => f, f =>
+        {
+            try
+            {
+                return Off((Face)f, moves);
+            }
+            catch (InvalidOperationException)
+            {
+                return (Func<Point3D, double>?)null;
+            }
+        }, ShapeComparer.Same));
+        return (source, image, at) => bodies.Where(b => b.ContainsKey(source)).Any(b =>
+        {
+            var known = b[source].Select(f => surfaces[b][f]).OfType<Func<Point3D, double>>().ToList();
+            bool all = known.Count == b[source].Count;
+            // A corner where more than three faces meet, or two in one line, may come apart
+            bool fits = Fits(at, known, moves.Rounded && source.Type == ShapeKind.Vertex, way) || Covers(image, at, known)
+                || known.Count > 3 && known.Count(s => at.All(p => Math.Abs(s(p)) <= Near)) >= (source.Type == ShapeKind.Edge ? 2 : 3);
+            return fits && (all && source.Type == ShapeKind.Vertex && known.Count < 3 && ClosedEdgeOf(input, source) is { } closed && at.Any(p => closed.DistanceTo(p) <= 8 * most) || at.Any(p => source.DistanceTo(p) <= 8 * most));
+        });
+    }
+
+    /// <summary>The closed edge whose one corner a vertex is, which may be anywhere along it; null for any other.</summary>
+    internal static Shape? ClosedEdgeOf(Shape input, Shape vertex) =>
+        TopoUtil.Unique(input, ShapeKind.Edge).Where(e => TopoUtil.Unique(e, ShapeKind.Vertex).ToList() is [var only] && only.IsSame(vertex)).Select(e => (Shape?)e).FirstOrDefault();
+
     // Enough surfaces to know a shape by where they meet: two for an edge; three no two of which are tangent there for a vertex
     private static bool Pinned(ShapeKind kind, IReadOnlyCollection<Shape> faces) => faces.Count >= (kind == ShapeKind.Face ? 1 : kind == ShapeKind.Edge ? 2 : 3);
 
@@ -127,7 +169,7 @@ internal static class HistoryReferee
     private static bool Touches(List<Point3D> points, Shape on) => points.Any(p => on.DistanceTo(p) <= Near);
 
     // How far a point is outside the surface a face lies on, once that is moved: worked out here for the four kinds the parts have
-    private static Func<Point3D, double> Off(Face face, FaceMoves moves)
+    internal static Func<Point3D, double> Off(Face face, FaceMoves moves)
     {
         if (moves.Tilted?.Invoke(face) is var (normal, through))
             return p => (p - through).Dot(normal) - moves.Offsets(face);
@@ -169,7 +211,7 @@ internal static class HistoryReferee
         return p =>
         {
             double off = side * away(p) - by, beyond = face.DistanceTo(p);
-            double slack = beyond <= Math.Abs(by) + Near ? 0 : beyond * beyond / Math.Max(1, bend(p));
+            double slack = moves.Tight || beyond <= Math.Abs(by) + Near ? 0 : beyond * beyond / Math.Max(1, bend(p));
             return Math.Sign(off) * Math.Max(0, Math.Abs(off) - slack);
         };
     }
