@@ -511,8 +511,6 @@ internal static partial class PatchBuilder
                         for (int half = 0; half < 2; half++)
                         {
                             Point3D a = grid[k, l], b = half == 0 ? grid[k + 1, l] : grid[k + 1, l + 1], c = half == 0 ? grid[k + 1, l + 1] : grid[k, l + 1];
-                            if (p.DistanceTo(a) <= same || p.DistanceTo(b) <= same || p.DistanceTo(c) <= same)
-                                continue;
                             var m = (b - a).Cross(c - a);
                             double facing = normal.Dot(m);
                             if (!(facing < -0.5 * m.Magnitude))
@@ -520,6 +518,8 @@ internal static partial class PatchBuilder
                             double gap = (a - p).Dot(m) / facing;
                             var q = p + normal * gap;
                             if ((b - a).Cross(q - a).Dot(m) < 0 || (c - b).Cross(q - b).Dot(m) < 0 || (a - c).Cross(q - c).Dot(m) < 0)
+                                continue;
+                            if (p.DistanceTo(a) <= same || p.DistanceTo(b) <= same || p.DistanceTo(c) <= same)
                                 continue;
                             const int steps = 16;
                             double way = 0, narrowest = 1;
