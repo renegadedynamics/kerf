@@ -111,6 +111,11 @@ internal static class PointProof
         return true;
     }
 
+    // The points each way on a face, the finer grid only where the first reached a part too seldom, and how deep under it, of
+    // the solid's size
+    private static readonly int[] UnderGrids = [24, 72];
+    private static readonly double[] Depths = [1e-3, 1e-4, 1e-5];
+
     private sealed record Classified(Solid Solid, BoundingBox Box, SolidClassifier Classifier);
 
     private static List<Classified> Of(List<Solid> solids) =>
@@ -134,6 +139,16 @@ internal static class PointProof
                 both += inOne && inOther ? 1 : 0;
                 first += inOne && !inOther ? 1 : 0;
                 second += inOther && !inOne ? 1 : 0;
+            }
+            // A part too thin for those to fall in often is asked for just inside each solid's own faces, where it lies (decision
+            // 87401): a ball of 5 in a ring's tube of 5, all but 0.014 of its 524
+            foreach (int grid in UnderGrids)
+            {
+                if ((Math.Min(both, first) < Hits && !UnderFaces(one, other, grid, ref both, ref first))
+                    || (Math.Min(both, second) < Hits && !UnderFaces(other, one, grid, ref both, ref second)))
+                {
+                    return false;
+                }
             }
             if (Math.Min(both, Math.Min(first, second)) < Hits)
             {
@@ -160,6 +175,53 @@ internal static class PointProof
                         if (!Right(At(i, box, near)))
                         {
                             return false;
+                        }
+                    }
+                }
+            }
+            return true;
+        }
+
+        // Points just inside a solid under a grid on each of its faces, at each depth: how many are in the other too, and how many
+        // aren't; false where the result is wrong at one
+        private bool UnderFaces(Classified solid, Classified other, int grid, ref int both, ref int alone)
+        {
+            double size = solid.Box.Minimum.DistanceTo(solid.Box.Maximum);
+            foreach (Face face in solid.Solid.SubShapes<Face>().Take(FacePairs))
+            {
+                var surface = new Engine.Topology.Adaptors.FaceSurfaceAdaptor(face, true);
+                double u0 = surface.FirstUParameter(), u1 = surface.LastUParameter(), v0 = surface.FirstVParameter(), v1 = surface.LastVParameter();
+                if (!(double.Abs(u0) < 1e10 && double.Abs(u1) < 1e10 && double.Abs(v0) < 1e10 && double.Abs(v1) < 1e10))
+                {
+                    continue;
+                }
+                for (int i = 0; i < grid; i++)
+                {
+                    for (int j = 0; j < grid; j++)
+                    {
+                        surface.D1(u0 + (u1 - u0) * (i + 0.5) / grid, v0 + (v1 - v0) * (j + 0.5) / grid, out Point3D on, out Vector3D du, out Vector3D dv);
+                        Vector3D normal = du.Cross(dv);
+                        if (!(normal.Magnitude > 0))
+                        {
+                            continue;
+                        }
+                        foreach (double depth in Depths)
+                        {
+                            foreach (int way in (ReadOnlySpan<int>)[1, -1])
+                            {
+                                Point3D point = on.Translated(normal * (way * depth * size / normal.Magnitude));
+                                if (StateOf(solid, point) != Containment.In)
+                                {
+                                    continue;
+                                }
+                                if (!Right(point))
+                                {
+                                    return false;
+                                }
+                                Containment there = StateOf(other, point);
+                                both += there == Containment.In ? 1 : 0;
+                                alone += there == Containment.Out ? 1 : 0;
+                            }
                         }
                     }
                 }

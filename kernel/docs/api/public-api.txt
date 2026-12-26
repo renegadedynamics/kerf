@@ -1750,8 +1750,10 @@ public static class Kerf.Booleans.BooleanDiagnostics
   public static DiagnosticCode MadeAgainClosed { get; }
   public static DiagnosticCode NotSimplified { get; }
   public static DiagnosticCode Passed { get; }
+  public static DiagnosticCode RetriedOneAfterAnother { get; }
   public static DiagnosticCode RetriedWithFuzzyTolerance { get; }
   public static DiagnosticCode RetriedWithInputsSwapped { get; }
+  public static DiagnosticCode RetriedWithSeamsTurned { get; }
   public static DiagnosticCode RetriedWithSeparateCrossingVertices { get; }
   public static DiagnosticCode RetriedWithSpheresTurned { get; }
   public static DiagnosticCode SectionContactMissed { get; }

@@ -109,7 +109,9 @@ public static partial class BooleanOperations
         // a scope, as every public boundary is (A1b-K reviews 1 and 2, decision 3010). A fit kept past its tolerance there is
         // carried on what this returns: the retried result's warning, or, where none is given, a failure carrying it
         using InexactFits.Scope fits = InexactFits.Watch();
-        if (OverAPole(arguments, tools, result) is not { } why)
+        bool? overPole = OverAPole(arguments, tools, result);
+        bool loose = IsLoose(arguments, tools, result);
+        if (overPole is null && !loose)
         {
             return NoneMade(fits, null, null);
         }
@@ -117,7 +119,8 @@ public static partial class BooleanOperations
         using Cancellation.Scope cancel = Cancellation.Enter(Cancellation.Effective(cancellationToken));
         // Its checks share their faces' work (decision 3124)
         using BooleanChecks.Scope checks = BooleanChecks.Use();
-        Result<ShapeWithHistory<Shape>> made = InexactFits.Watched(() => WithSpheresTurned(kind, arguments, tools, options, cancellationToken, why ? result : null, result) ?? Result<ShapeWithHistory<Shape>>.Failure(Failure));
+        Result<ShapeWithHistory<Shape>> made = InexactFits.Watched(() => (overPole is { } why ? WithSpheresTurned(kind, arguments, tools, options, cancellationToken, why ? result : null, result) : null)
+            ?? (loose ? Tighter(kind, arguments, tools, result, options, cancellationToken) : null) ?? Result<ShapeWithHistory<Shape>>.Failure(Failure));
         if (made.IsFailure)
         {
             return NoneMade(fits, made.Error, made.Diagnostics.FirstOrDefault(TurnedSeams.IsFault));
@@ -650,7 +653,12 @@ public static partial class BooleanOperations
         }
         if (result.IsFailure && result.Error?.Code == MeasurementDiagnostics.ClassificationUnknown)
         {
-            return NamingInvalidInputs(result, arguments, tools);
+            // With valid inputs the point failed for how the intersections came out, so it is made again as below (decision 87405)
+            Result<ShapeWithHistory<Shape>> undecided = NamingInvalidInputs(result, arguments, tools);
+            return undecided.Diagnostics.Length == result.Diagnostics.Length && options is not { CheckResult: false } && RuleOf(operation) is { } unplaced
+                   && Again(unplaced, arguments, tools, options, cancellationToken) is { } placed
+                ? ClosedAtTheSource(unplaced, arguments, tools, options, placed, cancellationToken)
+                : undecided;
         }
         // A solid builder that lost faces (decision 3476) failed for how the intersections came out, so it is made again the
         // ways a result proved wrong is, and fails as it did if none of them is right
@@ -690,6 +698,12 @@ public static partial class BooleanOperations
             && WithSpheresTurned(overPole, arguments, tools, options, cancellationToken, why ? built.Shape : null, built.Shape) is { } turned)
         {
             return turned;
+        }
+        // Or one too loose for the check to see what is under its edges and vertices (decision 87403)
+        if (options is not { CheckResult: false } && RuleOf(operation) is { } unseen && result.TryGetValue(out built)
+            && Tighter(unseen, arguments, tools, built.Shape, options, cancellationToken) is { } tight)
+        {
+            return tight;
         }
         return RuleOf(operation) is { } made ? ClosedAtTheSource(made, arguments, tools, options, result, cancellationToken) : result;
     }
@@ -942,11 +956,22 @@ public static partial class BooleanOperations
 
     // The ways of making again a Boolean proved wrong, in turn: the first that passes, or null
     private static Result<ShapeWithHistory<Shape>>? Again(BooleanKind rule, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools,
-                                               BooleanOptions? options, CancellationToken cancellationToken, Shape? first = null) =>
+                                               BooleanOptions? options, CancellationToken cancellationToken, Shape? first = null)
+    {
+        Result<ShapeWithHistory<Shape>>? again = FirstRight(rule, arguments, tools, options, cancellationToken, first);
+        // Right by the check, but too loose for it to see what is under its edges and vertices (decision 87403)
+        return again is { } passed && passed.TryGetValue(out ShapeWithHistory<Shape>? loose) && Tighter(rule, arguments, tools, loose.Shape, options, cancellationToken) is { } tight
+            ? tight
+            : again;
+    }
+
+    private static Result<ShapeWithHistory<Shape>>? FirstRight(BooleanKind rule, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools,
+                                                    BooleanOptions? options, CancellationToken cancellationToken, Shape? first) =>
         WithSpheresTurned(rule, arguments, tools, options, cancellationToken, first: first)
         ?? OtherWayRound(rule, arguments, tools, options, cancellationToken) ?? WithFuzzyValue(rule, arguments, tools, options, cancellationToken)
         ?? WithCrossingsApart(rule, arguments, tools, options, cancellationToken)
-        ?? WithSpheresTurned(rule, arguments, tools, options, cancellationToken, first: first, reach: TurnedSpheres.Nearby);
+        ?? WithSpheresTurned(rule, arguments, tools, options, cancellationToken, first: first, reach: TurnedSpheres.Nearby)
+        ?? InTurn(rule, arguments, tools, options, cancellationToken) ?? WithSeamsTurned(rule, arguments, tools, options, cancellationToken);
 
     // A Boolean made with the inputs' spheres turned, where a pole of one lies on the other inputs within ten times their
     // tolerances (decision 2820), kept if it's valid, passes the same check against the inputs as given, no edge's or vertex's
@@ -970,10 +995,18 @@ public static partial class BooleanOperations
         {
             return Result<ShapeWithHistory<Shape>>.Failure(fault);
         }
-        if (spheresTurned is not { } turned)
-        {
-            return null;
-        }
+        return spheresTurned is not { } turned ? null : MadeTurned(rule, arguments, tools, turned, options, cancellationToken, grown, first, proved: reach > 0, SpheresTurned);
+    }
+
+    private static readonly Diagnostic SpheresTurned =
+        Diagnostic.Warning(BooleanDiagnostics.RetriedWithSpheresTurned, "This Boolean was made with its inputs' spheres turned, their poles and seams away from where the inputs cross: made as given, it was wrong, or its tolerance grew over a pole. Its spherical faces have new seams and poles, so edges and vertices on them differ from the inputs': an edge may be split where a new seam crosses it.");
+
+    // A Boolean of the inputs turned, spheres or seams, kept if it is valid, right by the inputs as given, no looser than allowed
+    // and agrees with another of the same; with proved, by the points too
+    private static Result<ShapeWithHistory<Shape>>? MadeTurned(BooleanKind rule, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools,
+                                                    (Shape[] Arguments, Shape[] Tools, ShapeHistory History) turned, BooleanOptions? options,
+                                                    CancellationToken cancellationToken, Shape? grown, Shape? first, bool proved, Diagnostic said)
+    {
         BooleanOperation again = rule switch
         {
             BooleanKind.Intersect => new EngineCommon(),
@@ -987,16 +1020,15 @@ public static partial class BooleanOperations
                                                         Run((BuilderAlgo)again, turned.Arguments, options, null, cancellationToken), cancellationToken);
         if (!result.TryGetValue(out ShapeWithHistory<Shape>? built) || built is null || !built.Shape.Children.Any()
             || (options is { CheckResult: false } && !built.Shape.Validate().IsValid)
-            || Grown(arguments, tools, built.Shape, reach > 0 ? EdgesTolerance(built.Shape) : Vertices(grown ?? first))
+            || (proved ? TooLoose(arguments, tools, built.Shape) : Grown(arguments, tools, built.Shape, Vertices(grown ?? first)))
             || (grown is { } grownFirst && !WithinTolerance(grownFirst, built.Shape))
-            || !Consistent(rule, turned.Arguments, turned.Tools, built.Shape, options, cancellationToken, always: reach > 0)
+            || !Consistent(rule, turned.Arguments, turned.Tools, built.Shape, options, cancellationToken, always: proved)
             || BooleanVolumes.CheckAgain(rule, arguments, tools, built.Shape, options?.FuzzyTolerance ?? 0) is not null
-            || (reach > 0 && !PointProof.Holds(rule, arguments, tools, built.Shape)))
+            || (proved && !PointProof.Holds(rule, arguments, tools, built.Shape)))
         {
             return null;
         }
-        return Result<ShapeWithHistory<Shape>>.Success(new ShapeWithHistory<Shape>(built.Shape, turned.History.Then(built.History)), [.. result.Diagnostics,
-            Diagnostic.Warning(BooleanDiagnostics.RetriedWithSpheresTurned, "This Boolean was made with its inputs' spheres turned, their poles and seams away from where the inputs cross: made as given, it was wrong, or its tolerance grew over a pole. Its spherical faces have new seams and poles, so edges and vertices on them differ from the inputs': an edge may be split where a new seam crosses it.")]);
+        return Result<ShapeWithHistory<Shape>>.Success(new ShapeWithHistory<Shape>(built.Shape, turned.History.Then(built.History)), [.. result.Diagnostics, said]);
     }
 
     // Whether a result made with the spheres turned agrees with another Boolean of the same turned inputs, by their volumes (a

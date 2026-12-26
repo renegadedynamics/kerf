@@ -1,0 +1,148 @@
+using Kerf.Booleans;
+using Kerf.Geometry;
+using Kerf.Measurement;
+using Kerf.Topology;
+using Xunit;
+using static Kerf.Modeling.Operations;
+
+namespace Kerf.Modeling.Tests.Issues;
+
+/// <summary>
+/// Booleans of curved parts whose crossing ran by a seam or a pole, or whose tools lost a crossing given together: refused, or
+/// wrong with nothing said, and right made again with the seams moved, or the tools in turn (decisions 87401 to 87403). What two
+/// parts share is worked out from the shapes' formulas, with no Kerf in it.
+/// </summary>
+public class SeamsMovedBooleanTests
+{
+    private static readonly Alignment Up = new(Align.Center, Align.Center, Align.Minimum);
+
+    private static Part At(Part part, Point3D at, Direction3D axis, Direction3D seam) =>
+        (Part)(Placement.FromFrame(Frame3D.At(at, xDirection: seam, zDirection: axis)) * part);
+
+    private static Part Oval => Extrude(new Ellipse(15, 10), 12).Value;
+
+    /// <summary>What a pair shares, to within: its cut, union and common are all right.</summary>
+    private static void AllRight(Part body, Part tool, double shared, double within)
+    {
+        double a = body.Volume, b = tool.Volume;
+        Right(a - shared, within, body.Subtract(tool));
+        Right(a + b - shared, within, body.Add(tool));
+        Right(shared, within, body.Intersect(tool));
+    }
+
+    private static void Right(double volume, double within, Result<Part> made)
+    {
+        Assert.Equal(volume, made.Value.Volume, within);
+        Assert.True(made.Value.IsValid);
+        Assert.Single(made.Value.Solids());
+    }
+
+    /// <summary>Issue 234: a ball of 1 centred on the flat end of an oval bar, its pole tilted 0.02.</summary>
+    [Fact]
+    public void A_ball_on_an_oval_bar_s_end() =>
+        AllRight(Oval, At(new Sphere(1), new Point3D(15, 0, 6), new Direction3D(0.02, 0, 1), new Direction3D(1, 0, 0)), 2.0358, 0.003);
+
+    /// <summary>
+    /// Issue 234: rings of 5 and 8 by 1 that graze an oval bar's end and its side, whose common once had a negative volume, and a
+    /// ball of 5 in a ring's tube of 5, 0.5 along, all but 0.014 of it inside.
+    /// </summary>
+    [Fact]
+    public void Rings_that_graze_an_oval_bar_and_a_ball_in_a_ring_s_tube()
+    {
+        AllRight(Oval, At(new Torus(5, 1), new Point3D(7.5, -2.5, 11), new Direction3D(0, 0, 1), new Direction3D(0.3, 1, 0)), 96.62314, 0.0005);
+        AllRight(Oval, At(new Torus(8, 1), new Point3D(4.5, 0.25, 1), new Direction3D(0, 0, 1), new Direction3D(1, 1, 0)), 157.83620, 0.0005);
+        AllRight(new Torus(20, 5), At(new Sphere(5), new Point3D(20, 0.5, 0), new Direction3D(0.1, 0, 1), new Direction3D(1, 0, 0)), 523.57879, 0.0005);
+    }
+
+    /// <summary>A ball by a round bar's seam, whose sections are fitted to 4.2e-5: right, and once refused for that (decision 87401).</summary>
+    [Fact]
+    public void A_ball_by_a_round_bar_s_seam()
+    {
+        var bar = (Part)Extrude(new Ellipse(8.791552788480908, 8.791552788480908), 12.30620652823998).Value;
+        AllRight(bar, At(new Sphere(2.4670362532367403), new Point3D(8.816223151013276, 0.02888623727533671, 2.572523884319936), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0)), 29.32132, 0.0005);
+    }
+
+    /// <summary>Issue 241: the ball 0.5 along, tilted 0.001 and 0.02.</summary>
+    [Theory]
+    [InlineData(0.001)]
+    [InlineData(0.02)]
+    public void A_ball_by_an_oval_bar_s_end(double tilt) =>
+        Right(5652.8894, 0.003, Oval.Subtract(At(new Sphere(1), new Point3D(15, 0.5, 6), new Direction3D(tilt, 0, 1), new Direction3D(1, 0, 0))));
+
+    /// <summary>Issue 242: a ball of 4 in the side of a bar of 5, its pole 0.1 and 0.001 from the bar's side.</summary>
+    [Theory]
+    [InlineData(0.1, 118.3605)]
+    [InlineData(0.001, 113.7021)]
+    public void A_ball_half_in_a_bar(double inside, double shared) =>
+        AllRight(new Cylinder(5, 20), At(new Sphere(4), new Point3D(-(5 - inside), 0, 0), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0)), shared, 0.05);
+
+    /// <summary>Issue 248: a ring with a shank as thick as its tube.</summary>
+    [Theory]
+    [InlineData(8, 2, 20.6853)]
+    [InlineData(12, 3, 69.8128)]
+    public void A_ring_and_its_shank(double ring, double tube, double shared) =>
+        AllRight(new Torus(ring, tube), At(new Cylinder(tube, 30, align: Up), new Point3D(ring, 0, 0), new Direction3D(1, 0, 0), new Direction3D(0, 0, -1)), shared, 0.03);
+
+    /// <summary>Issue 236: a cone and a ball by its rim, alone and with a pin given together, the crossing by the ball's seam.</summary>
+    [Fact]
+    public void A_ball_by_a_cone_s_rim_with_a_pin()
+    {
+        Part cone = new Cone(10, 5, 20, align: Up), ball = At(new Sphere(5), new Point3D(-5, -5, 20), new Direction3D(1, 1, 1), new Direction3D(-1, -1, 2));
+        AllRight(cone, ball, 56.689, 0.03);
+        var pin = (Part)(Placement.Translation(7, 0, -15) * new Cylinder(1, 50, align: Up));
+        double shared = cone.Intersect(pin).Value.Volume;
+        Right(cone.Volume + ball.Volume - 56.689 + pin.Volume - shared, 0.03, cone.Add([ball, pin]));
+        Right(cone.Volume - 56.689 - shared, 0.03, cone.Subtract([pin, ball]));
+    }
+
+    /// <summary>Issue 244: four ball feet given together, refused where one after another they were right; the result's history knows each foot.</summary>
+    [Fact]
+    public void Four_ball_feet_given_together()
+    {
+        Part box = new Cylinder(15, 30, align: Up);
+        Part[] feet = [.. new[] { (15, 0), (0, 15), (-15, 0), (0, -15) }.Select(p => (Part)(Placement.Translation(p.Item1, p.Item2, 0) * new Sphere(5)))];
+        Result<ShapeWithHistory<Shape>> made = BooleanOperations.Fuse([box.Shape], [.. feet.Select(f => f.Shape)]);
+        Assert.Equal(22809.335, made.Value.Shape.IntegrateVolume().Value, 0.05);
+        Assert.Contains(made.Diagnostics, d => d.Code == BooleanDiagnostics.RetriedOneAfterAnother);
+        var faces = made.Value.Shape.SubShapes<Face>().ToList();
+        foreach (Face foot in feet.Select(f => ((Shape)f).SubShapes<Face>().Single()))
+        {
+            IReadOnlyList<Shape> now = [.. made.Value.History.Modified(foot)];
+            Assert.NotEmpty(now);
+            Assert.All(now, f => Assert.Contains(faces, g => g.IsSame(f)));
+        }
+        Right(22809.335, 0.05, box.Add(feet));
+    }
+
+    /// <summary>
+    /// Two cuts that passed the check with nothing said: a ball whose pole is 5e-5 from a tube's seam, cut along an edge of tolerance
+    /// 0.39 (0.0163 of 0.1854 left in), and a cone whose tip is on a ring's side, lost whole under a vertex of 1.98 (decision 87403).
+    /// </summary>
+    [Fact]
+    public void A_result_too_loose_to_check_is_made_again()
+    {
+        Part tube = Extrude(new Ellipse(5.755858454273948, 5.755858454273948), 13.614578413597577).Value;
+        AllRight(tube, At(new Sphere(0.45728539673576973), new Point3D(5.755904182813622, 0.45728539673576973, 6.19479245769985), new Direction3D(0, -1, 0),
+                          new Direction3D(0.009999500037496877, 0, 0.9999500037496877)), 0.18537, 0.0005);
+        AllRight(new Torus(9.373300361620867, 3.13015549124991),
+                 At(new Cone(2.844807222027303, 0, 8.53442166608191), new Point3D(12.503458697678, 0, -4.267210833040955), new Direction3D(0, 0, 1),
+                    new Direction3D(0.7759048097823875, -0.6308500028981193, 0)), 0.07407, 0.0005);
+    }
+
+    /// <summary>The seams moved are the old ones' images, and the faces the inputs' own, in the history.</summary>
+    [Fact]
+    public void The_history_runs_through_the_seams_moved()
+    {
+        Part ring = new Torus(8, 2);
+        Shape shank = At(new Cylinder(2, 30, align: Up), new Point3D(8, 0, 0), new Direction3D(1, 0, 0), new Direction3D(0, 0, -1)).Shape;
+        Result<ShapeWithHistory<Shape>> made = BooleanOperations.Fuse([ring.Shape], [shank]);
+        Assert.Contains(made.Diagnostics, d => d.Code == BooleanDiagnostics.RetriedWithSeamsTurned);
+        var faces = made.Value.Shape.SubShapes<Face>().ToList();
+        var known = new List<Shape>();
+        foreach (Face face in new[] { (Shape)ring.Shape, shank }.SelectMany(s => s.SubShapes<Face>()))
+        {
+            known.AddRange(made.Value.History.IsRemoved(face) ? [] : made.Value.History.Modified(face) is { Count: > 0 } now ? now : [face]);
+        }
+        Assert.All(faces, f => Assert.Contains(known, k => k.IsSame(f)));
+    }
+}
