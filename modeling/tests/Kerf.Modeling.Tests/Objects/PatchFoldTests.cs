@@ -69,6 +69,18 @@ public class PatchFoldTests
         Assert.InRange(Value(said, "distance"), 0, height);
     }
 
+    // Beside the bow at which it comes to fold, this loop's sharp turn lies within a cell of the grid the check looks over.
+    // The point there was found to lie 4e-15 mm over the very triangles that meet at it
+    [Theory]
+    [InlineData(1.819)]
+    [InlineData(1.823)]
+    public void A_patch_is_not_said_to_lie_over_itself_by_rounding(double bow)
+    {
+        var made = Patch.Make(Bowed(Arcs(21), bow).Cast<IShape>());
+        Assert.Equal(PatchConstruction.Coons, made.Value.Report.Construction);
+        Assert.Null(Folds(made));
+    }
+
     [Fact]
     public void Sound_patches_that_turn_far_are_made_without_a_word()
     {

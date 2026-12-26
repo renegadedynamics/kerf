@@ -495,6 +495,8 @@ internal static partial class PatchBuilder
         for (int i = 0; i <= n; i++)
             for (int j = 0; j <= n; j++)
                 grid[i, j] = point((double)i / n, (double)j / n);
+        // The triangles that meet at the point itself, or at one that falls on it, lie over nothing: their gap is rounding
+        double same = 1e-9 * Math.Max(grid[0, 0].DistanceTo(grid[n, n]), grid[0, n].DistanceTo(grid[n, 0]));
         (double Gap, Point3D At)? found = null;
         double least = TurnGap;
         for (int i = 0; i <= n; i++)
@@ -511,6 +513,8 @@ internal static partial class PatchBuilder
                         for (int half = 0; half < 2; half++)
                         {
                             Point3D a = grid[k, l], b = half == 0 ? grid[k + 1, l] : grid[k + 1, l + 1], c = half == 0 ? grid[k + 1, l + 1] : grid[k, l + 1];
+                            if (p.DistanceTo(a) <= same || p.DistanceTo(b) <= same || p.DistanceTo(c) <= same)
+                                continue;
                             var m = (b - a).Cross(c - a);
                             double facing = normal.Dot(m);
                             if (!(facing < -0.5 * m.Magnitude))
