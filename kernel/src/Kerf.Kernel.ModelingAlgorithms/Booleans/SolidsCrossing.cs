@@ -1,5 +1,6 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
+using Kerf.Engine.Classification;
 using Kerf.Engine.Geometry;
 using Kerf.Engine.Geometry.Bounds;
 using Kerf.Engine.Intersection.CurveSurface;
@@ -16,13 +17,15 @@ namespace Kerf.Booleans;
 /// solids for more than twice the depth, by where it crosses their faces, the middle of that stretch is offered as a point deep
 /// inside both. The lines only choose the points: what is asked of a point proves it or doesn't.
 /// </summary>
-internal sealed partial class SolidsCrossing(IReadOnlyList<Shape> solids, IReadOnlyList<BoundingBox> boxes, Func<int, double> size)
+internal sealed partial class SolidsCrossing(IReadOnlyList<Shape> solids, IReadOnlyList<BoundingBox> boxes, Func<int, double> size) : IDisposable
 {
     // The lines each way over a region: together 147 a pair, most of which cross nothing
     private const int Lines = 7;
 
+    private readonly SolidClassifier?[] _classifiers = new SolidClassifier?[solids.Count];
     private readonly Obb?[] _oriented = new Obb?[solids.Count];
     private readonly FaceOf[]?[] _faces = new FaceOf[]?[solids.Count];
+    private readonly double[]?[] _spans = new double[]?[solids.Count];
 
     /// <summary>The pairs whose boxes meet, each once: the boxes in the order of where they start along X.</summary>
     internal IEnumerable<(int First, int Second)> Near()
@@ -91,14 +94,14 @@ internal sealed partial class SolidsCrossing(IReadOnlyList<Shape> solids, IReadO
         }
         // The solid with fewer faces first: only the lines that run inside it are put to the other
         FaceOf[] some = Faces(i), rest = Faces(j);
+        int more = j;
         if (some.Length > rest.Length)
         {
-            (some, rest) = (rest, some);
+            (some, rest, more) = (rest, some, i);
         }
         // Past both solids at either end, so that where a line starts it is outside them
         double far = 1 + a.Minimum.DistanceTo(a.Maximum) + b.Minimum.DistanceTo(b.Maximum);
-        // A pin loose in a hole: none of the plate's faces is met by a line inside the region, so the plate is all in it or all out
-        // of it there, and one line, right through, says which. Else, or if that is in doubt, each line goes right through both
+        // A peg loose in its pocket: the plate has no face in the region, so it is all in it or all out of it there
         if (Clear())
         {
             yield break;
@@ -156,36 +159,47 @@ internal sealed partial class SolidsCrossing(IReadOnlyList<Shape> solids, IReadO
             return !(middle - half > to[along] - less || middle + half < from[along] + less);
         }
 
-        // Whether the solid with more faces is out of the whole region, less the depth at each end of it, by the lines
+        // Whether the solid with more faces has no face in the whole region, less the depth at each end of it, and is out of it
         bool Clear()
         {
             Point3D middle = centre + axes[0] * (0.5 * (from[0] + to[0])) + axes[1] * (0.5 * (from[1] + to[1])) + axes[2] * (0.5 * (from[2] + to[2]));
-            CurveSurfaceIntersector[] near = [.. rest.Where(face => (face.Box.IsEmpty || (Reaches(face.Box, 0, depth) && Reaches(face.Box, 1, depth) && Reaches(face.Box, 2, depth)))
+            foreach (FaceOf face in rest)
+            {
+                if (face.Box.IsEmpty)
+                {
+                    return false;
+                }
+                if (Reaches(face.Box, 0, depth) && Reaches(face.Box, 1, depth) && Reaches(face.Box, 2, depth)
                     && !(face.IsFlat(middle, out double off) && off > 0.5 * Enumerable.Range(0, 3).Sum(k => (to[k] - from[k] - 2 * depth) * Math.Abs(axes[k].Dot(face.Normal)))))
-                .Select(static face => face.Crossed)];
-            for (int k = 0; k < 3; k++)
-            {
-                for (int n = 0; n < Lines * Lines; n++)
                 {
-                    Line3D line = Line(k, n);
-                    foreach (CurveSurfaceIntersector face in near)
-                    {
-                        face.Perform(line, from[k] + depth, to[k] - depth);
-                        if (!face.IsDone || face.PntCount > 0)
-                        {
-                            return false;
-                        }
-                    }
+                    return false;
                 }
             }
-            for (int k = 0; k < 3; k++)
-            {
-                if (Holds(rest, middle, axes[k]) is { } holds)
-                {
-                    return !holds;
-                }
-            }
-            return false;
+            return IsOut(more, middle, axes);
+        }
+    }
+
+    /// <summary>The solid's classifier, made when first asked.</summary>
+    internal SolidClassifier Classifier(int i) => _classifiers[i] ??= new SolidClassifier(solids[i]);
+
+    // Whether the point is known to be outside the solid: on it, or undecided, it isn't. One with an open way out along one of
+    // the directions is; the classifier, whose rays meet many of a plate's faces, is asked of the rest
+    private bool IsOut(int i, in Point3D point, params ReadOnlySpan<Vector3D> ways)
+    {
+        if (IsOpen(i, point, ways))
+        {
+            return true;
+        }
+        SolidClassifier classifier = Classifier(i);
+        classifier.Perform(point, Tolerances.Linear);
+        return classifier.StateOrUnknown() == Containment.Out;
+    }
+
+    public void Dispose()
+    {
+        foreach (SolidClassifier? classifier in _classifiers)
+        {
+            classifier?.Destroy();
         }
     }
 

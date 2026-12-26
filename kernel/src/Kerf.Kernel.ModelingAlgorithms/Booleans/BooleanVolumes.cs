@@ -1166,22 +1166,11 @@ public static class BooleanVolumes
             return null;
         }
         BoundingBox[] boxes = [.. solids.Select(static solid => solid.BoundsOrThrow(optimal: false))];
-        var classifiers = new List<SolidClassifier>();
-        using var destroyed = new Destroyed(classifiers);
-        var made = new SolidClassifier?[solids.Length];
         var sizes = new double?[solids.Length];
         double least = MarginOfTolerance * (shared.InputTolerance + fuzzyValue);
         double Size(int i) => sizes[i] ??= OverlapDepth * Math.Cbrt(VolumeOf(solids[i]));
-        bool DeepIn(int i, in Point3D point, double depth)
-        {
-            if (made[i] is not { } classifier)
-            {
-                made[i] = classifier = new SolidClassifier(solids[i]);
-                classifiers.Add(classifier);
-            }
-            return KnownInside(classifier, point) && Deep(point, solids[i], depth, shared.Reading);
-        }
-        var crossing = new SolidsCrossing(solids, boxes, Size);
+        using var crossing = new SolidsCrossing(solids, boxes, Size);
+        bool DeepIn(int i, in Point3D point, double depth) => KnownInside(crossing.Classifier(i), point) && Deep(point, solids[i], depth, shared.Reading);
         foreach (var (i, j) in crossing.Near())
         {
             Cancellation.ThrowIfRequested();

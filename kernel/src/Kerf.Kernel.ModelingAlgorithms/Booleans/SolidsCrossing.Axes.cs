@@ -13,11 +13,14 @@ namespace Kerf.Booleans;
 // countersunk screw. A line is taken in slabs, between the ends of the faces about it. If in each slab one solid's faces are all
 // within a radius of the line and the other's all beyond it, the radius the same or widening evenly, no face of the one meets a
 // face of the other there. The first solid is then all within the radius, and that space is all in the second or all out of it,
-// which one ray says. Every bound errs towards not proving it, and what isn't proved is sampled
+// which the classifier says at one point of it. Every bound errs towards not proving it, and what isn't proved is sampled
 internal sealed partial class SolidsCrossing
 {
     // The axes tried for a pair: of a pin and a plate, the first or the second does
     private const int MostAxes = 4;
+
+    // A solid with no more faces than this can have all of them looked at, not only those near the room
+    private const int FewFaces = 16;
 
     /// <summary>Whether it is proved that no point as deep as <paramref name="depth"/> in both lies in the box given, which holds all of both.</summary>
     private bool ApartAboutAnAxis(int i, int j, in Point3D low, in Point3D high, double depth)
@@ -34,9 +37,10 @@ internal sealed partial class SolidsCrossing
         FaceOf[] nearI = Within(Faces(i), room), nearJ = Within(Faces(j), room);
         if (nearI.Length == 0 || nearJ.Length == 0)
         {
-            // All of the room is in that solid, or all out of it
+            // All of the room is in that solid, or all out of it. Where that isn't plain, the oriented boxes come next
             Point3D middle = room.Minimum + (room.Maximum - room.Minimum) * 0.5;
-            return Holds(Faces(nearI.Length == 0 ? i : j), middle, new Vector3D(0, 0, 1)) == false;
+            ReadOnlySpan<Vector3D> ways = [new(0, 0, 1), new(1, 0, 0), new(0, 1, 0)];
+            return (nearI.Length == 0 && IsOpen(i, middle, ways)) || (nearJ.Length == 0 && IsOpen(j, middle, ways));
         }
         var tried = new List<Line3D>();
         foreach (FaceOf face in nearI.Length <= nearJ.Length ? nearI.Concat(nearJ) : nearJ.Concat(nearI))
@@ -45,7 +49,7 @@ internal sealed partial class SolidsCrossing
             {
                 continue;
             }
-            if (Separates(axis, Faces(i), Faces(j), nearJ, room, depth) || Separates(axis, Faces(j), Faces(i), nearI, room, depth))
+            if (Separates(axis, i, j, nearJ, room, depth) || Separates(axis, j, i, nearI, room, depth))
             {
                 return true;
             }
@@ -74,8 +78,20 @@ internal sealed partial class SolidsCrossing
     private static bool Same(in Line3D a, in Line3D b, double within) =>
         a.Direction.IsParallel(b.Direction, Angle.FromRadians(1e-9)) && a.DistanceTo(b.Origin) <= within;
 
-    private static bool Separates(in Line3D axis, FaceOf[] inner, FaceOf[] outer, FaceOf[] nearOuter, in BoundingBox room, double depth)
+    private bool Separates(in Line3D axis, int within, int outer, FaceOf[] nearOuter, in BoundingBox room, double depth)
     {
+        FaceOf[] inner = Faces(within);
+        // Faces of the outer solid that aren't near the room may be on the axis where it is outside the room: there, all are
+        // looked at, or nothing is proved
+        bool all = !Inside(room, axis, double.MinValue, double.MaxValue, out _);
+        if (all)
+        {
+            nearOuter = Faces(outer);
+            if (nearOuter.Length > FewFaces)
+            {
+                return false;
+            }
+        }
         // The stretch of the line beside the room, in slabs
         (double start, double end) = Beside(room, axis);
         double corner = Corner(room, axis);
@@ -125,6 +141,7 @@ internal sealed partial class SolidsCrossing
                 (known, from) = (false, to);
                 continue;
             }
+            // What is known of the last slab holds of this one if no face can be on the line where the two meet
             Point3D begins = axis.Origin + new Vector3D(axis.Direction) * from;
             for (int k = inner.Length; k < about.Length; k++)
             {
@@ -136,19 +153,40 @@ internal sealed partial class SolidsCrossing
                     return false;
                 }
             }
-            // The space held is all in the outer solid or all out of it, as in the last slab unless a face goes through the line
-            // between the two
-            if (!known)
+            // The space held, as far as every face there was looked at, is all in the outer solid or all out of it: as in the last
+            // slab unless a face goes through the line between the two, or else as a point of the line there is. The space must
+            // be as thick as the depth asked
+            double at = 0.5 * (from + to);
+            if ((!all && !Inside(room, axis, from, to, out at)) || Math.Min(first, last) < depth
+                || (!known && !IsOut(outer, axis.Origin + new Vector3D(axis.Direction) * at, new Vector3D(axis.Direction))))
             {
-                if (Holds(outer, axis.Origin + new Vector3D(axis.Direction) * (0.5 * (from + to)), new Vector3D(axis.Direction)) != false)
-                {
-                    return false;
-                }
-                known = true;
+                return false;
             }
+            known = true;
             from = to;
         }
         return true;
+    }
+
+    // The middle of what the box holds of the line between the two parameters, if it holds any
+    private static bool Inside(in BoundingBox box, in Line3D line, double from, double to, out double middle)
+    {
+        var along = new Vector3D(line.Direction);
+        bool held = Slab(line.Origin.X, along.X, box.Minimum.X, box.Maximum.X) && Slab(line.Origin.Y, along.Y, box.Minimum.Y, box.Maximum.Y)
+                    && Slab(line.Origin.Z, along.Z, box.Minimum.Z, box.Maximum.Z) && from < to;
+        middle = 0.5 * (from + to);
+        return held;
+
+        bool Slab(double at, double by, double low, double high)
+        {
+            if (Math.Abs(by) < 1e-12)
+            {
+                return at > low && at < high;
+            }
+            double a = (low - at) / by, b = (high - at) / by;
+            (from, to) = (Math.Max(from, Math.Min(a, b)), Math.Min(to, Math.Max(a, b)));
+            return true;
+        }
     }
 
     private static (double From, double To) Beside(in BoundingBox box, in Line3D line)
@@ -176,69 +214,77 @@ internal sealed partial class SolidsCrossing
         private double Even(double a, double b, double at) => To > From ? a + (b - a) * Math.Clamp((at - From) / (To - From), 0, 1) : Math.Max(a, b);
     }
 
-    // Whether the solid holds the point, by the faces a ray from it meets, along the direction or against it, whichever has fewer
-    // in its way; null where a ray through an edge leaves that in doubt
-    private static bool? Holds(FaceOf[] faces, in Point3D point, in Vector3D along)
+    // Whether it is proved that a ray from the point to beyond the solid comes nowhere near any of its faces: of those along the
+    // directions, either way, the one with the fewest boxes in its way. Nothing is counted: a ray that meets a face, or may,
+    // proves nothing
+    private bool IsOpen(int i, in Point3D point, params ReadOnlySpan<Vector3D> ways)
     {
-        List<FaceOf> ahead = InTheWay(faces, point, along), behind = ahead.Count == 0 ? ahead : InTheWay(faces, point, -along);
-        bool back = behind.Count < ahead.Count;
-        var ray = new Line3D(point, new Direction3D(back ? -along : along));
-        int met = 0;
-        foreach (FaceOf face in back ? behind : ahead)
+        FaceOf[] faces = Faces(i);
+        double[] spans = _spans[i] ??= Spans(faces);
+        if (spans.Length == 0)
         {
-            if (face.LetsPass(ray))
+            return false;
+        }
+        Line3D ray = default;
+        List<FaceOf>? met = null;
+        for (int n = 0; n < 2 * ways.Length; n++)
+        {
+            Vector3D way = n % 2 == 0 ? ways[n / 2] : -ways[n / 2];
+            var inWay = new List<FaceOf>();
+            for (int k = 0; k < faces.Length; k++)
             {
-                continue;
-            }
-            CurveSurfaceIntersector crossed = face.Crossed;
-            double far = 1 + (face.Box.IsEmpty ? 0 : point.DistanceTo(face.Box.Minimum) + face.Box.Minimum.DistanceTo(face.Box.Maximum));
-            if (face.Box.IsEmpty || !double.IsFinite(far))
-            {
-                return null;
-            }
-            crossed.Perform(ray, 0, far);
-            if (!crossed.IsDone)
-            {
-                return null;
-            }
-            for (int k = 1; k <= crossed.PntCount; k++)
-            {
-                if (crossed.State(k) != Containment.In || !(crossed.WParameter(k) > Tolerances.Linear))
+                double from = 0, to = double.MaxValue;
+                ReadOnlySpan<double> span = spans.AsSpan(6 * k, 6);
+                if (Slab(point.X, way.X, span[0], span[1], ref from, ref to) && Slab(point.Y, way.Y, span[2], span[3], ref from, ref to)
+                    && Slab(point.Z, way.Z, span[4], span[5], ref from, ref to))
                 {
-                    return null;
+                    inWay.Add(faces[k]);
                 }
-                met++;
             }
-        }
-        return met % 2 != 0;
-    }
-
-    private static List<FaceOf> InTheWay(FaceOf[] faces, in Point3D point, in Vector3D along)
-    {
-        var met = new List<FaceOf>();
-        foreach (FaceOf face in faces)
-        {
-            double from = 0, to = double.PositiveInfinity;
-            if (face.Box.IsEmpty
-                || (Slab(point.X, along.X, face.Box.Minimum.X, face.Box.Maximum.X, ref from, ref to) && Slab(point.Y, along.Y, face.Box.Minimum.Y, face.Box.Maximum.Y, ref from, ref to)
-                    && Slab(point.Z, along.Z, face.Box.Minimum.Z, face.Box.Maximum.Z, ref from, ref to)))
+            if (met is null || inWay.Count < met.Count)
             {
-                met.Add(face);
+                (met, ray) = (inWay, new Line3D(point, new Direction3D(way)));
             }
         }
-        return met;
+        foreach (FaceOf face in met ?? [])
+        {
+            if (!face.Clears(ray, 0, 1 + point.DistanceTo(face.Box.Minimum) + face.Box.Minimum.DistanceTo(face.Box.Maximum), Clearance))
+            {
+                return false;
+            }
+        }
+        return met is not null;
 
         static bool Slab(double at, double by, double low, double high, ref double from, ref double to)
         {
             if (Math.Abs(by) < 1e-12)
             {
-                return at >= low - Tolerances.Linear && at <= high + Tolerances.Linear;
+                return at >= low && at <= high;
             }
-            double a = (low - Tolerances.Linear - at) / by, b = (high + Tolerances.Linear - at) / by;
-            from = Math.Max(from, Math.Min(a, b));
-            to = Math.Min(to, Math.Max(a, b));
+            double a = (low - at) / by, b = (high - at) / by;
+            (from, to) = a < b ? (Math.Max(from, a), Math.Min(to, b)) : (Math.Max(from, b), Math.Min(to, a));
             return from <= to;
         }
+    }
+
+    // How far from a face a ray must pass to be clear of it
+    private const double Clearance = 1e-5;
+
+    // The faces' boxes, wider by the clearance, as numbers; none if one has no end, as then the solid has no beyond
+    private static double[] Spans(FaceOf[] faces)
+    {
+        var spans = new double[6 * faces.Length];
+        for (int k = 0; k < faces.Length; k++)
+        {
+            BoundingBox box = faces[k].Box;
+            if (box.IsEmpty || !(box.Minimum.DistanceTo(box.Maximum) < 1e50))
+            {
+                return [];
+            }
+            (spans[6 * k], spans[6 * k + 2], spans[6 * k + 4]) = (box.Minimum.X - Clearance, box.Minimum.Y - Clearance, box.Minimum.Z - Clearance);
+            (spans[6 * k + 1], spans[6 * k + 3], spans[6 * k + 5]) = (box.Maximum.X + Clearance, box.Maximum.Y + Clearance, box.Maximum.Z + Clearance);
+        }
+        return spans;
     }
 
     // The furthest of the box's corners from the line
@@ -262,6 +308,7 @@ internal sealed partial class SolidsCrossing
         // Of a cylinder, a cone or a ring: how far the face runs along the axis from its origin, and the radius at each end
         private double _from, _to, _atFrom, _atTo, _leastAtFrom, _leastAtTo;
         private Bound[]? _bounds;
+        private Point3D[][]? _loops;
 
         public BoundingBox Box { get; } = face.BoundsOrThrow(optimal: false);
 
@@ -347,8 +394,10 @@ internal sealed partial class SolidsCrossing
             }
         }
 
+        private static readonly Vector3D Near = new(1e-6, 1e-6, 1e-6);
+
         /// <summary>Whether the face may have the point on it, by its box.</summary>
-        public bool Reaches(in Point3D point) => Box.IsEmpty || Box.Contains(point);
+        public bool Reaches(in Point3D point) => Box.IsEmpty || Box.Intersects(new BoundingBox(point - Near, point + Near));
 
         /// <summary>Where the face lies about the line.</summary>
         public About Along(in Line3D line)
@@ -522,25 +571,12 @@ internal sealed partial class SolidsCrossing
                     return false;
                 }
             }
-            if (InRoundHole(through))
+            if (InRoundHole(through) || InStraightHole(through, normal))
             {
                 return true;
             }
             Crossed.Perform(new Line3D(through, line.Direction), -1, 1);
             return Crossed.IsDone && Crossed.PntCount == 0;
-        }
-
-        /// <summary>Whether a flat face is known to have a hole where the line goes through its plane.</summary>
-        public bool LetsPass(in Line3D line)
-        {
-            Read();
-            if (_surface is not PlaneSurface plane)
-            {
-                return false;
-            }
-            var normal = new Vector3D(plane.Plane.Axis.Direction);
-            double lean = new Vector3D(line.Direction).Dot(normal);
-            return Math.Abs(lean) > 1e-3 && InRoundHole(At(line, (plane.Plane.Origin - line.Origin).Dot(normal) / lean));
         }
 
         // Whether the point, in the plane, is inside a whole circle of the face's boundary that the face is outside of. The face
@@ -563,6 +599,95 @@ internal sealed partial class SolidsCrossing
                 return false;
             }
             return false;
+        }
+
+        // Whether the point, in the plane and clear of the face's edges, is inside a loop of straight edges that the face is outside
+        // of, as an end of another loop is outside it. A loop goes round a point once or not at all, by the angles its edges take
+        private bool InStraightHole(in Point3D point, in Vector3D normal)
+        {
+            foreach (Point3D[] hole in Loops)
+            {
+                if (!(Math.Abs(Turns(hole, point, normal)) > 0.9))
+                {
+                    continue;
+                }
+                foreach (Point3D[] other in Loops)
+                {
+                    if (other != hole && Clear(hole, other[0]) && Math.Abs(Turns(hole, other[0], normal)) < 0.1)
+                    {
+                        return true;
+                    }
+                }
+                // The face's outer boundary goes round it too
+            }
+            return false;
+
+            static double Turns(Point3D[] loop, in Point3D point, in Vector3D normal)
+            {
+                double sum = 0;
+                Vector3D last = loop[^1] - point;
+                foreach (Point3D corner in loop)
+                {
+                    Vector3D next = corner - point;
+                    sum += Math.Atan2(last.Cross(next).Dot(normal), last.Dot(next));
+                    last = next;
+                }
+                return sum / (2 * Math.PI);
+            }
+
+            static bool Clear(Point3D[] loop, in Point3D point)
+            {
+                Point3D last = loop[^1];
+                foreach (Point3D corner in loop)
+                {
+                    if (!(Bound.Between(last, corner, point) > 10 * Tolerances.Linear))
+                    {
+                        return false;
+                    }
+                    last = corner;
+                }
+                return true;
+            }
+        }
+
+        // The corners of each loop that is all straight edges, each used once
+        private Point3D[][] Loops => _loops ??= [.. face.AsShape().SubShapes<Wire>().Select(static wire => Corners(wire)).Where(static loop => loop.Length > 2)];
+
+        private static Point3D[] Corners(Wire wire)
+        {
+            if (wire.AsShape().Orientation is not (Orientation.Forward or Orientation.Reversed))
+            {
+                return [];
+            }
+            var left = new List<(Point3D A, Point3D B)>();
+            foreach (Edge edge in wire.AsShape().SubShapes<Edge>())
+            {
+                if (edge.AsShape().Orientation is not (Orientation.Forward or Orientation.Reversed) || !new Bound(edge).IsStraight(out Point3D a, out Point3D b))
+                {
+                    return [];
+                }
+                left.Add((a, b));
+            }
+            if (left.Count < 3)
+            {
+                return [];
+            }
+            // End to end, whichever way each edge runs
+            var corners = new List<Point3D> { left[0].A };
+            Point3D end = left[0].B;
+            left.RemoveAt(0);
+            while (left.Count > 0)
+            {
+                corners.Add(end);
+                int next = left.FindIndex(edge => edge.A.DistanceTo(end) < Clearance || edge.B.DistanceTo(end) < Clearance);
+                if (next < 0)
+                {
+                    return [];
+                }
+                end = left[next].A.DistanceTo(end) < Clearance ? left[next].B : left[next].A;
+                left.RemoveAt(next);
+            }
+            return end.DistanceTo(corners[0]) < Clearance ? [.. corners] : [];
         }
 
         private static Point3D At(in Line3D line, double parameter) => line.Origin + new Vector3D(line.Direction) * parameter;
@@ -622,9 +747,21 @@ internal sealed partial class SolidsCrossing
             {
                 return Math.Max(off - _most, _least - off);
             }
-            Vector3D run = _b - _a;
+            return Between(_a, _b, point);
+        }
+
+        // How far the point is from the straight edge between two others
+        public static double Between(in Point3D a, in Point3D b, in Point3D point)
+        {
+            Vector3D run = b - a;
             double length = run.Dot(run);
-            return length > 0 ? (_a + run * Math.Clamp((point - _a).Dot(run) / length, 0, 1)).DistanceTo(point) : off;
+            return (length > 0 ? a + run * Math.Clamp((point - a).Dot(run) / length, 0, 1) : a).DistanceTo(point);
+        }
+
+        public bool IsStraight(out Point3D a, out Point3D b)
+        {
+            (a, b) = (_a, _b);
+            return _straight;
         }
     }
 }

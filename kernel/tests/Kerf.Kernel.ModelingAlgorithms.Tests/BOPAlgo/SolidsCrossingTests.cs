@@ -77,7 +77,7 @@ public class SolidsCrossingTests
     private static (int Points, int Lines) Asked(Shape a, Shape b)
     {
         Shape[] solids = [a, b];
-        var crossing = new SolidsCrossing(solids, [.. solids.Select(static s => s.BoundsOrThrow(optimal: false))], static _ => 0.01);
+        using var crossing = new SolidsCrossing(solids, [.. solids.Select(static s => s.BoundsOrThrow(optimal: false))], static _ => 0.01);
         int before = CurveSurfaceIntersector.s_linesIntersected, points = 0;
         foreach (var (i, j) in crossing.Near())
         {
@@ -132,6 +132,66 @@ public class SolidsCrossingTests
             _ => (new Point3D(-7, -7, 0), Rod(new(4, 4, 1), new(0, 0, 1), 2, 3)),
         };
         Assert.InRange(Asked(Plate(hole, hole == Point3D.Origin ? 3 : 1), pin).Points, 2, int.MaxValue);
+    }
+
+    private static Shape Less(Shape a, params Shape[] tools) => BooleanOperations.Cut([a], tools, Unchecked).Value.Shape;
+
+    // Two solids whole through each other, as a union that joined neither would leave them, beside a third far off
+    private static void Refused(Shape a, Shape b)
+    {
+        Shape far = Box(90, 90, 90, 1, 1, 1);
+        Diagnostic? wrong = BooleanVolumes.Check(BooleanKind.Fuse, [a], [b, far], Compound.Create([a, b, far]).AsShape());
+        Assert.Contains("go through each other", wrong?.Message ?? "nothing", StringComparison.Ordinal);
+    }
+
+    // A ball inside a block, on a line that only grazes two holes of it: one ray that counted what it met said it was outside
+    [Fact]
+    public void A_ball_in_a_block_between_grazing_holes_is_not_told_apart()
+    {
+        Shape block = Less(Box(-10, -10, -10, 20, 20, 20), Rod(new(-12, 2, 6), new(1, 0, 0), 2, 24), Rod(new(-12, 2, -6), new(1, 0, 0), 2, 24));
+        Shape ball = Primitives.Sphere(1).Value.Shape;
+        Refused(block, ball);
+        Refused(ball, block);
+    }
+
+    // A rod partly in a block's side, so that the rod's axis is outside the block, with a hole near it: the axis says nothing of
+    // the part they share
+    [Theory]
+    [InlineData(2, 3.2, 1.5, 0.4)]
+    [InlineData(2, 3.5, 0, 0.4)]
+    [InlineData(2, 2.1, -4, 0.8)]
+    [InlineData(1, 2.7, 2, 0.3)]
+    [InlineData(1, 0.9, 3.2, 0.3)]
+    public void A_rod_partly_in_a_blocks_side_is_not_told_apart(double side, double x, double y, double radius) =>
+        Refused(Less(Box(side, -12, 0, 16 - side, 24, 5), Rod(new(x, y, -1), new(0, 0, 1), radius, 7)), Rod(new(0, 0, -3), new(0, 0, 1), 3, 12));
+
+    // Others that the formulas once passed or could: holes through a block on whole places, and what lies across them
+    [Fact]
+    public void Solids_among_a_blocks_holes_are_not_told_apart()
+    {
+        Shape block = Less(Box(-10, -10, -8, 20, 20, 16), Rod(new(-12, 1, 5), new(1, 0, 0), 1, 24), Rod(new(-12, 0, -5), new(1, 0, 0), 1.5, 24), Rod(new(6, 6, -9), new(0, 0, 1), 2, 18));
+        Refused(block, Rod(new(0, 0, -1), new(0, 0, 1), 1, 2));
+        Refused(block, Rod(new(0, 0, -1), new(0, 0, 1), 0.2, 0.5));
+        Refused(block, Primitives.Sphere(0.5, new Frame3D(new Point3D(0, 1, 0), Direction3D.UnitZ)).Value.Shape);
+        Refused(block, Primitives.Torus(3, 0.5).Value.Shape);
+        Refused(block, Primitives.Cone(1, 0.5, 3, new Frame3D(new Point3D(-2, 0, -1.5), Direction3D.UnitZ)).Value.Shape);
+        // In the hole at 6, 6, but wider than it, or half out of it
+        Refused(block, Rod(new(6, 6, -9), new(0, 0, 1), 2.2, 18));
+        Refused(block, Rod(new(7, 6, -9), new(0, 0, 1), 1.9, 18));
+    }
+
+    // Square pegs in a plate's square holes: loose, they are told apart by where the holes' edges run, and no line is drawn; too
+    // wide, or moved into the wall, they aren't
+    [Fact]
+    public void Square_pegs_in_square_holes_are_told_apart_only_where_they_are()
+    {
+        Shape plate = Less(Box(0, 0, 0, 20, 20, 5), Box(3, 3, -1, 4, 4, 7), Box(12, 12, -1, 4, 4, 7), Box(3, 12, -1, 4, 4, 7));
+        (int points, int lines) = Asked(plate, Box(3.2, 3.2, -3, 3.6, 3.6, 12));
+        Assert.Equal(0, points);
+        Assert.True(lines <= 12, $"{lines} lines");
+        Refused(plate, Box(2.8, 2.8, -3, 4.4, 4.4, 12));
+        Refused(plate, Box(5, 3.2, -3, 3.6, 3.6, 12));
+        Refused(plate, Box(8, 8, 1, 3, 3, 3));
     }
 
     // Rings linked as a chain, which no box tells apart: the lines find nothing inside two
