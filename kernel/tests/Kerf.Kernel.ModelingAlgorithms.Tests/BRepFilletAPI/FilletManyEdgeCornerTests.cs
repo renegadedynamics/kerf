@@ -124,6 +124,37 @@ public class FilletManyEdgeCornerTests
         return result.Value.Shape;
     }
 
+    [Theory]
+    [InlineData(4, false)]
+    [InlineData(4, true)]
+    [InlineData(5, false)]
+    [InlineData(5, true)]
+    [InlineData(6, true)]
+    [InlineData(7, true)]
+    public void Every_edge_of_a_double_pyramid_rounded_is_what_a_ball_inside_covers(int n, bool uneven)
+    {
+        Point3D[] points = Points(n, uneven);
+        Shape solid = Solid(points);
+        foreach (double r in new[] { 0.05, 0.4, 1.2 })
+        {
+            Shape made = Made(solid.Fillet(solid.AllEdges(), r));
+            Assert.Equal(AllRounded(Planes(points), r), made.IntegrateVolume(Precise).Value, 1e-6);
+            Assert.All(made.AllFaces(), static f => Assert.Contains(new FaceSurfaceAdaptor(f).GetType(), new[] { SurfaceKind.Plane, SurfaceKind.Cylinder, SurfaceKind.Sphere }));
+        }
+    }
+
+    [Fact]
+    public void The_same_corners_as_a_pocket_are_the_mirror_of_them()
+    {
+        Point3D[] points = Points(5, true);
+        Shape solid = Solid(points), box = new MakeBox(new Point3D(-20, -20, -20), 40, 40, 40).Shape();
+        Shape hollow = Kerf.Booleans.BooleanOperations.Cut([box], [solid]).Value.Shape;
+        Edge[] inside = [.. hollow.AllEdges().Where(static e => e.AllVertices().All(static v => Math.Abs(v.Point.X) < 15))];
+        Assert.Equal(15, inside.Length);
+        Shape made = Made(hollow.Fillet(inside, 0.4));
+        Assert.Equal(64000 - AllRounded(Planes(points), 0.4), made.IntegrateVolume(Precise).Value, 1e-6);
+    }
+
     // The two rounds asked: how far a point is outside what both leave
     private static double Outside(Point3D p, (Vector3D Normal, double Distance, Point3D[] Points)[] planes, (Vector3D A, Vector3D B, Point3D On, double Radius)[] rounds)
     {
