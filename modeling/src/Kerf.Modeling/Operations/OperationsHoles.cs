@@ -77,8 +77,8 @@ public static partial class Operations
         var placements = Arguments(part, at);
         return Failures.Try(() =>
         {
-            Positive("radius", radius);
-            Depth(depth);
+            HoleChecks.Positive("radius", radius);
+            HoleChecks.Depth(depth);
             return Cut(part, placements, "hole", radius, depth, (length, back) => Shaft(radius, length, back), null);
         });
     }
@@ -105,16 +105,7 @@ public static partial class Operations
         var placements = Arguments(part, at);
         return Failures.Try(() =>
         {
-            Positive("radius", radius);
-            Positive("counterbore's radius", counterBoreRadius);
-            Positive("counterbore's depth", counterBoreDepth);
-            Depth(depth);
-            if (counterBoreRadius <= radius)
-                throw Refused($"The counterbore must be wider than the hole: its radius is {N(counterBoreRadius)} and the hole's {N(radius)}. " +
-                              "Give a larger counterbore radius, or cut a plain hole.");
-            if (depth is { } d && counterBoreDepth >= d)
-                throw Refused($"The hole must be deeper than its counterbore: it is {N(d)} deep and the counterbore {N(counterBoreDepth)}. " +
-                              "Give a deeper hole or a shallower counterbore.");
+            HoleChecks.CounterBore(radius, counterBoreRadius, counterBoreDepth, depth);
             return Cut(part, placements, "counterbored hole", counterBoreRadius, depth,
                        (length, back) => Shaft(radius, length, back).Fuse(Shaft(counterBoreRadius, counterBoreDepth, back)),
                        new HeadSeat("counterbore's floor", counterBoreDepth, radius, Cone: false,
@@ -145,19 +136,9 @@ public static partial class Operations
         var placements = Arguments(part, at);
         return Failures.Try(() =>
         {
-            Positive("radius", radius);
-            Positive("countersink's radius", counterSinkRadius);
-            Depth(depth);
-            if (!(counterSinkAngle.Degrees > 0 && counterSinkAngle.Degrees < 180))
-                throw Refused($"The countersink's angle must be more than 0° and less than 180°; it is {N(counterSinkAngle.Degrees)}°.");
-            if (counterSinkRadius <= radius)
-                throw Refused($"The countersink must be wider than the hole: its radius is {N(counterSinkRadius)} and the hole's {N(radius)}. " +
-                              "Give a larger countersink radius, or cut a plain hole.");
+            HoleChecks.CounterSink(radius, counterSinkRadius, counterSinkAngle, depth);
             var slope = Math.Tan(counterSinkAngle.Degrees / 2 * Constants.DegToRad);
             var cone = counterSinkRadius / slope;
-            if (depth is { } d && d < cone)
-                throw Refused($"The hole must be at least {N(cone)} deep, the depth of the countersink's cone to its tip, or the tip would poke out " +
-                              $"below the hole's floor; it is {N(d)} deep. Give a deeper hole, or a smaller countersink.");
             var down = Frame3D.At(new Point3D(0, 0, 0), zDirection: new Vector3D(0, 0, -1));
             return Cut(part, placements, "countersunk hole", counterSinkRadius, depth,
                        (length, back) => back > 0
@@ -972,20 +953,7 @@ public static partial class Operations
                 "If that isn't meant, make the hole smaller or move it."));
     }
 
-    // Six figures, as a maker reads a size; and no minus sign on a zero
-    private static string N(double value) => (value == 0 ? 0.0 : value).ToString("G6", System.Globalization.CultureInfo.InvariantCulture);
+    private static string N(double value) => HoleChecks.N(value);
 
-    private static ModelingException Refused(string message) => Failures.Expected(ModelingDiagnostics.HoleFailed, message);
-
-    private static void Positive(string what, double value)
-    {
-        if (!(value > 0 && double.IsFinite(value)))
-            throw Refused($"The {what} must be a positive number; it is {N(value)}.");
-    }
-
-    private static void Depth(double? depth)
-    {
-        if (depth is { } d && !(d > 0 && double.IsFinite(d)))
-            throw Refused($"The depth must be a positive number, or null for a hole right through the part; it is {N(d)}.");
-    }
+    private static ModelingException Refused(string message) => HoleChecks.Refused(message);
 }

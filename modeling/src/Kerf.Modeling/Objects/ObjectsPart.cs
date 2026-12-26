@@ -431,8 +431,16 @@ public class CounterBoreHole : BaseHole
     /// A counterbored hole down from the origin to <paramref name="depth"/>, its counterbore's cylinder reaching as far
     /// above. For one right through a part, use <see cref="Operations.CutCounterBoreHole"/> with no depth.
     /// </summary>
+    /// <exception cref="ModelingException">
+    /// <see cref="ModelingDiagnostics.HoleFailed"/>: the counterbore is no wider than the hole or as deep, or a size isn't
+    /// above 0, as <see cref="Operations.CutCounterBoreHole"/> has it (<see cref="Make"/> gives the same as a result).
+    /// </exception>
     public CounterBoreHole(double radius, double counterBoreRadius, double counterBoreDepth, double depth)
-        : base(() => Failures.Building(() => "counterbored hole", () => BuildShape(radius, counterBoreRadius, counterBoreDepth, depth)), null)
+        : base(() =>
+        {
+            HoleChecks.CounterBore(radius, counterBoreRadius, counterBoreDepth, depth);
+            return Failures.Building(() => "counterbored hole", () => BuildShape(radius, counterBoreRadius, counterBoreDepth, depth));
+        }, null)
     {
         (Radius, CounterBoreRadius, CounterBoreDepth, HoleDepth) = (radius, counterBoreRadius, counterBoreDepth, depth);
     }
@@ -468,8 +476,18 @@ public class CounterSinkHole : BaseHole
     /// reaching as far above. For one right through a part, use <see cref="Operations.CutCounterSinkHole"/> with no depth.
     /// </summary>
     /// <remarks>Left null, <paramref name="counterSinkAngle"/> 82° (1.431169987 radians).</remarks>
+    /// <exception cref="ModelingException">
+    /// <see cref="ModelingDiagnostics.HoleFailed"/>: the countersink is no wider than the hole, its cone would reach below the
+    /// hole's floor, its angle isn't between 0° and 180°, or a size isn't above 0, as
+    /// <see cref="Operations.CutCounterSinkHole"/> has it (<see cref="Make"/> gives the same as a result).
+    /// </exception>
     public CounterSinkHole(double radius, double counterSinkRadius, double depth, Angle? counterSinkAngle = null)
-        : base(() => Failures.Building(() => "countersunk hole", () => BuildShape(radius, counterSinkRadius, depth, (counterSinkAngle?.Degrees ?? 82))), null)
+        : base(() =>
+        {
+            var angle = counterSinkAngle ?? Angle.FromDegrees(82);
+            HoleChecks.CounterSink(radius, counterSinkRadius, angle, depth);
+            return Failures.Building(() => "countersunk hole", () => BuildShape(radius, counterSinkRadius, depth, angle.Degrees));
+        }, null)
     {
         (Radius, CounterSinkRadius, HoleDepth, CounterSinkAngle) = (radius, counterSinkRadius, depth, counterSinkAngle ?? Angle.FromDegrees(82));
     }
