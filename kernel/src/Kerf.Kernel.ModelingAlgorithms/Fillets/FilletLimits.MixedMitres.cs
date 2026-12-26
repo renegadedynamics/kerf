@@ -137,6 +137,14 @@ internal static partial class FilletLimits
     public static EngineOutcome? ConvexChamferInstead(Shape shape, Edge[] edges, double length) =>
         Safely(() => ConvexChamfer(shape, edges, length, meeting: true));
 
+    /// <summary>Whether the faces of these straight edges between planes meet at different angles; false where that isn't known.</summary>
+    public static bool MeetAtDifferentAngles(Shape shape, IReadOnlyList<Edge> edges)
+    {
+        var neighbours = new Neighbours(shape);
+        double[] angles = [.. edges.Select(e => ReadAngle(neighbours, e)?.Angle ?? double.NaN)];
+        return angles.Length > 1 && angles.All(double.IsFinite) && angles.Max() - angles.Min() > 1e-9;
+    }
+
     // A straight edge between two planes, as Read has it but without the faces' widths, which this doesn't ask: only the angle, and
     // each side's inward direction and tolerance
     private static Corner? ReadAngle(Neighbours neighbours, Edge edge)

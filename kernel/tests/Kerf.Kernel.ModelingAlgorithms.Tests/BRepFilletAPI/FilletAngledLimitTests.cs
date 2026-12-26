@@ -266,7 +266,7 @@ public class FilletAngledLimitTests
     {
         // A hexagon's upright edge (its faces at 120 degrees) and a top edge (at 90) at one corner: to 4.3 ChFi3d's answer is what each
         // edge's own has in common; from about 4.33 it's valid and wrong, a chamfer of 4.4 leaving more than one of 4.3 did (decision 2554's
-        // finding). The chamfer is built from its planes now; the fillet fails: its corner, a patch, is off the ball (decision 86505)
+        // finding). The chamfer is built from its planes now; the fillet fails, saying why: its corner, a patch, is off the ball (decisions 86505, 87301)
         Shape hex = Prism(8, Hexagon);
         Edge[] edges = [.. AtCorner(hex, 8, Hexagon[1]).Where(e => Upright(e) || e.AllVertices().Any(v => Math.Abs(v.Point.X - Hexagon[0].X) < 1e-9 && Math.Abs(v.Point.Y - Hexagon[0].Y) < 1e-9))];
         Assert.Equal(2, edges.Length);
@@ -285,7 +285,7 @@ public class FilletAngledLimitTests
             return;
         }
         Assert.True(wrong.IsFailure);
-        Assert.Contains(wrong.Diagnostics, d => d.Code == FilletDiagnostics.Failed);
+        Assert.Contains(wrong.Diagnostics, d => d.Code == FilletDiagnostics.Failed && d.Message.Contains("is wrong where two of them meet at a corner at different angles", StringComparison.Ordinal));
     }
 
     private static double DistanceToLine((double X, double Y) p, (double X, double Y) a, (double X, double Y) b) =>

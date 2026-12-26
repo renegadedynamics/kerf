@@ -234,6 +234,8 @@ public static partial class Shape3DExtensions
                         // Its surface off the edge's round, or a feature beside it removed, and the round couldn't be cut in its place:
                         // the kernel's reason is the headline, as a crossing's is (lane FF round 2, review 1's S3; decision 2123)
                         : filleted.Diagnostics.FirstOrDefault(d => d.Code == FilletDiagnostics.OffRound)?.Message is { } offRound ? offRound
+                        // A corner it could only fill wrongly: which, how far off and what to try (kernel decision 87301)
+                        : filleted.Diagnostics.FirstOrDefault(d => d.IsError && d.Code == FilletDiagnostics.Failed && d.TryGetValue("radius", out _))?.Message is { } corner ? corner
                         : $"The fillet with a radius of {Formatting.Number(radius)}{details} failed; try a smaller radius, "
                           + "or FindMaximumFilletRadius to find the largest that works.";
                     const string advice = "Try a smaller radius, or FindMaximumFilletRadius to find the largest that works.";

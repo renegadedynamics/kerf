@@ -233,7 +233,8 @@ public class FilletCornerGapTests
         FilletOperations.Fillet((global::Kerf.Topology.Shape)body, edges, new FilletOptions { Tolerances = new FilletTolerances { Approximation3D = tolerance } });
 
     // All three edges of a triangle on a hull of seven points: at 0.0589 the mitre at its corner of three edges was mended, and OCCT's
-    // blends at its two corners of six edges came with it, 0.2 of the radius off, where the fillet had been refused (decision 86508)
+    // blends at its two corners of six edges came with it, 0.2 of the radius off, where the fillet had been refused (decision 86508).
+    // They can't be mitred (decision 87302): one of the rounds ends in a patch there alone too
     [Fact]
     public void A_mended_miter_does_not_let_through_a_wrong_corner_of_six_edges()
     {
@@ -245,6 +246,7 @@ public class FilletCornerGapTests
         var made = RoundEach(hull, 1e-5 * r, [.. loop.Select(e => new EdgeFillet((global::Kerf.Topology.Edge)e, r))]);
         Assert.False(made.IsSuccess);
         Assert.StartsWith("fillet.", made.Error!.Code.ToString(), StringComparison.Ordinal);
+        Assert.Contains("the patch that fills the corner is up to", made.Error.Message, StringComparison.Ordinal);
     }
 
     // The patch where one of two big rounds ends alone was 0.73 of the radius off (0.10 off the round's own cylinder on the hull), and that of two rounds that widen by 1.4 along

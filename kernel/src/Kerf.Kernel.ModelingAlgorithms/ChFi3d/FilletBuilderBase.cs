@@ -887,6 +887,7 @@ internal abstract partial class FilletBuilderBase
         _eviMap.Clear();
         _badstripes.Clear();
         _badvertices.Clear();
+        _patchesOff.Clear();
 
         NCollection_List<Stripe>.Iterator itel = new();
         for (itel.Initialize(_listStripe); itel.More();)
