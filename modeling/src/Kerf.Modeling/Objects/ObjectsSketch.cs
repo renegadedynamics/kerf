@@ -414,6 +414,16 @@ public class RegularPolygon : BaseSketchObject
     public Alignment Align { get; }
 }
 
+internal static class Slots
+{
+    /// <summary>Refuses a slot of no width across (its <c>height</c>), before anything is built.</summary>
+    internal static void Width(double height)
+    {
+        if (!(height > 0) || !double.IsFinite(height))
+            throw new LayerArgumentOutOfRangeException(nameof(height), height, $"A slot needs a width: its height, the size across it, must be above 0 and finite; it was {Formatting.Number(height)}.");
+    }
+}
+
 /// <summary>A slot along a centre line (any edge or wire: an arc, a line, a spline, …) of a height (its width across).</summary>
 public class SlotCurve : BaseSketchObject
 {
