@@ -19,8 +19,9 @@ namespace Kerf.Modeling;
 /// <para>The patch is quartered until each piece is shown so: first at its knots, on its own control points, so that a
 /// surface of many spans takes few pieces, then within a span, by its Bézier control points. Every two pieces are then
 /// shown to share no point: those near in parameters over the rectangle that holds both, the others by the boxes of their
-/// control points, or by a plane between them, quartering until they are. Its margins, a millionth of a radian and a
-/// billionth of the coordinates, are far above its rounding.</para>
+/// control points, or by a plane between them, quartering until they are. It works from the
+/// patch's own middle, and its margins, a millionth of a radian and a billionth of the patch's size (more where the patch
+/// lies far from the origin, for its control points' own rounding), are far above its rounding.</para>
 /// </remarks>
 internal static partial class PatchBuilder
 {
@@ -34,11 +35,16 @@ internal static partial class PatchBuilder
         private const int MostWork = 8_000_000;
         private const int MostSteps = 16_000;
         private const int MostDepth = 12;
-        // The least angle by which two fans, and distance by which two boxes (a share of the largest coordinate), are apart
+        // The least angle by which two fans, and distance by which two boxes (a share of the patch's size), are apart
         private const double LeastAngle = 1e-6;
         private const double LeastGap = 1e-9;
-        // A difference of control points under this share of the largest coordinate has no direction to rely on
+        // A difference of control points under this share of the patch's size has no direction to rely on
         private const double LeastDifference = 1e-7;
+        // Nor less than these shares of the largest coordinate, however far out the patch lies: the control points are rounded
+        // to 1e-16 of that, which turns a difference by at most a few tenths of LeastAngle. Each time a span is halved the
+        // differences halve, and what that rounding makes of them with them, so the second share halves too
+        private const double LeastGapOut = 1e-12;
+        private const double LeastDifferenceOut = 1e-9;
 
         private readonly record struct Pole(Vector3D P, double W)
         {
@@ -124,16 +130,17 @@ internal static partial class PatchBuilder
         private readonly double[] _u, _v;
         private readonly int[] _spansU, _spansV;
         private readonly int _p, _q;
-        private readonly double _scale;
+        private readonly double _gap, _difference, _differenceOut;
         // Whether the weights are the products of a factor a row and a factor a column
         private readonly bool _product;
         private readonly CancellationToken _cancel = Cancellation.Current;
         private Piece? _root;
         private int _work, _steps;
 
-        private Pieces(Pole[,] poles, double[] u, double[] v, int p, int q, double scale, bool product)
+        private Pieces(Pole[,] poles, double[] u, double[] v, int p, int q, double size, double scale, bool product)
         {
-            (_poles, _u, _v, _p, _q, _scale, _product) = (poles, u, v, p, q, scale, product);
+            (_poles, _u, _v, _p, _q, _product) = (poles, u, v, p, q, product);
+            (_gap, _difference, _differenceOut) = (Math.Max(LeastGap * size, LeastGapOut * scale), LeastDifference * size, LeastDifferenceOut * scale);
             _spansU = Spans(u, p);
             _spansV = Spans(v, q);
 
@@ -148,7 +155,18 @@ internal static partial class PatchBuilder
             int nu = surface.UControlPointCount, nv = surface.VControlPointCount;
             var poles = new Pole[nu, nv];
             bool product = true;
-            double scale = 0;
+            // From the patch's own middle, so that far from the origin it is judged as it is there
+            Vector3D low = new(double.MaxValue, double.MaxValue, double.MaxValue), high = -low;
+            for (int i = 0; i < nu; i++)
+                for (int j = 0; j < nv; j++)
+                {
+                    var p = points[i, j];
+                    low = new(Math.Min(low.X, p.X), Math.Min(low.Y, p.Y), Math.Min(low.Z, p.Z));
+                    high = new(Math.Max(high.X, p.X), Math.Max(high.Y, p.Y), Math.Max(high.Z, p.Z));
+                }
+            static double Largest(Vector3D x) => Math.Max(Math.Abs(x.X), Math.Max(Math.Abs(x.Y), Math.Abs(x.Z)));
+            var middle = (low + high) * 0.5;
+            double size = Largest(high - middle), scale = Math.Max(Largest(low), Largest(high));
             for (int i = 0; i < nu; i++)
                 for (int j = 0; j < nv; j++)
                 {
@@ -157,13 +175,12 @@ internal static partial class PatchBuilder
                         return null;
                     product &= Math.Abs(w * weights[0, 0] - weights[i, 0] * weights[0, j]) <= 1e-12 * weights[i, 0] * weights[0, j];
                     var p = points[i, j];
-                    poles[i, j] = new(new Vector3D(p.X, p.Y, p.Z) * w, w);
-                    scale = Math.Max(scale, Math.Max(Math.Abs(p.X), Math.Max(Math.Abs(p.Y), Math.Abs(p.Z))));
+                    poles[i, j] = new((new Vector3D(p.X, p.Y, p.Z) - middle) * w, w);
                 }
             double[] u = [.. surface.UKnotSequence], v = [.. surface.VKnotSequence];
-            if (!(scale > 0) || !double.IsFinite(scale) || u.Length != nu + surface.UDegree + 1 || v.Length != nv + surface.VDegree + 1)
+            if (!(size > 0) || !double.IsFinite(scale) || u.Length != nu + surface.UDegree + 1 || v.Length != nv + surface.VDegree + 1)
                 return null;
-            return new(poles, u, v, surface.UDegree, surface.VDegree, scale, product);
+            return new(poles, u, v, surface.UDegree, surface.VDegree, size, scale, product);
         }
 
         public bool Apart()
@@ -208,23 +225,24 @@ internal static partial class PatchBuilder
                     (x1, y1, z1) = (Math.Max(x1, p.X), Math.Max(y1, p.Y), Math.Max(z1, p.Z));
                 }
             (piece.Low, piece.High) = (new(x0, y0, z0), new(x1, y1, z1));
+            double least = Math.Max(_difference, Math.ScaleB(_differenceOut, -piece.Depth));
             if (_product)
             {
-                (piece.AlongU, piece.U) = Ways(points, nu - 1, nv, 1, 0);
-                (piece.AlongV, piece.V) = Ways(points, nu, nv - 1, 0, 1);
+                (piece.AlongU, piece.U) = Ways(points, nu - 1, nv, 1, 0, least);
+                (piece.AlongV, piece.V) = Ways(points, nu, nv - 1, 0, 1, least);
             }
             else if (piece.SpansU <= 1 && piece.SpansV <= 1)
             {
-                (piece.AlongU, piece.U) = Slopes(nu - 1, nv - 1, (i, j) => poles[i, j]);
-                (piece.AlongV, piece.V) = Slopes(nv - 1, nu - 1, (i, j) => poles[j, i]);
+                (piece.AlongU, piece.U) = Slopes(nu - 1, nv - 1, (i, j) => poles[i, j], least);
+                (piece.AlongV, piece.V) = Slopes(nv - 1, nu - 1, (i, j) => poles[j, i], least);
             }
             var fans = new Fans(piece.U, piece.V);
             piece.Shown = fans.Take(piece);
             return piece;
         }
 
-        // The directions between neighboring points, and their mean
-        private (Vector3D[]? Ways, Vector3D Mean) Ways(Vector3D[,] points, int nu, int nv, int di, int dj)
+        // The directions between neighboring points, and their mean; null where two are no further apart than `shortest`
+        private (Vector3D[]? Ways, Vector3D Mean) Ways(Vector3D[,] points, int nu, int nv, int di, int dj, double shortest)
         {
             var ways = new Vector3D[nu * nv];
             Vector3D sum = default;
@@ -234,7 +252,7 @@ internal static partial class PatchBuilder
                 {
                     var d = points[i + di, j + dj] - points[i, j];
                     double size = d.Magnitude;
-                    if (!(size > LeastDifference * _scale))
+                    if (!(size > shortest))
                         return (null, default);
                     sum += ways[n++] = d / size;
                 }
@@ -243,7 +261,7 @@ internal static partial class PatchBuilder
 
         // The directions of the Bézier coefficients of W P' - P W', P the numerator from the first pole and ' along the first of
         // the degrees, and their mean
-        private (Vector3D[]? Ways, Vector3D Mean) Slopes(int p, int q, Func<int, int, Pole> pole)
+        private (Vector3D[]? Ways, Vector3D Mean) Slopes(int p, int q, Func<int, int, Pole> pole, double shortest)
         {
             var origin = pole(0, 0).Point;
             var at = new (Vector3D P, double W)[p + 1, q + 1];
@@ -273,7 +291,7 @@ internal static partial class PatchBuilder
                         }
                     way /= cd[k] * ee[l];
                     double size = way.Magnitude;
-                    if (!(size > LeastDifference * _scale * least * least))
+                    if (!(size > shortest * least * least))
                         return (null, default);
                     sum += ways[k * (2 * q + 1) + l] = way / size;
                 }
@@ -316,7 +334,7 @@ internal static partial class PatchBuilder
         // Whether two pieces share no point but where they join
         private bool Parted(Piece a, Piece b)
         {
-            double gap = LeastGap * _scale;
+            double gap = _gap;
             if (a.Low.X > b.High.X + gap || b.Low.X > a.High.X + gap || a.Low.Y > b.High.Y + gap || b.Low.Y > a.High.Y + gap || a.Low.Z > b.High.Z + gap || b.Low.Z > a.High.Z + gap)
                 return true;
             if (Spent())

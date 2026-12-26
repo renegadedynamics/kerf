@@ -466,6 +466,27 @@ public class PatchFoldTests
         }
     }
 
+    // The quick proof works from the patch's own middle: moved a metre or a hundred out, where the kernel's can't tell for
+    // some, it proves as many, and still never one that crosses. A patch it can't settle is slower to make, and warned of
+    [Theory]
+    [InlineData(1e3)]
+    [InlineData(1e5)]
+    public void The_quick_proof_holds_far_from_the_origin(double away)
+    {
+        var move = Placement.Translation(away, 0.7 * away, -0.4 * away);
+        int here = 0, there = 0;
+        foreach (var loop in Enumerable.Range(0, 60).Select(Arcs).Concat(Enumerable.Range(1000, 60).Select(Mixed))
+            .Concat(Enumerable.Range(0, 12).Select(k => Ribbon(300 + 12 * k).Cast<Edge>().ToArray())))
+        {
+            var face = Surfaces.Coons(loop).Value.Shape;
+            bool moved = PatchBuilder.Spread(Surfaces.Coons([.. loop.Select(e => (Edge)e.Moved(move))]).Value.Shape);
+            Assert.False(moved && Surfaces.Folds(face).Value.Outcome is SurfaceFoldOutcome.CrossesItself or SurfaceFoldOutcome.Folds);
+            (here, there) = (here + (PatchBuilder.Spread(face) ? 1 : 0), there + (moved ? 1 : 0));
+        }
+        Assert.InRange(here, 60, 132);
+        Assert.Equal(here, there);
+    }
+
     // Sound exact patches that the grid of normals takes for folded and the kernel's proof can't decide on are made, as
     // today's patches of the same loops are (decision 84302)
     [Fact]
