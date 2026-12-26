@@ -512,9 +512,17 @@ public class CenterArc : BaseEdgeObject
     public static Result<CenterArc> Make(Point3D center, double radius, Angle startAngle, Angle sweepAngle) =>
         Failures.Try(() => new CenterArc(center, radius, startAngle, sweepAngle));
 
-    /// <summary>An arc from <paramref name="startAngle"/> (from the X axis) over <paramref name="sweepAngle"/> (negative for clockwise).</summary>
+    /// <summary>
+    /// An arc from <paramref name="startAngle"/> (from the X axis) over <paramref name="sweepAngle"/> (negative for clockwise):
+    /// a whole circle for a full turn, or one past it by no more than rounding.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="sweepAngle"/> is 0, or more than a full turn.</exception>
     public CenterArc(Point3D center, double radius, Angle startAngle, Angle sweepAngle)
-        : base(() => Failures.Building(() => "arc", () => BuildShape(center, radius, startAngle.Degrees, sweepAngle.Degrees)))
+        : base(() =>
+        {
+            var sweep = SweptAngle.Degrees(sweepAngle, nameof(sweepAngle), "An arc");
+            return Failures.Building(() => "arc", () => BuildShape(center, radius, startAngle.Degrees, sweep));
+        })
     {
     }
 
@@ -872,12 +880,17 @@ public class EllipticalCenterArc : BaseEdgeObject
         Failures.Try(() => new EllipticalCenterArc(center, xRadius, yRadius, startAngle, sweepAngle, rotation));
 
     /// <summary>An arc from <paramref name="startAngle"/> over <paramref name="sweepAngle"/> (negative for clockwise), rotated by <paramref name="rotation"/>.</summary>
-    /// <remarks>Left null, <paramref name="sweepAngle"/> 90° (π/2 radians).</remarks>
+    /// <remarks>Left null, <paramref name="sweepAngle"/> 90° (π/2 radians). A full turn, or one past it by no more than rounding, is the whole ellipse.</remarks>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="sweepAngle"/> is 0, or more than a full turn.</exception>
     public EllipticalCenterArc(Point3D center, double xRadius, double yRadius, Angle startAngle = default, Angle? sweepAngle = null,
                                Angle rotation = default)
-        : base(() => Failures.Building(() => "elliptical arc", () => ShapeBuilders.EllipticalEdge(xRadius, yRadius, startAngle: startAngle, endAngle: Angle.FromDegrees(startAngle.Degrees + (sweepAngle?.Degrees ?? 90.0)),
-                                                                              angularDirection: CurveObjects.DirectionOf((sweepAngle?.Degrees ?? 90.0)))
-                                                                 .Rotated(Axis3D.ZAxis, rotation).Translated(center.ToVector())))
+        : base(() =>
+        {
+            var sweep = sweepAngle is { } given ? SweptAngle.Degrees(given, nameof(sweepAngle), "An elliptical arc") : 90.0;
+            return Failures.Building(() => "elliptical arc", () => ShapeBuilders.EllipticalEdge(xRadius, yRadius, startAngle: startAngle, endAngle: Angle.FromDegrees(startAngle.Degrees + sweep),
+                                                                                                angularDirection: CurveObjects.DirectionOf(sweep))
+                                                                                .Rotated(Axis3D.ZAxis, rotation).Translated(center.ToVector()));
+        })
     {
     }
 
@@ -938,7 +951,7 @@ public class EllipticalStartArc : BaseEdgeObject
     /// <exception cref="ArgumentException">Neither the start angle nor the major axis direction is given.</exception>
     public EllipticalStartArc(Point3D startPoint, Vector3D startTangent, double xRadius, double yRadius, Angle sweepAngle, Angle? startAngle = null,
                               Vector3D? majorAxisDirection = null)
-        : base(() => BuildShape(startPoint, startTangent, xRadius, yRadius, sweepAngle.Degrees, startAngle?.Degrees, majorAxisDirection))
+        : base(() => BuildShape(startPoint, startTangent, xRadius, yRadius, SweptAngle.Degrees(sweepAngle, nameof(sweepAngle), "An elliptical arc"), startAngle?.Degrees, majorAxisDirection))
     {
     }
 
@@ -1025,9 +1038,13 @@ public class ParabolicCenterArc : BaseEdgeObject
     /// <summary>An arc from <paramref name="startAngle"/> over <paramref name="sweepAngle"/> (negative for clockwise), rotated by <paramref name="rotation"/>.</summary>
     /// <remarks>Left null, <paramref name="sweepAngle"/> 90° (π/2 radians).</remarks>
     public ParabolicCenterArc(Point3D vertex, double focalLength, Angle startAngle = default, Angle? sweepAngle = null, Angle rotation = default)
-        : base(() => Failures.Building(() => "arc of parabola", () => ParabolaEdge(focalLength, startAngle: startAngle, endAngle: Angle.FromDegrees(startAngle.Degrees + (sweepAngle?.Degrees ?? 90.0)),
-                                                                                angularDirection: CurveObjects.DirectionOf((sweepAngle?.Degrees ?? 90.0)))
-                                                                   .Rotated(Axis3D.ZAxis, rotation).Translated(vertex.ToVector())))
+        : base(() =>
+        {
+            var sweep = sweepAngle is { } given ? SweptAngle.Open(given, nameof(sweepAngle), "An arc of a parabola") : 90.0;
+            return Failures.Building(() => "arc of parabola", () => ParabolaEdge(focalLength, startAngle: startAngle, endAngle: Angle.FromDegrees(startAngle.Degrees + sweep),
+                                                                                 angularDirection: CurveObjects.DirectionOf(sweep))
+                                                                    .Rotated(Axis3D.ZAxis, rotation).Translated(vertex.ToVector()));
+        })
     {
     }
 
@@ -1117,9 +1134,13 @@ public class HyperbolicCenterArc : BaseEdgeObject
     /// <remarks>Left null, <paramref name="sweepAngle"/> 90° (π/2 radians).</remarks>
     public HyperbolicCenterArc(Point3D center, double xRadius, double yRadius, Angle startAngle = default, Angle? sweepAngle = null,
                                Angle rotation = default)
-        : base(() => Failures.Building(() => "arc of hyperbola", () => HyperbolaEdge(xRadius, yRadius, startAngle: startAngle, endAngle: Angle.FromDegrees(startAngle.Degrees + (sweepAngle?.Degrees ?? 90.0)),
-                                                                                  angularDirection: CurveObjects.DirectionOf((sweepAngle?.Degrees ?? 90.0)))
-                                                                    .Rotated(Axis3D.ZAxis, rotation).Translated(center.ToVector())))
+        : base(() =>
+        {
+            var sweep = sweepAngle is { } given ? SweptAngle.Open(given, nameof(sweepAngle), "An arc of a hyperbola") : 90.0;
+            return Failures.Building(() => "arc of hyperbola", () => HyperbolaEdge(xRadius, yRadius, startAngle: startAngle, endAngle: Angle.FromDegrees(startAngle.Degrees + sweep),
+                                                                                   angularDirection: CurveObjects.DirectionOf(sweep))
+                                                                     .Rotated(Axis3D.ZAxis, rotation).Translated(center.ToVector()));
+        })
     {
     }
 
@@ -1430,7 +1451,11 @@ public class TangentRadiusArc : BaseEdgeObject
 
     /// <summary>An arc from <paramref name="start"/> along <paramref name="tangent"/> over <paramref name="sweepAngle"/> (negative to turn the other way).</summary>
     public TangentRadiusArc(Point3D start, Vector3D tangent, double radius, Angle sweepAngle)
-        : this(start, () => Failures.Building(() => "arc", () => BuildShape(start, tangent, radius, sweepAngle.Degrees, null)))
+        : this(start, () =>
+        {
+            var sweep = SweptAngle.Degrees(sweepAngle, nameof(sweepAngle), "An arc");
+            return Failures.Building(() => "arc", () => BuildShape(start, tangent, radius, sweep, null));
+        })
     {
     }
 

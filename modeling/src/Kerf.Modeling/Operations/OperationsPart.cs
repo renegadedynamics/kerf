@@ -327,21 +327,21 @@ public static partial class Operations
 
     /// <summary>
     /// The faces of the profiles revolved through <paramref name="angle"/> about <paramref name="axis"/>. The axis is
-    /// usually in the plane of the profile, but needn't be. A whole number of turns is a full one.
+    /// usually in the plane of the profile, but needn't be. Past a full turn by no more than rounding is a full turn.
     /// </summary>
     /// <param name="profiles">Faces, or shapes whose faces are revolved.</param>
     /// <param name="axis">The axis to revolve about.</param>
-    /// <param name="angle">The arc to revolve through; null for a full turn, 360° (2π radians).</param>
+    /// <param name="angle">The angle to revolve through, at most a full turn either way; null for a full turn, 360° (2π radians).</param>
     /// <param name="options">The clean; null for the defaults.</param>
-    /// <exception cref="ArgumentException">No profiles are given, or the arc is zero.</exception>
+    /// <exception cref="ArgumentException">No profiles are given, or <paramref name="angle"/> is 0 or more than a full turn.</exception>
     /// <returns>
     /// The part, or a failure: <see cref="ModelingDiagnostics.NoFaces"/> when the profiles have no faces but aren't all
     /// empty (a sketch of points, a curve), carrying what they have.
     /// </returns>
     public static Result<Part> Revolve<T>(IEnumerable<T> profiles, Axis3D axis, Angle? angle = null, ModelRevolveOptions? options = null) where T : struct, IShape =>
-        Failures.Try(() => RevolveOrThrow(Shapes(profiles), axis, (angle?.Degrees ?? 360.0), (options ?? ModelRevolveOptions.Default).Clean));
+        Failures.Try(() => RevolveOrThrow(Shapes(profiles), axis, angle ?? Angle.FromDegrees(360.0), (options ?? ModelRevolveOptions.Default).Clean));
 
-    internal static Part RevolveOrThrow(IEnumerable<Shape> profiles, Axis3D axis, double revolutionArc, bool clean, IEnumerable<IShape>? given = null)
+    internal static Part RevolveOrThrow(IEnumerable<Shape> profiles, Axis3D axis, Angle angle, bool clean, IEnumerable<IShape>? given = null)
     {
         // A revolution of the profiles is exact by representation: surfaces of revolution of their curves (decision 3430)
         Assured.Exact("a revolution: exact by representation");
@@ -353,13 +353,8 @@ public static partial class Operations
         // Phase 5: in builder mode the profiles default to the pending faces, and the result is combined with mode
         var profileList = profiles?.ToList() ?? [];
 
-        // A zero arc makes nothing: a whole number of turns makes one full turn, but it isn't one
-        if (revolutionArc == 0)
-            throw new LayerArgumentException("A revolve of no arc makes nothing.", nameof(revolutionArc));
-        // Make sure we account for users specifying angles larger than 360 degrees
-        double sign = revolutionArc >= 0 ? 1 : -1;
-        var angle = Numerics.FloorMod(revolutionArc, sign * 360.0);
-        angle = angle == 0 ? sign * 360.0 : angle;
+        // None, or past a full turn, is refused (decision 87601): whole turns were taken off, and 361° made a sliver of 1°
+        var swept = SweptAngle.Degrees(angle, nameof(angle), "A revolution");
 
         if (profileList.Count == 0)
             throw new LayerArgumentException("No profiles provided");
@@ -368,7 +363,7 @@ public static partial class Operations
         if (profileFaces.Count == 0 && profileList.Any(p => !p.IsEmpty))
             throw Failures.NoFaces("revolve", profileList);
 
-        var newSolids = profileFaces.Select(p => (Shape)RevolvedSolid(p, Angle.FromDegrees(angle), axis)).ToList();
+        var newSolids = profileFaces.Select(p => (Shape)RevolvedSolid(p, Angle.FromDegrees(swept), axis)).ToList();
         if (clean)
             newSolids = [.. newSolids.Select(s => s.Clean())];
 
@@ -377,14 +372,14 @@ public static partial class Operations
 
     /// <summary>
     /// The faces of the profile revolved through <paramref name="angle"/> about <paramref name="axis"/>. The axis is usually
-    /// in the plane of the profile, but needn't be. A whole number of turns is a full one.
+    /// in the plane of the profile, but needn't be. Past a full turn by no more than rounding is a full turn.
     /// </summary>
     /// <param name="profile">A face or sketch, or a shape whose faces are revolved.</param>
     /// <param name="axis">The axis to revolve about.</param>
-    /// <param name="angle">The arc to revolve through; null for a full turn, 360° (2π radians).</param>
+    /// <param name="angle">The angle to revolve through, at most a full turn either way; null for a full turn, 360° (2π radians).</param>
     /// <param name="options">The clean; null for the defaults.</param>
     /// <exception cref="ArgumentNullException"><paramref name="profile"/> is null.</exception>
-    /// <exception cref="ArgumentException">The arc is zero.</exception>
+    /// <exception cref="ArgumentException"><paramref name="angle"/> is 0, or more than a full turn.</exception>
     /// <returns>
     /// The part, or a failure: <see cref="ModelingDiagnostics.NoFaces"/> when the profile has no faces but isn't empty (a
     /// sketch of points, a curve), carrying what it has.
@@ -392,7 +387,7 @@ public static partial class Operations
     public static Result<Part> Revolve(IShape profile, Axis3D axis, Angle? angle = null, ModelRevolveOptions? options = null)
     {
         LayerArgumentNullException.ThrowIfNull(profile);
-        return Failures.Try(() => RevolveOrThrow([profile.AsShape()], axis, (angle?.Degrees ?? 360.0), (options ?? ModelRevolveOptions.Default).Clean, [profile]));
+        return Failures.Try(() => RevolveOrThrow([profile.AsShape()], axis, angle ?? Angle.FromDegrees(360.0), (options ?? ModelRevolveOptions.Default).Clean, [profile]));
     }
 
     // ---- section ----

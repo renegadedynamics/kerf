@@ -115,7 +115,7 @@ public class Circle : BaseSketchObject
     /// <remarks>Left null, <paramref name="sweepAngle"/> 360° (2π radians).</remarks>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="radius"/> isn't above 0 and finite.</exception>
     public Circle(double radius, Angle? sweepAngle = null, Alignment? align = null)
-        : base(() => Checked(radius) ?? Failures.Building(() => "circle", () => BuildShape(radius, (sweepAngle?.Degrees ?? 360.0))), Angle.FromDegrees(0), align ?? Centered)
+        : base(() => Built(radius, sweepAngle), Angle.FromDegrees(0), align ?? Centered)
     {
         (Radius, SweepAngle, Align) = (radius, sweepAngle ?? Angle.FromDegrees(360.0), TwoAxes(align ?? Centered));
     }
@@ -125,6 +125,12 @@ public class Circle : BaseSketchObject
     private static Face? Checked(double radius) =>
         radius > 0 && double.IsFinite(radius) ? null
             : throw new LayerArgumentOutOfRangeException(nameof(radius), radius, $"A circle's radius must be above 0 and finite; it was {radius}.");
+
+    private static Face Built(double radius, Angle? sweepAngle)
+    {
+        var sweep = sweepAngle is { } given ? SweptAngle.Degrees(given, nameof(sweepAngle), "A circle's sector") : 360.0;
+        return Checked(radius) ?? Failures.Building(() => "circle", () => BuildShape(radius, sweep));
+    }
 
     private static Face BuildShape(double radius, double arcSize) =>
         arcSize == 360.0 ? FaceExtensions.MakeFromWires(ShapeBuilders.CircleWire(radius), null, null) : RevolvedFace(ShapeBuilders.LineEdge(new Point3D(radius, 0, 0), new Point3D(0, 0, 0)), Angle.FromDegrees(arcSize), Axis3D.ZAxis);

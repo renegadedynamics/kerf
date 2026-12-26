@@ -268,7 +268,7 @@ public static partial class Operations
     public static Result<Part> Revolve(IEnumerable<IShape> profiles, Axis3D axis, Angle? angle = null, ModelRevolveOptions? options = null)
     {
         var given = Listed(profiles);
-        return Failures.Try(() => RevolveOrThrow(Shapes(given), axis, (angle?.Degrees ?? 360.0), (options ?? ModelRevolveOptions.Default).Clean, given));
+        return Failures.Try(() => RevolveOrThrow(Shapes(given), axis, angle ?? Angle.FromDegrees(360.0), (options ?? ModelRevolveOptions.Default).Clean, given));
     }
 
     // What an operation that consumes what it is given (a sweep, a loft, a revolution) was given, as objects where they are,

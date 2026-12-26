@@ -226,13 +226,13 @@ public class OperationsDirectTests
     }
 
     [Fact]
-    public void Revolving_a_whole_number_of_turns_is_one_and_no_arc_is_refused()
+    public void Revolving_a_full_turn_either_way_is_one_and_more_or_none_is_refused()
     {
         Face square = ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.At(new Point3D(3, 0, 0), new Vector3D(1, 0, 0), new Vector3D(0, -1, 0))))), (new Interval(-1 * 0.5, 1 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value;
-        Result<Part> over = Revolve(new List<Face> { square }, Axis3D.ZAxis, Angle.FromDegrees(720.0));
-        Assert.Equal(2 * Math.PI * 3, over.Value.Volume, 5);
+        // One rule for every angle past a full turn (decision 87601): two turns were one until 0.14.0
+        Assert.ThrowsAny<ArgumentException>(() => Revolve(new List<Face> { square }, Axis3D.ZAxis, Angle.FromDegrees(720.0)));
         Assert.Equal(2 * Math.PI * 3, Revolve(new List<Face> { square }, Axis3D.ZAxis, Angle.FromDegrees(-360.0)).Value.Volume, 5);
-        KerfAssert.Throws<ArgumentException>(() => Revolve(new List<Face> { square }, Axis3D.ZAxis, Angle.FromDegrees(0.0)));
+        Assert.ThrowsAny<ArgumentException>(() => Revolve(new List<Face> { square }, Axis3D.ZAxis, Angle.FromDegrees(0.0)));
     }
 
     // ---- Fillet and chamfer at vertices ----
