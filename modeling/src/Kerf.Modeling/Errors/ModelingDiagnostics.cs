@@ -942,30 +942,34 @@ public static class ModelingDiagnostics
 
     /// <summary>
     /// A tag finds nothing of the kind asked on the object it was asked of (<see cref="ModelShape.Tagged(string)"/>, the
-    /// <see cref="Selector.Tagged"/> step): no sub-shape of that kind carries it, and no object it was made from did. The
-    /// words say where the tag is instead (on vertices, not faces) or why it went (a curve <c>FindRegions</c> left out). The
+    /// <see cref="Selector.Tagged"/> step): no sub-shape of that kind carries it. The words say where the tag is instead (on
+    /// vertices, not faces) or why it went (the step that left nothing of what had it, a curve <c>FindRegions</c> left out). The
     /// tag is the diagnostic's first id (<see cref="Diagnostic.Ids"/>): <c>modeling.tag-not-found</c>.
     /// </summary>
     public static DiagnosticCode TagNotFound { get; } = new("modeling.tag-not-found");
 
     /// <summary>
-    /// A tag was asked of an object made from a tagged one by an operation that built new geometry (a Boolean, a fillet, an
-    /// extrusion, a mirror, a scale): tags stay on the object they were put on and on its placed copies, and aren't carried
-    /// through what operations build (decision 3402). The tag is the first id: <c>modeling.tag-not-carried</c>.
+    /// An operation doesn't say for certain what became of something with a tag, so the tag isn't guessed at (decision
+    /// 77002): <c>modeling.tag-unknown</c>. A warning on what the operation made, its ids the tags and its shapes the
+    /// sub-shapes given that had them; and an error where the tag is asked for (<see cref="ModelShape.Tagged(string)"/>, the
+    /// <see cref="Selector.Tagged"/> step), the tag its first id and what is known to have it its shapes. Tag what the
+    /// operation made (<c>WithTag</c>) to find it again. Before 0.14 <c>TagNotCarried</c>, when no operation carried tags.
     /// </summary>
-    public static DiagnosticCode TagNotCarried { get; } = new("modeling.tag-not-carried");
+    public static DiagnosticCode TagUnknown { get; } = new("modeling.tag-unknown");
 
     /// <summary>
-    /// A tag that must name one vertex, edge or face names two or more (<see cref="ModelShape.TaggedVertex(string)"/> and its
+    /// A tag that must be on one vertex, edge or face is on two or more (<see cref="ModelShape.TaggedVertex(string)"/> and its
     /// kin): they are the diagnostic's shapes, the tag its first id, and their number its <c>matches</c> value:
     /// <c>modeling.tag-ambiguous</c>.
     /// </summary>
     public static DiagnosticCode TagAmbiguous { get; } = new("modeling.tag-ambiguous");
 
     /// <summary>
-    /// A warning from <see cref="Operations.FindRegions(IShape, Frame3D?)"/> and <c>FillOutline</c>: a tagged vertex or edge
-    /// they were given is in none of the faces they made (a curve that encloses nothing), so its tag is on nothing of the
-    /// result. The tags are its ids and the sub-shapes given its shapes: <c>modeling.tag-lost</c>.
+    /// A warning that an operation left nothing of what had a tag, so the tag is on nothing of the result: a tagged face cut
+    /// away, an edge a fillet's neighbor took, a tagged curve <see cref="Operations.FindRegions(IShape, Frame3D?)"/> or
+    /// <c>FillOutline</c> put in no face. A cut, a join or an intersection says so of the first object only, not of what it is
+    /// cut by, joined with or intersected with. The tags are its ids and the sub-shapes given its shapes:
+    /// <c>modeling.tag-lost</c>.
     /// </summary>
     public static DiagnosticCode TagLost { get; } = new("modeling.tag-lost");
 
