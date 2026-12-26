@@ -44,10 +44,10 @@
   `bug32332_2.brep`), and on faces that came out open and those beside. A face that strayed has more
   triangles, at most four times as many and 1,000. Against 0.13.1, over 39 made parts, data/occ's 37 and half of OCCT's
   smaller test files at four settings each, 4,498,902 faces are the same to the bit and 173 differ. None of those is left with a hole or
-  a fold it didn't have. Ten of those 3,169 meshes, of four files, now give `mesh.open`, and each is open.
+  a fold it didn't have. Seven of those 3,169 meshes, of three files, now give `mesh.open`, and each is open; one file's meshes that were open are closed.
 - **Cost:** 1.0 to 1.7 times as long on hollowed lofts with loose edges, up to 2.1 on parts with a face that is split (2.5 on
   one turned part, 32 ms against 13), and about the same elsewhere: over 693 cases the middle ratio is 1.04. Faces with internal edges whose
   inside was left out take 2.9 to 4.4 times (147 ms against 33 at most), as they are now meshed in full. **A part whose narrow step came out open can take much
-  longer,** as it is meshed twice and has more triangles: of 1,159 meshes of such posts that are right, 35 take over 5 times as long and
-  8 over 10 times. The most is 1.2 s against 12 ms, for a step of 0.00005. Where nothing is gained it costs a few times the first mesh at most, as the second attempt is
-  bounded by the work it does (0.5 s against 0.3 at worst). A finished mesh is made no finer where the edges are loose.
+  longer,** as it is meshed twice and has more triangles: of 1,163 meshes of such posts that are right, 17 take over 5 times as long and
+  4 over 10 times. The most is 1.1 s against 12 ms, for a step of 0.00005. Where nothing is gained it costs a few times the first mesh at most, as the second attempt is
+  bounded by the work it does (at most 0.1 s more). A finished mesh is made no finer where the edges are loose.

@@ -57,8 +57,13 @@ internal static class CrossedOutlines
 
             _last = crossings;
             // An outline that has hardly grown costs little, so it has all its rounds
-            return !(_slow >= SlowRounds && 2 * now > 3 * links) && now + crossings <= MostGrowth * links;
+            return !(_slow >= SlowRounds && HasGrown(now)) && now + crossings <= MostGrowth * links;
         }
+
+        // Whether the outline has grown by over half. Until then a node on another link isn't taken for a crossing: the
+        // triangulator meshes most such faces whole, costs little on them, and where two edges leave a vertex along each other
+        // the nodes beside it lie on each other's links however short those are
+        public bool HasGrown(int now) => 2 * now > 3 * links;
     }
 
     // The links of the face's outline
@@ -95,7 +100,7 @@ internal static class CrossedOutlines
             foreach (FaceModel dFace in crossed)
             {
                 Cancellation.ThrowIfRequested();
-                var checker = new FaceChecker(dFace, parameters, strict: true);
+                var checker = new FaceChecker(dFace, parameters, strict: true, touching: progress[dFace].HasGrown(Links(dFace)));
                 if (checker.Perform())
                 {
                     continue;
@@ -134,7 +139,7 @@ internal static class CrossedOutlines
 
             if (!any)
             {
-                // No more to be had by halving, as where two edges touch: the outline crosses however it is divided.
+                // No more to be had by halving, as where two edges touch: the outline crosses however it is divided
                 foreach (FaceModel dFace in left)
                 {
                     dFace.CrossedStill = true;

@@ -59,7 +59,7 @@ internal class FaceChecker : Transient
 
     private readonly FaceModel _dFace;
     private readonly ToolParameters _parameters; // OCCT holds a reference; the caller's doesn't change meanwhile
-    private readonly bool _strict; // Kerf
+    private readonly bool _strict, _touching; // Kerf
     private int _letBy; // Kerf
     private readonly HashSet<(EdgeModel Edge, int Index)> _crossings = []; // Kerf
 
@@ -70,11 +70,12 @@ internal class FaceChecker : Transient
 
     /// <summary>
     /// A checker of the face. Kerf: <paramref name="strict"/>, one that lets no crossing by, however small its loop or flat its
-    /// angle, as OCCT's does, and takes a node on another segment for one (decision 84406).
+    /// angle, as OCCT's does; <paramref name="touching"/>, one that takes a node on another segment for a crossing too (decision 84406).
     /// </summary>
-    public FaceChecker(FaceModel face, in ToolParameters parameters, bool strict = false)
+    public FaceChecker(FaceModel face, in ToolParameters parameters, bool strict = false, bool touching = false)
     {
         _strict = strict;
+        _touching = touching;
         _dFace = face;
         _parameters = parameters;
     }
@@ -122,7 +123,7 @@ internal class FaceChecker : Transient
         ref HashSet<EdgeModel>? intersections = ref _wiresIntersectingEdges![wireIndex];
 
         // TODO: Tolerance is set to twice value of face deflection in order to fit regressions.
-        BndBox2dTreeSelector selector = new(2 * _dFace.GetDeflection(), _strict);
+        BndBox2dTreeSelector selector = new(2 * _dFace.GetDeflection(), _strict, _touching);
         for (int wireIt = wireIndex; wireIt < _dFace.WiresNb(); ++wireIt)
         {
             SpatialTree<int, Box2d> bndBoxTree2 = _wiresBndBoxTree!.Value(wireIt)!;
@@ -246,16 +247,17 @@ internal class FaceChecker : Transient
     private sealed class BndBox2dTreeSelector : SpatialTree<int, Box2d>.Selector
     {
         private readonly double _maxLoopSize;
-        private readonly bool _strict;
+        private readonly bool _strict, _touching;
         private int _selfSegmentIndex;
         private List<Segment>? _segments;
         private Segment _segment;
         private Box2d _box = new();
         private readonly List<int> _indices;
 
-        public BndBox2dTreeSelector(double tolerance, bool strict)
+        public BndBox2dTreeSelector(double tolerance, bool strict, bool touching)
         {
             _strict = strict;
+            _touching = touching;
             _maxLoopSize = M_PI * tolerance * tolerance;
             _selfSegmentIndex = -1;
             _indices = new List<int>();
@@ -355,7 +357,7 @@ internal class FaceChecker : Transient
                 return true;
             }
 
-            if (_strict && (IsOn(_segment.Point1, segment) || IsOn(_segment.Point2, segment) || IsOn(segment.Point1, _segment) || IsOn(segment.Point2, _segment)))
+            if (_touching && (IsOn(_segment.Point1, segment) || IsOn(_segment.Point2, segment) || IsOn(segment.Point1, _segment) || IsOn(segment.Point2, _segment)))
             {
                 _indices.Add(segmentIndex);
                 return true;
