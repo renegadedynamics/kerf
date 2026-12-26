@@ -5,6 +5,7 @@ using Kerf.Engine.Fillets.Data;
 using Kerf.Engine.Foundation;
 using Kerf.Engine.Meshing.Tools;
 using Kerf.Engine.Topology;
+using Kerf.Geometry;
 using Kerf.Topology;
 using EngineCommon = Kerf.Engine.Booleans.Api.Common;
 using EngineFuse = Kerf.Engine.Booleans.Api.Fuse;
@@ -38,8 +39,10 @@ internal static partial class FilletLimits
     /// <param name="whole">That of all of them.</param>
     /// <param name="check">The operation's checks of a result.</param>
     /// <param name="refused">Corners of three edges and two rounds to mitre as well, where ChFi3d's own is refused as wrong (decision 87306).</param>
+    /// <param name="own">Given ChFi3d's own fillet and what it left, where that has the mitres itself and is right: it needn't be built again
+    /// (decision 87308).</param>
     public static EngineOutcome? ManyEdgeMitres(Shape shape, EdgeFillet[] specs, FilletOptions options, Func<EdgeFillet[], MakeFillet> contours, MakeFillet whole,
-                                                Func<Shape, Diagnostic?> check, IReadOnlyList<Kerf.Topology.Vertex>? refused = null)
+                                                Func<Shape, Diagnostic?> check, IReadOnlyList<Kerf.Topology.Vertex>? refused = null, Action<MakeFillet, EngineOutcome>? own = null)
     {
         int count = whole.ContourCount;
         if (count < 2)
@@ -70,11 +73,61 @@ internal static partial class FilletLimits
         // stands, for a tenth of the time. It is asked with its plates left out, so that where it needs one it says so at once
         bool WithoutPlates()
         {
+            if (mitred.Exists(NeedsPlate))
+            {
+                return false;
+            }
             MakeFillet trial = contours(specs);
             trial.InternalBuilder().StopAtPlates = true;
             EngineOutcome outcome = MakerOutcome.Of(trial, default, [shape]);
-            return outcome.IsDone && !trial.InternalBuilder().PatchesOffTheBall.Any(p => mitred.Exists(m => m.Corner.IsSame(p.Corner)))
-                && Validity.Problem(outcome.Shape(), "The fillet") is null && check(outcome.Shape()) is null;
+            if (!outcome.IsDone || trial.InternalBuilder().PatchesOffTheBall.Any(p => mitred.Exists(m => m.Corner.IsSame(p.Corner)))
+                || Validity.Problem(outcome.Shape(), "The fillet") is not null || check(outcome.Shape()) is not null)
+            {
+                return false;
+            }
+            own?.Invoke(trial, outcome with { Valid = true });
+            return true;
+        }
+
+        // Whether ChFi3d is sure to need a plate, from the edges alone (decision 87308). It has the mitre itself only where the two rounds'
+        // contacts end in the same two points, one on each sharp edge between: four edges, the two rounded ones apart. Not sure, false,
+        // where an edge isn't straight or a face not flat
+        bool NeedsPlate((Kerf.Topology.Vertex Corner, int SharpEdges, List<(int Contour, Edge Edge, TypeOfConcavity Kind, double Radius)> Ends) corner)
+        {
+            if (corner.SharpEdges != 4 || corner.Ends is not [var a, var b])
+            {
+                return true;
+            }
+            var neighbours = new Neighbours(shape);
+            if (ReadAngle(neighbours, a.Edge) is not { } one || ReadAngle(neighbours, b.Edge) is not { } two || !double.IsFinite(a.Radius) || !double.IsFinite(b.Radius))
+            {
+                return false;
+            }
+            foreach (Side side in new[] { one.One, one.Two })
+            {
+                foreach (Side other in new[] { two.One, two.Two })
+                {
+                    if (side.Face.IsSame(other.Face))
+                    {
+                        return true;
+                    }
+                    foreach (Edge between in neighbours.Edges(side.Face))
+                    {
+                        if (between.AllVertices().Any(v => v.IsSame(corner.Corner)) && neighbours.Edges(other.Face).Any(e => e.IsSame(between))
+                            && ReadAngle(neighbours, between) is { } sharp)
+                        {
+                            // How far from the corner each round's contact meets this edge
+                            double At(in Corner round, double radius) => radius * round.ContactPerRadius / Math.Max(1e-12, new Vector3D(round.Along).Cross(new Vector3D(sharp.Along)).Magnitude);
+                            double first = At(one, a.Radius), second = At(two, b.Radius);
+                            if (Math.Abs(first - second) > 1e-6 * Math.Max(1, Math.Max(first, second)))
+                            {
+                                return true;
+                            }
+                        }
+                    }
+                }
+            }
+            return false;
         }
 
         // Which contours each run rounds, as runs in common for each run to fuse. No run has two that meet at a corner to mitre. A round

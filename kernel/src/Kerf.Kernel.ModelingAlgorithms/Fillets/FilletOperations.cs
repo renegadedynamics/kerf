@@ -444,6 +444,7 @@ public static class FilletOperations
                 FilletLimits.Fit? fit = null;
                 EdgeFillet[] specs = given;
                 EngineOutcome? built = null;
+                Shape? passed = null; // a shape that has passed Check
                 // The reaches the check by volume holds a result to, found when first asked (decision 3085)
                 var filletReaches = new Lazy<IReadOnlyList<(Edge Edge, double Reach)>>(() => FilletLimits.FilletReaches(solid, given, options), LazyThreadSafetyMode.None);
                 Result<ShapeWithHistory<Shape>> done = EngineOperation.Run<Shape>(range =>
@@ -506,12 +507,15 @@ public static class FilletOperations
                             fillet = Contours(specs);
                         }
                     }
-                    // Two rounds that meet where four edges or more do: their mitre, which ChFi3d fills with a plate instead (decision 87302)
-                    if (options.CheckResult && FilletLimits.ManyEdgeMitres(solid, specs, options, Contours, fillet, Check) is { } mitres)
+                    // Rounds that meet where four edges or more do: their mitre, which ChFi3d fills with a plate instead (decision 87302). Where
+                    // ChFi3d has it itself, its own comes back built (decision 87308)
+                    EngineOutcome? own = null;
+                    if (options.CheckResult && FilletLimits.ManyEdgeMitres(solid, specs, options, Contours, fillet, Check,
+                                                                              own: (made, left) => (fillet, own) = (made, left)) is { } mitres)
                     {
                         return mitres;
                     }
-                    EngineOutcome outcome = MakerOutcome.Of(fillet, range, [solid]);
+                    EngineOutcome outcome = own ?? MakerOutcome.Of(fillet, range, [solid]);
                     if (outcome.IsDone)
                     {
                         // A radius changing at a corner of its ball's path can leave a crease, which is the swept surface's own:
@@ -735,7 +739,18 @@ public static class FilletOperations
 
                 // And by volume, against what rounding the edges asked, and the chains ChFi3d carries them along, can change (decision
                 // 3085): the specs given, as one at a limit is within its tolerance of them; the reaches found once
-                Diagnostic? Check(Shape made) =>
+                Diagnostic? Check(Shape made)
+                {
+                    if (passed is { } same && same.IsSame(made) && same.Orientation == made.Orientation)
+                    {
+                        return null;
+                    }
+                    Diagnostic? problem = Checked(made);
+                    passed = problem is null ? made : passed;
+                    return problem;
+                }
+
+                Diagnostic? Checked(Shape made) =>
                     Validity.ToleranceProblem(made, ToleranceLimit(solid, specs.Max(s => Math.Max(s.Radius, s.EndRadius ?? 0.0))), "The fillet's result")
                     ?? EdgeCrossings.Problem(solid, made, "The fillet's result", FilletDiagnostics.SelfIntersecting)
                     ?? FilletLimits.VolumeChangeProblem(solid, made, filletReaches.Value, "The fillet's result", "a fillet of these radii", before: volume);
