@@ -42,6 +42,7 @@ return 0;
 
 Run it with `dotnet run model.cs`. The first run restores packages (slow); later runs are quick. `#:property
 PublishAot=false` avoids an unneeded package and its NuGet warning. Needs the .NET 10 SDK (`dotnet --version`).
+The kernel's own makers (`Wire.FromEdges`, `Edge.Line`, `Face.FromSurface`, `ShapeFactory`) also need `using Kerf.Construction;`.
 
 ## Rules that matter
 
