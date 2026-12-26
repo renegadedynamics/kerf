@@ -37,6 +37,15 @@ internal partial class PWalking
     private bool _done;
     private LineOn2S _line = new();
     private bool _close;
+
+    private const int DefaultMostPoints = 250000;
+
+    // Kerf (decision 84801): the points a walk may take before it's stopped. A walk that is only tried, over a seam, is given
+    // fewer, and one stopped there isn't used, so nothing is said of it
+    internal int MostPoints { get; init; } = DefaultMostPoints;
+
+    // Whether the last walk was stopped by them, its line not seen to close
+    internal bool StoppedAtBound { get; private set; }
     private bool _tgfirst;
     private bool _tglast;
     private int _tangentIdx;

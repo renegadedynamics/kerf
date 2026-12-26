@@ -807,7 +807,10 @@ Result<Patch> dome = Patch.Make([rim2], new PatchOptions { TangentTo = [side] })
 - **Points.** `Points` are measured to the finished face, inside its boundary. A point further off than the tolerance
   fails `modeling.patch-inexact`; one that lies outside the loop altogether fails `modeling.patch-point-outside`,
   naming the point and its distance.
-- **Tangency.** `TangentTo` makes the patch tangent (G1) to each face along the loop's edges lying on it. The angle is
+- **Tangency.** `TangentTo` makes the patch tangent (G1) to each face along the loop's edges lying on it: the face's own
+  edges, or edges lying along one. An edge along part of one, such as `edge.Trim(0, 0.5)`, is taken too where no edge of
+  the loop is matched to that face whole; beside one that is, it is passed over, so look at the report's `Edges` for
+  which were held. The angle is
   measured with a side, from 0° (the patch carries on smoothly from the face) to 180° (it folds back over it), so a
   patch turned the wrong way is caught too. A patch that meets a face at more than `AngularTolerance` (0.01°) fails,
   `modeling.patch-not-tangent`, with the angle: a cylinder's top asked tangent to its side would have to turn straight
@@ -857,7 +860,22 @@ Result<Patch> dome = Patch.Make([rim2], new PatchOptions { TangentTo = [side] })
     caught here.
 
   Either of the last two fails `modeling.patch-unsettled`, with the figures. A plate that folds over on itself fails
-  `modeling.patch-folds`, with where.
+  `modeling.patch-folds`, with where. So does a Coons patch that folds or passes through itself (a wall wound more than
+  once round, its ends through each other), where no plate can be made of its loop instead. A Coons patch that turns back
+  over itself without touching, as past a corner that turns in, is made, with `modeling.patch-folds` as a warning saying
+  where and how far over itself it lies: look at it, and patch the loop in parts from that corner. A variational fill is
+  refused the same way where it folds or passes through itself within its loop, or comes within a micron of doing so; what its surface does past the loop
+  doesn't matter. One that comes within its tolerance of itself without touching is made, with the warning. The crossing is
+  looked for on a grid of 96 by 96 cells over the fill, so one smaller than a cell can be missed, and a fill the check
+  can't decide on is made without a word.
+- **Sides that are arcs** are blended by their control points, so a patch's shape can jump where a wide arc passes 150° or
+  300°. An exact Coons patch of arcs, mostly without the jump, is written but not in use yet. Once it is, a loop whose exact patch
+  folds or passes through itself will still be made by today's blend, where that is sound, with `modeling.patch-folds` as a
+  warning; the shape will jump there from that of a loop a little
+  different (by 0.18 to 4.8 mm on random loops 30 to 40 across, up to 12.7 % of the size). Two straight sides opposite each
+  other, joined to arcs of unlike angles, will still jump at 150° and 300°, by up to 0.13 mm.
+- **When the fill is refused for its accuracy,** the message ends with the settings its finest grids would have met (`Tolerance`, `AngularTolerance`,
+  `CurvatureTolerance`): give those, if they will do, or patch the loop in parts.
 - **Loops on a sphere or another quadric.** Where every edge is asked tangent to faces lying on one sphere, cylinder,
   cone or torus, the patch is that surface itself over the region the loop bounds on the side away from the faces: a
   sphere's cap, a cone's tip, a window in a tube's wall, exact and as smooth across the rim as the surface. Where nothing
@@ -1643,6 +1661,13 @@ square to one another, the size under which the blend keeps clear of it (the `li
 beside something wide enough for the ball to rest against: near a boss of radius 3 whose foot is 0.5 from the edge, a
 fillet of 3.2 rolls between the wall and the foot, a narrower round there with the boss whole. So
 `FindMaximumFilletRadius` can give more than that size. A chamfer has no ball, and fails.
+
+**Two bosses close enough for the fillets at their feet to overlap** give the two fillets joined, with a crease between them, whichever is made
+first and in one call or two; so do the rims of two holes. Where the kernel can't join them the call fails, and the message says that they
+overlap. That is mostly where they only just do: a radius a tenth larger often joins, and one a tenth smaller is often clear. Two cases differ
+with the larger made first. Beside a wall's fillet, a bend, or a boss that hangs over the plate's edge, the smaller rolls on
+up it, with no crease. And where the larger covers part of the second boss's foot, the smaller follows the edge that is left, up and over the
+larger. Make the smaller first, or both in one call, to have the two joined.
 
 **An outline offset in its plane past a curve's tightest bend is near its distance, not exact,** and says so with the
 warning `offset.approximated`: where an edge other than a line or an arc bends tighter than the distance on the side
