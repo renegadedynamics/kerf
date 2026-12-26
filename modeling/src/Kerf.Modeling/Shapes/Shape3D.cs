@@ -90,14 +90,7 @@ public static partial class Shape3DExtensions
                 // chamfer rule's for these edges on this shape (decision 3709), stated
                 var kernelOptions = options ?? Kerf.Fillets.ChamferOptions.Default;
                 if (kernelOptions.Tolerance is null)
-                {
-                    var (feature, _) = ToleranceSizes.Of(edgeItems.Select(e => (Shape)e));
-                    var (part, extent) = ToleranceSizes.Of(self.AsShape());
-                    kernelOptions = kernelOptions with
-                    {
-                        Tolerance = ToleranceSizes.Applied(null, ModelingTolerances.Current.Chamfer, "chamfer", feature, part, extent, state: true).Value,
-                    };
-                }
+                    kernelOptions = Shape3DExtensions.ChamferOptionsFor(self.AsShape(), edgeItems, state: true, kernelOptions);
                 var chamfered = self.AsShape().Chamfer(specs, kernelOptions);
                 // OCCT's AddDA builds some chamfers it should, not others: on an equilateral prism's upright edge at 30°, where the
                 // chamfer's face is square to the other face, it gave an invalid shape at some lengths and not at others (OPS-A
@@ -120,6 +113,8 @@ public static partial class Shape3DExtensions
                         // asked, with that side (OPS-A re-review, Rn2)
                         double longest = byDistances.Max(spec => spec.SecondDistance ?? spec.Distance);
                         throw Failures.Expected(ModelingDiagnostics.ChamferFailed,
+                            // A feature in its way first, as for any other chamfer: neither way of asking gets past it
+                            chamfered.Diagnostics.Concat(again.Diagnostics).FirstOrDefault(d => d.Code == FilletDiagnostics.ReachesFeature)?.Message ??
                             $"The chamfer with a length of {Formatting.Number(length)} at {Formatting.Number(angle!.Value.Degrees)}° couldn't be built: "
                             + $"OCCT's chamfer by an angle failed, and the same chamfer by its two distances, its other side "
                             + $"{(byDistances.Count > 1 ? "up to " : "")}{Formatting.Number(Math.Round(longest, 6))} long, failed too"
@@ -131,7 +126,9 @@ public static partial class Shape3DExtensions
                 // A broken result's error already says the chamfer couldn't be built at its length (decision 1985)
                 if (!chamfered.TryKeep(out var built))
                     throw Failures.Expected(ModelingDiagnostics.ChamferFailed,
-                                            Shape3DExtensions.TooLargeMessage(chamfered.Diagnostics)
+                                            // A feature on a face beside the edges in its way, named, with the length that keeps clear of it (decision 86101)
+                                            chamfered.Diagnostics.FirstOrDefault(d => d.Code == FilletDiagnostics.ReachesFeature)?.Message
+                                            ?? Shape3DExtensions.TooLargeMessage(chamfered.Diagnostics)
                                             // Run on to a vertex whose faces meet smoothly, where another length is unlikely to help (unit 16D)
                                             ?? chamfered.Diagnostics.FirstOrDefault(d => d.Code == FilletDiagnostics.TangentEnd)?.Message
                                             // An edge it would leave sharp, named (decision 2972)
@@ -228,7 +225,9 @@ public static partial class Shape3DExtensions
                         // Diagnostics mustn't mask the kernel's failure (nor running out of memory, nor a cancel: decision 1943)
                     }
                     // What doesn't fit says so, and with several edgeItems, which of them the algorithm failed on
-                    string message = Shape3DExtensions.TooLargeMessage(filleted.Diagnostics) is { } tooLarge
+                    // A feature on a face beside the edges in its way comes first, named, with the radius that keeps clear of it (decision 86101)
+                    string message = filleted.Diagnostics.FirstOrDefault(d => d.Code == FilletDiagnostics.ReachesFeature)?.Message is { } reaches ? reaches
+                        : Shape3DExtensions.TooLargeMessage(filleted.Diagnostics) is { } tooLarge
                         ? edgeItems.Count > 1 && details.Length > 0 ? $"{tooLarge} It failed{details}." : tooLarge
                         // An edge it would leave sharp, named (decision 2972)
                         : filleted.Diagnostics.FirstOrDefault(d => d.Code == FilletDiagnostics.NotRounded)?.Message is { } notRounded ? notRounded
@@ -258,7 +257,8 @@ public static partial class Shape3DExtensions
         /// The largest fillet radius the edgeItems take without cutting through a wall beside them or running past the end of a face beside
         /// them (which build, with a warning): for straight edgeItems between planes and circles between planes, cylinders and cones, what the geometry gives, if that can be
         /// built, or else that less what the shape's tolerance there needs, if that can; otherwise found by a binary search to within
-        /// <paramref name="tolerance"/>, which doesn't try what the geometry says can't fit.
+        /// <paramref name="tolerance"/>, which doesn't try what the geometry says can't fit. It can be more than the size that keeps clear
+        /// of a boss beside the edges, where the round can rest against the boss's foot.
         /// </summary>
         /// <returns>
         /// The radius, or a failure: <see cref="ModelingDiagnostics.FilletFailed"/> where no radius that builds was found within
@@ -279,7 +279,7 @@ public static partial class Shape3DExtensions
                 // As Fillet's: the selection's failure, where the kernel refused the argument
                 if (Failures.Foreign(self.Edges().Select(e => (Shape)e), edgeItems, "edge", "to fillet") is { } foreign)
                     return Result<double>.Failure(foreign.Diagnostics);
-                return Shape3DExtensions.Largest(self.AsShape().FilletRadiusBound(edgeItems).ValueOrFailure(), r => Shape3DExtensions.Fits(self.AsShape().Fillet(edgeItems, r)),
+                return Shape3DExtensions.Largest(self.AsShape().FilletRadiusBound(edgeItems).ValueOrFailure(), r => Shape3DExtensions.Fits(self.AsShape().Fillet(edgeItems, r, Shape3DExtensions.FilletOptionsFor(self.AsShape(), r, tolerance: null, state: false))),
                                                  2 * self.BoxWithWarnings().Diagonal, tolerance, maxIterations, ModelingDiagnostics.FilletFailed, "fillet radius");
             });
 
@@ -309,7 +309,8 @@ public static partial class Shape3DExtensions
                     throw new LayerArgumentException("No edgeItems are given.", nameof(edges));
                 if (Failures.Foreign(self.Edges().Select(e => (Shape)e), edgeItems, "edge", "to chamfer") is { } foreign)
                     return Result<double>.Failure(foreign.Diagnostics);
-                return Shape3DExtensions.Largest(self.AsShape().ChamferDistanceBound(edgeItems).ValueOrFailure(), d => Shape3DExtensions.Fits(self.AsShape().Chamfer(edgeItems, d)),
+                var options = Shape3DExtensions.ChamferOptionsFor(self.AsShape(), edgeItems, state: false);
+                return Shape3DExtensions.Largest(self.AsShape().ChamferDistanceBound(edgeItems).ValueOrFailure(), d => Shape3DExtensions.Fits(self.AsShape().Chamfer(edgeItems, d, options)),
                                                  2 * self.BoxWithWarnings().Diagonal, tolerance, maxIterations, ModelingDiagnostics.ChamferFailed, "chamfer length");
             });
 
@@ -404,7 +405,7 @@ public static partial class Shape3DExtensions
         /// 1 m, 1e-9 of the size beyond.
         /// </summary>
         /// <exception cref="ModelingException">It couldn't be decided (<see cref="MeasurementDiagnostics.ClassificationUnknown"/>):
-        /// every line the kernel's classifier tried from the point touches a B-spline or Bézier face too closely to prove
+        /// every line the kernel's classifier tried from the point touches a curved face (B-spline, Bézier, revolved or extruded) too closely to prove
         /// where it crosses.</exception>
         public bool IsInside(Point3D point, double? tolerance = null)
         {
@@ -700,6 +701,27 @@ public static partial class Shape3DExtensions
         if (1 - Math.Abs(cosine) < 1e-12)
             return null;
         return Math.Acos(-cosine);
+    }
+
+    // The chamfer rule's tolerance for these edges on this shape. The search for the largest builds with it too (state false: nothing said), or
+    // the size it found might not build (decision 86108)
+    private static Kerf.Fillets.ChamferOptions ChamferOptionsFor(Shape shape, List<Edge> edges, bool state, Kerf.Fillets.ChamferOptions? options = null)
+    {
+        var (feature, _) = ToleranceSizes.Of(edges.Select(e => (Shape)e));
+        var (part, extent) = ToleranceSizes.Of(shape);
+        return (options ?? Kerf.Fillets.ChamferOptions.Default) with
+        {
+            Tolerance = ToleranceSizes.Applied(null, ModelingTolerances.Current.Chamfer, "chamfer", feature, part, extent, state, judged: !state).Value,
+        };
+    }
+
+    // The kernel's options for a fillet of a radius: the tolerance given, or the rule's for this radius on this shape (decision 3704),
+    // a default stated, but not by a search's tries (state false), which build with the same (decision 86108)
+    internal static Kerf.Fillets.FilletOptions FilletOptionsFor(Shape shape, double radius, double? tolerance, bool state)
+    {
+        var (part, extent) = ToleranceSizes.Of(shape);
+        var applied = ToleranceSizes.Applied(tolerance, ModelingTolerances.Current.Fillet, "fillet", Math.Abs(radius), part, extent, state, judged: !state);
+        return new Kerf.Fillets.FilletOptions { Tolerances = new Kerf.Fillets.FilletTolerances { Approximation3D = applied.Value } };
     }
 
     // Whether a fillet or chamfer of a size fits, for the largest one's search: built, and not by cutting through a wall beside its

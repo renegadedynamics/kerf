@@ -140,7 +140,17 @@ internal static partial class ControlledLoft
         return new LineCurve2D(new Point2D(p0.X - s * t0, p0.Y), new Direction2D(s, 0));
     }
 
-    /// <summary>A straight curve in parameters (a degree-1 B-spline) from one point to another over a range.</summary>
-    private static Curve2D Segment2D(Point2D from, Point2D to, double t0, double t1) =>
-        new BSplineCurve2D([from, to], [t0, t1], [2, 2], 1);
+    /// <summary>
+    /// A straight curve in parameters from one point to another over a range: the line through them where the range is as
+    /// long as they are apart, as on a primitive's faces (decision 86402), else a degree-1 B-spline, as a line runs at unit
+    /// speed. A segment ends where the face does, and moving a face's neighbor carries its edges on past there.
+    /// </summary>
+    private static Curve2D Segment2D(Point2D from, Point2D to, double t0, double t1)
+    {
+        var along = to - from;
+        if (!(Math.Abs(along.Magnitude - (t1 - t0)) <= 1e-9 * Math.Max(1, 1e-3 * (t1 - t0))))
+            return new BSplineCurve2D([from, to], [t0, t1], [2, 2], 1);
+        var direction = new Direction2D(along.X, along.Y);
+        return new LineCurve2D(new Point2D(from.X - t0 * direction.X, from.Y - t0 * direction.Y), direction);
+    }
 }

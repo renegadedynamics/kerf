@@ -24,8 +24,9 @@ public class BooleanSharedVertexTests
         Part cylinder = new Cylinder(Radius, 2 * Radius);
         Part tool = Placement.At(new Point3D(-1e-7, 0, Radius)) * (Placement.Rotation(Axis3D.XAxis, Angle.FromDegrees(90)) * new Cylinder(Radius, 4 * Radius));
         var cut = BooleanOperations.Cut([cylinder], [tool], new BooleanOptions { Simplify = false, CheckResult = false, Parallel = parallel });
-        Assert.True(cut.IsSuccess, cut.Error?.Message);
-        return Brep(cut.Value.Shape);
+        // It removes nothing, so it fails (kernel decision 84802), carrying the result as made, which is what's compared
+        Assert.True(cut.TryGetInvalid(out var made), cut.Error?.Message);
+        return Brep(made.Shape);
     }
 
     [Fact]

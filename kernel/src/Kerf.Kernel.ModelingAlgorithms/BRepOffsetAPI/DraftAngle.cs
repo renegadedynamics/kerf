@@ -68,6 +68,12 @@ internal class DraftAngle : ModifyShape
         _modification = new DraftModification(s);
     }
 
+    /// <summary>Kerf (decision 86407): whether the joints of sides in bands keep to their planes; set before <see cref="Add"/>.</summary>
+    internal bool KeepsJoints { get => this.Draft().KeepsJoints; set => this.Draft().KeepsJoints = value; }
+
+    /// <summary>Kerf (decision 86407): whether the shape has joints between bands.</summary>
+    internal bool HasJoints => this.Draft().HasJoints;
+
     private DraftModification Draft() => (DraftModification)_modification!;
 
     //=================================================================================================
@@ -376,6 +382,7 @@ internal class DraftAngle : ModifyShape
         Explorer fexp = new(_shape, ShapeKind.Face);
         for (; fexp.More(); fexp.Next())
         {
+            Cancellation.ThrowIfRequested();
             curFace = fexp.Current();
             wit.Initialize(curFace);
             for (; wit.More(); wit.Next())
