@@ -6,6 +6,7 @@ using Kerf.Engine.Healing.Analysis;
 using Kerf.Healing;
 using Kerf.Engine.Measurement;
 using Kerf.Engine.Topology;
+using Kerf.Engine.Topology.Adaptors;
 using Kerf.Measurement;
 using Kerf.Meshing;
 using Kerf.Topology;

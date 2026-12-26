@@ -129,8 +129,8 @@ public class SwarfIssues2Issue247Tests
     }
 
     /// <summary>
-    /// A rod and four balls whose cuts ran for days on 0.13.1, and then came out valid and wrong: an attempt was refused for a curve
-    /// that ran away, and what was given after it removed nothing, or half, or three quarters. It's proved right now, or refused
+    /// A rod and sets of four balls whose Booleans ran for days on 0.13.1, and then came out valid and wrong: an attempt was refused for a curve
+    /// that ran away, and what was given after it removed nothing, or half, or three quarters, or lost a sliver. It's proved right now, or refused
     /// (decision 86705).
     /// </summary>
     [Fact]
@@ -148,8 +148,18 @@ public class SwarfIssues2Issue247Tests
             new Direction3D(0.12215253763001055, -0.6953078512837183, -0.7082554267308988), new Direction3D(0.992511338751628, 0.08557445658525668, 0.08716796905738462)))));
 
         bar = Extrude(new Ellipse(7.71525136321562, 7.71525136321562), (2659.8941257995666 + 42.858627) / (Math.PI * 7.71525136321562 * 7.71525136321562)).Value;
+        Fourth();
         RefusedOr(57.125, 0.3, bar.Volume, bar.Subtract(Turned(Ball(1.606969953704444, new Point3D(6.9261662811893565, 0.41318401686897266, 12.782400592390418),
             new Direction3D(0.4912391013890687, -0.2571199392474553, -0.8322099988030937), new Direction3D(0.8710247673094379, 0.14501007622927933, 0.4693484127229134)))));
+
+        // The first result has an edge of 0.166, over the part of a ball that is missing, so points in its tolerance prove nothing
+        void Fourth()
+        {
+            Part ball = Ball(0.34350265512472467, new Point3D(5.209109348797105, -0.13168511233342786, 9.986187697357533),
+                             new Direction3D(-0.07592950997684589, 0.3833598092149053, -0.9204726862831876), new Direction3D(-0.1540534435959836, 0.9075431410870834, 0.3906827147213061));
+            Part oval = Extrude(new Ellipse(5.183370863172864, 5.183370863172864), (1076.8414056 - 4 * ball.Volume) / (Math.PI * 5.183370863172864 * 5.183370863172864)).Value;
+            RefusedOr(0.2944, 0.003, oval.Volume + 4 * ball.Volume, oval.Add(Turned(ball)));
+        }
 
         static Part[] Turned(Part ball) => [.. Enumerable.Range(0, 4).Select(i => (Part)(Placement.Rotation(Axis3D.ZAxis, Angle.FromDegrees(90 * i)) * ball))];
     }

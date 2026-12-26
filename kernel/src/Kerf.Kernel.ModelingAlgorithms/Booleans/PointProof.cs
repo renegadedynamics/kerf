@@ -23,6 +23,11 @@ internal static class PointProof
     // How often the points must fall in both of two solids, and in each without the other
     private const int Hits = 16;
 
+    // The share of two solids' points that the result may have on its boundary though the inputs haven't: its tolerance covers them,
+    // and what it covers can be missing. Four balls joined to a bar with an edge of 0.166 lost a tenth of what one shares, 9% of the
+    // points in its tolerance; results made right had 2% at most
+    private const double Covered = 0.03;
+
     // The points asked about where two faces' boxes meet, and how many such pairs two solids may have
     private const int FacePoints = 128, FacePairs = 256;
 
@@ -134,6 +139,7 @@ internal static class PointProof
         // each two of their faces share, where their crossing runs
         public bool Of(Classified one, Classified other)
         {
+            _asked = _covered = 0;
             int both = 0, first = 0, second = 0;
             for (int i = 1; i <= Least || (i <= Most && Math.Min(both, Math.Min(first, second)) < Hits); i++)
             {
@@ -176,10 +182,13 @@ internal static class PointProof
                     }
                 }
             }
-            return true;
+            return _covered <= Covered * _asked;
         }
 
-        // Whether the result has the point just where the operation says; a point on a boundary says nothing
+        // For the two solids being asked about
+        private int _asked, _covered;
+
+        // Whether the result has the point just where the operation says; a point on a boundary says nothing, and is counted
         private bool Right(in Point3D point)
         {
             Cancellation.ThrowIfRequested();
@@ -198,13 +207,19 @@ internal static class PointProof
                 BooleanKind.Fuse => one == Containment.In || other == Containment.In,
                 _ => one == Containment.In && other != Containment.In,
             };
-            return StateOf(Result, point) switch
+            _asked++;
+            switch (StateOf(Result, point))
             {
-                Containment.On => true,
-                Containment.In => expected,
-                Containment.Out => !expected,
-                _ => false,
-            };
+                case Containment.On:
+                    _covered++;
+                    return true;
+                case Containment.In:
+                    return expected;
+                case Containment.Out:
+                    return !expected;
+                default:
+                    return false;
+            }
         }
     }
 
