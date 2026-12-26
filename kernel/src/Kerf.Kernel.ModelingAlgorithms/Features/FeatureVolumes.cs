@@ -50,6 +50,7 @@ internal static class FeatureVolumes
         double most = 0;
         foreach ((Face face, Surface surface) in drafted)
         {
+            Cancellation.ThrowIfRequested();
             most += Between(Basis(Tool.Surface(face)), Basis(surface), box);
         }
         return ResultVolumes.ChangeProblem(shape, made, most, "The draft's result", "a draft of these faces at these angles");
