@@ -7,7 +7,8 @@
   surface is now smooth, as exactly through its curves, at twice their degree (6 for cubics).
 - **Results change, and there is no switch back:** such surfaces change between their curves: by up to 0.103 mm on a car's body 180 mm long, 0.089 mm on its nose, and 0.00075 mm on the guide's hull of 10 mm; over 527 networks drawn as a user might, by 0.07% of the size at the median, 0.36% for 95 in 100, and 0.74%
   at most (0.94% over 398 more).
-  They have 1.6 to 4 times the poles, so take longer to mesh, and 1.3 to 2.9 times as long to make.
+  They have 1.6 to 4 times the poles, so take longer to mesh, and up to 3.4 times as long
+  to make (9 to 32 ms, 5 x 5 Bezier curves). Where the smooth surface is made and given up (reason 2), up to 4.2 times (20 to 84 ms).
 - **Left creased, as before, with a new warning, `construction.gordon-creased`** (provisional: it may change), whose value
   `reason` says why: 1 the smooth surface would take over four times the poles (every uneven network of about 8 x 8 curves
   or more), 2 it would bend much more sharply somewhere, or fold (the less even ones; decision 84107), 3 it couldn't be made, or failed a check of the

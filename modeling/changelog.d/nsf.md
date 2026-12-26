@@ -9,9 +9,9 @@
   exactly. Between them, by up to 0.103 mm on a car's body 180 mm long, 0.089 mm on its nose, and 0.00075 mm on the guide's hull of 10 mm. Over 527 networks drawn as a user might, by 0.07% of the size at the median, 0.36% for 95 in 100, and 0.74% at most
   (0.73 mm on a nose-like shape of 120 mm was the largest in length); over 398 more of the same kinds, 0.94% at most. The surface's
   normals differ from the old one's by a median of 2.1° and at most 18°, which can show in reflections. Volumes, sections and meshes change with them. They have 1.6 to 4 times
-  the poles. Making the hull takes 1.3 times
-  as long, the nose 1.7, the car 2.05 (303 ms where it was 145), and small uneven networks 2.05 to 2.9 (a 4 x 4, 67 ms
-  where it was 25). One left creased takes from 0.8 to 1.25 times as long. The car takes 2.8 times as long to mesh.
+  the poles. Making the hull takes as
+  long as before, the nose 1.3 times as long, the car 1.6 (239 ms where it was 146), and small uneven networks 1.5 to 2.4 (a 4 x 4,
+  45 ms where it was 23). One left creased takes from 0.5 to 1.4 times as long. The car takes 2.8 times as long to mesh.
 - **Fixed: a network asked tangent or curvature continuous to its neighbours (`TangentTo`, `CurvatureTo`) could be refused
   for its inner curves' speeds alone** (`modeling.network-not-continuous`). The exact surface places the inner curves for
   the fill, and its creases bent them there. Of 18 networks over a saddle with curves at speeds of their own, 17 that were
