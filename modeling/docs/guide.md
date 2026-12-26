@@ -2379,7 +2379,7 @@ using Kerf.Meshing;
 
 Result<Kerf.Meshing.ShapeMesh> result = part.Shape.Mesh(new MeshOptions { LinearDeflection = 0.05, AngularDeflection = Angle.FromRadians(0.3) });
 if (result.IsFailure) Console.WriteLine(result.Error);           // mesh.failed: why
-foreach (var d in result.Diagnostics) Console.WriteLine(d);      // mesh.faces-refused: which faces were left out
+foreach (var d in result.Diagnostics) Console.WriteLine(d);      // mesh.faces-not-meshed: which faces were left out
 var m = result.Value;                                            // NodePositions, Normals, Triangles, Faces, Edges
 ```
 

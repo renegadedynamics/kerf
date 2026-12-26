@@ -108,8 +108,8 @@ public static class MeshDiagnostics
     /// </summary>
     public static DiagnosticCode DeflectionUnknown { get; } = new("mesh.deflection-unknown");
 
-    /// <summary>The code of a warning that some faces couldn't be meshed: <c>mesh.faces-refused</c>.</summary>
-    public static DiagnosticCode FacesNotMeshed { get; } = new("mesh.faces-refused");
+    /// <summary>The code of a warning that some faces couldn't be meshed: <c>mesh.faces-not-meshed</c>.</summary>
+    public static DiagnosticCode FacesNotMeshed { get; } = new("mesh.faces-not-meshed");
 
     /// <summary>
     /// Some faces were refused, as what their mesh would take is out of proportion to the face, from a damaged surface or

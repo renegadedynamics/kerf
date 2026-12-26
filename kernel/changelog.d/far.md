@@ -3,9 +3,8 @@
 - **Fixed: Booleans of parts placed 100 m and more from the origin made shapes that wouldn't mesh**
   (`mesh.faces-refused`; decision 83011). About half of those tried with curved faces were refused.
 - **Fixed: principal moments of a part drawn far off were wrong, without a word** (decision 83013), from 1 km for a part
-  of 30 mm and from 100 m for one of 1 mm, by up to 67%. They are now worked out about the middle of the part. Moments,
-  centres and `OrientedBounds` can move in their last digits, and a round part's `OrientedBounds` can come out turned about
-  its axis; lengths, areas and volumes don't move.
+  of 30 mm and from 100 m for one of 1 mm, by up to 67%. They are now worked out about the middle of the part. Moments and
+  centres near the origin can move in their last digits; lengths, areas and volumes don't.
 - **Fixed: `Bounds` was too large for some curved faces far off**, by up to 7 mm at 100 km (decision 83015). The box is
   worked out near the origin and moved back rounding outward. A part closer than 1,024 times its size is bounded as before.
 - **Fixed: `Validate` and `IsValid` called some sound parts placed 1 km and more from the origin invalid** (decision 83014; 38 of 576 tried). A shape is now

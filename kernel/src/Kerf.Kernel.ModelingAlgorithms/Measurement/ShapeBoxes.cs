@@ -98,7 +98,7 @@ internal static class ShapeBoxes
         }
 
         ShapeBox near = InPlace(shape.MovedAsPlacement(Placement.Translation(shift)), optimal, useTriangulation);
-        return near.IsKnown && !near.Box.IsEmpty ? ShapeBox.Known(MovedBack(near.Box, shift)) : here;
+        return near.TryGetBox(out BoundingBox box) && !box.IsEmpty ? ShapeBox.Known(MovedBack(box, shift)) : here;
     }
 
     // The box moved back by the shift, each side a unit in the last place further out than either rounding on the way could

@@ -56,6 +56,20 @@ internal static class LocalFrame
     internal static Vector3D? ShiftOf(in ShapeBox known, Shape shape) =>
         known.TryGetBox(out BoundingBox box) ? ShiftOf(box) : Shift(shape);
 
+    /// <summary>Whether <paramref name="distance"/> is far for a shape of this size: more than <see cref="FarFactor"/> times it.</summary>
+    internal static bool IsFar(Shape shape, double distance)
+    {
+        try
+        {
+            BoundingBox box = shape.BoundsOrThrow(optimal: false);
+            return !box.IsEmpty && distance > FarFactor * box.Minimum.DistanceTo(box.Maximum);
+        }
+        catch (Exception e) when (e is not OutOfMemoryException and not OperationCanceledException)
+        {
+            return false;
+        }
+    }
+
     private static Vector3D? ShiftOf(in BoundingBox box)
     {
         if (box.IsEmpty)

@@ -796,24 +796,24 @@ public static class MeasureOperations
         switch (dimension)
         {
             case Dimension.Length:
-                MassPropertiesBuilder.LinearProperties(shape, props, options.CountSharedSubShapesOnce, options.UseTriangulation, settled: true);
+                MassPropertiesBuilder.LinearProperties(shape, props, options.CountSharedSubShapesOnce, options.UseTriangulation, settled: true, aboutMiddle: true);
                 break;
             case Dimension.Area when options.Tolerance > 0:
                 // A face that carries a mesh is measured on it with UseTriangulation; any other as the tolerance says (decision 2981)
                 props = Settled(shape, dimension, options, massOnly, (p, tolerance) =>
                     MassPropertiesBuilder.SurfaceProperties(measured, p, tolerance, options.CountSharedSubShapesOnce, massOnly, closeGaps: true, confirm: true,
-                                                            useTriangulation: options.UseTriangulation));
+                                                            useTriangulation: options.UseTriangulation, aboutMiddle: true));
                 break;
             case Dimension.Area:
-                MassPropertiesBuilder.SurfaceProperties(shape, props, options.CountSharedSubShapesOnce, options.UseTriangulation, closeGaps: true);
+                MassPropertiesBuilder.SurfaceProperties(shape, props, options.CountSharedSubShapesOnce, options.UseTriangulation, closeGaps: true, aboutMiddle: true);
                 break;
             case Dimension.Volume when options.Tolerance > 0:
                 props = Settled(shape, dimension, options, massOnly, (p, tolerance) =>
                     MassPropertiesBuilder.VolumeProperties(measured, p, tolerance, options.ClosedShellsOnly, options.CountSharedSubShapesOnce, massOnly, closeGaps: true, confirm: true,
-                                                           useTriangulation: options.UseTriangulation));
+                                                           useTriangulation: options.UseTriangulation, aboutMiddle: true));
                 break;
             case Dimension.Volume:
-                MassPropertiesBuilder.VolumeProperties(shape, props, options.ClosedShellsOnly, options.CountSharedSubShapesOnce, options.UseTriangulation, closeGaps: true);
+                MassPropertiesBuilder.VolumeProperties(shape, props, options.ClosedShellsOnly, options.CountSharedSubShapesOnce, options.UseTriangulation, closeGaps: true, aboutMiddle: true);
                 break;
             default:
                 throw new KernelArgumentOutOfRangeException(nameof(dimension), dimension, "Not a dimension.");

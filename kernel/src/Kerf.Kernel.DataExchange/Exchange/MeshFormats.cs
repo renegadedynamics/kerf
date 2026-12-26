@@ -223,7 +223,7 @@ public static class Stl
     /// (as drawn, its own placement applied last: decision 2704); a part's mesh is written as it is, placed by its
     /// assemblies once, in double precision. Colours aren't written (STL's are not standard).
     /// </summary>
-    /// <returns>Success, with the meshes' warnings (<c>mesh.deflection-exceeded</c>, <c>mesh.faces-refused</c>, <c>mesh.volume-short</c>)
+    /// <returns>Success, with the meshes' warnings (<c>mesh.deflection-exceeded</c>, <c>mesh.faces-not-meshed</c>, <c>mesh.volume-short</c>)
     /// and <see cref="ExchangeDiagnostics.PrecisionLost"/> for a part so far from the origin that single precision moves its points by more
     /// than its mesh's tolerance; or a part's meshing failure; or a failure (<c>exchange.write-failed</c>) for a model without triangles.</returns>
     /// <exception cref="ArgumentNullException">An argument is null.</exception>
@@ -533,7 +533,7 @@ public static class Gltf
     /// (decision 2704); meshes are written as they are.
     /// </summary>
     /// <returns>Success, with a warning (<c>mesh.deflection-exceeded</c>) for each part meshed further from its surfaces than
-    /// the deflection, <c>mesh.faces-refused</c> for each part with faces left without triangles, <c>mesh.volume-short</c>
+    /// the deflection, <c>mesh.faces-not-meshed</c> for each part with faces left without triangles, <c>mesh.volume-short</c>
     /// for each closed solid whose mesh holds noticeably less than it (decision 3095), and
     /// <c>measurement.box-fallback</c> for each part whose box isn't known, so judged by its mesh (decision 2682); or a
     /// failure (<c>exchange.write-failed</c>).</returns>
@@ -704,7 +704,7 @@ public static class ThreeMf
     /// named by their nodes' names; the <c>Application</c> metadata is <see cref="ThreeMfWriteOptions.Producer"/>.
     /// </summary>
     /// <returns>Success, with a warning (<c>mesh.deflection-exceeded</c>) for each part meshed further from its surfaces than
-    /// the deflection, <c>mesh.faces-refused</c> for each part with faces left without triangles, <c>mesh.volume-short</c>
+    /// the deflection, <c>mesh.faces-not-meshed</c> for each part with faces left without triangles, <c>mesh.volume-short</c>
     /// for each closed solid whose mesh holds noticeably less than it (decision 3095), and
     /// <c>measurement.box-fallback</c> for each part whose box isn't known, so judged by its mesh (decision 2682); or a
     /// failure (<c>exchange.write-failed</c>).</returns>
@@ -811,7 +811,7 @@ public static class Obj
     /// <see cref="ObjWriteOptions.LinearDeflection"/> and <see cref="ObjWriteOptions.AngularDeflection"/>, as drawn (decision 2704).
     /// </summary>
     /// <returns>Success, with a warning (<c>mesh.deflection-exceeded</c>) for each part meshed further from its surfaces than
-    /// the deflection, <c>mesh.faces-refused</c> for each part with faces left without triangles, <c>mesh.volume-short</c>
+    /// the deflection, <c>mesh.faces-not-meshed</c> for each part with faces left without triangles, <c>mesh.volume-short</c>
     /// for each closed solid whose mesh holds noticeably less than it (decision 3095), and
     /// <c>measurement.box-fallback</c> for each part whose box isn't known, so judged by its mesh (decision 2682); or a
     /// failure (<c>exchange.write-failed</c>).</returns>
