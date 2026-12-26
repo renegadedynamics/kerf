@@ -20,17 +20,19 @@
 
 **What amends what:** 86505's refusal stands only where the mitre can't be made: two rounds on `two-cylinders` that widen by 1.4, refused under it, are built, right to 0.0015 of the radius. 86508's four loops of three edges on hulls are built now, mitred at all three corners; its refusal stands for a corner that is still patched. The statement under 86508 that `PerformIntersectionAtEnd` isn't known to reach a wrong result by its two ways to a patch is withdrawn: 19 of 1,197 rounds that end alone at such a corner were wrong by it, by 0.02 to 0.43 of the radius. They are built as before, and warned of (below).
 
-**The count** (right: within 0.01 of the radius; before is integration/0.14.0 at f067953ae):
+**The count** (14,400 fillets of the same bodies, with radii that differ added; right: within 0.01 of the radius; before is integration/0.14.0 at f067953ae):
 
 | Rounded | Built, before | Right, before | Built, now | Right, now | Wrong now, warned of |
 |---|---:|---:|---:|---:|---:|
 | One round alone | 1,197 | 1,178 | 1,197 | 1,178 | 18 of 19 |
-| Two, four edges | 1,855 | 110 | 1,940 | 1,931 | 9 of 9 |
+| Two, four edges | 1,855 | 110 | 1,943 | 1,934 | 9 of 9 |
 | Two, five to eight | 2,447 | 6 | 2,471 | 2,369 | 102 of 102 |
+| Three or more, not all | 2,729 | 4 | 2,775 | 2,676 | 95 of 99 |
 | All, one radius | 2,727 | 1,468 | 2,745 | 2,741 | 4 of 4 |
+| All, radii that differ | 2,722 | 0 | 2,738 | 2,652 | 84 of 86 |
 
-None that was built is refused and none that was right is wrong; 127 that were refused build, all right. The one wrong and not warned of is 0.042 of the radius off, at a corner with an edge that is nearly smooth. Of 2,729 with three or more but not all of the edges rounded, 2,701 carry the warning; there is no one right answer to hold them to. **What is left wrong with one or two rounds has one cause:** an edge beside the round turns by less than 0.1 radians, ChFi3d takes it for smooth, and rolls the round on over it to the next face; at its end `PerformIntersectionAtEnd` gives up for the plate (`Builder_C1.cs`, all 18 cases traced). It needs that round ended on its own two planes first.
+None that was built is refused and none that was right is wrong; 192 that were refused build, all right. The truth is 87304's sentence, worked out from the planes. **Seven wrong are not warned of**, by 0.017 to 0.042 of the radius, all at corners with an edge that is nearly smooth. **What is left wrong has one cause where it was traced** (all 18 of the rounds alone): an edge beside the round turns by less than 0.1 radians, ChFi3d takes it for smooth, and rolls the round on over it to the next face; at its end `PerformIntersectionAtEnd` gives up for the plate (`Builder_C1.cs`). A mitre with such a round would be as wrong, so it isn't made. It needs that round ended on its own two planes first.
 
 **Between curved faces** two rounds at a tip of four balls are right to 7e-4 of the radius: a fitted round is carried on past the end of its edge, and that far it is only so good.
 
-**Times** (median, before and after): two rounds beside each other at a square pyramid's tip 45 and 29 ms, its opposite edges 3.1 and 6.2, all four 37 and 5.7, three of them (measured, no other change) 26 and 29, at a six-sided one 56 and 74. A box's edges and a prism's take what they did.
+**Times** (median ms, before and after): a square pyramid's two edges beside each other 46 and 28, its opposite edges 2.8 and 3.4 (6.6 before 87308), all four 35 and 5.9, three of them 25 and 64; a six-sided one's two beside 73 and 32, two apart 47 and 38, all 31 and 7.6, three 59 and 72. In 1,200 of the count's fillets, before and after by turns on a busy machine (the lower of two each): three rounds or more but not all, 59 and 232 at four edges, 93 and 407 at more; all with radii that differ 52 and 470, 81 and 847; all by one radius 45 and 23, 66 and 30; two 61 and 107, 94 and 137. **More than twice, for three rounds or more:** a round alone takes 2 ms and each further one another Boolean of about 20. A box's edges and a prism's take what they did.
