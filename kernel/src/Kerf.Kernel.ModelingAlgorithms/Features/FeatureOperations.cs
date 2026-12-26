@@ -80,6 +80,38 @@ public static class FeatureOperations
         _ => "The draft couldn't be built.",
     };
 
+    // The draft built and checked, and the engine's object, for what it kept
+    private static (Result<ShapeWithHistory<Shape>> Made, DraftAngle? Done) Drafted(Shape s, (Face Face, double Angle)[] list, Direction3D pullDirection, Plane3D plane, bool keepsJoints)
+    {
+        DraftAngle? done = null;
+        Result<ShapeWithHistory<Shape>> made = EngineOperation.Run<Shape>(range =>
+        {
+            var draft = new DraftAngle(s) { KeepsJoints = keepsJoints };
+            done = draft;
+            foreach ((Face face, double angle) in list)
+            {
+                draft.Add(face, pullDirection, angle, plane);
+                if (!draft.AddDone())
+                {
+                    return new EngineOutcome(false, static () => default,
+                        Failure: Diagnostic.Error(FeatureDiagnostics.DraftFaceFailed, "A face can't be drafted at this angle.").WithShapes(draft.ProblematicShape()));
+                }
+            }
+            return MakerOutcome.Of(draft, range, [s], () => draft.Status() == DraftErrorStatus.NoError
+                ? null
+                : Diagnostic.Error(FeatureDiagnostics.DraftFaceFailed, DraftFailure(draft.Status())).WithShapes(draft.ProblematicShape()));
+        }, Failure, checkedAs: "The draft's result",
+            // And by volume, against the region between each drafted face's surface and its new one, the tangent neighbors
+            // drafted with those asked counted (decision 3139)
+            alsoCheck: result =>
+            {
+                List<(Face Face, Surface Surface)> drafted = done!.DraftedSurfaces();
+                // And, where a drafted face is tangent to one left as it was, that the one left wasn't carried past it (decision 86405)
+                return DraftSides.Problem(s, done, drafted) ?? FeatureVolumes.DraftProblem(s, result, drafted);
+            });
+        return (made, done);
+    }
+
     extension<TShape>(TShape shape) where TShape : struct, IShape<TShape>
     {
         /// <summary>The shape with <paramref name="faces"/> tilted by <paramref name="angle"/> from
@@ -119,42 +151,14 @@ public static class FeatureOperations
             MakerOutcome.Valid(pullDirection, nameof(pullDirection));
             (Face Face, double Angle)[] list = [.. faces];
             Own(s, list.Select(p => p.Face), nameof(faces));
-            Plane3D plane = neutralPlane;
-            DraftAngle? done = null;
-            Result<ShapeWithHistory<Shape>> drafted = Made(false);
-            if (drafted.IsSuccess || done?.HasJoints != true)
+            (Result<ShapeWithHistory<Shape>> made, DraftAngle? done) = Drafted(s, list, pullDirection, neutralPlane, keepsJoints: false);
+            if (made.IsSuccess || done?.HasJoints != true)
             {
-                return drafted;
+                return made;
             }
             // Sides in bands, where OCCT's way with the joints between them doesn't close (decision 86407)
-            Result<ShapeWithHistory<Shape>> again = Made(true);
-            return again.IsSuccess && done!.KeptJoint ? again : drafted;
-
-            Result<ShapeWithHistory<Shape>> Made(bool keepsJoints) => EngineOperation.Run<Shape>(range =>
-            {
-                var draft = new DraftAngle(s) { KeepsJoints = keepsJoints };
-                done = draft;
-                foreach ((Face face, double angle) in list)
-                {
-                    draft.Add(face, pullDirection, angle, plane);
-                    if (!draft.AddDone())
-                    {
-                        return new EngineOutcome(false, static () => default,
-                            Failure: Diagnostic.Error(FeatureDiagnostics.DraftFaceFailed, "A face can't be drafted at this angle.").WithShapes(draft.ProblematicShape()));
-                    }
-                }
-                return MakerOutcome.Of(draft, range, [s], () => draft.Status() == DraftErrorStatus.NoError
-                    ? null
-                    : Diagnostic.Error(FeatureDiagnostics.DraftFaceFailed, DraftFailure(draft.Status())).WithShapes(draft.ProblematicShape()));
-            }, Failure, checkedAs: "The draft's result",
-                // And by volume, against the region between each drafted face's surface and its new one, the tangent neighbors
-                // drafted with those asked counted (decision 3139)
-                alsoCheck: made =>
-                {
-                    List<(Face Face, Surface Surface)> drafted = done!.DraftedSurfaces();
-                    // And, where a drafted face is tangent to one left as it was, that the one left wasn't carried past it (decision 86405)
-                    return DraftSides.Problem(s, done, drafted) ?? FeatureVolumes.DraftProblem(s, made, drafted);
-                });
+            (Result<ShapeWithHistory<Shape>> again, done) = Drafted(s, list, pullDirection, neutralPlane, keepsJoints: true);
+            return again.IsSuccess && done!.KeptJoint ? again : made;
         }
 
         /// <summary>The shape with <paramref name="profile"/>, a face on <paramref name="sketchFace"/> (a face of the
