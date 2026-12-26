@@ -183,7 +183,11 @@ internal sealed class OffsetCreases
     }
 
     // A point along a crease: how far along, where, and each side's parameters, with the rates of all three along it
-    private sealed record Station(double S, Point3D At, Vector3D Tangent, Point2D A, Vector2D DA, Point2D B, Vector2D DB);
+    private sealed record Station(double S, Point3D At, Vector3D Tangent, Point2D A, Vector2D DA, Point2D B, Vector2D DB)
+    {
+        // How far the curves are from each other on the way here, where that is more than the tolerance
+        public double Loose { get; init; }
+    }
 
     // Where a crease reaches an edge: the edge's two parameters that meet there, and the vertex
     private sealed class Cut(Edge edge, double first, double second, Point3D at, double tolerance)
@@ -200,6 +204,8 @@ internal sealed class OffsetCreases
 
         // The crease's own end is on the edge only to the edge's tolerance, which its vertex covers
         public void Cover(Point3D end) => Tolerance = Math.Max(Tolerance, 1.01 * At.DistanceTo(end) + Tolerances.Linear);
+
+        public void Raise(double tolerance) => Tolerance = Math.Max(Tolerance, tolerance);
 
         public Vertex Vertex;
     }
@@ -253,7 +259,8 @@ internal sealed class OffsetCreases
         {
             return false;
         }
-        double scale = seed.Pair.Apart;        if (Walk(seed.Sheet, seed.Pair, scale, +1, false) is not { } on || Walk(seed.Sheet, seed.Pair, scale, -1, false) is not { } back)
+        double scale = seed.Pair.Apart;
+        if (Walk(seed.Sheet, seed.Pair, scale, +1, false) is not { } on || Walk(seed.Sheet, seed.Pair, scale, -1, false) is not { } back)
         {
             return false;
         }
@@ -584,6 +591,9 @@ internal sealed class OffsetCreases
 
     private const double Finest = 1e-9;
 
+    // How deep the last of a fold may be where its crease turns back: what a fitted offset is out by at a sharp bend, a few 1e-5
+    private const double Shallow = 1e-4;
+
     // Along the crease from a pair on it until it ends: at an edge, or where its sides come together. Way +1 or -1 of the
     // crease's own, or 0 for whichever leads into the face from its edge
     private (List<Station> Stations, Cut? End)? Walk(Sheet sheet, Pair start, double unit, int sense, bool fromEdge)
@@ -621,7 +631,13 @@ internal sealed class OffsetCreases
         double widest = start.Apart, length = 0;
         for (int k = 0; k < 4000; k++)
         {
-            // Where the sides are near together, it ends there: the rest is one step
+            // Where what lies between the sides is shallower than the tolerance, or they are near together, it ends there: the rest
+            // is one step
+            if (Pinched(sheet, stations[^1], at, unit, way, _tolerance) is { } pinched)
+            {
+                stations.Add(pinched);
+                return (stations, null);
+            }
             if (at.Apart < 0.2 * widest && Closed(sheet, stations[^1], at, unit, way) is { } closing)
             {
                 stations.Add(closing);
@@ -692,6 +708,18 @@ internal sealed class OffsetCreases
             {
                 h /= 2;
                 continue;
+            }
+            if (stations[^1].Tangent.Dot(station.Tangent) < 0)
+            {
+                // Turned back before its sides met: fitted surfaces follow the last of a fold only to their own tolerance. It ends here
+                // if the fold is shallower than that
+                double depth = 2.1 * Depth(sheet, stations[^1], at, unit);
+                if (depth <= Math.Max(_tolerance, Math.Min(1e-3 * _distance, Math.Max(Shallow, 1e-5 * _distance))) && Pinched(sheet, stations[^1], at, unit, way, depth) is { } shallow)
+                {
+                    stations.Add(shallow);
+                    return (stations, null);
+                }
+                return null;
             }
             Take(next);
             h *= 1.6;
@@ -782,13 +810,14 @@ internal sealed class OffsetCreases
         return best <= _tolerance;
     }
 
-    private bool Agree(Sheet sheet, Station from, Station to)
+    private bool Agree(Sheet sheet, Station from, Station to, double tolerance = 0)
     {
+        tolerance = Math.Max(tolerance, _tolerance);
         foreach (double t in new[] { 0.1, 0.25, 0.5, 0.75, 0.9 })
         {
             Point3D p = Cubic(from, to, t);
             Point2D a = Cubic(from.A, from.DA, to.A, to.DA, to.S - from.S, t), b = Cubic(from.B, from.DB, to.B, to.DB, to.S - from.S, t);
-            if (sheet.Surface.Value(a.X, a.Y).DistanceTo(p) > _tolerance || sheet.Surface.Value(b.X, b.Y).DistanceTo(p) > _tolerance)
+            if (sheet.Surface.Value(a.X, a.Y).DistanceTo(p) > tolerance || sheet.Surface.Value(b.X, b.Y).DistanceTo(p) > tolerance)
             {
                 return false;
             }
@@ -814,6 +843,59 @@ internal sealed class OffsetCreases
     {
         double s = 1 - t;
         return (s * s * (1 + 2 * t), t * t * (1 + 2 * s), t * s * s, -s * t * t);
+    }
+
+    // A station a little further on where both sides meet, if all the face between them here is within half a depth of the
+    // crease, or null
+    private Station? Pinched(Sheet sheet, Station last, Pair at, double unit, double[] way, double shallow)
+    {
+        Split(at, unit, out P a, out P b, out P e);
+        P middle = (a + b) * 0.5, on = new(way[0], way[1]);
+        if (Depth(sheet, last, at, unit) > shallow / 2)
+        {
+            return null;
+        }
+        if (!(on.Length > 0.05 * Math.Abs(way[3])))
+        {
+            return null;
+        }
+        on *= 1 / on.Length;
+        foreach (double part in new[] { 0.5, 1, 0.25, 2, 0.1 })
+        {
+            P tip = middle + on * (part * at.Apart);
+            if (!sheet.In(tip))
+            {
+                continue;
+            }
+            sheet.D1(tip, out Point3D point, out Vector3D dx, out Vector3D dy);
+            Vector3D moved = dx * on.X + dy * on.Y;
+            double speed = moved.Magnitude;
+            if (!(speed > 1e-6))
+            {
+                continue;
+            }
+            double length = Between(last, new Station(0, point, moved / speed, default, default, default, default));
+            P da = on * (1 / speed) - e * (at.Apart / 2 / length), db = on * (1 / speed) + e * (at.Apart / 2 / length);
+            var station = new Station(last.S + length, point, moved / speed, sheet.Uv(tip), new Vector2D(da.X / sheet.ScaleU, da.Y / sheet.ScaleV),
+                                      sheet.Uv(tip), new Vector2D(db.X / sheet.ScaleU, db.Y / sheet.ScaleV));
+            if (length > 1e-6 * _distance && Agree(sheet, last, station, shallow))
+            {
+                return station with { Loose = shallow };
+            }
+        }
+        return null;
+    }
+
+    // How far the face between a pair's two points is from the crease there
+    private static double Depth(Sheet sheet, Station station, Pair at, double unit)
+    {
+        Split(at, unit, out P a, out P b, out _);
+        double most = 0;
+        for (int i = 1; i < 8; i++)
+        {
+            most = Math.Max(most, sheet.At(a + (b - a) * (i / 8.0)).DistanceTo(station.At));
+        }
+        return most;
     }
 
     // The station where the crease's sides come together, one step past a pair near it, or null where that step is too long: the
@@ -957,20 +1039,94 @@ internal sealed class OffsetCreases
                     continue;
                 }
                 Sheet sheet = SheetOf(crease.Face);
-                Station tip = atStart ? crease.Stations[0] : crease.Stations[^1], before = atStart ? crease.Stations[1] : crease.Stations[^2];
-                P from = Of(sheet, tip.A), middle = (Of(sheet, before.A) + Of(sheet, before.B)) * 0.5, on = from - middle;
-                double angle = Math.Abs(on.X) >= Math.Abs(on.Y) ? (on.X > 0 ? 0 : Math.PI) : on.Y > 0 ? Math.PI / 2 : -Math.PI / 2;
-                // Turned a little where that way ends at a vertex
-                if (new[] { 0, 0.3, -0.3, 0.7, -0.7, 1.1, -1.1 }.Select(turn => Part(sheet, from, new P(Math.Cos(angle + turn), Math.Sin(angle + turn)))).FirstOrDefault(static p => p is not null) is not { } part)
+                Station tip = atStart ? crease.Stations[0] : crease.Stations[^1];
+                P from = Of(sheet, tip.A);
+                List<(P From, P To)> made = Drawn(crease.Face, sheet);
+                // Of the ways along the parameters, the one clearest of the crease's two sides; turned a little where all four meet
+                // something
+                if ((Clearest([0, Math.PI / 2, Math.PI, -Math.PI / 2]) ?? Clearest([0.4, 1.2, 2, 2.7, -2.7, -2, -1.2, -0.4])) is not { } part)
                 {
                     return false;
                 }
+
+                (List<Station> Line, Cut End)? Clearest(double[] angles)
+                {
+                    (List<Station> Line, Cut End)? best = null;
+                    double most = 0.1;
+                    foreach (double angle in angles)
+                    {
+                        P way = new(Math.Cos(angle), Math.Sin(angle));
+                        double clear = Clear(from, way, made);
+                        if (clear > most && Part(sheet, from, way) is { } line && !Crosses(from, Of(sheet, line.Line[^1].A), made)
+                            && !_cuts.Any(c => c.Edge.IsSame(line.End.Edge) && line.End.First >= c.First - 1e-9 && line.End.First <= c.Second + 1e-9))
+                        {
+                            (best, most) = (line, clear);
+                        }
+                    }
+                    return best;
+                }
+
                 part.End.Cover(part.Line[^1].At);
                 _cuts.Add(part.End);
                 _partings.Add(new Parting(crease, atStart, part.Line, part.End));
             }
         }
         return true;
+    }
+
+    // The creases and partings of a face as lines in its parameters
+    private List<(P From, P To)> Drawn(Face face, Sheet sheet)
+    {
+        const int n = 6;
+        var lines = new List<(P, P)>();
+        foreach (List<Station> along in _creases.Where(c => c.Face.IsSame(face)).Select(static c => c.Stations).Concat(_partings.Where(p => p.Crease.Face.IsSame(face)).Select(static p => p.Stations)))
+        {
+            for (int i = 1; i < along.Count; i++)
+            {
+                Station a = along[i - 1], b = along[i];
+                for (int k = 0; k < n; k++)
+                {
+                    double t = (double)k / n, u = (k + 1.0) / n, h = b.S - a.S;
+                    lines.Add((Of(sheet, Cubic(a.A, a.DA, b.A, b.DA, h, t)), Of(sheet, Cubic(a.A, a.DA, b.A, b.DA, h, u))));
+                    lines.Add((Of(sheet, Cubic(a.B, a.DB, b.B, b.DB, h, t)), Of(sheet, Cubic(a.B, a.DB, b.B, b.DB, h, u))));
+                }
+            }
+        }
+        return lines;
+    }
+
+    // The least angle between a way out of a point and the lines near it that end there or start there
+    private double Clear(P at, P way, List<(P From, P To)> lines)
+    {
+        double least = Math.PI;
+        foreach (var (a, b) in lines)
+        {
+            foreach (P end in new[] { a, b })
+            {
+                P on = end - at;
+                if (on.Length < 0.05 * _distance && on.Length > 1e-7 * _distance)
+                {
+                    least = Math.Min(least, Math.Abs(Math.Atan2(way.X * on.Y - way.Y * on.X, way.X * on.X + way.Y * on.Y)));
+                }
+            }
+        }
+        return least;
+    }
+
+    // Whether a line crosses any of the others, past where it starts
+    private static bool Crosses(P from, P to, List<(P From, P To)> lines)
+    {
+        P way = to - from;
+        foreach (var (a, b) in lines)
+        {
+            P on = b - a, gap = a - from;
+            double det = way.X * on.Y - way.Y * on.X, t = (gap.X * on.Y - gap.Y * on.X) / det, s = (gap.X * way.Y - gap.Y * way.X) / det;
+            if (t is > 1e-4 and < 1 && s is >= 0 and <= 1)
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     // A way out of the face from a point inside, or null where it meets a vertex or another crease
@@ -1060,6 +1216,10 @@ internal sealed class OffsetCreases
     // A directed side of a loop: its edge as the face uses it, and its two ends in the face's parameters
     private sealed record Side(Edge Edge, Curve2D Curve, double First, double Last, bool Backwards)
     {
+        public Vertex Start { get; } = Exploration.FirstVertex(Edge, true);
+
+        public Vertex End { get; } = Exploration.LastVertex(Edge, true);
+
         public Point2D From => Curve.Value(Backwards ? Last : First);
 
         public Point2D To => Curve.Value(Backwards ? First : Last);
@@ -1070,6 +1230,12 @@ internal sealed class OffsetCreases
     private (Shape Shape, ShapeHistory History)? Rebuilt()
     {
         var entries = new List<ShapeHistoryEntry>();
+        foreach (Crease crease in _creases)
+        {
+            // A vertex's tolerance is no less than its edges'
+            crease.Start?.Raise(crease.Stations.Max(static s => s.Loose));
+            crease.End?.Raise(crease.Stations.Max(static s => s.Loose));
+        }
         foreach (Cut cut in _cuts)
         {
             _builder.MakeVertex(ref cut.Vertex, cut.At, cut.Tolerance);
@@ -1212,7 +1378,7 @@ internal sealed class OffsetCreases
         Vertex Tip(Station at)
         {
             var tip = new Vertex();
-            _builder.MakeVertex(ref tip, at.At, Math.Max(_tolerance, Tolerances.Linear));
+            _builder.MakeVertex(ref tip, at.At, Math.Max(at.Loose, _tolerance));
             return tip;
         }
     }
@@ -1235,7 +1401,7 @@ internal sealed class OffsetCreases
             (b[2 * i], b[2 * i + 1]) = (On(s[i].B, s[i].DB, -before), On(s[i].B, s[i].DB, after));
         }
         var edge = new Edge();
-        double tolerance = Math.Max(_tolerance, Tolerances.Linear);
+        double tolerance = Math.Max(_tolerance, s.Max(static at => at.Loose));
         _builder.MakeEdge(ref edge, new BSplineCurve3D(space, knots, times, 3), tolerance);
         Curve2D onA = new BSplineCurve2D(a, knots, times, 3), onB = new BSplineCurve2D(b, knots, times, 3);
         (Curve2D left, Curve2D right) = leftIsA ? (onA, onB) : (onB, onA);
@@ -1286,22 +1452,26 @@ internal sealed class OffsetCreases
             while (true)
             {
                 Point2D end = loop[^1].To;
-                double near = Gap(end, loop[0].From);
+                // Sides meet at a vertex; which of those there, a seam or a crease using it twice, their parameters say. Those are
+                // apart by little in the parameters, but not by nothing where the face is nearly folded
+                bool back = loop[^1].End.IsSame(loop[0].Start);
+                double near = back ? Gap(end, loop[0].From) : double.PositiveInfinity;
                 foreach (Side side in sides)
                 {
-                    near = Math.Min(near, Gap(end, side.From));
+                    near = side.Start.IsSame(loop[^1].End) ? Math.Min(near, Gap(end, side.From)) : near;
                 }
-                if (near > 1e-3 * _distance)
+                if (near > 0.02 * _distance)
                 {
                     return null;
                 }
+                near = 1.5 * near + 1e-5 * _distance;
                 // Of the sides that go on from here, the one furthest round to the left, so each loop holds one face
-                P back = Leaving(loop[^1], false);
+                P arriving = Leaving(loop[^1], false);
                 int next = -1;
-                double turn = Gap(end, loop[0].From) <= near + 1e-5 * _distance ? Turn(back, Leaving(loop[0], true)) : double.PositiveInfinity;
+                double turn = back && Gap(end, loop[0].From) <= near ? Turn(arriving, Leaving(loop[0], true)) : double.PositiveInfinity;
                 for (int i = 0; i < sides.Count; i++)
                 {
-                    if (Gap(end, sides[i].From) <= near + 1e-5 * _distance && Turn(back, Leaving(sides[i], true)) is var around && around < turn)
+                    if (sides[i].Start.IsSame(loop[^1].End) && Gap(end, sides[i].From) <= near && Turn(arriving, Leaving(sides[i], true)) is var around && around < turn)
                     {
                         (next, turn) = (i, around);
                     }
