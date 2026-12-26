@@ -143,4 +143,130 @@ public class FilletManyEdgeCornerTests
         }
         Assert.True(seen > 20);
     }
+
+    // Kernel decision 87309: a Boolean between the runs lost a crossing in one order of the five and gave the box back without its pocket
+    private static readonly Point3D[] s_pocket = [
+        new(-89.553626018089858, -39.531209252128178, -20.431141967020633),
+        new(-53.446878001404698, -83.634606737260526, -12.193596180238986),
+        new(44.423060219962842, -89.016157217123407, 10.134864330119132),
+        new(97.197649367761798, 7.802737287169176, 22.17508169565675),
+        new(23.507838901714603, 97.049563816921506, 5.3631775204921608),
+        new(-78.316174937207052, 59.559494512210961, -17.867382479106787),
+        new(-3.8181873718329449, 28.570388885480533, 41.548346911977426)];
+
+    [Fact]
+    public void Five_rounds_in_a_pocket_are_all_there_in_any_order()
+    {
+        Part pocket = ConvexPolyhedron.Make(s_pocket).Value;
+        Part body = (new Box(600, 600, 600) - pocket);
+        double[] radii = [63.098506499405602, 69.059493460123093, 88.252226932544474, 75.664658772111935, 73.13093624193364];
+        int[] from = [0, 1, 5, 2, 4];
+        var edges = from.Select(i => body.Edges().Single(e => Joins(e, s_pocket[i], s_pocket[6]))).ToList();
+        double least = body.Volume;
+        foreach (int[] order in new int[][] { [0, 1, 2, 3, 4], [4, 3, 2, 1, 0], [3, 4, 2, 0, 1] })
+        {
+            var made = FilletOperations.Fillet((global::Kerf.Topology.Shape)body, order.Select(i => new EdgeFillet((global::Kerf.Topology.Edge)edges[i], radii[i])));
+            Assert.True(made.IsSuccess, made.Error?.Message);
+            Assert.DoesNotContain(made.Diagnostics, d => d.Code == FilletDiagnostics.CornerPatched);
+            // Each round adds: 623.199, 491.259, 5418.986, 1984.147 and 5396.798 alone, less where two add the same
+            Assert.Equal(215662954.878, new Part(made.Value.Shape).Volume, 0.5);
+        }
+        Assert.Equal(215649837.261, least, 0.5);
+    }
+
+    // The same decision: one round of the three gone in part (336.745511), and the corner patched in the other orders
+    private static readonly Point3D[] s_hull = [
+        new(-45.440105038693012, 51.233195666752636, -16.974528501391763),
+        new(-43.81293548692291, 50.197138409197464, -13.057707724326903),
+        new(-50.551489078545394, 61.000159067735879, -9.1422666174829175),
+        new(-33.098989336017794, 57.258653539827712, -18.002472607905833),
+        new(-32.582898310780834, 62.848298255920113, -11.00301858189543),
+        new(-42.342044173271645, 50.378344351051147, -16.582386706164463)];
+
+    [Fact]
+    public void Three_rounds_on_a_hull_are_all_there_in_any_order()
+    {
+        const double r = 0.42252670218869792;
+        Part body = ConvexPolyhedron.Make(s_hull).Value;
+        List<Edge> edges = [.. new[] { (1, 4), (1, 5), (0, 1) }.Select(k => body.Edges().Single(e => Joins(e, s_hull[k.Item1], s_hull[k.Item2])))];
+        foreach (int[] order in new int[][] { [0, 1, 2], [2, 1, 0], [1, 2, 0], [0, 2, 1] })
+        {
+            var made = Fillet(body, order.Select(i => edges[i]), r);
+            Assert.True(made.IsSuccess, made.Error?.Message);
+            Assert.DoesNotContain(made.Diagnostics, d => d.Code == FilletDiagnostics.CornerPatched);
+            Assert.Equal(336.729881, made.Value.Volume, 2e-6);
+        }
+    }
+
+    private static bool Joins(Edge e, Point3D a, Point3D b) =>
+        e.Vertices().Any(v => v.Position.DistanceTo(a) < 1e-6) && e.Vertices().Any(v => v.Position.DistanceTo(b) < 1e-6);
+
+    [Theory]
+    [InlineData(0.2)]
+    [InlineData(0.5)]
+    [InlineData(1.0)]
+    public void A_sharp_uneven_tip_keeps_the_ball(double r)
+    {
+        // Kernel decision 87309: the ball's pole fell inside its piece, and the fillet was refused as "Unorientable shape"
+        Part body = ConvexPolyhedron.Make([new(10, 3, 0), new(-3, 10, 0), new(-9, -5, 0), new(7, -7, 0), new(-3, -3, 72)]).Value;
+        var made = Fillet(body, body.Edges().Where(e => e.Center().Z > 1), r);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.DoesNotContain(made.Diagnostics, d => d.Code == FilletDiagnostics.CornerPatched);
+
+        // At every point of the rounds a ball of the radius that touches it there is inside the four sides and rests on two of them
+        var sides = body.Faces().Where(f => f.Center().Z > 1).Select(f => (On: f.Center(), Out: f.NormalAt(f.Center()))).ToList();
+        Assert.Equal(4, sides.Count);
+        int seen = 0;
+        foreach (var face in made.Value.Faces().Where(f => f.GeometryKind != GeometryKind.Plane))
+        {
+            foreach (var p in face.Tessellate(0.02 * r).Value.Vertices.Where(p => p.Z > 20))
+            {
+                var center = p - r * face.NormalAt(p);
+                double[] depths = [.. sides.Select(s => new Vector3D(center, s.On).Dot(s.Out)).Order()];
+                Assert.Equal(r, depths[0], 1e-6);
+                Assert.Equal(r, depths[1], 1e-6);
+                seen++;
+            }
+        }
+        Assert.True(seen > 100);
+    }
+
+    [Fact]
+    public void Radii_that_differ_by_a_rounding_error_are_one()
+    {
+        // 0.1 + 0.2 is 0.30000000000000004 (kernel decision 87310)
+        Part pyramid = Pyramid();
+        var edges = AtTip(pyramid);
+        Part Round(params double[] radii) =>
+            new(FilletOperations.Fillet((global::Kerf.Topology.Shape)pyramid, edges.Select((e, i) => new EdgeFillet((global::Kerf.Topology.Edge)e, radii[i]))).Value.Shape);
+        Part one = Round(0.3, 0.3, 0.3, 0.3);
+        Assert.Single(one.Faces(), f => f.GeometryKind == GeometryKind.Sphere);
+        foreach (var near in new[] { Round(0.3, 0.1 + 0.2, 0.3, 0.3), Round(0.1 + 0.2, 0.3, 0.3, 0.3), Round(0.3, 0.3 + 5e-8, 0.3 - 4e-8, 0.3) })
+        {
+            Assert.Single(near.Faces(), f => f.GeometryKind == GeometryKind.Sphere);
+            Assert.Equal(one.Volume, near.Volume, 1e-5);
+        }
+        // A thousandth apart they differ, and leave the miter
+        Assert.DoesNotContain(Round(0.3, 0.301, 0.3, 0.3).Faces(), f => f.GeometryKind == GeometryKind.Sphere);
+    }
+
+    [Fact]
+    public void A_lofted_basins_rim_is_built_and_its_mitred_corners_said()
+    {
+        // SolidCore's fillets/1080 (kernel decision 87311): the walls lean 19 in 20 at the front and 10 in 20 elsewhere, so the front rounds touch
+        // the edge between them at two heights. The ball turns on that edge; ChFi3d's patch there is within 0.018 of the radius of its skin,
+        // and its miters at the back corners aren't, which the warnings say
+        Part pit = Loft([Placement.Translation(50, 25.5, 30) * new Rectangle(60, 49), Placement.Translation(50, 30, 10) * new Rectangle(40, 20)]).Value.Part;
+        Part body = (Placement.Translation(50, 30, 15) * new Box(100, 60, 30)) - pit;
+        Assert.Equal(144533.333333, body.Volume, 1e-3);
+        Point3D[] rim = [new(50, 1, 30), new(80, 25.5, 30), new(50, 50, 30), new(20, 25.5, 30)];
+        var edges = rim.Select(p => body.Edges().Single(e => e.PositionAt(0.5).DistanceTo(p) < 1e-6)).ToList();
+        Assert.All(edges, e => Assert.NotEqual(GeometryKind.Line, e.GeometryKind));
+        var made = Fillet(body, edges, 0.5);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Equal(144530.430589, made.Value.Volume, 1e-4);
+        var said = made.Diagnostics.Where(d => d.Code == FilletDiagnostics.CornerPatched).ToList();
+        Assert.Equal(2, said.Count);
+        Assert.All(said, d => Assert.Contains(", 50, 30), where two of its edges meet round a re-entrant corner", d.Message, StringComparison.Ordinal));
+    }
 }

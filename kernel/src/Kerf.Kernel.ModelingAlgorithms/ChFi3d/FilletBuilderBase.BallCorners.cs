@@ -31,9 +31,19 @@ internal partial class FilletBuilderBase
     // Points nearer than this are one, and a corner whose shape has an arc or an edge between this and nothing isn't built this way
     private const double BallCornerPoint = 1e-6;
 
+    /// <summary>Whether such corners are built so; not, and they are filled with OCCT's plate (decision 87309).</summary>
+    internal bool BallCorners { get; set; } = true;
+
+    /// <summary>How many were.</summary>
+    internal int BallCornersMade { get; private set; }
+
     /// <summary>Builds the corner as pieces of ball and of cylinder; false, and nothing written, where it isn't such a corner.</summary>
     private protected bool PerformBallCorner(int index)
     {
+        if (!BallCorners)
+        {
+            return false;
+        }
         Vertex vertex = _vDataMap.FindKey(index);
         List<Stripe> stripes = [.. _vDataMap[index]];
         if (stripes.Distinct().Count() != stripes.Count
@@ -186,6 +196,7 @@ internal partial class FilletBuilderBase
             }
         }
 
+        BallCornersMade++;
         for (int k = 0; k < n; k++)
         {
             for (int d = 0; d < beyond[k]; d++)
@@ -209,8 +220,7 @@ internal partial class FilletBuilderBase
                 sum += normal[f];
             }
             middle[i] = sum / sum.Magnitude;
-            Vector3D across = middle[i].Cross(normal[rests[i].Faces[0]]);
-            sphere[i] = new SphericalSurface(new CoordinateSystem(new Frame3D(apex + rests[i].Centre, new Direction3D(across), new Direction3D(-1.0 * middle[i]))), r);
+            sphere[i] = new SphericalSurface(new CoordinateSystem(PolesOutside([.. rests[i].Faces.Select(f => normal[f])], apex + rests[i].Centre)), r);
             ball[i] = NewSurface(sphere[i]);
         }
 
@@ -354,6 +364,57 @@ internal partial class FilletBuilderBase
             Spine spine = s.Spine();
             return spine.Edges(1).IsSame(edge) || spine.Edges(spine.EdgeCount).IsSame(edge);
         }
+    }
+
+    // A frame for a ball's piece whose corners are these ways out from its centre, with the poles and the seam off the piece. They are in the
+    // plane across the way that is nearest to every corner's: all the corners of a pointed solid's lie in the half before it, and so does
+    // the piece. The mean of the corners' ways needn't have them so: at a sharp, uneven tip a pole fell inside the piece (decision 87309)
+    private static Frame3D PolesOutside(Vector3D[] corners, Point3D centre)
+    {
+        double Nearest(Vector3D way) => corners.Min(c => c.Dot(way));
+        Vector3D middle = new(0, 0, 0);
+        double best = double.NegativeInfinity;
+        void Try(Vector3D way)
+        {
+            if (way.Magnitude > 1e-9)
+            {
+                way /= way.Magnitude;
+                foreach (Vector3D w in new[] { way, -1.0 * way })
+                {
+                    if (Nearest(w) > best + 1e-12)
+                    {
+                        (middle, best) = (w, Nearest(w));
+                    }
+                }
+            }
+        }
+        for (int a = 0; a < corners.Length; a++)
+        {
+            for (int b = a + 1; b < corners.Length; b++)
+            {
+                Try(corners[a] + corners[b]);
+                for (int c = b + 1; c < corners.Length; c++)
+                {
+                    Try((corners[b] - corners[a]).Cross(corners[c] - corners[a]));
+                }
+            }
+        }
+
+        // The poles, across it, as far from the corners as twelve directions give
+        Vector3D x = corners.Select(c => c - (c.Dot(middle) * middle)).MaxBy(static v => v.Magnitude);
+        x /= x.Magnitude;
+        Vector3D y = middle.Cross(x), pole = y;
+        double furthest = double.PositiveInfinity;
+        for (int k = 0; k < 12; k++)
+        {
+            Vector3D way = Math.Cos(k * Math.PI / 12) * y + Math.Sin(k * Math.PI / 12) * x;
+            double near = corners.Max(c => Math.Abs(c.Dot(way)));
+            if (near < furthest - 1e-9)
+            {
+                (pole, furthest) = (way, near);
+            }
+        }
+        return new Frame3D(centre, new Direction3D(pole), new Direction3D(-1.0 * middle));
     }
 
     // A planar face's normal out of the solid

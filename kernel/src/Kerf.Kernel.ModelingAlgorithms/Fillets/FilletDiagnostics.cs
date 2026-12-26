@@ -38,8 +38,10 @@ public static class FilletDiagnostics
     /// <summary>
     /// A warning: where four or more edges meet at a corner and the fillet has no exact shape for it, the corner is filled with a smooth
     /// patch that isn't held to the radius (decision 87301): <c>fillet.corner-patched</c>, one for each such corner whose patch is more than a hundredth
-    /// of the radius off what the rolling ball leaves. The message names the corner and says how far off it is; the values
-    /// <c>off</c> and <c>radius</c> hold the figures, and the diagnostic's shapes are the corner's vertex, then the edges asked that meet there.
+    /// of the radius off what the rolling ball leaves, or stands where a mitre should (decision 87309). The message names the corner and says how far
+    /// off it is; the values <c>off</c> and <c>radius</c> hold the figures, and the diagnostic's shapes are the corner's vertex, then the edges asked
+    /// that meet there. Also where two edges held as splines, as a loft's, meet round a re-entrant corner and are mitred, though the ball
+    /// would turn on the corner (decision 87311): that one has no <c>off</c>.
     /// </summary>
     public static DiagnosticCode CornerPatched { get; } = new("fillet.corner-patched");
 

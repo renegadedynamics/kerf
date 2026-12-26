@@ -6,7 +6,6 @@ using Kerf.Engine.Meshing.Tools;
 using Kerf.Engine.Topology;
 using Kerf.Geometry;
 using Kerf.Topology;
-using EngineCommon = Kerf.Engine.Booleans.Api.Common;
 
 namespace Kerf.Fillets;
 
@@ -116,11 +115,11 @@ internal static partial class FilletLimits
             Shape common = singles[0];
             foreach (Shape single in singles.Skip(1))
             {
-                if (Boolean(new EngineCommon(), common, [single], out _) is not { } both || both.AllSolids().Length != 1)
+                if (!Kerf.Booleans.BooleanOperations.Intersect([common], [single], AsItIs).TryGetValue(out ShapeWithHistory<Shape>? both) || both.Shape.AllSolids().Length != 1)
                 {
                     return null;
                 }
-                common = both;
+                common = both.Shape;
             }
             double expected = Integral.Volume(common);
             return Differs(actual, expected) ? Wrong(actual, expected) : null;

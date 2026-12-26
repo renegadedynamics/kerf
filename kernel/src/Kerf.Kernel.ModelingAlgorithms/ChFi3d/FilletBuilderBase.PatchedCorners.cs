@@ -39,6 +39,31 @@ internal partial class FilletBuilderBase
 
     private readonly List<PatchedCorner> _patchesOff = [];
 
+    // Corners where two rounds meet round an edge that turns the other way and the mitre OCCT wants there wasn't found (decision 87311)
+    private readonly List<Vertex> _patchedPivots = [];
+
+    /// <summary>The corners where two rounds meet round an edge that turns the other way, filled with a patch: the ball turns on that edge
+    /// from one round to the other, and the patch has been checked against it (decision 87311).</summary>
+    internal IReadOnlyList<Vertex> PatchedPivots => _patchedPivots;
+
+    // A mitre that couldn't be found is refused (decision 86502), as a patch in its place stands off both rounds. But not round an edge that
+    // turns the other way: there the ball turns on that edge, the mitre isn't its skin and the patch can be, which is checked at the end
+    private protected bool RefuseMissedMitre(int index)
+    {
+        if (!_miterFailed)
+        {
+            return false;
+        }
+        Vertex corner = _vDataMap.FindKey(index);
+        if (ChFi3d_NumberOfSharpEdges(corner, _veMap, _efMap) != 3 || EdgesAlike(corner))
+        {
+            return true;
+        }
+        _miterFailed = false;
+        _patchedPivots.Add(corner);
+        return false;
+    }
+
     /// <summary>Whether a corner that OCCT fills with a plate fails instead, which costs next to nothing (decision 87302).</summary>
     internal bool StopAtPlates { get; set; }
 
@@ -77,7 +102,7 @@ internal partial class FilletBuilderBase
                 }
                 continue;
             }
-            if (sharp != 3 || _vDataMap[j].Extent() > 2 || !EdgesAlike(corner))
+            if (sharp != 3 || _vDataMap[j].Extent() > 2 || !(EdgesAlike(corner) || _patchedPivots.Exists(p => p.IsSame(corner))))
             {
                 continue;
             }
@@ -164,9 +189,13 @@ internal partial class FilletBuilderBase
         }
         List<Face> around = Distinct<Face>(_vfMap[corner], static s => ShapeCasts.Face(s));
 
-        // One or two rounds: the ball of each rests on the two faces beside its own edge. Three or more: a ball may roll from one round to
-        // the next on two faces that don't meet in an edge, but not on the two beside an edge left sharp
-        if (rounded.Count > 2)
+        // The ball of each round rests on the two faces beside its own edge. Where every edge is rounded by one radius a ball may also roll
+        // from one round to the next, on two faces that don't meet in an edge, but not on the two beside an edge left sharp. Otherwise the
+        // corner should be the mitre, which a patch never is, so that one in its place is said to be there however near it measures: between
+        // faces that turn little, a patch 0.05 of the radius off measured under 0.01 (decision 87309)
+        bool ball = rounded.Count >= sharp && radii.Max() - radii.Min() < Tolerances.Linear;
+        double passed = ball || rounded.Count < 2 ? ManyEdgePatchOffBall : 1e-4;
+        if (rounded.Count > 2 && ball)
         {
             List<Edge> sharps = Distinct<Edge>(_veMap[corner], static s => ShapeCasts.Edge(s)).FindAll(e => !rounded.Exists(r => r.IsSame(e)));
             rests.Clear();
@@ -194,7 +223,7 @@ internal partial class FilletBuilderBase
                 worst = Math.Max(worst, OffTheRests(ShapeCasts.Face(made), corner, rests, ManyEdgePatchOffBall * least));
             }
         }
-        if (!(worst > ManyEdgePatchOffBall * least))
+        if (!(worst > passed * least))
         {
             return null;
         }
@@ -358,7 +387,7 @@ internal partial class FilletBuilderBase
     }
 
     // Whether the sharp edges at a corner are all convex, or all concave
-    private bool EdgesAlike(Vertex corner)
+    internal bool EdgesAlike(Vertex corner)
     {
         TypeOfConcavity? all = null;
         foreach (Edge edge in Distinct<Edge>(_veMap[corner], s => ShapeCasts.Edge(s)))

@@ -160,6 +160,46 @@ public class FilletManyEdgeCornerTests
         }
     }
 
+    [Theory]
+    [InlineData(0.2)]
+    [InlineData(0.5)]
+    [InlineData(1.0)]
+    public void A_sharp_uneven_tip_is_what_a_ball_inside_covers(double r)
+    {
+        // The poles of the balls at the tip fell inside the pieces of ball used, and the fillet was refused as "Unorientable shape"
+        // (decision 87309). Its base's corners are of three edges
+        Point3D[] points = [new(10, 3, 0), new(-3, 10, 0), new(-9, -5, 0), new(7, -7, 0), new(-3, -3, 72)];
+        Shape solid = Pyramid(points);
+        var tip = solid.AllEdges().Where(static e => e.AllVertices().Any(static v => v.Point.Z > 5)).ToArray();
+        Shape made = Made(solid.Fillet(tip, r));
+        Assert.Equal(solid.AllFaces().Length + 4 + 3, made.AllFaces().Length); // a cylinder an edge; two pieces of ball and one of cylinder
+        var kinds = made.AllFaces().Select(static f => new FaceSurfaceAdaptor(f).GetType()).ToList();
+        Assert.Equal(2, kinds.Count(static k => k == SurfaceKind.Sphere));
+        Assert.Equal(5, kinds.Count(static k => k == SurfaceKind.Cylinder));
+    }
+
+    [Fact]
+    public void A_ball_corner_that_does_not_hold_together_has_the_patch_and_its_warning()
+    {
+        // No solid is known whose corner fails now but not its patch, so it is taken to fail (decision 87309)
+        Point3D[] points = Points(5, true);
+        Shape solid = Solid(points);
+        Edge[] tip = [.. solid.AllEdges().Where(static e => e.AllVertices().Any(static v => v.Point.Z > 5))];
+        Assert.Equal(5, tip.Length);
+        Made(solid.Fillet(tip, 0.4));
+        FilletLimits.s_ballCornersFail = true;
+        try
+        {
+            var patched = solid.Fillet(tip, 0.4);
+            Made(patched, quiet: false);
+            Assert.Single(patched.Diagnostics, static d => d.Code == FilletDiagnostics.CornerPatched);
+        }
+        finally
+        {
+            FilletLimits.s_ballCornersFail = false;
+        }
+    }
+
     [Fact]
     public void The_same_corners_as_a_pocket_are_the_mirror_of_them()
     {
