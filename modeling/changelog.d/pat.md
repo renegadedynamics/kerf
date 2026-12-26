@@ -20,8 +20,8 @@
 - **Fixed: a patch's `Report.Deviation` could be stated about 1 % low** (decision 84307), where its largest lies just beside
   a knot of the loop. A patch that was within its tolerance only by that error is now refused or made finer.
 - **Fixed: `TangentTo` and `CurvatureTo` refused an edge along part of a face's edge** (`edge.Trim(0, 0.5)`; issue 164,
-  decision 84303). Such an edge is now matched, reported `PatchTangentMatch.Coincident`. Beside an edge matched to that face
-  whole it is still passed over, as before: holding it there changes patches made today, and is the owner's to decide.
+  decision 84303). Such an edge is now matched, reported `PatchTangentMatch.Coincident`, also beside an edge matched to that
+  face whole, where it was passed over without a word and left a crease.
 - **Fixed: a loop with a network surface's exact edge was declined by the variational fill** (issue 166, decision 84304)
   where the edge's curve changes speed at its knots.
 - **Upgrading: some loops with such an edge change from a plate to a fill** where a plate could be made of them before. The
@@ -52,12 +52,14 @@
   - `Hollow` can refuse a solid it took before: 1 of 309 tried, and none of the 147 ordinary ones.
   - Splines whose opposite sides have unlike knots are blended by control points as before, up to 1.9 mm off the Coons
     formula.
-- **Once `PartsBeside` is on. Upgrading: some patches asked `TangentTo` or `CurvatureTo` a face change shape,** those with
+- **Upgrading: some patches asked `TangentTo` or `CurvatureTo` a face change shape,** those with
   one edge along part of an edge of the face and another along the whole of one of its edges.
   - The partial edge is held to the face too, where it was passed over without a word: creases of up to 30° go to 0.01° or
     less. The patch moves by 0.03 to 0.13 mm at the median, by kind, and 0.46 mm at worst, up to 2.6 % of the loop's size.
   - Where the edge can't be held, the patch is as before, with the new warning `modeling.patch-tangent-face` naming the
-    edge. No loop made before was refused.
-  - Plates don't hold such an edge: they pass it over, with the warning.
+    edge, and its crease stays (up to 45° on the loops tried). It can't be held where the loop's next edge leaves the face
+    at its end. No loop made before was refused.
+  - `NetworkSurface` asked `TangentTo` or `CurvatureTo` still passes such an edge over, without a word.
+  - Plates seldom hold such an edge (none of the five tried did): they pass it over, with the warning, and the crease stays.
   - Loops with two such edges take longer: raised ones between a U's walls 1.2 to 1.6 times at the median and 5.4 at
     worst, flat ones 2.5 times (4 to 11 ms). Loops with one take as long as before at the median, 2.4 times at worst.

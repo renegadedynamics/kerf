@@ -201,57 +201,56 @@ public class PatchFoldTests
         return (around, [whole, right, back, half]);
     }
 
+    // The part of the L below the notch's whole edge, as a face of its own: a loop asked tangent to it has no edge along part
+    // of one of its edges
+    private static Face Below() => Patch.Make([Line(P(0, -10, 0), P(10, -10, 0)), Line(P(10, -10, 0), P(10, 0, 0)), Line(P(10, 0, 0), P(0, 0, 0)), Line(P(0, 0, 0), P(0, -10, 0))]).Value.Faces()[0];
+
     [Fact]
-    public void An_edge_along_part_of_an_edge_is_passed_over_beside_a_whole_one_until_that_is_agreed()
+    public void An_edge_along_part_of_an_edge_is_held_beside_a_whole_one()
     {
         var (around, loop) = Notch();
-        var options = new PatchOptions { TangentTo = [around] };
-        var today = Patch.Make(loop, options).Value;
-        Assert.Equal(1, today.Report.Edges.Count(e => e.TangentTo is not null));
-        PatchBuilder.PartsBeside.Value = true;
-        try
-        {
-            var both = Patch.Make(loop, options).Value;
-            Assert.Equal(2, both.Report.Edges.Count(e => e.TangentTo is not null));
-            Assert.InRange(both.Report.TangentAngle!.Value.Degrees, 0, 0.01);
-        }
-        finally
-        {
-            PatchBuilder.PartsBeside.Value = false;
-        }
+        var both = Patch.Make(loop, new PatchOptions { TangentTo = [around] }).Value;
+        Assert.Equal(2, both.Report.Edges.Count(e => e.TangentTo is not null));
+        Assert.InRange(both.Report.TangentAngle!.Value.Degrees, 0, 0.01);
+        // Asked tangent along the whole edge alone, the patch is another
+        var one = Patch.Make(loop, new PatchOptions { TangentTo = [Below()] }).Value;
+        Assert.Equal(1, one.Report.Edges.Count(e => e.TangentTo is not null));
+        Assert.NotEqual(one.Area, both.Area, 1e-4);
     }
 
-    // Where the loop leaves the face at the end of the partial edge, no surface can be held there: with the switch on the
-    // patch is made as without it, and that is said, never refused
+    // A network surface's fill passes such an edge over, as before: only patches' change was agreed
+    [Fact]
+    public void A_network_holds_only_the_whole_edge()
+    {
+        var (around, loop) = Notch();
+        var made = NetworkSurface.Make([loop[0], loop[2]], [loop[3], loop[1]], new NetworkSurfaceOptions { TangentTo = [around] }).Value;
+        Assert.Equal(1, made.Report.Sections.Concat(made.Report.Rails).Count(c => c.TangentAngle is not null));
+    }
+
+    // Where the loop leaves the face at the end of the partial edge, no surface can be held there: the patch is made as if
+    // the whole edge alone were asked tangent, and that is said, never refused
     [Theory]
     [InlineData(0.1)]
     [InlineData(2)]
     public void An_edge_along_part_of_an_edge_that_cannot_be_held_is_passed_over_and_said(double rise)
     {
         var (around, loop) = Notch();
-        var options = new PatchOptions { TangentTo = [around], Tolerance = 0.005, AngularTolerance = Angle.FromDegrees(0.05) };
+        var options = new PatchOptions { Tolerance = 0.005, AngularTolerance = Angle.FromDegrees(0.05) };
         Edge right = new Spline([new SplinePoint(P(10, 0, 0)).With(new SplineTangent.Along(new Vector3D(0, 1, 0))), P(10, 10, rise)]).Edges()[0];
         IShape[] leaving = [loop[0], right, Line(P(10, 10, rise), P(0, 10, 0)), loop[3]];
-        var today = Patch.Make(leaving, options).Value;
-        PatchBuilder.PartsBeside.Value = true;
-        try
-        {
-            var made = Patch.Make(leaving, options);
-            Assert.True(made.IsSuccess, made.Error?.Message);
-            Assert.Equal(today.Area, made.Value.Area);
-            Assert.Equal(1, made.Value.Report.Edges.Count(e => e.TangentTo is not null));
-            var said = Assert.Single(made.Diagnostics, d => d.Code == ModelingDiagnostics.PatchTangentFace);
-            Assert.False(said.IsError);
-            Assert.Equal(4, Value(said, "edge"));
-        }
-        finally
-        {
-            PatchBuilder.PartsBeside.Value = false;
-        }
+        var one = Patch.Make(leaving, options with { TangentTo = [Below()] });
+        Assert.True(one.IsSuccess, one.Error?.Message);
+        var made = Patch.Make(leaving, options with { TangentTo = [around] });
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Equal(one.Value.Area, made.Value.Area, 1e-9);
+        Assert.Equal(1, made.Value.Report.Edges.Count(e => e.TangentTo is not null));
+        var said = Assert.Single(made.Diagnostics, d => d.Code == ModelingDiagnostics.PatchTangentFace);
+        Assert.False(said.IsError);
+        Assert.Equal(4, Value(said, "edge"));
     }
 
     // A notch in a tube's wall, its arc whole and part of the upright beside it, asked as a plate, which can't be made with
-    // both held: it is made as without the switch, and that is said
+    // both held: it is made with the arc alone held, as beside the tube below the notch, and that is said
     [Fact]
     public void A_plate_that_cannot_hold_an_edge_along_part_of_an_edge_is_made_without_it_and_says_so()
     {
@@ -265,21 +264,14 @@ public class PatchFoldTests
             return P(r * Math.Cos(x * Math.PI / 2), r * Math.Sin(x * Math.PI / 2), Up);
         }, 1);
         IShape[] loop = [arc, Line(P(Radius, 0, 0), P(Radius, 0, Up)), over, Line(P(0, Radius, Up), P(0, Radius, 0))];
-        var options = new PatchOptions { TangentTo = [side], Tolerance = 0.005, AngularTolerance = Angle.FromDegrees(0.05), VariationalFirst = false };
-        var today = Patch.Make(loop, options);
-        Assert.True(today.IsSuccess, today.Error?.Message);
-        PatchBuilder.PartsBeside.Value = true;
-        try
-        {
-            var made = Patch.Make(loop, options);
-            Assert.True(made.IsSuccess, made.Error?.Message);
-            Assert.Equal(today.Value.Area, made.Value.Area);
-            Assert.Contains(made.Diagnostics, d => d.Code == ModelingDiagnostics.PatchTangentFace && !d.IsError && d.Message.Contains("with it held the patch couldn't be made"));
-        }
-        finally
-        {
-            PatchBuilder.PartsBeside.Value = false;
-        }
+        Face below = new Cylinder(Radius, 20).Intersect([(IShape)(Placement.Translation(50, 50, -50) * new Box(100, 100, 100))]).Value.Faces().Single(f => f.GeometryKind == GeometryKind.Cylinder);
+        var options = new PatchOptions { Tolerance = 0.005, AngularTolerance = Angle.FromDegrees(0.05), VariationalFirst = false };
+        var one = Patch.Make(loop, options with { TangentTo = [below] });
+        Assert.True(one.IsSuccess, one.Error?.Message);
+        var made = Patch.Make(loop, options with { TangentTo = [side] });
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Equal(one.Value.Area, made.Value.Area, 1e-3);
+        Assert.Contains(made.Diagnostics, d => d.Code == ModelingDiagnostics.PatchTangentFace && !d.IsError && d.Message.Contains("with it held the patch couldn't be made"));
     }
 
     // A wall like Ribbon's, its two ends bent out in the middle by 3 mm, which makes six sides: a fill

@@ -120,7 +120,7 @@ internal static partial class PatchBuilder
         public bool Curved { get; set; }                 // asked curvature continuous to it (G2), not only tangent
         public Edge SupportEdge { get; set; }            // that face's edge along it
         public bool Part { get; set; }                   // it lies along a part of that edge only
-        public bool Beside { get; set; }                 // and another edge is matched to that face whole (PartsBeside)
+        public bool Beside { get; set; }                 // and another edge is matched to that face whole
         public PatchTangentMatch? Match { get; set; }
         private Curve3D? _curve;
         private Interval _range;
@@ -587,13 +587,10 @@ internal static partial class PatchBuilder
 
     // ---- Tangency asked ----
 
-    // Whether an edge along part of a face's edge is held to the face though another edge of the loop is matched to one of the
-    // face's edges whole. Off until agreed: without it such an edge is passed over, as before decision 84303, and patches
-    // made so today would change shape
-    internal static readonly AsyncLocal<bool> PartsBeside = new();
-
     // Each face asked tangent or curvature continuous to, matched to the loop's edges lying on it. A face in both lists is
-    // one face, asked curvature continuous (which is tangent too)
+    // one face, asked curvature continuous (which is tangent too). `beside`: an edge along part of a face's edge is held to
+    // the face though another of the loop's edges is one of the face's whole; else, as for a network surface's fill, it is
+    // passed over (decision 84303)
     private static void MatchTangents(List<Run> loop, PatchOptions options, double match, bool beside)
     {
         var faces = new List<(Face Face, bool Curved)>();
@@ -866,7 +863,7 @@ internal static partial class PatchBuilder
     private static (Face Face, PatchReport Report) Built(Request request)
     {
         var (applied, join, diagonal) = Tolerances(request.Edges, request.Options);
-        return ToleranceSizes.Judging(applied, "patch", diagonal, double.PositiveInfinity, () => Built(request, applied, join, diagonal, PartsBeside.Value), made => made.Report.Deviation);
+        return ToleranceSizes.Judging(applied, "patch", diagonal, double.PositiveInfinity, () => Built(request, applied, join, diagonal, beside: request.Through is null), made => made.Report.Deviation);
     }
 
     private static (Face Face, PatchReport Report) Built(Request request, AppliedTolerance applied, double join, double diagonal, bool beside)
@@ -879,8 +876,7 @@ internal static partial class PatchBuilder
         var held = runs.Where(r => r.Beside).ToList();
         if (held.Count > 0)
         {
-            // Such an edge is held where the patch can be made so; where it can't, the patch is made without, as it is with
-            // PartsBeside off, and that is said
+            // Such an edge is held where the patch can be made so; where it can't, the patch is made without, and that is said
             try
             {
                 return Built(request, applied, join, diagonal, runs);
@@ -905,7 +901,7 @@ internal static partial class PatchBuilder
     }
 
     // The edges along part of a face's edge, beside one matched to that face whole, that no surface can be tangent along as
-    // the loop meets at their corners: left as they are with PartsBeside off, not tangent, and said
+    // the loop meets at their corners: passed over, not tangent, and said
     private static void PassOver(List<Run> runs, PatchOptions options, double size)
     {
         while (true)

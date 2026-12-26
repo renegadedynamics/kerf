@@ -1084,7 +1084,9 @@ public static class ModelingDiagnostics
 
     /// <summary>
     /// A face given to <see cref="PatchOptions.TangentTo"/> holds none of the loop's edges, or an edge of the loop lies on
-    /// two of the faces: the face (and edge) are its shapes: <c>modeling.patch-tangent-face</c>.
+    /// two of the faces: the face (and edge) are its shapes. As a warning, an edge along part of one of the face's edges,
+    /// beside another matched to that face whole, couldn't be held tangent and was passed over (value <c>edge</c>, from 1,
+    /// in the order given; the edge and the face its shapes): <c>modeling.patch-tangent-face</c>.
     /// </summary>
     public static DiagnosticCode PatchTangentFace { get; } = new("modeling.patch-tangent-face");
 
