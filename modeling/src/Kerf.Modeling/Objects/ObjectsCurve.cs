@@ -455,6 +455,16 @@ public class BSpline : BaseEdgeObject
         var knotList = knots.ToList();
         if (knotList.Count == 0)
             throw new LayerArgumentException("B-spline requires at least one knot");
+        for (int i = 0; i < knotList.Count; i++)
+            if (!double.IsFinite(knotList[i]) || (i > 0 && knotList[i] < knotList[i - 1]))
+                throw Failures.Expected(ModelingDiagnostics.ConstructionFailed, $"A B-spline's knots must be finite numbers that never go down: knot {i} (from 0) is {Formatting.Number(knotList[i])}{(i > 0 ? $", after {Formatting.Number(knotList[i - 1])}" : "")}.");
+        var poleList = controlPoints.ToList();
+        for (int i = 0; i < poleList.Count; i++)
+            Checks.Finite(poleList[i], $"A B-spline's control point {i} (from 0)");
+        // One that isn't periodic has as many knots, each counted as often as it is repeated, as this; said before the
+        // kernel says its poles and degree don't match
+        if (!periodic && degree >= 1 && knotList.Count != poleList.Count + degree + 1)
+            throw Failures.Expected(ModelingDiagnostics.ConstructionFailed, $"A B-spline of {poleList.Count} control points and degree {degree} needs {poleList.Count + degree + 1} knots (points + degree + 1, a repeated one counted each time); it was given {knotList.Count}.");
         var uniqueKnots = new List<double> { knotList[0] };
         var multiplicities = new List<int> { 1 };
         foreach (var knot in knotList.Skip(1))
@@ -467,7 +477,7 @@ public class BSpline : BaseEdgeObject
                 multiplicities.Add(1);
             }
         }
-        var poles = EdgeExtensions.PointArray(controlPoints.ToList());
+        var poles = EdgeExtensions.PointArray(poleList);
         var weightList = weights?.ToList() ?? [];
         var curve = new BSplineCurve3D(poles, [.. uniqueKnots], [.. multiplicities], degree, periodic,
                                        weightList.ToArray());

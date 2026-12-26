@@ -533,6 +533,13 @@ Sketch objects: `Rectangle`, `RectangleRounded`, `Circle`, `Ellipse`, `Polygon`,
 `Triangle`, the `Slot…` family, `Superellipse`. Curves: `Line`, `Polyline`, `CenterArc`, `ThreePointArc`,
 `TangentArc`, `RadiusArc`, `Spline`, `Bezier`, `Helix`, `FilletPolyline` and others, as in build123d.
 
+**Arguments at their limits.** One rule for every angle that is swept (`Cylinder`, `Revolve`, `CenterArc` and the other
+arcs, a `Circle`'s sector): 0° and more than a full turn are refused, and a full turn with a hair of rounding on it is
+the full turn. A shape at its limit is made: `RectangleRounded(20, 10, 5)` has round ends, and a square of 10 extruded 5
+at a taper of 45° is a pyramid. Past the limit the refusal names the argument and the most that would do. A `Helix`'s
+pitch is measured along its axis, on a cone too: it turns height / pitch times. `SlotCurve` round a closed curve is a
+ring.
+
 **`FillOutline` makes one face from one closed loop of curves,** and every curve given must be part of it. A line across
 the loop, a tail or a second loop is a failure with `modeling.curves-left-out`, saying how many edges were left out and
 where the first is, the edges as the error's shapes; build123d's `make_face` drops them silently. Curves that don't
@@ -733,6 +740,9 @@ Sketch arc = new Text("ROUND THE ARC", 6, new ModelTextOptions { Font = "Liberat
 - The settings are a `ModelTextOptions`: `Font`, `FontPath`, `FontStyle`, `HorizontalAlignment`, `VerticalAlignment`,
   `Align`, `Path`, `PositionOnPath`, `SingleLineWidth` and `Rotation`. `text.Options` holds them as used (the family
   found, its file, the strokes' width), so `new Text(t.Content, t.FontSize, t.Options)` makes the same text.
+- `PositionOnPath`, 0 to 1, is where on the path the text's insertion point goes: its start with
+  `HorizontalAlignment = TextAlign.Left`, its middle with `Center`, the default. Letters past an end of an open path run on
+  straight there, with a warning, `modeling.text-failed`.
 - Fonts are found by family among those installed for everyone and for you, on Windows, macOS and Linux, or read
   from `FontPath`. Kerf's default is Liberation Sans, which it carries, so text that names no font is the same on every
   machine (build123d's is Arial, which most Linux machines haven't). Where a family asked for isn't installed,
@@ -2556,10 +2566,12 @@ string front = Svg.WriteToString(part.Shape.ProjectLines(Camera.Front).Value,
 - The page is full size in millimetres with a 5 mm margin unless `SvgOptions` says otherwise (`PageWidth`,
   `PageHeight`, `Scale`, `Unit`, `VisibleStyle`, `HiddenStyle`, `Background`).
 - `DrawingOptions` chooses the method (exact, or the faster polygonal one) and whether hidden lines are computed at all.
+- `new DrawingOptions { IncludeSeams = false }` leaves out the seams, such as the line up a cylinder's side.
 - `DrawingOperations.ProjectLines(shapes, camera)` draws several shapes together, each hiding the others' lines.
 - OCCT's exact hiding occasionally draws a line visible behind the part or hidden with nothing in front.
   `new DrawingOptions { CheckVisibility = true }` checks each line by its sight line to the eye; a drawing it finds
-  wrong is a failure, `drawing.visibility-wrong`, and `TryGetInvalid` still gives you the drawing. It is off by
+  wrong is a failure, `drawing.visibility-wrong`, and `TryGetInvalid` still gives you the drawing. A covered line that
+  lies on one rightly visible draws the same, so it passes. The check is off by
   default because it adds about a fifth to a drawing's time.
 
 ### DXF: for other CAD programs and laser cutters

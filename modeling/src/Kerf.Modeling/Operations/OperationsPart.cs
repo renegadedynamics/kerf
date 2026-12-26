@@ -9,8 +9,14 @@ public static partial class Operations
 
     /// <summary>
     /// <paramref name="target"/>, a solid, with a draft of <paramref name="angle"/> applied to the faces about
-    /// <paramref name="neutralPlane"/>.
+    /// <paramref name="neutralPlane"/>. A draft spreads over the faces that run smoothly into those given: one side of a box
+    /// whose upright corners are rounded takes all four sides with it, through the rounds. Draft first and round after to lean
+    /// one alone.
     /// </summary>
+    /// <param name="target">The solid.</param>
+    /// <param name="faces">The faces to draft: planes, cylinders or cones.</param>
+    /// <param name="neutralPlane">Where the faces keep their size.</param>
+    /// <param name="angle">The angle, between -90° and 90°.</param>
     /// <exception cref="ArgumentException">The target isn't a single solid.</exception>
     /// <returns>
     /// The drafted part, or the failure (<see cref="ModelingDiagnostics.DraftFailed"/>) if the draft can't be made, a face

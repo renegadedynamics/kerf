@@ -618,7 +618,7 @@ public static class ModelingDiagnostics
 
     /// <summary>
     /// A single-stroke font's text couldn't be outlined: its strokes' width makes faces that aren't valid:
-    /// <c>modeling.text-failed</c>. The kernel's own failures keep their codes (<c>font.missing-glyph</c>, <c>font.malformed</c>).
+    /// <c>modeling.text-failed</c>. As a warning, letters of a text on a path lie past the path's ends. The kernel's own failures keep their codes (<c>font.missing-glyph</c>, <c>font.malformed</c>).
     /// </summary>
     public static DiagnosticCode TextFailed { get; } = new("modeling.text-failed");
 
