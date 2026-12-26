@@ -168,7 +168,7 @@ internal static partial class FilletLimits
     /// it takes material on a concave edge and adds it on a convex one.
     /// </summary>
     internal static Diagnostic? VolumeChangeProblem(Shape solid, Shape made, IReadOnlyList<(Edge Edge, double Reach)> reaches, string what, string size,
-                                                    bool flatFacesOnly = false)
+                                                    bool flatFacesOnly = false, double? before = null)
     {
         if (solid.AllSolids().Length == 0 || made.AllSolids().Length == 0)
         {
@@ -199,6 +199,22 @@ internal static partial class FilletLimits
                 mostGained += tube;
             }
         }
+        // A part made here of one already measured, without a feature: its own volume is known, and the change is the faces' that differ
+        // (decision 86109)
+        if (before is { } known)
+        {
+            double change;
+            try
+            {
+                change = Apart(made, solid);
+            }
+            catch (ArithmeticException)
+            {
+                return null;
+            }
+            return ResultVolumes.ChangeProblem(known, known + change, mostLost, mostGained, what, $"{size} on these edges");
+        }
+
         // The comparison every local operation's check shares (decision 3139)
         return ResultVolumes.ChangeProblem(solid, made, mostLost, mostGained, what, $"{size} on these edges");
     }
