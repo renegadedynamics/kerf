@@ -218,13 +218,24 @@ public class PatchFoldTests
         Assert.NotEqual(one.Area, both.Area, 1e-4);
     }
 
-    // A network surface's fill passes such an edge over, as before: only patches' change was agreed
+    // A network surface's fill passes such an edge over, as before, and is the same surface as one asked tangent along the
+    // whole edge alone: only patches' change was agreed (decision 84303)
     [Fact]
-    public void A_network_holds_only_the_whole_edge()
+    public void A_network_holds_only_the_whole_edge_as_before()
     {
         var (around, loop) = Notch();
-        var made = NetworkSurface.Make([loop[0], loop[2]], [loop[3], loop[1]], new NetworkSurfaceOptions { TangentTo = [around] }).Value;
-        Assert.Equal(1, made.Report.Sections.Concat(made.Report.Rails).Count(c => c.TangentAngle is not null));
+        Result<NetworkSurface> Net(Face to) => NetworkSurface.Make([loop[0], loop[2]], [loop[3], loop[1]], new NetworkSurfaceOptions { TangentTo = [to] });
+        Result<NetworkSurface> made = Net(around), whole = Net(Below());
+        Assert.True(made.IsSuccess && whole.IsSuccess);
+        Assert.Equal(1, made.Value.Report.Sections.Concat(made.Value.Report.Rails).Count(c => c.TangentAngle is not null));
+        var (a, b) = (made.Value.Faces()[0].ToSurface().Value, whole.Value.Faces()[0].ToSurface().Value);
+        var (u, v) = a.Bounds;
+        for (int i = 0; i <= 8; i++)
+            for (int j = 0; j <= 8; j++)
+            {
+                double s = u.Minimum + (u.Maximum - u.Minimum) * i / 8, t = v.Minimum + (v.Maximum - v.Minimum) * j / 8;
+                Assert.InRange(a.Evaluate(s, t).DistanceTo(b.Evaluate(s, t)), 0, 1e-9);
+            }
     }
 
     // Where the loop leaves the face at the end of the partial edge, no surface can be held there: the patch is made as if
