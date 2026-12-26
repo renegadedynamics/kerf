@@ -354,6 +354,12 @@ public static partial class OffsetOperations
         {
             return unverified is null ? made : Result<ShapeWithHistory<T>>.Success(built, [.. made.Diagnostics, unverified]);
         }
+        // Decision 87502: a fold is cut away along its crease, and what that leaves passes every check a first result does, or the
+        // refusal stands
+        if (wrong is { } folded && folded.Code == OffsetDiagnostics.TooLarge && Creased(built!, options) is { } creased)
+        {
+            return Result<ShapeWithHistory<T>>.Success(creased.Made, [.. made.Diagnostics, .. Warned(creased.Unverified)]);
+        }
         if (MitredInstead(input, options, cancellationToken) is { } mitred
             && Build(mitred, null) is var retried
             && retried.TryGetValue(out ShapeWithHistory<T>? other)
@@ -416,7 +422,14 @@ public static partial class OffsetOperations
                         : Result<ShapeWithHistory<T>>.Failure(FacesMeetPlaced(meet, made.Diagnostics));
                 }
             }
-            return wrong is null ? made : Result<ShapeWithHistory<T>>.Invalid(built!, wrong, made.Diagnostics);
+            if (wrong is not null)
+            {
+                return Result<ShapeWithHistory<T>>.Invalid(built!, wrong, made.Diagnostics);
+            }
+            // Nothing made, or nothing valid: a bend tighter than the distance is said, after the engine's own account (decision 87501)
+            return made.IsSuccess || OffsetFolds.Note(input, distance, openings, what, cancellationToken) is not { } note ? made
+                : made.TryGetInvalid(out ShapeWithHistory<T>? notValid) ? Result<ShapeWithHistory<T>>.Invalid(notValid, [.. made.Diagnostics, note])
+                : Result<ShapeWithHistory<T>>.Failure([.. made.Diagnostics, note]);
         }
 
         // Faces moved inwards that meet those facing them, where the first failure says no more (nothing made, not valid, a face
@@ -431,6 +444,27 @@ public static partial class OffsetOperations
                     : null;
             }
             return meetCache;
+        }
+
+        (ShapeWithHistory<T> Made, Diagnostic? Unverified)? Creased(ShapeWithHistory<T> result, OffsetOptions with)
+        {
+            ShapeWithHistory<T> at = result;
+            // One fold at a time, each cut taking one away
+            for (int k = 0; k < MostFolds; k++)
+            {
+                if (OffsetFolds.Find(input, distance, with.Tolerance, at.Shape.AsShape(), openings, Images(at.History), cancellationToken) is not { } fold)
+                {
+                    break;
+                }
+                Cancellation.ThrowIfRequested(cancellationToken);
+                if (OffsetCreases.Trim(at.Shape.AsShape(), fold, input, distance, Math.Clamp(with.Tolerance / 10, Tolerances.Linear, 1e-5)) is not { } trimmed
+                    || !trimmed.Shape.TryAs(out T shape))
+                {
+                    return null;
+                }
+                at = new ShapeWithHistory<T>(shape, at.History.Then(trimmed.History));
+            }
+            return Validity.Problem(at.Shape.AsShape(), what) is null && Wrong(at, with.Join, out Diagnostic? notChecked) is null ? (at, notChecked) : null;
         }
 
         // The error if the result is wrong, or null, with the warning if it couldn't be checked for a face left out. That check
@@ -449,6 +483,11 @@ public static partial class OffsetOperations
             {
                 return null;
             }
+            // Decision 87501: a face moved past the radius of a hollow bend in it, its fold still in the result
+            if (OffsetFolds.Check(input, distance, options.Tolerance, shape, openings, Images(result.History), what, cancellationToken) is { } fold)
+            {
+                return fold;
+            }
             if (Crossing(input, distance, join, openings, outward, result.History, what) is { } crossing)
             {
                 return crossing;
@@ -463,6 +502,9 @@ public static partial class OffsetOperations
             return reach;
         }
     }
+
+    // Folds of one offset cut away, one after another
+    private const int MostFolds = 24;
 
     private static ImmutableArray<Diagnostic> Warned(Diagnostic? warning) => warning is null ? [] : [warning];
 

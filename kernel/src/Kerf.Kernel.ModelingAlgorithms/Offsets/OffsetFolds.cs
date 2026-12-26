@@ -1,0 +1,484 @@
+// Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
+
+using System.Globalization;
+using Kerf.Construction;
+using Kerf.Engine;
+using Kerf.Engine.Topology.Adaptors;
+using Kerf.Engine.Topology.Brep;
+using Kerf.Engine.Topology.Tools;
+using Kerf.Geometry;
+using Kerf.Measurement;
+using Kerf.Topology;
+
+namespace Kerf.Offsets;
+
+/// <summary>
+/// Whether an offset still holds a part that folded over itself: a face moved further than the radius of a bend that is hollow on
+/// the side it moves to (decision 87501). The moved surface turns back on itself there, in a swallow's tail whose points are
+/// nearer the face than the distance, and the engine's offset kept it, valid, without a word.
+/// </summary>
+/// <remarks>
+/// <para><b>What is proved.</b> At a point p of a face whose normal curvature towards the side it moves to is k, the point moved
+/// by d &gt; 1 / k along the normal is nearer than d to the face: p isn't the face's nearest point to it, not even among those
+/// round it. So the moved point has no place on the result's boundary. It is measured, not assumed: its distance to a
+/// point of the face, and to the moved face as the result holds it. Only where the first is short of the distance by more than
+/// the tolerance and the second is nothing is the result called wrong, so a failure is a proof. A bend the trimmed face doesn't
+/// reach is never looked at, and one whose moved part the faces beside it cut away isn't found on the result.</para>
+/// <para><b>What is sampled.</b> Where the bends are: each span between a surface's knots at four points a side, the
+/// face's edges, and a climb from the tightest found. A bend narrower than that inside one span could be missed, which a
+/// polynomial span of ordinary degree doesn't have. The round joins along the edges between two faces are tried too, as an edge can
+/// bend tighter than either face.</para>
+/// </remarks>
+internal static class OffsetFolds
+{
+    // Points a side of a span between knots
+    private const int PerSpan = 4;
+
+    // Points a side of a face, past which a span has two
+    private const int Side = 160;
+
+    // Moved points tried of one face, spread through those folded
+    private const int Tried = 16;
+
+    // Directions tried across a round join
+    private const int Fan = 5;
+
+    /// <summary>A place where a face, or the round join of an edge, bends towards the side it is moved to: its radius of
+    /// curvature there, the point, and the way it moves.</summary>
+    internal readonly record struct Bend(double Radius, Point3D At, Vector3D Way);
+
+    /// <summary>A fold the result holds: the face or edge whose offset it is and its tightest bend, the face of the result that
+    /// holds it, the bend moved to the point nearest the input, that point, how far from the input it is, and other points as
+    /// folded.</summary>
+    internal readonly record struct Fold(Shape Source, Bend Tightest, Face Holds, Bend Bend, Point3D At, double Away, Point3D[] Others);
+
+    /// <summary>
+    /// The error naming the face (or edge) of <paramref name="input"/> whose moved surface folds over itself in
+    /// <paramref name="result"/>, or null. <paramref name="images"/> says what became of a face or an edge; without it (a
+    /// repair keeps none) every face of the result is asked.
+    /// </summary>
+    internal static Diagnostic? Check(Shape input, double distance, double tolerance, Shape result, IReadOnlyCollection<Face> openings,
+                                      Func<Shape, IEnumerable<Shape>>? images, string what, CancellationToken cancellationToken) =>
+        Find(input, distance, tolerance, result, openings, images, cancellationToken) is { } fold ? Said(fold, distance, what) : null;
+
+    /// <summary>A fold as the error <c>offset.too-large</c>.</summary>
+    internal static Diagnostic Said(in Fold fold, double distance, string what)
+    {
+        double asked = Math.Abs(distance);
+        string which = fold.Source.Type == ShapeKind.Face ? OffsetReach.Describe(fold.Source) : "the round join along an edge";
+        return Diagnostic.Error(OffsetDiagnostics.TooLarge,
+                $"{what} is wrong: {which} was moved {Number(asked)} into a hollow bend of radius {Number(fold.Tightest.Radius)}, at {Place(fold.Tightest.At)}, so its offset folds over itself there: at {Place(fold.At)} it is only {Number(fold.Away)} from the face. Up to {fold.Tightest.Radius.ToString("G12", CultureInfo.CurrentCulture)}, that radius, it doesn't fold.")
+            .WithShapes([fold.Source])
+            .WithValue(DiagnosticValue.Bound, fold.Tightest.Radius).WithValue("distance", asked).WithValue("nearest", fold.Away);
+    }
+
+    /// <summary>A fold the result holds, or null, as <see cref="Check"/>.</summary>
+    internal static Fold? Find(Shape input, double distance, double tolerance, Shape result, IReadOnlyCollection<Face> openings,
+                               Func<Shape, IEnumerable<Shape>>? images, CancellationToken cancellationToken)
+    {
+        double asked = Math.Abs(distance);
+        foreach (var (source, bends) in Folded(input, distance, openings, cancellationToken))
+        {
+            Face[] made = images is null
+                ? [.. result.AllFaces()]
+                : [.. images(source).SelectMany(static s => s.Type == ShapeKind.Face ? [(Face)s] : s.AllFaces()).Where(f => !f.IsSame(source))];
+            if (made.Length == 0)
+            {
+                continue;
+            }
+            OffsetNearest[] near = [.. NearestFaces(input, source).Select(static f => new OffsetNearest(f))];
+            double on = Math.Max(Tolerances.Linear, made.Max(static f => Tool.Tolerance(f)));
+            // A moved point this near the face or nearer is the result's to its tolerance
+            double least = asked - on - Math.Max(Tolerances.Linear, Math.Min(tolerance, 1e-3 * asked));
+            // The nearest first: the first the result holds is the worst
+            var folded = Spread(bends).Select(b => (Bend: b, At: b.At.Translated(b.Way * asked)))
+                         .Select(b => (b.Bend, b.At, Away: near.Min(f => f.To(b.At)))).Where(b => b.Away < least && b.Away > 2 * on).OrderBy(static b => b.Away).ToList();
+            foreach (var (bend, moved, away) in folded)
+            {
+                Cancellation.ThrowIfRequested(cancellationToken);
+                foreach (Face face in made)
+                {
+                    if (Within(face, moved, on))
+                    {
+                        return new Fold(source, bends[0], face, bend, moved, away, [.. folded.Select(static b => b.At).Where(at => at != moved && Within(face, at, on))]);
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    /// <summary>The face itself, or an edge's two faces.</summary>
+    internal static Face[] NearestFaces(Shape input, Shape source) =>
+        source.Type == ShapeKind.Face ? [(Face)source] : [.. input.AllFaces().Where(f => f.AllEdges().Any(e => e.IsSame(source)))];
+
+    /// <summary>A note for an offset that couldn't be built where a face bends tighter than the distance on the side it is moved to, the
+    /// likely reason, or null: the face, where, the bend's radius.</summary>
+    internal static Diagnostic? Note(Shape input, double distance, IReadOnlyCollection<Face> openings, string what, CancellationToken cancellationToken)
+    {
+        (Shape Source, Bend Bend)? tightest = null;
+        foreach (var (source, bends) in Folded(input, distance, openings, cancellationToken))
+        {
+            if (tightest is not { } known || bends[0].Radius < known.Bend.Radius)
+            {
+                tightest = (source, bends[0]);
+            }
+        }
+        return tightest is not { } found
+            ? null
+            : Diagnostic.Info(OffsetDiagnostics.TooLarge,
+                    $"{what} moves {(found.Source.Type == ShapeKind.Face ? OffsetReach.Describe(found.Source) : "the round join along an edge")} {Number(Math.Abs(distance))} into a hollow bend of radius {Number(found.Bend.Radius)}, at {Place(found.Bend.At)}, where its offset folds over itself, which is likely why. Up to that radius it doesn't.")
+                .WithShapes([found.Source]).WithValue(DiagnosticValue.Bound, found.Bend.Radius);
+    }
+
+    /// <summary>Each face and edge of the input that bends tighter than the distance on the side it moves to, with where, the
+    /// tightest first.</summary>
+    internal static IEnumerable<(Shape Source, List<Bend> Bends)> Folded(Shape input, double distance, IReadOnlyCollection<Face> openings, CancellationToken cancellationToken)
+    {
+        double asked = Math.Abs(distance);
+        var done = new HashSet<Shape>(ShapeComparer.Same);
+        var ways = new Dictionary<Shape, List<(Face Face, Edge Edge)>>(ShapeComparer.Same);
+        foreach (Face face in input.AllFaces())
+        {
+            Cancellation.ThrowIfRequested(cancellationToken);
+            if (face.Orientation is not (Orientation.Forward or Orientation.Reversed) || !done.Add(face) || openings.Any(o => o.IsSame(face)))
+            {
+                continue;
+            }
+            foreach (Edge edge in face.AllEdges())
+            {
+                if (!edge.IsDegenerate && !Tool.IsClosed(edge, face))
+                {
+                    if (!ways.TryGetValue(edge, out var of))
+                    {
+                        ways[edge] = of = [];
+                    }
+                    of.Add((face, edge));
+                }
+            }
+            if (OfFace(face, distance) is { Count: > 0 } bends)
+            {
+                yield return (face, bends);
+            }
+        }
+        foreach (var (edge, of) in ways)
+        {
+            Cancellation.ThrowIfRequested(cancellationToken);
+            if (of.Count == 2 && OfJoin((Edge)edge, of[0].Face, of[1].Face, distance) is { Count: > 0 } bends)
+            {
+                yield return (edge, bends);
+            }
+        }
+    }
+
+    // The points of a face that fold, the tightest first, or null
+    private static List<Bend>? OfFace(Face face, double distance)
+    {
+        var surface = new FaceSurfaceAdaptor(face);
+        SurfaceKind kind = surface.GetType();
+        double asked = Math.Abs(distance);
+        // An elementary surface's own geometry says when nothing of it folds
+        if (kind == SurfaceKind.Plane
+            || kind is SurfaceKind.Cylinder or SurfaceKind.Cone or SurfaceKind.Sphere or SurfaceKind.Torus
+               && (OffsetLimits.Of(face, distance, sample: false) is not { } limit || asked <= limit.Radius))
+        {
+            return null;
+        }
+        BrepTools.UVBounds(face, out double u0, out double u1, out double v0, out double v1);
+        if (!(double.IsFinite(u0) && double.IsFinite(u1) && double.IsFinite(v0) && double.IsFinite(v1)) || !(u1 > u0) || !(v1 > v0))
+        {
+            return null;
+        }
+        double way = Math.Sign(distance) * (face.Orientation == Orientation.Reversed ? -1 : 1);
+        double[] us = Samples(surface, true, u0, u1, kind == SurfaceKind.SurfaceOfRevolution);
+        double[] vs = Samples(surface, false, v0, v1, kind == SurfaceKind.SurfaceOfExtrusion);
+        var values = new double[us.Length, vs.Length];
+        double sharpest = 0;
+        for (int i = 0; i < us.Length; i++)
+        {
+            for (int j = 0; j < vs.Length; j++)
+            {
+                values[i, j] = Curvature(surface, us[i], vs[j], way, out _, out _);
+                sharpest = Math.Max(sharpest, values[i, j]);
+            }
+        }
+        // Nothing near the distance: between the samples of a span the curvature isn't three times theirs
+        if (sharpest * asked < 1.0 / 3)
+        {
+            return null;
+        }
+        double tolerance = Math.Max(Tolerances.Linear, Tool.Tolerance(face));
+        FClass2d? within = null;
+        bool In(double u, double v) => (within ??= new FClass2d(face, tolerance)).Perform(new Point2D(u, v)) != Containment.Out;
+        var found = new List<(double Bend, double U, double V)>();
+        var climbs = new List<(double Bend, double U, double V)>();
+        for (int i = 0; i < us.Length; i++)
+        {
+            for (int j = 0; j < vs.Length; j++)
+            {
+                double value = values[i, j];
+                if (value * asked < 1.0 / 3)
+                {
+                    continue;
+                }
+                bool peak = true;
+                for (int a = Math.Max(0, i - 1); peak && a <= Math.Min(us.Length - 1, i + 1); a++)
+                {
+                    for (int b = Math.Max(0, j - 1); peak && b <= Math.Min(vs.Length - 1, j + 1); b++)
+                    {
+                        peak = values[a, b] <= value;
+                    }
+                }
+                bool folds = value * asked > 1;
+                if ((folds || peak) && In(us[i], vs[j]))
+                {
+                    if (folds)
+                    {
+                        found.Add((value, us[i], vs[j]));
+                    }
+                    if (peak)
+                    {
+                        climbs.Add((value, us[i], vs[j]));
+                    }
+                }
+            }
+        }
+        // The face's own edges, whose points a grid of its parameters can miss where it is trimmed
+        foreach (Edge edge in face.AllEdges())
+        {
+            if (Tool.CurveOnSurface(edge, face, out double first, out double last) is not { } curve || !double.IsFinite(first) || !double.IsFinite(last))
+            {
+                continue;
+            }
+            for (int k = 0; k <= 4 * PerSpan; k++)
+            {
+                Point2D at = curve.Value(first + (last - first) * k / (4 * PerSpan));
+                double value = Curvature(surface, at.X, at.Y, way, out _, out _);
+                if (value * asked > 1)
+                {
+                    found.Add((value, at.X, at.Y));
+                }
+                if (value * asked > 1.0 / 3)
+                {
+                    climbs.Add((value, at.X, at.Y));
+                }
+            }
+        }
+        climbs.Sort(static (a, b) => b.Bend.CompareTo(a.Bend));
+        double du = (u1 - u0) / Math.Max(1, us.Length - 1), dv = (v1 - v0) / Math.Max(1, vs.Length - 1);
+        foreach (var start in climbs.Take(6))
+        {
+            var top = Climb(start, du, dv);
+            if (top.Bend * asked > 1)
+            {
+                found.Add(top);
+            }
+        }
+        if (found.Count == 0)
+        {
+            return null;
+        }
+        found.Sort(static (a, b) => b.Bend.CompareTo(a.Bend));
+        return [.. found.Select(f =>
+        {
+            Curvature(surface, f.U, f.V, way, out Point3D point, out Vector3D normal);
+            return new Bend(1 / f.Bend, point, normal);
+        })];
+
+        // The tightest bend near a point, inside the face: the best of the eight points round it, the steps halved where none is
+        (double Bend, double U, double V) Climb((double Bend, double U, double V) best, double stepU, double stepV)
+        {
+            for (int k = 0; k < 60; k++)
+            {
+                var from = best;
+                for (int a = -1; a <= 1; a++)
+                {
+                    for (int b = -1; b <= 1; b++)
+                    {
+                        double u = Math.Clamp(from.U + a * stepU, u0, u1), v = Math.Clamp(from.V + b * stepV, v0, v1);
+                        double value = Curvature(surface, u, v, way, out _, out _);
+                        if (value > best.Bend * (1 + 1e-12) && In(u, v))
+                        {
+                            best = (value, u, v);
+                        }
+                    }
+                }
+                if (best == from)
+                {
+                    (stepU, stepV) = (stepU / 2, stepV / 2);
+                    if (stepU <= 1e-9 * (u1 - u0) && stepV <= 1e-9 * (v1 - v0))
+                    {
+                        break;
+                    }
+                }
+            }
+            return best;
+        }
+    }
+
+    // The points of an edge's round join that fold, the tightest first, or null: across the join, from one face's normal to the
+    // other's, the edge's own curvature towards each direction
+    private static List<Bend>? OfJoin(Edge edge, Face one, Face other, double distance)
+    {
+        var curve = new EdgeCurveAdaptor(edge);
+        if (curve.GetType() == CurveKind.Line)
+        {
+            return null;
+        }
+        double asked = Math.Abs(distance);
+        if (Tool.CurveOnSurface(edge, one, out double first, out double last) is not { } onOne
+            || Tool.CurveOnSurface(edge, other, out double first2, out double last2) is not { } onOther
+            || !double.IsFinite(first) || !double.IsFinite(last) || Math.Abs(first2 - first) + Math.Abs(last2 - last) > 1e-9 * (Math.Abs(last - first) + 1))
+        {
+            return null;
+        }
+        FaceSurfaceAdaptor surfaceOne = new(one), surfaceOther = new(other);
+        double wayOne = Math.Sign(distance) * (one.Orientation == Orientation.Reversed ? -1 : 1), wayOther = Math.Sign(distance) * (other.Orientation == Orientation.Reversed ? -1 : 1);
+        var found = new List<Bend>();
+        double[] at = Samples(curve, first, last);
+        double sharpest = 0, sharp = first;
+        foreach (double t in at)
+        {
+            At(t, found);
+        }
+        if (sharpest * asked > 1.0 / 3)
+        {
+            // The tightest between the samples
+            double step = (last - first) / at.Length;
+            for (int k = 0; k < 40; k++, step /= 2)
+            {
+                double from = sharp;
+                At(Math.Max(first, from - step), found);
+                At(Math.Min(last, from + step), found);
+            }
+        }
+        if (found.Count == 0)
+        {
+            return null;
+        }
+        found.Sort(static (a, b) => a.Radius.CompareTo(b.Radius));
+        return found;
+
+        void At(double t, List<Bend> bends)
+        {
+            curve.D2(t, out Point3D p, out Vector3D d1, out Vector3D d2);
+            double speed = d1.MagnitudeSquared;
+            if (!(speed > 1e-300))
+            {
+                return;
+            }
+            Vector3D bend = (d2 - d1 * (d2.Dot(d1) / speed)) * (1 / speed);
+            if (!(bend.Magnitude * asked > 1.0 / 3))
+            {
+                return;
+            }
+            Point2D uv1 = onOne.Value(t), uv2 = onOther.Value(t);
+            Curvature(surfaceOne, uv1.X, uv1.Y, wayOne, out _, out Vector3D n1);
+            Curvature(surfaceOther, uv2.X, uv2.Y, wayOther, out _, out Vector3D n2);
+            // Faces that meet smoothly have no join, and those that turn right back have no way across it
+            if (n1.Dot(n2) > 1 - 1e-9 || n1.Dot(n2) < -1 + 1e-6)
+            {
+                return;
+            }
+            for (int k = 0; k < Fan; k++)
+            {
+                double angle = Math.Acos(Math.Clamp(n1.Dot(n2), -1, 1)), part = (double)k / (Fan - 1);
+                Vector3D way = (n1 * Math.Sin((1 - part) * angle) + n2 * Math.Sin(part * angle)) * (1 / Math.Sin(angle));
+                double value = bend.Dot(way);
+                if (value > sharpest)
+                {
+                    (sharpest, sharp) = (value, t);
+                }
+                if (value * asked > 1)
+                {
+                    bends.Add(new Bend(1 / value, p, way));
+                }
+            }
+        }
+    }
+
+    // The greatest normal curvature of the surface towards the side moved to, with the point and the unit normal that way; nought where the
+    // surface bends away or has no normal
+    private static double Curvature(FaceSurfaceAdaptor surface, double u, double v, double way, out Point3D point, out Vector3D normal)
+    {
+        surface.D2(u, v, out point, out Vector3D du, out Vector3D dv, out Vector3D duu, out Vector3D dvv, out Vector3D duv);
+        Vector3D across = du.Cross(dv);
+        double e = du.Dot(du), f = du.Dot(dv), g = dv.Dot(dv), area = across.Magnitude;
+        if (!(area > 1e-9 * Math.Sqrt(e * g)) || !(area > 1e-300))
+        {
+            normal = default;
+            return 0;
+        }
+        normal = across * (way / area);
+        double l = duu.Dot(normal), m = duv.Dot(normal), n = dvv.Dot(normal), whole = area * area;
+        double mean = (e * n - 2 * f * m + g * l) / (2 * whole), gauss = (l * n - m * m) / whole;
+        return Math.Max(0, mean + Math.Sqrt(Math.Max(0, mean * mean - gauss)));
+    }
+
+    // Parameters a face is sampled at across one way of it: between its knots, or its ends where it doesn't bend that way or
+    // bends all alike
+    private static double[] Samples(FaceSurfaceAdaptor surface, bool inU, double from, double to, bool alike)
+    {
+        if (alike)
+        {
+            return [from, (from + to) / 2, to];
+        }
+        int spans = inU ? surface.NbUIntervals(Continuity.CN) : surface.NbVIntervals(Continuity.CN);
+        var knots = new NCollection_Array1<double>(1, spans + 1);
+        if (inU)
+        {
+            surface.UIntervals(knots, Continuity.CN);
+        }
+        else
+        {
+            surface.VIntervals(knots, Continuity.CN);
+        }
+        return Between(knots, spans, from, to);
+    }
+
+    private static double[] Samples(EdgeCurveAdaptor curve, double from, double to)
+    {
+        int spans = curve.NbIntervals(Continuity.CN);
+        var knots = new NCollection_Array1<double>(1, spans + 1);
+        curve.Intervals(knots, Continuity.CN);
+        return Between(knots, spans, from, to);
+    }
+
+    private static double[] Between(NCollection_Array1<double> knots, int spans, double from, double to)
+    {
+        int each = Math.Clamp(Side / spans, 2, spans == 1 ? 4 * PerSpan : PerSpan);
+        var at = new List<double>(spans * each + 1);
+        for (int k = 1; k <= spans; k++)
+        {
+            double a = Math.Clamp(knots.Value(k), from, to), b = Math.Clamp(knots.Value(k + 1), from, to);
+            if (!(b > a))
+            {
+                continue;
+            }
+            // A hair inside the span, as the curvature can jump at a knot
+            for (int i = 0; i <= each; i++)
+            {
+                at.Add(a + (b - a) * (i == 0 ? 1e-6 : i == each ? 1 - 1e-6 : (double)i / each));
+            }
+        }
+        return at.Count == 0 ? [from, (from + to) / 2, to] : [from, .. at, to];
+    }
+
+    // The tightest bend, and others spread through the rest
+    private static IEnumerable<Bend> Spread(List<Bend> bends) =>
+        bends.Count <= Tried ? bends : Enumerable.Range(0, Tried).Select(i => bends[(int)((long)i * (bends.Count - 1) / (Tried - 1))]);
+
+    // The distance from a point to a point of the face: never less than to the face
+    private static double Away(Face face, Point3D point) =>
+        face.Distance(ShapeFactory.VertexAt(point)).TryGetValue(out DistanceResult? near) ? near.Value : double.PositiveInfinity;
+
+    private static bool Within(Face face, Point3D point, double tolerance)
+    {
+        BoundingBox box = face.BoundsOrThrow(optimal: false);
+        return !box.IsEmpty && box.Enlarged(tolerance).Contains(point) && Away(face, point) <= tolerance;
+    }
+
+    private static string Place(Point3D p) => $"({Number(p.X)}, {Number(p.Y)}, {Number(p.Z)})";
+
+    private static string Number(double value) => OffsetLimits.Number(value);
+}
