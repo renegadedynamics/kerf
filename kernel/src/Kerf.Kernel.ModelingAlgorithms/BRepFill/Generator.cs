@@ -45,6 +45,12 @@ internal sealed class Generator
     private readonly Dictionary<Shape, Shape> _oldNewShapes = new(ShapeHasher.Instance);
     private readonly ReShape _reshaper = new();
     private bool _mutableInput;
+
+    /// <summary>
+    /// Kerf (decision 86403): the edges between sections on planes, cylinders and cones as lines run by their length, as a
+    /// primitive's are; off, OCCT's Beziers over [0, 1], which a mitred offset can't carry on past their ends.
+    /// </summary>
+    internal bool LinesByLength { get; init; }
     private ThruSectionErrorStatus _status;
     private WorkingOverlay? _overlay; // Kerf: the overlay the sections were written in, finished (unit 10H3)
 
@@ -552,6 +558,51 @@ internal sealed class Generator
 
     //=================================================================================================
 
+    // Kerf (decision 86403): the line between two points, over its length from the first; OCCT's Bezier where not asked for, or for points in one place
+    private Curve3D Straight(Point3D from, Point3D to, out double length)
+    {
+        length = from.DistanceTo(to);
+        if (!LinesByLength || length <= global::Kerf.Engine.Foundation.Precision.Confusion())
+        {
+            length = 1.0;
+            NCollection_Array1<Point3D> ends = new(1, 2);
+            ends[1] = from;
+            ends[2] = to;
+            return new BezierCurve3D(ends);
+        }
+        return new LineCurve3D(from, new Direction3D(new Vector3D(from, to)));
+    }
+
+    // Kerf (decision 86403): the curve of an edge between two sections on a face's surface, up it at u from v = f2 to l2 over the
+    // edge's own range: a line where that is as long as the way (a plane's, cylinder's or cone's edge, or a ruled face's over its own
+    // range), so that a mitred offset can carry it on; else a segment
+    private Curve2D Along(in Edge edge, double u, double f2, double l2, bool ruled = false)
+    {
+        double first = ruled ? f2 : 0.0, last = ruled ? l2 : 1.0;
+        if (!Tool.Degenerated(edge))
+        {
+            Tool.Range(edge, out first, out last);
+        }
+        if (!LinesByLength)
+        {
+            if (ruled)
+            {
+                return new LineCurve2D(new Point2D(u, 0), new Direction2D(Direction2D.D.Y));
+            }
+            NCollection_Array1<Point2D> ends = new(1, 2);
+            ends[1] = new Point2D(u, f2);
+            ends[2] = new Point2D(u, l2);
+            return new BezierCurve2D(ends);
+        }
+        if (Math.Abs((l2 - f2) - (last - first)) <= Max(global::Kerf.Engine.Foundation.Precision.PConfusion(), 1e-12 * (last - first)))
+        {
+            return new LineCurve2D(new Point2D(u, f2 - first), new Direction2D(Direction2D.D.Y));
+        }
+        return new BSplineCurve2D([new Point2D(u, f2), new Point2D(u, l2)], [first, last], [2, 2], 1);
+    }
+
+    //=================================================================================================
+
     private static Edge CreateNewEdge(in Edge edge,
                                              Dictionary<Shape, Shape> copiedEdges,
                                              in Wire wire,
@@ -897,7 +948,6 @@ internal sealed class Generator
                     else
                     {
                         Curve3D cc;
-                        NCollection_Array1<Point3D> extremities = new(1, 2);
                         if (iType == 0)
                         {
                             // general case : Edge3 corresponds to iso U=f1
@@ -906,9 +956,8 @@ internal sealed class Generator
                         else
                         {
                             // particular case : it is required to calculate the curve 3d
-                            extremities[1] = Tool.Pnt(v1f);
-                            extremities[2] = Tool.Pnt(v2f);
-                            cc = new BezierCurve3D(extremities);
+                            // Kerf (decision 86403): a line by its length where asked for, as a primitive's; OCCT's is a Bezier over [0, 1]
+                            cc = Straight(Tool.Pnt(v1f), Tool.Pnt(v2f), out last);
                         }
                         b.MakeEdge(ref edge3, cc, global::Kerf.Engine.Foundation.Precision.Confusion());
                     }
@@ -921,6 +970,10 @@ internal sealed class Generator
                     map[Vf_toMap] = edge3;
                 }
 
+                if (iType != 0)
+                {
+                    last = 1.0; // the first edge's length may be another
+                }
                 bool commonEdge = false;
                 if (map.ContainsKey(Vl_toMap))
                 {
@@ -944,7 +997,6 @@ internal sealed class Generator
                     else
                     {
                         Curve3D cc;
-                        NCollection_Array1<Point3D> extremities = new(1, 2);
                         if (iType == 0)
                         {
                             // general case : Edge4 corresponds to iso U=l1
@@ -953,9 +1005,8 @@ internal sealed class Generator
                         else
                         {
                             // particular case : it is required to calculate the curve 3d
-                            extremities[1] = Tool.Pnt(v1l);
-                            extremities[2] = Tool.Pnt(v2l);
-                            cc = new BezierCurve3D(extremities);
+                            // Kerf (decision 86403): a line by its length where asked for, as a primitive's; OCCT's is a Bezier over [0, 1]
+                            cc = Straight(Tool.Pnt(v1l), Tool.Pnt(v2l), out last);
                         }
                         b.MakeEdge(ref edge4, cc, global::Kerf.Engine.Foundation.Precision.Confusion());
                     }
@@ -1037,8 +1088,9 @@ internal sealed class Generator
                     }
                     else
                     {
-                        b.UpdateEdge(edge3, new LineCurve2D(new Point2D(f1, 0), new Direction2D(Direction2D.D.Y)), face, t);
-                        b.UpdateEdge(edge4, new LineCurve2D(new Point2D(l1, 0), new Direction2D(Direction2D.D.Y)), face, t);
+                        // Kerf (decision 86403): an edge a plane, cylinder or cone beside made runs by its length, not over the surface's range
+                        b.UpdateEdge(edge3, Along(edge3, f1, f2, l2, ruled: true), face, t);
+                        b.UpdateEdge(edge4, Along(edge4, l1, f2, l2, ruled: true), face, t);
                     }
                 }
                 else
@@ -1046,28 +1098,16 @@ internal sealed class Generator
                     // KPart
                     if (periodic)
                     {
-                        NCollection_Array1<Point2D> extrem1 = new(1, 2);
-                        extrem1[1] = extrem1[1].WithCoord(l1, f2);
-                        extrem1[2] = extrem1[2].WithCoord(l1, l2);
-                        NCollection_Array1<Point2D> extrem2 = new(1, 2);
-                        extrem2[1] = extrem2[1].WithCoord(f1, f2);
-                        extrem2[2] = extrem2[2].WithCoord(f1, l2);
                         b.UpdateEdge(edge3,
-                                     new BezierCurve2D(extrem1),
-                                     new BezierCurve2D(extrem2),
+                                     Along(edge3, l1, f2, l2),
+                                     Along(edge3, f1, f2, l2),
                                      face,
                                      t);
                     }
                     else if (iType != 4)
                     { // not plane
-                        NCollection_Array1<Point2D> extrem2 = new(1, 2);
-                        extrem2[1] = extrem2[1].WithCoord(f1, f2);
-                        extrem2[2] = extrem2[2].WithCoord(f1, l2);
-                        b.UpdateEdge(edge3, new BezierCurve2D(extrem2), face, t);
-                        NCollection_Array1<Point2D> extrem1 = new(1, 2);
-                        extrem1[1] = extrem1[1].WithCoord(l1, f2);
-                        extrem1[2] = extrem1[2].WithCoord(l1, l2);
-                        b.UpdateEdge(edge4, new BezierCurve2D(extrem1), face, t);
+                        b.UpdateEdge(edge3, Along(edge3, f1, f2, l2), face, t);
+                        b.UpdateEdge(edge4, Along(edge4, l1, f2, l2), face, t);
                     }
                 }
                 // Set the non parameter flag;

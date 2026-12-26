@@ -170,7 +170,7 @@ public static partial class Operations
 
             // Edges on one line, circle or spline that meet where no other edge does are joined: a tail's end on a frame's side,
             // the pieces a free-form curve was cut into. Not across a tagged vertex, nor a tagged edge's ends, so what the tags
-            // name stays (decision 3404); untagged curves are joined as ever
+            // are on stays (decision 3404); untagged curves are joined as ever
             var regionsJoined = tagged.Count == 0 ? RegionEdgesJoined : RegionEdgesJoined with { KeptShapes = [.. traced.KeptVertices(tagged)] };
             var joined = Compound.Create(regions.Select(f => (Shape)f)).Simplify(regionsJoined);
             if (!joined.TryKeep(out var unified))
