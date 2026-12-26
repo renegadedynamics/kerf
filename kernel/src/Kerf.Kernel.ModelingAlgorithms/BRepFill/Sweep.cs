@@ -934,12 +934,20 @@ internal sealed class Sweep
             // through each other and must have been cut, not filled between. OCCT filled it with the face turned inside
             // out, and a gutter's sweep passed every check with 3 % too much volume. Only a sliver left at the axis, where
             // the cut stops a last digit short of it, is filled so: it holds nothing. At a slight turn the sliver may
-            // reach further, as far as the legs lie within the cut's own allowance of each other (1.4e-5 at 0.6 degrees)
-            double reach = Sqrt(v1.MagnitudeSquared);
-            if (reach > TrimShellCorner.EndReach && reach * angle > TrimShellCorner.Fuzzy)
+            // reach further, as far as the legs lie within the cut's own allowance of each other (1.4e-5 at 0.6 degrees), or
+            // within what the vertex the legs' long edges were merged into states: an ellipse's with its seam on the inside
+            // (4e-3 at 1 degree). The sweep is right within that; the vertex is made to state the whole of it, and it is said
+            double reach = Sqrt(v1.MagnitudeSquared), wide = reach * angle;
+            double stated = Max(Tool.Tolerance(V1), Tool.Tolerance(V2));
+            if (reach > TrimShellCorner.EndReach && wide > TrimShellCorner.Fuzzy && wide <= 2 * stated)
+            {
+                b.UpdateVertex(Tool.Tolerance(V1) >= Tool.Tolerance(V2) ? V1 : V2, wide);
+                InsideLoose = Max(InsideLoose, wide);
+            }
+            else if (reach > TrimShellCorner.EndReach && wide > TrimShellCorner.Fuzzy)
             {
                 InsideFilled ??= FormattableString.Invariant(
-                    $"At the corner near {Axe.Origin} the legs' sides weren't cut where they meet on the inside of the turn, so the corner can't be rounded; make the path smooth there, or change the turn a little.");
+                    $"At the corner near {Place(Axe.Origin)} the legs' sides weren't cut where they meet on the inside of the turn, so the corner can't be rounded; make the path smooth there, or change the turn a little.");
             }
             toReverseResult = true;
         }
@@ -1228,8 +1236,20 @@ internal sealed class Sweep
     /// there, even where every check passes.</summary>
     internal string? InsideFilled { get; private set; }
 
-    /// <summary>Kerf (decision 84610): the faces that round the path's corners.</summary>
-    internal List<Face> CornerFaces { get; } = [];
+    /// <summary>Kerf (decision 84609): the widest sliver left on the inside of a rounded corner and filled there, within what
+    /// its vertex states; 0 for none.</summary>
+    internal double InsideLoose { get; private set; }
+
+    /// <summary>Kerf (decision 84610): a corner of the path, between the laws <see cref="Before"/> and <see cref="After"/>, rounded
+    /// or mitred.</summary>
+    internal readonly record struct Corner(int Before, int After, bool Rounded, double Turn, Point3D Point);
+
+    /// <summary>Kerf (decision 84610): the corners rounded or mitred, and the faces that round them, each with its corner's index.</summary>
+    internal List<Corner> Corners { get; } = [];
+
+    internal List<(Face Face, int Corner)> CornerFaces { get; } = [];
+
+    private static string Place(in Point3D at) => FormattableString.Invariant($"({at.X:G6}, {at.Y:G6}, {at.Z:G6})");
 
     // Kerf (decision 84604): puts the second leg's pieces of a section edge in the order of the first's, each beside the
     // one it is when turned round the corner. OCCT paired them as each face's wire listed them, and a wire runs the other
@@ -3474,6 +3494,7 @@ internal sealed class Sweep
         }
 
         p1 = p1.WeightedAverage(0.5, p2, 0.5);
+        Corners.Add(new Corner(i1, i2, theTransition == TransitionStyle.Round, T1.AngleRadiansTo(T2), p1));
         Direction3D n = new(sortant);
         Direction3D dx = new(tang);
 
@@ -3671,7 +3692,7 @@ internal sealed class Sweep
                         if (b)
                         {
                             _auxShape.Append(ff);
-                            CornerFaces.Add(ff);
+                            CornerFaces.Add((ff, Corners.Count - 1));
                             BrepBuilder bb = new();
                             Shape vshape = _vEdges!.Value(ii, i2);
                             Compound compound = new();
@@ -3725,13 +3746,13 @@ internal sealed class Sweep
         if (left < Sliver * whole)
         {
             CutLost ??= FormattableString.Invariant(
-                $"At the corner near {corner} the two legs' sides couldn't be cut where they meet: only {left:G3} of the cut was found, for a section's edge {whole:G3} long, as where curved legs turn too little to meet clearly. Make the path smooth there, or change the turn.");
+                $"At the corner near {Place(corner)} the two legs' sides couldn't be cut where they meet: only {left:G3} of the cut was found, for a section's edge {whole:G3} long, as where curved legs turn too little to meet clearly. Make the path smooth there, or change the turn.");
         }
 
         static double Length(in Shape shape) => Measured(shape, 24, at => at).Length;
     }
 
-    // Kerf (decision 84607): between two straight legs sweeping one section the miter is known without cutting: the section's
+    // Kerf (decision 84607): between two straight legs sweeping one section the mitre is known without cutting: the section's
     // edge carried along the leg onto the bisecting plane. The cut found is as long as that and lies in the plane; one that
     // isn't has lost a part or run astray along the faces (an ellipse's, 1.12 times too long at a turn of 64 degrees), and
     // the tolerance StateMiterOffset would give it for its distance from the plane would pass the wrong solid as valid
@@ -3744,7 +3765,7 @@ internal sealed class Sweep
         if (Abs(found - whole) > Share * whole || off > Share * whole)
         {
             CutLost ??= FormattableString.Invariant(
-                $"At the corner near {corner} the two legs' sides couldn't be cut where they meet: the cut found is {found:G3} long and up to {off:G3} off the mitre's plane, where it should be {whole:G3} long and in it. Turned otherwise about the path, the section may be cut whole.");
+                $"At the corner near {Place(corner)} the two legs' sides couldn't be cut where they meet: the cut found is {found:G3} long and up to {off:G3} off the mitre's plane, where it should be {whole:G3} long and in it. Turned otherwise about the path, the section may be cut whole.");
         }
     }
 

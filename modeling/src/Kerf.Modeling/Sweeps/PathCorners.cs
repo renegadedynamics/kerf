@@ -15,12 +15,24 @@ namespace Kerf.Modeling;
 /// <param name="Corners">The corners cut at, in order along the path: the edge given, the point, and the turn.</param>
 internal sealed partial record PathCorners(Wire Path, ImmutableArray<int> Given, ImmutableArray<(int Edge, Point3D Point, Angle Turn)> Corners)
 {
-    /// <summary>The path cut at its edges' inner corners, turns past the sweep's own corner angle; null where it has none.</summary>
-    public static PathCorners? Split(Wire path)
+    /// <summary>A corner no sharper than this (1.15°) may be swept through before it is cut: the sweep then strays from the legs
+    /// carried on to the mitre by about half the turn's square, 2e-4, of the section's reach, and says so past its tolerance.</summary>
+    public static readonly Angle Slight = Angle.FromRadians(0.02);
+
+    /// <summary>Where corners are to be refused, one inside an edge no sharper than this (5.7°) is swept through: up to 5e-3 of the reach.</summary>
+    public static readonly Angle Overlooked = Angle.FromRadians(0.1);
+
+    /// <summary>A corner no sharper than this (10.3°) is swept through where it can't be cut: up to 1.6e-2 of the reach.</summary>
+    public static readonly Angle Smoothed = Angle.FromRadians(0.18);
+
+    /// <summary>The turns of the corners inside the path's edges, past the sweep's own corner angle, and whether each lies between
+    /// two straight legs; empty for all but a few paths, which are swept as given.</summary>
+    public static ImmutableArray<(Angle Turn, bool Straight)> Of(Wire path) =>
+        path.IsEmpty ? [] : [.. path.Edges().SelectMany(Inside).Select(c => (c.Turn, c.Straight))];
+
+    /// <summary>The path cut at those corners inside its edges that are asked for; null where none is.</summary>
+    public static PathCorners? Split(Wire path, Func<(Angle Turn, bool Straight), bool> asked)
     {
-        // Looked for on the edges as they are stored first: all but a few paths have none, and are swept as given
-        if (path.IsEmpty || !path.Edges().Any(e => Inside(e).Count > 0))
-            return null;
         var edges = path.OrderedEdges().ValueOrFailure();
         var pieces = new List<Edge>();
         var given = ImmutableArray.CreateBuilder<int>();
@@ -28,7 +40,7 @@ internal sealed partial record PathCorners(Wire Path, ImmutableArray<int> Given,
         for (int i = 0; i < edges.Length; i++)
         {
             var edge = edges[i];
-            var inside = Inside(edge);
+            var inside = Inside(edge).FindAll(c => asked((c.Turn, c.Straight)));
             if (inside.Count == 0)
             {
                 pieces.Add(edge);
@@ -57,12 +69,10 @@ internal sealed partial record PathCorners(Wire Path, ImmutableArray<int> Given,
             corners.AddRange(inside.Select(c => (i, spline.Evaluate(c.At), c.Turn)));
         }
 
+        if (corners.Count == 0)
+            return null;
         return new PathCorners(WireExtensions.MakeWire(pieces), given.ToImmutable(), corners.ToImmutable());
     }
-
-    /// <summary>Whether no corner turns by more than 1e-5 radians (<see cref="Constants.NearAngularTolerance"/>): swept straight
-    /// through, a section's far side is then off by no more than the 1e-5 of its reach a sweep is fitted to (decision 3704).</summary>
-    public bool Slight => Corners.All(c => c.Turn.Radians <= Constants.NearAngularTolerance.Radians);
 
     /// <summary>The report with its corners' joins as the path given has them: a corner inside an edge has that edge's index.</summary>
     public SweepReport Named(SweepReport report) =>
@@ -96,7 +106,7 @@ internal sealed partial record PathCorners(Wire Path, ImmutableArray<int> Given,
     [GeneratedRegex(@"\bthe path's edge (\d+)")]
     private static partial Regex Edges();
 
-    // The ends of a piece that is a straight line, or null: a leg drawn as a line is swept as one, exactly, whose miters are
+    // The ends of a piece that is a straight line, or null: a leg drawn as a line is swept as one, exactly, whose mitres are
     // planes. A spline lies within its poles' hull, so it strays from the line by no more than they do
     private static (Point3D Start, Point3D End)? Straight(BSplineCurve3D piece)
     {
@@ -129,9 +139,9 @@ internal sealed partial record PathCorners(Wire Path, ImmutableArray<int> Given,
     // The knots inside the edge's range where its tangent turns by more than the sweep's corner angle, by parameter. Only a
     // knot as many times over as the degree can break the tangent. Its two tangents are read from the poles of the spans
     // either side: the way to the first pole apart from the knot's point is the tangent's limit there, without a difference
-    private static List<(double At, Angle Turn)> Inside(Edge edge)
+    private static List<(double At, Angle Turn, bool Straight)> Inside(Edge edge)
     {
-        var found = new List<(double, Angle)>();
+        var found = new List<(double, Angle, bool)>();
         if (edge.IsEmpty || !edge.TryGetCurve(out var curve, out var range) || SplineOf(curve) is not { } spline)
             return found;
         var (knots, times) = (spline.Knots, spline.Multiplicities);
@@ -145,8 +155,8 @@ internal sealed partial record PathCorners(Wire Path, ImmutableArray<int> Given,
             double first = period > 0 ? knots[k] + period * Math.Ceiling((range.Minimum - knots[k]) / period) : knots[k];
             for (double at = first; at < range.Maximum - Tolerances.Parametric; at += period)
             {
-                if (at > range.Minimum + Tolerances.Parametric && Turn(at, Before(k), After(k)) is { } turn && turn.Radians > Constants.AngularTolerance.Radians)
-                    found.Add((at, turn));
+                if (at > range.Minimum + Tolerances.Parametric && Turn(at, Before(k), After(k)) is { } turn && turn.Turn.Radians > Constants.AngularTolerance.Radians)
+                    found.Add((at, turn.Turn, turn.Straight));
                 if (period == 0)
                     break;
             }
@@ -158,12 +168,13 @@ internal sealed partial record PathCorners(Wire Path, ImmutableArray<int> Given,
         double Before(int k) => k > 0 ? knots[k] - knots[k - 1] : knots[^1] - knots[^2];
         double After(int k) => knots[k + 1] - knots[k];
 
-        Angle? Turn(double at, double before, double after)
+        // Straight is whether the spans either side of the corner both are
+        (Angle Turn, bool Straight)? Turn(double at, double before, double after)
         {
-            var into = spline.Segmented(Math.Max(at - before, spline.IsPeriodic ? double.NegativeInfinity : spline.FirstParameter), at).ControlPoints;
-            var on = spline.Segmented(at, at + after).ControlPoints;
-            return Way(into.Reverse()) is { } back && Way(on) is { } ahead
-                ? Angle.FromRadians(Math.Atan2(ahead.Cross(-back).Magnitude, ahead.Dot(-back))) : null;
+            var into = spline.Segmented(Math.Max(at - before, spline.IsPeriodic ? double.NegativeInfinity : spline.FirstParameter), at);
+            var on = spline.Segmented(at, at + after);
+            return Way(into.ControlPoints.Reverse()) is { } back && Way(on.ControlPoints) is { } ahead
+                ? (Angle.FromRadians(Math.Atan2(ahead.Cross(-back).Magnitude, ahead.Dot(-back))), Straight(into) is not null && Straight(on) is not null) : null;
         }
 
         static Vector3D? Way(IEnumerable<Point3D> poles)

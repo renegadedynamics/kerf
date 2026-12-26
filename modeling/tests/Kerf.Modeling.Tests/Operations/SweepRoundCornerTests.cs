@@ -341,9 +341,9 @@ public class SweepRoundCornerTests
         double rounded = 40 * Math.PI + (a - 2 * Math.Tan(a / 2)) * 2 / 3;
         foreach (var edge in new[] { Joined(Straight(from, at), Straight(at, to)), (Edge)Joined(Straight(to, at), Straight(at, from)).Reversed() })
         {
-            var mitered = Pipe(1, SweepCorners.Mitered, edge);
-            Made(mitered, 40 * Math.PI);
-            var corner = Assert.Single(mitered.Value.Report.Corners);
+            var mitred = Pipe(1, SweepCorners.Mitered, edge);
+            Made(mitred, 40 * Math.PI);
+            var corner = Assert.Single(mitred.Value.Report.Corners);
             Assert.Equal(0, corner.Join);
             Assert.Equal(degrees, corner.Angle.Degrees, 1e-6);
             Assert.True((corner.Point - at).Magnitude < 1e-9);
@@ -399,6 +399,115 @@ public class SweepRoundCornerTests
         Made(made, Math.PI * arcs.Sum(e => e.Length));
         Assert.Empty(made.Value.Report.Corners);
         Assert.Equal(3, made.Value.Shape.Faces().Count);
+        Assert.Empty(made.Diagnostics);
+    }
+
+    // Slight corners between two arcs joined into one edge, which can seldom be cut there: right before the lane that cut paths at
+    // such corners, then refused. Swept through they stray from the mitre by about half the turn's square times the
+    // section's reach, and say so: never more than that by much, and never less than a tenth of it once it shows
+    [Theory]
+    [InlineData("circle", 0.01)]
+    [InlineData("circle", 0.1)]
+    [InlineData("circle", 1)]
+    [InlineData("rectangle", 0.03)]
+    [InlineData("rectangle", 0.3)]
+    [InlineData("rectangle", 1)]
+    [InlineData("hexagon", 0.1)]
+    [InlineData("hexagon", 1)]
+    public void A_slight_corner_inside_an_edge_is_swept_through_and_what_that_smooths_is_said(string section, double degrees)
+    {
+        Edge[] arcs = Arcs(degrees);
+        Edge path = Joined(arcs);
+        Sketch drawn = section switch { "circle" => new Circle(1), "rectangle" => new Rectangle(2, 0.7), _ => new RegularPolygon(1, 6) };
+        double turn = degrees * Math.PI / 180;
+        foreach (SweepCorners corners in new[] { SweepCorners.Mitered, SweepCorners.Round, SweepCorners.Refuse })
+        {
+            var made = Sweep(path.PlacementAt(0.0) * drawn, ShapeFactory.FromEdges([path]).Value, new ModelSweepOptions { Corners = corners });
+            Made(made, drawn.Area * arcs.Sum(e => e.Length), 3e-5);
+            var said = made.Diagnostics.Where(d => d.Code.ToString() == "geometry.conversion-inexact").ToList();
+            double off = said.Count > 0 && said[0].TryGetValue("largest", out double largest) ? largest : 0;
+            Assert.InRange(off, degrees == 1 ? 0.1 * turn * turn : 0, turn * turn + 5e-5);
+            if (off > 0)
+                Assert.Contains("swept through, so smoothed over", said[0].Message);
+        }
+    }
+
+    // Sharper, it is cut under Mitered and Round, or else swept through and said; and past 5.7 degrees never swept through
+    [Fact]
+    public void A_corner_inside_an_edge_that_cannot_be_cut_is_swept_through_only_where_it_turns_little()
+    {
+        Edge[] arcs = Arcs(3);
+        foreach (SweepCorners corners in new[] { SweepCorners.Mitered, SweepCorners.Round })
+        {
+            var made = Pipe(1, corners, Joined(arcs));
+            Made(made, Math.PI * arcs.Sum(e => e.Length), 2e-4);
+            Assert.True(made.Value.Report.Corners.Length == 1 || made.Diagnostics.Any(d => d.Message.Contains("smoothed over")));
+        }
+        var kept = Pipe(1, SweepCorners.Refuse, Joined(arcs));
+        Made(kept, Math.PI * arcs.Sum(e => e.Length), 2e-4);
+        Assert.Contains(kept.Diagnostics, d => d.Message.Contains("smoothed over"));
+        Assert.Equal(ModelingDiagnostics.SweepCorner, Pipe(1, SweepCorners.Refuse, Joined(Arcs(6))).Error!.Code);
+    }
+
+    // Ellipses with their seam on the inside of a slight rounded corner, whose legs' seams end some thousandths apart there: right as
+    // they were, and that is said
+    [Theory]
+    [InlineData(0.7784547298040692, new[] { 13.121322641671322, 4.654057139835347, 35.64486991876963 }, new[] { 0.3120483635763576, 0.7361768248731738, -0.6005576586048751 }, 6.360716915857381,
+        new[] { 0.31615521972028443, 0.7245848503985314, -0.6123909467134183 }, 7.908159130210134, new[] { 0.8425565360298835, -0.5065238393836915, -0.18311767727155118 })]
+    [InlineData(0.8204063463482072, new[] { 20.48580843046578, 25.651517219679203, 15.672563116845007 }, new[] { 0.13110611118115584, -0.5355123855121396, -0.8342887225499648 }, 8.369940690868507,
+        new[] { 0.10991629977143685, -0.5413728936447442, -0.8335669121739852 }, 7.198147481399657, new[] { -0.5923865780679138, -0.7171053702297892, 0.3672029821673358 })]
+    [InlineData(0.8968214274212866, new[] { 45.0118752406034, 42.78306809383587, 10.382035193211415 }, new[] { -0.811827951573844, -0.38904530749465405, -0.43540685084160863 }, 6.334124673779185,
+        new[] { -0.8368100677491656, -0.3655872577374669, -0.4075473806732616 }, 8.814447551879313, new[] { -0.17570299287407085, -0.5483607443235661, 0.8175750438828225 })]
+    [InlineData(0.7157679274255168, new[] { 3.967247905194409, 24.7720166224856, 44.06957409534118 }, new[] { -0.8611134378466715, -0.40973873240461983, -0.30099471478307066 }, 6.311923177592421,
+        new[] { -0.8512473925353221, -0.41410276782525396, -0.32233022567125047 }, 9.772808821766084, new[] { 0.3854805577744203, -0.9121957657521216, 0.13893748422158161 })]
+    public void An_ellipse_round_a_slight_corner_is_rounded_as_it_was(double b, double[] at, double[] into, double first, double[] on, double second, double[] major)
+    {
+        static Vector3D V(double[] v) => new(v[0], v[1], v[2]);
+        Point3D start = P(at[0], at[1], at[2]), corner = start + V(into) * first;
+        var made = Sweep(Placement.FromFrame(Frame3D.At(start, V(major), V(into))) * new Ellipse(1, b), new Polyline([start, corner, corner + V(on) * second]),
+                         new ModelSweepOptions { Corners = SweepCorners.Round });
+        Made(made, Math.PI * b * (first + second));
+        Assert.Contains(made.Diagnostics, d => d.Code.ToString() == "geometry.conversion-inexact" && d.TryGetValue("largest", out double apart) && apart is > 1e-3 and < 1e-2);
+    }
+
+    // The two arcs as edges of their own, thin and turning by next to nothing: one end of the cut was taken for the other
+    [Fact]
+    public void Two_arcs_that_hardly_turn_are_mitred_as_they_were()
+    {
+        Edge[] arcs = Arcs(0.03);
+        Made(Pipe(0.3, SweepCorners.Mitered, arcs), 0.09 * Math.PI * arcs.Sum(e => e.Length));
+    }
+
+    // A path that comes back over its first leg to a sharp corner, whose mitre's tip, reaching r / cos(a/2) from it, runs through that leg
+    // where the depth is more than nothing. Given as right before, with what overlaps counted twice
+    [Theory]
+    [InlineData("circle", 120, 0.8)]
+    [InlineData("circle", 120, 0.03)]
+    [InlineData("circle", 150, 0.3)]
+    [InlineData("circle", 90, 0.1)]
+    [InlineData("circle", 60, -0.05)]
+    [InlineData("circle", 120, -0.05)]
+    [InlineData("rectangle", 120, 0.3)]
+    [InlineData("rectangle", 90, 1e-3)]
+    [InlineData("rectangle", 90, 0)]
+    [InlineData("rectangle", 120, -0.05)]
+    public void A_mitres_tip_through_another_leg_is_refused(string section, double degrees, double depth)
+    {
+        // The rectangle lies with its short side in the path's plane
+        double half = degrees * Math.PI / 360, reach = section == "circle" ? 1 : 0.5, y = reach + reach / Math.Cos(half) - depth;
+        Vector3D into = new(-Math.Cos(half), -Math.Sin(half), 0), on = new(-Math.Cos(half), Math.Sin(half), 0);
+        Point3D corner = P(6, y), from = corner - into * 14;
+        Point3D[] path = [P(0, 0), P(from.X + 8, 0), P(from.X + 8, from.Y), from, corner, corner + on * 12];
+        Edge[] legs = [.. path.Zip(path.Skip(1), Straight)];
+        foreach (Edge[] edges in new[] { legs, [Joined(legs)] })
+        {
+            Sketch drawn = section == "circle" ? new Circle(1) : new Rectangle(2, 1);
+            var swept = Sweep(edges[0].PlacementAt(0.0) * drawn, ShapeFactory.FromEdges(edges).Value, new ModelSweepOptions { Corners = SweepCorners.Mitered });
+            if (depth > 0)
+                Assert.Contains("crosses itself", swept.Error!.Message);
+            else
+                Made(swept, drawn.Area * Length(path, false), 1e-5);
+        }
     }
 
     // A pipe whose last corner, a ball of its radius, comes at its own start by the angle and gap given: where the gap is negative it
@@ -431,7 +540,7 @@ public class SweepRoundCornerTests
     [InlineData(0.74, 69, 65, 6, 14)]
     [InlineData(0.55, 26, 115, 11, 12)]
     [InlineData(0.41, 59, 110, 14, 5)]
-    public void An_ellipse_mitered_along_a_cut_gone_astray_is_never_given_as_right(double b, double turn, double degrees, double first, double second)
+    public void An_ellipse_mitred_along_a_cut_gone_astray_is_never_given_as_right(double b, double turn, double degrees, double first, double second)
     {
         var (sin, cos) = Math.SinCos(degrees * Math.PI / 180);
         var swept = Along(new Ellipse(1, b), [P(0, 0), P(first, 0), P(first + second * cos, second * sin)], false, SweepCorners.Mitered, turn: turn);
@@ -461,7 +570,8 @@ public class SweepRoundCornerTests
         Assert.Contains(given.Diagnostics, d => d.Severity == Severity.Warning && d.Message.Contains("couldn't be cut where they meet"));
     }
 
-    // Two legs that turn too little to be cut where they meet: the check that followed ran on, taking all the memory there is
+    // Two legs that turn too little to be cut where they meet: the check that followed ran on, taking all the memory there is. Joined
+    // into one edge they are swept through instead, and that is said
     [Theory(Timeout = 60000)]
     [InlineData(true)]
     [InlineData(false)]
@@ -470,9 +580,13 @@ public class SweepRoundCornerTests
         Edge[] arcs = Arcs(1);
         Edge spline = Joined(arcs);
         var swept = await Task.Run(() => joined ? Pipe(0.1, SweepCorners.Mitered, spline) : Pipe(0.1, SweepCorners.Mitered, Cut(spline)));
-        Assert.Contains("couldn't be cut where they meet", swept.Error!.Message);
         if (joined)
-            Assert.Contains("a corner inside its edges, at (", swept.Error!.Message);
+        {
+            Made(swept, 0.01 * Math.PI * arcs.Sum(e => e.Length), 3e-5);
+            Assert.Contains(swept.Diagnostics, d => d.Message.Contains("swept through, so smoothed over"));
+        }
+        else
+            Assert.Contains("couldn't be cut where they meet", swept.Error!.Message);
 
         static Edge[] Cut(Edge edge)
         {
@@ -484,7 +598,7 @@ public class SweepRoundCornerTests
     }
 
     [Fact]
-    public void A_loop_joined_into_one_edge_is_mitered_as_its_sides()
+    public void A_loop_joined_into_one_edge_is_mitred_as_its_sides()
     {
         Point3D[] at = [P(10, 0), P(25, 0), P(25, 18), P(0, 18), P(0, 0), P(10, 0)];
         Edge loop = Joined([.. at.Zip(at.Skip(1), Straight)]);

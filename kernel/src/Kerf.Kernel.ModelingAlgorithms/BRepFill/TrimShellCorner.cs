@@ -1811,13 +1811,40 @@ internal sealed class TrimShellCorner
         // Kerf (decision 84608): the ends already are the wanted vertices; this only tells which end is which, and one side of a
         // seam from the other. OCCT asked for each within its vertex's tolerance, which a vertex merged from several may
         // miss by twice that (1.7e-5 for 9e-6 at a turn of 8 degrees), and the corner was left untrimmed.
-        // Now it may be four times that, and the vertex is then made to say so
-        const double Slack = 4.0;
+        // Where that fails it is asked again within four times that, and the vertex is then made to say so. Only of vertices merged
+        // across a hair: where legs that hardly turn meet, theirs may be merged across a tenth of the section (0.03 of 0.3
+        // at 0.03 degrees), and the legs are better left as they are than trimmed to such a cut
+        const double Merged = 10 * EndReach;
+        if (CheckAndOrientEdges(orderedList, firstPoint, lastPoint, face, orientedList, 1.0))
+        {
+            return true;
+        }
+        foreach (Shape edge in orderedList)
+        {
+            for (Explorer ends = new(edge, ShapeKind.Vertex); ends.More(); ends.Next())
+            {
+                if (Tool.Tolerance(ShapeCasts.Vertex(ends.Current())) > Merged)
+                {
+                    return false;
+                }
+            }
+        }
+        orientedList.Clear();
+        return CheckAndOrientEdges(orderedList, firstPoint, lastPoint, face, orientedList, 4.0);
+    }
+
+    private static bool CheckAndOrientEdges(NCollection_List<Shape> orderedList,
+                                            in Point2D firstPoint,
+                                            in Point2D lastPoint,
+                                            in Face face,
+                                            NCollection_List<Shape> orientedList,
+                                            double slack)
+    {
         bool loose = false;
         bool Near(double distance, double tolerance)
         {
-            loose |= distance >= tolerance && distance < Slack * tolerance;
-            return distance < Slack * tolerance;
+            loose |= distance >= tolerance && distance < slack * tolerance;
+            return distance < slack * tolerance;
         }
         NCollection_List<Shape>.Iterator it = new(orderedList);
 

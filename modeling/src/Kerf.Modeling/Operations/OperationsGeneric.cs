@@ -1899,36 +1899,44 @@ public static partial class Operations
     }
 
     // Along the path as given, or cut at the corners inside its edges (kernel decision 84606): what is said then names the
-    // edges given
+    // edges given. Each way in turn until one holds: slight corners beside a curved leg swept through and the others cut; all
+    // of them cut; and all but the sharper ones swept through. The kernel says how far a corner swept through is smoothed
     private static Swept<ModelShape> SweepCore(IEnumerable<Shape> sections, Wire pathWire, ModelSweepOptions options, IEnumerable<IShape>? given = null)
     {
-        if (PathCorners.Split(pathWire) is not { } cut)
+        var inside = PathCorners.Of(pathWire);
+        if (inside.IsEmpty)
             return SweepAlong(sections, pathWire, options, given);
-        // Turns too slight to tell from the sweep's own fit are swept through, as they were before; cut where that fails
-        if (cut.Slight)
+        sections = [.. sections];
+        // Each try cuts the corners it holds for; where corners are to be refused, only the sharper ones are, or all if that fails
+        Func<(Angle Turn, bool Straight), bool> every = _ => true;
+        Func<(Angle Turn, bool Straight), bool>[] tries = options.Corners == SweepCorners.Refuse
+            ? [c => c.Turn > PathCorners.Overlooked, every]
+            : [c => c.Turn > PathCorners.Slight || c.Straight, every, c => c.Turn > PathCorners.Smoothed];
+        ModelingException? failed = null;
+        var tried = new HashSet<int>();
+        foreach (var asked in tries)
         {
-            sections = [.. sections];
-            using var through = WarningLog.Trying();
+            // As many corners cut is the same corners cut: each try's are among every sharper try's
+            int cuts = inside.Count(asked);
+            if (!tried.Add(cuts))
+                continue;
+            var cut = PathCorners.Split(pathWire, asked);
+            using var attempt = WarningLog.Trying();
             try
             {
-                var smooth = SweepAlong(sections, pathWire, options, given);
-                through.Stands();
-                return smooth;
+                var swept = SweepAlong(sections, cut?.Path ?? pathWire, options, given);
+                attempt.Stands();
+                return cut is null ? swept : swept with { Report = cut.Named(swept.Report) };
             }
-            catch (ModelingException)
+            catch (ModelingException e)
             {
+                // The path cut at every corner says best what is wrong
+                if (cuts == inside.Length)
+                    failed = cut!.Named(e);
             }
         }
 
-        try
-        {
-            var swept = SweepAlong(sections, cut.Path, options, given);
-            return swept with { Report = cut.Named(swept.Report) };
-        }
-        catch (ModelingException e)
-        {
-            throw cut.Named(e);
-        }
+        throw failed!;
     }
 
     private static Swept<ModelShape> SweepAlong(IEnumerable<Shape> sections, Wire pathWire, ModelSweepOptions options, IEnumerable<IShape>? given)

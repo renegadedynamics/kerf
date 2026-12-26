@@ -645,6 +645,17 @@ public static class Sweeps
             {
                 InexactFits.Report(pipe.ErrorOnSurface(), options.Tolerance, "the swept surface");
             }
+            // Kerf (decision 84606): a corner inside one of the path's edges is swept through, and smoothed over
+            if (SweepKinks.Worst(pipe, sections.Length == 1) is { } kink && kink.Off > options.Tolerance)
+            {
+                InexactFits.Report(kink.Off, options.Tolerance, FormattableString.Invariant(
+                    $"the corner inside an edge of the sweep's path near ({kink.Point.X:G6}, {kink.Point.Y:G6}, {kink.Point.Z:G6}), where it turns by {kink.Turn * 180 / Math.PI:G3}° and was swept through, so smoothed over,"));
+            }
+            // Kerf (decision 84609): a sliver left on the inside of a rounded corner, within what its vertex states
+            if (pipe.InsideLoose > options.Tolerance)
+            {
+                InexactFits.Report(pipe.InsideLoose, options.Tolerance, "the inside of a rounded corner, where the legs' sides end that far apart,");
+            }
             // Kerf (tolerance census, decision 3388): the corners' fillings (Sweep.BuildEdge, Sweep.BuildFace) stored edge
             // and face tolerances of 0.3 to 0.85 where 1e-4 was asked, silently: a tolerance grown past ten times the one
             // asked (and than the least tolerance a shape stores, Precision.Confusion), the surface's own error and the inputs'
@@ -693,8 +704,8 @@ public static class Sweeps
                    // pinches at the corner by design and is warned of (SweepTransformedCorner, decision 3385)
                    ?? (cornersTransformed ? null : SurfaceFolds.PinchProblem(made, ConstructionDiagnostics.SweepFolds, "sweep", SweepAdvice))
                    ?? (cornersTransformed ? null : SurfaceFolds.CapProblem(made, ConstructionDiagnostics.SweepFolds, "sweep", SweepAdvice))
-                   // Kerf (decision 84610): a rounded corner through another part of the sweep, its ends among them
-                   ?? (built is null ? null : SweepCrossing.CornerProblem(built, made, options.Tolerance, SweepAdvice))
+                   // Kerf (decision 84610): a corner, rounded or mitred, through another part of the sweep, its ends among them
+                   ?? (built is null ? null : SweepParts.Problem(built, made, options.Tolerance, SweepAdvice))
                    // Kerf (decision 84609): last, so that a fault the checks above find is said as before
                    ?? CornerProblem(built?.InsideFilled));
         turned = built is { CirclesTurned: true };

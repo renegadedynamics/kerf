@@ -15,9 +15,13 @@
   ":U1==U2", "Not closed", "Unorientable shape").
 - **Refused instead of filled wrongly:** a rounded corner whose legs weren't cut on the inside of the turn (decision 84609), as `construction.sweep-failed`;
   what was made is kept to look at (`TryGetInvalid`). With `CheckResult = false` it is given with a warning.
-- **Fixed: a mitered corner between two curved legs that turn very little could run on, taking all the memory there is**
+- **Fixed: a mitred corner between two curved legs that turn very little could run on, taking all the memory there is**
   (decision 84607). It is refused at the corner now, saying how little of the cut was found.
-- **Fixed: a mitered ellipse or closed spline could come out wrong with nothing said** (decision 84607): up to 9% too small, and passed as valid,
+- **Fixed: a mitred ellipse or closed spline could come out wrong with nothing said** (decision 84607): up to 9% too small, and passed as valid,
   where the cut between two straight legs ran along their sides. It is refused now, as `construction.sweep-failed`.
-- **Fixed: a sweep whose rounded corner runs into another part of it, its own start for one, was given as valid** (decision 84610).
+- **Fixed: a sweep whose rounded corner, or the tip of whose mitred one, runs into another part of it was given as valid** (decision 84610).
   It is refused as `construction.sweep-folds`.
+- **A corner inside an edge of the path that is swept through is said** (decision 84606): where the sweep strays from its legs by
+  more than its tolerance there, `geometry.conversion-inexact` gives the place, the turn and the distance.
+- **A sliver left on the inside of a slight rounded corner is said** (decision 84609), as `geometry.conversion-inexact`, where it is
+  wider than the sweep's tolerance.

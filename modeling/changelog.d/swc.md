@@ -7,11 +7,15 @@
 - **Fixed: a corner inside one edge of a sweep's path wasn't seen as a corner** (kernel decision 84606; issue 197). A
   `ProjectedCurve` of several legs, or legs joined into one spline, is now cut at its corners, and
   `ModelSweepOptions.Corners` says what is done there as between two edges. `ProjectedCurve` still gives one edge.
-- **Results change:** such a path under the default `SweepCorners.Refuse` is refused as `modeling.sweep-corner`, naming the edge
-  and the place, where it was `construction.sweep-folds`, or was built with its corner smoothed over (a line and an arc
-  turning 30° came out 0.21 % short, with nothing said). Turns of up to 1e-5 radians are swept through as before.
+- **A slight corner inside an edge is still swept through, and now says so**: up to 1.15° beside a curved leg, up to 10.3° where it
+  can't be cut, and up to 5.7° under the default `SweepCorners.Refuse`. The sweep is smoothed over there, by about half
+  the square of the turn times the section's reach (1.6e-4 of it at 1°); past the sweep's tolerance the warning
+  `geometry.conversion-inexact` gives the place, the turn and the distance, where nothing was said.
+- **Results change:** a path with a sharper corner inside an edge is refused under `SweepCorners.Refuse` as `modeling.sweep-corner`,
+  naming the edge and the place, where it was `construction.sweep-folds`, or was built with its corner smoothed over (a
+  line and an arc turning 30° came out 0.21 % short, with nothing said).
 - **`SweepCornerReport.Join`** is, for a corner inside an edge, that edge's index.
-- **Fixed: a mitered ellipse or closed spline could come out up to 9% too small and pass as valid** (kernel decision 84607). It is refused
-  now, as `construction.sweep-failed`. Many other mitered ellipses are refused as before.
-- **Fixed: a sweep whose rounded corner runs into another part of it, its own start for one, was given as valid** (kernel decision 84610).
+- **Fixed: a mitred ellipse or closed spline could come out up to 9% too small and pass as valid** (kernel decision 84607). It is refused
+  now, as `construction.sweep-failed`. Many other mitred ellipses are refused as before.
+- **Fixed: a sweep whose rounded corner, or the tip of whose mitred one, runs into another part of it was given as valid** (kernel decision 84610).
   It is refused as `construction.sweep-folds`.
