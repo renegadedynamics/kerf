@@ -221,6 +221,7 @@ internal static partial class SurfaceFolds
         bool settled = false;
         for (int k = 0; k < 40 && !settled; k++)
         {
+            patch.G.Work?.Charge(PointCost);
             var d = surface.EvalD2(wu, wv);
             Vector3D r = new(q, d.Point);
             double gu = r.Dot(d.D1U), gv = r.Dot(d.D1V);

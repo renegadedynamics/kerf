@@ -122,20 +122,24 @@ public class CrossingSearchTests
         Assert.InRange(whole.Done, 1, whole.Most / 100);
         foreach (long most in new[] { 0, 1, whole.Done / 2, whole.Done - 1 })
         {
-            Unfinished(SurfaceFolds.Problem(made, ConstructionDiagnostics.SweepFolds, "sweep", "Advice.", work: new SurfaceFolds.Work(most)), most);
+            Unfinished(SurfaceFolds.Problem(made, ConstructionDiagnostics.SweepFolds, "sweep", "Advice.", work: new SurfaceFolds.Work(most)), "steps", "work-limit", most);
         }
 
         Assert.Null(SurfaceFolds.Problem(made, ConstructionDiagnostics.SweepFolds, "sweep", "Advice.", work: new SurfaceFolds.Work(whole.Done)));
         Assert.True(whole.Kept > 0);
-        Unfinished(SurfaceFolds.Problem(made, ConstructionDiagnostics.SweepFolds, "sweep", "Advice.", work: new SurfaceFolds.Work(whole.Most, whole.Kept - 1)), whole.Most);
+        Unfinished(SurfaceFolds.Problem(made, ConstructionDiagnostics.SweepFolds, "sweep", "Advice.", work: new SurfaceFolds.Work(whole.Most, whole.Kept - 1)), "pairs", "pairs-limit", whole.Kept - 1);
 
-        static void Unfinished(Diagnostic? problem, long most)
+        static void Unfinished(Diagnostic? problem, string done, string limit, long most)
         {
             Assert.NotNull(problem);
             Assert.Equal(Severity.Error, problem.Severity);
             Assert.Equal(ConstructionDiagnostics.SweepFolds, problem.Code);
             Assert.Contains("the search for a crossing wasn't finished", problem.Message, StringComparison.Ordinal);
-            Assert.Contains($"({most} steps", problem.Message, StringComparison.Ordinal);
+            Assert.Contains($"({most} {done}", problem.Message, StringComparison.Ordinal);
+            // The limit reached and how far it got, not the other one's
+            Assert.Equal([done, limit], problem.Values.Select(v => v.Name));
+            Assert.Equal(most, problem.Values[1].Value);
+            Assert.True(problem.Values[0].Value > most);
         }
     }
 
@@ -211,6 +215,50 @@ public class CrossingSearchTests
             }
 
             return clock.Readings;
+        }
+    }
+
+    // The near pairs were put in order without a look: 3 s from asking to stopping for a gear's section of 60 teeth along an
+    // arc. A look at least every so many items, in whatever order they come, and the runtime's order
+    [Theory]
+    [InlineData("random")]
+    [InlineData("ordered")]
+    [InlineData("backwards")]
+    [InlineData("a hill")]
+    public void Many_pairs_are_sorted_with_looks_at_cancelling(string order)
+    {
+        const int count = 1_000_000;
+        var random = new Random(3);
+        List<(int Key, int Turn)> items = [.. Enumerable.Range(0, count).Select(i => order switch
+        {
+            "ordered" => (i / 3, i), "backwards" => ((count - i) / 3, i), "a hill" => (Math.Min(i, count - i), i), _ => (random.Next(count / 4), i),
+        })];
+        List<(int Key, int Turn)> expected = [.. items.Order()];
+        long compared = 0, mostBetween = 0;
+        var clock = new LimitClock(int.MaxValue);
+        using (Cancellation.WithinOn(TimeSpan.FromHours(1), clock))
+        {
+            int looks = clock.Readings;
+            long since = 0;
+            SurfaceFolds.Sort(items, (a, b) =>
+            {
+                compared++;
+                (looks, since) = clock.Readings == looks ? (looks, since + 1) : (clock.Readings, 1);
+                mostBetween = Math.Max(mostBetween, since);
+                return a.CompareTo(b);
+            });
+        }
+
+        Assert.Equal(expected, items);
+        // About n log n comparisons: 20 an item, and twice that for uneven halves
+        Assert.InRange(compared, count, 60L * count);
+        Assert.InRange(mostBetween, 1, 1_000_000);
+
+        var stops = new LimitClock(20);
+        items.Reverse();
+        using (Cancellation.WithinOn(TimeSpan.FromHours(1), stops))
+        {
+            Assert.Throws<TimeLimitExceededException>(() => SurfaceFolds.Sort(items, static (a, b) => a.CompareTo(b)));
         }
     }
 
@@ -296,6 +344,20 @@ public class CrossingSearchTests
         }
 
         Assert.Equal(expected, pairs.OrderBy(p => tree.Turn(p.S, p.T)!.Value));
+
+        // The search comes to every item once, and no pair of one is before the place given with it, nor that before the last
+        var turns = pairs.ToLookup(p => p.S, p => tree.Turn(p.S, p.T)!.Value);
+        SurfaceFolds.Place? last = null;
+        var come = new HashSet<int>();
+        foreach (var (item, from) in tree.InTurn())
+        {
+            Assert.True(come.Add(item));
+            Assert.True(last is not { } before || before.CompareTo(from) < 0);
+            Assert.All(turns[item], turn => Assert.True(from.CompareTo(turn) < 0));
+            last = from;
+        }
+
+        Assert.Equal(count, come.Count);
     }
 
     [Theory]
@@ -339,5 +401,17 @@ public class CrossingSearchTests
         Assert.NotNull(tree.Turn(0, 3));
         tree.After(1, found);
         Assert.Empty(found);
+    }
+
+    // A box without ends touches all the others: its two ends added up are no number, and it was left out
+    [Fact]
+    public void A_box_without_ends_is_near_every_other()
+    {
+        double far = double.PositiveInfinity;
+        Box[] boxes = [new(-far, -far, -far, far, far, far), .. Boxes(9, 40, 1)];
+        var tree = new SurfaceFolds.BoxTree(boxes, 1);
+        var found = new List<int>();
+        tree.After(0, found);
+        Assert.Equal(Enumerable.Range(1, 40), found.Order());
     }
 }

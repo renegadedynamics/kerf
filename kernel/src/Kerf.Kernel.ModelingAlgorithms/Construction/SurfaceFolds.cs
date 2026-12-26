@@ -145,6 +145,7 @@ internal static partial class SurfaceFolds
             var (closedU, closedV) = Seams(face, own, u0, u1, v0, v1);
             var grid = new Sampled(index, surface, placement, Parameters(basis, true, u0, u1), Parameters(basis, false, v0, v1))
             {
+                Work = work,
                 Tolerance = Tool.Tolerance(face),
                 Outward = face.Orientation == Orientation.Reversed ? -1 : 1,
                 U0 = u0,
@@ -167,6 +168,7 @@ internal static partial class SurfaceFolds
             {
                 grid = new Sampled(index, surface, placement, Spread(surface, basis, true, u0, u1, v0, v1), Spread(surface, basis, false, v0, v1, u0, u1))
                 {
+                    Work = work,
                     Tolerance = grid.Tolerance,
                     Outward = grid.Outward,
                     U0 = u0,
@@ -240,7 +242,7 @@ internal static partial class SurfaceFolds
 
         // Kerf (decision 82401, placeholder): where parts of the result meet at an edge or a crease
         Join(sampled, faceList, edgesOf);
-        return EdgeContact(sampled, cells, policy, work);
+        return EdgeContact(sampled, cells, policy, work) ?? (work.Spent ? work.Stopped : null);
     }
 
     /// <summary>For tests: whether the face closes on itself along u and v, and the crossing grid's samples each way.</summary>
@@ -614,9 +616,12 @@ internal static partial class SurfaceFolds
     {
         if (found.Unfinished is { } work)
         {
+            // The limit that was reached, and how far it got: the pairs kept, or the steps
+            bool full = work.Kept > work.MostKept;
+            var (done, most, unit) = full ? (work.Kept, (long)work.MostKept, "pairs kept") : (work.Done, work.Most, "steps");
             return Diagnostic.Error(code, string.Create(CultureInfo.InvariantCulture,
-                    $"The {what} may cross itself: the search for a crossing wasn't finished, as too many pieces of its surface lie close to one another for its work budget ({work.Most} steps, {work.MostKept} pairs kept), so it isn't kept as a success. {advice}"))
-                .WithValue("steps", work.Done).WithValue("work-limit", work.Most);
+                    $"The {what} may cross itself: the search for a crossing wasn't finished, as too many pieces of its surface lie close to one another for its work budget ({most} {unit}), so it isn't kept as a success. {advice}"))
+                .WithValue(full ? "pairs" : "steps", done).WithValue(full ? "pairs-limit" : "work-limit", most);
         }
 
         string where = string.Create(CultureInfo.InvariantCulture, $"({found.At.X:G6}, {found.At.Y:G6}, {found.At.Z:G6})");
@@ -1231,6 +1236,9 @@ internal static partial class SurfaceFolds
         public double V1 { get; init; }
         public List<Beyond>[] Joins { get; } = [[], [], [], []];
 
+        // Kerf (decision 84703, placeholder): what the points asked of the surface are charged to
+        public Work? Work { get; init; }
+
         public Surface Surface { get; }
         public Placement Placement { get; }
         public double[] U { get; }
@@ -1358,12 +1366,14 @@ internal static partial class SurfaceFolds
         // The surface's point, and its derivatives, at parameters that may lie past a seam
         public Point3D Value(double u, double v)
         {
+            Work?.Charge(PointCost);
             (u, v) = Within(u, v);
             return Surface.Value(u, v);
         }
 
         public void D1(double u, double v, out Point3D point, out Vector3D du, out Vector3D dv)
         {
+            Work?.Charge(PointCost);
             (u, v) = Within(u, v);
             Surface.D1(u, v, out point, out du, out dv);
         }
@@ -1511,6 +1521,7 @@ internal static partial class SurfaceFolds
         var pairs = new Pairs(all, boxes, adjacent, policy, work.MostKept);
         var close = new List<int>();
         var waiting = new PriorityQueue<(int S, int T), Place>();
+        int charged = 0;
         foreach (var (t, from) in tree.InTurn())
         {
             // Kerf (decision 3688): a thin section's many faces along a long path make many cells, and
@@ -1531,9 +1542,16 @@ internal static partial class SurfaceFolds
             pairs.Take(t, close);
             foreach (var pair in pairs.Crossing)
             {
+                if (!work.Keep(pairs.Kept + WaitingSize * (waiting.Count + 1)))
+                {
+                    break;
+                }
+
                 waiting.Enqueue(pair, tree.Turn(pair.S, pair.T)!.Value);
             }
 
+            work.Charge(KeptCost * ((long)pairs.Crossing.Count + pairs.Kept - charged));
+            charged = pairs.Kept;
             if (!work.Keep(pairs.Kept + WaitingSize * waiting.Count))
             {
                 break;
@@ -1574,7 +1592,7 @@ internal static partial class SurfaceFolds
         // first that crosses is given, and which that is is asked only once one does, with nothing kept beside the pairs
         List<(int S, int T, double Apart)> near = pairs.Near;
         OnceEach(near, tree);
-        near.Sort(static (a, b) => a.Apart != b.Apart ? a.Apart.CompareTo(b.Apart) : a.S != b.S ? a.S.CompareTo(b.S) : a.T.CompareTo(b.T));
+        Sort(near, static (a, b) => a.Apart != b.Apart ? a.Apart.CompareTo(b.Apart) : a.S != b.S ? a.S.CompareTo(b.S) : a.T.CompareTo(b.T));
         Place? first = null;
         double within = 0;
         Finding nearest = default;
@@ -1613,7 +1631,7 @@ internal static partial class SurfaceFolds
     // first, two a cell. In place, as there can be many
     private static void OnceEach(List<(int S, int T, double Apart)> near, BoxTree tree)
     {
-        near.Sort((a, b) =>
+        Sort(near, (a, b) =>
         {
             int by = (a.S >> 1).CompareTo(b.S >> 1);
             by = by != 0 ? by : (a.T >> 1).CompareTo(b.T >> 1);
@@ -1623,6 +1641,11 @@ internal static partial class SurfaceFolds
         int kept = 0;
         for (int i = 0; i < near.Count; i++)
         {
+            if (i % SortBlock == 0)
+            {
+                Cancellation.ThrowIfRequested();
+            }
+
             if (kept == 0 || near[i].S >> 1 != near[kept - 1].S >> 1 || near[i].T >> 1 != near[kept - 1].T >> 1)
             {
                 near[kept++] = near[i];
@@ -2261,6 +2284,7 @@ internal static partial class SurfaceFolds
         double wu = u, wv = v;
         for (int k = 0; k < 30; k++)
         {
+            on.Work?.Charge(PointCost);
             var (eu, ev) = on.Within(wu, wv);
             var d = surface.EvalD2(eu, ev);
             Vector3D r = new(q, d.Point);
@@ -2517,6 +2541,7 @@ internal static partial class SurfaceFolds
         // Within the face: the projection is on the surface trimmed to the box
         var (u0, u1, v0, v1) = Neighbourhood(g, c, round: false);
         Point3D local = g.Placement.IsIdentity ? x : x.Transformed(g.Placement.Transform.Inverted());
+        g.Work?.Charge(ProjectionCost);
         var projection = new Kerf.Engine.Geometry.Api.ProjectPointOnSurface(local, new TrimmedSurface(g.Surface, u0, u1, v0, v1));
         if (projection.NbPoints() == 0)
         {

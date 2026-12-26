@@ -1,17 +1,23 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
+using System.Runtime.InteropServices;
+
 namespace Kerf.Construction;
 
 internal static partial class SurfaceFolds
 {
-    // Kerf (decision 84703, placeholder): the work a search for crossings may take, in pairs of triangles compared (about
-    // 0.1 to 0.5 µs each), the others charged at about what they cost beside one; and the most pairs kept to be asked
+    // Kerf (decision 84703, placeholder): the work a search for crossings may take, in steps: a pair of triangles compared is
+    // one, and everything else is charged at about what it costs beside one; and the most pairs kept to be asked
     private const long MostWork = 1L << 32;
     private const int MostKept = 1 << 25;
-    private const int ApproachCost = 64, ConfirmCost = 1024;
 
-    // A crossing pair waiting to be confirmed takes as much as three near pairs
-    private const int WaitingSize = 3;
+    // In steps: a point of a surface with its derivatives, a projection onto a surface, two cells' finer triangles tested
+    // against each other, a crossing or near pair kept (put in order twice), a near pair or an edge's cell asked beside its points
+    private const int PointCost = 16, ProjectionCost = 1024, ConfirmCost = 1024, KeptCost = 8, ApproachCost = 16;
+
+    // A crossing pair waiting to be confirmed takes as much as three near pairs, and counts as four, so that the list of
+    // as many as may wait, which grows by doubling, is full at a power of two
+    private const int WaitingSize = 4;
 
     // The most cells whose finer triangles are kept at once (about 9 KB each)
     private const int MostFine = 4096;
@@ -38,6 +44,9 @@ internal static partial class SurfaceFolds
             Done += steps;
             return Done <= Most;
         }
+
+        /// <summary>Counts work already done; <see cref="Spent"/> says whether it was too much.</summary>
+        public void Charge(long steps) => Done += steps;
 
         /// <summary>Whether this many pairs may be kept.</summary>
         public bool Keep(int pairs)
@@ -88,7 +97,11 @@ internal static partial class SurfaceFolds
             }
         }
 
-        private static bool IsNumber(in Box b) => !double.IsNaN(b.X0 + b.X1) && !double.IsNaN(b.Y0 + b.Y1) && !double.IsNaN(b.Z0 + b.Z1);
+        private static bool IsNumber(in Box b) =>
+            !double.IsNaN(b.X0) && !double.IsNaN(b.X1) && !double.IsNaN(b.Y0) && !double.IsNaN(b.Y1) && !double.IsNaN(b.Z0) && !double.IsNaN(b.Z1);
+
+        // Twice the middle; of a side without ends, 0
+        private static double Middle(double from, double to) => from + to is var sum && double.IsNaN(sum) ? 0 : sum;
 
         private int Build(int lo, int hi, double[] centres)
         {
@@ -103,7 +116,7 @@ internal static partial class SurfaceFolds
                 ref readonly Box b = ref _boxes[item];
                 all = all.With(b);
                 (least, greatest) = (Math.Min(least, item), Math.Max(greatest, item));
-                double x = b.X0 + b.X1, y = b.Y0 + b.Y1, z = b.Z0 + b.Z1;
+                double x = Middle(b.X0, b.X1), y = Middle(b.Y0, b.Y1), z = Middle(b.Z0, b.Z1);
                 (x0, y0, z0, x1, y1, z1) = (Math.Min(x0, x), Math.Min(y0, y), Math.Min(z0, z), Math.Max(x1, x), Math.Max(y1, y), Math.Max(z1, z));
             }
 
@@ -115,17 +128,70 @@ internal static partial class SurfaceFolds
                 for (int i = lo; i < hi; i++)
                 {
                     ref readonly Box b = ref _boxes[_items[i]];
-                    centres[i] = axis == 0 ? b.X0 + b.X1 : axis == 1 ? b.Y0 + b.Y1 : b.Z0 + b.Z1;
+                    centres[i] = axis == 0 ? Middle(b.X0, b.X1) : axis == 1 ? Middle(b.Y0, b.Y1) : Middle(b.Z0, b.Z1);
                 }
 
-                Array.Sort(centres, _items, lo, hi - lo);
                 int middle = lo + (hi - lo) / 2;
+                Halve(centres, lo, hi, middle);
                 Build(lo, middle, centres);
                 second = Build(middle, hi, centres);
             }
 
             _nodes[at] = new Node(all, lo, hi, second, least, greatest);
             return at;
+        }
+
+        // Puts the items from lo up to hi so that none before the middle one lies past it and none after it before it: a few
+        // times quicker than sorting them. Sorted all the same where the halves come out uneven too often
+        private void Halve(double[] centres, int lo, int hi, int middle)
+        {
+            hi--;
+            for (int rounds = 0; lo < hi; rounds++)
+            {
+                if (rounds > 64)
+                {
+                    Array.Sort(centres, _items, lo, hi - lo + 1);
+                    return;
+                }
+
+                double x = centres[lo], y = centres[lo + (hi - lo) / 2], z = centres[hi];
+                double pivot = Math.Max(Math.Min(x, y), Math.Min(Math.Max(x, y), z));
+                int a = lo, b = hi;
+                while (a <= b)
+                {
+                    while (centres[a] < pivot)
+                    {
+                        a++;
+                    }
+
+                    while (centres[b] > pivot)
+                    {
+                        b--;
+                    }
+
+                    if (a <= b)
+                    {
+                        (centres[a], centres[b]) = (centres[b], centres[a]);
+                        (_items[a], _items[b]) = (_items[b], _items[a]);
+                        a++;
+                        b--;
+                    }
+                }
+
+                // Up to b none past the pivot, from a on none before it, and between them the pivot
+                if (middle <= b)
+                {
+                    hi = b;
+                }
+                else if (middle >= a)
+                {
+                    lo = a;
+                }
+                else
+                {
+                    return;
+                }
+            }
         }
 
         /// <summary>The items numbered after <paramref name="item"/> whose boxes come within the pad of its own, in no set order.</summary>
@@ -285,10 +351,13 @@ internal static partial class SurfaceFolds
         /// </summary>
         public IEnumerable<(int Item, Place From)> InTurn()
         {
+            // Of each node: how many items under it are still to come, and the cubes its box touches
             var left = new int[_count];
+            var under = new Cubes[_count];
             for (int at = 0; at < _count; at++)
             {
                 left[at] = _nodes[at].Hi - _nodes[at].Lo;
+                under[at] = Range(_nodes[at].Box);
             }
 
             var taken = new bool[_boxes.Length];
@@ -302,7 +371,7 @@ internal static partial class SurfaceFolds
                 }
 
                 come.Clear();
-                Come(0, Range(_boxes[maker]), left, taken, come);
+                Come(0, Range(_boxes[maker]), left, under, taken, come);
                 come.Sort(ByCube);
                 foreach (var (x, y, z, item) in come)
                 {
@@ -312,18 +381,18 @@ internal static partial class SurfaceFolds
         }
 
         // The items under a node not come to before that share a cube with the range, and the first they share; how many
-        private int Come(int at, in Cubes range, int[] left, bool[] taken, List<(long X, long Y, long Z, int Item)> come)
+        private int Come(int at, in Cubes range, int[] left, Cubes[] under, bool[] taken, List<(long X, long Y, long Z, int Item)> come)
         {
-            ref readonly Node node = ref _nodes[at];
-            if (left[at] == 0 || !Range(node.Box).Shares(range))
+            if (left[at] == 0 || !under[at].Shares(range))
             {
                 return 0;
             }
 
+            ref readonly Node node = ref _nodes[at];
             int count = 0;
             if (node.Second > 0)
             {
-                count = Come(at + 1, range, left, taken, come) + Come(node.Second, range, left, taken, come);
+                count = Come(at + 1, range, left, under, taken, come) + Come(node.Second, range, left, under, taken, come);
             }
             else
             {
@@ -375,6 +444,70 @@ internal static partial class SurfaceFolds
             by = by != 0 ? by : Z.CompareTo(other.Z);
             by = by != 0 ? by : S.CompareTo(other.S);
             return by != 0 ? by : T.CompareTo(other.T);
+        }
+    }
+
+    // The most items sorted between two looks at cancelling
+    private const int SortBlock = 1 << 14;
+
+    /// <summary>
+    /// Sorts in place, with a look at cancelling every <see cref="SortBlock"/> items or so: halved about an item that is the
+    /// middle one of nine until a part is that small, then as the runtime does. No two items may be equal, so the order
+    /// is the runtime's. (A look inside the comparison reaches the caller as another exception.)
+    /// </summary>
+    internal static void Sort<T>(List<T> list, Comparison<T> compare)
+    {
+        var parts = new Stack<(int Lo, int Hi)>();
+        parts.Push((0, list.Count));
+        Span<T> items = CollectionsMarshal.AsSpan(list);
+        // Where the nine are taken moves on by a fixed rule, so that no order there is by chance makes every part uneven
+        uint turn = 1;
+        while (parts.TryPop(out var part))
+        {
+            var (lo, hi) = part;
+            Cancellation.ThrowIfRequested();
+            if (hi - lo <= SortBlock)
+            {
+                items[lo..hi].Sort(compare);
+                continue;
+            }
+
+            Span<T> nine = new T[9];
+            for (int i = 0; i < 9; i++)
+            {
+                turn = turn * 1664525 + 1013904223;
+                nine[i] = items[lo + (int)(turn % (uint)(hi - lo))];
+            }
+
+            nine.Sort(compare);
+            T middle = nine[4];
+            int a = lo, b = hi - 1;
+            for (int looks = 0; a <= b; looks++)
+            {
+                if (looks % SortBlock == 0)
+                {
+                    Cancellation.ThrowIfRequested();
+                }
+
+                if (compare(items[a], middle) < 0)
+                {
+                    a++;
+                }
+                else if (compare(items[b], middle) > 0)
+                {
+                    b--;
+                }
+                else
+                {
+                    (items[a], items[b]) = (items[b], items[a]);
+                    a++;
+                    b--;
+                }
+            }
+
+            // Before a: none after the middle one; from a on: none before it
+            parts.Push((lo, a));
+            parts.Push((a, hi));
         }
     }
 }
