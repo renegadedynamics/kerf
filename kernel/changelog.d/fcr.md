@@ -1,7 +1,7 @@
 ### Fixed: fillet corners filled with a patch that wasn't the round (lane FCR)
 
 - **Fixed: where two fillets meet at a corner, the corner could be filled with a patch that stood off the round, valid
-  and without a word** (decisions 86501 to 86506). The patch was out by 0.16 to 0.78 of the radius, and the result had
+  and without a word** (decisions 86501 to 86508). The patch was out by 0.16 to 0.78 of the radius, and the result had
   one face more than it should. You met it in four ways:
   - rounding an edge longer than about 30 to 50 radii that ends under a curved top, together with the upright edge at
     its end. A block 10 wide and 50 deep under a curved top, rounded by 1, took off 3.827 where 3.949 is right;
@@ -20,7 +20,13 @@
   radius out by another way, and is now refused. So are a top edge and the upright edge under it where the upright edge is nearly smooth
   (its faces at 172 degrees), whose patch was 0.5 to 0.63 of the radius out, and OCCT's own cases blend/simple/W4 and
   blend/tolblend_simple/F4, whose patches were folded and outside the body.
+- **The same check covers fillets of a changing radius, and the end of a single fillet among flat, cylindrical, conical, spherical
+  and toroidal faces,** at corners of three edges. Patches there
+  were 0.07 to 3.9 of the radius out, on hulls, cut cones and crossing cylinders, and are now refused.
+- **Fixed: two small chamfers of different distances could be wrong at their corner, by the order of the edges** (decision 86507).
+  0.0014 and 0.0018 on a cube were out by a fifth of the smaller; they are now exact. Chamfers whose contacts on the third edge
+  are up to 1e-3 apart can change slightly.
 - **Native OCCT 8.0.1 has the first and third of these**, with the same figures.
 - **Known faults, not new:** corners between a convex and a concave edge, knees (two fillets about an edge of the other
-  kind) and fillets of a changing radius are not checked. 79 of 1,920 corners of domed boxes and 671 of 5,169 corners in
+  kind) are not checked, nor are corners of more than three edges, where OCCT's blend is typically 0.2 of the radius off the ball. 79 of 1,920 corners of domed boxes and 671 of 5,169 corners in
   STEP files are refused for other reasons, as before.
