@@ -400,6 +400,19 @@ public class OpenedShellTests
         Assert.False(Ops.Hollow(part, -6.5, new ModelOffsetOptions { Openings = [side] }).IsSuccess);
     }
 
+    // The void comes up beneath the dome's edge, where nothing of the wall is to be, so no shell can be opened there. It took seconds to
+    // find out, by the whole solid's offset made again and again; now it is told from the edge itself, in a few milliseconds
+    [Fact]
+    public void A_dome_in_a_rounded_top_is_refused_quickly()
+    {
+        Part part = Rounded(new Box(36, 24, 18), 2, p => Near(p.X, 18) && Near(p.Z, 9)) + Placement.Translation(0, 0, 9) * new Sphere(4);
+        var options = new ModelOffsetOptions { Openings = [part.Faces().Where(f => f.GeometryKind == GeometryKind.Plane).MaxBy(f => f.Center().Z)!], Join = JoinKind.Intersection };
+        Assert.False(Ops.Hollow(part, -0.7, options).IsSuccess);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        Assert.False(Ops.Hollow(part, -0.7, options).IsSuccess);
+        Assert.True(clock.ElapsedMilliseconds < 2000, $"{clock.ElapsedMilliseconds} ms");
+    }
+
     // The way round the changelog gives, as printed there
     [Fact]
     public void The_changelogs_way_round_a_rounded_top_is_exact()

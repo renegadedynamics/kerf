@@ -341,10 +341,10 @@ internal static class OffsetLids
         double[] mitres = join == JoinKind.Arc ? [.. kept.Select(static _ => 1.0)] : Mitres(kept);
         var corners = new HashSet<Shape>(opening.AllVertices().Select(static v => (Shape)v), ShapeComparer.Same);
         HashSet<Shape> rounds = OffsetPlugs.Rounds(input, opening, distance);
-        var walls = kept.Select((f, i) => (Face: f, Surface: Tool.Surface(f)!, Reach: wall * mitres[i], Meets: f.AllVertices().Any(v => corners.Contains(v)) && !LiesOn(f, opening) && !rounds.Contains(f))).ToArray();
-        bool Reaches((Face Face, Surface Surface, double Reach, bool Meets) of, Point3D p) =>
+        var walls = kept.Select((f, i) => (Face: new FaceDistances.One(f), Surface: Tool.Surface(f)!, Reach: wall * mitres[i], Meets: f.AllVertices().Any(v => corners.Contains(v)) && !LiesOn(f, opening) && !rounds.Contains(f))).ToArray();
+        bool Reaches((FaceDistances.One Face, Surface Surface, double Reach, bool Meets) of, Point3D p) =>
             !(of.Surface.TryProjectNearest(p, out var on) && on.Point.DistanceTo(p) > wall)
-            && (of.Meets || !(of.Face.Distance(ShapeFactory.VertexAt(p)).TryGetValue(out DistanceResult? away) && away.Value > of.Reach));
+            && (of.Meets || of.Face.Within(p, of.Reach));
 
         FaceSurfaceAdaptor own = new(opening, false);
         var within = new FClass2d(opening, Tolerances.Linear);

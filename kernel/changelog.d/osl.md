@@ -23,6 +23,8 @@
   of 0.2 covered a strip 1.28 wide. 0.13.1 made these where 0.13.0 refused them; a few with the intersection join were silent before that too. Now most are made right, with either join.
 - **A wall that still covers part of an opening, inwards or outwards, is refused** with `offset.failed`, which names the opening and
   a place on it. Some openings beneath a rounded edge are, with the intersection join, as are some at the side of a slot with round ends.
+- **So is a wall made outwards that runs on past the plane of its opening**, which with the intersection join could happen beside a slot as
+  deep as a rounded edge's radius, with nothing said.
 
 ### Fixed: a face turned inside out passed after a repair (lane OSL)
 

@@ -2,6 +2,8 @@
 
 using Kerf.Construction;
 using Kerf.Engine.Classification;
+using Kerf.Engine.Foundation;
+using Kerf.Engine.Intersection.CurveSurface;
 using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Adaptors;
 using Kerf.Engine.Topology.Brep;
@@ -44,10 +46,13 @@ internal static class OffsetOpenings
         var insides = new FClass2d?[faces.Length];
         double loose = Math.Max(Math.Abs(distance) / 10, 10 * input.AllVertices().Select(static v => Tool.Tolerance(v)).DefaultIfEmpty(0).Max());
         Vertex[] gaps = [.. made.AllVertices().Where(v => Tool.Tolerance(v) > loose)];
-        SolidClassifier[] solids = [.. made.AllSolids().Select(static s => new SolidClassifier(s))];
+        // Made inwards the wall lies in the solid, whose outside the opening is, so on its surface it has only faces
+        SolidClassifier[] solids = distance < 0 ? [] : [.. made.AllSolids().Select(static s => new SolidClassifier(s))];
+        double slack = 10 * Tolerances.Linear + 2 * openings.Max(static o => Tool.Tolerance(o));
+        BoundingBox[] around = [.. faces.Select(f => f.BoundsOrThrow(optimal: false).Enlarged(Tool.Tolerance(f) + slack))];
         foreach (Face opening in openings)
         {
-            if (OutOfReach(ends, faces, insides, solids, input, openings, opening, distance, join) is { } at)
+            if (OutOfReach(ends, faces, around, insides, solids, input, openings, opening, distance, join) is { } at)
             {
                 return Diagnostic.Error(OffsetDiagnostics.Failed, FormattableString.Invariant(
                         $"{what} couldn't be built: the wall runs on over an opening, at ({at.X:G6}, {at.Y:G6}, {at.Z:G6}), out of reach of the wall of every face kept, so the opening would be partly covered."))
@@ -60,11 +65,17 @@ internal static class OffsetOpenings
                         $"{what} couldn't be built: its edges miss one another by {faces.Max(f => Missed(f, gap)):G3} where the wall ends at an opening, at ({gap.Point.X:G6}, {gap.Point.Y:G6}, {gap.Point.Z:G6})."))
                     .WithShapes([opening]);
             }
+            if (distance > 0 && RunsPast(ends, input, openings, opening, distance, join) is { } past)
+            {
+                return Diagnostic.Error(OffsetDiagnostics.Failed, FormattableString.Invariant(
+                        $"{what} couldn't be built: the wall runs on past an opening, at ({past.X:G6}, {past.Y:G6}, {past.Z:G6}), where it must end at the opening's surface."))
+                    .WithShapes([opening]);
+            }
         }
         return null;
     }
 
-    private static Point3D? OutOfReach(Point3D[][] ends, Face[] faces, FClass2d?[] insides, SolidClassifier[] solids, Shape input, IReadOnlyCollection<Face> openings, Face opening,
+    private static Point3D? OutOfReach(Point3D[][] ends, Face[] faces, BoundingBox[] around, FClass2d?[] insides, SolidClassifier[] solids, Shape input, IReadOnlyCollection<Face> openings, Face opening,
                                        double distance, JoinKind join)
     {
         double wall = Math.Abs(distance), tolerance = 2 * (Tolerances.Linear + Tool.Tolerance(opening));
@@ -104,11 +115,15 @@ internal static class OffsetOpenings
                     continue;
                 }
                 Point3D p = own.Value(at.X, at.Y);
+                if (OnAFace(p) && !Reached(p))
+                {
+                    return p;
+                }
                 foreach (SolidClassifier solid in solids)
                 {
                     solid.Perform(p, tolerance);
                     // A loose edge has points on the wall that are only within its tolerance, and turns the rays of points about it
-                    if (solid.State() is var state && (state == Containment.On && OnAFace(p) || state == Containment.In && InBeside(solid, p, at)) && !Reached(p))
+                    if (solid.State() == Containment.In && InBeside(solid, p, at) && Across(p, at) && !Reached(p))
                     {
                         return p;
                     }
@@ -116,6 +131,39 @@ internal static class OffsetOpenings
             }
         }
         return null;
+
+        // The wall's two sides lie before and behind it, square to the opening. The faces by a corner that is loose, its edge missing, can
+        // hide the void from every line the classifier takes, which all go one way, and not lie over the opening at all
+        bool Across(Point3D p, Point2D at)
+        {
+            if (Way(own, at.X, at.Y, Orientation.Forward) is not { } normal)
+            {
+                return false;
+            }
+            foreach (Vector3D way in new[] { normal, -normal })
+            {
+                var line = new Line3D(p, new Direction3D(way));
+                double nearest = double.PositiveInfinity;
+                bool leaves = false;
+                foreach (Face face in faces)
+                {
+                    var crossing = new CurveSurfaceIntersector(face, Tolerances.Linear);
+                    crossing.Perform(line, tolerance, Precision.Infinite());
+                    for (int i = 1; crossing.IsDone && i <= crossing.PntCount; i++)
+                    {
+                        if (crossing.WParameter(i) < nearest)
+                        {
+                            (nearest, leaves) = (crossing.WParameter(i), crossing.State(i) == Containment.In && crossing.Transition(i) == TransitionOnCurve.Out);
+                        }
+                    }
+                }
+                if (!leaves)
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
 
         // Twelve points round it on the opening, a quarter of the wall away, must be in the wall as well
         bool InBeside(SolidClassifier solid, Point3D p, Point2D at)
@@ -143,7 +191,7 @@ internal static class OffsetOpenings
         {
             for (int i = 0; i < faces.Length; i++)
             {
-                if (Tool.Surface(faces[i])!.TryProjectNearest(p, out var on) && on.Point.DistanceTo(p) <= tolerance
+                if (Holds(around[i], p) && Tool.Surface(faces[i])!.TryProjectNearest(p, out var on) && on.Point.DistanceTo(p) <= tolerance
                     && (insides[i] ??= new FClass2d(faces[i], Tolerances.Linear)).Perform(new Point2D(on.U, on.V)) == Containment.In)
                 {
                     return true;
@@ -151,6 +199,41 @@ internal static class OffsetOpenings
             }
             return false;
         }
+    }
+
+    // A place where a wall made outwards goes on past a flat opening: beyond its plane, where none can reach but those of the faces
+    // that meet the opening and lie all behind it, which are to end there
+    private static Point3D? RunsPast(Point3D[][] ends, Shape input, IReadOnlyCollection<Face> openings, Face opening, double distance, JoinKind join)
+    {
+        FaceSurfaceAdaptor own = new(opening, false);
+        if (own.GetType() != SurfaceKind.Plane || Way(own, 0, 0, opening.Orientation) is not { } up)
+        {
+            return null;
+        }
+        Point3D level = own.Value(0, 0);
+        double least = distance / 50 + 10 * (Tolerances.Linear + Tool.Tolerance(opening));
+        double Beyond(Point3D p) => (p - level).Dot(up);
+        Point3D[] past = [.. ends.SelectMany(static e => e).Where(p => Beyond(p) > least)];
+        if (past.Length == 0)
+        {
+            return null;
+        }
+        var corners = new HashSet<Shape>(opening.AllVertices().Select(static v => (Shape)v), ShapeComparer.Same);
+        Kept[] walls = Walls(input, openings, opening, distance, join);
+        Kept[] behind = [.. walls.Where(k => k.Face.AllVertices().Any(v => corners.Contains(v)) && Ends(k.Face).SelectMany(static e => e).All(p => Beyond(p) < least))];
+        if (behind.Length == 0)
+        {
+            return null;
+        }
+        Kept[] others = [.. walls.Except(behind)];
+        foreach (Point3D p in past)
+        {
+            if (Array.Exists(behind, k => k.Surface.TryProjectNearest(p, out var on) && on.Point.DistanceTo(p) <= k.Slab) && !Array.Exists(others, k => k.Reaches(p)))
+            {
+                return p;
+            }
+        }
+        return null;
     }
 
     private static IEnumerable<Point3D[]> Ends(Face face)
@@ -198,7 +281,7 @@ internal static class OffsetOpenings
 
     // A kept face, and where its wall can lie: in the slab its thickness deep on its surface, on the side it was offset to, and no
     // further from the face than its wall reaches, or anywhere in the slab where the face is run on to the opening
-    private sealed record Kept(Face Face, Surface Surface, FaceSurfaceAdaptor On, double Slab, double Reach, bool RunOn, bool Outwards, double Tolerance)
+    private sealed record Kept(Face Face, FaceDistances.One Distance, Surface Surface, FaceSurfaceAdaptor On, double Slab, double Reach, bool RunOn, bool Outwards, double Tolerance)
     {
         internal bool Reaches(Point3D p)
         {
@@ -215,7 +298,7 @@ internal static class OffsetOpenings
                     return false;
                 }
             }
-            return RunOn || Within(Face, p, Reach);
+            return RunOn || Distance.Within(p, Reach);
         }
     }
 
@@ -232,8 +315,8 @@ internal static class OffsetOpenings
             bool elementary = on.GetType() is SurfaceKind.Plane or SurfaceKind.Cylinder or SurfaceKind.Cone or SurfaceKind.Sphere or SurfaceKind.Torus;
             bool meets = face.AllVertices().Any(v => corners.Contains(v)) && !OffsetLids.LiesOn(face, opening) && !FallsAway(face, on, opening, rim, wall);
             // A freeform surface can't be run on past its face here, though the engine does, so more is allowed for
-            return meets && !elementary ? new Kept(face, Tool.Surface(face)!, on, 3 * wall, 3 * wall, false, distance > 0, tolerance)
-                                        : new Kept(face, Tool.Surface(face)!, on, wall, wall * mitres[i], meets, distance > 0, tolerance);
+            return meets && !elementary ? new Kept(face, new FaceDistances.One(face), Tool.Surface(face)!, on, 3 * wall, 3 * wall, false, distance > 0, tolerance)
+                                        : new Kept(face, new FaceDistances.One(face), Tool.Surface(face)!, on, wall, wall * mitres[i], meets, distance > 0, tolerance);
         })];
     }
 

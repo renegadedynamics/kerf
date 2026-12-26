@@ -71,6 +71,81 @@ public class OffsetOpeningsTests
         }
     }
 
+    // A slot as deep as the round's radius: the round, the side and the slot's floor and side all meet at one corner. Inwards the
+    // corner's walls part by an edge the engine leaves out, and a point beside the slot, open, reads as in the wall by every line
+    // taken past there; the walls themselves are right, as is what they hold
+    [Theory]
+    [InlineData(4, 24, -2, 6175.7389)]
+    [InlineData(4, 24, -4.5, 11741.5478)]
+    [InlineData(6, 0, -3.5, 9724.5506)]
+    public void A_wall_beside_a_slot_is_not_said_to_cover_its_opening(double wide, double at, double thickness, double volume)
+    {
+        Solid part = One(Rounded(5).AsShape().Cut(Box(-1, 12 - wide / 2, 13, 37, 12 + wide / 2, 19)).Value.Shape);
+        Face side = part.AllFaces().Single(f => f.BoundsOrThrow(optimal: true) is var b && Math.Abs(b.Minimum.Y - at) < 1e-6 && Math.Abs(b.Maximum.Y - at) < 1e-6);
+        Result<ShapeWithHistory<Shape>> made = part.AsShape().ThickSolid([side], thickness,
+            new OffsetOptions { Tolerance = 3e-6, IntersectAllFaces = true, RemoveInternalEdges = true, Join = JoinKind.Intersection });
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Equal(volume, made.Value.Shape.IntegrateVolumeOrThrow(), 1e-3);
+    }
+
+    // The same corner outwards, both edges rounded: the walls beside the slot went on 0.66 past the opening's plane, found at one end
+    // of the part and not at the other
+    [Theory]
+    [InlineData(0)]
+    [InlineData(36)]
+    public void A_wall_that_goes_on_past_its_opening_is_refused_or_right(double at)
+    {
+        Shape box = Box(0, 0, 0, 36, 24, 18);
+        Edge[] edges = [.. box.AllEdges().Where(e => e.BoundsOrThrow(optimal: true) is var b && b.Minimum.Z > 17.9 && b.Maximum.X - b.Minimum.X < 0.1)];
+        Solid part = One(box.Fillet(edges, 5).Value.Shape.Cut(Box(-1, 10, 13, 37, 14, 19)).Value.Shape);
+        Face side = part.AllFaces().Single(f => f.BoundsOrThrow(optimal: true) is var b && Math.Abs(b.Minimum.X - at) < 1e-6 && Math.Abs(b.Maximum.X - at) < 1e-6);
+        Result<ShapeWithHistory<Shape>> made = part.AsShape().ThickSolid([side], 0.7,
+            new OffsetOptions { Tolerance = 3e-6, IntersectAllFaces = true, RemoveInternalEdges = true, Join = JoinKind.Intersection });
+        if (made.IsSuccess)
+        {
+            BoundingBox box1 = made.Value.Shape.BoundsOrThrow(optimal: true);
+            Assert.True(at == 0 ? box1.Minimum.X > -1e-3 : box1.Maximum.X < 36.001);
+            Assert.Equal(2733.3268, made.Value.Shape.IntegrateVolumeOrThrow(), 1e-2);
+        }
+        else
+        {
+            Assert.Equal(OffsetDiagnostics.Failed, made.Error!.Code);
+        }
+    }
+
+    // The quick ways to a distance that the checks use give what Distance gives
+    [Fact]
+    public void Distances_worked_out_quickly_are_the_distances()
+    {
+        Shape box = Box(0, 0, 0, 36, 24, 18);
+        Edge[] upright = [.. box.AllEdges().Where(e => e.BoundsOrThrow(optimal: true) is var b && b.Maximum.Z - b.Minimum.Z > 1)];
+        Solid part = One(box.Fillet(upright, 4).Value.Shape.Cut(Solid.Cylinder(3, 20, new Frame3D(new Point3D(12, 12, -1), Direction3D.UnitZ)).Value.Shape).Value.Shape);
+        var random = new Random(5);
+        var all = new FaceDistances(part.AllFaces());
+        for (int i = 0; i < 60; i++)
+        {
+            var p = new Point3D(random.NextDouble() * 50 - 7, random.NextDouble() * 40 - 8, random.NextDouble() * 30 - 6);
+            Assert.Equal(part.AllFaces().Min(f => ((Shape)f).Distance(ShapeFactory.VertexAt(p)).Value.Value), all.To(p)!.Value, 1e-7);
+        }
+        int told = 0;
+        for (int i = 0; i < 20; i++)
+        {
+            double x = random.NextDouble() * 60 - 15, y = random.NextDouble() * 50 - 15;
+            Shape other = i % 2 == 0 ? Box(x, y, 2, x + 3 + random.NextDouble() * 5, y + 4, 9)
+                : Solid.Cylinder(1 + random.NextDouble() * 3, 7, new Frame3D(new Point3D(x, y, 2), Direction3D.UnitZ)).Value.Shape;
+            Face floor = other.AllFaces().MinBy(f => f.BoundsOrThrow(optimal: true).Maximum.Z);
+            foreach (Face face in part.AllFaces())
+            {
+                if (OffsetProfiles.Between(floor, new Vector3D(0, 0, 1), face) is { } apart)
+                {
+                    told++;
+                    Assert.Equal(other.Distance((Shape)face).Value.Value, apart, 1e-6);
+                }
+            }
+        }
+        Assert.True(told > 80, $"{told}");
+    }
+
     // The side beneath the round: with mitres the engine ends the end faces' arc edges at one place and the opening's at the other,
     // held together by a corner's tolerance. Refused, unless it comes to be made right
     [Fact]
