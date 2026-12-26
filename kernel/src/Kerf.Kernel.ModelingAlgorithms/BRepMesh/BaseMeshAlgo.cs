@@ -75,10 +75,11 @@ internal abstract class BaseMeshAlgo : MeshAlgo
             _limit = Deflection.AskedLimit(dFace, parameters);
             _made = !ToAsked && dFace.RaisedDeflection > 0 ? dFace.RaisedDeflection : dFace.GetDeflection();
             _raised = _made > _limit * (1 + 1e-9);
-            _structure = new DataStructureOfDelaun(storage: MeshWorkStorage.Rent()) { InProportion = true };
+            _structure = new DataStructureOfDelaun(storage: MeshWorkStorage.Rent()) { InProportion = true, WalksLimited = parameters.SecondTry };
             if (parameters.Budget is { } budget)
             {
                 _structure.MaxCircleEntries = budget.MaxCircleEntries;
+                _structure.GivenUp = parameters.SecondTry ? budget : null;
             }
 
             _nodesMap = new List<Point3D>();
@@ -110,6 +111,11 @@ internal abstract class BaseMeshAlgo : MeshAlgo
         catch (InsufficientMemoryException) when (parameters.Budget is not null)
         {
             parameters.Budget.Refuse();
+        }
+
+        if (_structure is not null)
+        {
+            dFace.Walks = (_structure.WalkSteps, _structure.WalkLimit);
         }
 
         _dFace = null; // Do not hold link to face.

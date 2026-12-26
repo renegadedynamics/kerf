@@ -792,7 +792,7 @@ internal sealed class Delaun
             // Kerf: a long boundary comes here with no range (decision 1855)
             if ((index & 63) == 0)
             {
-                Cancellation.ThrowIfRequested();
+                ThrowIfStopped();
             }
 
             // Taken and put back, as this can be reached again from within CreateTriangles below
@@ -1125,6 +1125,7 @@ internal sealed class Delaun
     private void FrontierAdjust()
     {
         NCollection_PackedMapOfInteger frontier = Frontier();
+        _meshData!.WalkLimit = _meshData.WalkSteps + WalkLimit(frontier.Extent());
 
         List<int> failedFrontiers = new();
         NCollection_IntDataMap<bool> loopEdges = new(10);
@@ -1233,8 +1234,64 @@ internal sealed class Delaun
     /// </summary>
     internal const long PolygonWorkFloor = 1L << 33, PolygonWorkPerLink = 1 << 16;
 
-    private long _polygonWork;
     private int _polygonSteps;
+
+    /// <summary>
+    /// Kerf: the most steps the walks of a frontier of so many links take where no two of its links cross or touch, counted as
+    /// above (decision 84406). Each walk then closes, and the polygons they close lie side by side in the face. A face of n outline
+    /// nodes is about n triangles, with 3n sides, so the polygons' lengths come to 3n at most, and none is longer than n: a walk
+    /// of length l takes l²/2 steps, and all of them 1.5n². Where links cross, a walk goes most of the way round, finds no way to
+    /// close and backs out link by link, and so does the next link's, three times over: n³ steps, and the face is left open. The
+    /// steps of cutting the closed polygons into triangles come out of the same count: an uncrossed outline's are of three or four
+    /// links, with nothing or little to cut, while a crossed one's can be of hundreds, which takes as many steps as the walks.
+    /// </summary>
+    internal static long WalkLimit(long links) => 3 * links * links / 2;
+
+    // Kerf: stops where the user breaks it off, or where the mesh is part of a second try that another face has ended already
+    private void ThrowIfStopped()
+    {
+        Cancellation.ThrowIfRequested();
+        if (_meshData!.GivenUp is { RefusedFaces: > 0 })
+        {
+            throw new Tools.MeshFaceRefusedException("Another face of this second try has been given up, so it isn't taken");
+        }
+    }
+
+    // Counts a step of the frontier's walks against a polygon of this length, and stops where they come to too many
+    private void Step(int length)
+    {
+        _meshData!.WalkSteps += length;
+        if ((++_polygonSteps & 63) != 0)
+        {
+            return;
+        }
+
+        ThrowIfStopped();
+        if (_meshData.WalksLimited && _meshData.WalkLimit > 0 && _meshData.WalkSteps > _meshData.WalkLimit)
+        {
+            throw new Tools.MeshFaceRefusedException(
+                $"The frontier's walks took {_meshData.WalkSteps} steps, more than an uncrossed frontier's can ({_meshData.WalkLimit}): its links cross");
+        }
+
+        if (_meshData.InProportion && _meshData.WalkSteps > PolygonWorkFloor + PolygonWorkPerLink * _meshData.LinkCount)
+        {
+            throw new Tools.MeshFaceRefusedException(
+                $"The frontier's walks took {_meshData.WalkSteps} steps for {_meshData.LinkCount} links: the face's surface or range is out of proportion to its mesh");
+        }
+    }
+
+    // Counts a step of cutting up a polygon a walk closed. Only a second try's count: a first mesh's limit is of its walks alone
+    private void StepOfCut(int length)
+    {
+        if (_meshData!.WalksLimited)
+        {
+            Step(length);
+        }
+        else if ((++_polygonSteps & 63) == 0)
+        {
+            Cancellation.ThrowIfRequested();
+        }
+    }
 
     private bool MeshLeftPolygonOf(int startEdgeId, bool isForward, NCollection_PackedMapOfInteger? skipped = null)
     {
@@ -1288,16 +1345,7 @@ internal sealed class Delaun
         while (pivotNode != firstNode)
         {
             // Kerf: each walk ends, but a face of tens of thousands of links could walk for hours (decision 1944)
-            _polygonWork += polygon.Length();
-            if ((++_polygonSteps & 63) == 0)
-            {
-                Cancellation.ThrowIfRequested();
-                if (_meshData!.InProportion && _polygonWork > PolygonWorkFloor + PolygonWorkPerLink * _meshData.LinkCount)
-                {
-                    throw new Tools.MeshFaceRefusedException(
-                        $"The frontier's walks took {_polygonWork} steps for {_meshData.LinkCount} links: the face's surface or range is out of proportion to its mesh");
-                }
-            }
+            Step(polygon.Length());
 
             B2d nextLinkBndBox = new();
             Vector2D nextLinkDir = new();
@@ -1966,6 +2014,7 @@ internal sealed class Delaun
         Span<Point2D> splitLinkPnts = stackalloc Point2D[2];
         for (int polyIt = 1; polyIt < polyLen; ++polyIt)
         {
+            StepOfCut(polyLen - polyIt);
             int curEdgeInfo = polygon[polyIt];
             int curEdgeId = Math.Abs(curEdgeInfo);
             MeshEdge curEdge = GetEdge(curEdgeId);
@@ -2298,6 +2347,7 @@ internal sealed class Delaun
         double minDist = RealLast();
         int pivotNode = nodes[1];
         int polyLen = polygon.Length();
+        StepOfCut(polyLen);
         for (int linkIt = 3; linkIt <= polyLen; ++linkIt)
         {
             int linkInfo = polygon[linkIt];
@@ -2331,6 +2381,7 @@ internal sealed class Delaun
             bool isIntersect = false;
             for (int refLinkNodeIt = 0; refLinkNodeIt < 2; ++refLinkNodeIt)
             {
+                StepOfCut(polyLen);
                 int linkFirstNode = nodes[refLinkNodeIt];
                 Point2D linkFirstVertex = refVertices[refLinkNodeIt];
 

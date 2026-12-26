@@ -9,8 +9,8 @@ using Kerf.Geometry;
 namespace Kerf.Engine.Meshing;
 
 /// <summary>
-/// Kerf: takes the crossings out of faces' outlines by halving the chords that cross, and only those, until none does
-/// (decision 84406).
+/// Kerf: takes the crossings out of faces' outlines by halving the chords that cross, and only those, until none does, or until
+/// a face's crossings show that more won't help (decision 84406).
 /// </summary>
 /// <remarks>
 /// Two edges nearer each other than the deflection have chords that cross where they are nearest. Halving a chord brings it
@@ -23,20 +23,87 @@ internal static class CrossedOutlines
     // Each round takes a chord four times nearer its curve: 1,024 times in all
     private const int Rounds = 12;
 
+    /// <summary>
+    /// The rounds that may pass without a face's crossings doubling or falling away, before it is given up. Where the ring
+    /// between two edges is about as wide all round, every chord still crosses, so the crossings double, until a round brings
+    /// the chords nearer their curves than the ring is wide, and then nearly all go at once. Each round is good for four times
+    /// the width, so a ring whose widest place is 256 times its narrowest takes four rounds from the first chord clear to the
+    /// last. Where the ring narrows to nothing, as where a circle touches an oval, the part that still crosses halves in length
+    /// each round while its chords double: their number stays about the same, however many rounds there are.
+    /// </summary>
+    internal const int SlowRounds = 4;
+
+    /// <summary>
+    /// The most a face's outline may grow, as a multiple of its links: as if every chord were halved four times, which brings
+    /// them 256 times nearer their curves. The triangulator's work goes with the square of the outline, so this bounds a second
+    /// attempt by the size of the first, however narrow the ring is.
+    /// </summary>
+    internal const int MostGrowth = 16;
+
+    // How a face's crossings have gone: its outline's links before any was halved, the crossings of the round before, and the
+    // rounds in which they neither doubled nor fell away
+    private sealed class Progress(int links)
+    {
+        private int _last, _slow;
+
+        // Whether another round is worth its cost, with these crossings on an outline of so many links
+        public bool IsWorthwhile(int crossings, int now)
+        {
+            // (doubled, or halved as where the ring narrows evenly to a corner, with room for chance on both sides)
+            if (_last > 0 && 5 * crossings > 2 * _last && 2 * crossings <= 3 * _last)
+            {
+                _slow++;
+            }
+
+            _last = crossings;
+            // An outline that has hardly grown costs little, so it has all its rounds
+            return !(_slow >= SlowRounds && 2 * now > 3 * links) && now + crossings <= MostGrowth * links;
+        }
+    }
+
+    // The links of the face's outline
+    internal static int Links(FaceModel dFace)
+    {
+        int links = 0;
+        for (int wire = 0; wire < dFace.WiresNb(); wire++)
+        {
+            WireModel dWire = dFace.GetWire(wire);
+            for (int edge = 0; edge < dWire.EdgesNb(); edge++)
+            {
+                links += dWire.GetEdge(edge).GetCurve().ParametersNb() - 1;
+            }
+        }
+
+        return links;
+    }
+
     /// <summary>Halves the chords that cross on the faces' outlines; the faces whose outlines were changed.</summary>
     public static HashSet<FaceModel> Divide(IEnumerable<FaceModel> faces, in ToolParameters parameters)
     {
         var changed = new HashSet<FaceModel>(ReferenceEqualityComparer.Instance);
         List<FaceModel> crossed = [.. faces.Where(f => !f.IsSet(StatusModel.Failure))];
-        for (int round = 0; round < Rounds && crossed.Count > 0; round++)
+        var progress = new Dictionary<FaceModel, Progress>(ReferenceEqualityComparer.Instance);
+        foreach (FaceModel dFace in crossed)
+        {
+            progress[dFace] = new Progress(Links(dFace));
+        }
+
+        for (int round = 0; crossed.Count > 0; round++)
         {
             var chords = new Dictionary<EdgeModel, SortedSet<int>>(ReferenceEqualityComparer.Instance);
             var left = new List<FaceModel>();
             foreach (FaceModel dFace in crossed)
             {
+                Cancellation.ThrowIfRequested();
                 var checker = new FaceChecker(dFace, parameters, strict: true);
                 if (checker.Perform())
                 {
+                    continue;
+                }
+
+                if (!progress[dFace].IsWorthwhile(checker.Crossings.Count, Links(dFace)))
+                {
+                    dFace.CrossedStill = true;
                     continue;
                 }
 
@@ -55,13 +122,22 @@ internal static class CrossedOutlines
             bool any = false;
             foreach ((EdgeModel dEdge, SortedSet<int> of) in chords)
             {
-                if (Halve(dEdge, of, parameters.MinSize))
+                if (round < Rounds && Halve(dEdge, of, parameters.MinSize))
                 {
                     any = true;
                     for (int i = 0; i < dEdge.PCurvesNb(); i++)
                     {
                         changed.Add(dEdge.GetPCurve(i).GetFace());
                     }
+                }
+            }
+
+            if (!any)
+            {
+                // No more to be had by halving, as where two edges touch: the outline crosses however it is divided.
+                foreach (FaceModel dFace in left)
+                {
+                    dFace.CrossedStill = true;
                 }
             }
 

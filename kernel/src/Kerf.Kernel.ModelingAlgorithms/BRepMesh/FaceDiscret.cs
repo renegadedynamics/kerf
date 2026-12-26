@@ -124,6 +124,12 @@ internal class FaceDiscret : ModelAlgo
             return;
         }
 
+        if (_parameters.SecondTry && _parameters.Budget is { RefusedFaces: > 0 })
+        {
+            // Kerf: a second try with a face given up isn't taken, whatever its other faces come to (decision 84406)
+            return;
+        }
+
         dFace.Meshed = true;
 
         try

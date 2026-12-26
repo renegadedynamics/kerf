@@ -47,6 +47,12 @@ internal struct ToolParameters : IEquatable<ToolParameters>
     /// </summary>
     public bool LooseToAsked;
 
+    /// <summary>
+    /// Kerf: whether this is a second try at a shape whose first mesh stands without it (decision 84406): the triangulator then
+    /// gives a face up once its walks round the outline have taken more steps than an uncrossed outline's can (<see cref="Delaun.WalkLimit"/>).
+    /// </summary>
+    public bool SecondTry;
+
     /// <summary>The factor of the deflection giving the default <see cref="MinSize"/> (the minimum mesh edge length).</summary>
     public static double RelMinSize() => 0.1;
 
@@ -122,7 +128,8 @@ internal struct ToolParameters : IEquatable<ToolParameters>
         && AdjustMinSize == other.AdjustMinSize
         && ForceFaceDeflection == other.ForceFaceDeflection
         && AllowQualityDecrease == other.AllowQualityDecrease
-        && LooseToAsked == other.LooseToAsked;
+        && LooseToAsked == other.LooseToAsked
+        && SecondTry == other.SecondTry;
 
     public override readonly bool Equals(object? obj) => obj is ToolParameters other && Equals(other);
 
@@ -138,7 +145,8 @@ internal struct ToolParameters : IEquatable<ToolParameters>
         int flags = (InParallel ? 1 : 0) | (Relative ? 2 : 0) | (InternalVerticesMode ? 4 : 0)
                      | (ControlSurfaceDeflection ? 8 : 0) | (EnableControlSurfaceDeflectionAllSurfaces ? 16 : 0)
                      | (CleanModel ? 32 : 0) | (AdjustMinSize ? 64 : 0) | (ForceFaceDeflection ? 128 : 0)
-                     | (AllowQualityDecrease ? 256 : 0) | (LooseToAsked ? 512 : 0);
+                     | (AllowQualityDecrease ? 256 : 0) | (LooseToAsked ? 512 : 0)
+                     | (SecondTry ? 1024 : 0);
         hash.Add(flags);
         return hash.ToHashCode();
     }

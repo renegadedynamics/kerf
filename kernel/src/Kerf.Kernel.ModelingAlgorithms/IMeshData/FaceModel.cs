@@ -69,8 +69,16 @@ internal abstract class FaceModel : TessellatedShapeModel, IStatusOwnerModel
     /// <summary>Kerf: whether the chords of the face's outline cross each other, though the healer may have let it by.</summary>
     internal bool Crossed { get; set; }
 
+    /// <summary>Kerf: whether the chords of the face's outline cross still after they were halved as often as they may be, or as
+    /// is worth their cost (decision 84406).</summary>
+    internal bool CrossedStill { get; set; }
+
     /// <summary>Kerf: whether the face has been through its algorithm, so that it isn't meshed twice.</summary>
     internal bool Meshed { get; set; }
+
+    /// <summary>Kerf: the steps the triangulator's walks round the outline took when the face was last meshed, and the most they
+    /// may take in a second try (decision 84406).</summary>
+    internal (long Steps, long Limit) Walks { get; set; }
 
     /// <summary>
     /// Kerf: the deflection the face is to be made to, raised by its edges' tolerances or not (decision 84401); 0 until worked

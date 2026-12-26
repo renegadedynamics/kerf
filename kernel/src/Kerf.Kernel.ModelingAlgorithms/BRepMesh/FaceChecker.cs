@@ -70,7 +70,7 @@ internal class FaceChecker : Transient
 
     /// <summary>
     /// A checker of the face. Kerf: <paramref name="strict"/>, one that lets no crossing by, however small its loop or flat its
-    /// angle, as OCCT's does (decision 84406).
+    /// angle, as OCCT's does, and takes a node on another segment for one (decision 84406).
     /// </summary>
     public FaceChecker(FaceModel face, in ToolParameters parameters, bool strict = false)
     {
@@ -355,7 +355,29 @@ internal class FaceChecker : Transient
                 return true;
             }
 
+            if (_strict && (IsOn(_segment.Point1, segment) || IsOn(_segment.Point2, segment) || IsOn(segment.Point1, _segment) || IsOn(segment.Point2, _segment)))
+            {
+                _indices.Add(segmentIndex);
+                return true;
+            }
+
             return false;
+        }
+
+        // Kerf: whether the point is on the segment between its ends, within the confusion distance. The triangulator then can't
+        // tell which side of the link the node is on, and mostly leaves the face open, as where links cross
+        private static bool IsOn(in Point2D point, in Segment segment)
+        {
+            double tolerance = global::Kerf.Engine.Foundation.Precision.Confusion();
+            Xy along = segment.Point2.XY() - segment.Point1.XY(), to = point.XY() - segment.Point1.XY();
+            double length = along.Modulus();
+            if (length <= 2 * tolerance)
+            {
+                return false;
+            }
+
+            double at = (to * along) / length;
+            return at > tolerance && at < length - tolerance && Math.Abs(along ^ to) <= tolerance * length;
         }
 
         // Returns indices of intersecting segments.

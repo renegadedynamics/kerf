@@ -53,6 +53,20 @@ internal sealed class DataStructureOfDelaun : Transient
     /// frontier's polygon walks to its links (decisions 1942 and 1944; see <see cref="CircleTool.EntriesPerCircle"/> and
     /// <see cref="Delaun.PolygonWorkPerLink"/>).</summary>
     public bool InProportion { get; set; }
+
+    /// <summary>Kerf: whether a face is refused once its frontier's walks have taken more steps than an uncrossed
+    /// frontier's can, as a second try's is (decision 84406; see <see cref="Delaun.WalkLimit"/>).</summary>
+    public bool WalksLimited { get; set; }
+
+    /// <summary>Kerf: the count of faces a second try has given up, null for a first mesh. One is enough for the whole try not
+    /// to be taken, so the others, which may be meshing at the same time, stop as soon as they see it (decision 84406).</summary>
+    public Tools.MeshBudget? GivenUp { get; set; }
+
+    /// <summary>Kerf: the steps the frontier's walks have taken, each counted as the length of the polygon it is checked against.</summary>
+    public long WalkSteps { get; set; }
+
+    /// <summary>Kerf: the most they may take where they are limited, as last worked out.</summary>
+    public long WalkLimit { get; set; }
     private readonly NCollection_PackedMapOfInteger _elementsOfDomain;
     private readonly NCollection_PackedMapOfInteger _linksOfDomain;
     private readonly LinkedListOfInteger.Iterator _cleanLinkIterator = new(); // Kept: a link is cleaned twice for each triangle (unit 11B)

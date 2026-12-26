@@ -110,9 +110,11 @@ internal class MeshContext : ToolContext
     // that truly crosses itself does), or takes more triangles than are allowed, or the user breaks it off
     private ModelModel? Remade(ModelModel first, List<int> open, List<int> crossed, ProgressRange range)
     {
+        FirstModel = first;
         int faults = crossed.Count(i => IsFaulty(first.GetFace(i)));
         ToolParameters parameters = GetParameters();
         parameters.Budget = parameters.Budget?.Another();
+        parameters.SecondTry = true;
         var again = new MeshContext(_meshType);
         again.SetShape(GetShape());
         again.SetModelHealer(new ModelHealer([.. open]));
@@ -121,13 +123,14 @@ internal class MeshContext : ToolContext
         try
         {
             if (!(again.BuildModel() && again.DiscretizeEdges() && again.HealModel() && again.PreProcessModel())
-                || again.GetModel() is not { } model || open.TrueForAll(i => model.GetFace(i).Crossed))
+                || (SecondModel = again.GetModel()) is not { } model || open.TrueForAll(i => model.GetFace(i).Crossed || model.GetFace(i).CrossedStill))
             {
                 return null;
             }
 
             var mesher = (FaceDiscret)again.GetFaceDiscret()!;
-            return mesher.Perform(model, parameters, crossed, scope.Next()) && crossed.Count(i => IsFaulty(model.GetFace(i))) < faults
+            return mesher.Perform(model, parameters, crossed, scope.Next()) && parameters.Budget is not { RefusedFaces: > 0 }
+                && crossed.Count(i => IsFaulty(model.GetFace(i))) < faults
                 && !Loses(first, model, crossed) && !crossed.Exists(i => IsMoreFolded(first.GetFace(i), model.GetFace(i)))
                 && mesher.Perform(model, parameters, Faces(model, _ => true), scope.Next()) && parameters.Budget is not { RefusedFaces: > 0 }
                     ? model : null;
@@ -137,6 +140,12 @@ internal class MeshContext : ToolContext
             return null;
         }
     }
+
+    /// <summary>The shape's first model, and the one made again, taken or not, where it was: for the tests.</summary>
+    internal ModelModel? FirstModel { get; private set; }
+
+    /// <inheritdoc cref="FirstModel"/>
+    internal ModelModel? SecondModel { get; private set; }
 
     private static bool IsMoreFolded(FaceModel first, FaceModel second) =>
         first.MadeTriangulation is { } was && second.MadeTriangulation is { } now && MeshRefinement.IsMoreFolded(first.GetSurface(), was, now, null);

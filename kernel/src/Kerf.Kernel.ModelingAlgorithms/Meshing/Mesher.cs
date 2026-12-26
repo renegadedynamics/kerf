@@ -317,7 +317,7 @@ public static class Mesher
         // Why it stays off: a face is made only to twice its edges' largest tolerance, and an edge's points are both its
         // faces', so where the edge is off the surface the mesh is too (decision 84401)
         string raised = worst.Raised > worst.Limit
-            ? string.Create(CultureInfo.InvariantCulture, $"Its edges' tolerances raise the deflection it is made to, to {worst.Raised:G4}.")
+            ? string.Create(CultureInfo.InvariantCulture, $"Its edges' tolerances raise the deflection it is made to, to {worst.Raised:G4}. The largest is {ShapeTool.MaxFaceTolerance(ShapeCasts.Face(worst.Face)):G4}.")
             : "";
         string why = worst.Edges > worst.Limit
             ? string.Create(CultureInfo.InvariantCulture, $"{raised}{(raised.Length > 0 ? " " : "")}Its edges are up to {worst.Edges:G4} from its surface, and the mesh follows them.")

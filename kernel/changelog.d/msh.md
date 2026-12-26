@@ -4,8 +4,9 @@
   84401). The mesher raises a face's deflection to twice its edges' largest tolerance, and the check on the finished mesh
   used the raised figure too. The inner wall of a loft through circles of radius 30, 33 and 20, hollowed by 2 and open
   at the bottom, came out 0.11 off at a deflection of 0.05, 0.01 and 0.002 alike, in silence. Every face is now
-  measured against the deflection asked, and `mesh.deflection-exceeded` names such a face, with its true distance and the
-  deflection its edges raise it to, and says so if the edges don't account for all of it. Its mesh is made no finer than before.
+  measured against the deflection asked, and `mesh.deflection-exceeded` names such a face, with its true distance, the
+  deflection its edges raise it to and their largest tolerance, and says so if the edges don't account for all of it. Its mesh is made no
+  finer than before. The same goes for hollowed pots with one loose inner edge, 0.10 to 0.20 off at any deflection (issues 246 and 250).
 - **Where the edges themselves are off the surface by more than the deflection, the warning says so too:** "Its edges are
   up to X from its surface, and the mesh follows them", with X as a new value, `edges`. No mesh that meets the face beside
   can be nearer than that.
@@ -25,9 +26,14 @@
   0.0081 narrower on top had 43 to 107 open sides in its STL at five of six deflections. The chords of the step's two
   circles crossed, and the mesher filled only a part between them. The chords that cross are now divided, only where the
   face would come out open. At some deflections a narrow step can still be left open or unmeshed, and says so.
-- **Partly fixed: a post lofted from ovals, with a cap a hair smaller on it, was open at most deflections and could hold 24% too much,
-  with nothing said** (issue 237; decision 84406). Over three such posts with steps up to 0.05, at six deflections each, 80 of 144 meshes were open or of the wrong
-  volume, 42 of them in silence. 37 are now, and every one says so, nearly all with `mesh.faces-not-meshed`: the ring of the step isn't meshed there.
+- **Partly fixed: a post whose cap, or whose foot, is a hair smaller or larger than it, or touches its outline, was open at many
+  deflections, often with nothing said** (issues 237, 245 and 251; decision 84406). Over three posts lofted from ovals with steps up to 0.05, at six
+  deflections each, 80 of 144 meshes were open or of the wrong volume (up to 24% too much), 42 of them in silence. 37 are now, and every one says so,
+  nearly all with `mesh.faces-not-meshed`: the ring of the step isn't meshed there. An oval post touching its round foot is closed at 10 of 14 settings
+  (4 before, 6 open in silence) and says so at the other 4. A slot of 20 x 10 on a round foot is written closed at the
+  exporter's own settings, where it had 86 open sides and 2.9% too little volume. A cylinder of 5 on one of 10, touching its side, still has 3 open sides at some
+  settings, and says so.
+- **Fixed: a cone with a hole through its side was meshed 3.5 to 4 times its deflection off** (issue 253; decision 84402), with a warning. It is now within it.
 - **A closed solid whose mesh is open all the same now says so:** `mesh.open`, a warning of `Mesher.Mesh` and of the writers that
   mesh, with the number of open sides (`count`). The code was an error of `TriangleMesh` only; its new use is provisional.
 - **Fixed: a face with internal edges meshed at a second try** (0.13.1, decision 3734) **was measured against the deflection its
@@ -38,9 +44,10 @@
   `bug32332_2.brep`), and on faces that came out open and those beside. A face that strayed has more
   triangles, at most four times as many and 1,000. Against 0.13.1, over 39 made parts, data/occ's 37 and half of OCCT's
   smaller test files at four settings each, 4,498,902 faces are the same to the bit and 173 differ. None of those is left with a hole or
-  a fold it didn't have. Seven of those 3,169 meshes, of three files, now give `mesh.open`, and each is open; one file's meshes that were open are closed.
+  a fold it didn't have. Ten of those 3,169 meshes, of four files, now give `mesh.open`, and each is open.
 - **Cost:** 1.0 to 1.7 times as long on hollowed lofts with loose edges, up to 2.1 on parts with a face that is split (2.5 on
   one turned part, 32 ms against 13), and about the same elsewhere: over 693 cases the middle ratio is 1.04. Faces with internal edges whose
   inside was left out take 2.9 to 4.4 times (147 ms against 33 at most), as they are now meshed in full. **A part whose narrow step came out open can take much
-  longer,** as it is meshed twice and has more triangles: a post with a step of 0.0001 to 0.003 takes 1.5 to 6.2 times (169 ms against 27; the longest 265 ms),
-  and one of two nearly equal circles with their seams turned apart 2.0 to 11.6 times (22.9 ms against 2.0; the longest 50 ms), with up to 6.5 times the triangles. A finished mesh is made no finer where the edges are loose.
+  longer,** as it is meshed twice and has more triangles: of 1,159 meshes of such posts that are right, 35 take over 5 times as long and
+  8 over 10 times. The most is 1.2 s against 12 ms, for a step of 0.00005. Where nothing is gained it costs a few times the first mesh at most, as the second attempt is
+  bounded by the work it does (0.5 s against 0.3 at worst). A finished mesh is made no finer where the edges are loose.

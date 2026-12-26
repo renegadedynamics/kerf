@@ -732,6 +732,85 @@ public class MeshStraysTests
         return loose;
     }
 
+    // Issues 246 and 250: a pot of a cone 8 to 12 and a cylinder of 12, 10 high each, with walls 1 thick, whose inner edge between the
+    // two has a tolerance of 0.105. The faces beside it are made to twice that at any deflection, and nothing said so
+    [Theory]
+    [InlineData(0.1, 0.3)]
+    [InlineData(0.01, 0.3)]
+    [InlineData(0.003, 0.3)]
+    [InlineData(0.03, 0.5)]
+    [InlineData(0.003, 0.05)]
+    public void A_pot_with_one_loose_inner_edge_is_said_to_be_off_with_the_edges_tolerance(double deflection, double angle)
+    {
+        var up = new Alignment(Align.Center, Align.Center, Align.Minimum);
+        Part body = new Cone(8, 12, 10, align: up) + (Part)(Placement.Translation(0, 0, 10) * new Cylinder(12, 10, align: up));
+        // The cone's inside is its side moved in by 1 across it, so the two insides meet at a radius of 11, a little below the join
+        double slope = 0.4, across = Math.Sqrt(1 + slope * slope), foot = 8 + slope - across, join = (11 - 8 + across) / slope;
+        Part inside = (Part)(Placement.Translation(0, 0, 1) * new Cone(foot, 11, join - 1, align: up)) + (Part)(Placement.Translation(0, 0, join) * new Cylinder(11, 20 - join, align: up));
+        (double R, double Z)[] walls = [(0, 0), (8, 0), (12, 10), (12, 20), (11, 20), (11, join), (foot, 1), (0, 1)];
+        double Off(Point3D p)
+        {
+            double r = Math.Sqrt(p.X * p.X + p.Y * p.Y), nearest = double.MaxValue;
+            for (int i = 1; i < walls.Length; i++)
+            {
+                var (a, b) = (walls[i - 1], walls[i]);
+                double u = b.R - a.R, w = b.Z - a.Z, t = Math.Clamp(((r - a.R) * u + (p.Z - a.Z) * w) / (u * u + w * w), 0, 1);
+                nearest = Math.Min(nearest, Math.Sqrt(Math.Pow(r - a.R - t * u, 2) + Math.Pow(p.Z - a.Z - t * w, 2)));
+            }
+            return nearest;
+        }
+
+        foreach (double tolerance in new[] { 1e-7, 0.105 })
+        {
+            Shape pot = new Copy((body - inside).Shape.AsShape()).InternalShape();
+            var loosened = pot.SubShapes<Edge>().Where(e => new[] { 0.3, 0.7 }.All(t => e.PositionAt(t) is var p && Math.Abs(p.Z - join) < 1e-6 && Math.Abs(p.X * p.X + p.Y * p.Y - 121) < 1e-4)).ToList();
+            Assert.NotEmpty(loosened);
+            foreach (Edge edge in loosened)
+                new BrepBuilder().UpdateEdge(edge, tolerance);
+            foreach (bool toAsked in new[] { false, true })
+            {
+                var meshed = pot.Mesh(new MeshOptions { LinearDeflection = deflection, AngularDeflection = Angle.FromRadians(angle), LooseFacesToAsked = toAsked });
+                AssertClosed(meshed.Value);
+                double worst = meshed.Value.Faces.Max(f => Furthest(f, Off, 8));
+                if (tolerance < 0.1 || toAsked)
+                {
+                    Assert.InRange(worst, 0, deflection * 1.01);
+                    Assert.Empty(meshed.Diagnostics);
+                    continue;
+                }
+                var warnings = meshed.Diagnostics.Where(d => d.Code.Value == Code).ToList();
+                Assert.True(worst <= deflection || warnings.Count == 1, $"{worst} off, nothing said");
+                Assert.True(angle < 0.1 || warnings.Count == 1);
+                foreach (var warning in warnings)
+                {
+                    Assert.Contains("raise the deflection it is made to, to 0.21. The largest is 0.105.", warning.Message);
+                    Assert.InRange(Value(warning, "measured"), worst * 0.97, worst * 1.02);
+                }
+            }
+        }
+    }
+
+    // Issue 253: a drilled cone was up to 4.1 times its deflection off, with a warning on nearly every one
+    [Theory]
+    [InlineData(5, 0.1)]
+    [InlineData(5, 0.03)]
+    [InlineData(5, 0.01)]
+    [InlineData(5, 0.003)]
+    [InlineData(2.5, 0.01)]
+    [InlineData(2.5, 0.003)]
+    public void A_cone_with_a_hole_through_its_side_is_within_the_deflection_asked(double radius, double deflection)
+    {
+        var up = new Alignment(Align.Center, Align.Center, Align.Minimum);
+        Part drilled = new Cone(30, 35, 60, align: up)
+            - (Part)(Placement.Translation(0, 0, 30) * Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(90), Angle.FromDegrees(0)) * new Cylinder(radius, 60, align: up));
+        var meshed = drilled.Shape.Mesh(new MeshOptions { LinearDeflection = deflection, AngularDeflection = Angle.FromRadians(0.1) });
+        Assert.Empty(meshed.Diagnostics);
+        AssertClosed(meshed.Value);
+        double across = 60 / Math.Sqrt(60 * 60 + 5 * 5);
+        double worst = Furthest(Assert.Single(meshed.Value.Faces, f => f.Kind == SurfaceKind.Cone), p => Math.Abs(Math.Sqrt(p.X * p.X + p.Y * p.Y) - 30 - p.Z / 12) * across, 12);
+        Assert.InRange(worst, deflection / 10, deflection * 1.001);
+    }
+
     [Fact]
     public void A_face_meshed_at_a_second_try_is_measured_against_the_deflection_asked()
     {
