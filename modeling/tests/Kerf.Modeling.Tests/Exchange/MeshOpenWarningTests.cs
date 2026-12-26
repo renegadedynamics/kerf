@@ -50,14 +50,16 @@ public class MeshOpenWarningTests
     }
 
     // Issue 237: a post lofted from ovals of 11 by 10.9 to 10 by 9.9, with a cap a hair smaller on it and no pin. Its mesh was
-    // open at every deflection, and at 0.2 and 0.05 held 23.6% too much, with nothing said. The ring between them still isn't
-    // meshed at some deflections, but that is always said
+    // open at every deflection, and at 0.2 and 0.05 held 23.6% too much, with nothing said; and with 84406 alone the ring between
+    // them still wasn't meshed at some, which was said (decision 84451)
     [Theory]
-    [InlineData(0.0005, new[] { 0.2, 0.05 })]
-    [InlineData(0.001, new[] { 0.1, 0.05, 0.02 })]
-    [InlineData(0.005, new[] { 0.2, 0.05, 0.03, 0.01 })]
-    [InlineData(0.05, new[] { 0.2, 0.1, 0.05, 0.03, 0.02, 0.01 })]
-    public void An_oval_post_with_a_cap_a_hair_smaller_is_written_closed_or_says_it_isnt(double step, double[] closed)
+    [InlineData(0.0005)]
+    [InlineData(0.001)]
+    [InlineData(0.002)]
+    [InlineData(0.005)]
+    [InlineData(0.01)]
+    [InlineData(0.05)]
+    public void An_oval_post_with_a_cap_a_hair_smaller_is_written_closed(double step)
     {
         Part post = Loft([(Sketch)new Ellipse(11, 10.9), (Sketch)(Placement.Translation(0, 0, 20) * new Ellipse(10, 9.9))]).Value.Part;
         Part part = post + (Part)(Placement.Translation(0, 0, 20) * Extrude(new Ellipse(10 - step, 9.9 - step), 6).Value);
@@ -65,51 +67,50 @@ public class MeshOpenWarningTests
         double volume = (Math.PI * 20 * ((11 * 10.9) + (10 * 9.9) + (((11 * 9.9) + (10 * 10.9)) / 2)) / 3) + (Math.PI * (10 - step) * (9.9 - step) * 6);
         Assert.True(part.IsValid);
         Assert.Equal(volume, part.Volume, 1e-3);
-        foreach (double deflection in new[] { 0.2, 0.1, 0.05, 0.03, 0.02, 0.01 })
-        {
-            var stream = new MemoryStream();
-            Result written = Exporters3D.ExportStl(part, stream, new StlWriteOptions { LinearDeflection = deflection, AngularDeflection = Angle.FromRadians(0.3) });
-            Assert.True(written.IsSuccess);
-            var mesh = MeshFileReading.BinaryStl(stream.ToArray()).Joined().WithoutSlivers();
-            bool isRight = mesh.OpenEdges() == 0 && mesh.Volume() > volume * 0.985 && mesh.Volume() < volume * 1.001;
-            Assert.True(isRight || written.Diagnostics.Any(d => d.Code.Value is Code or "mesh.faces-not-meshed"), $"{deflection}: {mesh.OpenEdges()} open, volume {mesh.Volume()}, nothing said");
-            Assert.True(isRight || !closed.Contains(deflection), $"{deflection}: {mesh.OpenEdges()} open, volume {mesh.Volume()}");
-        }
+        AssertWrittenClosed(part, 0.3, 0.2, 0.1, 0.05, 0.03, 0.02, 0.01);
     }
 
-    // Issues 245 and 251: a post standing on a foot its outline touches from inside, at one point or at two. The meshes were
-    // open where they touch, and nothing said so. Where one still is, the count said is of the triangles written
-    [Theory]
-    [InlineData("oval", 0.1, new[] { 0.1, 0.005, 0.003 })]
-    [InlineData("oval", 0.3, new[] { 0.2, 0.1, 0.05, 0.02, 0.01, 0.005, 0.003 })]
-    [InlineData("slot", 0.1, new[] { 0.2, 0.1, 0.05, 0.02, 0.01, 0.005, 0.003 })]
-    [InlineData("slot", 0.3, new[] { 0.05, 0.02, 0.01, 0.005, 0.003 })]
-    [InlineData("cylinder", 0.1, new[] { 0.005, 0.003 })]
-    [InlineData("cylinder", 0.3, new[] { 0.05, 0.02, 0.01, 0.005, 0.003 })]
-    public void A_post_touching_its_foots_outline_is_written_closed_or_says_it_isnt(string post, double angle, double[] closed)
+    // Closed at every deflection, of the right volume and with nothing said; the message has each that isn't
+    private static void AssertWrittenClosed(Part part, double angle, params double[] deflections)
     {
-        var up = new Alignment(Align.Center, Align.Center, Align.Minimum);
-        Part standing = post switch
-        {
-            "oval" => (Part)(Placement.Translation(0, 0, 5) * Extrude(new Ellipse(10, 9), 20).Value),
-            "slot" => (Part)(Placement.Translation(0, 0, 5) * Extrude(new SlotOverall(20, 10), 10).Value),
-            _ => (Part)(Placement.Translation(5, 0, 5) * new Cylinder(5, 10, align: up)),
-        };
-        Part part = new Cylinder(10, 5, align: up) + standing;
         Assert.True(part.IsValid);
-        foreach (double deflection in new[] { 0.2, 0.1, 0.05, 0.02, 0.01, 0.005, 0.003 })
+        List<string> wrong = [];
+        foreach (double deflection in deflections)
         {
             var stream = new MemoryStream();
             Result written = Exporters3D.ExportStl(part, stream, new StlWriteOptions { LinearDeflection = deflection, AngularDeflection = Angle.FromRadians(angle) });
             Assert.True(written.IsSuccess);
             var mesh = MeshFileReading.BinaryStl(stream.ToArray()).Joined().WithoutSlivers();
-            int open = mesh.Triangles.SelectMany(t => new[] { (t[0], t[1]), (t[1], t[2]), (t[2], t[0]) }).CountBy(e => (Math.Min(e.Item1, e.Item2), Math.Max(e.Item1, e.Item2))).Count(e => e.Value % 2 == 1);
-            var said = written.Diagnostics.Where(d => d.Severity != Severity.Info).ToList();
-            Assert.True(open == 0 || said.Count > 0, $"{deflection}: {open} open, nothing said");
-            Assert.True((open == 0 && said.Count == 0) || !closed.Contains(deflection), $"{deflection}: {open} open");
-            if (said.SingleOrDefault(d => d.Code.Value == Code) is { } warning)
-                Assert.Equal(open, warning.TryGetValue("count", out double count) ? count : -1);
+            string[] said = [.. written.Diagnostics.Where(d => d.Severity != Severity.Info).Select(d => d.Code.Value)];
+            double volume = mesh.Volume() / part.Volume;
+            if (OddSides(mesh) != 0 || said.Length > 0 || volume is not (> 0.985 and < 1.001))
+                wrong.Add($"{deflection}: {OddSides(mesh)} open, volume {volume:F4} of the part's, said {string.Join(",", said)}");
         }
+
+        Assert.True(wrong.Count == 0, string.Join("; ", wrong));
+    }
+
+    // The sides an odd number of the file's triangles have
+    private static int OddSides(MeshFileReading.Mesh mesh) =>
+        mesh.Triangles.SelectMany(t => new[] { (t[0], t[1]), (t[1], t[2]), (t[2], t[0]) }).CountBy(e => (Math.Min(e.Item1, e.Item2), Math.Max(e.Item1, e.Item2))).Count(e => e.Value % 2 == 1);
+
+    // Issues 245 and 251: a post standing on a foot its outline touches from inside, at one point or at two. The meshes were
+    // open where they touch, and nothing said so; with 84406 alone it was said (decision 84451)
+    [Theory]
+    [InlineData("oval", 10, 9)]
+    [InlineData("slot", 10, 5)]
+    public void A_post_touching_its_foots_outline_is_written_closed(string post, double foot, double size)
+    {
+        var up = new Alignment(Align.Center, Align.Center, Align.Minimum);
+        Part standing = post switch
+        {
+            "oval" => (Part)(Placement.Translation(0, 0, 5) * Extrude(new Ellipse(foot, size), 20).Value),
+            "slot" => (Part)(Placement.Translation(0, 0, 5) * Extrude(new SlotOverall(2 * foot, 2 * size), 10).Value),
+            _ => (Part)(Placement.Translation(foot - size, 0, 5) * new Cylinder(size, 10, align: up)),
+        };
+        Part part = new Cylinder(foot, 5, align: up) + standing;
+        AssertWrittenClosed(part, 0.1, 0.2, 0.1, 0.05, 0.02, 0.01, 0.005, 0.003);
+        AssertWrittenClosed(part, 0.3, 0.2, 0.1, 0.05, 0.02, 0.01, 0.005, 0.003);
     }
 
     // Outlines of a few dozen links, which take more work or more points for their size than larger ones do
@@ -134,10 +135,16 @@ public class MeshOpenWarningTests
         }
     }
 
-    // An oval post with a cap smaller in its wide axis only: the ring between them has no width at two places, where no number of
-    // points keeps its outlines apart, and the mesh is still open
-    private static readonly Part Unmended = Loft([(Sketch)new Ellipse(11, 10.9), (Sketch)(Placement.Translation(0, 0, 20) * new Ellipse(10, 9.9))]).Value.Part
-        + (Part)(Placement.Translation(0, 0, 20) * Extrude(new Ellipse(9.999, 9.9), 6).Value);
+    // A cylinder touching the side of the one it stands on, 37 degrees from both circles' first points. At these settings
+    // it is still open
+    private static readonly Part Unmended = Round(foot: 10, post: 4.5, degrees: 37);
+
+    private static Part Round(double foot, double post, double degrees)
+    {
+        var up = new Alignment(Align.Center, Align.Center, Align.Minimum);
+        double angle = degrees * Math.PI / 180;
+        return (Part)new Cylinder(foot, 5, align: up) + Placement.Translation((foot - post) * Math.Cos(angle), (foot - post) * Math.Sin(angle), 5) * new Cylinder(post, 10, align: up);
+    }
 
     [Fact]
     public void A_step_of_0_00003_is_meshed_closed()
@@ -150,17 +157,15 @@ public class MeshOpenWarningTests
     [Fact]
     public void A_closed_solid_whose_mesh_is_open_says_so_with_how_many_sides()
     {
-        Result<ShapeMesh> meshed = Unmended.Shape.Mesh(new MeshOptions { LinearDeflection = 0.2, AngularDeflection = Angular });
+        Result<ShapeMesh> meshed = Unmended.Shape.Mesh(new MeshOptions { LinearDeflection = 0.01, AngularDeflection = Angle.FromRadians(0.1) });
         Diagnostic said = Assert.Single(meshed.Diagnostics, d => d.Code.Value == Code);
         Assert.Equal(Severity.Warning, said.Severity);
         Assert.True(said.TryGetValue("count", out double count));
 
         var stream = new MemoryStream();
-        Result written = Exporters3D.ExportStl(Unmended, stream, new StlWriteOptions { LinearDeflection = 0.2, AngularDeflection = Angular });
+        Result written = Exporters3D.ExportStl(Unmended, stream, new StlWriteOptions { LinearDeflection = 0.01, AngularDeflection = Angle.FromRadians(0.1) });
         Assert.Equal(count, Assert.Single(written.Diagnostics, d => d.Code.Value == Code).TryGetValue("count", out double again) ? again : -1);
-        // The sides an odd number of the file's triangles have
-        var mesh = MeshFileReading.BinaryStl(stream.ToArray()).Joined().WithoutSlivers();
-        Assert.Equal(count, mesh.Triangles.SelectMany(t => new[] { (t[0], t[1]), (t[1], t[2]), (t[2], t[0]) }).CountBy(e => (Math.Min(e.Item1, e.Item2), Math.Max(e.Item1, e.Item2))).Count(e => e.Value % 2 == 1));
+        Assert.Equal(count, OddSides(MeshFileReading.BinaryStl(stream.ToArray()).Joined().WithoutSlivers()));
         Assert.Contains($"{count} sides of its triangles have no other triangle beside", said.Message);
         Assert.Single(said.Shapes.ToArray());
     }
@@ -174,9 +179,9 @@ public class MeshOpenWarningTests
         var stream = new MemoryStream();
         Result written = format switch
         {
-            "stl" => Exporters3D.ExportStl(Unmended, stream, new StlWriteOptions { LinearDeflection = 0.2, AngularDeflection = Angular }),
-            "glb" => Exporters3D.ExportGltf(Unmended, stream, new GltfWriteOptions { LinearDeflection = 0.2, AngularDeflection = Angular }),
-            _ => Exporters3D.ExportThreeMf(Unmended, stream, new ThreeMfWriteOptions { LinearDeflection = 0.2, AngularDeflection = Angular }),
+            "stl" => Exporters3D.ExportStl(Unmended, stream, new StlWriteOptions { LinearDeflection = 0.01, AngularDeflection = Angle.FromRadians(0.1) }),
+            "glb" => Exporters3D.ExportGltf(Unmended, stream, new GltfWriteOptions { LinearDeflection = 0.01, AngularDeflection = Angle.FromRadians(0.1) }),
+            _ => Exporters3D.ExportThreeMf(Unmended, stream, new ThreeMfWriteOptions { LinearDeflection = 0.01, AngularDeflection = Angle.FromRadians(0.1) }),
         };
         Assert.True(written.IsSuccess);
         Assert.Single(written.Diagnostics, d => d.Code.Value == Code);

@@ -68,10 +68,12 @@ public class MeshSecondTryTests
         Assert.False(taken);
         for (int i = 0; i < second.FacesNb(); i++)
         {
-            Assert.Equal(first.GetFace(i).Open, second.GetFace(i).CrossedStill);
+            // (one with 9.899999 is left empty, not open)
+            Assert.True(second.GetFace(i).CrossedStill ? first.GetFace(i).Crossed : !first.GetFace(i).Open);
             Assert.Null(second.GetFace(i).MadeTriangulation);
         }
 
+        Assert.Contains(Enumerable.Range(0, second.FacesNb()), i => second.GetFace(i).CrossedStill);
         // All of it was the search for crossings and the points put on for them, and a small part of what is allowed
         Assert.Equal(context.SecondWork!.Vain, context.SecondWork.Done);
         Assert.InRange(context.SecondWork.Done, 1, MeshWork.VainFloor / 2);

@@ -56,8 +56,8 @@ internal class MeshContext : ToolContext
     /// shape's model is made again with more points on the edges that cross, and that is meshed instead (decision 84406). The
     /// healer lets a crossing by that is flat or cuts off a small loop, as OCCT's does, and most such faces mesh all the same;
     /// between two edges nearer each other than the deflection, as a step of 0.01 round a post leaves, the triangulator then
-    /// fills only a part, and the solid's mesh is open along both edges. The first model stands unless the second leaves fewer
-    /// faces open or unmeshed, and none unmeshed that the first has a mesh of.
+    /// fills only a part, or nothing (decision 84451), and the solid's mesh is open along both edges. The first model stands unless
+    /// the second leaves fewer faces open or unmeshed, and none unmeshed that the first has a mesh of.
     /// </summary>
     public override bool DiscretizeFaces(ProgressRange range)
     {
@@ -79,7 +79,7 @@ internal class MeshContext : ToolContext
         FirstModel = first;
         ProgressRange secondRange = scope.Next(), rest = scope.Next(2);
         ModelModel? second = null;
-        if (Faces(first, f => f.Open) is { Count: > 0 } open && parameters.Budget is not { RefusedFaces: > 0 })
+        if (Faces(first, f => f.Open || (f.Meshed && IsLost(f))) is { Count: > 0 } open && parameters.Budget is not { RefusedFaces: > 0 })
         {
             long limit = firstWork.Done;
             second = Remade(first, open, crossed, limit, secondRange, out bool isOverBeside);
@@ -210,8 +210,9 @@ internal class MeshContext : ToolContext
     /// <inheritdoc cref="FirstModel"/>
     internal ModelModel? SecondModel { get; private set; }
 
+    // (one the first model has no triangles of may have none turned over: nothing else vouches for a mesh of it)
     private static bool IsMoreFolded(FaceModel first, FaceModel second) =>
-        first.MadeTriangulation is { } was && second.MadeTriangulation is { } now && MeshRefinement.IsMoreFolded(first.GetSurface(), was, now, null);
+        second.MadeTriangulation is { } now && MeshRefinement.IsMoreFolded(second.GetSurface(), first.MadeTriangulation ?? new Triangulation(), now, null);
 
     // Whether one of the faces has a mesh in the first model, if only in part, and none in the second
     private static bool Loses(ModelModel first, ModelModel second, List<int> faces) =>

@@ -2,3 +2,6 @@
 
 - **Fixed: a flat face with internal edges a hair inside its outline was left out of the mesh,** with `mesh.faces-not-meshed`, though its
   triangles were sound (decision 84450). Two prisms fused end to end, one 4.9e-5 narrower than the other, had one such face.
+- **Fixed: the ring between a post and a cap a hair smaller was left out at many deflections,** with `mesh.faces-not-meshed` (issue 237;
+  decision 84451). The issue's oval post with a cap 0.0005 to 0.05 smaller is now written closed at all 36 settings tried (22 before). A slot and
+  an oval that touch their round foot's outline are written closed at all 14 each (issues 245 and 251).
