@@ -38,6 +38,10 @@ internal sealed class FClass2d
     private double _vmin;
     private double _vmax;
 
+    // The periods of the surface a point is tried at without a look at the token, and at most
+    private const int ManyPeriods = 64;
+    private const int MostPeriods = 1_000_000;
+
     // Increments theValue by theIncrement towards theDirection, ensuring that the result is
     // different from theValue. For large values of theValue with small theIncrement the result of
     // theValue + theIncrement can be equal to theValue due to the limited resolution of double
@@ -620,8 +624,20 @@ internal sealed class FClass2d
             }
         }
 
+        // Kerf (decision 86702): a face spans a few periods of its surface, a long thread's some hundreds; curves on it that run
+        // off to 1e13 would have the point tried at each for days
+        int periods = 0;
         for (;;)
         {
+            if (++periods > ManyPeriods)
+            {
+                Cancellation.ThrowIfRequested();
+                // Told from the face's range, at once: a million steps for each point asked about took 20 s of issue 247
+                if (periods == ManyPeriods + 1 && !(Turns(isUPer, _umax - _umin, uperiod) * Turns(isVPer, _vmax - _vmin, vperiod) <= MostPeriods))
+                {
+                    throw new ConstructionErrorException("The curves bounding a face run over more than a million periods of its surface, so no point can be placed in it.");
+                }
+            }
             dedans = 1;
             Point2D puv = new(u, v);
 
@@ -728,6 +744,8 @@ internal sealed class FClass2d
             }
         } // for (;;)
     }
+
+    private static double Turns(bool periodic, double range, double period) => periodic ? Math.Max(1, range / period) : 1;
 
     /// <summary>OCCT's Destroy: clears the polygons, after which every point is IN.</summary>
     internal void Destroy() => _tabClass.Clear();
