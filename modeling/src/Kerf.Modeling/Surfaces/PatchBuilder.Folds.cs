@@ -33,8 +33,7 @@ internal static partial class PatchBuilder
         private readonly Face _face = face;
         private SurfaceFoldProof? _proof;
 
-        public SurfaceFoldProof Proof => _proof ??= Spread(_face) ? new(SurfaceFoldOutcome.Proved, null, "")
-            : Surfaces.Folds(_face).TryGetValue(out var proof) ? proof : new(SurfaceFoldOutcome.NotProved, null, "the check failed");
+        public SurfaceFoldProof Proof => _proof ??= Spread(_face) ? new(SurfaceFoldOutcome.Proved, null, "") : KernelProof(_face);
 
         // Whether the proof has the say over a grid of normals that sees a fold: it does where it knows, and where it doesn't
         // if neither a fold nor a crossing is found on grids far finer
@@ -512,8 +511,6 @@ internal static partial class PatchBuilder
                         for (int half = 0; half < 2; half++)
                         {
                             Point3D a = grid[k, l], b = half == 0 ? grid[k + 1, l] : grid[k + 1, l + 1], c = half == 0 ? grid[k + 1, l + 1] : grid[k, l + 1];
-                            if (p.DistanceTo(a) <= same || p.DistanceTo(b) <= same || p.DistanceTo(c) <= same)
-                                continue;
                             var m = (b - a).Cross(c - a);
                             double facing = normal.Dot(m);
                             if (!(facing < -0.5 * m.Magnitude))
@@ -521,6 +518,8 @@ internal static partial class PatchBuilder
                             double gap = (a - p).Dot(m) / facing;
                             var q = p + normal * gap;
                             if ((b - a).Cross(q - a).Dot(m) < 0 || (c - b).Cross(q - b).Dot(m) < 0 || (a - c).Cross(q - c).Dot(m) < 0)
+                                continue;
+                            if (p.DistanceTo(a) <= same || p.DistanceTo(b) <= same || p.DistanceTo(c) <= same)
                                 continue;
                             const int steps = 16;
                             double way = 0, narrowest = 1;

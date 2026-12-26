@@ -519,11 +519,12 @@ public class PatchFoldTests
         }
     }
 
-    // The quick proof works from the patch's own middle: moved a metre or a hundred out, where the kernel's can't tell for
+    // The quick proof works from the patch's own middle: moved a metre, a hundred metres or ten kilometres out, where the kernel's can't tell for
     // some, it proves as many, and still never one that crosses. A patch it can't settle is slower to make, and warned of
     [Theory]
     [InlineData(1e3)]
     [InlineData(1e5)]
+    [InlineData(1e7)]
     public void The_quick_proof_holds_far_from_the_origin(double away)
     {
         var move = Placement.Translation(away, 0.7 * away, -0.4 * away);
@@ -538,6 +539,24 @@ public class PatchFoldTests
         }
         Assert.InRange(here, 60, 132);
         Assert.Equal(here, there);
+    }
+
+    // So does the kernel's proof, and a point it names is where the patch lies. Ribbon(390) passes through itself near the
+    // loop's start, and is refused ten kilometres out too
+    [Theory]
+    [InlineData(1e3)]
+    [InlineData(1e7)]
+    public void The_kernels_proof_is_asked_of_the_patch_moved_to_its_middle(double away)
+    {
+        var move = Placement.Translation(away, 0.7 * away, -0.4 * away);
+        Edge[] Moved(double degrees) => [.. Ribbon(degrees).Cast<Edge>().Select(e => (Edge)e.Moved(move))];
+        Assert.Equal(SurfaceFoldOutcome.Proved, PatchBuilder.KernelProof(Surfaces.Coons(Moved(300)).Value.Shape).Outcome);
+        var proof = PatchBuilder.KernelProof(Surfaces.Coons(Moved(390)).Value.Shape);
+        Assert.Equal(SurfaceFoldOutcome.CrossesItself, proof.Outcome);
+        var at = proof.At!.Value - new Vector3D(away, 0.7 * away, -0.4 * away);
+        Assert.InRange(Math.Sqrt(at.X * at.X + at.Y * at.Y), 19.9, 24.1);
+        Assert.InRange(at.Z, 0, 20);
+        Assert.Equal(ModelingDiagnostics.PatchFolds, Patch.Make(Moved(390).Cast<IShape>()).Error!.Code);
     }
 
     // Sound exact patches that the grid of normals takes for folded and the kernel's proof can't decide on are made, as

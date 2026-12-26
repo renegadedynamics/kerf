@@ -1378,8 +1378,11 @@ public static partial class BooleanOperations
                 }
                 // Both measured frozen, as published: the unifier copied the result as made at its entry, so it's done with
                 made.TShape()?.FreezeGraph();
-                if (!Unified.Kept(made, operation.Shape(), () => InputsTolerance(operation) + options.FuzzyTolerance)
-                    && Validity.Problem(operation.Shape(), "The simplified result") is null && Validity.Problem(made, "The result as made") is null)
+                // A simplified result that moved never stands in for a valid one, nor one turned inside out for any (decision 86904):
+                // a ring drilled clear of its seams was 809.27 as made, and -834.02 and invalid simplified
+                if (!operation.KeptBySimplifying
+                    && (Validity.Problem(made, "The result as made") is null
+                        || (Unified.IsInsideOut(operation.Shape()) && !Unified.IsInsideOut(made))))
                 {
                     unsimplified = true;
                     return new EngineOutcome(done, () => made, madeHistory, operation.GetReport());
@@ -1391,6 +1394,10 @@ public static partial class BooleanOperations
         if (unsimplified)
         {
             result = WithWarnings(result, [Diagnostic.Warning(BooleanDiagnostics.NotSimplified, "The result wasn't simplified: merging its faces would have moved its boundary.")]);
+        }
+        else if (operation.IsPartlySimplified)
+        {
+            result = WithWarnings(result, [Diagnostic.Warning(BooleanDiagnostics.NotSimplified, "The result was simplified but for some of its faces: merging those would have moved its boundary or made it invalid.")]);
         }
         if (lost is { Severity: Severity.Warning })
         {
@@ -1421,17 +1428,6 @@ public static partial class BooleanOperations
             return Result<ShapeWithHistory<Shape>>.Success(built, [.. result.Diagnostics, Diagnostic.Warning(BooleanDiagnostics.EmptyResult, "The result is empty.")]);
         }
         return result;
-    }
-
-    // The largest tolerance of an operation's arguments and tools, at least the kernel's confusion
-    private static double InputsTolerance(BuilderAlgo operation)
-    {
-        double largest = Kerf.Geometry.Tolerances.Linear;
-        foreach (Shape shape in operation.Arguments().Concat(operation is BooleanOperation boolean ? boolean.Tools() : []))
-        {
-            largest = Math.Max(largest, Validity.LargestTolerance(shape));
-        }
-        return largest;
     }
 
     private static NCollection_List<Shape> List(IReadOnlyList<Shape> shapes, string name)

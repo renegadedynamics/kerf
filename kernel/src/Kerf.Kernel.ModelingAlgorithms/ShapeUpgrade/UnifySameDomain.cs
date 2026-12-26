@@ -1505,6 +1505,29 @@ internal partial class UnifySameDomain : Transient
                     internalWires.Append(internalWire);
                 }
 
+                // Kerf (decision 86902): on a surface closed both ways the loops may all be holes: every seam went, none is
+                // crossed by a loop, and so nothing in the walk above asks for one again. OCCT leaves a face bounded by its
+                // holes alone, the inside of a hole instead of the ring round it
+                if (newFaces.IsEmpty() && uperiod != 0.0 && vperiod != 0.0 && !(newWires.IsEmpty() && internalWires.IsEmpty())
+                    && AreHolesOnly(newWires, F_RefFace))
+                {
+                    if (WholeWithHoles(F_RefFace, newWires, internalWires, uperiod, vperiod,
+                                       uClosedByEdge && !Tool.Surface(refFace)!.IsUClosed, vClosedByEdge && !Tool.Surface(refFace)!.IsVClosed,
+                                       closingTolerance) is not { } whole)
+                    {
+                        // No room for a seam clear of the holes: the faces stay as they were
+                        RestorePCurves(refFacePCurves, F_RefFace);
+                        continue;
+                    }
+                    whole.Orient(refFaceOrientation);
+                    _context.Merge(faces, whole);
+                    for (int jj = 1; jj <= faces.Length(); jj++)
+                    {
+                        _faceNewFace[faces[jj]] = whole;
+                    }
+                    continue;
+                }
+
                 // Insert new faces instead of old ones
                 if (newFaces.IsEmpty())
                 {
@@ -1725,6 +1748,7 @@ internal partial class UnifySameDomain : Transient
             SetFixWireModes(sff);
             sff.Perform();
             Shape newFace = sff.InternalFace();
+            PutHolesBetweenSeams(ShapeCasts.Face(newFace));
             _context.Replace(face, newFace);
         }
 
