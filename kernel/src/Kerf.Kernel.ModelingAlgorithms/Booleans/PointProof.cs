@@ -39,6 +39,18 @@ internal static class PointProof
     /// </summary>
     internal static bool Holds(BooleanKind rule, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape result)
     {
+        try
+        {
+            return HoldsAsked(rule, arguments, tools, result);
+        }
+        catch (Exception e) when (Engine.Foundation.Refusal.IsFailure(e))
+        {
+            return false;   // a result a point can't be classified in isn't proved
+        }
+    }
+
+    private static bool HoldsAsked(BooleanKind rule, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape result)
+    {
         if (SolidsOf(arguments) is not { } first || SolidsOf(tools) is not { } second || SolidsOf([result]) is not { } made)
         {
             return false;

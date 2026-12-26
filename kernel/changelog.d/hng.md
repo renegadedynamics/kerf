@@ -10,5 +10,7 @@
   inputs, and kept only if points about each crossing show it is right (`boolean.retried-with-spheres-turned`; decision
   86703). Of 24,000 random Booleans with small tools at seams and poles, 133 of 508 refused before are now made. Sheets,
   wires and solids of one side that may overlap are refused as before.
+- **A Boolean made after such a refusal is proved right at points or refused** (`kerf.invalid-result`; decision 86705), so
+  one that ran for days doesn't come out valid and wrong. `RetryWithSpheresTurned` can give an invalid result for it.
 - **A time limit or cancel stops a Boolean sooner** (`Cancellation.Within`, `Use`; decision 86704). The token is now also
   looked at between a Boolean's parallel jobs and inside its curve fitting, where 1.2 s could pass without a look.

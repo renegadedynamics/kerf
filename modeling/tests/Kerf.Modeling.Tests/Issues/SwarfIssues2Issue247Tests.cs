@@ -128,6 +128,32 @@ public class SwarfIssues2Issue247Tests
         Assert.Equal(4924.936556462581, bar.Subtract(ball).Value.Volume, 1e-6);
     }
 
+    /// <summary>
+    /// A rod and four balls whose cuts ran for days on 0.13.1, and then came out valid and wrong: an attempt was refused for a curve
+    /// that ran away, and what was given after it removed nothing, or half, or three quarters. It's proved right now, or refused
+    /// (decision 86705).
+    /// </summary>
+    [Fact]
+    public void A_cut_given_after_a_curve_ran_away_is_right_or_refused()
+    {
+        Part bar = Extrude(new Ellipse(9.24041180137564, 6.568519981222265), 3439.9578768171596 / (Math.PI * 9.24041180137564 * 6.568519981222265)).Value;
+        const double q = 1.5497046543354127, length = 23.349263233743656;
+        Part rod = new Sphere(q) + (Part)(Placement.Translation(0, 0, -length / 2) * new Cylinder(q, length)) + (Part)(Placement.Translation(0, 0, -length) * new Sphere(q));
+        rod = (Part)(Placement.FromFrame(Frame3D.At(new Point3D(9.705255955620421, 0.2469319126767332, 8.984146369800378), xDirection: new Direction3D(-0.34445903967959207, -0.9013150889812122, 0.26263868785425126),
+                                                    zDirection: new Direction3D(-0.30015660976067027, -0.15934127318126265, -0.9404873036240069))) * rod);
+        RefusedOr(5.321, 0.1, bar.Volume, bar.Subtract(rod));
+
+        bar = Extrude(new Ellipse(9.061525866417924, 7.911607621984474), (2033.0828304546355 + 1.799695) / (Math.PI * 9.061525866417924 * 7.911607621984474)).Value;
+        RefusedOr(3.595, 0.03, bar.Volume, bar.Subtract(Turned(Ball(0.9196523390654417, new Point3D(8.951946956480901, 0.6394414918036379, 3.0626170685683993),
+            new Direction3D(0.12215253763001055, -0.6953078512837183, -0.7082554267308988), new Direction3D(0.992511338751628, 0.08557445658525668, 0.08716796905738462)))));
+
+        bar = Extrude(new Ellipse(7.71525136321562, 7.71525136321562), (2659.8941257995666 + 42.858627) / (Math.PI * 7.71525136321562 * 7.71525136321562)).Value;
+        RefusedOr(57.125, 0.3, bar.Volume, bar.Subtract(Turned(Ball(1.606969953704444, new Point3D(6.9261662811893565, 0.41318401686897266, 12.782400592390418),
+            new Direction3D(0.4912391013890687, -0.2571199392474553, -0.8322099988030937), new Direction3D(0.8710247673094379, 0.14501007622927933, 0.4693484127229134)))));
+
+        static Part[] Turned(Part ball) => [.. Enumerable.Range(0, 4).Select(i => (Part)(Placement.Rotation(Axis3D.ZAxis, Angle.FromDegrees(90 * i)) * ball))];
+    }
+
     /// <summary>A Boolean that takes seconds stops soon after its limit (decision 86704).</summary>
     [Fact]
     public void A_limit_stops_a_long_cut()
