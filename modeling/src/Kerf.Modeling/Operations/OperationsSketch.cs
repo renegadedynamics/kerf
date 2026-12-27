@@ -643,17 +643,20 @@ public static partial class Operations
         // Kerf: how many edges' ends this thread has worked out (for the tests)
         [ThreadStatic] internal static int s_workedOut;
 
-        private (Point3D Start, Point3D End)? _ends;
+        // One object, so it is set by one reference write
+        private Both? _ends;
 
         public Edge Edge { get; } = edge;
 
-        public (Point3D Start, Point3D End) Ends => _ends ??= WorkOut();
+        public Both Ends => _ends ??= WorkOut();
 
-        private (Point3D Start, Point3D End) WorkOut()
+        private Both WorkOut()
         {
             s_workedOut++;
-            return (Edge.PositionAt(0), Edge.PositionAt(1));
+            return new Both(Edge.PositionAt(0), Edge.PositionAt(1));
         }
+
+        internal sealed record Both(Point3D Start, Point3D End);
     }
 
     // The edges given that aren't part of the face's boundary: neither one of its edges nor lying along them (a copy the
