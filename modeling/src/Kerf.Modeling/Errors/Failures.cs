@@ -439,6 +439,7 @@ internal static class Failures
             return result.TryGetInvalid(out var invalid) ? Result<T>.Invalid(invalid, diagnostics) : Result<T>.Failure(diagnostics);
         }
         value = Carried(value, log);
+        raised = log.Raised;
         // A result weaker than the assurance required is refused (decision 3430)
         if (WarningLog.RequiredRefusal(value) is { } refused)
             return Refused(value, raised, refused);
@@ -473,6 +474,7 @@ internal static class Failures
         if (result.TryGetValue(out var value))
         {
             value = Carried(value, log);
+            raised = log.Raised;
             if (WarningLog.RequiredRefusal(value) is { } refused)
                 return Refused(value, raised, refused);
             return Result<T>.Success(value, [.. raised]);
@@ -496,12 +498,14 @@ internal static class Failures
             return (T)swept.Carrying(shape => Carried(shape, log));
         if (value is not ModelShape made)
             return value;
+        // Its tags as the step leaves them (decision 77001); the outermost step's caller is warned of those lost or unknown, so
+        // that what a trial or a stage inside it lost is said only if the result lacks it
+        made = made.TagsAfterStep(log.Tagged, WarningLog.IsCarried ? null : log.AddAtEnd);
         // What the object already carries came from the step too (a copy of an input, an object made inside it)
         var history = WarningHistory.Of(log.Raised, [.. log.Inputs, made.WarningsHeld], log.Met);
         // How sure it is: what the step stated, above what it took in (decision 3430)
         var assurance = ShapeAssurance.AfterStep(log, made.AssuranceHeld);
-        // Its tags as the step leaves them: carried only where it is what it was given, placed or not (decision 3402)
-        return (T)(object)made.WithWarnings(history).WithAssurance(assurance).TagsAfterStep(log.Tagged);
+        return (T)(object)made.WithWarnings(history).WithAssurance(assurance);
     }
 
     // Warnings, then a failure's diagnostics, each once

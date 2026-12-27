@@ -13,6 +13,7 @@ using Kerf.Engine.Healing.Upgrade;
 using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Brep;
 using Kerf.Engine.Topology.Tools;
+using Kerf.Geometry;
 using Kerf.Topology;
 using Kerf.Engine;
 
@@ -152,7 +153,30 @@ public static class HealingOperations
             Shape input = NotNull(shape.AsShape());
             options ??= SimplifyOptions.Default;
             Shape? moved = null;
+            bool isPartial = false;
             Result<ShapeWithHistory<Shape>> unified = EngineOperation.Run<Shape>(_ =>
+            {
+                // Only tidying: merging that moved the shape's boundary or spoilt a face, which it can where the curves on the
+                // surface are fitted or the surface is closed, is left out where it did (decision 86907), and a unification that
+                // still moved it fails, carrying what it made (decision 2823)
+                (UnifySameDomain unify, bool isKept, isPartial) = Kerf.Booleans.Unified.Unify(input, Unifier, () => Validity.LargestTolerance(input) + options.LinearTolerance);
+                if (!isKept)
+                {
+                    moved = unify.Shape();
+                }
+                return new EngineOutcome(true, () => unify.Shape(), unify.History());
+            }, Diagnostic.Error(HealingDiagnostics.SimplifyFailed, "The shape's faces and edges couldn't be unified."), checkedAs: options.CheckResult ? "The unified shape" : null);
+            if (moved is not null && unified.TryGetValue(out ShapeWithHistory<Shape>? built))
+            {
+                return Result<ShapeWithHistory<Shape>>.Invalid(built, Diagnostic.Error(HealingDiagnostics.SimplifyFailed,
+                    "Unifying the shape's faces would have moved its boundary, its volume or area changed, or made it invalid."), unified.Diagnostics);
+            }
+            return isPartial && unified.TryGetValue(out ShapeWithHistory<Shape>? partial)
+                ? Result<ShapeWithHistory<Shape>>.Success(partial, [.. unified.Diagnostics, Diagnostic.Warning(HealingDiagnostics.SimplifyFailed,
+                    "Some of the shape's faces were left unmerged: merging them would have moved its boundary or made it invalid. The rest are merged.")])
+                : unified;
+
+            UnifySameDomain Unifier()
             {
                 var unify = new UnifySameDomain(input, options.MergeEdges, options.MergeFaces, options.ConcatBSplines);
                 unify.AllowInternalEdges(options.AllowInternalEdges);
@@ -170,19 +194,8 @@ public static class HealingOperations
                 {
                     unify.SetAngularTolerance(options.AngularTolerance.Radians);
                 }
-
-                unify.Build();
-                // Only tidying: a unification that moved the shape's boundary, which merging faces can where their curves on the
-                // surface are fitted, fails, carrying what it made (decision 2823)
-                if (!Kerf.Booleans.Unified.Kept(input, unify.Shape(), () => Validity.LargestTolerance(input) + options.LinearTolerance))
-                {
-                    moved = unify.Shape();
-                }
-                return new EngineOutcome(true, () => unify.Shape(), unify.History());
-            }, Diagnostic.Error(HealingDiagnostics.SimplifyFailed, "The shape's faces and edges couldn't be unified."), checkedAs: options.CheckResult ? "The unified shape" : null);
-            return moved is not null && unified.TryGetValue(out ShapeWithHistory<Shape>? built)
-                ? Result<ShapeWithHistory<Shape>>.Invalid(built, Diagnostic.Error(HealingDiagnostics.SimplifyFailed, "Unifying the shape's faces would have moved its boundary: its volume or area changed."), unified.Diagnostics)
-                : unified;
+                return unify;
+            }
         }
 
         /// <summary>
@@ -379,6 +392,42 @@ public static class HealingOperations
                 result.TShape()!.FreezeGraph();
                 return new EngineOutcome(true, () => result, history);
             }, Diagnostic.Error(HealingDiagnostics.FixFailed, "The shape's tolerances couldn't be raised."));
+        }
+
+        /// <summary>
+        /// The shape with its edges marked smooth where the two faces beside them run on into each other within an angle, as
+        /// sweeps, ruled lofts and STEP files already mark theirs (OCCT's <c>BRepLib::EncodeRegularity</c>, and by the faces' normals where
+        /// it misses one, as on a tapered loft's corners). Drafts and fillets go
+        /// on over such an edge, and drawings give it as <c>LineKind.Smooth</c>, or <c>Seam</c>
+        /// between two pieces of one surface. An edge already marked is left as it is, and none
+        /// loses its mark. Smooth all along it is proved, not sampled, between planes, cylinders, cones, spheres, and B-spline
+        /// and Bezier faces whose edge runs along a line of their parameters, as a loft's do; an edge beside any other surface,
+        /// or where the proof fails, is left unmarked. The shape isn't changed: the result shares every sub-shape that didn't change, and its history maps
+        /// each one that did (and the faces and solids above it) to what stands for it now.
+        /// </summary>
+        /// <param name="tolerance">The most the two faces' normals may differ anywhere along the edge, its ends
+        /// included: <see cref="Tolerances.Angular"/> (1e-12 radians), an extrusion's own, where null.</param>
+        /// <returns>The shape marked; the shape itself (with an empty history) where nothing needed marking.</returns>
+        /// <exception cref="ArgumentException">The shape is null.</exception>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="tolerance"/> isn't more than zero and under a right angle.</exception>
+        public Result<ShapeWithHistory<Shape>> MarkSmoothEdges(Angle? tolerance = null)
+        {
+            Shape input = NotNull(shape.AsShape());
+            double within = tolerance?.Radians ?? Tolerances.AngularRadians;
+            if (!(within > 0 && within < Math.PI / 2))
+            {
+                throw new KernelArgumentOutOfRangeException(nameof(tolerance), within, "The angle isn't more than zero and under a right angle.");
+            }
+
+            return EngineOperation.Run<Shape>(_ =>
+            {
+                using WorkingOverlay overlay = WorkingOverlay.Begin(input);
+                SmoothEdges.Mark(input, within);
+                Shape result = overlay.Finish(input);
+                History history = overlay.History();
+                result.TShape()!.FreezeGraph();
+                return new EngineOutcome(true, () => result, history);
+            }, Diagnostic.Error(HealingDiagnostics.FixFailed, "The shape's smooth edges couldn't be marked."));
         }
 
         /// <summary>

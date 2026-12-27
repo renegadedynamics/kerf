@@ -123,8 +123,7 @@ public class NetworkFitTests(ITestOutputHelper output)
     {
         var (sections, rails) = Hull();
         var network = Fitted("6x6 splines, fitted", sections, rails);
-        // Near the fitted curves' own poles: the exact surface is 48 x 48 of degree 3 (270 x 270 of degree 9 before kernel
-        // decision 3526)
+        // Near the fitted curves' own poles: the exact surface is 60 x 60 of degree 6 (kernel decision 84101)
         var surface = SurfaceOf(network);
         Assert.Equal((3, 3), (surface.UDegree, surface.VDegree));
         Assert.True(surface.ControlPoints.RowCount <= 35 && surface.ControlPoints.ColumnCount <= 35, $"{surface.ControlPoints.RowCount} x {surface.ControlPoints.ColumnCount}");
@@ -269,6 +268,63 @@ public class NetworkFitTests(ITestOutputHelper output)
         Assert.True(error.TryGetValue("y", out var y));
         Assert.True(error.TryGetValue("z", out var z));
         Assert.True(sections[(int)section].DistanceTo(P(x, y, z)) <= 1e-9);
+    }
+
+    // Issue 171's network: a car's body, eight sections of seven points over the roof from sill to sill, seven rails
+    private static (List<Edge> Sections, List<Edge> Rails) Car(int count = 8)
+    {
+        double[][] stations = [[0, 28, 11, 29, 16, 20, 20.5, 21.5], [28, 36.5, 8, 38, 19, 27, 27.5, 26.5], [60, 37, 7, 38.5, 21, 28, 30.5, 31.5], [86, 37, 7, 38.5, 22, 25, 39, 42],
+            [110, 37.5, 7, 39, 23, 24, 43, 46.5], [140, 38, 8, 40, 24, 26, 38, 41], [165, 37, 10, 39, 24, 28, 32.5, 34], [180, 34, 13, 36, 23, 27, 30, 31]];
+        Point3D G(int i, int j)
+        {
+            var s = stations[i];
+            double y = j < 3 ? -1 : 1;
+            return (j < 3 ? j : 6 - j) switch { 0 => P(s[0], y * s[1], s[2]), 1 => P(s[0], y * s[3], s[4]), 2 => P(s[0], y * s[5], s[6]), _ => P(s[0], 0, s[7]) };
+        }
+        return ([.. Enumerable.Range(0, count).Select(i => Spline([.. Enumerable.Range(0, 7).Select(j => G(i, j))]))],
+                [.. Enumerable.Range(0, 7).Select(j => Spline([.. Enumerable.Range(0, count).Select(i => G(i, j))]))]);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(0.05)]
+    [InlineData(0.005)]
+    [InlineData(0.0005)]
+    public void A_fit_is_refined_only_where_a_curve_needs_it_and_says_so_where_it_is_larger_than_the_exact_surface(double? tolerance)
+    {
+        // Every span was halved at once until the worst fitted: 10,873 poles at the default tolerance, where the surface
+        // built exactly has 546 (decision 84104)
+        var (sections, rails) = Car();
+        var made = NetworkSurface.Make(Shapes(sections), Shapes(rails), Within with { Tolerance = tolerance });
+        var network = Built(made);
+        Say($"car, {tolerance}", network);
+        Assert.True(network.Report.Deviation.Value <= network.Report.AppliedTolerance.Value);
+        // Its figure is no less than the test's own measure of it
+        double off = Off(network, sections.Concat(rails), 40);
+        Assert.True(off <= network.Report.Deviation.Value + 1e-9, $"{off} against the report's {network.Report.Deviation.Value}");
+        // The exact surface at its curves' own degree; smoothed between them, as it is here, it takes up to four times that
+        var smooth = Built(NetworkSurface.Make(Shapes(sections), Shapes(rails)));
+        int exact = 546;
+        Assert.InRange(smooth.Report.PoleCount, exact + 1, 4 * exact);
+        var warning = made.Diagnostics.Single(d => d.Code == ModelingDiagnostics.NetworkApproximate);
+        output.WriteLine(warning.Message);
+        Assert.True(network.Report.PoleCount <= tolerance switch { 0.05 => 600, 0.005 => 2000, 0.0005 => 6000, _ => 2900 }, $"{network.Report.PoleCount}");
+        bool isLarger = network.Report.PoleCount > exact;
+        Assert.Equal(isLarger, warning.TryGetValue("exact", out double said) && said == exact);
+        Assert.Equal(isLarger, warning.TryGetValue("poles", out double poles) && poles == network.Report.PoleCount);
+        Assert.Equal(isLarger, warning.Message.Contains($"more than the {exact}"));
+    }
+
+    [Fact]
+    public void A_fit_never_takes_more_poles_than_every_span_halved_alike_took()
+    {
+        // The front half of the same car, for which splitting at the curves' own knots does worse along the rails (14 spans
+        // where 8 even ones fit): 1,054 poles by them alone, 737 before 0.14 by halving every span for both families, 682 now
+        var (sections, rails) = Car(4);
+        var network = Built(NetworkSurface.Make(Shapes(sections), Shapes(rails), Within));
+        Say("nose", network);
+        Assert.True(network.Report.PoleCount <= 700, $"{network.Report.PoleCount}");
+        Assert.True(Off(network, sections.Concat(rails), 40) <= network.Report.Deviation.Value + 1e-9);
     }
 
     [Fact]

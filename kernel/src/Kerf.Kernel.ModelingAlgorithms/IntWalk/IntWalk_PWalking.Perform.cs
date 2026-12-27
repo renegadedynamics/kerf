@@ -88,7 +88,8 @@ internal partial class PWalking
         }
         //
         bool arrive, dejaReparti;
-        const int rejectIndexMAX = 250000;
+        int rejectIndexMAX = MostPoints;
+        StoppedAtBound = false;
         int IncKey, rejectIndex;
         Point3D pf, pl;
         //
@@ -1076,7 +1077,11 @@ internal partial class PWalking
         // and said either way (decision 3019)
         if (rejectIndex >= rejectIndexMAX && !_close)
         {
-            WalkBounds.Report(CutToFirstRound());
+            StoppedAtBound = true;
+            if (MostPoints == DefaultMostPoints)
+            {
+                WalkBounds.Report(CutToFirstRound());
+            }
         }
         _done = true;
     }

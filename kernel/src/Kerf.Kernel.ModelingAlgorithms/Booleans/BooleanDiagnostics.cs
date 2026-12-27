@@ -29,13 +29,22 @@ public static class BooleanDiagnostics
 
     /// <summary>
     /// An error: an object's face and a tool's, each of a closed solid, cross at an angle inside both, and the result as made
-    /// has no edge there, so a piece of it is missing (decision 3342): <c>boolean.section-edge-lost</c>. Where two
-    /// solids' boundaries cross so, a common, a cut and a fuse each have their boundary along the crossing. The message names
+    /// has no edge there that its faces meet along, so a piece of it is missing or it isn't divided (decisions 3342 and 84802):
+    /// <c>boolean.section-edge-lost</c>. Where two solids' boundaries cross so, a common, a cut, a fuse, a split and a partition
+    /// each have their boundary along the crossing; an unchecked section fails so where its curve stops while the faces go on
+    /// crossing. The message names
     /// the faces and the point; its value <c>edges</c> is how many such edges are missing. Run whether or not the result is
     /// checked, as no later step can: the crossings are the operation's own. A crossing a hair from a vertex of a face crossed
     /// almost tangentially is the usual cause, as a thin shell's rim met by a box's top tilted 0.001 degree a hair from its seam.
     /// </summary>
     public static DiagnosticCode SectionEdgeLost { get; } = new("boolean.section-edge-lost");
+
+    /// <summary>
+    /// A warning: two faces cross where the result has no edge that divides it, as for <see cref="SectionEdgeLost"/>, but no
+    /// points about the crossing could be found that show whether it is wrong (decision 84802):
+    /// <c>boolean.section-edge-undecided</c>. The message names the faces and the point.
+    /// </summary>
+    public static DiagnosticCode SectionEdgeUndecided { get; } = new("boolean.section-edge-undecided");
 
     /// <summary>
     /// An error: a section of faces one of which isn't elementary (a B-spline, Bezier, offset, extruded or revolved surface)

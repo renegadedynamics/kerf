@@ -371,6 +371,20 @@ internal static class WarningLog
             }
         }
 
+        /// <summary>
+        /// Adds a warning about what the step made, found as the step was ended: only its caller's to read, as no step is
+        /// round it to take it.
+        /// </summary>
+        internal void AddAtEnd(Diagnostic warning)
+        {
+            Trace.TraceWarning(warning.Message);
+            lock (_raised)
+            {
+                _met.Add(warning);
+                _raised.Add(warning);
+            }
+        }
+
         /// <summary>Every warning the step met, as raised and as merged: those its <see cref="Raised"/> stand for.</summary>
         internal IReadOnlyCollection<Diagnostic> Met
         {

@@ -216,17 +216,21 @@ internal static class NetworkFitting
             own[i] = [.. at];
         }
 
-        // The knots: the blending functions' own, each span halved until every curve of the family fits
+        // The knots: the blending functions' own, then a knot more in each span where a curve of the family is past the
+        // limit, and only there, until every curve fits (decision 84104). Every span halved alike sometimes fits in fewer,
+        // where a knot of the curves' own is a poor place to split: tried after, in as many spans as are fewer. Where the
+        // first comes to nothing, every span halved alike as far as the most spans allow, once
         double[] coarse = [0, .. blend.InteriorKnots, 1];
+        List<double> knots = [.. coarse];
+        double[] natural = [.. own.SelectMany(at => at).Order()];
         Loose? loose = null;
-        for (int halvings = 0; halvings == 0 || (coarse.Length - 1) << halvings <= MostSpans; halvings++)
+        Family? refined = null;
+        int pieces = 1;
+        List<double> Even() => [.. Enumerable.Range(0, coarse.Length - 1).SelectMany(k => Enumerable.Range(0, pieces)
+            .Select(g => coarse[k] + (coarse[k + 1] - coarse[k]) * g / pieces)), 1];
+        for (bool isEven = false; ;)
         {
-            int pieces = 1 << halvings;
-            var knots = new List<double>();
-            for (int k = 0; k + 1 < coarse.Length; k++)
-                for (int g = 0; g < pieces; g++)
-                    knots.Add(coarse[k] + (coarse[k + 1] - coarse[k]) * g / pieces);
-            knots.Add(1);
+            loose = null;
             int spans = knots.Count - 1, poles = spans + Degree;
             double[] full = [.. Enumerable.Repeat(0.0, Degree), .. knots, .. Enumerable.Repeat(1.0, Degree)];
 
@@ -272,7 +276,8 @@ internal static class NetworkFitting
             var fitted = new Point3D[count][];
             var deviation = new double[count];
             bool allWithin = true;
-            for (int i = 0; i < count && allWithin; i++)
+            var past = new SortedSet<int>();
+            for (int i = 0; i < count && (allWithin || !isEven); i++)
             {
                 Cancellation.ThrowIfRequested(token);
                 double[] bx = new double[poles], by = new double[poles], bz = new double[poles];
@@ -330,14 +335,71 @@ internal static class NetworkFitting
                 if (!(worst <= within))
                 {
                     allWithin = false;
-                    if (loose is not { } before || spans >= before.Spans)
-                        loose = new Loose(isSection, i, worst, Given(i, worstAt), spans);
+                    loose ??= new Loose(isSection, i, worst, Given(i, worstAt), spans);
+                    // The spans it is past the limit on: that of its largest, and any with a check past it
+                    past.Add(Span(knots, worstAt));
+                    foreach (double w in checks)
+                        if (Span(knots, w) is var span && !past.Contains(span) && Off(w) > within)
+                            past.Add(span);
                 }
             }
             if (allWithin)
-                return (new Family(order, targets, full, poles, cardinal, fitted, deviation), null, null);
+            {
+                var made = new Family(order, targets, full, poles, cardinal, fitted, deviation);
+                if (isEven)
+                    return (made, null, null);
+                (refined, isEven) = (made, true);
+            }
+            if (refined is not null)
+            {
+                pieces *= 2;
+                if ((coarse.Length - 1) * pieces + Degree >= refined.PoleCount)
+                    return (refined, null, null);
+                knots = Even();
+                continue;
+            }
+            if (isEven)
+                return (null, null, loose);
+            if (Refined(knots, past, coarse, natural) is { } finer)
+            {
+                knots = finer;
+                continue;
+            }
+            isEven = true;
+            while ((coarse.Length - 1) * pieces * 2 <= MostSpans)
+                pieces *= 2;
+            knots = Even();
         }
-        return (null, null, loose);
+    }
+
+    // The span of the knots w is on
+    private static int Span(List<double> knots, double w)
+    {
+        int at = knots.BinarySearch(w);
+        return Math.Clamp(at >= 0 ? at : ~at - 1, 0, knots.Count - 2);
+    }
+
+    // The knots with one more in each span named: at the curves' own knot nearest its middle, where one is in its middle
+    // half (a fit bends freely where the curve does), else at its middle. Null where that takes more than the most spans,
+    // or a span under a 128th of the coarse one it is in
+    private static List<double>? Refined(List<double> knots, SortedSet<int> spans, double[] coarse, double[] natural)
+    {
+        if (knots.Count - 1 + spans.Count > MostSpans)
+            return null;
+        var finer = new List<double>(knots.Count + spans.Count);
+        for (int k = 0; k < knots.Count; k++)
+        {
+            finer.Add(knots[k]);
+            if (!spans.Contains(k))
+                continue;
+            double a = knots[k], h = knots[k + 1] - a, middle = a + 0.5 * h;
+            int c = Span([.. coarse], middle);
+            if (h < (coarse[c + 1] - coarse[c]) / 64)
+                return null;
+            double nearest = natural.Where(x => Math.Abs(x - middle) <= 0.25 * h).DefaultIfEmpty(middle).MinBy(x => Math.Abs(x - middle));
+            finer.Add(nearest);
+        }
+        return finer;
     }
 
     // A curve's map from the shared parameter to its own fraction: the spline through the points where that rises all the
