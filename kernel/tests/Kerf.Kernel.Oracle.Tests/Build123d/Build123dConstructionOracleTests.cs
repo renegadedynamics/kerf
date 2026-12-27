@@ -525,6 +525,7 @@ public sealed class Build123dConstructionOracleTests(ITestOutputHelper output) :
         // where the recording's item ends; the items after it are compared as before
         Tape.KnownItem("case 4: SweepMultiSection", new Tape.TapePoint(138, 385139, 706561360, 49, 0), KnownCauses.SweepsBySections);
         Tape.KnownItem("case 22: SweepMulti binormal vector", new Tape.TapePoint(541, 1880413, 4036514670, 206, 0), KnownCauses.SweepsBySections);
+        Tape.KnownItem("case 29: IsInterior face 0 (wire 0)", new Tape.TapePoint(696, 1998990, 2276906931, 263, 0), KnownCauses.SweepCorners);
         Cases();
         Report();
     }

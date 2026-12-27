@@ -6,3 +6,6 @@ item	case 4: SweepMultiSection
 item	case 22: SweepMulti binormal vector
 	SweepMulti binormal vector result: port 412 lines, SHA-256 5FACA686AAB84ADD; native 412 lines, SHA-256 D39D0F6BA88AF285
 	tape: replays as recorded, to step 541
+item	case 29: IsInterior face 0 (wire 0)
+	IsInterior face 0 (wire 0) result: port 963 lines, SHA-256 9A1DA9900FF31CF0; native 888 lines, SHA-256 CBEE1C803D26F490
+	tape: replays as recorded, to step 696
