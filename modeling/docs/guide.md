@@ -2069,10 +2069,11 @@ var corner = Thicken(box.Faces().Where(f => f.Center().Z > 9 || f.Center().X > 9
 double volume = corner.Volume;   // 1680: two slabs of 800, and 20 × 2 × 2 at the corner
 ```
 
-Two warnings say where that wasn't so. Where curved faces bend askew to their own lines (two crossing pipes) no exact mitre can be
-built, and the bend is round outside: `modeling.thicken-corner-rounded`. Where the sheet couldn't be built as one, or more than
-two of the faces meet at an edge, each face is a slab of its own and a wedge may be missing between them:
-`modeling.thicken-corner-not-joined`, with the edges, a point, how wide the gap is, and why.
+Two warnings say where that wasn't so. Where curved faces bend askew to their own lines (two crossing pipes), or their bend
+runs out to nothing (the rounds of a filleted lid), no mitre can be built, and the bend is round outside:
+`modeling.thicken-corner-rounded`. Where the sheet couldn't be built as one, or more than two of the faces meet at an edge,
+each face is a slab of its own and a wedge may be missing between them: `modeling.thicken-corner-not-joined`, with the
+edges, a point, how wide the gap is, and why.
 
 **A pointed cone's side thickened outwards.** Thickening the side of a cone that comes to a point outwards gives a thick
 cone whose outer side runs on to its own tip, the thickness divided by the sine of its half-angle beyond the first
