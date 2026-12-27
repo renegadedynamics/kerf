@@ -287,6 +287,125 @@ public class MeshOpenWarningTests
         }), true)]).Value;
     }
 
+    // The same in one solid: a round post on a plate, with one on it that dips in from its circle four times by 0.011, whose ring stays
+    // open, and an oval post with a cap a hair smaller, whose ring is mended
+    [Theory]
+    [InlineData(0.001)]
+    [InlineData(0.005)]
+    public void A_ring_that_cant_be_meshed_doesnt_keep_another_of_its_solid_from_being_mended(double step)
+    {
+        const double wide = 4.240806758515912, dip = 0.010792544211236862, power = 3.255909524977165;
+        Point3D At(double angle)
+        {
+            double r = wide - dip * Math.Pow(0.5 - 0.5 * Math.Cos(4 * angle), power);
+            return new(r * Math.Cos(angle), r * Math.Sin(angle), 0);
+        }
+
+        Part dipping = Extrude(new Circle(wide), 5).Value
+            + (Part)(Placement.Translation(0, 0, 5) * Extrude(FillOutline([new Spline(Enumerable.Range(0, 32).Select(i => At(2 * Math.PI * i / 32)), true)]).Value, 5).Value);
+        Part capped = Loft([(Sketch)new Ellipse(11, 10.9), (Sketch)(Placement.Translation(0, 0, 20) * new Ellipse(10, 9.9))]).Value.Part
+            + (Part)(Placement.Translation(0, 0, 20) * Extrude(new Ellipse(10 - step, 9.9 - step), 6).Value);
+        Part whole = dipping + (Part)(Placement.Translation(30, 0, -2.5) * new Box(140, 80, 5)) + Placement.Translation(60, 0, 0) * capped;
+        Assert.Single(whole.Shape.Solids());
+
+        Result<ShapeMesh> meshed = whole.Shape.Mesh(new MeshOptions { LinearDeflection = 0.019163961815507842, AngularDeflection = Angle.FromRadians(0.3) });
+        Point3D[] at = [.. meshed.Value.ToPointArray()];
+        (int, int)[] open = [.. meshed.Value.ToPointTriangleArray().SelectMany(q => new[] { (q.A, q.B), (q.B, q.C), (q.C, q.A) })
+            .CountBy(e => (Math.Min(e.Item1, e.Item2), Math.Max(e.Item1, e.Item2))).Where(e => e.Value % 2 == 1).Select(e => e.Key)];
+        Assert.NotEmpty(open);
+        Assert.All(open, side => Assert.InRange(at[side.Item1].X, -5, 5));
+        Assert.Contains(meshed.Diagnostics, d => d.Code.Value == Code);
+    }
+
+    // Posts of three and of eight tiers, each a hair narrower than the one under it, so that a ring lies between them. Some stay open, and
+    // that is said, but none is filled as the disc it goes round, which put up to 19% too much in the volume (decisions 84454 and 84455)
+    [Theory]
+    [InlineData("oval", 0.09370540123859407)]
+    [InlineData("spline", 0.0132270877550418)]
+    public void A_narrow_ring_left_open_isnt_filled_as_a_disc(string outline, double deflection)
+    {
+        Sketch Tier(int i)
+        {
+            const double r = 9.05085652556776, a = 9.606150264668347, b = a * (0.35 + (0.6 * 0.40972711444354015)), less = 0.0029626376986645543;
+            return outline == "oval"
+                ? new Ellipse(r, r - (i * 0.014287643250856828))
+                : Placement.Translation(i * less * 0.9999, 0, 0) * FillOutline([new Spline(Enumerable.Range(0, 8).Select(k => 2 * Math.PI * k / 8)
+                    .Select(t => new Point3D((a - (i * less)) * Math.Cos(t), (b - (i * less)) * Math.Sin(t), 0)), true)]).Value;
+        }
+
+        Part part = Extrude(Tier(0), 5).Value;
+        for (int i = 1; i < (outline == "oval" ? 8 : 3); i++)
+        {
+            part = part + (Part)(Placement.Translation(0, 0, 5 * i) * Extrude(Tier(i), 5).Value);
+        }
+
+        Result<ShapeMesh> meshed = part.Shape.Mesh(new MeshOptions { LinearDeflection = deflection, AngularDeflection = Angle.FromRadians(0.5) });
+        Assert.Contains(meshed.Diagnostics, d => d.Code.Value == Code);
+        Point3D[] at = [.. meshed.Value.ToPointArray()];
+        double volume = meshed.Value.ToPointTriangleArray().Sum(t => (at[t.A] - Point3D.Origin).Dot((at[t.B] - Point3D.Origin).Cross(at[t.C] - Point3D.Origin))) / 6;
+        Assert.InRange(volume / part.Volume, 0.998, 1.0);
+        double[] own = [.. part.Shape.Faces().Select(f => f.Area)];
+        Assert.Equal(own.Length, meshed.Value.Faces.Count);
+        for (int i = 0; i < own.Length; i++)
+        {
+            FaceMesh face = meshed.Value.Faces[i];
+            Point3D[] nodes = face.ToNodeArray();
+            Assert.InRange(face.ToTriangleArray().Sum(t => (nodes[t.B] - nodes[t.A]).Cross(nodes[t.C] - nodes[t.A]).Magnitude / 2), 0, 1.05 * own[i]);
+        }
+    }
+
+    // A pot of a cone and a cylinder with walls 1 thick, whose inner edge between the two has a tolerance of 0.105, on an oval post whose
+    // cap is a hair smaller, and both edges of the ring round that loose too in some. The faces beside a loose edge are made again to the
+    // deflection asked, in the second attempt too, which the ring needs; and each triangle is counted once for the most a mesh may have
+    [Theory]
+    [InlineData(0.001, 0.1, 0.3, 0)]
+    [InlineData(0.001, 0.03, 0.3, 0)]
+    [InlineData(0.005, 0.03, 0.3, 0.03)]
+    [InlineData(0.001, 0.01, 0.2, 0)]
+    [InlineData(0.001, 0.01, 0.2, 0.03)]
+    public void A_loose_edge_and_a_narrow_ring_in_one_part_are_both_mended(double step, double deflection, double angle, double atRing)
+    {
+        var up = new Alignment(Align.Center, Align.Center, Align.Minimum);
+        double slope = 0.4, across = Math.Sqrt(1 + slope * slope), foot = 8 + slope - across, join = (11 - 8 + across) / slope;
+        Part body = new Cone(8, 12, 10, align: up) + (Part)(Placement.Translation(0, 0, 10) * new Cylinder(12, 10, align: up));
+        body = body + Placement.Translation(0, 0, -26) * (Loft([(Sketch)new Ellipse(11, 10.9), (Sketch)(Placement.Translation(0, 0, 20) * new Ellipse(10, 9.9))]).Value.Part
+            + (Part)(Placement.Translation(0, 0, 20) * Extrude(new Ellipse(10 - step, 9.9 - step), 6).Value));
+        Part inside = (Part)(Placement.Translation(0, 0, 1) * new Cone(foot, 11, join - 1, align: up)) + (Part)(Placement.Translation(0, 0, join) * new Cylinder(11, 20 - join, align: up));
+        Part part = body - inside;
+        Shape pot = new Engine.Construction.Api.Copy(part.Shape.AsShape()).InternalShape();
+        Loosen(e => new[] { 0.3, 0.7 }.All(t => e.PositionAt(t) is var p && Math.Abs(p.Z - join) < 1e-6 && Math.Abs(p.X * p.X + p.Y * p.Y - 121) < 1e-4), 0.105);
+        Loosen(e => new[] { 0.3, 0.7 }.All(t => Math.Abs(e.PositionAt(t).Z + 6) < 1e-6), atRing);
+        void Loosen(Func<Edge, bool> which, double tolerance)
+        {
+            List<Edge> edges = [.. pot.SubShapes<Edge>().Where(which)];
+            Assert.NotEmpty(edges);
+            foreach (Edge edge in edges)
+            {
+                new KS.Brep.BrepBuilder().UpdateEdge(edge, tolerance);
+            }
+        }
+
+        Result<ShapeMesh> meshed = pot.Mesh(new MeshOptions { LinearDeflection = deflection, AngularDeflection = Angle.FromRadians(angle) });
+        Assert.Empty(meshed.Diagnostics);
+        Point3D[] at = [.. meshed.Value.ToPointArray()];
+        Assert.DoesNotContain(meshed.Value.ToPointTriangleArray().SelectMany(q => new[] { (q.A, q.B), (q.B, q.C), (q.C, q.A) })
+            .CountBy(e => (Math.Min(e.Item1, e.Item2), Math.Max(e.Item1, e.Item2))), e => e.Value % 2 == 1);
+        double volume = meshed.Value.ToPointTriangleArray().Sum(t => (at[t.A] - Point3D.Origin).Dot((at[t.B] - Point3D.Origin).Cross(at[t.C] - Point3D.Origin))) / 6;
+        Assert.InRange(volume / part.Volume, 1 - deflection, 1 + deflection);
+
+        const long most = 10_000_000;
+        var context = new MeshContext();
+        var mesher = new IncrementalMesh();
+        mesher.SetShape(pot);
+        mesher.ChangeParameters() = new ToolParameters { Deflection = deflection, Angle = angle, InParallel = false, Budget = new MeshBudget(most), LooseToAsked = true };
+        mesher.Perform(context);
+        Assert.Same(context.SecondModel, context.GetModel());
+        long triangles = pot.Faces().Sum(f => (long)Tool.Triangulation(f, out _)!.TriangleCount);
+        Assert.Equal(meshed.Value.TriangleCount, triangles);
+        Assert.True(mesher.Parameters().Budget!.Fits((most - triangles) * 0.5));
+        Assert.False(mesher.Parameters().Budget!.Fits(((most - triangles) * 0.5) + 0.5));
+    }
+
     // Every edge's polygon on each face beside it: its nodes on the edge's curve, the same points on both faces, and each of its
     // sides a triangle's
     private static void AssertJoined(Shape shape)

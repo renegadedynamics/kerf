@@ -286,6 +286,8 @@ internal class FaceDiscret : ModelAlgo
         dFace.SetDeflection(deflection);
         dFace.FoldedKept = true;
         ToolParameters parameters = ParametersOf(dFace);
+        // (a count of triangles of its own, as in Retry: one thrown away takes nothing from the others')
+        parameters.Budget = _parameters.Budget?.Another();
         _algoFactory!.GetAlgo(dFace.GetSurface().GetType(), parameters)!.Perform(dFace, parameters, range);
         long steps = MeshWork.Measure * (long)(dFace.MadeTriangulation?.TriangleCount ?? 0);
         parameters.Work?.Count(steps, 0);
@@ -293,6 +295,11 @@ internal class FaceDiscret : ModelAlgo
         {
             first.Restore(dFace);
             dFace.FoldedKept = false;
+        }
+        else
+        {
+            _parameters.Budget?.Check((mesh.TriangleCount + 1) / 2);
+            _parameters.Budget?.Commit(mesh.TriangleCount);
         }
 
         dFace.Holed = dFace.FoldedKept;
@@ -304,11 +311,17 @@ internal class FaceDiscret : ModelAlgo
 
     /// <summary>
     /// Kerf: whether a face still open, or with no sound mesh, is better for its second mesh (decision 84454): the first is missing or over 2
-    /// per cent off the face's own area, and the second nearer it.
+    /// per cent off the face's own area, and the second nearer it, by this share of the first's distance.
     /// </summary>
-    internal static bool IsNearer(FaceModel first, FaceModel second) =>
+    internal static bool IsNearer(FaceModel first, FaceModel second, double times = 1.0) =>
         second.MadeTriangulation is { TriangleCount: > 0 } && OwnArea(second) is { } own
-        && Math.Abs(Area(first) - own) is var off && off > 0.02 * own && Math.Abs(Area(second) - own) < off;
+        && Math.Abs(Area(first) - own) is var off && off > 0.02 * own && Math.Abs(Area(second) - own) < times * off;
+
+    /// <summary>
+    /// Kerf: whether the face's mesh has over twice its own area, as where a narrow ring is filled as the disc it goes round is
+    /// (decision 84455).
+    /// </summary>
+    internal static bool IsSheet(FaceModel dFace) => OwnArea(dFace) is { } own && Area(dFace) > 2 * own;
 
     /// <summary>
     /// Kerf: gives a face the mesh made of the same one in another model of the shape, where neither has points the other doesn't,

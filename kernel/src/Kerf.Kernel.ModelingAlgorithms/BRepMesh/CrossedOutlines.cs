@@ -162,7 +162,7 @@ internal static class CrossedOutlines
                 }
 
                 MeshWork? work = WorkOf(dFace, parameters);
-                foreach ((EdgeModel dEdge, int chord) in ToHalve(dFace, checker, progress[dFace].IsStalled, work))
+                foreach ((EdgeModel dEdge, int chord) in ToHalve(dFace, checker, progress[dFace].IsStalled && !dFace.HalvesBoth, work))
                 {
                     if (!chords.TryGetValue(dEdge, out SortedSet<int>? of))
                     {
@@ -236,6 +236,7 @@ internal static class CrossedOutlines
             (bool onOne, bool onOther) = isStalled && !isOnOne && !isOnOther
                 ? (IsParted(dFace, one, other, work), IsParted(dFace, other, one, work))
                 : (isOnOne, isOnOther);
+            dFace.HalvedOne |= isStalled && !isOnOne && !isOnOther && onOne != onOther;
             if (onOne || !onOther)
             {
                 chords.Add((one.EdgePtr!, one.Index));

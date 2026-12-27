@@ -57,8 +57,8 @@ internal class MeshContext : ToolContext
     /// healer lets a crossing by that is flat or cuts off a small loop, as OCCT's does, and most such faces mesh all the same;
     /// between two edges nearer each other than the deflection, as a step of 0.01 round a post leaves, the triangulator then
     /// fills only a part, or nothing (decision 84451), and the solid's mesh is open along both edges. The same is done where no
-    /// chords cross but a node lies on another chord. The first model stands unless the second leaves fewer faces open or unmeshed,
-    /// and none unmeshed that the first has a mesh of.
+    /// chords cross but a node lies on another chord. The first model stands unless the second leaves fewer faces open or unmeshed, or
+    /// the same ones and one of them much nearer its own area (decision 84455), and none unmeshed that the first has a mesh of.
     /// </summary>
     public override bool DiscretizeFaces(ProgressRange range)
     {
@@ -162,8 +162,7 @@ internal class MeshContext : ToolContext
                 return null;
             }
 
-            int faults = Faces(second, IsFaulty).Count;
-            bool better = faults < crossed.Count(i => IsFaulty(first.GetFace(i))) && !Faces(second, IsLost).Exists(i => !crossed.Contains(i));
+            bool better = IsMended(first, second, crossed) && !Faces(second, IsLost).Exists(i => !crossed.Contains(i));
             if (!better)
             {
                 // Others may have been lost by it: the first model is meshed in full before the second is given up for that
@@ -177,7 +176,7 @@ internal class MeshContext : ToolContext
                     return false;
                 }
 
-                better = faults < Faces(first, IsFaulty).Count && !Loses(first, second, Faces(second, _ => true));
+                better = IsMended(first, second, Faces(first, _ => true)) && !Loses(first, second, Faces(second, _ => true));
             }
 
             if (better)
@@ -192,30 +191,31 @@ internal class MeshContext : ToolContext
     }
 
     // The shape's model made again, no crossing let by on the open faces, and meshed. Null where that leaves as many of the
-    // faces that crossed open or unmeshed, loses one of them, turns triangles of one over against its surface, or takes more
-    // triangles or work than are allowed, or the user breaks it off. A face given up is left as the first model has it, and out of
+    // faces that crossed open or unmeshed and none much nearer its own area, loses one of them, turns triangles of one over against
+    // its surface, or takes more triangles or work than are allowed, or the user breaks it off. A face given up is left as the first model has it, and out of
     // able, the caller's list of the open faces, too: one whose chords can't be parted, or that is no better for its new points (decision
     // 84454). isOverBeside: whether all was well but for the work, which passed what the faces beside those that crossed are allowed
     // (beside)
     private ModelModel? Remade(ModelModel first, List<int> able, List<int> crossed, MeshWork work, long beside, ProgressRange range, out bool isOverBeside)
     {
         isOverBeside = false;
-        int faults = crossed.Count(i => IsFaulty(first.GetFace(i)));
         ToolParameters parameters = GetParameters();
         parameters.Work = work;
-        // (a go for each face that may be given up, one more for the shares, and the faces beside)
-        using ProgressScope scope = new(range, null, able.Count + 2);
+        // (a go for each face that may be given up, and one more with both its chords halved, one for the shares, and the faces beside)
+        using ProgressScope scope = new(range, null, (2 * able.Count) + 2);
         bool isBeside = false;
         // The go before, for the meshes of the faces that are the same in it, and each open face's share of the work, if they have one
         ModelModel? last = null;
         Dictionary<int, MeshWork>? shares = null;
+        // The open faces both of whose chords that cross are halved, however the rounds go
+        var both = new HashSet<int>();
         while (able.Count > 0)
         {
             parameters.Budget = GetParameters().Budget?.Another();
             try
             {
                 // Without the faces given up: the points put on their edges are no use, so the model once more
-                if (Divided(able, parameters, shares) is not { } again)
+                if (Divided(able, parameters, shares, both) is not { } again)
                 {
                     return null;
                 }
@@ -232,13 +232,16 @@ internal class MeshContext : ToolContext
                     return null;
                 }
 
-                if (able.RemoveAll(i => IsNoBetter(first.GetFace(i), model.GetFace(i))) > 0)
+                // A narrow ring filled as the disc it goes round may come right, or nearly, with both chords halved throughout (decision 84455)
+                List<int> sheets = able.FindAll(i => model.GetFace(i) is { HalvedOne: true } dFace && IsFaulty(dFace) && FaceDiscret.IsSheet(dFace));
+                both.UnionWith(sheets);
+                if (able.RemoveAll(i => !sheets.Contains(i) && IsNoBetter(first.GetFace(i), model.GetFace(i))) + sheets.Count > 0)
                 {
                     last = model;
                     continue;
                 }
 
-                if (crossed.Count(i => IsFaulty(model.GetFace(i))) >= faults || Loses(first, model, crossed)
+                if (!IsMended(first, model, crossed) || Loses(first, model, crossed)
                     || crossed.Exists(i => IsMoreFolded(first.GetFace(i), model.GetFace(i))))
                 {
                     return null;
@@ -279,8 +282,17 @@ internal class MeshContext : ToolContext
     private static bool IsNoBetter(FaceModel first, FaceModel second) =>
         IsMoreFolded(first, second) || (IsFaulty(second) && !FaceDiscret.IsNearer(first, second));
 
+    // Whether the second model, as far as it is meshed, has fewer faulty faces than there are among these in the first; or as many, the same
+    // ones, one of them at most half as far from its own area as it was (decision 84455)
+    private static bool IsMended(ModelModel first, ModelModel second, List<int> faces)
+    {
+        List<int> before = faces.FindAll(i => IsFaulty(first.GetFace(i))), after = Faces(second, f => f.Meshed && IsFaulty(f));
+        return after.Count < before.Count
+            || (after.Count == before.Count && after.TrueForAll(before.Contains) && after.Exists(i => FaceDiscret.IsNearer(first.GetFace(i), second.GetFace(i), times: 0.5)));
+    }
+
     // The shape's model made again, the crossings on these faces divided; null where it can't be
-    private MeshContext? Divided(List<int> faces, in ToolParameters parameters, Dictionary<int, MeshWork>? shares)
+    private MeshContext? Divided(List<int> faces, in ToolParameters parameters, Dictionary<int, MeshWork>? shares, HashSet<int> both)
     {
         var again = new MeshContext(_meshType);
         again.SetShape(GetShape());
@@ -291,9 +303,10 @@ internal class MeshContext : ToolContext
             return null;
         }
 
-        for (int k = 0; shares is not null && k < faces.Count; k++)
+        foreach (int i in faces)
         {
-            again.GetModel()!.GetFace(faces[k]).Share = shares[faces[k]];
+            FaceModel dFace = again.GetModel()!.GetFace(i);
+            (dFace.Share, dFace.HalvesBoth) = (shares?[i], both.Contains(i));
         }
 
         bool made = again.DiscretizeEdges() && again.HealModel() && again.PreProcessModel();

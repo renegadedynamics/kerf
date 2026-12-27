@@ -62,6 +62,15 @@ internal abstract class FaceModel : TessellatedShapeModel, IStatusOwnerModel
     internal bool FoldedDropped { get; set; }
 
     /// <summary>
+    /// Kerf: whether both of two chords of the face's outline that cross are halved, however the rounds go: halving one alone left its
+    /// mesh over twice its own area (decision 84455).
+    /// </summary>
+    internal bool HalvesBoth { get; set; }
+
+    /// <summary>Kerf: whether only one of two chords of the face's outline that crossed was halved, as that alone parted them (decision 84452).</summary>
+    internal bool HalvedOne { get; set; }
+
+    /// <summary>
     /// Kerf: whether such triangles are kept, as the face would have none without them (decision 84453). It is then always said to
     /// have a hole, and counts as a faulty one.
     /// </summary>
