@@ -18,8 +18,12 @@ internal sealed class FaceDistances(IEnumerable<Face> faces)
     private readonly One[] _faces = [.. faces.Select(static f => new One(f))];
 
     /// <summary>The distance from the nearest face, or null where one that could be the nearest can't be measured.</summary>
-    public double? To(Point3D p)
+    public double? To(Point3D p) => To(p, out _);
+
+    /// <summary>As <see cref="To(Point3D)"/>, with the nearest face, or one of them.</summary>
+    public double? To(Point3D p, out Face at)
     {
+        at = default;
         double nearest = double.PositiveInfinity;
         foreach (One face in _faces.OrderBy(f => f.AtLeast(p)))
         {
@@ -31,13 +35,18 @@ internal sealed class FaceDistances(IEnumerable<Face> faces)
             {
                 return null;
             }
-            nearest = Math.Min(nearest, away);
+            if (away < nearest)
+            {
+                (nearest, at) = (away, face.Face);
+            }
         }
         return nearest;
     }
 
     internal sealed class One(Face face)
     {
+        public Face Face => face;
+
         // On an elementary surface the nearest point is known: where it is in the face, it is the face's nearest too
         private readonly bool _elementary = new FaceSurfaceAdaptor(face, false).GetType() is SurfaceKind.Plane or SurfaceKind.Cylinder or SurfaceKind.Cone or SurfaceKind.Sphere or SurfaceKind.Torus;
         private readonly Surface _surface = Tool.Surface(face)!;

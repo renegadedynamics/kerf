@@ -2,7 +2,9 @@
 
 using System.Globalization;
 using Kerf.Construction;
+using Kerf.Engine.Topology.Adaptors;
 using Kerf.Engine.Topology.Brep;
+using Kerf.Engine.Topology.Tools;
 using Kerf.Geometry;
 using Kerf.Measurement;
 using Kerf.Topology;
@@ -10,89 +12,240 @@ using Kerf.Topology;
 namespace Kerf.Offsets;
 
 /// <summary>
-/// Whether the edges inside a wall made inwards from a solid with openings are the thickness from the faces it keeps (decision
-/// 87904). At an opening the engine cuts the inner faces in the order the outer ones meet; where the inner ones meet in another
-/// order it leaves the wall thin or thick in a strip beside their edges, which points across a face can miss.
+/// Whether the edges a wall was made with, beside a solid with openings, are the thickness from the faces it keeps (decision
+/// 87904). At an opening the engine cuts the moved faces in the order the solid's own meet; where the moved ones meet in another
+/// order, the wall is thin in a strip beside their edges, or its rim runs on past the wall's end, which points across a face can miss.
 /// </summary>
 /// <remarks>
-/// No point of the void is nearer a kept face than the thickness, whichever the join. With round joins, or where no edge is
-/// concave (the joins then make the same void), every point of its boundary is the thickness away and no further, but where
-/// the nearest point of the solid is on an opening's edge, past which the walls are carried on. An opening's round falls away
-/// from it, and the walls beneath go straight in (decision 75003), nearer than the thickness, so none is measured to it.
+/// Inwards no point of the wall's far side is nearer a kept face than the thickness, whichever the join. Either way none is
+/// further: round joins put it the thickness from the nearest point of the solid, and mitred ones where the faces moved and
+/// carried on straight meet, so no further along the normal there of each face kept that the nearest point is on. That holds
+/// where the walls are carried on to an opening too. The edges of the rim lie on the opening's surface, run on, so may be nearer.
+/// Inwards, an opening's round falls away from it, and the walls beneath go straight in (decision 75003), so none is measured to
+/// it, and beside one only nearer is told. Outwards nearer isn't told: a wall is cut off there by more than the opening's surface.
 /// </remarks>
 internal static class OffsetDepths
 {
-    // Where along an edge it is measured: its ends (each shared by three edges or more) and its middle
-    private static readonly double[] Along = [0, 0.5, 1];
+    // How much of the thickness an edge may be off, as OffsetReach's segments stop short of it: the engine drops slivers of a wall's
+    // faces, as over a small chamfer whose offset only just shows
+    private const double Share = 0.02;
 
-    // How much of the thickness an edge may be off: a fault this finds is far larger, and finer ones are for the points across the faces
-    private const double Share = 1e-3;
+    // How much of the thickness the edges' own tolerances may excuse: past it they hide a gap, as a repair closes one by them
+    private const double Excused = 0.05;
 
     internal static Diagnostic? Check(Shape input, IReadOnlyCollection<Face> openings, double distance, JoinKind join, Shape result, string what)
     {
-        if (distance >= 0 || openings.Count == 0)
+        if (openings.Count == 0)
         {
             return null;
         }
-        double asked = -distance;
+        double asked = Math.Abs(distance);
         var left = new HashSet<Shape>(openings.Select(static o => (Shape)o), ShapeComparer.Same);
-        foreach (Face opening in openings)
+        Face[] faces = [.. input.AllFaces()];
+        if (distance < 0)
         {
-            left.UnionWith(OffsetPlugs.Rounds(input, opening, distance));
+            left.UnionWith(OffsetWalls.Smooth(faces, openings).Select(static f => (Shape)f));
         }
-        Face[] faces = [.. input.AllFaces()], kept = [.. faces.Where(f => !left.Contains(f))];
+        Face[] kept = [.. faces.Where(f => !left.Contains(f))];
         if (kept.Length == 0)
         {
             return null;
         }
-        var skin = new FaceDistances(faces);
-        var from = new FaceDistances(kept);
-        // A round left out can be the nearest, so only too near can be told
-        bool exact = left.Count == openings.Count && (join == JoinKind.Arc || !OffsetReach.AnyConcave(input));
-        HashSet<Shape>? rims = null;
-        var tried = new HashSet<Shape>(ShapeComparer.Same);
+        FaceDistances? skin = null;
+        // Where the rim is cut: by the opening's surface run on
+        Surface[] cuts = [.. openings.Select(static o => Tool.Surface(o)!)];
+        bool rounds = left.Count > openings.Count;
+        var walls = new OffsetWalls(kept, openings, distance, join);
+        // What the input's own tolerances can put an edge off by is no fault of the wall's
+        double excused = Math.Max(Excused * asked, 10 * input.AllVertices().Select(static v => Tool.Tolerance(v)).Append(0).Max());
+        // The solid's own edges, which the wall's outside keeps, are none of its inner ones; and an end is shared by three edges or more
+        var tried = new HashSet<Shape>(input.AllEdges().Select(static e => (Shape)e), ShapeComparer.Same);
+        var ends = new HashSet<Shape>(input.AllVertices().Select(static v => (Shape)v), ShapeComparer.Same);
         foreach (Edge edge in result.AllEdges())
         {
             if (edge.IsDegenerate || !tried.Add(edge) || Tool.Curve(edge, out double first, out double last) is not { } curve)
             {
                 continue;
             }
-            double allowed = Math.Max(Share * asked, 10 * edge.AllVertices().Select(static v => Tool.Tolerance(v)).Append(Tool.Tolerance(edge)).Max());
-            foreach (double part in Along)
+            double loose = edge.AllVertices().Select(static v => Tool.Tolerance(v)).Append(Tool.Tolerance(edge)).Max(), allowed = Math.Max(Share * asked, Math.Min(10 * loose, excused));
+            foreach (Point3D p in edge.AllVertices().Where(v => ends.Add(v)).Select(static v => v.Point).Prepend(curve.Value((first + last) / 2)))
             {
-                Point3D p = curve.Value(first + part * (last - first));
-                if (from.To(p) is not { } away || Math.Abs(away - asked) <= allowed || !(away < asked || exact)
-                    || !(skin.To(p) > allowed) || (away > asked && ByAnOpening(p)))
+                if (walls.From(p) is not { } away || Math.Abs(away - asked) <= allowed)
                 {
                     continue;
                 }
+                double depth = away;
+                if (away < asked)
+                {
+                    if (distance > 0 || !((skin ??= new FaceDistances(faces)).To(p) > allowed) || Array.Exists(cuts, c => c.TryProjectNearest(p, out var on) && on.Point.DistanceTo(p) <= allowed))
+                    {
+                        continue;
+                    }
+                }
+                else if (rounds || walls.Beyond(p, allowed) is not { } past)
+                {
+                    continue;
+                }
+                else
+                {
+                    depth = past;
+                }
                 return Diagnostic.Error(DiagnosticCode.InvalidResult, string.Create(CultureInfo.InvariantCulture,
-                    $"{what} is wrong: its wall is {away:G4} thick at ({p.X:G6}, {p.Y:G6}, {p.Z:G6}), where {asked:G4} was asked."));
+                    $"{what} is wrong: its wall is {depth:G4} thick at ({p.X:G6}, {p.Y:G6}, {p.Z:G6}), where {asked:G4} was asked."));
             }
         }
         return null;
+    }
+}
 
-        // Whether the nearest point of the kept faces is on an opening's edge or can't be told
-        bool ByAnOpening(Point3D p)
+/// <summary>
+/// Where the wall of a solid's kept faces can reach (decisions 87904 and 87907): the distance from them with round joins, and
+/// with mitred ones, and where a wall is carried on to an opening, the distance along the normal of each.
+/// </summary>
+internal sealed class OffsetWalls(Face[] kept, IReadOnlyCollection<Face> openings, double distance, JoinKind join)
+{
+    // The sine of the angle between two faces under which they aren't taken to meet, some 3 degrees
+    private const double Sliver = 0.05;
+
+    private readonly FaceDistances _from = new(kept);
+    private readonly double _asked = Math.Abs(distance);
+    private Dictionary<Shape, List<Face>>? _around, _lids;
+    private HashSet<Shape>? _open;
+
+    /// <summary>The faces that run on smoothly from an opening, at an edge or a corner: rounds beside it.</summary>
+    public static IEnumerable<Face> Smooth(IEnumerable<Face> faces, IReadOnlyCollection<Face> openings)
+    {
+        Dictionary<Shape, List<Face>> lids = Around(openings);
+        return faces.Where(face => !openings.Any(o => o.IsSame(face)) && face.AllVertices().Any(
+            v => lids.GetValueOrDefault(v, []).Any(lid => Normal(face, v.Point) is { } a && Normal(lid, v.Point) is { } b && a.Cross(b).Magnitude < Sliver && a.Dot(b) > 0)));
+    }
+
+    /// <summary>How far a point is from the nearest kept face, or null where that can't be measured.</summary>
+    public double? From(Point3D p) => _from.To(p);
+
+    /// <summary>How far past the wall's thickness a point is, as measured from the solid, where it is further than that by more
+    /// than <paramref name="allowed"/>; null where it isn't, or it can't be told.</summary>
+    public double? Beyond(Point3D p, double allowed)
+    {
+        if (_from.To(p, out Face near) is not { } away || !(away > _asked + allowed) || Past(p, near) is not { } past || !(past > _asked + allowed))
         {
-            rims ??= new HashSet<Shape>(openings.SelectMany(static o => o.AllEdges().Select(static e => (Shape)e).Concat(o.AllVertices().Select(static v => (Shape)v))), ShapeComparer.Same);
-            Vertex at = ShapeFactory.VertexAt(p);
-            double nearest = double.PositiveInfinity;
-            bool rim = true;
-            foreach (Face face in kept)
+            return null;
+        }
+        // A mitred corner's tip can be nearer another face than its own edge, and so can a wall carried on to an opening, whichever the
+        // join: held by any edge no further off than its faces' walls can meet, and with round joins only before all of those faces
+        // and in the walls of all. A mitre at a curved edge isn't held to that: its faces turn from their normals at its foot
+        foreach (Shape of in Sides.Keys)
+        {
+            if (of.Type == ShapeKind.Edge && (join != JoinKind.Arc || Open.Contains(of)) && Nearest(of, p) is { } to)
             {
-                if (!face.Distance(at).TryGetValue(out DistanceResult? found) || found.Solutions.IsDefaultOrEmpty)
+                Shape on = to.Corner.IsDefault ? of : to.Corner;
+                if (to.At.DistanceTo(p) <= Meet(to.At, on) + allowed
+                    && (join != JoinKind.Arc || Slabs(p, to.At, on) is ({ } least, { } most) && least >= -allowed && most <= _asked + allowed))
                 {
-                    return true;
-                }
-                if (found.Value < nearest + 1e-7)
-                {
-                    bool here = found.Solutions.Any(s => rims.Contains(s.FeatureA));
-                    rim = found.Value < nearest - 1e-7 ? here : rim || here;
-                    nearest = Math.Min(nearest, found.Value);
+                    return null;
                 }
             }
-            return rim;
         }
+        return past;
+    }
+
+    private HashSet<Shape> Open => _open ??= new(openings.SelectMany(static o => o.AllEdges().Select(static e => (Shape)e).Concat(o.AllVertices().Select(static v => (Shape)v))), ShapeComparer.Same);
+
+    private Dictionary<Shape, List<Face>> Sides => _around ??= Around(kept);
+
+    private double? Past(Point3D p, Face face)
+    {
+        if (!face.Distance(ShapeFactory.VertexAt(p)).TryGetValue(out DistanceResult? found) || found.Solutions.IsDefaultOrEmpty)
+        {
+            return null;
+        }
+        DistanceSolution to = found.Solutions[0];
+        if (to.FeatureKindA == ClosestFeatureKind.Face)
+        {
+            return found.Value;
+        }
+        return join == JoinKind.Arc && !Open.Contains(to.FeatureA) ? found.Value : Slabs(p, to.PointOnA, to.FeatureA)?.Most;
+    }
+
+    // The least and the furthest a point is along the normals, the way the walls go, of the kept faces an edge or a corner is of
+    private (double Least, double Most)? Slabs(Point3D p, Point3D at, Shape of)
+    {
+        double least = double.PositiveInfinity, most = double.NegativeInfinity;
+        foreach (Face face in Sides.GetValueOrDefault(of, []))
+        {
+            if (Normal(face, at) is not { } normal)
+            {
+                return null;
+            }
+            double along = (p - at).Dot(normal) * Math.Sign(distance);
+            (least, most) = (Math.Min(least, along), Math.Max(most, along));
+        }
+        return most >= least ? (least, most) : null;
+    }
+
+    // How far from an edge or a corner its walls can meet: twice as far as any two of them do, or any one and an opening's surface,
+    // for the corners, where three meet further off. Two that hardly turn from one another don't meet anywhere but beside it
+    private double Meet(Point3D at, Shape of)
+    {
+        Vector3D[] walls = Normals(Sides), lids = Open.Contains(of) ? Normals(_lids ??= Around(openings)) : [];
+        double most = 1;
+        for (int i = 0; i < walls.Length; i++)
+        {
+            for (int j = 0; j < i; j++)
+            {
+                most = Math.Max(most, 2 / Math.Max((walls[i] + walls[j]).Magnitude, Sliver));
+            }
+            foreach (Vector3D lid in lids)
+            {
+                double turn = walls[i].Cross(lid).Magnitude;
+                most = turn > Sliver ? Math.Max(most, 1 / turn) : most;
+            }
+        }
+        return 2 * most * _asked;
+
+        Vector3D[] Normals(Dictionary<Shape, List<Face>> faces) => [.. faces.GetValueOrDefault(of, []).Select(f => Normal(f, at)).OfType<Vector3D>()];
+    }
+
+    // A face's normal, out of the solid, one long
+    private static Vector3D? Normal(Face face, Point3D at)
+    {
+        if (!Tool.Surface(face)!.TryProjectNearest(at, out var foot))
+        {
+            return null;
+        }
+        FaceSurfaceAdaptor on = new(face, false);
+        on.D1(foot.U, foot.V, out _, out Vector3D du, out Vector3D dv);
+        Vector3D normal = du.Cross(dv);
+        if (!(normal.Magnitude > 1e-6))
+        {
+            // A sphere's pole, where a rounded corner touches the face beside it: the normal a little off it
+            BrepTools.UVBounds(face, out double u0, out double u1, out double v0, out double v1);
+            on.D1(foot.U + 1e-4 * ((u0 + u1) / 2 - foot.U), foot.V + 1e-4 * ((v0 + v1) / 2 - foot.V), out _, out du, out dv);
+            normal = du.Cross(dv);
+        }
+        return normal.Magnitude > 1e-12 ? normal / (face.Orientation == Orientation.Reversed ? -normal.Magnitude : normal.Magnitude) : null;
+    }
+
+    // The nearest point of an edge, with the corner it is, where it is one
+    private static (Point3D At, Shape Corner)? Nearest(Shape edge, Point3D p) =>
+        edge.Distance(ShapeFactory.VertexAt(p)).TryGetValue(out DistanceResult? found) && !found.Solutions.IsDefaultOrEmpty && found.Solutions[0] is var to
+            ? (to.PointOnA, to.FeatureKindA == ClosestFeatureKind.Vertex ? to.FeatureA : default) : null;
+
+    // The faces, of these, each edge and corner is of
+    private static Dictionary<Shape, List<Face>> Around(IEnumerable<Face> faces)
+    {
+        var around = new Dictionary<Shape, List<Face>>(ShapeComparer.Same);
+        foreach (Face face in faces)
+        {
+            foreach (Shape of in face.AllEdges().Where(static e => !e.IsDegenerate).Select(static e => (Shape)e).Concat(face.AllVertices().Select(static v => (Shape)v)).Distinct(ShapeComparer.Same))
+            {
+                if (!around.TryGetValue(of, out List<Face>? list))
+                {
+                    around.Add(of, list = []);
+                }
+                list.Add(face);
+            }
+        }
+        return around;
     }
 }

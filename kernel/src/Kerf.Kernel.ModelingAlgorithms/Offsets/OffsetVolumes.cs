@@ -134,8 +134,14 @@ public static class OffsetVolumes
             // Decision 75006: a repair can make a solid of one with a face turned inside out, and has no history to find it by
             OffsetLimits.TurnedOver(a.input, a.openings, a.distance, a.result, a.operationName) ??
             OffsetOpenings.Covered(a.result, a.input, a.openings, a.distance, a.join, a.operationName) ??
-            OffsetReach.Check(a.input, a.distance, a.join, a.result, a.openings, a.openings.Count > 0 ? OffsetReach.Kind.Wall : OffsetReach.Kind.Offset,
-                              a.operationName, a.cancellationToken, boundWall: true));
+            Measured(a.input, a.distance, a.join, a.result, a.openings, a.operationName, a.cancellationToken));
+
+        static Diagnostic? Measured(Shape input, double distance, JoinKind join, Shape result, IReadOnlyCollection<Face> openings, string what, CancellationToken cancellationToken)
+        {
+            Diagnostic? reach = OffsetReach.Check(input, distance, join, result, openings, openings.Count > 0 ? OffsetReach.Kind.Wall : OffsetReach.Kind.Offset, what, cancellationToken, boundWall: true);
+            // Decision 87904: a repair closes the gaps an engine left by widening the edges beside them
+            return reach is { IsError: true } ? reach : OffsetDepths.Check(input, openings, distance, join, result, what) ?? reach;
+        }
     }
 
     private static Diagnostic? Checked(Shape input, double distance, JoinKind join, Shape result, string what, bool isWall,

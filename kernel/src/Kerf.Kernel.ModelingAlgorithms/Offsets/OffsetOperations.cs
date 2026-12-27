@@ -472,12 +472,12 @@ public static partial class OffsetOperations
             {
                 return covered;
             }
-            if (isWall && OffsetDepths.Check(input, openings, distance, join, outward, what) is { } depth)
+            Diagnostic? reach = OffsetReach.Check(input, distance, join, outward, openings, isWall ? OffsetReach.Kind.Wall : OffsetReach.Kind.Offset,
+                                                  what, cancellationToken);
+            if (reach is not { IsError: true } && isWall && OffsetDepths.Check(input, openings, distance, join, outward, what) is { } depth)
             {
                 return depth;
             }
-            Diagnostic? reach = OffsetReach.Check(input, distance, join, outward, openings, isWall ? OffsetReach.Kind.Wall : OffsetReach.Kind.Offset,
-                                                  what, cancellationToken);
             if (reach is { IsError: false })
             {
                 notChecked = reach;

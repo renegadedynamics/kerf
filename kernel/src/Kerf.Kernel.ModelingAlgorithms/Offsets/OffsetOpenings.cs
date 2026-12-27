@@ -60,8 +60,12 @@ internal static class OffsetOpenings
                         $"{what} couldn't be built: the wall runs on over an opening, at ({at.X:G6}, {at.Y:G6}, {at.Z:G6}), out of reach of the wall of every face kept, so the opening would be partly covered."))
                     .WithShapes([opening]);
             }
-            // The wall's edges at the opening, one ended at each of the two places, held together by a corner's tolerance alone
-            if (Array.Find(gaps, v => Within(opening, v.Point, Tool.Tolerance(v)) && Array.Exists(faces, f => Missed(f, v) > loose)) is { IsDefault: false } gap)
+            // The wall's edges at the opening, one ended at each of the two places, held together by a corner's tolerance alone.
+            // Outwards the wall ends on the opening's surface past the opening too, over a round beside it (decision 87906)
+            Surface level = Tool.Surface(opening)!;
+            bool At(Vertex v) => Within(opening, v.Point, Tool.Tolerance(v))
+                || distance > 0 && level.TryProjectNearest(v.Point, out var on) && on.Point.DistanceTo(v.Point) <= 10 * (Tolerances.Linear + Tool.Tolerance(opening));
+            if (Array.Find(gaps, v => At(v) && Array.Exists(faces, f => Missed(f, v) > loose)) is { IsDefault: false } gap)
             {
                 return Diagnostic.Error(OffsetDiagnostics.Failed, FormattableString.Invariant(
                         $"{what} couldn't be built: its edges miss one another by {faces.Max(f => Missed(f, gap)):G3} where the wall ends at an opening, at ({gap.Point.X:G6}, {gap.Point.Y:G6}, {gap.Point.Z:G6})."))
