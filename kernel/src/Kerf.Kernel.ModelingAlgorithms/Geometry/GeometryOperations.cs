@@ -9,7 +9,9 @@ using Kerf.Engine.Geometry.Conversion;
 using Kerf.Engine.Geometry.Library;
 using Kerf.Engine.Healing.Analysis;
 using Kerf.Engine.Meshing.Tools;
+using Kerf.Engine.Topology.Tools;
 using Kerf.Engine;
+using Kerf.Measurement;
 
 namespace Kerf.Geometry;
 
@@ -21,6 +23,9 @@ namespace Kerf.Geometry;
 /// </summary>
 public static partial class GeometryOperations
 {
+    // The projectors of the last 8 surfaces projected onto, in 32 MiB together (decision 84202)
+    private static readonly LentTools<Surface, ProjectPointOnSurface> Projectors = new(8, 32L << 20);
+
     // --- Arcs and segments (GC_MakeArcOf…, GC_MakeSegment)
 
     extension(TrimmedCurve3D)
@@ -467,13 +472,31 @@ public static partial class GeometryOperations
             KernelArgumentNullException.ThrowIfNull(surface);
             try
             {
-                var projection = new ProjectPointOnSurface(point, surface);
+                // A frozen spline's projector is kept for the next point (decision 84202): the grid of the surface's points it
+                // starts from, most of a point's cost, depends only on the surface
+                bool keeps = surface is BSplineSurface or BezierSurface && surface.IsFrozen && WorkingOverlay.Current is null;
+                ProjectPointOnSurface? projection = keeps ? Projectors.Take(surface) : null;
+                if (projection is null)
+                {
+                    projection = new ProjectPointOnSurface(point, surface);
+                    LentToolCounts.s_projectorsMade += keeps ? 1 : 0;
+                }
+                else
+                {
+                    projection.Perform(point);
+                }
+
                 var points = ImmutableArray.CreateBuilder<SurfacePoint>(projection.NbPoints());
                 for (int i = 1; i <= projection.NbPoints(); i++)
                 {
                     projection.Parameters(i, out double u, out double v);
                     points.Add(new SurfacePoint(u, v, projection.Point(i), projection.Distance(i)));
                 }
+                if (keeps)
+                {
+                    Projectors.Give(surface, projection, 64L * projection.GridNodes);
+                }
+
                 // Stable, so of equally near points the first OCCT found comes first, as its LowerDistance picks it
                 return [.. points.OrderBy(static p => p.Distance)];
             }

@@ -1,5 +1,6 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
+using Kerf.Construction;
 using Kerf.Engine;
 using Kerf.Engine.Booleans.Tools;
 using Kerf.Engine.Construction.Library;
@@ -73,11 +74,11 @@ internal static class EdgeCrossings
         if (!crossing.Face.IsDefault)
         {
             return Diagnostic.Error(code, FormattableString.Invariant(
-                $"{what} isn't reliable: a face it made passes through another part of it, crossing an edge at ({p.X:G6}, {p.Y:G6}, {p.Z:G6}).")).WithShapes(crossing.Face, crossing.Edge1);
+                $"{what} isn't reliable: a face it made passes through another part of it, crossing an edge at {LocalFrame.Said(p, "G6")}.")).WithShapes(crossing.Face, crossing.Edge1);
         }
         string where = crossing.Along
             ? "two of its edges run along each other"
-            : FormattableString.Invariant($"two of its edges meet at ({p.X:G6}, {p.Y:G6}, {p.Z:G6})");
+            : FormattableString.Invariant($"two of its edges meet at {LocalFrame.Said(p, "G6")}");
         return Diagnostic.Error(code, $"{what} isn't reliable: {where}.").WithShapes(crossing.Edge1, crossing.Edge2);
     }
 

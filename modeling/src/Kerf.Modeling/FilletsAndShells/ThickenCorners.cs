@@ -85,7 +85,7 @@ internal static class ThickenCorners
         if (edges.Count == 0)
             return;
         var where = gap.Size > 0 ? gap.At : out_.At;
-        static string Said(Point3D p) => string.Create(CultureInfo.InvariantCulture, $"({p.X:G6}, {p.Y:G6}, {p.Z:G6})");
+        static string Said(Point3D p) => string.Create(CultureInfo.InvariantCulture, $"{Formatting.Point(p, "G6")}");
         var parts = new List<string>();
         if (gap.Size > 0)
             parts.Add(string.Create(CultureInfo.InvariantCulture, $"outside the corner at {Said(gap.At)} their ends stand {gap.Size:G3} mm apart, a gap"));

@@ -32,6 +32,7 @@ internal sealed class ThePolyhedronOfHInter
     private readonly int _nbdeltaV;
     private Box _theBnd = new();
     private NCollection_HArray1<Box>? _theComponentsBnd;
+    private BoundSortBox? _sortedBoxes; // Kerf: see SortedBoxes
     private double _theDeflection;
     // Kerf: the deflection the triangles' boxes are enlarged by, as Init leaves it (ComponentsBounding)
     private double _componentsDeflection;
@@ -61,6 +62,7 @@ internal sealed class ThePolyhedronOfHInter
         _nbdeltaU = (nbdU < 3) ? 3 : nbdU;
         _nbdeltaV = (nbdV < 3) ? 3 : nbdV;
         _theDeflection = Epsilon(100.0);
+        s_made++;
         _uMinSingular = false;
         _uMaxSingular = false;
         _vMinSingular = false;
@@ -80,6 +82,7 @@ internal sealed class ThePolyhedronOfHInter
         _nbdeltaV = NbDeltaFromParameters(vpars, "IntCurveSurface_ThePolyhedronOfHInter::IntCurveSurface_"
                                                 + "ThePolyhedronOfHInter() - Vpars must contain at least two values");
         _theDeflection = Epsilon(100.0);
+        s_made++;
         _uMinSingular = false;
         _uMaxSingular = false;
         _vMinSingular = false;
@@ -134,8 +137,11 @@ internal sealed class ThePolyhedronOfHInter
     }
 
     /// <summary>Sets the deflection (at least 1e-4) and enlarges the box by it.</summary>
-    public void DeflectionOverEstimation(double flec) =>
+    public void DeflectionOverEstimation(double flec)
+    {
+        _sortedBoxes = null;
         PolyhedronUtils.SetDeflectionOverEstimation(flec, out _theDeflection, ref _theBnd);
+    }
 
     public double DeflectionOverEstimation() => _theDeflection;
 
@@ -145,6 +151,7 @@ internal sealed class ThePolyhedronOfHInter
     /// <summary>Computes the boxes of the triangles.</summary>
     public void FillBounding()
     {
+        _sortedBoxes = null;
         _theComponentsBnd = new NCollection_HArray1<Box>(1, TriangleCount);
         PolyhedronUtils.FillBounding(C_MyPnts!, _nbdeltaU, _nbdeltaV, _theDeflection, _theComponentsBnd);
     }
@@ -166,6 +173,25 @@ internal sealed class ThePolyhedronOfHInter
         }
         return _theComponentsBnd;
     }
+
+    /// <summary>
+    /// Kerf (decision 84203): <see cref="ComponentsBounding"/> sorted in <see cref="Bounding"/>, on the first call: a line in
+    /// several pieces, and a polyhedron kept for the next line, asked for the same sort each time.
+    /// </summary>
+    public BoundSortBox SortedBoxes()
+    {
+        if (_sortedBoxes is null)
+        {
+            BoundSortBox sorted = new();
+            sorted.Initialize(Bounding(), ComponentsBounding());
+            _sortedBoxes = sorted;
+        }
+        return _sortedBoxes;
+    }
+
+    /// <summary>Kerf: the polyhedra made on this thread, for the tests (decision 84203).</summary>
+    [ThreadStatic]
+    internal static int s_made;
 
     public int TriangleCount => PolyhedronUtils.NbTriangles(_nbdeltaU, _nbdeltaV);
 

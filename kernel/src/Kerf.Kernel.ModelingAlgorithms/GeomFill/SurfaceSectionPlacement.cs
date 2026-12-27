@@ -642,6 +642,9 @@ internal sealed class SurfaceSectionPlacement
 
     public double Angle() => _angleMax;
 
+    /// <summary>Kerf (decision 84601): half the diagonal of the section's box, and the confusion tolerance.</summary>
+    public double HalfDiagonal => _gabarit;
+
     /// <summary>
     /// The transformation from the section's coordinates to the location law's frame at the path parameter.
     /// WithTranslation forces the contact of the section and the path; WithCorrection rotates a planar section so

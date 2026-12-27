@@ -349,7 +349,7 @@ internal static class FullRoundCircle
         if (!(r > 0) || !double.IsFinite(cx + cy + r))
             return (0, "No circle touches this edge and both its neighbours from inside the face: there is no full round here.", null, null);
         var centre = frame.World(cx, cy);
-        string circle = string.Create(inv, $"The circle touching this edge and both its neighbours (radius {r:G9}, centre ({centre.X:G9}, {centre.Y:G9}, {centre.Z:G9}))");
+        string circle = string.Create(inv, $"The circle touching this edge and both its neighbours (radius {r:G9}, centre {Formatting.Point(centre, "G9")})");
         if (residual > (analytic ? ResidualAnalytic : ResidualCurve) * size)
             return (1, string.Create(inv, $"{circle} couldn't be found to touch them: it is {residual:G3} from touching after Newton's method."), null, null);
 

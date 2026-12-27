@@ -33,17 +33,25 @@ internal partial class FilletBuilderBase
     /// Kerf (decision 2797): the corner filling furthest from its edges past their tolerance, of those this builder has
     /// kept, as its figure and the tolerance, or null: for the fillet or chamfer that keeps the builder's result to warn of.
     /// </summary>
-    internal (double Largest, double Tolerance, bool Measured)? CornerStrays { get; private set; }
+    internal (double Largest, double Tolerance, bool Measured, Point3D At)? CornerStrays { get; private set; }
 
     // Kerf (decision 2797): a corner filling kept, noted where it strays past its edges' tolerance
-    internal void NoteFilling(global::Kerf.Engine.Construction.Surfaces.ConstrainedFilling filling)
+    internal void NoteFilling(global::Kerf.Engine.Construction.Surfaces.ConstrainedFilling filling, Vertex? corner = null)
     {
         // The worst: unmeasured before measured, then furthest past its tolerance as a share of it
         if (filling.Strays is { } strays
             && (CornerStrays is not { } worst || (!strays.Measured && worst.Measured)
                 || (strays.Measured == worst.Measured && strays.Largest / strays.Tolerance > worst.Largest / worst.Tolerance)))
         {
-            CornerStrays = strays;
+            // At the part's corner, or where there's none, between two faces along an edge, the filling's own middle
+            Point3D at = corner is { } vertex ? Tool.Pnt(vertex) : default;
+            if (corner is null && filling.InternalSurface() is { } surface)
+            {
+                surface.ParameterBounds(out double u1, out double u2, out double v1, out double v2);
+                at = surface.Value((u1 + u2) / 2, (v1 + v2) / 2);
+            }
+
+            CornerStrays = (strays.Largest, strays.Tolerance, strays.Measured, at);
         }
     }
 
@@ -283,9 +291,13 @@ internal partial class FilletBuilderBase
         CurvePointExtrema pExt = new();
         pExt.Initialize(els, spine.FirstParameter(1), spine.LastParameter(nbed), global::Kerf.Engine.Foundation.Precision.Confusion());
         Containment pos1 = default, pos2 = default;
+
+        // Kerf (lane VRF): a radius law that is nothing at the start gives no ball to start from there; the points are tried from
+        // the one of the greatest radius on, and round
+        int startAt = spine is FilSpine law ? law.WidestStart(wf, wl, nbessaimax) : 0;
         for (nbessai = 0; nbessai <= nbessaimax; nbessai++)
         {
-            double t = nbessai * unsurnbessaimax;
+            double t = (startAt + nbessai) % (nbessaimax + 1) * unsurnbessaimax;
             double w = wf * (1.0 - t) + wl * t;
             int ie = spine.Index(w);
             if (iedge != ie)
@@ -1842,6 +1854,7 @@ internal partial class FilletBuilderBase
         {
             _guidesSmoothed += ChFi3d_PerformElSpine(iles.ChangeValue(), spine, _conti, _tolesp, guideTolerance: _guideTolerance, perLength: _guidePerLength);
         }
+        (spine as FilSpine)?.GuidesMade();
         if (spine.Mode() == ChamfMode.ConstThroatWithPenetrationChamfer)
         {
             NCollection_List<ElSpine> offsetll = spine.ChangeOffsetElSpines();
@@ -3045,6 +3058,12 @@ internal static class Builder_2
                     cv2, sdf.InterferenceOnS2().PCurveOnSurf().Value(sdf.InterferenceOnS2().FirstParameter()),
                     dStr.Surface(sdf.Surf()).Surface(), ref c3d, ref stripe.ChangeFirstPCurve(), ref pardeb, ref parfin, tol3d,
                     tol2d, out tolreached, 0);
+                if (sdf.CreaseAtFirst is { } crease)
+                {
+                    // Kerf (lane VRF): the last surface and the first cross here, in a curve that is neither's line
+                    (c3d, stripe.ChangeFirstPCurve(), pardeb, parfin, tolreached) = (crease.Curve, crease.OnAfter, crease.First, crease.Last, crease.Tolerance);
+                }
+
                 DsCurve crv = new(c3d, tolreached);
                 stripe.ChangeFirstCurve(dStr.AddCurve(crv));
                 stripe.ChangeFirstParameters(pardeb, parfin);
@@ -3061,6 +3080,11 @@ internal static class Builder_2
                 ChFi3d_ComputePCurv(c3d, sdl.InterferenceOnS1().PCurveOnSurf().Value(sdl.InterferenceOnS1().LastParameter()),
                     sdl.InterferenceOnS2().PCurveOnSurf().Value(sdl.InterferenceOnS2().LastParameter()),
                     out stripe.ChangeLastPCurve(), dStr.Surface(sdl.Surf()).Surface(), pardeb, parfin, tol3d, out tolreached);
+                if (sdl.CreaseAtLast is { } creaseBefore)
+                {
+                    (stripe.ChangeLastPCurve(), tolreached) = (creaseBefore.OnBefore, creaseBefore.Tolerance);
+                }
+
                 double oldtol = dStr.ChangeCurve(iCurv).Tolerance();
                 dStr.ChangeCurve(iCurv).Tolerance(Max(oldtol, tolreached));
                 if (cv1.IsOnArc)

@@ -3,6 +3,7 @@
 // Open CASCADE Technology V8_0_1 (b8f597c6). Copyright (c) 1996-1999 Matra Datavision; 1999-2026 OPEN CASCADE SAS.
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
+using Kerf.Construction;
 using Kerf.Engine.Collections;
 using Kerf.Engine.Extrema;
 using Kerf.Engine.Geometry;
@@ -1056,7 +1057,7 @@ internal class SClassifier
     /// </summary>
     internal global::Kerf.Engine.Foundation.UndecidedPointException Undecided() => new(Diagnostic.Error(MeasurementDiagnostics.ClassificationUnknown,
         string.Create(System.Globalization.CultureInfo.InvariantCulture,
-            $"Whether the point ({_point.X:G9}, {_point.Y:G9}, {_point.Z:G9}) is inside the solid couldn't be decided: {(_exhausted ? $"proving where its lines cross the solid's curved faces took more than {PointBudget:N0} patches" : _why ?? "no line the classifier tried from it could be proved to cross the solid's curved faces (B-spline, Bézier, revolved or extruded) where it does")}. The point may be too near a curved surface, or the shape may be invalid (a face reaching far beyond the rest, or shells that don't close).")));
+            $"Whether the point {LocalFrame.Said(_point, "G9")} is inside the solid couldn't be decided: {(_exhausted ? $"proving where its lines cross the solid's curved faces took more than {PointBudget:N0} patches" : _why ?? "no line the classifier tried from it could be proved to cross the solid's curved faces (B-spline, Bézier, revolved or extruded) where it does")}. The point may be too near a curved surface, or the shape may be invalid (a face reaching far beyond the rest, or shells that don't close).")));
 
     /// <summary>
     /// Kerf (decision 2941): the result as <see cref="State"/> gives it, but <see cref="Containment.Unknown"/> where the point
@@ -1562,6 +1563,7 @@ internal class SClassifier
         Result<global::Kerf.Meshing.ShapeMesh> meshed = global::Kerf.Meshing.Mesher.MeshUnchecked(solid, new global::Kerf.Meshing.MeshOptions
         {
             LinearDeflection = deflection, AngularDeflection = Angle.FromRadians(0.5), IsRelative = false, Parallel = false, MaxTriangles = WindingBudget,
+            LooseFacesToAsked = false,
         });
         if (!meshed.TryGetValue(out global::Kerf.Meshing.ShapeMesh? mesh) || !meshed.IsSuccess
             || meshed.Diagnostics.Any(d => d.Code == MeshDiagnostics.DeflectionExceeded || d.Code == MeshDiagnostics.FacesNotMeshed))

@@ -1,8 +1,10 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using System.Collections.Immutable;
+using Kerf.Construction;
 using Kerf.Engine.Booleans.Tools;
 using Kerf.Engine.Foundation;
+using Kerf.Engine.Geometry;
 using Kerf.Engine.Intersection.Tools;
 using Kerf.Engine.Measurement.Distance;
 using Kerf.Engine.Meshing.Tools;
@@ -37,9 +39,10 @@ internal static partial class FilletLimits
     /// <param name="Size">The one radius or length, if there's one on every edge and both faces.</param>
     /// <param name="Largest">The largest radius or length, for messages.</param>
     /// <param name="What">"fillet" or "chamfer".</param>
+    /// <param name="By">How strictly what it lost is judged.</param>
     /// <param name="OnPart">The blend on another shape with the same edges, some of its faces in others' places, and that shape's volume.</param>
     /// <param name="Finish">An outcome made here through the operation's own checks.</param>
-    internal sealed record Asked(Edge[] Edges, Kind ReachesOf, double? Size, double Largest, string What,
+    internal sealed record Asked(Edge[] Edges, Kind ReachesOf, double? Size, double Largest, string What, Judged By,
                                  Func<Shape, Func<Face, Face>, double, Result<ShapeWithHistory<Shape>>> OnPart,
                                  Func<EngineOutcome, Result<ShapeWithHistory<Shape>>> Finish)
     {
@@ -47,6 +50,19 @@ internal static partial class FilletLimits
 
         // Worked out where first wanted, inside WithFeatures' own checks: it measures, and can fail
         public IReadOnlyList<(Edge Edge, double Reach)> Reaches => _reaches ??= ReachesOf.Reaches();
+    }
+
+    /// <summary>How strictly what a blend lost is judged (decision 81116).</summary>
+    internal enum Judged
+    {
+        /// <summary>A constant radius, or a chamfer: by what stood on the part and is gone.</summary>
+        Constant,
+
+        /// <summary>A radius to an end radius, which was built before the laws: as a constant one, and what else seems lost is said.</summary>
+        TwoRadii,
+
+        /// <summary>A law: refused where it changed a face that isn't beside its edges or next to one that is.</summary>
+        Law,
     }
 
     /// <summary>A fillet's or a chamfer's edges and options, for how far its contacts reach.</summary>
@@ -139,9 +155,25 @@ internal static partial class FilletLimits
         // The same by the surface's parameters
         public bool OnSurface(Face face, in Point2D uv)
         {
-            if (Tool.Surface(face, out Placement place) is not { } surface)
+            foreach (var (_, at, inside) in Under(face, out Placement place))
             {
-                return false;
+                if (at.Equals(place) && inside.Value.Perform(uv) != Containment.Out)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        // What the result has of a face
+        public IEnumerable<Face> Left(Face face) => Under(face, out Placement place).Where(f => f.At.Equals(place)).Select(static f => f.Face);
+
+        // The faces in the same surface
+        private List<(Face Face, Placement At, Lazy<FClass2d> Inside)> Under(Face face, out Placement place)
+        {
+            if (Tool.Surface(face, out place) is not { } surface)
+            {
+                return [];
             }
             if (_bySurface is null)
             {
@@ -158,17 +190,7 @@ internal static partial class FilletLimits
                     }
                 }
             }
-            if (_bySurface.TryGetValue(surface, out var faces))
-            {
-                foreach (var (_, at, inside) in faces)
-                {
-                    if (at.Equals(place) && inside.Value.Perform(uv) != Containment.Out)
-                    {
-                        return true;
-                    }
-                }
-            }
-            return false;
+            return _bySurface.GetValueOrDefault(surface) ?? [];
         }
 
         // Whether the boundary passes within a distance of the point: it's on it, or a point that far off along an axis is on its other side
@@ -228,9 +250,15 @@ internal static partial class FilletLimits
 
             // One way out: whatever part is given, as it came or built here, is looked over last. A part built here of the part without some
             // features had lost another, across a seam, that nothing looked for again (review 2)
-            Result<ShapeWithHistory<Shape>>? held = shape.AllFaces().Any(static f => InnerWires(f).Any()) ? HeldToFeatures(shape, done, blend, cut) : null;
+            var proved = new HashSet<Shape>(ShapeHasher.Instance);
+            Result<ShapeWithHistory<Shape>>? held = shape.AllFaces().Any(static f => InnerWires(f).Any()) ? HeldToFeatures(shape, done, blend, cut, proved) : null;
             Result<ShapeWithHistory<Shape>> given = held ?? done;
-            return given.IsSuccess && Wrong(shape, given.Value, blend, cut && held is null, held is not null) is { } wrong ? Result<ShapeWithHistory<Shape>>.Failure(wrong) : given;
+            if (!given.IsSuccess)
+            {
+                return given;
+            }
+            return Wrong(shape, given.Value, blend, cut && held is null, held is not null, proved, out Diagnostic? over) is { } wrong ? Result<ShapeWithHistory<Shape>>.Failure(wrong)
+                : over is { } said && !given.Diagnostics.Any(d => d.Code == said.Code) ? Result<ShapeWithHistory<Shape>>.Success(given.Value, [.. given.Diagnostics, said]) : given;
         }
         catch (Exception e) when (ExpectedFailures.Is(e) || Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e))
         {
@@ -241,11 +269,15 @@ internal static partial class FilletLimits
 
     // What is wrong with a part about to be given, of what doesn't need the part's blend without its features to see. A region cut from the
     // shape leaves what it doesn't reach overhanging (decision 3188)
-    private static Diagnostic? Wrong(Shape shape, ShapeWithHistory<Shape> made, Asked blend, bool region, bool rebuilt) =>
-        StoodAndGone(shape, made, blend, rebuilt) ?? (region ? null : Climbed(shape, made.Shape, blend)) ?? OpenAtFoot(shape, made.Shape, blend);
+    private static Diagnostic? Wrong(Shape shape, ShapeWithHistory<Shape> made, Asked blend, bool region, bool rebuilt, HashSet<Shape> proved, out Diagnostic? over)
+    {
+        over = null;
+        return StoodAndGone(shape, made, blend, rebuilt) ?? (blend.By == Judged.Constant ? null : NotTheBlends(shape, made, blend, proved, out over))
+            ?? (region ? null : Climbed(shape, made.Shape, blend)) ?? OpenAtFoot(shape, made.Shape, blend);
+    }
 
-    // Null where the result, or the failure, stands as it is
-    private static Result<ShapeWithHistory<Shape>>? HeldToFeatures(Shape shape, Result<ShapeWithHistory<Shape>> done, Asked blend, bool cut)
+    // Null where the result, or the failure, stands as it is. proved: the faces of the features the part given is shown to be right with
+    private static Result<ShapeWithHistory<Shape>>? HeldToFeatures(Shape shape, Result<ShapeWithHistory<Shape>> done, Asked blend, bool cut, HashSet<Shape> proved)
     {
         var neighbours = new Neighbours(shape);
         List<Feature> features = done.IsSuccess ? Reached(shape, done.Value.Shape, neighbours, blend) : Near(shape, neighbours, blend);
@@ -258,11 +290,15 @@ internal static partial class FilletLimits
         // ball can roll on up the other round instead, for a while, and what it makes is less off the union than the checks here allow where
         // they only just overlap, so there it has to be the union to the tolerance (decision 87103)
         int way = Ways(neighbours, blend);
+        if (SaysScale(done) && way != 0 && features.TrueForAll(f => f.Volume > 0 != way > 0))
+        {
+            return null; // none of them could be put back
+        }
         bool rounds = blend.What == "fillet" && way != 0 && features.Any(f => f.Leaning.Count > 0 && f.Volume > 0 == way > 0);
         bool stands = done.IsSuccess && !(rounds && Roughly([shape], done.Value.Shape, blend.Largest));
         if (stands && Rolled(shape, done.Value.Shape, features, neighbours, blend, rounds ? 10 * Tolerance : null))
         {
-            return null;
+            return Proved(null);
         }
         double volume = BooleanVolumes.VolumeOf(shape);
         Shape plain = default;
@@ -322,26 +358,26 @@ internal static partial class FilletLimits
         MarkMixed(plain, onBlend, way, features);
         if (rounds && features.Any(static f => f.Mixed) && Unbored(shape, features, neighbours, way, volume, blend) is { } filled)
         {
-            return filled;
+            return Proved(filled);
         }
 
         if (stands && features.All(f => !f.Mixed && ((way != 0 && f.Stands == way > 0) || Clear(blended.Shape, f, way == 0)))
             && MadeOf(shape, done.Value.Shape, blended.Shape, onBlend, plain, features, rounds ? 0 : blend.Largest))
         {
-            return null;
+            return Proved(null);
         }
         (Shape Shape, History History)? right = Joined(blended.Shape, history, features, way, shape, blend.Edges, rounds ? blend.Largest : 0, out List<Feature> blocked, out Shape? partly, out List<Diagnostic> kept);
         if (right is { } answer)
         {
             if (done.IsSuccess && !rounds && Agrees(answer.Shape, done.Value.Shape, plain, features))
             {
-                return null;
+                return Proved(null);
             }
             Shape built = answer.Shape;
             Result<ShapeWithHistory<Shape>> finished = blend.Finish(new EngineOutcome(true, () => built, answer.History, Warnings: [.. warnings, .. kept]));
             if (finished.IsSuccess)
             {
-                return finished;
+                return Proved(finished);
             }
         }
         else if (cut && done.IsSuccess && LeftOrTaken(features, done.Value.Shape))
@@ -350,7 +386,7 @@ internal static partial class FilletLimits
             if (partly is not { } others || !blocked.All(static f => f.Volume > 0)
                 || Math.Abs(Apart(done.Value.Shape, others) - blocked.Sum(static f => f.Volume)) <= Near(blocked, Apart(plain, blended.Shape)))
             {
-                return null;
+                return Proved(null);
             }
         }
         else if (done.IsSuccess && blend.What == "fillet" && partly is { } rest && Kept(features, done.Value.Shape))
@@ -367,11 +403,17 @@ internal static partial class FilletLimits
             if (Meets(shape, done.Value.Shape, blend)
                 && Math.Abs(Apart(done.Value.Shape, rest) - blocked.Sum(static f => f.Volume)) <= change * wide / length + Near(blocked, change))
             {
-                return null;
+                return Proved(null);
             }
         }
         // The ball only so far up the other round that no one could tell it from the union, which can't be made
         if (rounds && AllButUnion())
+        {
+            return Proved(null);
+        }
+
+        // A radius that varies has no one size to keep under: its own refusal says where it doesn't fit and at what scale it does
+        if (SaysScale(done))
         {
             return null;
         }
@@ -384,8 +426,18 @@ internal static partial class FilletLimits
         }
         return Result<ShapeWithHistory<Shape>>.Failure([reaches, .. done.IsFailure ? done.Diagnostics : []]);
 
+        Result<ShapeWithHistory<Shape>>? Proved(Result<ShapeWithHistory<Shape>>? it)
+        {
+            proved.UnionWith(features.SelectMany(static f => f.Faces));
+            return it;
+        }
+
         bool AllButUnion() => stands && Rolled(shape, done.Value.Shape, features, neighbours, blend, Math.Min(1e-5, 1e-4 * blend.Largest));
     }
+
+    /// <summary>Whether a fillet was refused as a radius law too large, which says the scale at which it isn't.</summary>
+    internal static bool SaysScale(Result<ShapeWithHistory<Shape>> done) =>
+        done.IsFailure && done.Diagnostics.Any(static d => d.Code == FilletDiagnostics.TooLarge && d.TryGetValue("scale", out double _));
 
     // Whether the features are on the result's boundary, or for a hollow outside the result, taken away
     private static bool LeftOrTaken(List<Feature> features, Shape made)
@@ -400,7 +452,8 @@ internal static partial class FilletLimits
     /// on inner wires don't cover, as a pin or a hole whose foot crosses a cylinder's seam, or a step (decision 86102). Three ways it can't be
     /// the blend's doing: the face is inside the result with no concave edge blended in reach, whose fill would bury it; it's outside the
     /// result with no convex one in reach; or it stood on a face beside the edges, as material standing on a face is never in what a
-    /// round takes from under that face. Null where nothing was removed, at the cost of a lookup a face.
+    /// round takes from under that face; or on any other face, as the end of a chain, with a part of it outside the corner each edge blended takes
+    /// (<see cref="StandsOut"/>, decision 81116). Null where nothing was removed, at the cost of a lookup a face.
     /// </summary>
     private static Diagnostic? StoodAndGone(Shape shape, ShapeWithHistory<Shape> result, Asked blend, bool rebuilt)
     {
@@ -420,6 +473,7 @@ internal static partial class FilletLimits
             {
                 return Unchecked(blend);
             }
+            bool asked = false; // of the face as a whole, whichever of its spots is outside
             foreach (Spot spot in spots)
             {
                 Containment state = made.State(spot);
@@ -433,9 +487,18 @@ internal static partial class FilletLimits
                 {
                     return Gone(face, spot.At, buried ? "the hollow in it" : "the one on it");
                 }
-                if (!buried && StoodOn(face) is { } foot)
+                if (buried || asked)
+                {
+                    continue;
+                }
+                asked = true;
+                if (StoodOn(face) is { } foot)
                 {
                     return Gone(face, foot, "the one standing on it");
+                }
+                if (StandsOut(neighbours, beside, gone, face, blend) is { } on)
+                {
+                    return Gone(face, on, "the one standing on a face by them");
                 }
             }
         }
@@ -558,6 +621,19 @@ internal static partial class FilletLimits
 
     private static double Distance(in Point3D at, in Shape edge)
     {
+        // Asked at every spot of every face gone: a line and an arc in closed form
+        if (edge.Type == ShapeKind.Edge && !Tool.Degenerated(ShapeCasts.Edge(edge)) && new EdgeCurveAdaptor(ShapeCasts.Edge(edge)) is var curve && curve.GetType() is CurveKind.Line or CurveKind.Circle)
+        {
+            double first = curve.FirstParameter(), last = curve.LastParameter(), t;
+            if (curve.GetType() == CurveKind.Line)
+            {
+                t = Math.Clamp(ElCLib.Parameter(curve.Line(), at), first, last);
+                return curve.Value(t).DistanceTo(at);
+            }
+            t = ElCLib.InPeriod(ElCLib.Parameter(curve.Circle(), at), first, first + 2 * Math.PI);
+            double ends = Math.Min(curve.Value(first).DistanceTo(at), curve.Value(last).DistanceTo(at));
+            return t <= last ? Math.Min(ends, curve.Value(t).DistanceTo(at)) : ends;
+        }
         Vertex vertex = default;
         new BrepBuilder().MakeVertex(ref vertex, at, Tolerance);
         var distance = new DistanceShapeShape(vertex, edge);
@@ -570,7 +646,7 @@ internal static partial class FilletLimits
         $"The {blend.What} with a {SizeName(blend)} of {blend.Largest:G6} on {Edges(blend.Edges)} reaches a feature on a face beside {(blend.Edges.Length == 1 ? "the edge" : "them")}";
 
     // To six places, as the edges' own points are: a circle's start is often a rounding off nought
-    private static string At(in Point3D p) => $"({Math.Round(p.X, 6) + 0.0:G6}, {Math.Round(p.Y, 6) + 0.0:G6}, {Math.Round(p.Z, 6) + 0.0:G6})";
+    internal static string At(in Point3D p) => LocalFrame.Said(p, static c => $"{Math.Round(c, 6) + 0.0:G6}");
 
     // The part's blend with the features put back: null where one stands or is sunk where no answer is known (blocked), with the blend
     // and the features that go with it whatever their place (partly)

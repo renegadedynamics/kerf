@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Kerf.Construction;
 using Kerf.Features;
 using Kerf.Fillets;
@@ -212,13 +213,25 @@ public static partial class Shape3DExtensions
         /// when an edge isn't this shape's own.
         /// </exception>
         internal Shape FilletedOrThrow(double radius, IEnumerable<Edge> edges, Kerf.Fillets.FilletOptions? options = null) =>
+            self.FilletedWithOrThrow([.. edges], $"a radius of {Formatting.Number(radius)}", items => self.AsShape().Fillet(items, radius, options));
+
+        /// <summary>As <see cref="FilletedOrThrow"/>, each edge as its spec says; the rounds' figures the kernel measured are handed on to be stated.</summary>
+        /// <param name="specs">Each edge with its radius or law.</param>
+        /// <param name="options">The kernel's options.</param>
+        /// <param name="stated">States the figures: given this shape, what was made and the kernel's diagnostics.</param>
+        internal Shape FilletedByOrThrow(IReadOnlyList<Kerf.Fillets.EdgeFillet> specs, Kerf.Fillets.FilletOptions options,
+                                         Action<Shape, ShapeWithHistory<Shape>, ImmutableArray<Diagnostic>> stated) =>
+            self.FilletedWithOrThrow([.. specs.Select(s => s.Edge)], specs.Any(s => s.Law is not null || s.EndRadius is not null) ? "a varying radius" : "these radii",
+                                _ => self.AsShape().Fillet(specs, options), stated);
+
+        private Shape FilletedWithOrThrow(List<Edge> edgeItems, string sized, Func<List<Edge>, Result<ShapeWithHistory<Shape>>> fillet,
+                                          Action<Shape, ShapeWithHistory<Shape>, ImmutableArray<Diagnostic>>? stated = null) =>
             Failures.Uncarried(() =>
             {
-                var edgeItems = edges.Select(e => e).ToList();
                 // As a chamfer's: said as the selection's fault, not as an argument the kernel refused
                 if (Failures.Foreign(self.Edges().Select(e => (Shape)e), edgeItems, "edge", "to fillet") is { } foreign)
                     throw foreign;
-                var filleted = self.AsShape().Fillet(edgeItems, radius, options);
+                var filleted = fillet(edgeItems);
                 if (!filleted.TryKeep(out var built))
                 {
                     string details = "";
@@ -240,14 +253,19 @@ public static partial class Shape3DExtensions
                         // Its surface off the edge's round, or a feature beside it removed, and the round couldn't be cut in its place:
                         // the kernel's reason is the headline, as a crossing's is (lane FF round 2, review 1's S3; decision 2123)
                         : filleted.Diagnostics.FirstOrDefault(d => d.Code == FilletDiagnostics.OffRound)?.Message is { } offRound ? offRound
-                        : $"The fillet with a radius of {Formatting.Number(radius)}{details} failed; try a smaller radius, "
+                        // A radius law's own reasons (lane VRF)
+                        : filleted.Diagnostics.FirstOrDefault(d => d.Code == FilletDiagnostics.ConflictingRadii || d.Code == FilletDiagnostics.LawNotClosed
+                                                                   || d.Code == FilletDiagnostics.RadiusChangesAtACorner)?.Message is { } law ? law
+                        // A corner it could only fill wrongly: which, how far off and what to try (kernel decision 87301)
+                        : filleted.Diagnostics.FirstOrDefault(d => d.IsError && d.Code == FilletDiagnostics.Failed && d.TryGetValue("radius", out _))?.Message is { } corner ? corner
+                        : $"The fillet with {sized}{details} failed; try a smaller radius, "
                           + "or FindMaximumFilletRadius to find the largest that works.";
                     const string advice = "Try a smaller radius, or FindMaximumFilletRadius to find the largest that works.";
                     if (filleted.TryGetInvalid(out var invalid))
                         // A result that isn't valid is described from its own report; one the kernel failed for a reason of its own (its
                         // edgeItems cross, fillet.self-intersecting) keeps that error and its edgeItems, carrying the shape (decision 2123)
                         throw filleted.Error!.Code == DiagnosticCode.InvalidResult
-                            ? Failures.Invalid(invalid.Shape, invalid.Shape.Validate(), $"The fillet with a radius of {Formatting.Number(radius)}", advice)
+                            ? Failures.Invalid(invalid.Shape, invalid.Shape.Validate(), $"The fillet with {sized}", advice)
                             : Failures.Expected(ModelingDiagnostics.FilletFailed, advice, filleted);
                     // The edgeItems at fault, for a program to show: those of the contours the kernel says failed. Where it names none
                     // ("there are no suitable edgeItems"), none: that the fillet concerns every edge given doesn't make each at fault, and a
@@ -256,6 +274,7 @@ public static partial class Shape3DExtensions
                                             Shape3DExtensions.EdgesAtFault(filleted.Diagnostics));
                 }
                 var result = Shape3DExtensions.Make3DResult(built.Shape);
+                stated?.Invoke(self.AsShape(), built, filleted.Diagnostics);
                 return result.MadeBy(ModelHistory.FromAlgorithm(built!.History, [self.AsShape()], result).KeepingMakers());
             });
 
@@ -378,9 +397,9 @@ public static partial class Shape3DExtensions
                 // any other solid as it always was
                 if (TaperHollow.Shell((Solid)target, faceList, thickness, join) is { } exact)
                     return exact;
-                var made = ThickSolid(target, faceList, thickness, options, "The hollow solid");
+                var made = ThickSolid(target, faceList, thickness, options, "The hollow solid", out var bend);
                 if (made.TryGetInvalid(out _))
-                    throw Failures.Expected(ModelingDiagnostics.OffsetFailed, PassedACentre(made) ? "" : OtherJoin(target, faceList.Count > 0, join, "An alternative kind may resolve this error."), made);
+                    throw Failures.Expected(ModelingDiagnostics.OffsetFailed, PassedACentre(made) ? "" : Bent(bend) ?? OtherJoin(target, faceList.Count > 0, join, "An alternative kind may resolve this error."), made);
                 if (made.IsFailure && PassedACentre(made))
                     throw Failures.Failed(made.Diagnostics);
                 // OCCT can report success and still hand back a null shape
@@ -391,18 +410,23 @@ public static partial class Shape3DExtensions
                     if (Shape3DExtensions.PastACentre(self.AsShape(), thickness) is { } past)
                         throw Failures.Failed([past, .. made.IsFailure ? made.Diagnostics : []]);
                     throw made.IsFailure
-                        ? Failures.Expected(ModelingDiagnostics.OffsetFailed, OtherJoin(target, faceList.Count > 0, join, "An alternative kind may resolve this error."), made)
+                        ? Failures.Expected(ModelingDiagnostics.OffsetFailed, Bent(bend) ?? OtherJoin(target, faceList.Count > 0, join, "An alternative kind may resolve this error."), made)
                         : Failures.Expected(ModelingDiagnostics.OffsetFailed, "The hollow solid couldn't be built: the kernel made no shape. " + OtherJoin(target, faceList.Count > 0, join, "An alternative kind may resolve this error."));
                 }
                 var shellShape = thick.Shape;
                 if (faceList.Count > 0)
-                    return Refereed(target, shellShape, thickness, join, faceList, check);
+                    return Refereed(target, shellShape, thickness, join, faceList, check, bend);
                 // With no faces removed, make a watertight solid of the two shells
                 var shell1 = (shellShape).Shells()[0];
                 var shell2 = target.Shells()[0];
                 // The first can be the outer or inner shell depending on the thickness's sign
                 var solid = Failures.Get(Solid.FromShells(thickness > 0 ? [shell1, shell2] : [shell2, shell1], checkResult: false), () => "solid");
-                return Refereed(target, Failures.Valid(solid.Fix(), "The hollow solid", OtherJoin(target, faceList.Count > 0, join, "An alternative kind may resolve this error.")), thickness, join, faceList, check);
+                // The kernel's repair can leave the two shells apart, not one solid: where a rounding's radius is the thickness itself, its
+                // offset is a face of no width
+                if (!(solid.IsValid ? (Shape)solid : Failures.Uncarried(() => TopoUtil.Fix(solid))).TryAs(out Solid whole))
+                    throw Failures.Expected(ModelingDiagnostics.OffsetFailed,
+                        $"The hollow solid couldn't be built: its inner and outer sides don't bound one solid. Where the thickness is the radius of a rounding, one a little more or less than {Formatting.Number(Math.Abs(thickness))} may work.");
+                return Refereed(target, Failures.Valid(whole, "The hollow solid", OtherJoin(target, faceList.Count > 0, join, "An alternative kind may resolve this error.")), thickness, join, faceList, check, bend);
             });
 
         /// <summary>
@@ -443,7 +467,7 @@ public static partial class Shape3DExtensions
             // Boolean's that cut its inside away, each wall kept and the opening's rim what is left of the opening
             if (faceList.Count > 0 && self.AsShape().TryAs(out Solid tapered) && TaperHollow.Shell(tapered, faceList, thickness, join) is { } exact)
                 return exact;
-            var made = ThickSolid(self.AsShape(), faceList, thickness, options, "The offset's result");
+            var made = ThickSolid(self.AsShape(), faceList, thickness, options, "The offset's result", out var bend);
             // Offset inwards by half of what it is across or more, no point of it is deep enough to be left, with any join: two
             // faces that meet say so with where, and anything else, a shape made too, is refused as this
             if (faceList.Count == 0 && thickness < 0 && !(made.IsFailure && made.Error!.Code == OffsetDiagnostics.FacesMeet))
@@ -459,7 +483,7 @@ public static partial class Shape3DExtensions
             if (!made.TryKeep(out var thick))
                 throw PassedACentre(made) && !made.TryGetInvalid(out _)
                     ? Failures.Failed(made.Diagnostics)
-                    : Failures.Expected(ModelingDiagnostics.OffsetFailed, PassedACentre(made) ? "" : "The offset failed. " + ShellOpenWhy(made) + OtherJoin(self.AsShape(), faceList.Count > 0, join, "Another kind of join may work."), made);
+                    : Failures.Expected(ModelingDiagnostics.OffsetFailed, PassedACentre(made) ? "" : "The offset failed. " + ShellOpenWhy(made) + (bend?.Message ?? OtherJoin(self.AsShape(), faceList.Count > 0, join, "Another kind of join may work.")), made);
             var solid = thick.Shape;
             if (solid.IsDefault)
                 throw Failures.Expected(ModelingDiagnostics.OffsetFailed, "The offset couldn't be built: the kernel made no shape. " + OtherJoin(self.AsShape(), faceList.Count > 0, join, "Another kind of join may work."));
@@ -471,7 +495,7 @@ public static partial class Shape3DExtensions
             // A shell the kernel made is checked as a hollow's is (decision 2922), and so is a whole solid offset where the solid
             // has a cone's apex, which the kernel's offset can't move but has been seen to build all the same (decision 2925)
             if (faceList.Count > 0 || HasConeApex(self.AsShape()))
-                result = Refereed(self.AsShape(), result, thickness, join, faceList, options.Tolerance);
+                result = Refereed(self.AsShape(), result, thickness, join, faceList, options.Tolerance, bend);
             // Turning the solid forward or over keeps its faces. With openings the kernel's record names the faces the wall keeps
             // as modified into what stands for them (decision 2763); Operations.Offset checks that it names every one
             // An offset face, edge or vertex takes its source's place, unless the wall keeps that too
@@ -518,14 +542,15 @@ public static partial class Shape3DExtensions
     /// A shell the kernel's 3D offset made, checked by <see cref="ShellReferee"/> (decision 2922): returned as it is where it
     /// passes, the failure thrown where it doesn't.
     /// </summary>
-    private static Shape Refereed(Shape input, Shape shell, double thickness, JoinKind join, IReadOnlyCollection<Face> openings, double tolerance)
+    private static Shape Refereed(Shape input, Shape shell, double thickness, JoinKind join, IReadOnlyCollection<Face> openings, double tolerance,
+                                  Diagnostic? bend)
     {
         if (ShellReferee.Check(input, shell, thickness, join, openings, tolerance) is not { } wrong)
             return shell;
-        // At a cone's apex, what may work instead, as the solid is (decision 2925)
-        if (!HasConeApex(input))
+        // At a cone's apex, what may work instead, as the solid is (decision 2925); past a hollow bend, that
+        if (!HasConeApex(input) && bend is null)
             throw wrong;
-        var apex = OtherJoin(input, openings.Count > 0, join, "");
+        var apex = bend?.Message ?? OtherJoin(input, openings.Count > 0, join, "");
         var first = wrong.Error;
         var said = first with { Message = first.Message.Replace("another kind of join may work.", apex, StringComparison.Ordinal) };
         var failure = Failures.Failed([said, .. wrong.Diagnostics.Where(d => !ReferenceEquals(d, first))]);
@@ -533,16 +558,22 @@ public static partial class Shape3DExtensions
         throw failure;
     }
 
+    // Why a wall past a hollow bend couldn't be built, and up to what it can, from the kernel's note
+    private static string? Bent(Diagnostic? bend) => bend is null ? null : $"The hollow solid couldn't be built. {bend.Message}";
+
     /// <summary>
     /// The kernel's thick solid, which checks its size and makes it again with mitres if round joins failed at an apex
     /// (decisions 1918 and 1938), with an invalid one repaired only if the repair passes the same check of size; on success the
-    /// kernel's warnings are raised (<c>offset.join-changed</c>).
+    /// kernel's warnings are raised (<c>offset.join-changed</c>). <paramref name="bend"/> is the kernel's note of a hollow bend tighter
+    /// than the thickness, where it couldn't build the wall (kernel decision 87501), or null; null too at a cone's apex, which has advice of its own.
     /// </summary>
-    private static Result<ShapeWithHistory<Shape>> ThickSolid(Shape shape, List<Face> openings, double thickness, OffsetOptions options, string what)
+    private static Result<ShapeWithHistory<Shape>> ThickSolid(Shape shape, List<Face> openings, double thickness, OffsetOptions options, string what,
+                                                              out Diagnostic? bend)
     {
         // With no openings the kernel's thick solid is the offset turned inside out when outwards. One that kept a face moved past
         // its centre is wrong however it's repaired (decision 2582)
         var thick = shape.ThickSolid(openings, thickness, options);
+        bend = thick.IsSuccess || HasConeApex(shape) ? null : thick.Diagnostics.FirstOrDefault(d => d.Code == OffsetDiagnostics.TooLarge && d.Severity == Severity.Info);
         if (PassedACentre(thick))
             return thick;
         var made = TopoUtil.Repaired(thick,

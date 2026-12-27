@@ -1,5 +1,6 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
+using Kerf.Construction;
 using Kerf.Engine.Features.Api;
 using Kerf.Engine.Fillets;
 using Kerf.Engine.Foundation;
@@ -84,7 +85,7 @@ internal static class DraftSides
                 {
                     return Diagnostic.Error(FeatureDiagnostics.DraftFaceFailed, string.Create(System.Globalization.CultureInfo.InvariantCulture,
                             $"The draft's result is wrong: a drafted face runs smoothly into a face that wasn't drafted with it, as their edge isn't marked smooth, "
-                            + $"and that face was carried back past the edge by up to {at.Distance:G3} mm, near ({at.Point.X:G6}, {at.Point.Y:G6}, {at.Point.Z:G6}). Draft the faces it runs into along with it."))
+                            + $"and that face was carried back past the edge by up to {at.Distance:G3} mm, near {LocalFrame.Said(at.Point, "G6")}. Draft the faces it runs into along with it."))
                         .WithShapes([face, beside]).WithValue(CarriedBackKey, at.Distance);
                 }
             }

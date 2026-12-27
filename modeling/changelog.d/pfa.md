@@ -33,3 +33,6 @@
 - **Corners of solids** (81210): `Chamfer(part, vertices, distance)` cuts them off flat.
 - **`Pipe(path, radius, wall)`** and **`BoundingBox(shape, margin)`** (81211).
 - **`Frame3D.TangentTo(face, point)`** and **`Frame3D.Between(face, face)`** (81212): datum planes touching a face, and midway between two.
+- **New codes for what these can't make:** `modeling.revolve-failed`, `modeling.rib-failed`, `modeling.pattern-failed` (`CurvePlacements`),
+  `modeling.pipe-failed` and `modeling.datum-failed`, and the warning `modeling.rib-end-short` where a rib's line ends just short of the part.
+- **Recompile:** `CutHole`, `CutCounterBoreHole` and `CutCounterSinkHole` take a further optional argument, so code built against 0.13.1 needs building again. No source changes.

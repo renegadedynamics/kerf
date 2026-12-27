@@ -85,17 +85,37 @@ public static partial class Operations
             throw Failures.Expected(ModelingDiagnostics.RibFailed, $"The part has no volume, so there is nothing for a {what} to meet.");
         var along = direction.Normalized();
         using var log = HistoryLog.Open();
+        var added = InFrame.Run(RibsNear, WarningLog.OpenIn, part.Shape, (IReadOnlyList<Shape>)lines, along, thickness, options, what);
+        Part made;
+        try
+        {
+            made = part.With([.. added.Select(a => (a, a.History))], what == "web" ? "Web" : "Rib");
+        }
+        catch (ModelingException e) when (!Failures.DiagnosticsOf(e).Any(d => d.Code == DiagnosticCode.EngineFault))
+        {
+            throw Failures.Expected(ModelingDiagnostics.RibFailed, $"The {what} was made up to the part's faces, but couldn't be joined to the part: {e.Error.Message} A thicker {what}, "
+                                    + "or a line that crosses round faces more squarely, may build.", Failures.DiagnosticsOf(e), shapes: [.. lines]);
+        }
+        if (!(made.Volume > part.Volume))
+            throw Failures.Expected(ModelingDiagnostics.RibFailed, $"The {what} adds nothing to the part.", shapes: [.. lines]);
+        return made;
+    }
+
+    // The ribs' pieces, each up to the part
+    [NearOrigin]
+    private static ShapeList<Shape> RibsNear(Shape part, IReadOnlyList<Shape> lines, Vector3D along, double thickness, ModelRibOptions options, string what)
+    {
         var added = new List<Shape>();
         var loose = new List<(string Which, Shape Line, Shape Piece)>();
         // Given as one shape, not face by face: faces of a scaled solid given apart make the kernel's Boolean fail (decision 81218)
-        var skin = Skin(part.Shape);
+        var skin = Skin(part);
         bool Joins(Shape piece) => Area(TopoUtil.BoolOp([Skin(piece)], [skin], BooleanKind.Common)) > 1e-9 * thickness * thickness;
         for (int i = 0; i < lines.Count; i++)
         {
             var which = lines.Count == 1 ? $"The {what}" : $"Rib {(i + 1).ToString(CultureInfo.InvariantCulture)} of the {what}";
-            var pieces = RibPieces(part.Shape, lines[i], along, thickness, options, which);
+            var pieces = RibPieces(part, lines[i], along, thickness, options, which);
             if (options.BothDirections)
-                pieces.AddRange(RibPieces(part.Shape, lines[i], -along, thickness, options, $"{which}'s other side"));
+                pieces.AddRange(RibPieces(part, lines[i], -along, thickness, options, $"{which}'s other side"));
             // Without a depth the part stopped it. With one, each rib by itself, in all its pieces, has to lie against the part, or against ribs that do: how
             // many solids the whole makes doesn't say so, as one rib can join two bodies while another hangs loose
             if (options.Depth is not null)
@@ -110,19 +130,7 @@ public static partial class Operations
                     throw Failures.Expected(ModelingDiagnostics.RibNotReached, $"{rib.Key} doesn't join the part{(lines.Count == 1 ? "" : ", by itself or by the others")}: it would be left as {N(left)} loose "
                                             + (left == 1 ? "piece" : "pieces") + " beside it. Give more depth, or none to fill to the part's faces.", shapes: rib.First().Line);
         }
-        Part made;
-        try
-        {
-            made = part.With([.. added.Select(a => (a, a.History))], what == "web" ? "Web" : "Rib");
-        }
-        catch (ModelingException e) when (!Failures.DiagnosticsOf(e).Any(d => d.Code == DiagnosticCode.EngineFault))
-        {
-            throw Failures.Expected(ModelingDiagnostics.RibFailed, $"The {what} was made up to the part's faces, but couldn't be joined to the part: {e.Error.Message} A thicker {what}, "
-                                    + "or a line that crosses round faces more squarely, may build.", Failures.DiagnosticsOf(e), shapes: [.. lines]);
-        }
-        if (!(made.Volume > part.Volume))
-            throw Failures.Expected(ModelingDiagnostics.RibFailed, $"The {what} adds nothing to the part.", shapes: [.. lines]);
-        return made;
+        return new(added);
 
         static Shape Skin(Shape of) => TopoUtil.MakeCompound(of.Faces().Select(f => (Shape)f));
 

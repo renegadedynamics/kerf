@@ -111,7 +111,7 @@ internal static class ShellReferee
             if (offSure <= tolerance)
                 continue;
             return Wrong(shell, thickness, offSure, string.Create(CultureInfo.InvariantCulture,
-                $"a face it made has a point, at ({Formatting.Number(at.X)}, {Formatting.Number(at.Y)}, {Formatting.Number(at.Z)}), {Formatting.Number(offSure)} "
+                $"a face it made has a point, at {Formatting.Point(at, Formatting.Number)}, {Formatting.Number(offSure)} "
                 + $"{(sure.D < depth ? "nearer to" : "further from")} the solid's surface than the thickness, past the tolerance of {Formatting.Number(tolerance)}"));
         }
         if (unconfirmed > 0)

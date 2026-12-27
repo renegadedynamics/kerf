@@ -288,7 +288,18 @@ public class FilletFeatureTests
         ];
         foreach (Func<Part, Result<ShapeWithHistory<Shape>>> blend in kinds)
         {
-            Refused(blend(pinned));
+            if (blend == kinds[0])
+            {
+                // A radius that varies has no one size to keep under: it says the scale at which it fits (kernel decision 81119)
+                Diagnostic large = blend(pinned).Error!;
+                Assert.Equal(FilletDiagnostics.TooLarge, large.Code);
+                Assert.True(large.TryGetValue("scale", out double scale));
+                Assert.InRange(scale, 0.4, 0.6);
+            }
+            else
+            {
+                Refused(blend(pinned));
+            }
 
             // The hole's volume is what the same blend without it has over the hole
             Result<ShapeWithHistory<Shape>> made = blend(drilled), plain = blend(Block);

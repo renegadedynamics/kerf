@@ -74,7 +74,7 @@ internal static class ExchangeTree
                 // No box to judge by: its points, meshed as the writer will mesh it. One that can't be meshed can't be judged,
                 // and fails with its meshing's error (a part on a whole plane, which can't be meshed, was refused as
                 // reaching infinity, and a writer writes a part with no triangles without a word)
-                Result<ShapeMesh> meshed = Mesher.MeshUnchecked(placed, meshing);
+                Result<ShapeMesh> meshed = Mesher.MeshUnchecked(placed, meshing with { LooseFacesToAsked = false });
                 if (!meshed.TryGetValue(out ShapeMesh? points))
                 {
                     return meshed.Error;

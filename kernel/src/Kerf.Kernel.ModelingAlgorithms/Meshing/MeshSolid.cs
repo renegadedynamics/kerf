@@ -15,7 +15,7 @@ namespace Kerf.Meshing;
 /// <summary>The codes of what keeps a mesh from bounding a solid, and of what was turned round to make it (decision 2804).</summary>
 public static class MeshDiagnostics
 {
-    /// <summary>An error: an edge with one triangle, a hole in the surface: <c>mesh.open</c>, with <c>count</c> and the first <c>triangle</c> (from 1).</summary>
+    /// <summary>An error: an edge with one triangle, a hole in the surface: <c>mesh.open</c>, with <c>count</c> and the first <c>triangle</c> (from 1). A warning where a closed solid's mesh, just made, is open (decision 84406), with <c>count</c> and the solid's place, <c>solid</c>.</summary>
     public static DiagnosticCode Open { get; } = new("mesh.open");
 
     /// <summary>An error: an edge of more than two triangles, or a point whose triangles make more than one fan:

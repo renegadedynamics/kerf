@@ -9,7 +9,9 @@ using Kerf.Engine.Healing.Extend;
 using Kerf.Engine.Meshing.Model;
 using Kerf.Engine.Meshing.Tools;
 using Kerf.Engine.Topology;
+using Kerf.Engine.Topology.Brep;
 using Kerf.Engine.Topology.Tools;
+using Kerf.Geometry;
 using Kerf.Topology;
 using static Kerf.Engine.Meshing.Model.StatusModel;
 using static Kerf.Topology.Orientation;
@@ -58,7 +60,7 @@ internal class MeshShapeVisitor : ShapeVisitor
         FaceModel dFace = _model.AddFace(face);
 
         // Outer wire should always be the first in the model.
-        Wire outerWire = ShapeAnalysisAnalysis.OuterWire(face);
+        Wire outerWire = OuterWire(face);
         if (!AddWire(outerWire, dFace))
         {
             dFace.SetStatus(StatusModel.Failure);
@@ -81,6 +83,83 @@ internal class MeshShapeVisitor : ShapeVisitor
                 dFace.SetStatus(StatusModel.UnorientedWire);
             }
         }
+    }
+
+    // Kerf (decision 84405): ShapeAnalysis' outer wire, the first of no negative area in the parameters or else the last, unless
+    // another of the face's wires bounds it. That area joins each edge to the next in the wire's list, so a sound outer wire
+    // whose edges aren't listed in turn, as a Boolean leaves one, can come out negative, and a wire of internal edges, which
+    // bounds nothing, was then meshed as the face's outline. Where the wire found bounds nothing, or bounds a hole, the first
+    // with a positive area is taken, each edge's part of it summed by itself, which their order doesn't change. Only on a face
+    // with a wire of internal edges: on another the wrong wire first changes only the nodes' order, and the mesh is OCCT's
+    private static Wire OuterWire(in Face face)
+    {
+        Wire found = ShapeAnalysisAnalysis.OuterWire(face);
+        Face forward = face;
+        forward.Orient(Forward);
+        Explorer wires = new(forward, ShapeKind.Wire);
+        bool any = false;
+        for (; wires.More() && !any; wires.Next())
+        {
+            any = IsInternal(wires.Current());
+        }
+
+        if (!any || Area(found, forward) > 0)
+        {
+            return found;
+        }
+
+        for (wires.Init(forward, ShapeKind.Wire); wires.More(); wires.Next())
+        {
+            Wire wire = ShapeCasts.Wire(wires.Current());
+            if (Area(wire, forward) > 0)
+            {
+                return wire;
+            }
+        }
+
+        return found;
+    }
+
+    // Whether no edge of the wire bounds the face
+    private static bool IsInternal(in Shape wire)
+    {
+        for (Explorer edges = new(wire, ShapeKind.Edge); edges.More(); edges.Next())
+        {
+            if (edges.Current().Orientation is Forward or Reversed)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    // The area a wire bounds in the face's parameters, positive to its left; an internal edge bounds none
+    private static double Area(in Wire wire, in Face face)
+    {
+        double area = 0.0;
+        NCollection_Sequence<Point2D> points = new();
+        for (Explorer edges = new(wire, ShapeKind.Edge); edges.More(); edges.Next())
+        {
+            Edge edge = ShapeCasts.Edge(edges.Current());
+            if (edge.Orientation is not (Forward or Reversed) || Tool.CurveOnSurface(edge, face, out double first, out double last) is not { } curve)
+            {
+                continue;
+            }
+
+            points.Clear();
+            CurveAnalysis.GetSamplePoints(curve, first, last, points);
+            double part = 0.0;
+            for (int i = 2; i <= points.Length(); i++)
+            {
+                Point2D p = points.Value(i - 1), q = points.Value(i);
+                part += (p.X - q.X) * (p.Y + q.Y) / 2;
+            }
+
+            area += edge.Orientation == Reversed ? -part : part;
+        }
+
+        return area;
     }
 
     // Adds wire to face discrete model.

@@ -37,7 +37,21 @@ public static partial class Operations
         foreach (var vertex in vertices)
             if (!distinct.Any(v => v.IsSame(vertex)))
                 distinct.Add(vertex);
-        var (edges, faces) = (target.Shape.Edges(), target.Shape.Faces());
+        var (tools, removed) = InFrame.Run(CornerToolsNear, WarningLog.OpenIn, target.Shape, (IReadOnlyList<Vertex>)distinct, distance);
+        var cut = Failures.Get(target.Subtract(tools), () => "chamfer the corners");
+        // No more than the corners themselves (less where a hole runs into one)
+        var gone = target.Volume - cut.Volume;
+        if (cut.IsEmpty || !(gone > 0) || gone > removed * (1 + 1e-6) + 1e-9 * target.Volume)
+            throw Failures.Expected(ModelingDiagnostics.ChamferFailed, string.Create(CultureInfo.InvariantCulture,
+                $"The corners cut off came out wrong: {gone:G6} was removed, where the corners hold {removed:G6}."), shapes: [.. distinct.Select(v => (Shape)v)]);
+        return cut;
+    }
+
+    // What is cut away at each corner, and its volume in all
+    [NearOrigin]
+    private static (ShapeList<Shape> Tools, double Removed) CornerToolsNear(Shape target, IReadOnlyList<Vertex> distinct, double distance)
+    {
+        var (edges, faces) = (target.Edges(), target.Faces());
         var tools = new List<Shape>();
         double removed = 0;
         foreach (var vertex in distinct)
@@ -93,13 +107,7 @@ public static partial class Operations
             for (int i = 1; i + 1 < ring.Count; i++)
                 removed += Math.Abs((ring[0] - v).Dot((ring[i] - v).Cross(ring[i + 1] - v))) / 6;
         }
-        var cut = Failures.Get(target.Subtract(tools), () => "chamfer the corners");
-        // No more than the corners themselves (less where a hole runs into one)
-        var gone = target.Volume - cut.Volume;
-        if (cut.IsEmpty || !(gone > 0) || gone > removed * (1 + 1e-6) + 1e-9 * target.Volume)
-            throw Failures.Expected(ModelingDiagnostics.ChamferFailed, string.Create(CultureInfo.InvariantCulture,
-                $"The corners cut off came out wrong: {gone:G6} was removed, where the corners hold {removed:G6}."), shapes: [.. distinct.Select(v => (Shape)v)]);
-        return cut;
+        return (new(tools), removed);
     }
 
     // A solid of flat faces that close

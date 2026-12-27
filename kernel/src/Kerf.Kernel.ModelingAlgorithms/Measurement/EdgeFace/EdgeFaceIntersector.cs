@@ -464,9 +464,9 @@ internal static class EdgeFaceIntersector
     private static Result<ImmutableArray<EdgeFaceMeeting>> Undecided(Vec p, Edge edge, Face face, bool sheet = false) =>
         Result<ImmutableArray<EdgeFaceMeeting>>.Failure(Diagnostic.Error(MeasurementDiagnostics.IntersectionUndecided, sheet
                 ? string.Create(CultureInfo.InvariantCulture,
-                    $"The edge runs within the tolerance of the face's surface near ({p.X:R}, {p.Y:R}, {p.Z:R}), where the surface within about the tolerance of it couldn't be shown to be one sheet (it may fold back, crease or come to a point there, or curve too tightly beside its trimmed boundary for the check), so whether the face itself is there couldn't be decided.")
+                    $"The edge runs within the tolerance of the face's surface near {Kerf.Construction.LocalFrame.Said(new Point3D(p.X, p.Y, p.Z), "R")}, where the surface within about the tolerance of it couldn't be shown to be one sheet (it may fold back, crease or come to a point there, or curve too tightly beside its trimmed boundary for the check), so whether the face itself is there couldn't be decided.")
                 : string.Create(CultureInfo.InvariantCulture,
-                    $"The edge runs within the tolerance of the face's surface near ({p.X:R}, {p.Y:R}, {p.Z:R}), and whether the face itself is there couldn't be decided."))
+                    $"The edge runs within the tolerance of the face's surface near {Kerf.Construction.LocalFrame.Said(new Point3D(p.X, p.Y, p.Z), "R")}, and whether the face itself is there couldn't be decided."))
             .WithShapes(edge, face));
 
     // Where, in the run [a, b] of R_S outside the tubes, the freeform surface within 1.06T of the curve can't be told one
@@ -1034,7 +1034,7 @@ internal static class EdgeFaceIntersector
                     flags |= MeetingFlags.MayBeTwoCrossings;
                     meetings.Add(new EdgeFaceMeeting(MeetingKind.Touch, start, end, nearest, SideOf(walk.First), Near(flags, nearest)));
                     warnings.Add(Diagnostic.Warning(MeasurementDiagnostics.IntersectionMayBeTwo, string.Create(CultureInfo.InvariantCulture,
-                        $"The edge touches the face at ({nearest.Point.X:R}, {nearest.Point.Y:R}, {nearest.Point.Z:R}), and whether it crosses it twice there can't be told below the coordinates' resolution.")));
+                        $"The edge touches the face at {Kerf.Construction.LocalFrame.Said(nearest.Point, "R")}, and whether it crosses it twice there can't be told below the coordinates' resolution.")));
                     continue;
                 }
 

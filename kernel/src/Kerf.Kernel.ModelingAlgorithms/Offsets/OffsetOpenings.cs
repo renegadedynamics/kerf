@@ -57,20 +57,20 @@ internal static class OffsetOpenings
             if (OutOfReach(ends, faces, around, insides, solids, input, openings, opening, distance, join) is { } at)
             {
                 return Diagnostic.Error(OffsetDiagnostics.Failed, FormattableString.Invariant(
-                        $"{what} couldn't be built: the wall runs on over an opening, at ({at.X:G6}, {at.Y:G6}, {at.Z:G6}), out of reach of the wall of every face kept, so the opening would be partly covered."))
+                        $"{what} couldn't be built: the wall runs on over an opening, at {LocalFrame.Said(at, "G6")}, out of reach of the wall of every face kept, so the opening would be partly covered."))
                     .WithShapes([opening]);
             }
             // The wall's edges at the opening, one ended at each of the two places, held together by a corner's tolerance alone
             if (Array.Find(gaps, v => Within(opening, v.Point, Tool.Tolerance(v)) && Array.Exists(faces, f => Missed(f, v) > loose)) is { IsDefault: false } gap)
             {
                 return Diagnostic.Error(OffsetDiagnostics.Failed, FormattableString.Invariant(
-                        $"{what} couldn't be built: its edges miss one another by {faces.Max(f => Missed(f, gap)):G3} where the wall ends at an opening, at ({gap.Point.X:G6}, {gap.Point.Y:G6}, {gap.Point.Z:G6})."))
+                        $"{what} couldn't be built: its edges miss one another by {faces.Max(f => Missed(f, gap)):G3} where the wall ends at an opening, at {LocalFrame.Said(gap.Point, "G6")}."))
                     .WithShapes([opening]);
             }
             if (distance > 0 && RunsPast(ends, input, openings, opening, distance, join) is { } past && !(shown ??= Shown(made, input, openings, distance, join)))
             {
                 return Diagnostic.Error(OffsetDiagnostics.Failed, FormattableString.Invariant(
-                        $"{what} couldn't be built: the wall runs on past an opening, at ({past.X:G6}, {past.Y:G6}, {past.Z:G6}), where it must end at the opening's surface."))
+                        $"{what} couldn't be built: the wall runs on past an opening, at {LocalFrame.Said(past, "G6")}, where it must end at the opening's surface."))
                     .WithShapes([opening]);
             }
         }
