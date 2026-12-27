@@ -73,7 +73,8 @@ public sealed class STEPCAFControlNativeTests(ITestOutputHelper output)
     [Fact]
     public void ReadsTheCorpusAsNative()
     {
-        // The healing at poles as OCCT 8.0.1 has it, so that the native recordings replay (Kerf decisions 2424, 2425)
+        // The healing at poles and seams as OCCT 8.0.1 has it, so that the native recordings replay (Kerf decisions 2424, 2425,
+        // 3639 to 3642). So this doesn't test what a read does with a seam or a vertex loop: Modeling's StepCutBallsTests do
         using IDisposable aNativeHealing = global::Kerf.Engine.Healing.Analysis.NativeHealingAtPoles.Scope();
         List<string> aFiles = StepRoundTripTests.CorpusFiles();
         if (aFiles.Count == 0)
@@ -94,7 +95,7 @@ public sealed class STEPCAFControlNativeTests(ITestOutputHelper output)
             bool isRestated = false;
             if (!aPort.SequenceEqual(aBlocks[i].Lines, StringComparer.Ordinal) && !KnownReadDifferences.Contains(Path.GetFileName(aFiles[i])))
             {
-                // Decision 98101: the same read with the healing's SameParameter stated as OCCT states it
+                // Decision 3627: the same read with the healing's SameParameter stated as OCCT states it
                 using IDisposable aNativeStatement = global::Kerf.Engine.Healing.Fixes.NativeSameParameterStatement.Scope();
                 isRestated = ReadLines(aFiles[i]).SequenceEqual(aBlocks[i].Lines, StringComparer.Ordinal);
             }
@@ -131,7 +132,7 @@ public sealed class STEPCAFControlNativeTests(ITestOutputHelper output)
         }
         output.WriteLine($"{aRestated.Count} as native with the healing's SameParameter stated as OCCT states it: {string.Join(", ", aRestated.Order(StringComparer.Ordinal))}");
         Assert.DoesNotContain(aDifferent, d => !KnownReadDifferences.Contains(d.Split(':')[0]) && !aRestated.Contains(d.Split(':')[0]));
-        // Decision 98101: the healing's SameParameter states the curves it keeps by their measure on every knot span, and
+        // Decision 3627: the healing's SameParameter states the curves it keeps by their measure on every knot span, and
         // the healing's later steps work with those tolerances. One read comes out otherwise: r0901_ec.stp has one
         // degenerated edge fewer (1,135 edges, 8 degenerated in native's 1,136): the wire around a pole of a B-spline
         // face is closed without one at the larger vertex tolerances (ShapeAnalysis_Wire.CheckDegenerated reads them); the
@@ -218,7 +219,8 @@ public sealed class STEPCAFControlNativeTests(ITestOutputHelper output)
     [Fact]
     public void WritesDocumentsAsNative()
     {
-        // The healing at poles as OCCT 8.0.1 has it, so that the native recordings replay (Kerf decisions 2424, 2425)
+        // The healing at poles and seams as OCCT 8.0.1 has it, so that the native recordings replay (Kerf decisions 2424, 2425,
+        // 3639 to 3642). So this doesn't test what a read does with a seam or a vertex loop: Modeling's StepCutBallsTests do
         using IDisposable aNativeHealing = global::Kerf.Engine.Healing.Analysis.NativeHealingAtPoles.Scope();
         string aDir = Path.Combine(StepRoundTripTests.Metadata("OcctSourceDir"), "data", "occ");
         if (!Directory.Exists(aDir))
@@ -299,7 +301,7 @@ public sealed class STEPCAFControlNativeTests(ITestOutputHelper output)
                 }
             }
         }
-        // Decision 98101: the writes that differ, made again with the healing's SameParameter stated as OCCT states it
+        // Decision 3627: the writes that differ, made again with the healing's SameParameter stated as OCCT states it
         bool[] isRestated = new bool[aToRestate.Count];
         Parallel.For(0, aToRestate.Count, new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount / 2 + 1 }, k =>
         {
@@ -314,7 +316,7 @@ public sealed class STEPCAFControlNativeTests(ITestOutputHelper output)
             output.WriteLine(aLine);
         }
         Assert.DoesNotContain(aDifferent, d => !KnownWriteDifferences.Contains(d.Split(':')[0]) && !aRestated.Contains(d.Split(':')[0]));
-        // Decision 98101: the healing states the curves it keeps by their measure on every knot span, so the writes of
+        // Decision 3627: the healing states the curves it keeps by their measure on every knot span, so the writes of
         // read files carry other tolerances: the uncertainty written (write.precision.mode 0, the shape's tolerances'
         // average) in most; in some the healing's later steps, working with the larger tolerances, keep or fit other
         // curves (a projection or BRepLib's fit kept where native keeps the other: a few B-splines' points within 1e-10,
@@ -344,8 +346,8 @@ public sealed class STEPCAFControlNativeTests(ITestOutputHelper output)
         return aN.Length == 8 && aP.Length == 8 && aN[4] == aP[4] && aN[7] == aP[7] ? true : null;
     }
 
-    // The writes that are native's only with OCCT's statement of SameParameter (decision 98101)
-    private const int RestatedWrites = 98;
+    // The writes that are native's only with OCCT's statement of SameParameter (decision 3627)
+    private const int RestatedWrites = 97;
 
     // Writes that differ from native's, each attributed: the AP203 assemblies, where native leaves out the AP203
     // management entities of the last assembly occurrences (as STEPControl's, decision 1272 of unit 8F); files whose
@@ -379,5 +381,10 @@ public sealed class STEPCAFControlNativeTests(ITestOutputHelper output)
         // above the tolerance asked again in pieces cut at its kinks, and keeps it because it lies closer; written with 10
         // entities more (7,093 against 7,083); without the fit by pieces the write is byte-identical to native's
         "step_testdata_step_trj4_k1_geo-ac-214.stp AP214IS",
+        // GitHub issue 129: its 3,333 loose points, nested beside curves, which native leaves out of the file, are written
+        // (one entity each and their set's), and all read back
+        "part_src_data_occ_asahi.brep AP203", "part_src_data_occ_asahi.brep AP214IS", "part_src_data_occ_asahi.brep AP242DIS",
+        // the same: two of its four loose points, which native loses (else as native's with OCCT's statement of SameParameter)
+        "step_testdata_step_bug33261.stp AP214IS",
     };
 }

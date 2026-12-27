@@ -372,6 +372,722 @@ internal static class Inter2d
 
     //=================================================================================================
 
+    // Kerf (decision 3553): the fit the section curves are made to by the intersectors the offset runs (the pave filler's
+    // approximation and IntSS, both the confusion): two fitted copies of one curve differ by up to this each
+    private static double SectionFit => global::Kerf.Engine.Foundation.Precision.Confusion();
+
+    /// <summary>
+    /// Kerf (decision 3553): reads the stretch on which two edges run together, from the points the 2D intersection found
+    /// on it. "Together" is by what the two can be told apart by: the two edges' tolerances and the two sections' fits,
+    /// and never less than doubles resolve there. The tolerance asked plays no part in it; it only says, as in the test at
+    /// the ends below, which of the edges' ends meet. A reader keeps a projector of its own: one reader for one call, on
+    /// one thread.
+    /// </summary>
+    private sealed class StretchReader
+    {
+        internal enum Ending
+        {
+            /// <summary>The edges part: both go on, further apart than they can be told apart by.</summary>
+            Parts,
+
+            /// <summary>The first edge ends while still on the second.</summary>
+            FirstEnds,
+
+            /// <summary>The second edge ends while the first is still on it.</summary>
+            SecondEnds,
+        }
+
+        /// <summary>How a stretch ends one way along the first edge: the side of the second edge that the first parts to
+        /// (0 if it doesn't part or the side can't be read), the last parameter read as still together, and for a second edge that
+        /// ends, which of its ends.</summary>
+        internal readonly record struct Way(Ending Ending, int Side, double At, bool AtOthersEnd = false);
+
+        private enum Reading { Together, Apart, Past }
+
+        // twice the numeric floor of the size rule (decision 3700), which is 50 ulps of the largest coordinate
+        private const double FloorUlps = 2 * 50 * 2.220446049250313e-16;
+
+        // the fewest places read on a span of either edge (a stretch between two knots, where the curve is one polynomial)
+        private const int LeastPerSpan = 8;
+
+        // the most places read on a span, whatever the degree
+        private const int MostPerSpan = 40;
+
+        // the most steps of one walk: past it the way is unread (the point is then kept, as OCCT keeps it)
+        private const int MostSteps = 2_000_000;
+
+        private readonly double[] _mineBreaks, _otherBreaks;
+        private readonly int _perSpan;
+        private readonly EdgeCurveAdaptor _mine;
+        private readonly Curve3D _other;
+        private readonly double _first, _last, _otherFirst, _otherLast, _within;
+        private readonly Point3D _otherStart, _otherEnd;
+        private readonly Vector3D _outAtStart, _outAtEnd;
+        private readonly ProjectPointOnCurve _onOther = new();
+        private readonly Curve2D? _minePcurve, _otherPcurve;
+        private readonly Vector3D _normal;
+
+        private StretchReader(EdgeCurveAdaptor mine, Curve3D? mineCurve, Curve3D other, double otherFirst, double otherLast, double within, Curve2D? minePcurve,
+                              Curve2D? otherPcurve)
+        {
+            _mineBreaks = Breaks(mineCurve, mine.FirstParameter(), mine.LastParameter(), out int mineDegree);
+            _otherBreaks = Breaks(other, otherFirst, otherLast, out int otherDegree);
+            _perSpan = Math.Clamp(2 * Max(mineDegree, otherDegree) + 2, LeastPerSpan, MostPerSpan);
+            _mine = mine;
+            _other = other;
+            _first = mine.FirstParameter();
+            _last = mine.LastParameter();
+            _otherFirst = otherFirst;
+            _otherLast = otherLast;
+            _within = within;
+            _minePcurve = minePcurve;
+            _otherPcurve = otherPcurve;
+            _onOther.Init(other, otherFirst, otherLast);
+            other.D1(otherFirst, out _otherStart, out Vector3D atStart);
+            other.D1(otherLast, out _otherEnd, out Vector3D atEnd);
+            _outAtStart = atStart.Magnitude > 0 ? atStart.Reversed().Normalized() : default;
+            _outAtEnd = atEnd.Magnitude > 0 ? atEnd.Normalized() : default;
+            if (minePcurve is null || otherPcurve is null)
+            {
+                _normal = PlaneOf(mine, _otherStart, _otherEnd, other.Value(0.5 * (otherFirst + otherLast)));
+            }
+        }
+
+        /// <summary>A reader of the stretches of <paramref name="e1"/> on <paramref name="e2"/>; none if an edge has no 3D
+        /// curve or is unbounded. With the two pcurves the sides are read in the face's parameters; without them (edges
+        /// with no face, as in tests) by the plane the two edges lie in.</summary>
+        internal static StretchReader? Create(in Edge e1, in Edge e2, EdgeCurveAdaptor ce1, Curve2D? pcurve1, Curve2D? pcurve2)
+        {
+            Curve3D? curve = Tool.Curve(e2, out Placement location, out double first, out double last);
+            if (curve is null
+                || global::Kerf.Engine.Foundation.Precision.IsInfinite(first) || global::Kerf.Engine.Foundation.Precision.IsInfinite(last)
+                || global::Kerf.Engine.Foundation.Precision.IsInfinite(ce1.FirstParameter()) || global::Kerf.Engine.Foundation.Precision.IsInfinite(ce1.LastParameter())
+                || !(ce1.LastParameter() > ce1.FirstParameter()))
+            {
+                return null;
+            }
+            if (!location.IsIdentity)
+            {
+                curve = (Curve3D)curve.Transformed(location.Transform);
+            }
+            // twice what the two can differ by, so that a reading never turns on the noise it is there to see past: measured
+            // on Kerf.Modeling's letter h, two sections 1e-7 apart for half their length drift to 4e-7 before they part
+            double within = 2 * (Tool.Tolerance(e1) + Tool.Tolerance(e2) + 2 * SectionFit);
+            return new StretchReader(ce1, Tool.Curve(e1, out _, out _, out _), curve, first, last, within, pcurve1, pcurve2);
+        }
+
+        /// <summary>The first edge's range.</summary>
+        internal double First => _first;
+
+        /// <summary>The end of the first edge's range.</summary>
+        internal double Last => _last;
+
+        // The parameters between which a curve is one polynomial (a B-spline's knots; a quarter turn of a conic, an eighth
+        // of anything else, read as cubics), from first to last, and the degree the places read on each are counted by
+        // (twice the degree for a rational curve, whose difference from another is no polynomial)
+        private static double[] Breaks(Curve3D? curve, double first, double last, out int degree)
+        {
+            while (curve is TrimmedCurve3D trimmed)
+            {
+                curve = trimmed.BasisCurve;
+            }
+            List<double> breaks = [first];
+            switch (curve)
+            {
+                case BSplineCurve3D spline:
+                    degree = spline.Degree * (spline.IsRational ? 2 : 1);
+                    foreach (double knot in spline.Knots)
+                    {
+                        if (knot > breaks[^1] && knot < last)
+                        {
+                            breaks.Add(knot);
+                        }
+                    }
+                    break;
+                case BezierCurve3D bezier:
+                    degree = bezier.Degree * (bezier.IsRational ? 2 : 1);
+                    break;
+                case LineCurve3D:
+                    degree = 1;
+                    break;
+                default:
+                    degree = 3;
+                    int pieces = curve is ConicCurve3D ? Math.Clamp((int)Math.Ceiling((last - first) / (0.5 * Math.PI)), 1, 8) : 8;
+                    for (int i = 1; i < pieces; i++)
+                    {
+                        breaks.Add(first + (last - first) * i / pieces);
+                    }
+                    break;
+            }
+            breaks.Add(last);
+            return [.. breaks];
+        }
+
+        // how far to go from a parameter, forwards or backwards, to the next place to read on a curve with these breaks: a
+        // part of the span ahead, and no further than its end
+        private double Ahead(double[] breaks, double at, bool forward)
+        {
+            int i = Array.BinarySearch(breaks, at);
+            if (i < 0)
+            {
+                i = ~i - 1;
+            }
+            else if (!forward)
+            {
+                i--;
+            }
+            double whole = breaks[^1] - breaks[0];
+            for (int tries = 0; tries < 2; tries++, i += forward ? 1 : -1)
+            {
+                if (i < 0 || i > breaks.Length - 2)
+                {
+                    return double.MaxValue;
+                }
+                double left = forward ? breaks[i + 1] - at : at - breaks[i];
+                if (left > 1e-9 * whole)
+                {
+                    return Min((breaks[i + 1] - breaks[i]) / _perSpan, left);
+                }
+            }
+            return 1e-9 * whole;
+        }
+
+        // the foot of p on the second edge found from a parameter near it: its parameter (kept in the edge's range), how far
+        // p is from the edge's point there and the edge's speed there; true if it is a foot inside the range
+        private bool Foot(in Point3D p, double seed, out double u, out double distance, out double speed)
+        {
+            u = Math.Clamp(seed, _otherFirst, _otherLast);
+            double range = _otherLast - _otherFirst;
+            Point3D on = default;
+            Vector3D along = default;
+            for (int k = 0; k < 16; k++)
+            {
+                _other.D2(u, out on, out along, out Vector3D bend);
+                Vector3D off = new(on.X - p.X, on.Y - p.Y, on.Z - p.Z);
+                double slope = along.Dot(along) + off.Dot(bend);
+                if (!(slope > 0))
+                {
+                    break;
+                }
+                double next = Math.Clamp(u - off.Dot(along) / slope, _otherFirst, _otherLast);
+                bool settled = Math.Abs(next - u) <= 1e-14 * (range + Math.Abs(u));
+                u = next;
+                if (settled)
+                {
+                    break;
+                }
+            }
+            _other.D1(u, out on, out along);
+            Vector3D from = new(on.X - p.X, on.Y - p.Y, on.Z - p.Z);
+            distance = from.Magnitude;
+            speed = along.Magnitude;
+            return u > _otherFirst + 1e-12 * range && u < _otherLast - 1e-12 * range
+                && Math.Abs(from.Dot(along)) <= 1e-6 * distance * speed;
+        }
+
+        /// <summary>Whether the second edge's parameters <paramref name="u"/> and <paramref name="v"/> are one place on one
+        /// pass of it (an edge that passes twice through a place has two parameters there).</summary>
+        internal bool SamePlace(double u, double v)
+        {
+            _other.D1(u, out _, out Vector3D along);
+            return Math.Abs(u - v) * along.Magnitude <= 8 * _within;
+        }
+
+        // the normal of the plane through points of the two edges, for edges that have no face; zero if they are in a line
+        private static Vector3D PlaneOf(EdgeCurveAdaptor mine, Point3D a, Point3D b, Point3D c)
+        {
+            Point3D[] p =
+            [
+                mine.Value(mine.FirstParameter()), mine.Value(0.5 * (mine.FirstParameter() + mine.LastParameter())), mine.Value(mine.LastParameter()), a, c, b,
+            ];
+            Vector3D best = default;
+            double most = 0;
+            for (int i = 1; i < p.Length; i++)
+            {
+                for (int j = i + 1; j < p.Length; j++)
+                {
+                    Vector3D n = new Vector3D(p[i].X - p[0].X, p[i].Y - p[0].Y, p[i].Z - p[0].Z).Cross(new Vector3D(p[j].X - p[0].X, p[j].Y - p[0].Y, p[j].Z - p[0].Z));
+                    if (n.Magnitude > most)
+                    {
+                        most = n.Magnitude;
+                        best = n;
+                    }
+                }
+            }
+            return most > 0 ? best.Normalized() : default;
+        }
+
+        // the side of the second edge, at its parameter u, that the first edge's point at t is on: +1, -1, or 0 if unread
+        private int Side(double t, double u, in Point3D p)
+        {
+            double cross;
+            if (_minePcurve is not null && _otherPcurve is not null)
+            {
+                Point2D mine = _minePcurve.Value(t);
+                _otherPcurve.D1(u, out Point2D other, out Vector2D along);
+                cross = along.X * (mine.Y - other.Y) - along.Y * (mine.X - other.X);
+            }
+            else
+            {
+                _other.D1(u, out Point3D other, out Vector3D along);
+                cross = _normal.Dot(along.Cross(new Vector3D(p.X - other.X, p.Y - other.Y, p.Z - other.Z)));
+            }
+            return cross > 0 ? 1 : cross < 0 ? -1 : 0;
+        }
+
+        // Whether the first edge at t is together with the second, apart from it (and to which side), or past its end. The
+        // second edge is read by continuity: u is its parameter where the stretch was last read (NaN for none), and the
+        // foot found from there is the one that counts, so that another pass of the second edge through the same place is
+        // not this stretch. Where the edges are together u is moved on.
+        private Reading Read(double t, ref double u, out int side, out bool alongIt, out bool atEnd, out double distance)
+        {
+            side = 0;
+            alongIt = false;
+            atEnd = false;
+            Point3D p = _mine.Value(t);
+            double within = Max(_within, FloorUlps * Max(Math.Abs(p.X), Max(Math.Abs(p.Y), Math.Abs(p.Z))));
+            bool followed = false;
+            double near = 0, nearDistance = double.MaxValue, nearSpeed = 0;
+            if (!double.IsNaN(u))
+            {
+                followed = Foot(p, u, out near, out nearDistance, out nearSpeed);
+                if (nearDistance <= within)
+                {
+                    u = near;
+                    distance = nearDistance;
+                    return Reading.Together;
+                }
+            }
+            double toStart = p.DistanceTo(_otherStart), toEnd = p.DistanceTo(_otherEnd);
+            _onOther.Perform(p);
+            bool foot = _onOther.NbPoints() > 0;
+            distance = foot ? _onOther.LowerDistance() : double.MaxValue;
+            if (Min(distance, Min(toStart, toEnd)) <= within)
+            {
+                double there = foot && distance <= Min(toStart, toEnd) ? _onOther.LowerDistanceParameter() : toEnd < toStart ? _otherLast : _otherFirst;
+                distance = Min(distance, Min(toStart, toEnd));
+                if (!followed || Math.Abs(there - near) * nearSpeed <= 4 * (nearDistance + within))
+                {
+                    u = there;
+                    return Reading.Together;
+                }
+                // the second edge is within reach at another pass of it; the pass followed is apart
+                side = Side(t, near, p);
+                distance = nearDistance;
+                return Reading.Apart;
+            }
+            if (followed)
+            {
+                side = Side(t, near, p);
+                distance = nearDistance;
+                return Reading.Apart;
+            }
+            if (foot && distance <= Min(toStart, toEnd))
+            {
+                side = Side(t, _onOther.LowerDistanceParameter(), p);
+                return Reading.Apart;
+            }
+            atEnd = toEnd < toStart;
+            Point3D end = atEnd ? _otherEnd : _otherStart;
+            Vector3D outward = atEnd ? _outAtEnd : _outAtStart;
+            Vector3D off = new(p.X - end.X, p.Y - end.Y, p.Z - end.Z);
+            double past = off.Dot(outward);
+            distance = Min(toStart, toEnd);
+            if (past > 0)
+            {
+                // past the second edge's end: along its run-on if no further to the side than onwards
+                double aside = Math.Sqrt(Max(0, off.Dot(off) - past * past));
+                alongIt = aside <= past;
+                side = Side(t, atEnd ? _otherLast : _otherFirst, p);
+                return Reading.Past;
+            }
+            side = Side(t, atEnd ? _otherLast : _otherFirst, p);
+            return Reading.Apart;
+        }
+
+        /// <summary>
+        /// How the stretch through the first edge's point at <paramref name="t"/>, which is at <paramref name="u"/> on the
+        /// second edge, ends towards <paramref name="limit"/> (a parameter of the first edge, its start or end or a place
+        /// between): <paramref name="reached"/> if the edges are together all the way there, where the second edge is then
+        /// at <paramref name="uThere"/>. Read at steps that double from twice what the edges can be told apart by, so a
+        /// crossing at any angle parts within a few steps, and that are never more than a part of the span of either edge
+        /// they are on (<see cref="_perSpan"/> places a span, and each span's ends): on a span both curves are one
+        /// polynomial each, so their distance can't rise and fall again between two places read by much more than it is at
+        /// them. Where it comes within half of the limit and falls again, the highest place is looked for.
+        /// </summary>
+        internal Way Follow(double t, double u, bool forward, double limit, out bool reached, out double uThere)
+        {
+            double range = _last - _first;
+            reached = false;
+            uThere = u;
+            bool toTheEnd = limit == (forward ? _last : _first);
+            if (forward ? t >= limit - 1e-12 * range : t <= limit + 1e-12 * range)
+            {
+                reached = true;
+                return new Way(Ending.FirstEnds, 0, limit);
+            }
+            _mine.D1(t, out Point3D at, out Vector3D speed);
+            double within = Max(_within, FloorUlps * Max(Math.Abs(at.X), Max(Math.Abs(at.Y), Math.Abs(at.Z))));
+            double doubling = speed.Magnitude * range > 2 * within ? 2 * within / speed.Magnitude : range;
+            double together = t, before = t, beforeDistance = 0, togetherDistance = 0, beforeU = u;
+            for (int k = 0; k < MostSteps; k++, doubling *= 2)
+            {
+                if ((k & 255) == 255)
+                {
+                    Cancellation.ThrowIfRequested();
+                }
+                double step = Max(1e-9 * range, Min(doubling, Min(Ahead(_mineBreaks, together, forward), OthersAhead(together, uThere, forward))));
+                double next = forward ? together + step : together - step;
+                bool last = forward ? next >= limit - 1e-12 * range : next <= limit + 1e-12 * range;
+                if (last)
+                {
+                    next = limit;
+                }
+                double uNext = uThere;
+                Reading reading = Read(next, ref uNext, out int side, out _, out _, out double distance);
+                if (reading == Reading.Apart)
+                {
+                    return new Way(Ending.Parts, side, together);
+                }
+                if (reading == Reading.Past)
+                {
+                    return PastTheEnd(together, next, uThere);
+                }
+                if (togetherDistance > 0.5 * within && togetherDistance >= beforeDistance && togetherDistance >= distance && together != before
+                    && Swells(before, together, next, togetherDistance, beforeU, out int swellSide))
+                {
+                    return new Way(Ending.Parts, swellSide, before);
+                }
+                before = together;
+                beforeDistance = togetherDistance;
+                beforeU = uThere;
+                together = next;
+                togetherDistance = distance;
+                uThere = uNext;
+                if (last)
+                {
+                    reached = true;
+                    return new Way(toTheEnd ? Ending.FirstEnds : Ending.Parts, 0, limit);
+                }
+            }
+            return new Way(Ending.Parts, 0, together);
+        }
+
+        // how far the first edge can go from t, where the second is at u, before the second has gone a part of its span
+        private double OthersAhead(double t, double u, bool forward)
+        {
+            if (double.IsNaN(u))
+            {
+                return double.MaxValue;
+            }
+            _mine.D1(t, out _, out Vector3D mine);
+            _other.D1(Math.Clamp(u, _otherFirst, _otherLast), out _, out Vector3D other);
+            double fast = mine.Magnitude, its = other.Magnitude;
+            if (!(fast > 0) || !(its > 0))
+            {
+                return double.MaxValue;
+            }
+            bool sameWay = mine.Dot(other) >= 0;
+            double ahead = Ahead(_otherBreaks, Math.Clamp(u, _otherFirst, _otherLast), forward == sameWay);
+            return ahead == double.MaxValue ? ahead : ahead * its / fast;
+        }
+
+        // Between three places read as together, the middle one the furthest apart: whether the edges are apart at the
+        // highest place between them (looked for by golden section, four places), and to which side
+        private bool Swells(double a, double b, double c, double atB, double u, out int side)
+        {
+            side = 0;
+            for (int k = 0; k < 4; k++)
+            {
+                bool onwards = Math.Abs(c - b) > Math.Abs(b - a);
+                double x = onwards ? b + 0.381966 * (c - b) : b - 0.381966 * (b - a);
+                double uThere = u;
+                Reading reading = Read(x, ref uThere, out int sideThere, out _, out _, out double distance);
+                if (reading == Reading.Apart)
+                {
+                    side = sideThere;
+                    return true;
+                }
+                if (reading == Reading.Past)
+                {
+                    return false;
+                }
+                if (distance > atB)
+                {
+                    if (onwards)
+                    {
+                        a = b;
+                    }
+                    else
+                    {
+                        c = b;
+                    }
+                    b = x;
+                    atB = distance;
+                }
+                else if (onwards)
+                {
+                    c = x;
+                }
+                else
+                {
+                    a = x;
+                }
+            }
+            return false;
+        }
+
+        // between a place where the edges are together and one where the first is past the second's end: whether the first
+        // leaves the second's end along its run-on (the second edge ended on the stretch) or to a side (they part)
+        private Way PastTheEnd(double together, double past, double u)
+        {
+            double uThere = u;
+            Read(past, ref uThere, out int side, out bool alongIt, out bool atEnd, out _);
+            for (int k = 0; k < 60 && Math.Abs(past - together) > 1e-14 * (_last - _first); k++)
+            {
+                double middle = 0.5 * (together + past);
+                uThere = u;
+                Reading reading = Read(middle, ref uThere, out int sideThere, out bool alongThere, out bool atEndThere, out _);
+                if (reading == Reading.Apart)
+                {
+                    return new Way(Ending.Parts, sideThere, together);
+                }
+                if (reading == Reading.Together)
+                {
+                    together = middle;
+                    u = uThere;
+                }
+                else
+                {
+                    past = middle;
+                    side = sideThere;
+                    alongIt = alongThere;
+                    atEnd = atEndThere;
+                }
+            }
+            return alongIt ? new Way(Ending.SecondEnds, 0, together, atEnd) : new Way(Ending.Parts, side, together);
+        }
+    }
+
+    // The tests' hook: told of every pair of edges whose points were read, on the flow that set it (none outside the tests)
+    private static readonly AsyncLocal<Action<int, IReadOnlyList<(Point3D At, int Turn)>>?> StretchHook = new();
+
+    /// <summary>For the tests: <paramref name="read"/> is told, of every pair of edges read on this flow until the result
+    /// is disposed, how many points the 2D intersection found on the pair, and of those that make a vertex where each is
+    /// and the turn read for it (0 where the tangents at the point are read).</summary>
+    internal static IDisposable OnStretches(Action<int, IReadOnlyList<(Point3D At, int Turn)>> read)
+    {
+        Action<int, IReadOnlyList<(Point3D At, int Turn)>>? before = StretchHook.Value;
+        StretchHook.Value = read;
+        return new RestoreHook(() => StretchHook.Value = before);
+    }
+
+    private sealed class RestoreHook(Action restore) : IDisposable
+    {
+        public void Dispose() => restore();
+    }
+
+    // whether the vertex at an edge's start (end false) or end is also one of the other edge's ends, as the test at the ends
+    // of EdgeInter reads it: one vertex, or two within the tolerance asked
+    private static bool EndMeets(in Edge edge, bool end, in Edge other, double tol)
+    {
+        Exploration.Vertices(edge, out Vertex first, out Vertex last);
+        Exploration.Vertices(other, out Vertex otherFirst, out Vertex otherLast);
+        Vertex mine = end ? last : first;
+        if (mine.IsDefault)
+        {
+            return false;
+        }
+        foreach (Vertex its in (Vertex[])[otherFirst, otherLast])
+        {
+            if (!its.IsDefault && (mine.IsSame(its) || Tool.Pnt(mine).DistanceTo(Tool.Pnt(its)) < tol))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // whether a stretch ends, that way along the first edge, at an end where the two edges' ends meet
+    private static bool EndsAtAMeeting(in Edge e1, in Edge e2, StretchReader.Way way, bool forward, double tol) => way.Ending switch
+    {
+        StretchReader.Ending.FirstEnds => EndMeets(e1, forward, e2, tol),
+        StretchReader.Ending.SecondEnds => EndMeets(e2, way.AtOthersEnd, e1, tol),
+        _ => false,
+    };
+
+    /// <summary>
+    /// Kerf (decision 3553): which of the points the 2D intersection found on two edges make a vertex. OCCT makes one of
+    /// every point <c>Geom2dInt</c> returns, at a fixed 2D tolerance of 1e-7. Two section edges that lie along each other
+    /// (a pipe's section with its neighbouring pipe, carried on past that pipe's side edge along the next face, and that
+    /// face's own section with the first pipe: the same curve fitted twice, measured 2e-9 to 5e-8 apart on OCCT's CHE900
+    /// part) come back as one segment, or as several with points between them, as the fits' noise falls; a point there
+    /// became a vertex in the middle of the edge, the loops of both faces using the edge didn't close, and the faces went
+    /// into the shell untrimmed.
+    /// <para>The rule: points with the edges together all the way between them are on one stretch, read along the first
+    /// edge each way until the edges part (to a side of the second edge) or an edge ends while still on the other. A
+    /// stretch the edges part from to opposite sides is a crossing, however long they run together first: one vertex, at
+    /// the middle point of those found, and <paramref name="crossing"/> gives the turn its orientations are worked out
+    /// by, read from the two sides, as the tangents at a point inside the stretch only show the fits' noise. One they part
+    /// from both ways to the same side, with several points on it, is a touch along a stretch: no vertex (one point alone
+    /// is kept as OCCT makes it). Where the edges part one way and an edge ends the other, the point nearest the parting
+    /// is kept. Where an edge ends each way, the two outermost points are kept, unless the two edges' ends meet at one of
+    /// those ends and the edges are together all the way there, read along either edge: they are then one curve, joined
+    /// at that end, and no point makes a vertex. So a point is dropped only where another on its stretch is kept, on a
+    /// touch several points long, or on one curve fitted twice. Points are on one stretch only on one pass of the second
+    /// edge: where it passes twice through a place, each pass has its own.</para>
+    /// <para>The reading is a sampling, dense by the edges' spans (see <see cref="StretchReader.Follow"/>), not a proof: a
+    /// separation that rises above what the edges can be told apart by and falls again between two places read, with
+    /// neither near it, is not seen (decision 3553 says where that can be).</para>
+    /// </summary>
+    /// <param name="e1">The first edge.</param>
+    /// <param name="e2">The second edge.</param>
+    /// <param name="ce1">The first edge's curve (on the face, if it has one).</param>
+    /// <param name="ce2">The second edge's curve.</param>
+    /// <param name="pcurve1">The first edge's curve in the face's parameters; null for edges with no face, whose sides
+    /// are then read by the plane the two lie in.</param>
+    /// <param name="pcurve2">The second edge's curve in the face's parameters, or null.</param>
+    /// <param name="t1">The points' parameters on the first edge.</param>
+    /// <param name="t2">The points' parameters on the second edge.</param>
+    /// <param name="tol">The tolerance within which the edges' ends meet (the one the test at the ends uses).</param>
+    /// <param name="crossing">For each point, the sign that stands for the cross product of the second edge's tangent
+    /// with the first's, or 0 to read the tangents at the point.</param>
+    /// <returns>For each point, whether it is dropped.</returns>
+    internal static bool[] OnSharedStretches(in Edge e1, in Edge e2, EdgeCurveAdaptor ce1, EdgeCurveAdaptor ce2, Curve2D? pcurve1, Curve2D? pcurve2,
+                                             IReadOnlyList<double> t1, IReadOnlyList<double> t2, double tol, out int[] crossing)
+    {
+        int n = t1.Count;
+        bool[] dropped = new bool[n];
+        crossing = new int[n];
+        StretchReader? reader = n == 0 ? null : StretchReader.Create(e1, e2, ce1, pcurve1, pcurve2);
+        if (reader is null)
+        {
+            return dropped;
+        }
+        List<int> order = [];
+        for (int i = 0; i < n; i++)
+        {
+            if (!global::Kerf.Engine.Foundation.Precision.IsInfinite(t1[i]) && !global::Kerf.Engine.Foundation.Precision.IsInfinite(t2[i]))
+            {
+                order.Add(i);
+            }
+        }
+        order.Sort((a, b) => t1[a] != t1[b] ? t1[a].CompareTo(t1[b]) : a.CompareTo(b));
+        StretchReader? turned = null;
+        StretchReader.Way before = default;
+
+        // How the stretch through point i ends forwards or backwards along the first edge, j being the next point found
+        // that way (-1 for none): joins if the edges are together all the way to j and j is on the same pass of the second
+        // edge. A point at the same place on another pass of the second edge is no part of this stretch, and is read past.
+        StretchReader.Way Leaves(int i, bool forward, int j, out bool joins)
+        {
+            joins = false;
+            double end = forward ? reader.Last : reader.First;
+            if (j >= 0)
+            {
+                StretchReader.Way way = reader.Follow(t1[i], t2[i], forward, t1[j], out bool reached, out double there);
+                if (!reached)
+                {
+                    return way;
+                }
+                if (reader.SamePlace(there, t2[j]))
+                {
+                    joins = true;
+                    return way;
+                }
+            }
+            return reader.Follow(t1[i], t2[i], forward, end, out _, out _);
+        }
+
+        for (int from = 0; from < order.Count;)
+        {
+            Cancellation.ThrowIfRequested();
+            int to = from;
+            StretchReader.Way on;
+            while (true)
+            {
+                on = Leaves(order[to], forward: true, to + 1 < order.Count ? order[to + 1] : -1, out bool joins);
+                if (!joins)
+                {
+                    break;
+                }
+                to++;
+            }
+            StretchReader.Way back = Leaves(order[from], forward: false, from > 0 ? order[from - 1] : -1, out bool joinsBefore);
+            if (joinsBefore)
+            {
+                // read forwards from the point before, the edges were apart between the two: they part there, to that side
+                back = new StretchReader.Way(StretchReader.Ending.Parts, before.Ending == StretchReader.Ending.Parts ? before.Side : 0, t1[order[from]]);
+            }
+            before = on;
+            // what the stretch keeps: nothing, one point, or its two outermost
+            bool backParts = back.Ending == StretchReader.Ending.Parts, onParts = on.Ending == StretchReader.Ending.Parts;
+            int kept = order[(from + to) / 2], keptToo = -1;
+            if (!backParts && !onParts)
+            {
+                // an edge ends on the stretch each way: the points between the outermost mark nothing
+                kept = order[from];
+                keptToo = order[to];
+                if (EndsAtAMeeting(e1, e2, back, forward: false, tol) || EndsAtAMeeting(e1, e2, on, forward: true, tol))
+                {
+                    // one curve joined at an end, if the same read along the second edge parts neither way either
+                    turned ??= StretchReader.Create(e2, e1, ce2, pcurve2, pcurve1);
+                    int low = order[from], high = order[from];
+                    for (int k = from; k <= to; k++)
+                    {
+                        low = t2[order[k]] < t2[low] ? order[k] : low;
+                        high = t2[order[k]] > t2[high] ? order[k] : high;
+                    }
+                    if (turned is not null
+                        && turned.Follow(t2[low], t1[low], forward: false, turned.First, out _, out _).Ending != StretchReader.Ending.Parts
+                        && turned.Follow(t2[high], t1[high], forward: true, turned.Last, out _, out _).Ending != StretchReader.Ending.Parts)
+                    {
+                        kept = keptToo = -1;
+                    }
+                }
+            }
+            else if (!backParts || !onParts)
+            {
+                // the edges part one way and an edge ends the other: the point nearest the parting is where they meet
+                kept = order[backParts ? from : to];
+            }
+            else if (back.Side * on.Side < 0)
+            {
+                // a crossing: one vertex, its turn read from the two sides
+                crossing[kept] = on.Side;
+            }
+            else if (back.Side * on.Side > 0 && to > from)
+            {
+                // the edges touch along the stretch and part to the side they came from: nothing crosses
+                kept = -1;
+            }
+            for (int k = from; k <= to; k++)
+            {
+                dropped[order[k]] = order[k] != kept && order[k] != keptToo;
+            }
+            from = to + 1;
+        }
+        if (StretchHook.Value is { } told)
+        {
+            List<(Point3D At, int Turn)> made = [];
+            foreach (int i in order)
+            {
+                if (!dropped[i])
+                {
+                    made.Add((ce1.Value(t1[i]), crossing[i]));
+                }
+            }
+            told(order.Count, made);
+        }
+        return dropped;
+    }
+
+    /// <summary>Kerf (decision 3553): whether one point the 2D intersection found, at <paramref name="t1"/> on
+    /// <paramref name="e1"/> and <paramref name="t2"/> on <paramref name="e2"/>, makes no vertex (see
+    /// <see cref="OnSharedStretches"/>): the rule for a point on its own, for edges with or without a face.</summary>
+    internal static bool OnASharedStretch(in Edge e1, in Edge e2, EdgeCurveAdaptor ce1, EdgeCurveAdaptor ce2, double t1, double t2, double tol) =>
+        OnSharedStretches(e1, e2, ce1, ce2, null, null, [t1], [t2], tol, out _)[0];
+
     private static void EdgeInter(in Face F,
                                   FaceSurfaceAdaptor bAsurf,
                                   in Edge e1,
@@ -379,7 +1095,8 @@ internal static class Inter2d
                                   AsDes asDes,
                                   double tol,
                                   bool withOri,
-                                  IndexedMap<Shape, NCollection_List<Shape>> aDMVV)
+                                  IndexedMap<Shape, NCollection_List<Shape>> aDMVV,
+                                  bool sharedStretches)
     {
 
         if (e1.IsSame(e2))
@@ -439,8 +1156,29 @@ internal static class Inter2d
             CurveAdaptor2D gac1 = new(pcurve1!, f[1], l[1]);
             CurveAdaptor2D gac2 = new(pcurve2!, f[2], l[2]);
             GInter inter2d = new(gac1, gac2, tolDub, tolDub);
+            // Kerf (decision 3553): of the points on a stretch the two edges run together on, only those that mark
+            // something make a vertex (a crossing, a parting, an edge's end), and none where the edges are one curve
+            // joined at an end
+            bool[]? dropped = null;
+            int[]? crossing = null;
+            NCollection_Sequence<int> resCrossings = new();
+            if (sharedStretches && !withDegen && inter2d.PointCount > 0)
+            {
+                double[] on1 = new double[inter2d.PointCount], on2 = new double[inter2d.PointCount];
+                for (i = 1; i <= inter2d.PointCount; i++)
+                {
+                    on1[i - 1] = inter2d.Point(i).ParamOnFirst();
+                    on2[i - 1] = inter2d.Point(i).ParamOnSecond();
+                }
+                dropped = OnSharedStretches(e1, e2, ce1, ce2, pcurve1, pcurve2, on1, on2, tol, out crossing);
+            }
             for (i = 1; i <= inter2d.PointCount; i++)
             {
+                if (dropped is not null && dropped[i - 1])
+                {
+                    continue;
+                }
+                resCrossings.Append(crossing is null ? 0 : crossing[i - 1]);
                 Point3D p3d;
                 if (withDegen)
                 {
@@ -503,12 +1241,23 @@ internal static class Inter2d
                         v2or = v2or.Reversed();
                     }
                     double crossProd = v2or.Cross(V1);
+                    // Kerf (decision 3553): a point standing for a stretch the edges cross over takes the turn read from
+                    // the stretch's two sides; the tangents at the point show only the fits' noise
+                    int turn = resCrossings[i];
+                    if (turn != 0)
+                    {
+                        crossProd = e2.Orientation == Reversed ? -turn : turn;
+                    }
                     // OCCT_DEBUG output left out
                     if (crossProd > 0.0)
                     {
                         oo1 = Forward;
                     }
                     crossProd = v1or.Cross(V2);
+                    if (turn != 0)
+                    {
+                        crossProd = e1.Orientation == Reversed ? turn : -turn;
+                    }
                     if (crossProd > 0.0)
                     {
                         oo2 = Forward;
@@ -1698,7 +2447,9 @@ internal static class Inter2d
     /// Computes the intersections between the edges stored in <paramref name="asDes"/> as descendants of
     /// <paramref name="f"/>: two edges are intersected if one of them is in <paramref name="newEdges"/>. When all faces
     /// of the shape are treated, the intersection vertices have to be fused with <see cref="FuseVertices"/>;
-    /// <paramref name="dmvv"/> collects the vertices to fuse.
+    /// <paramref name="dmvv"/> collects the vertices to fuse. Kerf (decision 3553): with
+    /// <paramref name="sharedStretches"/>, a stretch two edges run together on makes one vertex at most
+    /// (<see cref="OnSharedStretches"/>); without it, every point found makes one, as in OCCT.
     /// </summary>
     public static void Compute(AsDes asDes,
                                in Face f,
@@ -1706,7 +2457,8 @@ internal static class Inter2d
                                double tol,
                                Dictionary<Shape, NCollection_List<Shape>> edgeIntEdges,
                                IndexedMap<Shape, NCollection_List<Shape>> dmvv,
-                               ProgressRange range = default)
+                               ProgressRange range = default,
+                               bool sharedStretches = false)
     {
 
         // Do not intersect the edges of face
@@ -1789,7 +2541,7 @@ internal static class Inter2d
                 {
 
                     Shape localShape = f.Oriented(Forward);
-                    EdgeInter(ShapeCasts.Face(localShape), bAsurf, e1, e2, asDes, tol, true, dmvv);
+                    EdgeInter(ShapeCasts.Face(localShape), bAsurf, e1, e2, asDes, tol, true, dmvv, sharedStretches);
                     //          EdgeInter(TopoDS::Face(F.Oriented(TopAbs_FORWARD)),E1,E2,AsDes,Tol,true);
                 }
                 it2LE.Next();

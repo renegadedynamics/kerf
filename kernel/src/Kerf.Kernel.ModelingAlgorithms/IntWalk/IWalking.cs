@@ -44,6 +44,9 @@ internal class IWalking<TheIWFunction, TheIWLine>
     private readonly NCollection_Sequence<PathPoint> _seqSingle = new();
     private double _fleche;
     private double _pas;
+
+    // Kerf: the steps the walking has tried since it last read the cancellation in force
+    private int _looks;
     private readonly math_Vector _tolerance = new(1, 2);
     private double _epsilon;
     private bool _reversed;
@@ -90,6 +93,16 @@ internal class IWalking<TheIWFunction, TheIWLine>
         _fleche = deflection;
         _pas = step;
         _epsilon = epsilon * epsilon;
+    }
+
+    // Kerf: every 64 steps tried, the cancellation in force is read, so a line of any length stops when asked (never hang
+    // Swarf; decision 3577)
+    private void Look()
+    {
+        if ((++_looks & 63) == 0)
+        {
+            Cancellation.ThrowIfRequested();
+        }
     }
 
     /// <summary>True if the computation succeeded.</summary>
@@ -1613,6 +1626,7 @@ internal class IWalking<TheIWFunction, TheIWLine>
                 int nbBadRootIter = 0; // consecutive iterations where Root > Tolerance
                 while (!arrive)
                 {
+                    Look();
                     cadre = Cadrage(bornInf, bornSup, uVap, ref pasC, stepSign);
                     //  Border?
 
@@ -1706,6 +1720,13 @@ internal class IWalking<TheIWFunction, TheIWLine>
                                         MakeBorderPoint(uVap[1], uVap[2], func, ref psol);
                                         tgtend = func.IsTangent();
                                         n = -n;
+                                    }
+                                    else
+                                    {
+                                        // Kerf (decision 84805): the line was cut at a stop point already marked, and ends on
+                                        // it. OCCT leaves here whatever point was last looked at, another line's end, and the
+                                        // line ended there, 3.0 away on a ring of 1.5
+                                        psol.SetValue(func.Point(), _reversed, uVap[1], uVap[2]);
                                     }
                                 }
                             }
@@ -2185,6 +2206,7 @@ internal class IWalking<TheIWFunction, TheIWLine>
                 int nbBadRootIter = 0; // consecutive iterations where Root > Tolerance
                 while (!arrive)
                 { // as no test of stop is passed
+                    Look();
                     cadre = Cadrage(bornInf, bornSup, uvap, ref pasC, stepSign); // border?
 
                     rsnld.Perform(func, uvap, bornInf, bornSup);
@@ -2340,6 +2362,13 @@ internal class IWalking<TheIWFunction, TheIWLine>
                                             tgtend = true;
                                         }
                                         n = -n;
+                                    }
+                                    else
+                                    {
+                                        // Kerf (decision 84805): the line was cut at a stop point already marked, and ends on
+                                        // it. OCCT leaves here whatever point was last looked at, another line's end, and the
+                                        // line ended there, 3.0 away on a ring of 1.5
+                                        psol.SetValue(func.Point(), _reversed, uvap[1], uvap[2]);
                                     }
                                     arrive = (_wd2[i].etat == 12); // the line is open
                                 }

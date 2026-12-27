@@ -662,8 +662,9 @@ internal static partial class FilletLimits
         double slack = ownSize ? Tolerance * (areaChange is null ? Math.Max(area, areaAfter) : area) : 0;
         double perimeter = ownSize ? 10 * Tolerance * Math.Sqrt(area) : 0;
         if (Math.Abs(after - volume) > Allowed(volume, ownSize) + slack || (areaChange is not null && Math.Abs(areaAfter - area) > Allowed(area, ownSize) + perimeter)
-            || Validity.Problem(solid, "The fillet") is not null)
+            || Validity.Problem(solid, "The fillet") is not null || KeptTwice(shape, solid, made.Select(static m => m.Source).Where(static m => m.Type == ShapeKind.Edge).Select(static m => ShapeCasts.Edge(m))) is not null)
         {
+            // The last is what the check of the volume can't see: rounds that overlap, each kept whole, add up to just what it asks (decision 87102)
             return null;
         }
 
@@ -672,7 +673,9 @@ internal static partial class FilletLimits
         solid = BrepLibrary.RegularityEncoded(solid, newEdges, out History coded);
 
         // The new faces, and the edges they came from; the Boolean knows the rest
-        history.Merge(coded);
+        history.Merge(coded, keepsMakers: true);
+        var sources = new Dictionary<Shape, List<Shape>>(ShapeHasher.Instance);
+        var had = new HashSet<Shape>(shape.AllFaces().SelectMany(f => history.Modified(f).Append(f)), ShapeHasher.Instance);
         foreach ((Shape source, Func<Face, bool> isNew) in made)
         {
             Face[] faces = [.. solid.AllFaces().Where(isNew)];
@@ -680,15 +683,70 @@ internal static partial class FilletLimits
             {
                 return null;
             }
-            foreach (Face face in faces)
+            foreach (Face face in OwnOf(source, faces, had))
+            {
+                (sources.TryGetValue(face, out List<Shape>? of) ? of : sources[face] = []).Add(source);
+            }
+        }
+        foreach ((Shape face, List<Shape> of) in sources)
+        {
+            foreach (Shape source in Beside(ShapeCasts.Face(face), of))
             {
                 history.AddGenerated(source, face);
             }
+        }
+        foreach ((Shape source, _) in made)
+        {
             history.Remove(source);
         }
         // Checked valid above: the operation needn't check it again, as the coding of its edges doesn't change that
         Shape built = solid;
         return new EngineOutcome(true, () => built, history, Valid: true);
+    }
+
+    // Of the faces on the surface of a source's round, those it made (decision 77012): one the shape already had is an earlier round of
+    // another edge in one line with it, unless it is as near to the edge as any, when the new round was merged into it
+    private static IEnumerable<Face> OwnOf(Shape source, Face[] faces, HashSet<Shape> had)
+    {
+        if (source.Type != ShapeKind.Edge || faces.Length < 2 || !faces.Any(f => had.Contains(f)))
+        {
+            return faces;
+        }
+        double[] off = [.. faces.Select(f => Off(f, ShapeCasts.Edge(source)))];
+        double least = off.Min();
+        return faces.Where((f, i) => !had.Contains(f) || off[i] <= least + Math.Max(Tolerance, 1e-3 * least));
+    }
+
+    // Which of the sources a new face is on the surface of made it: edges in one line, or on one circle, have rounds on one
+    // surface, so the surface alone gives each the other's too (decision 77006). Those the face is beside, as near to a point of
+    // the edge as to any point of them all: a round is the same way off its own edge everywhere
+    private static IEnumerable<Shape> Beside(Face face, List<Shape> sources)
+    {
+        if (sources.Count < 2 || sources.Any(static s => s.Type != ShapeKind.Edge))
+        {
+            return sources;
+        }
+        double[] off = [.. sources.Select(s => Off(face, ShapeCasts.Edge(s)))];
+        double least = off.Min();
+        return double.IsFinite(least) ? sources.Where((_, i) => off[i] <= least + Math.Max(Tolerance, 1e-3 * least)) : sources;
+    }
+
+    // How near a face comes to 16 points along an edge
+    private static double Off(Face face, Edge edge)
+    {
+        var curve = new EdgeCurveAdaptor(edge);
+        double first = curve.FirstParameter(), last = curve.LastParameter();
+        const int points = 16;
+        double least = double.PositiveInfinity;
+        for (int i = 0; i < points; i++)
+        {
+            Point3D p = curve.Value(first + (i + 0.5) / points * (last - first));
+            if (Kerf.Measurement.MeasureOperations.Distance(face, new MakeVertex(p).Vertex()).TryGetValue(out var d))
+            {
+                least = Math.Min(least, d.Value);
+            }
+        }
+        return least;
     }
 
     /// <summary>The faces an answer kept from the shape as they were, those the shape lost, and those the answer added.</summary>
@@ -805,7 +863,27 @@ internal static partial class FilletLimits
         {
             history.Remove(edge);
         }
+        DropAbsent(history, shape, ball);
         return Checked(shape, ball, history, cuts);
+    }
+
+    /// <summary>
+    /// Says of each edge and vertex of <paramref name="shape"/> that is neither in <paramref name="result"/> nor modified that it was
+    /// removed: for a result built here by replacing whole faces, which keeps everything it doesn't name, so that what isn't in it
+    /// went with a face that was replaced. Nothing said so before, and the record called every such edge removed by its silence
+    /// (decision 74001).
+    /// </summary>
+    private static void DropAbsent(History history, Shape shape, Shape result)
+    {
+        var present = new HashSet<Shape>(ShapeHasher.Instance);
+        Exploration.MapShapes(result, present);
+        foreach (Shape s in shape.AllEdges().Select(static e => (Shape)e).Concat(shape.AllVertices().Select(static v => (Shape)v)))
+        {
+            if (!present.Contains(s) && !history.IsRemoved(s) && history.Modified(s).Count == 0)
+            {
+                history.Remove(s);
+            }
+        }
     }
 
     /// <summary>What's cut from one corner, and how.</summary>
@@ -818,12 +896,12 @@ internal static partial class FilletLimits
         /// <summary>Whether <see cref="PastWidth"/> is the face's own width, what fits, not the least found at the points asked.</summary>
         public bool PastExact { get; init; }
 
-        /// <summary>Whether both contacts run past their faces' ends at the same place along the edge (decision 93504, placeholder):
+        /// <summary>Whether both contacts run past their faces' ends at the same place along the edge (decision 3607):
         /// <see cref="PastWidth"/> is then the narrower face's least width there.</summary>
         public bool PastBoth { get; init; }
 
         /// <summary>Whether a contact runs past its face's end somewhere along the edge (3183's cut, whichever finds it), for the
-        /// check that the part's section beside the corner survives at the edge's ends (decision 93506, placeholder).</summary>
+        /// check that the part's section beside the corner survives at the edge's ends (decision 3609).</summary>
         public bool Past { get; init; }
 
         /// <summary>What the cut does to the volume: takes away where the corner is convex, adds where it's concave.</summary>

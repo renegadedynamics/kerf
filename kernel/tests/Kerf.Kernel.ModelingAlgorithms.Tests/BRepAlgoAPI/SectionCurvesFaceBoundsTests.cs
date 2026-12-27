@@ -8,7 +8,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
-/// <c>BooleanOperations.SectionCurves</c> (decision 92501) keeps its curves on both faces: the review's repros of the
+/// <c>BooleanOperations.SectionCurves</c> (decision 3636) keeps its curves on both faces: the review's repros of the
 /// direct route's answers that left a face (an edge lying on the other face over a part of it, lines past a face's end),
 /// a touch point beside a tangent circle, and the empty answer's warning. Each is judged by its closed form.
 /// </summary>
@@ -234,7 +234,7 @@ public class SectionCurvesFaceBoundsTests
     }
 
     // A sphere r = 1 and a cylinder r = 0.5 whose axis is d off the sphere's: near Viviani (d = 0.5) the curves pass a
-    // hair from the sphere's poles. Before decision 93302, 0.4999, 0.49999, 0.50001, 0.5001 and 0.5005 came back as a
+    // hair from the sphere's poles. Before decision 3716, 0.4999, 0.49999, 0.50001, 0.5001 and 0.5005 came back as a
     // success with no curves, only their vertices as points, and 0.497 to 0.4995 and 0.501 up to 2% long; now each is
     // the closed form's length on both routes. 0.49999 (1e-5 off the pole; its piece there lies within the 3D
     // approximation's 1e-5 of the sphere's seam) is refused, loud: it must never be a success that's short

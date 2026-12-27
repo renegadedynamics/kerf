@@ -9,7 +9,7 @@ using Xunit.Abstractions;
 namespace Kerf.Kernel.ModelingData.Tests;
 
 /// <summary>
-/// Decision 98301 (lane BPE2): the models added for surfaces of extrusion and revolution, periodic B-spline curves and
+/// Decision 3434 (lane BPE2): the models added for surfaces of extrusion and revolution, periodic B-spline curves and
 /// surfaces, parabolas, and offset curves and surfaces, checked as BPE's were, against an independent measure in fixed
 /// point at 2⁻²⁵⁶ (<see cref="ExactGeometry"/>: B-splines by their basis functions, a periodic one's parameter brought
 /// into its period exactly, revolution by Rodrigues' formula with the unit axis, offsets by their definitions): every
@@ -877,7 +877,7 @@ public class CurveOnSurfaceProofMoreTests(ITestOutputHelper output)
     // proved; one a thousandth over proved at δ = 1e-7, and at δ = 1e-10 one 1e-12 over (a hundredth), the margin a
     // Boolean's tolerance of 1e-7 carries (1e-5 of it): a thousandth of 1e-10 is under the models' rounding at a
     // point here, about 1e-13 on geometry of size 5 (cosine and sine taken within 8 ulps, de Boor's steps on weights
-    // 1e-2 to 1e2, the unit axis), and stays Unproved, never Proved wrongly (decision 98901)
+    // 1e-2 to 1e2, the unit axis), and stays Unproved, never Proved wrongly (decision 3436)
     [Theory]
     [MemberData(nameof(Tight))]
     public void Tight_curves_on_the_new_surfaces_meet_the_bar(string kind, double delta, double far)

@@ -1339,8 +1339,8 @@ public class GeomFill_Gordon_Test
     }
 
     // Kerf: a network of rational lines of degree 24 whose middle weights differ from profile to profile, so its contact
-    // weights are inconsistent (decision 96101): lifting either family would pass degree 25. (Native's degree-9 network
-    // of identical rational lines overflowed only in the 3D sum, degree 27; it is consistent, and since decision 98001
+    // weights are inconsistent (decision 3520): lifting either family would pass degree 25. (Native's degree-9 network
+    // of identical rational lines overflowed only in the 3D sum, degree 27; it is consistent, and since decision 3549
     // built at degree 9.)
     private static (NCollection_Array1<Curve3D> Profiles, NCollection_Array1<Curve3D> Guides) DegreeOverflowNetwork()
     {
@@ -1375,7 +1375,7 @@ public class GeomFill_Gordon_Test
     [Fact]
     public void NetworkSurface_ConsistentDegreeNineRationalNetworkIsSummedAtItsDegree()
     {
-        // Kerf (decision 98001): native's overflow case, identical rational lines of degree 9: consistent weights, summed
+        // Kerf (decision 3549): native's overflow case, identical rational lines of degree 9: consistent weights, summed
         // in homogeneous coordinates at degree 9 (native summed in 3D, degree 27, past 25, and refused). The lines are
         // placed where the others reach at the network's parameters (their parametrization isn't uniform), so they meet
         double Reach(double t) => makeRationalLineBSpline(new Point3D(0, 0, 0), new Point3D(1, 0, 0), 9).Value(t).X;
@@ -1476,7 +1476,7 @@ public class GeomFill_Gordon_Test
             {
                 double aVParam = (double)aVIdx / THE_NB_QUALITY_SAMPLES;
                 double aV = aVMin + aVParam * (aVMax - aVMin);
-                // Kerf: the lines' parametrizations differ from profile to profile (decision 98001's overflow network),
+                // Kerf: the lines' parametrizations differ from profile to profile (decision 3549's overflow network),
                 // so the surface is checked against the unit square itself: in its plane and inside it
                 Point3D aPoint = aSurface.Value(aU, aV);
                 double anOutside = Math.Max(Math.Max(-aPoint.X, aPoint.X - 1.0), Math.Max(-aPoint.Y, aPoint.Y - 1.0));

@@ -47,7 +47,7 @@ internal static class BRepTestPipeShellCommands
 
     private static Session Of(DrawInterpreter theDI) => theSessions.GetValue(theDI, static _ => new Session());
 
-    /// <summary>For tests only: this interpreter's current sweep states its fit's error, Kerf's default (decision 93202),
+    /// <summary>For tests only: this interpreter's current sweep states its fit's error, Kerf's default (decision 3428),
     /// not OCCT's tolerances, which Draw-lite's sweeps otherwise state for native parity.</summary>
     internal static void StateHonestly(DrawInterpreter theDI)
     {
@@ -394,7 +394,7 @@ internal static class BRepTestPipeShellCommands
             }
         }
 
-        // Draw-lite is the native-parity harness: its sweeps state tolerances as OCCT does (decision 93202), so the corpus
+        // Draw-lite is the native-parity harness: its sweeps state tolerances as OCCT does (decision 3428), so the corpus
         // scripts and the oracles that run through it compare with native at native's own stated tolerances. Kerf's
         // default, the fit's error stated honestly, is untouched outside this harness
         aSession.Sweep = new MakePipeShell(global::Kerf.Engine.Topology.ShapeCasts.Wire(Spine)) { StatesAsOcct = true };

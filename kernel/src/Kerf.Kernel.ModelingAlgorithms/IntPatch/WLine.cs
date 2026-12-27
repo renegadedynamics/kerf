@@ -495,6 +495,7 @@ internal class WLine : PointLine, IWLine<WLine>
         bool encoreunefois;
         do
         {
+            Cancellation.ThrowIfRequested(); // Kerf: a pass for each vertex made
             nbvtx = VertexCount;
             encoreunefois = false;
             for (i = 1; i <= nbvtx && !encoreunefois; i++)
@@ -726,34 +727,41 @@ internal class WLine : PointLine, IWLine<WLine>
         //----------------------------------------------------
         //-- On detecte les points confondus dans la LineOn2S
         double dmini = global::Kerf.Engine.Foundation.Precision.SquareConfusion();
-        for (i = 2; (i <= nbponline) && (nbponline > 2); i++)
+        // Kerf (decision 3577): OCCT removes each confused point as it meets it, from the second on while more than two
+        // are left, and moves down by one the parameter of every vertex at or past it. Each removal moves every point after
+        // it, so a long line with many confused points took time as the square of its length (a cut that never ended). The
+        // same points are removed here in one pass, and each vertex follows the removals in their order, as it did
+        Cancellation.ThrowIfRequested();
+        List<int> removedAt = _curv.RemoveConfusedPoints(dmini);
+        if (removedAt.Count > 0)
         {
-            PntOn2S pnt1 = _curv.Value(i - 1);
-            PntOn2S pnt2 = _curv.Value(i);
-            double d = (pnt1.Value()).DistanceSquaredTo((pnt2.Value()));
-            if (d < dmini)
+            nbponline -= removedAt.Count;
+            //----------------------------------------------
+            //-- On recadre les Vertex si besoin
+            //--
+            for (j = 1; j <= nbvtx; j++)
             {
-                _curv.RemovePoint(i);
-                nbponline--;
-                //----------------------------------------------
-                //-- On recadre les Vertex si besoin
-                //--
-                for (j = 1; j <= nbvtx; j++)
+                indicevertex = _svtx.Value(j).ParameterOnLine();
+                double moved = indicevertex;
+                foreach (int at in removedAt)
                 {
-                    indicevertex = _svtx.Value(j).ParameterOnLine();
-                    if (indicevertex >= i)
+                    // The removals' indices never decrease and the parameter only falls: past the first that leaves it, all do
+                    if (moved < at)
                     {
-                        _svtx[j].SetParameter(indicevertex - 1.0);
+                        break;
                     }
+                    moved -= 1.0;
                 }
-                // modified by NIZNHY-PKV Mon Feb 11 09:28:02 2002 f
-                i--;
-                // modified by NIZNHY-PKV Mon Feb 11 09:28:04 2002 t
+                if (moved != indicevertex)
+                {
+                    _svtx[j].SetParameter(moved);
+                }
             }
         }
         //----------------------------------------------------
         for (i = 1; i <= nbvtx; i++)
         {
+            Cancellation.ThrowIfRequested(); // Kerf: each vertex looks along the whole line
             Point3D p = _svtx.Value(i).Value();
             double vTol = _svtx.Value(i).Tolerance();
             indicevertex = _svtx.Value(i).ParameterOnLine();

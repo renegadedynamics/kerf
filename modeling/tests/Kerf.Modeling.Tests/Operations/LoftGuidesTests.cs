@@ -129,7 +129,7 @@ public class LoftGuidesTests
     {
         IShape[] sections = [Circle(10, 0), Circle(10, 40)];
         // Without rails, made split (LoftSplit): its faces are the columns the rails' faces keep (a rail is a connector,
-        // so the railed loop isn't joined, decision 94601)
+        // so the railed loop isn't joined, decision 3511)
         var plain = LoftSplit.Made(() => Built(sections, new ModelLoftOptions { Interpolation = rule }));
         var made = Followed(sections, Rails(rule, [.. Four.Select(t => Rail(t, z => Bowed(z)))]));
         // Across, the poles are today's: each face as many poles across as without rails; along, the rail's own (17
@@ -223,7 +223,7 @@ public class LoftGuidesTests
         // The rails drawn alike but bowed differently reach a height at different places along their own parameters:
         // said and warned
         Assert.Contains(made.Report.Rails, r => r.ParameterSpread.Value > 0.1);
-        // Rail 0's spread not below a dense measure (decision 98702): its height against rail 1's at the same fraction of
+        // Rail 0's spread not below a dense measure (decision 3516): its height against rail 1's at the same fraction of
         // their parameters (both cross the sections at their ends), at 4001 places
         var (a, b) = (Rail(Four[0], z => Bowed(z, 6)).Edges()[0], Rail(Four[1], z => Bowed(z, 4)).Edges()[0]);
         double Apart(double f) => Math.Abs(a.PositionAt(f, PositionMode.Parameter).Z - b.PositionAt(f, PositionMode.Parameter).Z);
@@ -242,12 +242,12 @@ public class LoftGuidesTests
         Assert.Equal(14, RadiusAt(0), 1e-3);
         Assert.Equal(10, RadiusAt(Math.PI - 1e-3), 1e-2);
         Assert.InRange(made.Report.Rails[0].Strain.Value, 0.5, 1.5);
-        // The strain, a ratio of two figures on a fixed grid, an estimate (decision 97601); the rest measured on every span,
-        // every peak refined (decision 98702)
+        // The strain, a ratio of two figures on a fixed grid, an estimate (decision 3483); the rest measured on every span,
+        // every peak refined (decision 3516)
         var rail = made.Report.Rails[0];
         Assert.Equal(FigureBasis.Estimate, rail.Strain.Basis);
         Assert.All(new[] { rail.Deviation, rail.ParameterSpread, rail.CurvatureJump }, f => Assert.Equal(FigureBasis.Measured, f.Basis));
-        // Not below a dense measure (decision 98702): the loft's edge along the rail, at 4001 places each refined by golden
+        // Not below a dense measure (decision 3516): the loft's edge along the rail, at 4001 places each refined by golden
         // section about the largest, each place's distance from the rail
         Assert.True(rail.Deviation.Value >= DenseRailDeviation(made, Rail(0, z => Bowed(z))), $"{rail.Deviation}");
     }
@@ -261,11 +261,10 @@ public class LoftGuidesTests
         double Off(double f) => railShape.DistanceTo(edge.PositionAt(f, PositionMode.Parameter));
         const int n = 4000;
         var y = Enumerable.Range(0, n + 1).Select(i => Off((double)i / n)).ToArray();
-        double best = y.Max();
-        for (int i = 1; i < n; i++)
+        // Every one, however low: a narrow tooth between two samples need not show at them. Side by side, as there are thousands
+        double Refined(int i)
         {
-            if (y[i] < y[i - 1] || y[i] < y[i + 1])
-                continue;
+            double best = 0;
             double lo = (i - 1.0) / n, hi = (i + 1.0) / n;
             for (int k = 0; k < 60; k++)
             {
@@ -277,7 +276,10 @@ public class LoftGuidesTests
                 else
                     lo = c;
             }
+            return best;
         }
+        double best = Enumerable.Range(1, n - 1).Where(i => y[i] >= y[i - 1] && y[i] >= y[i + 1]).AsParallel().WithDegreeOfParallelism(4)
+            .Select(Refined).Append(y.Max()).Max();
         Console.WriteLine($"rail: the dense measure {best:G6}");
         return best;
     }
@@ -439,7 +441,9 @@ public class LoftGuidesTests
         Assert.Contains("at different speeds", refused.Message);
         // (and names RailsByHeight, the simplest remedy, which builds it just below; review 4)
         Assert.Contains("RailsByHeight", refused.Message);
-        Assert.InRange(Value(refused, "speeds"), 1.25, 1.26);
+        // The largest over the least of the four rails' natural tangent lengths, worked out apart from their points (1.21321)
+        // (1.250 to 1.260 while those lengths were OCCT's, which change with the turn: decision 3652)
+        Assert.InRange(Value(refused, "speeds"), 1.213, 1.214);
         // By height, the rails leave at one speed for one step up the loft, each along its own tangent (review 3: the fit
         // kept their crossings and their end tangents), so it builds and holds the condition
         var byHeight = Followed([Circle(10, 0), Circle(10, 40, 6)], new ModelLoftOptions { Rails = [.. Four.Select(t => new LoftRail(Bulging(t)))], Start = new SectionCondition.Along(lean), RailsByHeight = true });
@@ -1117,16 +1121,19 @@ public class LoftGuidesTests
     public void Lofts_without_tags_or_rails_build_the_same_poles_but_where_corner_counts_differ()
     {
         var record = Environment.GetEnvironmentVariable("KERF_LOFTGUIDES_RECORD");
-        var made = LoftCatalogue.All().Select(c => (c.Name, c.CornersDiffer, Hash: LoftCatalogue.Outcome(c))).ToList();
+        var made = LoftCatalogue.All().Select(c => (c.Name, c.CornersDiffer, Hash: LoftCatalogue.Outcome(c, out var faces), Faces: faces)).ToList();
         if (record is not null)
         {
             File.WriteAllLines(record, made.Select(m => $"        [\"{m.Name}\"] = \"{m.Hash}\","));
             return;
         }
-        foreach (var (name, differ, hash) in made)
+        foreach (var (name, differ, hash, faces) in made)
+        {
             if (differ)
                 Assert.NotEqual(Base[name], hash);
             else
-                Assert.Equal(Base[name], hash);
+                LoftValues.AssertHash(Base[name], hash);
+            LoftValues.AssertValues("catalogue|" + name, faces);
+        }
     }
 }

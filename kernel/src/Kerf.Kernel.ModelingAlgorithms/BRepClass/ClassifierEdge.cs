@@ -5,7 +5,8 @@
 
 using Kerf.Engine.Collections;
 using Kerf.Engine.Topology;
-
+using Kerf.Engine.Topology.Brep;
+using Kerf.Geometry;
 using Kerf.Topology;
 
 namespace Kerf.Engine.Classification;
@@ -100,6 +101,35 @@ internal partial struct ClassifierEdge
 
     /// <summary>Sets the maximum tolerance.</summary>
     internal void SetMaxTolerance(double value) => _maxTolerance = value;
+
+    /// <summary>
+    /// Kerf (decision 3474): how near an end of the edge the intersector takes a crossing for one at the end, a distance in
+    /// the face's parameters (a conic's own parameter): OCCT's 1e-5 unless set.
+    /// </summary>
+    internal double EndTolerance { readonly get => _endTolerance > 0 ? _endTolerance : 1.0e-5; set => _endTolerance = value; }
+
+    private double _endTolerance;
+
+    /// <summary>
+    /// Kerf (decision 3475): the edge's pcurve in other units than the face's parameters (see <see cref="FaceExplorer"/>),
+    /// classified by in its place; null for the face's own.
+    /// </summary>
+    internal Curve2D? Rescaled { readonly get; set; }
+
+    /// <summary>The range of <see cref="Rescaled"/>.</summary>
+    internal (double First, double Last) RescaledRange { readonly get; set; }
+
+    /// <summary>The pcurve the edge is classified by: <see cref="Rescaled"/>, or its own on the face.</summary>
+    internal readonly Curve2D? Pcurve(out double first, out double last)
+    {
+        if (Rescaled is { } rescaled)
+        {
+            (first, last) = RescaledRange;
+            return rescaled;
+        }
+
+        return Tool.CurveOnSurface(_edge, _face, out first, out last);
+    }
 
     /// <summary>True if the intersector uses bounding boxes.</summary>
     public readonly bool UseBndBox() => _useBndBox;

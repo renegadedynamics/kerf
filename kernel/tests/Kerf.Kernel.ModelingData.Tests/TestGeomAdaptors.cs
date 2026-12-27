@@ -255,6 +255,7 @@ internal sealed class TestGeomAdaptor_Curve : CurveAdaptorBase
             case C3:
                 return 3;
             case CN:
+            case Kerf.Engine.Geometry.Adaptors.KnotSpans.EveryKnot:
                 return myBSpline!.Degree;
             default:
                 throw new global::Kerf.Engine.Foundation.DomainErrorException(theWhere);
@@ -1045,6 +1046,7 @@ internal sealed class TestGeom2dAdaptor_Curve : Curve2DAdaptorBase
             case C3:
                 return 3;
             case CN:
+            case Kerf.Engine.Geometry.Adaptors.KnotSpans.EveryKnot:
                 return myBSpline!.Degree;
             default:
                 throw new global::Kerf.Engine.Foundation.DomainErrorException(theWhere);

@@ -1,4 +1,4 @@
-// Review 1 of lane SEW (decisions 94507, 94508): its probes, made tests. Stated gaps must never understate: each is
+// Review 1 of lane SEW (decisions 3617, 3618): its probes, made tests. Stated gaps must never understate: each is
 // checked against the truth measured here by dense sampling against a closed form (the edges' heights over a plane).
 using Kerf.Construction;
 using Xunit.Abstractions;
@@ -72,7 +72,7 @@ public class SewingReviewTests(ITestOutputHelper output)
         Say("sew 0.05", sheet);
         Assert.True(made.IsSuccess);
         Assert.Contains(made.Diagnostics, d => d.Code == ModelingDiagnostics.SewToleranceRaised);
-        // Case (a) of decision 94509: every edge of the solid lies within its tolerance (or near a vertex, the vertex's) of
+        // Case (a) of decision 3619: every edge of the solid lies within its tolerance (or near a vertex, the vertex's) of
         // each face's plane, at 201 points: measured here against the planes, not the faces (whose own edges read 0)
         foreach (var face in made.Value.Faces())
         {
@@ -130,9 +130,9 @@ public class SewingReviewTests(ITestOutputHelper output)
         Assert.True(stated >= truth * 0.999, $"stated {stated} below the true {truth}");
         Assert.True(stated <= truth * 1.001, $"stated {stated} past the true {truth}");
         // Sewn at twice the gap stated, the sewing keeps the bumped edge, which lies the bump off the top's plane, past its
-        // tolerance (decision 94509, case b; review 2 found the face distance it used read 0 on the face's own edge). Refused
-        // until lane TRA; now its tolerance is raised to state it (decision 96002), the true gap and distance stated. Since
-        // kernel decision 97003 every sewn edge lying past the tolerances of the edges sewn into it (2e-7 here) counts as
+        // tolerance (decision 3619, case b; review 2 found the face distance it used read 0 on the face's own edge). Refused
+        // until lane TRA; now its tolerance is raised to state it (decision 3713), the true gap and distance stated. Since
+        // kernel decision 3635 every sewn edge lying past the tolerances of the edges sewn into it (2e-7 here) counts as
         // raised, not only those past what the kernel's sewing stated: the 4 edges sewn across gaps past those tolerances
         Assert.True(made.IsSuccess, made.Error?.Message);
         var said = made.Diagnostics.Single(d => d.Code == ModelingDiagnostics.SewToleranceRaised);
@@ -160,10 +160,10 @@ public class SewingReviewTests(ITestOutputHelper output)
             foreach (var e in made.Value.Edges())
                 if (e.Tolerance > 1e-6) output.WriteLine(FormattableString.Invariant($"  edge tol {e.Tolerance:G3} at {e.Center()}"));
         }
-        // Decision 94509, case (b): the sewing keeps the bumped spline as the top's edge; it lies the bump off the top's plane,
+        // Decision 3619, case (b): the sewing keeps the bumped spline as the top's edge; it lies the bump off the top's plane,
         // past the tolerance it states (0.00352). Review 1's run called this case (a), consistent: its check, and this
         // test's, used the kernel's distance to the face, which counts the face's own edge and so read 0 (review 2). Measured
-        // against the plane, it was refused; since lane TRA its tolerance is raised to state it (decision 96002), the true gap
+        // against the plane, it was refused; since lane TRA its tolerance is raised to state it (decision 3713), the true gap
         // and distance stated
         Assert.True(made.IsSuccess, made.Error?.Message);
         var said = made.Diagnostics.Single(d => d.Code == ModelingDiagnostics.SewToleranceRaised);
@@ -268,7 +268,7 @@ public class SewingReviewTests(ITestOutputHelper output)
         var fuzzy = Kerf.Booleans.BooleanOperations.Section([sphere], [plane], new Kerf.Booleans.BooleanOptions { FuzzyTolerance = 1e-6 });
         string Of(Result<ShapeWithHistory<Shape>> r) => r.TryGetValue(out var sw) && sw.Shape is var sh ? $"{sh.SubShapes<Edge>().Count()} edges, {sh.SubShapes<Vertex>().Count()} vertices" : "failed";
         output.WriteLine($"depth {depth}: exact {Of(exact)}; fuzzy {Of(fuzzy)}; lateral radius {Math.Sqrt(2 * 10 * depth):G3}");
-        // Decision 94506: a fuzzy section may drop a crossing shallower than its fuzz to a vertex, but leaves that vertex,
+        // Decision 3616: a fuzzy section may drop a crossing shallower than its fuzz to a vertex, but leaves that vertex,
         // which the crossing check counts as a crossing (it is far from any shared edge)
         Assert.True(fuzzy.Value.Shape.SubShapes<Vertex>().Any());
     }

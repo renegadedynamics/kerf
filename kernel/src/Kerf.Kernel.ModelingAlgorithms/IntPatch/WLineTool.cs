@@ -202,6 +202,10 @@ internal static partial class WLineTool
         int firstGeomIdx = 1;
         for (i = 1; i <= wLine.NbPnts(); i++)
         {
+            if ((i & 0xFFF) == 0)
+            {
+                Cancellation.ThrowIfRequested(); // Kerf: a long line stops when asked (decision 3577)
+            }
             wLine.Point(i).Parameters(out x1, out y1, out x2, out y2);
             pntOnF1 = pntOnF1.WithCoord(x1, y1);
             pntOnF2 = pntOnF2.WithCoord(x2, y2);
@@ -241,6 +245,10 @@ internal static partial class WLineTool
         int lastGeomIdx = wLine.NbPnts();
         for (i = wLine.NbPnts(); i >= 1; i--)
         {
+            if ((i & 0xFFF) == 0)
+            {
+                Cancellation.ThrowIfRequested(); // Kerf: a long line stops when asked (decision 3577)
+            }
             wLine.Point(i).Parameters(out x1, out y1, out x2, out y2);
             pntOnF1 = pntOnF1.WithCoord(x1, y1);
             pntOnF2 = pntOnF2.WithCoord(x2, y2);
@@ -405,6 +413,10 @@ internal static partial class WLineTool
         bool isPlanePlane = IsSurfPlaneLike(s1) && IsSurfPlaneLike(s2);
         for (i = 3; i <= wLine.NbPnts(); i++)
         {
+            if ((i & 0xFFF) == 0)
+            {
+                Cancellation.ThrowIfRequested(); // Kerf: a long line stops when asked (decision 3577)
+            }
             bool isDeleteState = false;
 
             wLine.Point(i).ParametersOnS1(out uonS1[2], out vonS1[2]);
@@ -583,6 +595,10 @@ internal static partial class WLineTool
         Span<double> uv = stackalloc double[8];
         for (i = 1; i <= lineOn2S.PointCount; i++)
         {
+            if ((i & 0xFFF) == 0)
+            {
+                Cancellation.ThrowIfRequested(); // Kerf: a long line stops when asked (decision 3577)
+            }
             int startIndex = i + 1;
             int endIndex = i + 5;
             nb = lineOn2S.PointCount;

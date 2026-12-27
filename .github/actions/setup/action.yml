@@ -1,0 +1,34 @@
+# What every job needs after its checkout: .NET, the NuGet packages from the cache, and for the suites that read them,
+# OCCT's source (the tag kernel/occt-version.json names, its commit checked) and test data (its SHA-256 checked), fetched
+# by the repository's own scripts from OCCT's GitHub on a miss and cached per platform
+name: Set up
+description: .NET, cached NuGet packages and, if asked, OCCT's source and test data
+inputs:
+  data:
+    description: "'true' for the suites that read OCCT's source or test data"
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-dotnet@v6
+      with:
+        global-json-file: global.json
+    - uses: actions/cache@v6
+      with:
+        path: ~/.nuget/packages
+        key: nuget-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/*.csproj', '**/Directory.*.props', 'global.json') }}
+        restore-keys: nuget-${{ runner.os }}-${{ runner.arch }}-
+    - if: inputs.data == 'true'
+      id: occt
+      uses: actions/cache@v6
+      with:
+        path: |
+          kernel/.deps/occt-src
+          kernel/.deps/occt-testdata
+        key: occt-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('kernel/occt-version.json') }}
+    - if: inputs.data == 'true' && steps.occt.outputs.cache-hit != 'true'
+      shell: pwsh
+      run: |
+        ./kernel/tools/get-occt.ps1
+        ./kernel/tools/get-occt-testdata.ps1
+        Remove-Item kernel/.deps/*.tar.xz

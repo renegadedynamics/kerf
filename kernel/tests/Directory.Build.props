@@ -48,11 +48,28 @@
   <ItemGroup Condition="'$(MSBuildProjectName)' == 'Kerf.Kernel.ModelingAlgorithms.Tests' Or '$(MSBuildProjectName)' == 'Kerf.Kernel.DrawLite'">
     <Compile Include="$(MSBuildThisFileDirectory)Shared/FullCheck/*.cs" Link="Shared/FullCheck/%(Filename)%(Extension)" />
   </ItemGroup>
-  <!-- The corpus audit gate and its ledger of understated edges, which only shrinks (decision 99301) -->
+  <!-- The corpus audit gate and its ledger of understated edges, which only shrinks (decision 3491) -->
   <ItemGroup Condition="'$(MSBuildProjectName)' == 'Kerf.Kernel.Reliability.Tests' Or '$(MSBuildProjectName)' == 'Kerf.Kernel.DrawLite.Tests'">
     <Compile Include="$(MSBuildThisFileDirectory)Shared/AssuranceGate.cs" Link="Shared/AssuranceGate.cs" />
     <None Include="$(MSBuildThisFileDirectory)Shared/assurance-understated.tsv" Link="assurance-understated.tsv" CopyToOutputDirectory="PreserveNewest" />
     <None Include="$(MSBuildThisFileDirectory)Shared/assurance-inputs.tsv" Link="assurance-inputs.tsv" CopyToOutputDirectory="PreserveNewest" />
     <None Include="$(MSBuildThisFileDirectory)Shared/assurance-skipped.tsv" Link="assurance-skipped.tsv" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <!-- A full run starts the longest classes first (decision 71002); not DrawLite's, whose corpus tests share their cases' runs -->
+  <ItemGroup Condition="'$(IsTestProject)' != 'false' And '$(MSBuildProjectName)' != 'Kerf.Kernel.DrawLite.Tests' And $(MSBuildProjectName.EndsWith('.Tests'))">
+    <Compile Include="$(MSBuildThisFileDirectory)Shared/LongestFirst.cs" Link="Shared/LongestFirst.cs" />
+    <AssemblyAttribute Include="Xunit.TestCollectionOrdererAttribute">
+      <_Parameter1>Kerf.Tests.Shared.LongestFirst</_Parameter1>
+      <_Parameter2>$(MSBuildProjectName)</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
+  <!-- The mark of a test process's end, which a full run asks for (decision 71001) -->
+  <ItemGroup Condition="'$(IsTestProject)' != 'false' And $(MSBuildProjectName.EndsWith('.Tests'))">
+    <Compile Include="$(MSBuildThisFileDirectory)Shared/HostEnd.cs" Link="Shared/HostEnd.cs" />
+  </ItemGroup>
+  <!-- [TimingFact] (decision 71003), for the projects that have one -->
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'Kerf.Kernel.ModelingData.Tests'">
+    <Compile Include="$(MSBuildThisFileDirectory)Shared/TimingFact.cs" Link="Shared/TimingFact.cs" />
+    <Using Include="Kerf.Tests.Shared" />
   </ItemGroup>
 </Project>

@@ -14,7 +14,7 @@ namespace Kerf.Fillets;
 
 /// <summary>
 /// A chamfer on a straight edge between a plane and a cylinder along it, or two such cylinders, where ChFi3d fails (lane SC2, decision
-/// 90702, placeholder). The case: the knife edge where a round wall runs out tangent into a flat face, whose faces' normals are
+/// 3597). The case: the knife edge where a round wall runs out tangent into a flat face, whose faces' normals are
 /// opposite, which ChFi3d can't start on at any length. Every section square to the edge is the same, so the chamfer is a prism: the
 /// material between the edge, the two contacts and the chord between them, cut away along the edge. Each contact is where OCCT puts
 /// it: on a plane at the distance from the edge, on a cylinder at that chord's length from the edge (BlendFunc_Corde). The answer is

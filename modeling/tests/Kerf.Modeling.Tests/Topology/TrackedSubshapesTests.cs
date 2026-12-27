@@ -1,4 +1,4 @@
-// The record's helpers that every operation's lineage reads (lane PRF, decision 92202): one shape's tracked sub-shapes are
+// The record's helpers that every operation's lineage reads (lane PRF, decision 3560): one shape's tracked sub-shapes are
 // gathered without the set that several shapes need, and a record that starts from the inputs themselves answers for them
 // without gathering their sub-shapes. Each shortcut must give what the general way gives
 using Ops = Kerf.Modeling.Operations;
@@ -77,7 +77,7 @@ public class TrackedSubshapesTests
         Assert.False(new ModelHistory([box], []).AnswersFor([default(Shape)]));
     }
 
-    // Lane PRF3 (decision 94102): one step's lineage reads each shape's tracked sub-shapes from a memo, made once. What it
+    // Lane PRF3 (decision 3566): one step's lineage reads each shape's tracked sub-shapes from a memo, made once. What it
     // gives, for one shape and for several (the same twice, reversed, a null among them), is what the general way gives,
     // in the same order, and a shape asked again is given the same array
     public static TheoryData<string, string> Pairs => new()

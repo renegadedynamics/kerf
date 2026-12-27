@@ -39,6 +39,12 @@ internal sealed record GltfWriterOptions
     /// </summary>
     public ToolParameters? MeshParameters { get; init; }
 
+    /// <summary>
+    /// The products' faces that enclose nothing, given a material drawn from both sides (Kerf, decision 3670), in the
+    /// products' coordinates; null to give none one.
+    /// </summary>
+    public HashSet<Kerf.Topology.Shape>? OpenFaces { get; init; }
+
     /// <summary>The asset's generator.</summary>
     public string? Generator { get; init; } = "Kerf";
 }

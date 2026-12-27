@@ -44,7 +44,7 @@ mkdir -p "$out"
 echo "Report folder: $out"
 
 # The machine's rule: wait for a slot and cap the heap before each dotnet command
-slotsh="${SLOT:-$HOME/.claude/projects/c--Users-jpdca-source-swarf/offline/win/slot.sh}"
+slotsh="${SLOT:-}"   # a slot helper, where several runs share the machine
 if [ -f "$slotsh" ]; then
   # shellcheck disable=SC1090
   source "$slotsh"

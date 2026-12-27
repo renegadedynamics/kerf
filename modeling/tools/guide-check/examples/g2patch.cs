@@ -48,7 +48,7 @@ for (int i = 0; i < 4; i++)
 
 Result<Patch> cap = Patch.Make(holeEdges, new PatchOptions { CurvatureTo = [.. faces] });
 var report = cap.Value.Report;
-Console.WriteLine($"1 cap {report.Construction}, {report.Sides} sides, curvature error under 1e-3 {report.CurvatureError < 1e-3}, every edge's said {report.Edges.All(e => e.CurvatureError is not null && e.CurvatureErrorAt is not null)}, tangent within 0.01° {report.TangentAngle!.Value.Degrees <= 0.01}, valid {cap.Value.IsValid} (guide: Variational, e.g. 3.5e-5)");
+Console.WriteLine($"1 cap {report.Construction}, {report.Sides} sides, curvature error under 1e-3 {report.CurvatureError?.Value < 1e-3}, every edge's said {report.Edges.All(e => e.CurvatureError is not null && e.CurvatureErrorAt is not null)}, tangent within 0.01° {report.TangentAngle!.Value.Degrees <= 0.01}, valid {cap.Value.IsValid} (guide: Variational, e.g. 3.5e-5)");
 
 Result<Patch> tight = Patch.Make(holeEdges, new PatchOptions { CurvatureTo = [.. faces], CurvatureTolerance = 1e-9 });
 Console.WriteLine($"2 {tight.Error!.Code}, error over the tolerance {tight.Diagnostics.Any(d => d.TryGetValue("error", out var e) && e > 1e-9)} (guide: modeling.patch-not-curvature-continuous)");

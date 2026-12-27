@@ -2,6 +2,7 @@
 
 using Kerf.Engine.Foundation;
 using Kerf.Engine.Geometry;
+using Kerf.Engine.Geometry.Adaptors;
 using Kerf.Engine.Geometry.Api;
 using Kerf.Engine.Geometry.Bounds;
 using Kerf.Engine.Measurement;
@@ -52,7 +53,7 @@ internal static partial class FilletLimits
         EngineOutcome? cut = Safely(() => (StraightCuts(shape, specs.Select(static s => (s.Edge, (s.Radius, s.Radius), (double?)s.Radius)), null, blocked)
                                            ?? RimCuts(shape, specs)) is { } cuts ? CutThrough(shape, cuts, flushToo: false, out opened, out beside) : null);
         opens = opened;
-        // Over a shelf, material proud of the faces leaves no right answer to stand on: not ChFi3d's patch either (decision 93505)
+        // Over a shelf, material proud of the faces leaves no right answer to stand on: not ChFi3d's patch either (decision 3608)
         outside = beside && !blocked.Shelf;
         return cut;
     }
@@ -74,7 +75,7 @@ internal static partial class FilletLimits
             return null;
         }
         var blocked = new Blocked();
-        // Not flush over a shelf: material proud of the faces there leaves no right answer (decision 93505, placeholder)
+        // Not flush over a shelf: material proud of the faces there leaves no right answer (decision 3608)
         EngineOutcome? cut = Safely(() => ChamferSizes(shape, specs) is { } sizes && StraightCuts(shape, sizes, referenceFaces, blocked) is { } cuts
             ? CutThrough(shape, cuts, flushToo && !blocked.Shelf, out opened, out _) : null);
         opens = opened;
@@ -115,21 +116,18 @@ internal static partial class FilletLimits
     /// edges and at their ends, which every fillet changes) aren't asked. False where nothing was deleted, at the cost of a lookup a face.
     /// True with pastBoth set where the size runs past both faces' ends somewhere along an edge: refused as such, not as a lost feature.
     /// </summary>
-    // runs: The chains ChFi3d laid the edges out in, whose faces and ends bound what the round may take (decision 81116).
-    // stands: Whether what was lost stands outside the round's region, as a boss or a lug, and not in its way, as a hole.
-    public static bool LostBeside(Shape shape, EdgeFillet[] specs, FilletOptions options, Func<Shape, bool> isDeleted, Shape result, IReadOnlyList<EdgeRun> runs,
-                                  out bool pastBoth, out bool stands) =>
-        LostBeside(shape, specs.Select(static s => s.Edge), isDeleted, FilletCutters(shape, specs, options), result, runs, out pastBoth, out stands);
+    public static bool LostBeside(Shape shape, EdgeFillet[] specs, FilletOptions options, Func<Shape, bool> isDeleted, Shape result, out bool pastBoth) =>
+        LostBeside(shape, specs.Select(static s => s.Edge), isDeleted, FilletCutters(shape, specs, options), result, out pastBoth);
 
-    /// <inheritdoc cref="LostBeside(Shape, EdgeFillet[], FilletOptions, Func{Shape, bool}, Shape, IReadOnlyList{EdgeRun}, out bool, out bool)"/>
+    /// <inheritdoc cref="LostBeside(Shape, EdgeFillet[], FilletOptions, Func{Shape, bool}, Shape, out bool)"/>
     public static bool LostBeside(Shape shape, EdgeChamfer[] specs, Face[] referenceFaces, ChamferOptions options, Func<Shape, bool> isDeleted, Shape result,
-                                  IReadOnlyList<EdgeRun> runs, out bool pastBoth, out bool stands) =>
-        LostBeside(shape, specs.Select(static s => s.Edge), isDeleted, ChamferCutters(shape, specs, referenceFaces, options), result, runs, out pastBoth, out stands);
+                                  out bool pastBoth) =>
+        LostBeside(shape, specs.Select(static s => s.Edge), isDeleted, ChamferCutters(shape, specs, referenceFaces, options), result, out pastBoth);
 
     private static bool LostBeside(Shape shape, IEnumerable<Edge> edges, Func<Shape, bool> isDeleted, Func<Blocked, Cutter[]?> cutters, Shape result,
-                                   IReadOnlyList<EdgeRun> runs, out bool pastBoth, out bool stands)
+                                   out bool pastBoth)
     {
-        pastBoth = stands = false;
+        pastBoth = false;
         Edge[] own = [.. edges];
         var local = new HashSet<Shape>(ShapeHasher.Instance);
         List<Face>? lost = null;
@@ -183,129 +181,7 @@ internal static partial class FilletLimits
         }
         // No cut known (a loop, a circle, a concave edge, a variable radius, a throat chamfer): each deleted face is asked against the
         // result instead (review 7's B1). One the result took away lies outside it; a pocket it filled in has its walls in it
-        // Nor is one that stands out of a face beside the edges what a round or a chamfer takes away, though it lies outside the result
-        // too: a boss or a rib whose foot the contacts pass all round (lane VRF, review 2's blocker)
-        if (cuts is not null)
-        {
-            return lost.Any(face => !WhollyRemoved(face, cuts));
-        }
-        if (lost.Any(face => !OutsideResult(face, result)))
-        {
-            return true;
-        }
-        // And nothing that stands outside the round's own region is its to take, wherever on the part it stands: on a face beside the
-        // edges, on a face that ends the chain, on any other (review 3's H1; decision 81116, FilletLimits.Region.cs)
-        stands = StandsProud(shape, own, lost) || OutsideRegion(shape, runs, lost, result) != Standing.Within;
-        return stands;
-    }
-
-    // Whether any of the faces deleted stands out of a face beside the edges that it, or a deleted face it is joined to through others,
-    // shares an edge with: a point of it, at its vertices or on a 5 x 5 grid inside it, lies on the outer side of that face's surface by
-    // more than the two faces' tolerances. What a round takes away of a face beside its edge lies behind that face, as a dimple does
-    private static bool StandsProud(Shape shape, Edge[] own, List<Face> lost)
-    {
-        var neighbours = new Neighbours(shape);
-        var beside = new HashSet<Shape>(ShapeHasher.Instance);
-        foreach (Edge edge in own)
-        {
-            beside.UnionWith(neighbours.Faces(edge).Select(static f => (Shape)f));
-        }
-        var left = new HashSet<Shape>(lost.Select(static f => (Shape)f), ShapeHasher.Instance);
-        while (left.Count > 0)
-        {
-            // One group of deleted faces joined to one another, and the faces beside the edges it stands on or goes into
-            var group = new List<Face>();
-            var bases = new List<Face>();
-            var open = new Queue<Face>();
-            Face start = lost.First(f => left.Contains(f));
-            left.Remove(start);
-            open.Enqueue(start);
-            while (open.Count > 0)
-            {
-                Face face = open.Dequeue();
-                group.Add(face);
-                foreach (Edge edge in face.AllEdges())
-                {
-                    foreach (Face next in neighbours.Faces(edge))
-                    {
-                        if (left.Remove(next))
-                        {
-                            open.Enqueue(next);
-                        }
-                        else if (beside.Contains(next) && !bases.Any(b => b.IsSame(next)))
-                        {
-                            bases.Add(next);
-                        }
-                    }
-                }
-            }
-            foreach (Face on in bases)
-            {
-                var adaptor = new FaceSurfaceAdaptor(on);
-                bool flat = adaptor.GetType() == SurfaceKind.Plane;
-                Surface? surface = flat ? null : Tool.Surface(on);
-                Point3D origin = flat ? adaptor.Plane().Origin : default;
-                Vector3D up = flat ? new Vector3D(OutwardNormal(on, adaptor.Plane())) : default;
-                foreach (Face face in group)
-                {
-                    double tolerance = Math.Max(Tolerance, 2 * (Tool.Tolerance(face) + Tool.Tolerance(on)));
-                    foreach (Point3D p in Points(face))
-                    {
-                        double above;
-                        if (flat)
-                        {
-                            above = new Vector3D(origin, p).Dot(up);
-                        }
-                        else
-                        {
-                            if (surface is null)
-                            {
-                                break;
-                            }
-                            var projection = new ProjectPointOnSurface(p, surface);
-                            if (projection.NbPoints() == 0)
-                            {
-                                continue;
-                            }
-                            projection.LowerDistanceParameters(out double u, out double v);
-                            adaptor.D1(u, v, out Point3D foot, out Vector3D du, out Vector3D dv);
-                            Vector3D normal = du.Cross(dv);
-                            if (!(normal.Magnitude > 0))
-                            {
-                                continue;
-                            }
-                            above = new Vector3D(foot, p).Dot(normal) / normal.Magnitude * (on.Orientation == Orientation.Reversed ? -1 : 1);
-                        }
-                        if (above > tolerance)
-                        {
-                            return true;
-                        }
-                    }
-                }
-            }
-        }
-        return false;
-
-        static IEnumerable<Point3D> Points(Face face)
-        {
-            foreach (Vertex vertex in face.AllVertices())
-            {
-                yield return Tool.Pnt(vertex);
-            }
-            BrepTools.UVBounds(face, out double u1, out double u2, out double v1, out double v2);
-            var surface = new FaceSurfaceAdaptor(face);
-            for (int i = 0; i <= 4; i++)
-            {
-                for (int j = 0; j <= 4; j++)
-                {
-                    Point2D uv = new(u1 + (u2 - u1) * i / 4, v1 + (v2 - v1) * j / 4);
-                    if (PointInFace(face, uv))
-                    {
-                        yield return surface.Value(uv.X, uv.Y);
-                    }
-                }
-            }
-        }
+        return cuts is null ? lost.Any(face => !OutsideResult(face, result)) : lost.Any(face => !WhollyRemoved(face, cuts));
     }
 
     // Whether no part of the face asked lies in the solid or on its boundary (review 8's B1): the solid in common with the face, as a
@@ -335,10 +211,7 @@ internal static partial class FilletLimits
         blocked => options.Mode != ChamferMode.ByDistances ? null
             : ChamferSizes(shape, specs) is { } sizes ? StraightCuts(shape, sizes, referenceFaces, blocked) : null;
 
-    // Whether every point of the face asked lies in what one of the cuts takes away: its vertices, seventeen points along each of its
-    // edges and a 9 x 9 grid inside it. Before review 3 of lane VRF, the vertices and a 5 x 5 grid: a dimple in the face at an edge's end,
-    // a fifth of its wall inside the round and the rest in what the round takes, had none of those points in the part kept, and the
-    // result that had deleted it, filling the dimple in, was let through (on the base too)
+    // Whether every point of the face, at its vertices and on a 5 x 5 grid of points inside it, lies in what one of the cuts takes away
     private static bool WhollyRemoved(Face face, Cutter[] cuts)
     {
         double tolerance = Math.Max(Tolerance, 2 * Tool.Tolerance(face));
@@ -350,30 +223,13 @@ internal static partial class FilletLimits
                 return false;
             }
         }
-        foreach (Edge edge in face.AllEdges())
-        {
-            if (Tool.Degenerated(edge))
-            {
-                continue;
-            }
-            var curve = new EdgeCurveAdaptor(edge);
-            double a = curve.FirstParameter(), b = curve.LastParameter();
-            for (int i = 0; i <= 16; i++)
-            {
-                Point3D p = curve.Value(a + (b - a) * i / 16);
-                if (!cuts.Any(c => c.Removes(p, tolerance)))
-                {
-                    return false;
-                }
-            }
-        }
         BrepTools.UVBounds(face, out double u1, out double u2, out double v1, out double v2);
         var surface = new FaceSurfaceAdaptor(face);
-        for (int i = 0; i <= 8; i++)
+        for (int i = 0; i <= 4; i++)
         {
-            for (int j = 0; j <= 8; j++)
+            for (int j = 0; j <= 4; j++)
             {
-                Point2D uv = new(u1 + (u2 - u1) * i / 8, v1 + (v2 - v1) * j / 8);
+                Point2D uv = new(u1 + (u2 - u1) * i / 4, v1 + (v2 - v1) * j / 4);
                 if (!PointInFace(face, uv))
                 {
                     continue;
@@ -390,15 +246,10 @@ internal static partial class FilletLimits
 
     /// <summary>The failure where ChFi3d deleted a face of the part away from the edges that the fillet or chamfer isn't shown to take
     /// away (by its cut's region where that's known, else by lying outside the result), and no cut was built in its place.</summary>
-    // stands: What was lost stands outside the round's or chamfer's own region (decision 81116), as a boss beside the edge or a lug on
-    // the face at its end, and isn't a hole or a pocket in its way.
-    public static Diagnostic LostFailure(Edge[] edges, double value, string what, string size, bool stands = false) =>
+    public static Diagnostic LostFailure(Edge[] edges, double value, string what, string size) =>
         Diagnostic.Error(FilletDiagnostics.OffRound,
-            stands
-                ? $"The {what} with a {size} of {value:G6} on {Edges(edges)} reaches something that stands on the part where it runs, such as a boss, a rib or a lug on "
-                  + $"a face beside the edge or on the face at its end, which the algorithm removed: no {(what == "fillet" ? "round" : "chamfer")} takes away what stands outside the space between the edge's two faces and its own surface. A smaller {size}, or one that ends before it, keeps clear."
-                : $"The {what} with a {size} of {value:G6} on {Edges(edges)} runs into a feature beside the edge, such as a hole or a pocket, which the algorithm "
-                  + $"removed where the edge's {(what == "fillet" ? "round" : "chamfer")} isn't shown to take it all away, and it couldn't be cut there in its place.")
+            $"The {what} with a {size} of {value:G6} on {Edges(edges)} runs into a feature beside the edge, such as a hole or a pocket, which the algorithm "
+            + $"removed where the edge's {(what == "fillet" ? "round" : "chamfer")} isn't shown to take it all away, and it couldn't be cut there in its place.")
             .WithShapes(edges.Select(static e => (Shape)e));
 
     /// <summary>
@@ -481,7 +332,7 @@ internal static partial class FilletLimits
         try
         {
             // A notch under a contact with something of the part in it, within the corner's depth, is cut now, where nothing stands
-            // proud (decision 93505, placeholder; it failed off-round here before, review 3's S1): its faces are held to the cut's
+            // proud (decision 3608; it failed off-round here before, review 3's S1): its faces are held to the cut's
             // round as any, and RoundCut fails off-round where the cut doesn't check out
             cuts = StraightCuts(shape, specs.Select(static s => (s.Edge, (s.Radius, s.Radius), (double?)s.Radius)), null, new Blocked()) ?? RimCuts(shape, specs);
         }
@@ -510,7 +361,7 @@ internal static partial class FilletLimits
     }
 
     /// <summary>The failure where the size runs past the ends of both faces beside an edge at the same place along it, and the
-    /// algorithm's result there isn't proved the edge's round or chamfer as if both faces went on (decision 93504, placeholder).</summary>
+    /// algorithm's result there isn't proved the edge's round or chamfer as if both faces went on (decision 3607).</summary>
     // removesEnd: the round or chamfer as if both faces went on would take the whole of the part's section at an end of the edge
     public static Diagnostic PastBothFailure(Edge[] edges, double value, string what, string size, bool removesEnd = false) =>
         Diagnostic.Error(FilletDiagnostics.TooLarge,
@@ -525,7 +376,7 @@ internal static partial class FilletLimits
 
     private const string RemovingEnd = "removing the part's end";
 
-    // Where the cut past a face's end would take the whole of the part's section beside the corner at an end of the edge (93506)
+    // Where the cut past a face's end would take the whole of the part's section beside the corner at an end of the edge (3609)
     private static Diagnostic RemovesEndFailure(Cutter[] cuts)
     {
         bool round = cuts[0].Radius is not null;
@@ -540,7 +391,7 @@ internal static partial class FilletLimits
     }
 
     /// <summary>Whether a chamfer ChFi3d built past a face's end (Judge found the length above a face's width) has taken the part's
-    /// section beside the corner at an end of an edge (decision 93506, placeholder): the failure saying so, else null. Null where an
+    /// section beside the corner at an end of an edge (decision 3609): the failure saying so, else null. Null where an
     /// edge isn't straight between planes, as nothing is known there.</summary>
     public static Diagnostic? ChamferRemovesEnd(Shape shape, EdgeChamfer[] specs, Face[] referenceFaces, Shape made)
     {
@@ -576,7 +427,7 @@ internal static partial class FilletLimits
 
     /// <summary>
     /// ChFi3d's own result where the size runs past the ends of both faces beside a straight edge at the same place along it (decision
-    /// 93504, placeholder; the owner's ruling, overnight 17 December): returned, with 3183's <c>fillet.past-face-end</c> saying it runs
+    /// 3607; the owner's ruling, overnight 17 December): returned, with 3183's <c>fillet.past-face-end</c> saying it runs
     /// past both, where it's proved the round (or chamfer) as if both faces went on, cut where the part is. That's 3178's cut, defined
     /// under its conditions (straight convex edges between planes with square ends, apart, one size each); the proof, without building
     /// the cut: every face the algorithm made for the edges is on an edge's round (3177's test); nothing of the result lies in what the
@@ -633,7 +484,7 @@ internal static partial class FilletLimits
         // Either way, past both the corner's region can take the whole of the part's section, which no round or chamfer as if the faces
         // went on leaves: a cross-section gone in the middle splits the part (refused: one solid asked), and at an end of the edge
         // shortens it (the double taper C2.5 ended at x 35 for 40; a taper to 0.5, 12 of 40 gone). That's 1898's class, the face
-        // used up, so refused, saying so (SCP review 2's F1; decision 93506, placeholder)
+        // used up, so refused, saying so (SCP review 2's F1; decision 3609)
         if (built.IsDone && ProvedPastBoth(shape, cuts, built, madeFaces, what, size) is { } proved)
         {
             if (KeepsEnds(proved.Shape(), cuts))
@@ -659,7 +510,7 @@ internal static partial class FilletLimits
     // spans to its contacts (on each face, along its way in, as far as the contact on it). Local: material elsewhere on the end
     // plane (a rib behind, a foot below) doesn't count (SCP review 3's R3-1). The ends are square to the edge (the cut's
     // conditions); a cut that took the whole of the section beside the corner there leaves nothing of it, and no round or chamfer
-    // as if the faces went on does that: 1898's class, the face used up (decision 93506, placeholder)
+    // as if the faces went on does that: 1898's class, the face used up (decision 3609)
     private static bool KeepsEnds(Shape made, Cutter[] cuts)
     {
         // A whole circle has no ends
@@ -778,7 +629,7 @@ internal static partial class FilletLimits
         }
 
         // And nothing of it outside the part (SCP review 2's F2): with nothing in the tools, nothing outside the part, and the volume
-        // the part's less what the tools take, it's the part less the tools, but for a set of no volume (decision 93506, placeholder)
+        // the part's less what the tools take, it's the part less the tools, but for a set of no volume (decision 3609)
         Shape? added = Boolean(new EngineCut(), made, [shape], out _);
         if (added is null || (added.Value.AllSolids().Length > 0 && Integral.Volume(added.Value) > allowed))
         {
@@ -829,7 +680,7 @@ internal static partial class FilletLimits
     }
 
     /// <summary>The warning on a fillet or chamfer built past the ends of both faces beside its edge at the same place along it
-    /// (decision 93504, placeholder): 3183's <c>fillet.past-face-end</c>, saying it runs past both.</summary>
+    /// (decision 3607): 3183's <c>fillet.past-face-end</c>, saying it runs past both.</summary>
     // sampled: as PastFaceEndWarning's
     public static Diagnostic PastBothWarning(Edge[] edges, double value, string what, string size, double limit, bool sampled)
     {
@@ -989,7 +840,7 @@ internal static partial class FilletLimits
 
             // Past a face's end: its least width where it's past is what fits. A face whose far edge is straight along the edge has
             // its width known (Judge's): that's what fits, a limit. Past both faces' ends, each on its own stretches of the edge, apart,
-            // the cut is as past one at each place along it, the narrower face's width what fits (decision 93504, placeholder: FF
+            // the cut is as past one at each place along it, the narrower face's width what fits (decision 3607: FF
             // round 12's N3, refused before as past both)
             double? least = null;
             bool exact = true;
@@ -1016,7 +867,7 @@ internal static partial class FilletLimits
 
         // An edge the cut can't take leaves no cut known for the edges together, but one past both is said all the same, with no
         // cuts to hold ChFi3d to (so refused), whatever the edges' order: every edge is asked (SCP review 2's F3: a past-both edge
-        // before a failing one was read as past both, after it as a lost feature; decision 93506, placeholder). A shelf is said
+        // before a failing one was read as past both, after it as a lost feature; decision 3609). A shelf is said
         // only with the cuts it shapes
         if (failed || pastBoth)
         {
@@ -1118,7 +969,7 @@ internal static partial class FilletLimits
             // Past both faces' ends at one place the blend would touch neither face there: nothing of the edge's round is left beside
             // the part, only a cut across it, so that's refused with what fits, as 1898 says (a cube's edge above its side). But where
             // the faces are past their ends only on stretches of the edge (strips: an arm narrowed by a notch), apart, each place is
-            // past one face at most, and that's cut as past one (decision 93504, placeholder: FF round 12's N3). A face of four sides
+            // past one face at most, and that's cut as past one (decision 3607: FF round 12's N3). A face of four sides
             // with its far edge along the edge is past along the whole edge. Asked only where this refused before
             if (over == 2)
             {
@@ -1271,7 +1122,7 @@ internal static partial class FilletLimits
                 }
                 // Something of the part under a notch the contact crosses, within the corner's depth (a shelf, a blind notch's floor):
                 // ChFi3d's patch there isn't the round (review 3's S1). The cut is the answer all the same where nothing of the part
-                // stands proud of the two faces' planes over the corner (decision 93505, placeholder): the faces beside the edge are
+                // stands proud of the two faces' planes over the corner (decision 3608): the faces beside the edge are
                 // planes along it, so the round of the edge as if they went on is one, and the part less the tools is that round of
                 // the plain wedge less what the notch took from it, whatever lies under the contact (rounding and notching commute
                 // there, as for a hole). So it's taken where the caller holds the cut to 3186's test (InsideCorners) and fails
@@ -1319,7 +1170,7 @@ internal static partial class FilletLimits
     }
 
     // Where a contact runs past its face's end: the least width of the face, from the edge, where the contacts checked leave it, and
-    // the stretches along the edge (from its start) where it's past (decision 93504, placeholder: past both faces is where these
+    // the stretches along the edge (from its start) where it's past (decision 3607: past both faces is where these
     // overlap, not both somewhere along the edge)
     private sealed class PastEnd
     {
@@ -1338,11 +1189,11 @@ internal static partial class FilletLimits
     private sealed class Blocked
     {
         // Set where a contact crosses a notch with something of the part under it within the corner's depth, taken by the cut
-        // (decision 93505, placeholder): the cut is right only where nothing stands proud of the faces' planes, so a cut its
+        // (decision 3608): the cut is right only where nothing stands proud of the faces' planes, so a cut its
         // tools find something outside the corners for fails off-round there, not falling through to ChFi3d's patch (3186's way)
         public bool Shelf { get; set; }
 
-        // Set where a size runs past both faces' ends at the same place along an edge (decision 93504, placeholder: built only where
+        // Set where a size runs past both faces' ends at the same place along an edge (decision 3607: built only where
         // ChFi3d's own result is proved the round as if both went on, else refused)
         public bool PastBoth { get; set; }
 
@@ -1399,9 +1250,9 @@ internal static partial class FilletLimits
                     // many points, its sign changes are isolated between the roots of its derivatives, and each halved on the slope itself
                     // (review 8's S1). A span the fit doesn't reproduce at its quarter points is sampled as other curves are
                     double Slope(double t) => curve.DN(t, 1).Dot(a);
-                    int spans = Math.Max(1, curve.NbIntervals(Continuity.CN));
+                    int spans = Math.Max(1, curve.NbIntervals(KnotSpans.EveryKnot));
                     var knots = new Kerf.Engine.NCollection_Array1<double>(1, spans + 1);
-                    curve.Intervals(knots, Continuity.CN);
+                    curve.Intervals(knots, KnotSpans.EveryKnot);
                     int degree = Math.Max(0, curve.Degree() - 1);
                     // Every interior knot too: a turning exactly on one is at both its spans' ends, where neither may see it change
                     // (review 9's B1); a place that isn't a turning is only a harmless extra split
@@ -1830,7 +1681,7 @@ internal static partial class FilletLimits
                                             [.. cuts.Select(static c => ((Shape)c.Corner.Edge, (Func<Face, bool>)(f => c.IsNewFace(f))))], ownSize: true);
 
         // Past a face's end (one or both), the cut mustn't take the part's section beside the corner at an end of the edge: refused,
-        // saying so (SCP review 3's R3-1 and R3-2: a taper's tail cut off, warned only as past a face's end; decision 93506)
+        // saying so (SCP review 3's R3-1 and R3-2: a taper's tail cut off, warned only as past a face's end; decision 3609)
         if (checkedCut is { IsDone: true } ended && !KeepsEnds(ended.Shape(), cuts))
         {
             Diagnostic removes = RemovesEndFailure(cuts);

@@ -102,7 +102,8 @@ public class GalleryTests(ITestOutputHelper output)
         // Where the handle meets the bowl: the outermost crossings of lines out along X at 35 and 80
         Point3D low = cup.FindIntersectionPoints(Axis3D.Through(P(0, 0, 35), new Vector3D(1, 0, 0)))[^1].Point;
         Point3D high = cup.FindIntersectionPoints(Axis3D.Through(P(0, 0, 80), new Vector3D(1, 0, 0)))[^1].Point;
-        var path = new Spline([new SplinePoint(low - new Vector3D(wall / 2, 0, 0)) { Tangents = [new SplineTangent.Along(new Vector3D(1, 0, 1.25))] }, low + new Vector3D(35, 0, 30), low + new Vector3D(40, 0, 60), new SplinePoint(high - new Vector3D(wall / 2, 0, 0)) { Tangents = [new SplineTangent.Along(new Vector3D(-0.2, 0, -1))] }]);
+        // The weights are the lengths build123d gives these tangents: its own depend on how the model is turned (decision 3652)
+        var path = new Spline([new SplinePoint(low - new Vector3D(wall / 2, 0, 0)) { Tangents = [new SplineTangent.Along(new Vector3D(1, 0, 1.25))], Weight = 1.1124956214262396 }, low + new Vector3D(35, 0, 30), low + new Vector3D(40, 0, 60), new SplinePoint(high - new Vector3D(wall / 2, 0, 0)) { Tangents = [new SplineTangent.Along(new Vector3D(-0.2, 0, -1))], Weight = 1.8533078669142808 }]);
         Sketch section = path.PlacementAt(0) * new RectangleRounded(wall, 8, round);
         return cup + Sweep(section, path).Value.Shape;
     }
@@ -112,9 +113,12 @@ public class GalleryTests(ITestOutputHelper output)
     {
         var l1 = new Line(P(0, 0), P(12, 0));
         var l2 = new RadiusArc(l1.PositionAt(1), P(15, 20), 50);
-        var l3 = new Spline([new SplinePoint(l2.PositionAt(1)) { Tangents = [new SplineTangent.Along(l2.TangentAt(1))] }, P(22, 40), new SplinePoint(P(20, 50)) { Tangents = [new SplineTangent.Along(new Vector3D(-0.75, 1, 0))] }]);
+        // The weights are the lengths build123d gives these tangents: its own depend on how the model is turned (decision
+        // 3652). At their natural lengths l5 bends to a radius of 0.70, too tight for the shell 1 thick, which is refused, as
+        // build123d's lengths have it too with the profile turned by 10 to 45 degrees
+        var l3 = new Spline([new SplinePoint(l2.PositionAt(1)) { Tangents = [new SplineTangent.Along(l2.TangentAt(1))], Weight = 1.2500866996630562 }, P(22, 40), new SplinePoint(P(20, 50)) { Tangents = [new SplineTangent.Along(new Vector3D(-0.75, 1, 0))], Weight = 0.9712001866495864 }]);
         var l4 = new RadiusArc(l3.PositionAt(1), l3.PositionAt(1) + new Vector3D(0, 5, 0), 5);
-        var l5 = new Spline([new SplinePoint(l4.PositionAt(1)) { Tangents = [new SplineTangent.Along(l4.TangentAt(1))] }, l4.PositionAt(1) + new Vector3D(2.5, 2.5, 0), new SplinePoint(l4.PositionAt(1) + new Vector3D(0, 5, 0)) { Tangents = [new SplineTangent.Along(new Vector3D(-1, 0, 0))] }]);
+        var l5 = new Spline([new SplinePoint(l4.PositionAt(1)) { Tangents = [new SplineTangent.Along(l4.TangentAt(1))], Weight = 1.5529142706151209 }, l4.PositionAt(1) + new Vector3D(2.5, 2.5, 0), new SplinePoint(l4.PositionAt(1) + new Vector3D(0, 5, 0)) { Tangents = [new SplineTangent.Along(new Vector3D(-1, 0, 0))], Weight = 2.1213203435596424 }]);
         Point3D top = l5.PositionAt(1);
         var closing = new Polyline(top, top + new Vector3D(0, 1, 0), P(0, top.Y + 1), l1.PositionAt(0));
         Curve outline = new Curve().Add([l1, l2, l3, l4, l5, closing]).Value;

@@ -151,7 +151,11 @@ internal class WireCurveAdaptor : CurveAdaptorBase
         }
 
         _forward = true; // Default ; The Reverse Edges are parsed.
-        if ((nbEdge > 2) || ((nbEdge == 2) && (!_wire.ClosedFlag)))
+        if (nbEdge > 1 && FirstEdgeSaysNothing())
+        {
+            _forward = RunsWithItsEdges();
+        }
+        else if ((nbEdge > 2) || ((nbEdge == 2) && (!_wire.ClosedFlag)))
         {
             Orientation or = _curves.Value(1).Edge().Orientation;
             Vertex vi = new Vertex(), vl;
@@ -175,6 +179,38 @@ internal class WireCurveAdaptor : CurveAdaptorBase
 
         _tFirst = 0;
         _tLast = _knots.Value(_knots.Length());
+    }
+
+    /// <summary>
+    /// Kerf (decision 73001): whether the first edge is closed, or meets the second at both its ends. Which of its ends the
+    /// second shares then says nothing of the way it is walked, and OCCT took a closed reversed one (the outline of a
+    /// cylinder's side) to be walked against its orientation, and every edge after it too, so the curve jumped at each joint.
+    /// </summary>
+    private bool FirstEdgeSaysNothing()
+    {
+        Exploration.Vertices(_curves!.Value(1).Edge(), out Vertex a, out Vertex b);
+        Exploration.Vertices(_curves.Value(2).Edge(), out Vertex c, out Vertex d);
+        return a.IsSame(b) || ((a.IsSame(c) || a.IsSame(d)) && (b.IsSame(c) || b.IsSame(d)));
+    }
+
+    /// <summary>
+    /// Kerf (decision 73001): whether the edges are walked the way they are oriented, by the first two in a row that can only
+    /// join one way; where none says, they are.
+    /// </summary>
+    private bool RunsWithItsEdges()
+    {
+        for (int i = 1; i < _curves!.Length(); i++)
+        {
+            Exploration.Vertices(_curves.Value(i).Edge(), out Vertex start, out Vertex end, cumOri: true);
+            Exploration.Vertices(_curves.Value(i + 1).Edge(), out Vertex nextStart, out Vertex nextEnd, cumOri: true);
+            bool with = end.IsSame(nextStart), against = start.IsSame(nextEnd);
+            if (with != against)
+            {
+                return with;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>Loads the wire, trimmed to [First, Last] with the tolerance Tol.</summary>
@@ -365,7 +401,7 @@ internal class WireCurveAdaptor : CurveAdaptorBase
     }
 
     /// <summary>
-    /// Kerf (decision 92101): the piece [<paramref name="a"/>, <paramref name="b"/>] of the wire evaluated from the start of
+    /// Kerf (decision 3685): the piece [<paramref name="a"/>, <paramref name="b"/>] of the wire evaluated from the start of
     /// the narrow knot span of its edge's B-spline it lies in (<see cref="NarrowSpan"/>), mapped to the edge's parameter as
     /// <c>D1</c> maps it, so that consecutive pieces meet; null where the piece's span isn't narrow.
     /// </summary>
@@ -388,7 +424,7 @@ internal class WireCurveAdaptor : CurveAdaptorBase
         return NarrowSpan.Of(c.Curve(), Math.Min(ta, tb), Math.Max(ta, tb), delta, c.Trsf());
     }
 
-    /// <summary>Kerf (decision 92101, fix-up 2): whether <paramref name="test"/> holds for the adaptor of any edge.</summary>
+    /// <summary>Kerf (decision 3685, fix-up 2): whether <paramref name="test"/> holds for the adaptor of any edge.</summary>
     internal bool AnyEdge(Func<EdgeCurveAdaptor, bool> test)
     {
         for (int i = 1; i <= _curves!.Length(); i++)
@@ -402,7 +438,7 @@ internal class WireCurveAdaptor : CurveAdaptorBase
         return false;
     }
 
-    /// <summary>Kerf (decision 92101, fix-up 1): <paramref name="action"/> on the adaptor of each edge with no 3D curve.</summary>
+    /// <summary>Kerf (decision 3685, fix-up 1): <paramref name="action"/> on the adaptor of each edge with no 3D curve.</summary>
     internal void ForEachOnSurfaceAlone(Action<EdgeCurveAdaptor> action)
     {
         for (int i = 1; i <= _curves!.Length(); i++)

@@ -195,7 +195,7 @@ public sealed partial class DrawInterpreter
     /// <summary>
     /// Called with each shape a variable is bound to (<see cref="SetDrawable"/> with a shape, so <see cref="SetShape"/> and
     /// the restores), after the binding, with the variable's name and the command that bound it (<see cref="CurrentCommand"/>):
-    /// an observer's, the corpus's assurance audit (decision 99301), which must not change what the script does.
+    /// an observer's, the corpus's assurance audit (decision 3491), which must not change what the script does.
     /// </summary>
     public Action<DrawInterpreter, string, global::Kerf.Topology.Shape>? ShapeBound { get; set; }
 

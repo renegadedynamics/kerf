@@ -223,9 +223,9 @@ internal class ShapeContext : ProcessContext
         {
             Shape res = r;
 
-            if (repl.ContainsKey(r.Located(shLoc, false)))
+            if (repl.ContainsKey(r.LocatedAsPlacement(shLoc)))
             {
-                res = repl.GetValue(r.Located(shLoc, false));
+                res = repl.GetValue(r.LocatedAsPlacement(shLoc));
                 // it is supposed that map is created for r having FORWARD orientation
                 // hence, if it is reversed, result should be reversed too
                 // INTERNAL or EXTERNAL orientations are not allowed

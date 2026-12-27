@@ -1,4 +1,4 @@
-// Review 1 of lane TRA (decision 96002, review 1): its attacks, made tests. Each sewn result is checked densely: every edge
+// Review 1 of lane TRA (decision 3713, review 1): its attacks, made tests. Each sewn result is checked densely: every edge
 // against each face's surface through its curve on the face (same parameter) and by projection, every vertex against
 // its edges' ends; the worst ratio of deviation to the tolerance stated must not pass 1.
 using System.Collections.Concurrent;
@@ -113,7 +113,7 @@ public class SewingRaiseReviewTests(ITestOutputHelper output)
         var made = Enclose(Shapes(WithWall(Wall(Bumped(h, -9.375, step)))), new EncloseOptions { Tolerance = tol });
         if (tol < 0.065 || h < -0.07)
         {
-            // The edge's same-parameter deviation times 1.1 is past the tolerance asked: refused (decision 96002 as amended by
+            // The edge's same-parameter deviation times 1.1 is past the tolerance asked: refused (decision 3713 as amended by
             // review 1), never raised to the tolerance without a margin (at 0.0596 it was, where its true deviation was 0.0596752)
             foreach (var d in made.Diagnostics) output.WriteLine($"{d.Severity} {d.Code}: {d.Message}");
             Assert.False(made.IsSuccess);
@@ -189,9 +189,9 @@ public class SewingRaiseReviewTests(ITestOutputHelper output)
         output.WriteLine(FormattableString.Invariant($"valid {made.Value.IsValid} volume {made.Value.Volume:R}"));
         Assert.True(made.Value.IsValid);
         Assert.True(Check(made.Value) <= 1);
-        // Kernel decision 97003: judged against each face's given edge. The sewn edge lies 0.0597 off the top's face; where
+        // Kernel decision 3635: judged against each face's given edge. The sewn edge lies 0.0597 off the top's face; where
         // the top was given 0.06 that is within its own edge's tolerance: nothing to raise, and the kernel's SameParameter
-        // states the edge's distance itself (97001; Check above confirms it lies within what it states). Where only the
+        // states the edge's distance itself (3633; Check above confirms it lies within what it states). Where only the
         // wall was given 0.06, the top's edge had 2e-7, so the edge is raised and said (review 1: per face)
         var said = made.Diagnostics.SingleOrDefault(d => d.Code == ModelingDiagnostics.SewToleranceRaised);
         if (topTol >= 0.06)

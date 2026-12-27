@@ -109,19 +109,19 @@ internal sealed class PoleBounds
     /// <summary>
     /// Kerf (decision 2719): bounds for an edge's curve over its parameters, placed as the edge is: U and UU its speed's
     /// and its acceleration's, the others nothing; null where the curve isn't a B-spline or a Bézier. A periodic B-spline
-    /// is bounded as its copy made non-periodic, which is the same curve over a period.
+    /// is bounded as its copy made non-periodic, which is the same curve over a period: the edge's own (decision 3570).
     /// </summary>
     public static PoleBounds? OfCurve(in Edge edge)
     {
         try
         {
-            Curve3D? curve = Tool.Curve(edge, out Placement location, out _, out _);
+            Curve3D? curve = Tool.Curve(edge, out Placement location, out double first, out double last);
             if (curve is null)
             {
                 return null;
             }
 
-            return Kept(edge, Asked.Curve, () => Patches.Of(Unperiodic(Plain(curve), true)) is { } c ? new Made(c, Kind.Surface) : null)
+            return Kept(edge, Asked.Curve, () => Patches.Of(Unperiodic(Over(Plain(curve), first, last), true)) is { } c ? new Made(c, Kind.Surface) : null)
                 is { } made ? new PoleBounds(made, location.Transform, default) : null;
         }
         catch (Exception e) when (Foundation.Refusal.IsFailure(e))
@@ -222,6 +222,16 @@ internal sealed class PoleBounds
         }
     }
 
+    // Kerf (decision 3570): a periodic B-spline whose range [first, last] leaves its own period, as its copy that starts at
+    // first: its poles then bound the whole range. Outside them there was no bound (or the end patches carried on)
+    private static Curve3D Over(Curve3D curve, double first, double last)
+    {
+        const double tol = 1e-9;
+        return curve is BSplineCurve3D { IsPeriodic: true } spline && double.IsFinite(first) && !Foundation.Precision.IsInfinite(first)
+            && (first < spline.FirstParameter - tol || last > spline.LastParameter + tol)
+            ? spline.WithOrigin(first, tol) : curve;
+    }
+
     // Made non-periodic, a period's knots aren't clamped at its ends: it is cut to the period, which clamps them
     private static Curve3D Unperiodic(Curve3D curve, bool unperiodic) =>
         unperiodic && Plain(curve) is BSplineCurve3D { IsPeriodic: true } periodic
@@ -240,6 +250,18 @@ internal sealed class PoleBounds
         Kind.Extrusion => (_patches!.ULo, _patches.UHi, double.NegativeInfinity, double.PositiveInfinity),
         Kind.Revolution => (double.NegativeInfinity, double.PositiveInfinity, _patches!.ULo, _patches.UHi),
         _ => (double.NegativeInfinity, double.PositiveInfinity, double.NegativeInfinity, double.PositiveInfinity),
+    };
+
+    /// <summary>
+    /// Kerf (decision 3454): where the surface (or the curve) is only continuous, in its own parameters; null where it's
+    /// nowhere so. The second derivatives' bounds don't hold across one.
+    /// </summary>
+    public Creases? Creases => _kind switch
+    {
+        Kind.Surface => _patches!.Creases,
+        Kind.Extrusion => _patches!.CreasesAlong,
+        Kind.Revolution => _patches!.CreasesAcross,
+        _ => null,
     };
 
     // The searches' closeness: a point's nearest is proved to within this share of its distance
@@ -524,7 +546,82 @@ internal sealed class PoleBounds
         // same whoever works them out)
         private readonly ConcurrentDictionary<(int, int), (Sizes Sizes, double Rho)> _whole = new();
 
-        private Patches(double[,,] net, double[] u, double[] v, int p, int q) => (_net, _u, _v, _p, _q) = (net, u, v, p, q);
+        /// <summary>Its creases; those of a curve extruded, along U; and of a curve turned, along V. Null where it has none.</summary>
+        public readonly Creases? Creases, CreasesAlong, CreasesAcross;
+
+        private Patches(double[,,] net, double[] u, double[] v, int p, int q, bool[]? fullU = null, bool[]? fullV = null)
+        {
+            (_net, _u, _v, _p, _q) = (net, u, v, p, q);
+            double[] cu = [.. Enumerable.Range(1, Math.Max(0, u.Length - 2)).Where(i => fullU?[i] == true && IsCrease(i, alongU: true)).Select(i => u[i])];
+            double[] cv = [.. Enumerable.Range(1, Math.Max(0, v.Length - 2)).Where(i => fullV?[i] == true && IsCrease(i, alongU: false)).Select(i => v[i])];
+            double lu = u[^1] - u[0], lv = v[^1] - v[0];
+            Creases = cu.Length + cv.Length > 0 ? new Creases(cu, cv, lu, lv) : null;
+            (CreasesAlong, CreasesAcross) = cu.Length > 0 ? (new Creases(cu, [], lu, lv), new Creases([], cu, lv, lu)) : (null, null);
+        }
+
+        // Whether the derivative across the i-th break jumps anywhere along it. On either side it is (A' - w' S) / w, with the
+        // same S and w, so its jump is (dA' - dw' S) / w, and times w^2 the polynomial dA' w - dw' A, no larger than its
+        // Bernstein coefficients. A jump under 1e-9 of the derivatives there, or that rounding makes, is none (a circle's
+        // quarters joined at a knot as deep as its degree): over a span it moves no point by more than 1e-9 of the span
+        private bool IsCrease(int i, bool alongU)
+        {
+            int p = alongU ? _p : _q, q = alongU ? _q : _p, at = i * p;
+            double[] knots = alongU ? _u : _v;
+            double before = knots[i] - knots[i - 1], after = knots[i + 1] - knots[i];
+            for (int patch = 0; patch < (alongU ? _v : _u).Length - 1; patch++)
+            {
+                double Net(int k, int j, int c) => alongU ? _net[k, patch * q + j, c] : _net[patch * q + j, k, c];
+                double cx = Net(at, 0, 0) / Net(at, 0, 3), cy = Net(at, 0, 1) / Net(at, 0, 3), cz = Net(at, 0, 2) / Net(at, 0, 3);
+                var a = new Vector3D[q + 1];
+                var da = new Vector3D[q + 1];
+                var w = new double[q + 1];
+                var dw = new double[q + 1];
+                double speed = 0, least = double.PositiveInfinity, most = 0;
+                for (int j = 0; j <= q; j++)
+                {
+                    // About a pole of the break, so that a surface far from the origin rounds no worse than its size
+                    Vector3D Pole(int k) => new(Net(k, j, 0) - Net(k, j, 3) * cx, Net(k, j, 1) - Net(k, j, 3) * cy, Net(k, j, 2) - Net(k, j, 3) * cz);
+                    (a[j], w[j]) = (Pole(at), Net(at, j, 3));
+                    Vector3D left = (a[j] - Pole(at - 1)) * (p / before), right = (Pole(at + 1) - a[j]) * (p / after);
+                    double wl = (w[j] - Net(at - 1, j, 3)) * p / before, wr = (Net(at + 1, j, 3) - w[j]) * p / after;
+                    (da[j], dw[j]) = (right - left, wr - wl);
+                    least = Math.Min(least, w[j]);
+                    most = Math.Max(most, w[j]);
+                    speed = Math.Max(speed, Math.Max(left.Magnitude + Math.Abs(wl) / w[j] * a[j].Magnitude, right.Magnitude + Math.Abs(wr) / w[j] * a[j].Magnitude));
+                }
+
+                double rounding = 1e-14 * p * most * (Math.Abs(cx) + Math.Abs(cy) + Math.Abs(cz)) / Math.Min(before, after);
+                double jump = 0;
+                for (int k = 0; k <= 2 * q; k++)
+                {
+                    Vector3D sum = default;
+                    for (int j = Math.Max(0, k - q); j <= Math.Min(q, k); j++)
+                    {
+                        sum += (da[j] * w[k - j] - a[k - j] * dw[j]) * (Choose(q, j) * Choose(q, k - j) / Choose(2 * q, k));
+                    }
+
+                    jump = Math.Max(jump, sum.Magnitude);
+                }
+
+                if (jump > least * (1e-9 * speed + rounding))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+
+            static double Choose(int n, int k)
+            {
+                double c = 1;
+                for (int j = 1; j <= k; j++)
+                {
+                    c *= (double)(n - k + j) / j;
+                }
+
+                return c;
+            }
+        }
 
         public double ULo => _u[0];
 
@@ -656,12 +753,12 @@ internal sealed class PoleBounds
             }
 
             // In u: each column of the net as a sequence of poles
-            if (Refine(net, tu, p, alongU: true) is not var (byU, u) || Refine(byU, tv, q, alongU: false) is not var (both, v))
+            if (Refine(net, tu, p, alongU: true) is not var (byU, u, fullU) || Refine(byU, tv, q, alongU: false) is not var (both, v, fullV))
             {
                 return null;
             }
 
-            return new Patches(both, u, v, p, q);
+            return new Patches(both, u, v, p, q, fullU, fullV);
         }
 
         private static bool Clamped(double[] t, int degree)
@@ -677,9 +774,9 @@ internal sealed class PoleBounds
             return t[^1] > t[0];
         }
 
-        // Knots inserted along one direction until every inner knot is degree deep; the distinct knots returned. Null where
+        // Knots inserted along one direction until every inner knot is degree deep; the distinct knots returned, with whether each was so already. Null where
         // an inner knot is deeper than the degree, a break in the surface its patches wouldn't follow
-        private static (double[,,] Net, double[] Breaks)? Refine(double[,,] net, double[] t, int degree, bool alongU)
+        private static (double[,,] Net, double[] Breaks, bool[] Full)? Refine(double[,,] net, double[] t, int degree, bool alongU)
         {
             var knots = new List<double>(t);
             var breaks = new List<double> { t[0] };
@@ -692,6 +789,8 @@ internal sealed class PoleBounds
             }
 
             breaks.Add(t[^1]);
+            // The breaks as deep as the degree already: only there can the derivative jump
+            var full = new bool[breaks.Count];
             for (int b = 1; b < breaks.Count - 1; b++)
             {
                 int depth = knots.Count(x => x == breaks[b]);
@@ -700,13 +799,14 @@ internal sealed class PoleBounds
                     return null;
                 }
 
+                full[b] = depth == degree;
                 for (; depth < degree; depth++)
                 {
                     net = Insert(net, knots, degree, breaks[b], alongU);
                 }
             }
 
-            return (net, [.. breaks]);
+            return (net, [.. breaks], full);
         }
 
         // One knot inserted at x: the poles of the span it falls in blended (Boehm's algorithm)

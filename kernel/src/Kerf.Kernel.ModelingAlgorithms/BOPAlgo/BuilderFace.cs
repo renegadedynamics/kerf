@@ -781,6 +781,10 @@ internal class BuilderFace : BuilderArea
         }
     }
 
+    // Kerf (decision 3578): where the middle of a hole's edge is on the face's boundary, the shares of the edge's range
+    // asked next (the first is BOPTools_AlgoTools2D's intermediate point)
+    private static readonly double[] s_otherShares = [0.43213918, 0.25, 0.75, 0.125, 0.875];
+
     // Checks if the wire is located inside the face: takes a point of the wire and classifies it relatively the face.
     private static bool IsInside(in Shape wire, in Shape f, IntersectionContext context)
     {
@@ -824,6 +828,29 @@ internal class BuilderFace : BuilderArea
 
             // Classify the point
             Containment state = classifier.Perform(p2D);
+
+            // Kerf (decision 3578): a point on the face's boundary decides nothing. A hole that touches the face's
+            // outer wire at one point is inside it, and where that point was the middle of the hole's edge OCCT
+            // answered "not inside" and the hole was lost (a boss's foot round tangent to the round of a pocket's
+            // floor: the boss went with it, in silence). Other points of the edge are asked, then the next edge; a
+            // wire that is on the boundary wherever asked is not inside, as before. Only for a hole: a lone edge (an
+            // internal one, PerformInternalShapes) may run along the boundary or across it, and one point of it inside
+            // doesn't put it in the face, so its middle alone decides, as in OCCT
+            if (state == On && wire.Type != ShapeKind.Edge)
+            {
+                foreach (double share in s_otherShares)
+                {
+                    state = classifier.Perform(c2D.Value(t1 + (t2 - t1) * share));
+                    if (state != On)
+                    {
+                        break;
+                    }
+                }
+                if (state == On)
+                {
+                    continue;
+                }
+            }
             isInside = state == In;
             break;
         }

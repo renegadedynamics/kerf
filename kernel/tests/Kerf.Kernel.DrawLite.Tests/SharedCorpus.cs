@@ -91,7 +91,7 @@ internal static class SharedCorpus
     }
 
     /// <summary>
-    /// The case run (<see cref="Timed"/>) with its assurance audit (decision 99301): every result the case binds to a
+    /// The case run (<see cref="Timed"/>) with its assurance audit (decision 3491): every result the case binds to a
     /// variable, each edge on a face given its figure as it is bound (<see cref="DrawInterpreter.ShapeBound"/>; the case's
     /// time limit moved on by the audit's time). Null where the gate is off (<c>KERF_ASSURANCE_GATE=0</c>) or the case ran in
     /// a process of its own (one that reads the process's memory, decision 1699): not audited, which the shard row's output
@@ -124,7 +124,7 @@ internal static class SharedCorpus
         })).Value;
 
     /// <summary>
-    /// The assurance gate's verdict on the case's run (decision 99301): null where the audit wasn't made, or where each
+    /// The assurance gate's verdict on the case's run (decision 3491): null where the audit wasn't made, or where each
     /// understatement it found is covered by a ledger row (matched one to one, by its middle), no row whose edge it audited is
     /// left unmatched, and its skips are within the pinned counts; otherwise what to put right. A row whose edge wasn't
     /// audited (past the allowance) is never "gone", nor is any where the case was stopped at its time limit.
@@ -214,7 +214,7 @@ internal static class SharedCorpus
         }
 
         List<DrawCaseRun> aRuns = [.. aCases.Select(Run)];
-        // The assurance gate (decision 99301): an understatement the ledger doesn't hold fails the test that ran the case
+        // The assurance gate (decision 3491): an understatement the ledger doesn't hold fails the test that ran the case
         List<string> aFailures = [.. aCases.Select(AssuranceFailure).OfType<string>()];
         Assert.True(aFailures.Count == 0, "The assurance gate: " + string.Join("\n", aFailures));
         return aRuns;
@@ -280,7 +280,7 @@ public abstract class CorpusShardTests<TTest, TShard>(ITestOutputHelper theOutpu
         }
 
         TTest.Corpus.Check(aRun);
-        // The assurance gate (decision 99301)
+        // The assurance gate (decision 3491)
         Assert.Null(SharedCorpus.AssuranceFailure(aCase));
     }
 }

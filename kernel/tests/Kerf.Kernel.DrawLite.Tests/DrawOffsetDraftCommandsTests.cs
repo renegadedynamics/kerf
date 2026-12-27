@@ -68,7 +68,7 @@ public class DrawOffsetDraftCommandsTests
     }
 
     // OCCT's offset/shape/A1: OCCT gave the CHE900 part back, 2.80312e7, "performed successfully"; with the pipes made again
-    // at 1e-5 it is the 5 mm wall (decisions 98501 and 98502)
+    // at 1e-5 it is the 5 mm wall (decisions 3551 and 3552)
     [Fact]
     public void Offsetshape_hollows_the_CHE900_part_and_doesnt_give_it_back()
     {
@@ -83,7 +83,7 @@ public class DrawOffsetDraftCommandsTests
     }
 
     // OCCT's offset/faces_type_i/B4: a cone's sector, its base open, mitred inwards, came out as the cone itself (235.619, its
-    // own volume), which OCCT's script holds; now refused, no result (decision 98501). Its other sides open, it is built
+    // own volume), which OCCT's script holds; now refused, no result (decision 3551). Its other sides open, it is built
     [Fact]
     public void Offsetperform_refuses_a_thick_solid_that_gives_its_input_back()
     {

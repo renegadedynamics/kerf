@@ -23,7 +23,7 @@
     <ProjectReference Include="$(KerfKernelRoot)src/Kerf.Analyzers/Kerf.Analyzers.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
   </ItemGroup>
 
-  <!-- Kerf (decision 98202): the proofs' rounding machinery (ProofRounding, Enclosure; decision 97701), the kernel's own
+  <!-- Kerf (decision 3588): the proofs' rounding machinery (ProofRounding, Enclosure; decision 3584), the kernel's own
        source compiled in here as internal: one source for both, no kernel internals opened to Modeling and no public
        surface made for it -->
   <ItemGroup>

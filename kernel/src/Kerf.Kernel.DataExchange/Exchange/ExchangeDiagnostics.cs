@@ -6,10 +6,19 @@ namespace Kerf.Exchange;
 public static class ExchangeDiagnostics
 {
     /// <summary>
+    /// The warning of glTF data holding things the read passes over that change the shapes: copies placed by
+    /// <c>EXT_mesh_gpu_instancing</c>, a skin, morph targets in use, a node hidden by <c>KHR_node_visibility</c> (which is read
+    /// as if shown), or an extension of a node, mesh or primitive that Kerf doesn't know: <c>exchange.content-skipped</c>
+    /// (decision 3679), one for each kind, its <c>count</c> how many nodes, meshes or primitives have it. What changes only the
+    /// looks, lights or data about the model isn't said.
+    /// </summary>
+    public static DiagnosticCode ContentSkipped { get; } = new("exchange.content-skipped");
+
+    /// <summary>
     /// The warning of a STEP read some of whose edges bounding faces are left not SameParameter: their curves on faces
     /// aren't held to their 3D curves at the same parameter, so their tolerances say nothing of how far apart those lie
     /// (a read with <c>Heal</c> off, or a curve the healing couldn't bring within ten times its edge's size and 1, Kerf's
-    /// decisions 98101 and 98104): <c>exchange.curve-off-edge</c>. A check of the shape finds them invalid; measures,
+    /// decisions 3627 and 3630): <c>exchange.curve-off-edge</c>. A check of the shape finds them invalid; measures,
     /// Booleans and fillets near them may be wrong. It carries <c>count</c>, the edges, <c>faces</c>, the faces they
     /// bound, and, where every one could be measured, <c>largest</c>, the furthest a curve on a face lies from its 3D
     /// curve at the same parameter, in millimeters.
@@ -18,7 +27,7 @@ public static class ExchangeDiagnostics
 
     /// <summary>
     /// The warning of a STEP read some of whose edges have no curve on a face they bound that isn't a plane (a read with
-    /// <c>Heal</c> off of a file that gives only 3D curves; Kerf's decision 98104): <c>exchange.curve-on-face-missing</c>.
+    /// <c>Heal</c> off of a file that gives only 3D curves; Kerf's decision 3630): <c>exchange.curve-on-face-missing</c>.
     /// Such a face can't be trimmed, meshed or checked by its edges; a check of the shape finds it invalid. It carries
     /// <c>count</c>, the edges, and <c>faces</c>, the faces lacking one.
     /// </summary>
@@ -41,9 +50,17 @@ public static class ExchangeDiagnostics
 
     /// <summary>
     /// A warning that solids of the data read back with a shell that isn't closed, held as open shells (or solids whose
-    /// shells are open): <c>exchange.solid-not-closed</c> (decision 96802).
+    /// shells are open): <c>exchange.solid-not-closed</c> (decision 3644).
     /// </summary>
     public static DiagnosticCode SolidNotClosed { get; } = new("exchange.solid-not-closed");
+
+    /// <summary>
+    /// A warning of the STL and 3MF writers: a part has faces that enclose nothing (a sheet, a skin with a side missing),
+    /// which are written as they are but have no inside to print: <c>exchange.surface-not-closed</c> (decision 3670),
+    /// naming the part, its <c>count</c> value how many, its shapes the faces. glTF, for looking at, is written with no
+    /// warning: such faces are given a material drawn from both sides.
+    /// </summary>
+    public static DiagnosticCode SurfaceNotClosed { get; } = new("exchange.surface-not-closed");
 
     /// <summary>Data past a reader's limits: <c>exchange.limit-exceeded</c>.</summary>
     public static DiagnosticCode LimitExceeded { get; } = new("exchange.limit-exceeded");
@@ -74,8 +91,9 @@ public static class ExchangeDiagnostics
     public static DiagnosticCode OutOfRange { get; } = new("exchange.out-of-range");
 
     /// <summary>
-    /// A warning that a mesh writer wrote nothing of a part, as it has no faces to mesh (a wire, an edge, a line):
-    /// <c>exchange.part-not-written</c> (decision 2743), naming the part.
+    /// A warning that a writer left out some of the model, <c>exchange.part-not-written</c>: a mesh writer a part with no
+    /// faces to mesh (a wire, an edge, a line; decision 2743), naming the part; <see cref="Step"/> a piece with no STEP form
+    /// (an edge without a curve; decision 3674), the pieces its shapes and how many its <c>count</c>.
     /// </summary>
     public static DiagnosticCode PartNotWritten { get; } = new("exchange.part-not-written");
 
@@ -90,6 +108,15 @@ public static class ExchangeDiagnostics
     /// the geometry (decisions 2452, 2691). Its <c>scale</c> is the scale.
     /// </summary>
     public static DiagnosticCode RootScaled { get; } = new("exchange.root-scaled");
+
+    /// <summary>
+    /// <c>exchange.mirror-inside</c>, a warning: BREP data places faces of a shell by a mirror, and nothing tells which side of
+    /// them is outside: a shell of the solid isn't closed, or is inside a void, or the faces don't all join at shared edges, or
+    /// those edges say both ways, or the solid wouldn't be valid with them turned. That shell is read as the data holds it. Or the
+    /// data places a whole solid by a mirror and had allowed for it, as by reversing the solid, which is then read inside out, as
+    /// <c>Moved</c> leaves it. Every other mirror in the data is made part of the geometry, unsaid (decisions 3659, 3731).
+    /// </summary>
+    public static DiagnosticCode MirrorInside { get; } = new("exchange.mirror-inside");
 
     /// <summary>
     /// The warning of binary STL data with bytes after the triangles its header counts that aren't another binary file:
@@ -116,8 +143,8 @@ public static class ExchangeDiagnostics
     /// <summary>
     /// The warning of a STEP read some of whose edges or vertices came out with tolerances above the read's largest,
     /// <c>read.maxprecision.val</c> (1 mm; Kerf's decision 3380): <c>exchange.tolerance-grown</c>. Where the data's edges
-    /// don't lie on its surfaces (a surface cut short of its face, as Kerf's own writer did before decision 3379, Swarf's
-    /// request 67, or an outside writer does), the read grows the tolerances until they reach, and the shape checks as
+    /// don't lie on its surfaces (a surface cut short of its face, as Kerf's own writer did before decision 3379, or
+    /// an outside writer does), the read grows the tolerances until they reach, and the shape checks as
     /// valid while its edges are that far off it: its volume and boxes may be wrong by as much. It carries
     /// <c>count</c>, the edges and vertices past it, <c>largest</c>, the largest tolerance, and <c>limit</c>, the read's
     /// largest, in millimeters.
@@ -127,7 +154,7 @@ public static class ExchangeDiagnostics
     /// <summary>
     /// The warning of a STEP read some of whose edges stated tolerances below the distance between their 3D curve and
     /// their curves on faces at the same parameter, as measured on every knot span of both curves with every peak
-    /// refined, and were raised to 5% over that measure (Kerf's decision 98102): <c>exchange.tolerance-raised</c>. The
+    /// refined, and were raised to 5% over that measure (Kerf's decision 3628): <c>exchange.tolerance-raised</c>. The
     /// file (or its healing) had claimed the edges closer than they lie; they are now as tolerant as they are off. It
     /// carries <c>count</c>, the edges raised, <c>ratio</c>, the largest measure over the tolerance stated, and
     /// <c>largest</c>, the largest tolerance raised to, in millimeters.
@@ -138,7 +165,7 @@ public static class ExchangeDiagnostics
     /// The warning of a STEP read some of whose edges state tolerances below the distance their curves were measured
     /// apart (as for <see cref="ToleranceRaised"/>), and couldn't be raised: the measure is past the read's largest
     /// tolerance (the larger of <c>read.maxprecision.val</c> and the file's uncertainty), or a point of the curves couldn't
-    /// be evaluated (Kerf's decision 98102): <c>exchange.tolerance-understated</c>. The edges are left as read, stating
+    /// be evaluated (Kerf's decision 3628): <c>exchange.tolerance-understated</c>. The edges are left as read, stating
     /// less than they are off: measures, Booleans and fillets near them may be wrong by as much. It carries <c>count</c>,
     /// <c>ratio</c> and <c>largest</c>, the largest measure (+∞ where one couldn't be made), and <c>limit</c>.
     /// </summary>

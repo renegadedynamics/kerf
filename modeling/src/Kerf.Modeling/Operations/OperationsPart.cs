@@ -52,7 +52,7 @@ public static partial class Operations
         var newSolid = parentSolids[0].Draft(faceList, neutralPlane, Angle.FromDegrees(angle));
 
         // Phase 5: in builder mode the drafted solid replaces the builder's part
-        return (Part)new Part([newSolid]).MadeBy(ModelHistory.Of([newSolid]), CreditRule.Carry, "Draft");
+        return (Part)new Part([newSolid]).MadeBy(ModelHistory.Of([newSolid]), CreditRule.Carry, "Draft", trust: TagTrust.Replaces);
     }
 
     /// <inheritdoc cref="Draft(IShape, IEnumerable{Face}, Frame3D, Angle)"/>
@@ -71,7 +71,8 @@ public static partial class Operations
     /// <returns>
     /// The part, or a failure: <see cref="ModelingDiagnostics.NoFaces"/> when <paramref name="profile"/> has no faces but
     /// isn't empty (a sketch of points, a curve), carrying what it has; <see cref="ModelingDiagnostics.NotPlanar"/> when a
-    /// face isn't planar and no direction is given, carrying those faces (decision 3374). An empty one gives an empty part. A taper fails
+    /// face isn't planar and no direction is given, carrying those faces (decision 3374); the kernel's
+    /// <c>construction.no-volume</c> when the direction given lies in a face's own plane. An empty one gives an empty part. A taper fails
     /// rather than be wrong: <see cref="ModelingDiagnostics.TaperChangesShape"/> past the length at which a face's outline,
     /// moved by the taper, changes shape (that length its <see cref="DiagnosticValue.Bound"/>);
     /// <see cref="ModelingDiagnostics.TaperNotOffset"/> where the kernel can't offset the outline;
@@ -197,8 +198,8 @@ public static partial class Operations
                 normals.Add(FrameExtensions.NormalOf(face));
 
         if (dir is { } direction)
-            // Override in the provided direction
-            normals = [.. faces.Select(f => Frame3D.At(f.Center(), Axis3D.Through(f.CenterPlacement.Frame.Origin, f.CenterPlacement.Frame.XDirection).Direction, direction).ZDirection)];
+            // Override in the provided direction, whichever way it lies to the face (decision 3681: one along the face's X threw)
+            normals = [.. faces.Select(_ => Frame3D.At(default, null, direction).ZDirection)];
         if (normals.Count != faces.Count)
             // The geometry decides it, so a refusal, and a result op's failure (decision 3374)
             throw Failures.Expected(ModelingDiagnostics.NotPlanar, "A direction is needed to extrude a non-planar face: give one in the options.",
@@ -208,7 +209,7 @@ public static partial class Operations
         var rounding = SolidExtensions.TaperRounding(options.TaperCorners, options.RoundedCorners.IsDefault ? [] : options.RoundedCorners, faces);
         var newSolids = new List<Shape>();
         // One face extruded both ways by an amount, untapered and cleaned, is one prism over twice the amount from the face
-        // moved back by it, where build123d fuses two prisms and cleans (decision 92205): the same solid, its faces and edges
+        // moved back by it, where build123d fuses two prisms and cleans (decision 3563): the same solid, its faces and edges
         // in another order. Only where the prism needs no clean (lines and circles along the normal, none in line with the
         // next): a profile the clean would merge (a circle in two arcs) came out of the fuse's clean less merged, so it, and
         // an unclean extrusion, are built as before, two prisms fused
@@ -250,7 +251,7 @@ public static partial class Operations
         }
 
         // A prism of the faces along a line, untapered and not fused, is exact by representation: its walls the profile's curves
-        // extruded, its caps the faces moved (decision 98601); a taper, an extrusion up to a shape and two halves fused state nothing
+        // extruded, its caps the faces moved (decision 3430); a taper, an extrusion up to a shape and two halves fused state nothing
         if (amount is not null && taper == 0 && (!both || onePrism))
         {
             Assured.Exact("an extrusion: exact by representation");
@@ -261,7 +262,7 @@ public static partial class Operations
         {
             // build123d fuses the last solid with all the others
             var last = newSolids[^1];
-            newSolids = [last.Fuse(newSolids.Take(newSolids.Count - 1)).AfterSteps(newSolids)];
+            newSolids = [FusedAfterSteps(last, newSolids.Take(newSolids.Count - 1), newSolids)];
         }
         if (clean)
         {
@@ -274,9 +275,10 @@ public static partial class Operations
         // profile's edges without naming them (the loft a taper falls back on) would have them called new. Then Select.New
         // says it doesn't know, rather than give a wrong list. Who made what needs no record: all of it is the extrusion's
         var record = Recorded([.. faces], newSolids);
+        ModelHistory? partial = null;
         if (taper != 0 && record is not null && !record.KeepsAllOf(faces.Select(f => (Shape)f), TopoUtil.MakeCompound(newSolids), everyPiece: true))
-            record = null;
-        return (Part)new Part(new ShapeList<Shape>(newSolids).Solids()).MadeBy(record, CreditRule.ConsumeAll, "Extrude");
+            (record, partial) = (null, record);
+        return (Part)new Part(new ShapeList<Shape>(newSolids).Solids()).MadeBy(record, CreditRule.ConsumeAll, "Extrude", trust: TagTrust.Replaces, partial: partial);
     }
 
     // ---- project_workplane ----
@@ -341,7 +343,7 @@ public static partial class Operations
 
     internal static Part RevolveOrThrow(IEnumerable<Shape> profiles, Axis3D axis, double revolutionArc, bool clean, IEnumerable<IShape>? given = null)
     {
-        // A revolution of the profiles is exact by representation: surfaces of revolution of their curves (decision 98601)
+        // A revolution of the profiles is exact by representation: surfaces of revolution of their curves (decision 3430)
         Assured.Exact("a revolution: exact by representation");
         // Kernel profiles given carry no class: the revolution is no surer than Unverified then
         Assured.Inputs(given);
@@ -416,12 +418,12 @@ public static partial class Operations
         // Nothing has no section: the planes would be faces of no size, which aren't valid (decision 2029)
         if (bbox.IsEmpty)
             return new Sketch();
-        var maxSize = new[] { bbox.Minimum.X, bbox.Minimum.Y, bbox.Minimum.Z, bbox.Maximum.X, bbox.Maximum.Y, bbox.Maximum.Z }.Max(Math.Abs) + bbox.Diagonal;
-        // A point at the origin would make planes of no size too
-        maxSize = Math.Max(maxSize, 1.0);
+        // Each plane's square lies about the object, not about the plane's origin (decision 3651). A point would make planes
+        // of no size too
+        var reach = Math.Max(bbox.Diagonal, 1.0);
 
         var planes = sectionBy.Select(plane =>
-            ShapeBuilders.RectangleFace(2 * maxSize, 2 * maxSize, Frame3D.At(plane.Origin + plane.ZDirection * height, zDirection: plane.ZDirection)));
+            ShapeBuilders.PlaneFaceAbout(Frame3D.At(plane.Origin + plane.ZDirection * height, zDirection: plane.ZDirection), bbox.Center, reach));
 
         var newObjects = new List<Shape>();
         foreach (var plane in planes)
@@ -513,36 +515,59 @@ public static partial class Operations
         return ThickenCore([.. toThicken], amount, options ?? ModelThickenOptions.Default);
     }
 
+    // The pieces of an operation fused, with their records and the fuse's. Theirs are read first: pieces that don't meet are
+    // the same solids in the result, which the fuse's record is then noted of (decision 77010)
+    private static Shape FusedAfterSteps(Shape first, IEnumerable<Shape> rest, IReadOnlyList<Shape> pieces)
+    {
+        List<(Shape, ModelHistory?)> records = [.. pieces.Select(p => (p, p.History))];
+        var fused = first.Fuse(rest);
+        return fused.History is { } step ? fused.MadeBy(ModelHistory.AfterSteps(records, step)) : fused;
+    }
+
     private static Part ThickenCore(IReadOnlyList<Face> faces, double amount, ModelThickenOptions options, IEnumerable<IShape>? given = null)
     {
         using var log = HistoryLog.Open();
         if (given is not null)
             log.Bring(given);
         var (normalOverride, both, clean) = (options.NormalOverride, options.BothDirections, options.Clean);
-        // The coincidence tolerance (decision 97805): the one given, or the offset rule's for this thickness on these faces
+        // The coincidence tolerance (decision 3704): the one given, or the offset rule's for this thickness on these faces
         double tolerance = ToleranceSizes.OffsetTolerance(options.Tolerance, [.. faces], amount, "thickening");
         var newSolids = new List<Shape>();
         foreach (var face in faces)
         {
             var faceNormal = normalOverride ?? face.NormalAt();
+            if (normalOverride is { } up)
+                QuietChecks.ThickenSide(face, up);
             foreach (var sign in both ? new[] { 1, -1 } : [1])
-                newSolids.Add(double.IsFinite(amount) && amount != 0
-                    ? Failures.Doing(() => "thicken", () => SolidExtensions.ThickenCore(face, amount, faceNormal * sign, tolerance))
-                    : throw new LayerArgumentOutOfRangeException(nameof(amount), amount, "A thickness must be a non-zero number."));
+            {
+                if (!double.IsFinite(amount) || amount == 0)
+                    throw new LayerArgumentOutOfRangeException(nameof(amount), amount, "A thickness must be a non-zero number.");
+                var slab = Failures.Doing(() => "thicken", () => SolidExtensions.ThickenCore(face, amount, faceNormal * sign, tolerance));
+                // The walls, which the kernel's record says nothing of, told from what it does say (decision 2759), before a fuse
+                // or a clean-up takes away the edges they are told by (decision 77008)
+                newSolids.Add(slab.History is { } kernels ? slab.MadeBy(kernels.NamingWalls([face], slab)) : slab);
+            }
         }
+        // Each face is thickened by itself, so where two meet at a corner it is left as the slabs leave it: said (decision 3669)
+        if (faces.Count > 1)
+            ThickenCorners.Warn(faces, [.. faces.Select(face =>
+            {
+                // The way Solid.ThickenCore turns the thickness, by the normal at the face's middle
+                var way = face.NormalAt(face.Center()).Dot(normalOverride ?? face.NormalAt()) < 0 ? -amount : amount;
+                return both ? new[] { way, -way } : [way];
+            })], tolerance);
         if (newSolids.Count > 1)
-            newSolids = [newSolids[0].Fuse(newSolids.Skip(1)).AfterSteps(newSolids)];
+            newSolids = [FusedAfterSteps(newSolids[0], newSolids.Skip(1), newSolids)];
         if (clean)
             newSolids = [.. newSolids.Select(s => s.Clean())];
         // Each face is kept as one side of its solid, the far side generated from it and the walls from its edges: a record
         // that doesn't say where a face, edge or vertex went would call its kept self new, so it is dropped and Select.New
         // says it doesn't know (decision 2763). Thickened both ways, the face is inside and goes, so that is unknown too
         var record = Recorded([.. faces], newSolids);
+        ModelHistory? partial = null;
         if (record is not null && !record.KeepsAllOf(faces.Select(f => (Shape)f), TopoUtil.MakeCompound(newSolids), everyPiece: true))
-            record = null;
-        // The walls, which the kernel's record names nowhere, named from what it does name (decision 2759)
-        record = record?.NamingWalls(faces, TopoUtil.MakeCompound(newSolids));
+            (record, partial) = (null, record);
         // Everything thickened is the thickening's own, whatever its record says: the faces are consumed
-        return (Part)new Part(newSolids).MadeBy(record, CreditRule.ConsumeAll, "Thicken");
+        return (Part)new Part(newSolids).MadeBy(record, CreditRule.ConsumeAll, "Thicken", trust: TagTrust.Replaces, partial: partial);
     }
 }

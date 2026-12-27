@@ -17,7 +17,7 @@ internal static partial class BrepTools
     /// sharing the shape's frozen curves, surfaces and meshes, made by <see cref="Modifier"/> with
     /// <see cref="CopyModification"/> (no copy of the geometry) as BRepBuilderAPI_Copy does. The copy is
     /// unfrozen. <paramref name="history"/> records each vertex, edge, face and solid of the shape as modified into
-    /// its copy, for merging with the history of what the caller does next (<see cref="History.Merge(History?)"/>).
+    /// its copy, for merging with the history of what the caller does next (<see cref="History.Merge(History?, bool)"/>).
     /// </summary>
     /// <remarks>
     /// With <paramref name="copyMesh"/> (the default) the copy keeps the meshes: each face's list of triangulations

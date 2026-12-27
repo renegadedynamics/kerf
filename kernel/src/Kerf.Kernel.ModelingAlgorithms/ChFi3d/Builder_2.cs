@@ -2350,35 +2350,41 @@ internal partial class FilletBuilderBase
                             wv[i] = ext.Point().Parameter();
                         }
                     }
+                    // How much of the spine a surface and an edge share. OCCT ties a surface to each edge it reaches, but its loops
+                    // stop at the last end between two edges, so a run's last edge had no surface, and the one before it had
+                    // both. Here a surface goes to the edge that has most of it, and to any edge most of which it has: where
+                    // one runs on a little past the end of its edge, as where the faces beside it change, the next edge has only
+                    // its own (decision 77009)
+                    double Shared(SurfData data, int edge) =>
+                        Min(data.LastSpineParam(), edge < il ? wv[edge] : wl) - Max(data.FirstSpineParam(), edge > IF ? wv[edge - 1] : wf);
+                    double[] mostOf = new double[il - IF + 1];
+                    for (int j = IF; j <= il; j++)
+                    {
+                        mostOf[j - IF] = _tolesp;
+                        for (i = 1; i <= len; i++)
+                        {
+                            mostOf[j - IF] = Max(mostOf[j - IF], Shared(seqSurf.Value(i), j));
+                        }
+                    }
                     for (i = 1; i <= len; i++)
                     {
-                        ref SurfData? cursd = ref seqSurf.ChangeValue(i);
-                        double fp = cursd.FirstSpineParam();
-                        double lp = cursd.LastSpineParam();
-                        int j = 0;
-                        int jf = 0, jl = 0;
-                        if (lp < wf + _tolesp || fp > wl - _tolesp)
+                        SurfData cursd = seqSurf.Value(i);
+                        if (cursd.LastSpineParam() < wf + _tolesp || cursd.FirstSpineParam() > wl - _tolesp)
                         {
                             continue;
                         }
-                        for (j = IF; j < il; j++)
+                        double most = double.NegativeInfinity;
+                        for (int j = IF; j <= il; j++)
                         {
-                            jf = j;
-                            if (fp < wv[j] - _tolesp)
-                            {
-                                break;
-                            }
+                            most = Max(most, Shared(cursd, j));
                         }
-                        for (j = IF; j < il; j++)
+                        for (int j = IF; j <= il; j++)
                         {
-                            jl = j;
-                            if (lp < wv[j] + _tolesp)
+                            double shared = Shared(cursd, j);
+                            if (shared < most && shared < mostOf[j - IF])
                             {
-                                break;
+                                continue;
                             }
-                        }
-                        for (j = jf; j <= jl; j++)
-                        {
                             int jloc = j;
                             if (periodic)
                             {

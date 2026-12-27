@@ -35,9 +35,9 @@ internal class LibraryMakeFace : LibraryMakeShape
     private LibraryFaceError _error;
     // Kerf: the history of the wire's sub-shapes the face replaced (null if none).
     private History? _history;
-    // Kerf (decision 96801): a B-spline surface whose end isolines meet is closed there, its weights in any ratio
+    // Kerf (decision 3643): a B-spline surface whose end isolines meet is closed there, its weights in any ratio
     private bool _closedWhereEndsMeet;
-    // Kerf (decision 96501): directions the caller knows the surface closes in, within _closedTolerance, though
+    // Kerf (decision 3718): directions the caller knows the surface closes in, within _closedTolerance, though
     // IsUClosed / IsVClosed say no (a rational surface whose end rows' weights are in another ratio)
     private bool _closedU, _closedV;
     private double _closedTolerance;
@@ -96,7 +96,7 @@ internal class LibraryMakeFace : LibraryMakeShape
     }
 
     /// <summary>
-    /// Kerf (decision 96501): a face on the whole surface, with a seam edge in each direction the caller knows it closes
+    /// Kerf (decision 3718): a face on the whole surface, with a seam edge in each direction the caller knows it closes
     /// in (an edge of its faces closes it there), within <paramref name="closedTolerance"/>, whatever
     /// <c>IsUClosed</c> / <c>IsVClosed</c> say: they ask the end rows' weights to agree to the last place.
     /// </summary>
@@ -218,6 +218,15 @@ internal class LibraryMakeFace : LibraryMakeShape
         //
         BrepLibrary.SameParameter(_shape, tol, true);
         //
+        // Kerf (lane KMU): an edge on the plane found keeps the tolerance it had, though the plane is a fit through points
+        // sampled on the wire (offset/wire_closed_outside_0_075/H3: offset edges stated 1e-7 lying 3.9e-7 off the plane
+        // mkplane found). Each is measured against the plane on every span (decision 3633) and stated with the house
+        // margin where it lies further (decision 3629), its vertices raised with it
+        if (StatesEdgesOnPlane(ShapeCasts.Face(_shape)))
+        {
+            BrepLibrary.UpdateTolerances(_shape);
+        }
+        //
         if (overlay is not null)
         {
             _shape = overlay.Finish(_shape, null, true);
@@ -321,7 +330,7 @@ internal class LibraryMakeFace : LibraryMakeShape
     }
 
     /// <summary>
-    /// Kerf (decision 96801): a face on the whole surface (as <see cref="LibraryMakeFace(Surface, double)"/>) that, on a
+    /// Kerf (decision 3643): a face on the whole surface (as <see cref="LibraryMakeFace(Surface, double)"/>) that, on a
     /// B-spline surface not periodic in a direction, has a seam in it where the isolines at its two ends are the same
     /// curve within Precision::Confusion() by <see cref="BSplineSurface.EndIsolinesApart"/>'s bound, whatever the ratio of
     /// their weights. <see cref="Surface.IsUClosed"/> (OCCT's) asks the weights to be the same, and the face on a closed
@@ -576,7 +585,7 @@ internal class LibraryMakeFace : LibraryMakeShape
 
         // compute vertices
         var b = new BrepBuilder();
-        // Kerf (decision 96501): the corners on a seam the caller closed are as wide as the seam edge
+        // Kerf (decision 3718): the corners on a seam the caller closed are as wide as the seam edge
         double cornerTol = (_closedU && uclosed) || (_closedV && vclosed) ? _closedTolerance : 0.0;
 
         Vertex v00 = new(), v10 = new(), v11 = new(), v01 = new();
@@ -913,5 +922,36 @@ internal class LibraryMakeFace : LibraryMakeShape
             }
             _shape = s;
         }
+    }
+
+    // The edges of a face on a plane found through its wire, each raised to the every-span measure of its distance from the
+    // plane where its tolerance understates it (lane KMU); whether any was raised
+    private static bool StatesEdgesOnPlane(in Face face)
+    {
+        if (Tool.Surface(face) is not PlaneSurface)
+        {
+            return false;
+        }
+
+        bool raised = false;
+        var b = new BrepBuilder();
+        for (Explorer edges = new(face, ShapeKind.Edge); edges.More(); edges.Next())
+        {
+            Edge e = ShapeCasts.Edge(edges.Current());
+            if (Tool.Degenerated(e))
+            {
+                continue;
+            }
+
+            double stated = Tool.Tolerance(e);
+            double measured = global::Kerf.Engine.Healing.Analysis.EdgeAnalysis.MeasuredSameParameterDeviation(e, face);
+            if (global::Kerf.Engine.Approximation.SameParameterDeviation.IsMeasured(measured) && measured > stated)
+            {
+                b.UpdateEdge(e, global::Kerf.Engine.Approximation.SameParameterDeviation.Covering(stated, measured));
+                raised = true;
+            }
+        }
+
+        return raised;
     }
 }

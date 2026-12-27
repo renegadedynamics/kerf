@@ -274,6 +274,32 @@ internal class ActorWrite : ActorOfFinderProcess
         return true;
     }
 
+    // The vertices standing on their own in a compound and the compounds in it, placed as they lie
+    private static void LooseVertices(in Shape shape, NCollection_Sequence<Shape> vertices)
+    {
+        if (shape.IsDefault || shape.Type != ShapeKind.Compound)
+        {
+            return;
+        }
+        for (Iterator iter = new Iterator(shape); iter.More(); iter.Next())
+        {
+            if (iter.Value().Type == ShapeKind.Vertex)
+            {
+                vertices.Append(iter.Value());
+            }
+            else
+            {
+                LooseVertices(iter.Value(), vertices);
+            }
+        }
+    }
+
+    /// <summary>
+    /// The pieces of the shapes written that nothing was written for (Kerf, decision 3674): OCCT passes over them without a
+    /// word. A solid, shell, face, wire or edge with no STEP form, or the edges of a loose wire that have none.
+    /// </summary>
+    internal List<Shape> Unwritten { get; } = [];
+
     public void SetMode(ModelType m)
     {
         switch (m)
@@ -863,6 +889,10 @@ internal class ActorWrite : ActorOfFinderProcess
                     else
                     {
                         builder.Add(newShape, curSh);
+                        // Kerf (decision 3674): and the vertices beside other shapes in a compound within it, at any depth,
+                        // which OCCT lost: only the compound's own vertices were taken, and its solids, shells, faces,
+                        // wires and edges are all that is looked for below
+                        LooseVertices(curSh, vertices);
                     }
                 }
                 theShape = newShape;
@@ -1221,6 +1251,7 @@ internal class ActorWrite : ActorOfFinderProcess
                         if (mkGeometricCurveSet.IsDone)
                         {
                             item = mkGeometricCurveSet.Value();
+                            Unwritten.AddRange(mkGeometricCurveSet.Unmapped);
                         }
                         // PTV 22.08.2002 OCC609 ------------------------- begin --------------------
                         // modified by PTV 16.09.2002 OCC725
@@ -1269,6 +1300,11 @@ internal class ActorWrite : ActorOfFinderProcess
             }
             if (item is null && itemTess is null)
             {
+                // Nothing of an empty shape is lost
+                if (new Explorer(xShape, ShapeKind.Vertex).More() || new Explorer(xShape, ShapeKind.Edge).More() || new Explorer(xShape, ShapeKind.Face).More())
+                {
+                    Unwritten.Add(xShape);
+                }
                 continue;
             }
 

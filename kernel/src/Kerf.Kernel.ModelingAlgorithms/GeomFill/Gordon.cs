@@ -50,7 +50,7 @@ internal class Gordon
         PeriodicityFailed,
         ApproximationFailed,
         ConstructionFailed,
-        // Kerf: the exact construction, measured, is farther from its curves than the tolerance (decision 96102)
+        // Kerf: the exact construction, measured, is farther from its curves than the tolerance (decision 3521)
         ExactDeviationExceeded
     }
 
@@ -125,6 +125,26 @@ internal class Gordon
     // that measures the surface against its curves itself (Surfaces.Gordon). Empty until Perform succeeds
     private double[] _profileSurfaceParams = [];
     private double[] _guideSurfaceParams = [];
+
+    // Kerf: the network as found, ordered and turned one way, before its curves are brought to shared parameters: the smooth
+    // build starts from it, as finding the crossings is most of the first build's time. Null where that wasn't reached
+    private sealed record Prepared(NCollection_Array1<BSplineCurve3D?> Profiles, NCollection_Array1<BSplineCurve3D?> Guides,
+                                   NCollection_Array2<double> ProfileParams, NCollection_Array2<double> GuideParams,
+                                   bool IsUClosed, bool IsVClosed, double MaxContactGap);
+    private Prepared? _prepared;
+
+    private static NCollection_Array2<double> CopyOf(NCollection_Array2<double> from, int profiles, int guides)
+    {
+        var to = new NCollection_Array2<double>(1, profiles, 1, guides);
+        for (int i = 0; i < profiles; ++i)
+        {
+            for (int k = 0; k < guides; ++k)
+            {
+                to.ChangeAt(i, k) = from.At(i, k);
+            }
+        }
+        return to;
+    }
 
     // Returns whether at least one prepared curve uses rational weights.
     private static bool HasRationalCurve(NCollection_Array1<BSplineCurve3D?> curves)
@@ -375,7 +395,7 @@ internal class Gordon
 
     // Measures the maximum deviation of a curve from its corresponding surface isoparameter.
     // Kerf: sampled on every knot span of the curve and of the surface along it, several points a span, and every
-    // local peak refined (decision 96102); OCCT sampled the curve's spans only, unrefined. fixedParameter is the
+    // local peak refined (decision 3521); OCCT sampled the curve's spans only, unrefined. fixedParameter is the
     // surface's own parameter (mapped once, by the caller).
     private static double MaxCurveDeviation(BSplineSurface surface, BSplineCurve3D curve,
                                             double fixedParameter, bool isProfile)
@@ -437,9 +457,132 @@ internal class Gordon
         return maxDeviation;
     }
 
+    /// <summary>
+    /// Kerf (decision 84101): the law that brings curves crossing at parameters of their own to shared ones: OCCT's,
+    /// linear between crossings, by default, which creases the surface at each; or a smooth one, for a surface OCCT's
+    /// creases, where it takes no more poles than <see cref="GordonSmoothing.MostTimesLinear"/> allows.
+    /// </summary>
+    public GordonLaw Law { get; set; } = GordonLaw.Linear;
+
+    /// <summary>Which surface was made, and why (decision 84101).</summary>
+    public GordonForm Form { get; private set; }
+
+    /// <summary>
+    /// The proof that a surface neither folds nor crosses itself, asked of the smooth surface before it is kept: every
+    /// caller that needs a sheet holds it to that, and where the creased surface has the proof and the smooth one hasn't,
+    /// the network would be refused for being smoothed. Given by the caller, as the proof is a later area's.
+    /// </summary>
+    public Func<BSplineSurface, bool>? IsProvedUnfolded { get; init; }
+
+    /// <summary>Whether <see cref="Perform"/> measures the crease it leaves (<see cref="Left"/>).</summary>
+    public bool MeasuresCreases { get; init; }
+
+    /// <summary>The largest crease of <see cref="GordonSmoothing.LeastCrease"/> or more that was left, but for the corners of
+    /// the curves given, and why (decision 84103); null where there is none.</summary>
+    public (GordonCreaseReason Reason, GordonCrease Crease)? Left { get; private set; }
+
+    /// <summary>The surface as made, and what was measured of it.</summary>
+    internal sealed record Outcome(BSplineSurface Surface, BuildReport Report, IReadOnlyList<double> ProfileParameters, IReadOnlyList<double> GuideParameters,
+                                   (GordonCreaseReason Reason, GordonCrease Crease)? Left);
+
+    /// <summary>
+    /// Where a smooth surface was kept, the creased one it took the place of (decision 84110): for a caller with checks of its
+    /// own that the smooth one fails. Its crease is measured only when it is asked for. Null where none was replaced.
+    /// </summary>
+    public Func<Outcome>? Replaced { get; private set; }
+
     /// <summary>Performs the Gordon surface construction.</summary>
     public void Perform()
     {
+        (Form, Left, Replaced) = (GordonForm.Plain, null, null);
+        long mostPoles = 0;
+        _prepared = null;
+        Build(GordonLaw.Linear, mostPoles, out _);
+        if ((Law == GordonLaw.Linear && !MeasuresCreases) || !IsDone || _surface is null)
+        {
+            return;
+        }
+        // Closed, the law would have to join up at the seam too, so it is left as it is
+        bool isClosed = _surface.IsUPeriodic || _surface.IsVPeriodic, isTried = Law != GordonLaw.Linear && !isClosed && !_report.IsApproximate;
+        double least = GordonSmoothing.AskedLeast.Value ?? GordonSmoothing.LeastCrease;
+        var (free, beside) = Creases(!isTried, least);
+        // A line where a curve given turns a corner keeps its crease, smooth law or not: smoothed only for the other lines
+        if (!isTried || !(free?.Angle > least))
+        {
+            Leave(isClosed ? GordonCreaseReason.Closed : GordonCreaseReason.Unbuilt, free, beside);
+            return;
+        }
+        // Kerf: creased, so made again by the smooth law; where that can't be had in the poles, fails, comes out past the
+        // tolerance or is much less fair, the one already made is kept (each build makes its own arrays, so nothing of it has changed)
+        var made = (_surface, _report, _profiles, _guides, _profileParams, _guideParams, _isUClosed, _isVClosed, _profileSurfaceParams, _guideSurfaceParams);
+        mostPoles = GordonSmoothing.AskedAnyway.Value ? GordonSmoothing.MostPoles
+            : Math.Min(GordonSmoothing.MostPoles, GordonSmoothing.MostTimesLinear(Law) * _surface.UControlPointCount * _surface.VControlPointCount);
+        try
+        {
+            Build(Law, mostPoles, out GordonForm form);
+            Form = form != GordonForm.Smooth ? form
+                : !IsDone || _report.IsApproximate || _surface is null ? GordonForm.CreasedUnbuilt
+                : (long)_surface.UControlPointCount * _surface.VControlPointCount > mostPoles ? GordonForm.CreasedTooLarge
+                : !GordonSmoothing.AskedAnyway.Value && !(GordonFairness.Of(_surface, made._surface!, _guideSurfaceParams, _profileSurfaceParams).IsFair && (IsProvedUnfolded is null || IsProvedUnfolded(_surface))) ? GordonForm.CreasedFairer
+                : GordonForm.Smooth;
+        }
+        catch (Exception caught) when (global::Kerf.Engine.Foundation.Refusal.IsFailure(caught))
+        {
+            // Whatever the smooth build threw, the creased surface is made already
+            Form = GordonForm.CreasedUnbuilt;
+        }
+        if (Form != GordonForm.Smooth)
+        {
+            (_surface, _report, _profiles, _guides, _profileParams, _guideParams, _isUClosed, _isVClosed, _profileSurfaceParams, _guideSurfaceParams) = made;
+        }
+        else
+        {
+            Replaced = () =>
+            {
+                made._surface!.Freeze();
+                var (free, beside) = Creases(made._surface, made._profiles, made._profileSurfaceParams, made._guides, made._guideSurfaceParams, true, GordonSmoothing.LeastCrease);
+                return new Outcome(made._surface, made._report, made._profileSurfaceParams, made._guideSurfaceParams, Larger(GordonCreaseReason.Unbuilt, free, beside));
+            };
+        }
+        if (MeasuresCreases)
+        {
+            (free, beside) = Creases(true, GordonSmoothing.LeastCrease);
+            Leave(Form switch
+            {
+                GordonForm.CreasedTooLarge => GordonCreaseReason.TooLarge,
+                GordonForm.CreasedFairer => GordonCreaseReason.Fairer,
+                GordonForm.CreasedUnbuilt => GordonCreaseReason.Unbuilt,
+                // Smooth, or no curve needed a law: what is left on a line without a corner is no curve's speed
+                _ => GordonCreaseReason.Pieces,
+            }, free, beside);
+        }
+    }
+
+    // The creases of the surface as it stands
+    private (GordonCrease? Free, GordonCrease? Beside) Creases(bool isFull, double limit) =>
+        Creases(_surface!, _profiles, _profileSurfaceParams, _guides, _guideSurfaceParams, isFull, limit);
+
+    private static (GordonCrease? Free, GordonCrease? Beside) Creases(BSplineSurface surface, NCollection_Array1<BSplineCurve3D?> profiles, double[] profileV,
+                                                                     NCollection_Array1<BSplineCurve3D?> guides, double[] guideU, bool isFull, double limit) =>
+        GordonCreases.Of(surface, [.. Enumerable.Range(0, profiles.Length()).Select(i => profiles.At(i)!)], profileV,
+                         [.. Enumerable.Range(0, guides.Length()).Select(i => guides.At(i)!)], guideU, limit, isFull);
+
+    // Says the larger crease was left, if either is worth saying, and why
+    private void Leave(GordonCreaseReason reason, GordonCrease? free, GordonCrease? beside) => Left = Larger(reason, free, beside);
+
+    private static (GordonCreaseReason Reason, GordonCrease Crease)? Larger(GordonCreaseReason reason, GordonCrease? free, GordonCrease? beside)
+    {
+        double most = Math.Max(free?.Angle ?? 0, beside?.Angle ?? 0);
+        if (!(most > GordonSmoothing.LeastCrease))
+        {
+            return null;
+        }
+        return free is { } f && f.Angle == most ? (reason, f) : (GordonCreaseReason.Corner, beside!.Value);
+    }
+
+    private void Build(GordonLaw law, long mostPoles, out GordonForm form)
+    {
+        form = GordonForm.CreasedUnbuilt;
         ResetReport(ref _report);
         _surface = null;
         _isUClosed = false;
@@ -453,52 +596,74 @@ internal class Gordon
             return;
         }
 
-        _profiles = new NCollection_Array1<BSplineCurve3D?>(1, _inputProfiles.Length());
-        _guides = new NCollection_Array1<BSplineCurve3D?>(1, _inputGuides.Length());
-        if (!CopyWorkingCurves(_inputProfiles, _profiles) || !CopyWorkingCurves(_inputGuides, _guides))
+        bool isPrepared = law != GordonLaw.Linear && _prepared is not null;
+        int profileCount = _inputProfiles.Length(), guideCount = _inputGuides.Length();
+        _profiles = new NCollection_Array1<BSplineCurve3D?>(1, profileCount);
+        _guides = new NCollection_Array1<BSplineCurve3D?>(1, guideCount);
+        if (!CopyWorkingCurves(isPrepared ? _prepared!.Profiles : _inputProfiles, _profiles)
+            || !CopyWorkingCurves(isPrepared ? _prepared!.Guides : _inputGuides, _guides))
         {
             SetStatus(ref _report, ResultStatus.ConversionFailed, BuildStage.InputConversion);
             return;
         }
 
-        _profileParams = new NCollection_Array2<double>(1, _inputProfiles.Length(), 1, _inputGuides.Length());
-        _guideParams = new NCollection_Array2<double>(1, _inputProfiles.Length(), 1, _inputGuides.Length());
+        _profileParams = isPrepared ? CopyOf(_prepared!.ProfileParams, profileCount, guideCount) : new NCollection_Array2<double>(1, profileCount, 1, guideCount);
+        _guideParams = isPrepared ? CopyOf(_prepared!.GuideParams, profileCount, guideCount) : new NCollection_Array2<double>(1, profileCount, 1, guideCount);
 
         global::Kerf.Engine.Construction.Surfaces.GordonUtilities.NetworkPreparation network = new(_profiles, _guides, _profileParams, _guideParams,
                                                           _tolerance, _toUseParallel);
 
-        if (!network.ConvertCurvesToUnitInterval())
+        if (isPrepared)
         {
-            SetStatus(ref _report, ResultStatus.ConversionFailed, BuildStage.InputConversion);
-            return;
+            (_isUClosed, _isVClosed, _report.MaxContactGap) = (_prepared!.IsUClosed, _prepared.IsVClosed, _prepared.MaxContactGap);
         }
+        else
+        {
+            if (!network.ConvertCurvesToUnitInterval())
+            {
+                SetStatus(ref _report, ResultStatus.ConversionFailed, BuildStage.InputConversion);
+                return;
+            }
 
-        // Kerf: a caller's time limit (Cancellation) is observed between the stages
-        Cancellation.ThrowIfRequested();
-        if (!network.FillIntersectionParameters())
-        {
-            SetStatus(ref _report, ResultStatus.IntersectionFailed, BuildStage.ContactDiscovery);
-            return;
-        }
-        _report.MaxContactGap = network.MaxContactGap();
+            // Kerf: a caller's time limit (Cancellation) is observed between the stages
+            Cancellation.ThrowIfRequested();
+            if (!network.FillIntersectionParameters())
+            {
+                SetStatus(ref _report, ResultStatus.IntersectionFailed, BuildStage.ContactDiscovery);
+                return;
+            }
+            _report.MaxContactGap = network.MaxContactGap();
 
-        // Kerf: a caller's time limit (Cancellation) is observed between the stages
-        Cancellation.ThrowIfRequested();
-        if (!network.ReorderNetwork())
-        {
-            SetStatus(ref _report, ResultStatus.OrderingFailed, BuildStage.NetworkOrdering);
-            return;
+            // Kerf: a caller's time limit (Cancellation) is observed between the stages
+            Cancellation.ThrowIfRequested();
+            if (!network.ReorderNetwork())
+            {
+                SetStatus(ref _report, ResultStatus.OrderingFailed, BuildStage.NetworkOrdering);
+                return;
+            }
+            if (!network.NormalizeIntersectionParameters(ref _isUClosed, ref _isVClosed))
+            {
+                SetStatus(ref _report, ResultStatus.CompatibilityFailed, BuildStage.NetworkOrdering);
+                return;
+            }
+            _isUClosed = _isUClosed || AreClosedCurves(_profiles, _tolerance);
+            var profiles = new NCollection_Array1<BSplineCurve3D?>(1, profileCount);
+            var guides = new NCollection_Array1<BSplineCurve3D?>(1, guideCount);
+            if (Law != GordonLaw.Linear && CopyWorkingCurves(_profiles, profiles) && CopyWorkingCurves(_guides, guides))
+            {
+                _prepared = new Prepared(profiles, guides, CopyOf(_profileParams, profileCount, guideCount), CopyOf(_guideParams, profileCount, guideCount),
+                                         _isUClosed, _isVClosed, _report.MaxContactGap);
+            }
         }
-        if (!network.NormalizeIntersectionParameters(ref _isUClosed, ref _isVClosed))
-        {
-            SetStatus(ref _report, ResultStatus.CompatibilityFailed, BuildStage.NetworkOrdering);
-            return;
-        }
-        _isUClosed = _isUClosed || AreClosedCurves(_profiles, _tolerance);
         bool hasApproximateReparametrization = false;
         // Kerf: a caller's time limit (Cancellation) is observed between the stages
         Cancellation.ThrowIfRequested();
-        if (!network.EqualizeIntersectionParameters(_approximationMode == ApproximationMode.AllowApproximateFallback,
+        form = law == GordonLaw.Linear ? GordonForm.Plain : network.EqualizeSmoothly(law, mostPoles);
+        if (law != GordonLaw.Linear && form != GordonForm.Smooth)
+        {
+            return;
+        }
+        if (form != GordonForm.Smooth && !network.EqualizeIntersectionParameters(_approximationMode == ApproximationMode.AllowApproximateFallback,
                                                      ref hasApproximateReparametrization))
         {
             SetStatus(ref _report,
@@ -560,7 +725,7 @@ internal class Gordon
         _report.MaxProfileDeviation = MaxProfileDeviation(_surface, _profiles, profileParamValues);
         _report.MaxGuideDeviation = MaxGuideDeviation(_surface, _guides, guideParamValues);
         // Kerf: an exact construction measured farther from its curves than the tolerance isn't exact: refused, or
-        // where an approximation is allowed, kept and said to be approximate (decision 96102). The curves it was built
+        // where an approximation is allowed, kept and said to be approximate (decision 3521). The curves it was built
         // through are the prepared ones; where one was rebuilt to take the shared parameters, its own distance from
         // the curve given adds (the two figures' sum estimates the distance to the curve given at each parameter)
         double measuredDeviation = Max(_report.MaxProfileDeviation, _report.MaxGuideDeviation)

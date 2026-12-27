@@ -7,7 +7,7 @@ using Ops = Kerf.Modeling.Operations;
 namespace Kerf.Modeling.Tests.Operations;
 
 /// <summary>
-/// A chamfer of two lengths round a tangent chain, no face given (lane CHP's review, decision 96902): each edge's reference
+/// A chamfer of two lengths round a tangent chain, no face given (lane CHP's review, decision 3456): each edge's reference
 /// face is its own first face, so they differ along the chain, and ChFi3d builds the chain from the first edge's spec. The
 /// kernel's check of the contacts holds the chain to that spec, as built; it held each edge to its own and refused it.
 /// </summary>

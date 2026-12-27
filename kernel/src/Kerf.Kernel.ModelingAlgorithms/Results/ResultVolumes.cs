@@ -25,8 +25,24 @@ internal static class ResultVolumes
     /// name="what"/> names the result ("The draft's result"), <paramref name="reach"/> what bounded the change ("a draft of these
     /// faces at these angles").
     /// </summary>
-    internal static Diagnostic? ChangeProblem(Shape shape, Shape made, double most, string what, string reach)
+    internal static Diagnostic? ChangeProblem(Shape shape, Shape made, double most, string what, string reach) =>
+        Problem(shape, made, most, most, false, what, reach);
+
+    /// <summary>
+    /// The same where the operation bounds what it can take apart from what it can add (a fillet or a chamfer, decision 3579):
+    /// a failure if the volume fell by more than <paramref name="mostLost"/> and the margin, or rose by more than
+    /// <paramref name="mostGained"/> and the margin.
+    /// </summary>
+    internal static Diagnostic? ChangeProblem(Shape shape, Shape made, double mostLost, double mostGained, string what, string reach) =>
+        Problem(shape, made, mostLost, mostGained, true, what, reach);
+
+    /// <summary>The same where the volumes are known: measured as the faces the two shapes don't share, not over both.</summary>
+    internal static Diagnostic? ChangeProblem(double before, double after, double mostLost, double mostGained, string what, string reach) =>
+        Problem(before, after, mostLost, mostGained, true, what, reach);
+
+    private static Diagnostic? Problem(Shape shape, Shape made, double mostLost, double mostGained, bool eachWay, string what, string reach)
     {
+        double most = Math.Max(mostLost, mostGained);
         if (!double.IsFinite(most) || shape.AllSolids().Length == 0)
         {
             return null;
@@ -41,10 +57,26 @@ internal static class ResultVolumes
         {
             return null;
         }
+        return Problem(before, after, mostLost, mostGained, eachWay, what, reach);
+    }
+
+    private static Diagnostic? Problem(double before, double after, double mostLost, double mostGained, bool eachWay, string what, string reach)
+    {
+        double most = Math.Max(mostLost, mostGained);
         double changed = Math.Abs(after - before);
-        if (!double.IsFinite(changed) || changed <= most + Margin * Math.Max(Math.Abs(before), Math.Abs(after)))
+        bool lost = after < before;
+        if (!double.IsFinite(changed) || changed <= (lost ? mostLost : mostGained) + Margin * Math.Max(Math.Abs(before), Math.Abs(after)))
         {
             return null;
+        }
+        if (eachWay && mostLost != mostGained)
+        {
+            // Which way it went, and what bounds that way
+            double way = lost ? mostLost : mostGained;
+            string bound = way > 0 ? string.Create(CultureInfo.InvariantCulture, $"can {(lost ? "take" : "add")} at most {way:G4}")
+                : lost ? "can only add to it" : "can only take from it";
+            return Diagnostic.Error(DiagnosticCode.InvalidResult, string.Create(CultureInfo.InvariantCulture,
+                $"{what} is wrong: its volume is {after:G6} where the shape's was {before:G6}, a {(lost ? "loss" : "gain")} of {changed:G4}, and {reach} {bound}."));
         }
         string limit = most > 0 ? string.Create(CultureInfo.InvariantCulture, $"can change it by at most {most:G4}") : "can't change it";
         return Diagnostic.Error(DiagnosticCode.InvalidResult, string.Create(CultureInfo.InvariantCulture,

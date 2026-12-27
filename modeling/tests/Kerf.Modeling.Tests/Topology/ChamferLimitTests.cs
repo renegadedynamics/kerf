@@ -33,7 +33,7 @@ public class ChamferLimitTests
         Assert.Equal(35734.871591, made.Volume, 1e-6);
 
         // At the arcs' radius the outline closes to a point at each corner: ChFi3d is asked, and fails, and the corners collapsed,
-        // the one answer there, are built in its place (lane SC2, decision 90701; it was refused, "to a point ... try a slightly
+        // the one answer there, are built in its place (lane SC2, decision 3596; it was refused, "to a point ... try a slightly
         // smaller length"). The closed form: a triangle along the straight 126.4 and, round each arc, Pappus with the centroid a
         // third of the length in from it
         Result<Part> at = Chamfer(prism, outline, 1.7);
@@ -80,7 +80,7 @@ public class ChamferLimitTests
         Edge rim = disc.Edges().OrderBy(e => e.Center().Z).Last();
         Assert.Equal(5, disc.FindMaximumChamferDistance([rim]).Value);
 
-        // The prism: at 1.7 the arcs' edge on the end closes to a point, built as the corners collapsed (lane SC2, decision 90701),
+        // The prism: at 1.7 the arcs' edge on the end closes to a point, built as the corners collapsed (lane SC2, decision 3596),
         // so the limit itself is the most; before, ChFi3d failed there and the most was the safe maximum just below it, a cone of
         // radius 2e-7 at each corner, and before that the halving's 1.594 (decision 2047)
         Part prism = Prism();
@@ -101,7 +101,7 @@ public class ChamferLimitTests
     [Fact]
     public void MaxChamfer_doesnt_try_past_the_limit()
     {
-        // The prism's tries, counted: the limit, which builds (lane SC2, decision 90701; it was the limit, then just below it); none
+        // The prism's tries, counted: the limit, which builds (lane SC2, decision 3596; it was the limit, then just below it); none
         // past 1.7 asked of ChFi3d
         Part prism = Prism();
         ShapeList<Edge> outline = Outline(prism);

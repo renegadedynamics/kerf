@@ -9,7 +9,7 @@ using Kerf.Geometry;
 /// A clamped B-spline's spans as Bézier arcs, extracted exactly: each Bézier pole is the spline's blossom at the span's two
 /// knots, computed in rationals (every double knot, pole and weight is an exact rational), and only then rounded to a double.
 /// An arc's own parameter runs over [0, 1] however narrow its span, so its length and points are resolved to the double's
-/// precision where the spline's parameter has only a few representable values (decision 92101). Independent of the kernel:
+/// precision where the spline's parameter has only a few representable values (decision 3685). Independent of the kernel:
 /// no kernel evaluation, knot search or integration is used.
 /// </summary>
 internal sealed class ExactSpans

@@ -21,7 +21,7 @@ public sealed partial class ConstrainedSketch
 
     /// <summary>
     /// Each tagged point or curve (an entity's id, a point entity's id, or a point's path such as <c>"line1.end"</c>) with its
-    /// tags, in ordinal order of both. A tag names geometry for other features to find, and is carried into the
+    /// tags, in ordinal order of both. A tag marks geometry for other features to find, and is carried into the
     /// <see cref="Kerf.Modeling.Curve"/> a solution makes (<see cref="SketchSolution.ToCurve(bool)"/>) and from it into the
     /// faces <c>Operations.FindRegions</c> makes (decision 3405). Unlike an id, a tag may repeat: the same tag on a point of
     /// each of several sketches says those points correspond.

@@ -10,7 +10,7 @@ using Kerf.Topology;
 
 namespace Kerf.Kernel.PublicApi.Tests;
 
-// BooleanOperations.SectionCurves (decision 92501) is as loud as the section where the section is: each tangential contact
+// BooleanOperations.SectionCurves (decision 3636) is as loud as the section where the section is: each tangential contact
 // the intersector misses is refused with the same code, carrying what was found, and the sections with their contacts are
 // made, their curves on the truth
 public partial class SectionContactMissedTests

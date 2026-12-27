@@ -1,10 +1,16 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
+using System.Collections.Immutable;
 using System.Text;
+using Kerf.Engine.Classification;
 using Kerf.Engine.Exchange.Brep;
 using Kerf.Engine.Exchange.Brep.Binary;
 using Kerf.Engine.Foundation;
+using Kerf.Engine.Geometry.Bounds;
+using Kerf.Engine.Healing.Checks;
+using Kerf.Engine.Measurement;
 using Kerf.Engine.Topology;
+using Kerf.Engine.Topology.Brep;
 using Kerf.Engine.Topology.Tools;
 using Kerf.Topology;
 
@@ -179,6 +185,15 @@ public static class Brep
                     .WithValue("count", uses).WithValue(DiagnosticValue.Limit, limits.MaxExpandedShapes).WithValue("scale", scale));
             }
 
+            // A mirror is made part of the geometry likewise, by a copy (decision 3659): counted as a scale's is
+            bool mirrored = MirroredPlacements.Holds(inner, out bool inside) || shape.Placement.Transform.IsNegative;
+            if (mirrored && !scaled && uses > limits.MaxExpandedShapes)
+            {
+                return Result<Shape>.Failure(Diagnostic.Error(ExchangeDiagnostics.LimitExceeded, FormattableString.Invariant(
+                        $"The BREP data places a shape by a mirror, which Kerf makes part of the geometry by a copy holding up to {uses} sub-shapes, each at every place the shape uses it, more than the limit of {limits.MaxExpandedShapes} (ReadLimits.MaxExpandedShapes). Data this small that needs so large a copy may be made to fill memory; a real shape this large can be read with a higher limit."))
+                    .WithValue("count", uses).WithValue(DiagnosticValue.Limit, limits.MaxExpandedShapes));
+            }
+
             if (ScaleBelow(inner) is { } below)
             {
                 // A scale this near one may be a turn written short, and the words say so (decision 2698, review 2's N1): its
@@ -195,9 +210,39 @@ public static class Brep
                 return Result<Shape>.Failure(double.IsFinite(below) ? refused.WithValue("scale", below) : refused);
             }
 
+            // A mirror or a scale made part of the geometry may approximate a curve that has no exact form: said, below and here
+            using InexactFits.Scope fits = InexactFits.Watch();
+            ImmutableArray<Diagnostic> warnings = [];
+            if (mirrored && MirroredPlacements.TurnsASolidIn(shape, Encloses))
+            {
+                warnings = [Diagnostic.Warning(ExchangeDiagnostics.MirrorInside,
+                    "The BREP data places a solid by a mirror that whoever wrote it had allowed for, as by reversing the solid. Kerf makes the mirror part of the solid's geometry and reverses its faces with it, as Moved does, so the solid is read inside out, its volume less than zero: reverse it.")];
+            }
+
+            if (inside)
+            {
+                Shape settled = MirroredPlacements.SettledInside(scaled ? inner : shape, Encloses, new ShellsWithin().Within, IsValid, out bool unclear);
+                if (unclear)
+                {
+                    warnings = [.. warnings, Diagnostic.Warning(ExchangeDiagnostics.MirrorInside,
+                        "The BREP data places faces of a shell by a mirror, and nothing tells which side of them is outside: a shell of the solid isn't closed, or is inside a void, or its faces don't all meet at shared edges, or the edges they share say both, or the solid wouldn't be valid with them turned. That shell is read as the data holds it, and its volume and its mesh may not agree on which way it faces: mirror the part that was placed so where it was made.")];
+                }
+
+                if (!scaled)
+                {
+                    return Result<Shape>.Success(settled, warnings);
+                }
+
+                inner = settled;
+            }
+            else if (mirrored)
+            {
+                inner = MirroredPlacements.Settled(inner);
+            }
+
             if (shape.Placement.IsIdentity)
             {
-                return shape;
+                return Result<Shape>.Success(mirrored ? inner.Oriented(shape.Orientation) : shape, [.. warnings, .. Inexact(fits)]);
             }
 
             if (scaled)
@@ -207,7 +252,7 @@ public static class Brep
                     // Said, not silent (decision 2691): the shape read is the data's scaled, which a caller placing it
                     // where it took the data to be rigid may not want
                     Shape placed = global::Kerf.Engine.Construction.Api.Transform.Placed(inner, shape.Placement);
-                    return Result<Shape>.Success(placed, [Diagnostic.Warning(ExchangeDiagnostics.RootScaled, FormattableString.Invariant(
+                    return Result<Shape>.Success(placed, [.. warnings, .. Inexact(fits), Diagnostic.Warning(ExchangeDiagnostics.RootScaled, FormattableString.Invariant(
                             $"The BREP data places its shape with a scale of {scale:G}, which Kerf has made part of the geometry: the shape read is the data's shape scaled by it, as OCCT places it, at its root placement's turn and move without the scale. Kerf's operations don't take a scaled placement (a scale below the root is refused)."))
                         .WithValue("scale", scale)]);
                 }
@@ -220,7 +265,10 @@ public static class Brep
                 }
             }
 
-            return global::Kerf.Engine.Construction.Api.Transform.Placed(inner, shape.Placement);
+            Shape whole = global::Kerf.Engine.Construction.Api.Transform.Placed(inner, shape.Placement);
+            return Result<Shape>.Success(whole, [.. warnings, .. Inexact(fits)]);
+
+            static ImmutableArray<Diagnostic> Inexact(InexactFits.Scope fits) => fits.Recorded.Warning() is { } inexact ? [inexact] : [];
         }
         catch (ReadLimitExceededException e)
         {
@@ -291,7 +339,113 @@ public static class Brep
 
     // The scale of the first shape in the shape placed with one, or null. Its explorers hear the cancellation, as does
     // the loop over what they find, every 256 steps: a step may compose a placement of a thousand items (decision 2696)
-    private static double? ScaleBelow(in Shape shape)
+    private static double? ScaleBelow(in Shape shape) => PlacedBelow(shape, static scale => Math.Abs(Math.Abs(scale) - 1.0) > 1e-14);
+
+    // The volume a closed shell or a solid encloses, less than zero if it faces inwards. Asked two ways, by the integral and by a
+    // point far away, and zero, not told, unless both say the same
+    private static double Encloses(Shape shape)
+    {
+        Shape solid = shape.Type == ShapeKind.Shell ? Solid.Create([(Shell)shape]) : shape;
+        double volume = MassPropertiesBuilder.VolumeProperties(solid).Mass();
+        Containment far = SolidClassifier.InfinitePointState(solid, Precision.Confusion());
+        return (volume > 0 && far == Containment.Out) || (volume < 0 && far == Containment.In) ? volume : 0;
+    }
+
+    private static bool IsValid(Shape shape) => new Analyzer(shape, true).IsValid();
+
+    // Whether closed shells are inside each other, each shell's box and classifier kept
+    private sealed class ShellsWithin
+    {
+        private readonly Dictionary<Shape, (Box Box, SolidClassifier? Classifier, bool Inwards)> _shells = new(ShapeHasher.Instance);
+
+        // By the first three points of the inner's vertices and edges that aren't on the outer; null, not told, if all are or they
+        // don't agree. The boxes tell only that shells are apart: a box may be wider than its shell
+        internal bool? Within(Shape outer, Shape inner)
+        {
+            Cancellation.ThrowIfRequested();
+            var around = Of(outer, classify: false);
+            if (around.Box.IsOut(Of(inner, classify: false).Box))
+            {
+                return false;
+            }
+
+            around = Of(outer, classify: true);
+            bool? found = null;
+            int asked = 0;
+            for (var vertices = new Explorer(inner, ShapeKind.Vertex); vertices.More(); vertices.Next())
+            {
+                var vertex = ShapeCasts.Vertex(vertices.Current());
+                if (Told(Side(Tool.Pnt(vertex), Tool.Tolerance(vertex))))
+                {
+                    return found;
+                }
+            }
+
+            for (var edges = new Explorer(inner, ShapeKind.Edge); edges.More(); edges.Next())
+            {
+                var edge = ShapeCasts.Edge(edges.Current());
+                if (Tool.Curve(edge, out double first, out double last) is not { } curve)
+                {
+                    continue;
+                }
+
+                foreach (double part in new[] { 0.31, 0.68 })
+                {
+                    if (Told(Side(curve.Value(first + part * (last - first)), Tool.Tolerance(edge))))
+                    {
+                        return found;
+                    }
+                }
+            }
+
+            return found;
+
+            // Whether enough has been asked
+            bool Told(bool? side)
+            {
+                if (side is null)
+                {
+                    return false;
+                }
+
+                if (asked++ > 0 && found != side)
+                {
+                    found = null;
+                    return true;
+                }
+
+                found = side;
+                return asked == 3;
+            }
+
+            bool? Side(in Geometry.Point3D point, double tolerance)
+            {
+                around.Classifier!.Perform(point, tolerance);
+                // Which side is in is the other way about for one that faces inwards
+                return around.Classifier.State() is Containment.In or Containment.Out ? around.Classifier.State() == Containment.In ^ around.Inwards : null;
+            }
+        }
+
+        private (Box Box, SolidClassifier? Classifier, bool Inwards) Of(Shape shell, bool classify)
+        {
+            if (!_shells.TryGetValue(shell, out var kept))
+            {
+                Box box = new();
+                Kerf.Engine.Measurement.Bounds.Add(shell, ref box, false);
+                kept = (box, null, false);
+            }
+
+            if (classify && kept.Classifier is null)
+            {
+                var solid = Solid.Create([(Shell)shell]);
+                kept = (kept.Box, new SolidClassifier(solid), SolidClassifier.InfinitePointState(solid, Precision.Confusion()) == Containment.In);
+            }
+
+            return _shells[shell] = kept;
+        }
+    }
+
+    private static double? PlacedBelow(in Shape shape, Func<double, bool> asked)
     {
         int found = 0;
         foreach (ShapeKind type in ScaleTypes)
@@ -304,7 +458,7 @@ public static class Brep
                 }
 
                 double scale = exp.Current().Placement.Transform.ScaleFactor;
-                if (Math.Abs(Math.Abs(scale) - 1.0) > 1e-14)
+                if (asked(scale))
                 {
                     return scale;
                 }

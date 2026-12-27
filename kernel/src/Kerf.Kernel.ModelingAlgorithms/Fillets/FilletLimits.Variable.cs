@@ -681,17 +681,17 @@ internal static partial class FilletLimits
     }
 
     // One chain's round to measure: its radius over the chain's stations, and what it is called
-    private readonly record struct Rolled(RollingChain Chain, IReadOnlyList<Edge> Edges, Edge Named, Func<double, (double Radius, double Slope)> Radius, double Size, string What, IReadOnlyList<double> Cuts, double? WidthOff = null, double Width = 0);
+    private readonly record struct RolledChain(RollingChain Chain, IReadOnlyList<Edge> Edges, Edge Named, Func<double, (double Radius, double Slope)> Radius, double Size, string What, IReadOnlyList<double> Cuts, double? WidthOff = null, double Width = 0);
 
     // The chains to measure: those with laws, and where asked, the others by the radii ChFi3d gave them
-    private static IEnumerable<Rolled> ToMeasure(Shape solid, Settled settled, FilletOptions options)
+    private static IEnumerable<RolledChain> ToMeasure(Shape solid, Settled settled, FilletOptions options)
     {
         foreach (LawChain chain in settled.Laws.Chains)
         {
             if (chain.Chain is { } rolling)
             {
                 SpineLaw law = chain.Over(chain.Law);
-                yield return new Rolled(rolling, chain.Edges, chain.Given, Of(law), chain.Law.Size, $"radius law {chain.Law}", law.Cuts(), chain.WidthOff, chain.Asked.Size);
+                yield return new RolledChain(rolling, chain.Edges, chain.Given, Of(law), chain.Law.Size, $"radius law {chain.Law}", law.Cuts(), chain.WidthOff, chain.Asked.Size);
             }
         }
         if (!options.MeasureRounds || settled.Built is not { } fillet)
@@ -710,7 +710,7 @@ internal static partial class FilletLimits
             if (spine.IsConstant())
             {
                 double radius = spine.Radius();
-                yield return new Rolled(rolling, edges, edges[0], _ => (radius, 0), radius, $"radius {RadiusLaw.Text(radius)}", []);
+                yield return new RolledChain(rolling, edges, edges[0], _ => (radius, 0), radius, $"radius {RadiusLaw.Text(radius)}", []);
                 continue;
             }
             // Edges of unlike radii on one chain: each its own, and between them the law ChFi3d joined them by
@@ -731,7 +731,7 @@ internal static partial class FilletLimits
             {
                 continue;
             }
-            yield return new Rolled(rolling, edges, edges[0], station =>
+            yield return new RolledChain(rolling, edges, edges[0], station =>
             {
                 double at = Math.Clamp(rolling.Wrapped(station), 0, rolling.Length);
                 int j = Math.Max(1, rolling.Links.ToList().IndexOf(rolling.At(at)) + 1);
@@ -761,7 +761,7 @@ internal static partial class FilletLimits
     {
         var stated = ImmutableArray.CreateBuilder<Diagnostic>();
         double fit = options.Tolerances.Approximation3D;
-        foreach (Rolled chain in ToMeasure(solid, settled, options))
+        foreach (RolledChain chain in ToMeasure(solid, settled, options))
         {
             // Each of the round's faces, with the chain's edges it was made on
             var faces = new List<Face>();

@@ -367,7 +367,7 @@ internal static partial class FilletLimits
         }
 
         // The history: the first step's, then ChFi3d's; each arc generated the rim's faces as they are now
-        history.Merge(outcome.History);
+        history.Merge(outcome.History, keepsMakers: true);
         var tori = new List<Shape>();
         foreach (Face torus in made)
         {

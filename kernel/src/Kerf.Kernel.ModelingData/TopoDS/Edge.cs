@@ -78,6 +78,9 @@ public partial struct Edge : IEquatable<Edge>
         return shape;
     }
 
+    /// <summary><see cref="Located"/>: a mirror of an edge, which has no side, stays its placement (decision 3659).</summary>
+    internal readonly Edge LocatedAsPlacement(in Placement placement, bool throwOnInvalid = false) => Located(placement, throwOnInvalid);
+
     /// <summary>The shape's orientation.</summary>
     public readonly Orientation Orientation => _orient;
 
@@ -172,6 +175,9 @@ public partial struct Edge : IEquatable<Edge>
         shape.Move(placement, throwOnInvalid);
         return shape;
     }
+
+    /// <summary><see cref="Moved"/>: a mirror of an edge, which has no side, stays its placement (decision 3659).</summary>
+    internal readonly Edge MovedAsPlacement(in Placement placement, bool throwOnInvalid = false) => Moved(placement, throwOnInvalid);
 
     /// <summary>Reverses the orientation (TopAbs::Reverse).</summary>
     internal void Reverse() => _orient = global::Kerf.Engine.Topology.TopAbs.Reverse(_orient);

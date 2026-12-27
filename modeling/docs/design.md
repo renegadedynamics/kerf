@@ -218,7 +218,7 @@ with no native code, and calls its types directly (unit 10B).
   packages (0.1.0-preview.3) don't make public, so it no longer builds against them.
 - **OCCT.NET's types as they are.** Shapes and `gp` values are structs: `TopoDS_Edge` converts to `TopoDS_Shape`
   rather than deriving from it, so a shape's kind is asked of it (`IsCompound()`, `TopoDS.Compound(shape)`;
-  `Kernel/ShapeExtensions.cs`), and an absent shape is a nullable one or a null shape (`IsNull()`). Values are
+  today `Selection/ShapeKinds.cs`), and an absent shape is a nullable one or a null shape (`IsNull()`). Values are
   changed through their functional twins (`gp_Trsf.WithRotation`, `Bnd_Box.Added`); outputs are `out` and `ref`
   parameters. Nothing is disposed.
 - **Building shapes.** OCCT.NET freezes every shape it hands out. Its builders (`TopoDS_Builder`, `BRep_Builder`'s face
@@ -233,7 +233,7 @@ with no native code, and calls its types directly (unit 10B).
   `Kerf.Exchange`, `Kerf.Meshing`, `Kerf.Geometry`…), and the kernel gives it no `InternalsVisibleTo`. Where an
   operation's public form differed from the engine call build123d makes, the kernel gained an option rather than the
   layer a difference (a section's pcurves, Booleans unsimplified, a transform's or revolution's copy, an edge on a
-  surface without its 3D curve, the order of a wireframe fix). The layer's own glue (`Kernel/Extras.cs`, internal) is
+  surface without its 3D curve, the order of a wireframe fix). The layer's own glue (`Exchange/Extras.cs`, internal) is
   BRep text as bytes with the reader's checks, and an edge's own curve's planarity. The modelling tests keep
   `InternalsVisibleTo` only to check the layer against the engine itself (`StepAssemblyTests` against
   STEPCAFControl's document, `ShapeMeshTests` timing the mesh copy, `MemoryPressureTests` through `EngineShapes`).
@@ -267,7 +267,7 @@ build123d's `importers.py` and `exporters3d.py` are `Importers` and `Exporters3D
   in an `ImportOptions` with the cancellation token after it, is passed to the readers, which stop with an error
   rather than allocate past it. Each importer returns a `Result<ModelShape>` (unit 10M3; one type since 0.10): data past a limit, or that isn't the format, is a failure with the exchange's diagnostic
   (`exchange.failed`, `exchange.malformed`, `exchange.limit-exceeded`, `exchange.external-references-not-read`). A missing file
-  still throws `FileNotFoundException`.
+  still throws `FileNotFoundException` (a missing `FontPath` doesn't: it is `Text`'s failure `modeling.text-failed`, decision 3683).
 - **Exports return results too** (unit 10P2), with an options record each (`StepWriteOptions`, `StlWriteOptions`,
   `GltfWriteOptions`, `ThreeMfWriteOptions`): an empty shape is `exchange.nothing-done`, a file or stream that can't
   be written `exchange.write-failed`, and a writer's or the mesher's failure its own diagnostics. A folder that doesn't

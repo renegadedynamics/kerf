@@ -46,7 +46,10 @@ public class InexactFitWarningTests
         // same parameters, with nothing said. (The face's boundary read back isn't checked here: see decision 2793.)
         var torus = new ToroidalSurface(new CoordinateSystem(Point3D.Origin, Direction3D.UnitZ, Direction3D.UnitX), 2, 3);
         Surface surface = offset ? new OffsetSurface(torus, 0.5) : torus;
-        var face = ShapeFactory.FromSurface(surface, (new Interval(0, Math.PI), new Interval(0.5, 2.5))).Value;
+        // The offset's piece stops short of the axis: across it, its STEP isn't read back (exchange.nothing-done), as a face's
+        // wasn't. The shell here passed it with its two ends made one edge (decision 3656)
+        double end = offset ? 1.5 : 2.5;
+        var face = ShapeFactory.FromSurface(surface, (new Interval(0, Math.PI), new Interval(0.5, end))).Value;
         var stream = new MemoryStream();
         Result written = Step.Write(face, stream);
         Assert.True(written.IsSuccess, written.Error?.Message);
@@ -58,7 +61,7 @@ public class InexactFitWarningTests
         {
             for (int j = 0; j <= 10; j++)
             {
-                double u = Math.PI * i / 10, v = 0.5 + 2.0 * j / 10;
+                double u = Math.PI * i / 10, v = 0.5 + (end - 0.5) * j / 10;
                 worst = Math.Max(worst, surface.Evaluate(u, v).DistanceTo(back!.Evaluate(u, v)));
             }
         }

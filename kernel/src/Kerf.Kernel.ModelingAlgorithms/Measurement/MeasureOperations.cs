@@ -276,7 +276,8 @@ public static class MeasureOperations
 
         /// <summary>
         /// The minimum distance between this shape and <paramref name="other"/>, with the closest points (OCCT's
-        /// <c>BRepExtrema_DistShapeShape</c>). A point of one inside the other (a solid) gives zero.
+        /// <c>BRepExtrema_DistShapeShape</c>). A vertex of one inside the other, a solid or a compound
+        /// holding one, gives zero.
         /// </summary>
         /// <returns>The distance, or a failure (<see cref="MeasurementDiagnostics.DistanceFailed"/>, or the engine's error) when there is no
         /// solution.</returns>
@@ -480,11 +481,11 @@ public static class MeasureOperations
         /// </summary>
         /// <returns>
         /// Whether it does, or where the classifier couldn't decide, a failure with <see cref="MeasurementDiagnostics.ClassificationUnknown"/> naming
-        /// the point and why (decision 2941): every line it tried touched a B-spline or Bézier face too closely to prove where
+        /// the point and why (decision 2941): every line it tried touched a curved face (B-spline, Bézier, revolved or extruded) too closely to prove where
         /// it crosses, or the proof's work for the point ran out. Never a guess.
         /// </returns>
         /// <exception cref="ArgumentException">The shape is null, the point has a NaN or infinite coordinate (or one past 2e100), or the tolerance is
-        /// NaN (decision 92102; before 0.13 a NaN tolerance threw only where the shape had a face no shell holds).</exception>
+        /// NaN (decision 3686; before 0.13 a NaN tolerance threw only where the shape had a face no shell holds).</exception>
         /// <remarks>A frozen shape's classifier is kept for the next point asked of it (unit 15C).</remarks>
         public Result<bool> IsOnFace(Point3D point, double tolerance = Tolerances.Linear)
         {
@@ -653,7 +654,7 @@ public static class MeasureOperations
         /// <returns>Where the point is, an approximation kept past its tolerance on the way its warning (decision 2797); before
         /// 0.11 such an approximation threw (decision 3008).</returns>
         /// <exception cref="ArgumentException">The face is null, or has no surface (a face of triangles, a mesh); or the tolerance is
-        /// NaN (decision 92102). Parameters no face can have (NaN, infinite, 1e300) are out, as decision 1883 has them.</exception>
+        /// NaN (decision 3686). Parameters no face can have (NaN, infinite, 1e300) are out, as decision 1883 has them.</exception>
         public Result<Containment> Classify(Point2D parameters, double tolerance = Tolerances.Linear)
         {
             if (Engine.Topology.Brep.Tool.Surface(NotNull(face.AsShape()).As<Face>(), out _) is null)
@@ -672,7 +673,7 @@ public static class MeasureOperations
         /// 3025). Only its holder keeps it: a caller asking many points of a face holds one while it asks them.
         /// </summary>
         /// <exception cref="ArgumentException">The face is null, or has no surface (a face of triangles, a mesh); or the tolerance
-        /// is NaN (decision 92102).</exception>
+        /// is NaN (decision 3686).</exception>
         public FaceParameterClassifier ParameterClassifier(double tolerance = Tolerances.Linear)
         {
             if (Engine.Topology.Brep.Tool.Surface(NotNull(face.AsShape()).As<Face>(), out _) is null)
@@ -690,7 +691,7 @@ public static class MeasureOperations
         /// <paramref name="tolerance"/>. On a periodic surface they may be off the face by a period.
         /// </summary>
         /// <exception cref="ArgumentException">The face is null, or has no surface; or the point has a NaN or infinite coordinate (or one past 2e100),
-        /// or the tolerance is NaN (decision 92102).</exception>
+        /// or the tolerance is NaN (decision 3686).</exception>
         public (Point2D Parameters, double Gap) ParametersOf(Point3D point, double tolerance = Tolerances.Linear)
         {
             Face f = NotNull(face.AsShape()).As<Face>();
@@ -715,7 +716,7 @@ public static class MeasureOperations
         /// <returns>Where the point is, or a failure where the solid holds a mesh that bounds no solid (as for
         /// <c>ClassifyPoint</c>).</returns>
         /// <exception cref="ArgumentException">The solid is null, the point has a NaN or infinite coordinate (or one past 2e100), or the tolerance is
-        /// NaN (decision 92102).</exception>
+        /// NaN (decision 3686).</exception>
         public Result<Containment> Classify(Point3D point, double tolerance = Tolerances.Linear) => solid.ClassifyPoint(point, tolerance);
     }
 
@@ -730,7 +731,7 @@ public static class MeasureOperations
         /// <see cref="Containment.Out"/> of it.
         /// </summary>
         /// <exception cref="ArgumentException">The shape is null, the point has a NaN or infinite coordinate (or one past 2e100), or the tolerance is
-        /// NaN (decision 92102; before 0.13 a NaN tolerance threw only where the shape had a face no shell holds).</exception>
+        /// NaN (decision 3686; before 0.13 a NaN tolerance threw only where the shape had a face no shell holds).</exception>
         /// <exception cref="OperationCanceledException">The token in force (<see cref="Cancellation.Use"/>) was cancelled.</exception>
         /// <remarks>
         /// A frozen shape's classifier is kept for the next point asked of it (unit 15C). The classifier reads the nearest
@@ -740,7 +741,7 @@ public static class MeasureOperations
         /// out, the answer is <see cref="Containment.Unknown"/>, not a guess: the point may be too near a curved surface, or the
         /// shape invalid (decision 2942). Where one face leaves every line from the point unproved (a face whose pcurves run
         /// far past its surface's range, as a file can hold), the answer is <see cref="Containment.Unknown"/> after the first
-        /// line, not after every line (decision 97201). The token in force (<see cref="Cancellation.Use"/>) stops the
+        /// line, not after every line (decision 3467). The token in force (<see cref="Cancellation.Use"/>) stops the
         /// classification between lines, faces and the proof's patches: a caller that mustn't wait, such as a viewer's pick,
         /// bounds its time by a token cancelled after it, and gets <see cref="OperationCanceledException"/>.
         /// </remarks>
@@ -763,7 +764,7 @@ public static class MeasureOperations
                 }
                 catch (Exception e) when (ClassificationFailed(e))
                 {
-                    // Kerf (decision 97403): an unexpected failure inside the classifier is UNKNOWN, said loudly
+                    // Kerf (decision 3692): an unexpected failure inside the classifier is UNKNOWN, said loudly
                     failed = FailedClassification(a.point, e);
                     return Containment.Unknown;
                 }
@@ -895,6 +896,21 @@ public static class MeasureOperations
         {
             throw new UnconfirmedMeasureException(Diagnostic.Error(MeasurementDiagnostics.AccuracyUnconfirmed, string.Create(System.Globalization.CultureInfo.InvariantCulture,
                 $"The volume couldn't be confirmed to {tolerance:G3}: the faces don't close ({closure.FreeEdges} edge{(closure.FreeEdges == 1 ? " is" : "s are")} used by one face and not by another), so they bound no volume, and the figure, {props.Mass():G9}, depends on the point it's taken about, by up to {closure.Spread:G3} over the faces' extent.")));
+        }
+
+        // Openings that face each other cancel in the spread (a cylinder's lids without its side, a box's sides without its two
+        // ends): the figure is the same about any point, and still no volume. So where no free edge runs along another
+        // (faces that meet and don't share their edge do close), the holes themselves are measured (decision 3658)
+        if (closure.FreeEdges > 0 && HoldsClosedPart(shape))
+        {
+            // A caller who asks for less than the default is held to that: there is no figure below it to protect
+            double asked = Math.Max(tolerance, options.Tolerance);
+            double holes = closure.HoleSpread(Math.Max(asked * total, noise), total);
+            if (holes > 0)
+            {
+                throw new UnconfirmedMeasureException(Diagnostic.Error(MeasurementDiagnostics.AccuracyUnconfirmed, string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                    $"The volume couldn't be confirmed to {asked:G3}: the faces don't close ({closure.FreeEdges} edge{(closure.FreeEdges == 1 ? " is" : "s are")} used by one face and not by another, with no other face's edge close enough along them), so they bound no volume; the figure, {props.Mass():G9}, leaves out what closes the holes, up to {holes:G3}.")));
+            }
         }
 
         // Judged against the strips' own figures too, as a face is against its own (decision 2456): a sliver's strips, about a
@@ -1121,14 +1137,14 @@ public static class MeasureOperations
     /// <summary>The distance between two shapes with the default options, as <c>Distance</c> gives it (for LooseFaces).</summary>
     internal static Result<DistanceResult> DistanceBetween(in Shape a, in Shape b) => DistanceCore(a, b, DistanceOptions.Default, CancellationToken.None);
 
-    // Kerf (decision 97403): the failures inside the classifier a public classification answers UNKNOWN for, with a
+    // Kerf (decision 3692): the failures inside the classifier a public classification answers UNKNOWN for, with a
     // warning naming them: anything but cancellation, an expected failure (which keeps its own diagnostic) and the
     // process's own faults. The caller's misuse (a point past 2e100, a NaN tolerance) is refused before the classifier
     // runs, so an ArgumentException caught here is the engine's own (a zero-norm direction), not the caller's
     internal static bool ClassificationFailed(Exception e) =>
         e is not (OperationCanceledException or OutOfMemoryException or InsufficientExecutionStackException) && !ExpectedFailures.Is(e);
 
-    // Kerf (decision 97403): the warning of a classification that failed: the exception's type and message, and where it
+    // Kerf (decision 3692): the warning of a classification that failed: the exception's type and message, and where it
     // was thrown (its first frames), so a bug stays visible in logs and tests
     internal static Diagnostic FailedClassification(in Point3D point, Exception e)
     {
@@ -1187,6 +1203,7 @@ public static class MeasureOperations
         var calc = new DistanceShapeShape();
         calc.SetDeflection(options.Deflection);
         calc.SetMultiThread(options.Parallel);
+        calc.SetSolidsWithin(true); // Kerf (decision 3471): inside a solid of a compound (any Part's) is inside
         calc.LoadS1(a);
         calc.LoadS2(b);
         try
@@ -1240,10 +1257,19 @@ public static class MeasureOperations
         // boundary, up to about that margin, where 0 is right: the allowance covers it, twice over, wherever a solid was
         // classified against and no point was found inside. Twice the model's tolerance always; an edge's or vertex's own
         // only where it could have done it (decisions 2751 and 2949: near such a vertex, and at least half the value)
-        if (!calc.InnerSolution() && (IsSolid(a) || IsSolid(b)))
+        if (!calc.InnerSolution() && calc.HasSolid)
         {
             allowance = Math.Max(allowance, 2 * Math.Max(Tolerances.Linear, calc.ClassifierMargin));
         }
+
+        // Kerf (decision 3473): a foot nearer than the value that the classifier could tell only as on a face's boundary may be
+        // inside the face, within 1e-9 of its parameters (3e-6 on a radius of 3000): the allowance covers it
+        double beside = calc.InnerSolution() ? 0 : calc.Value() - calc.OnBoundary;
+        if (beside > allowance)
+        {
+            allowance = beside + tolerance;
+        }
+
         var result = new DistanceResult
         {
             Value = calc.Value(), Solutions = ordered, IsInside = calc.InnerSolution(), Uncertainty = allowance,
@@ -1254,7 +1280,7 @@ public static class MeasureOperations
         if (!result.IsInside && calc.InsideUndecided && result.Value > Tolerances.Linear)
         {
             var warning = Diagnostic.Warning(MeasurementDiagnostics.DistanceUnproven, string.Create(System.Globalization.CultureInfo.InvariantCulture,
-                    $"The distance {result.Value:G6} isn't proved: a vertex of one shape lies within 0.001 of a solid's boundary and whether it is inside couldn't be decided, so the shapes may overlap and the distance may be 0."))
+                    $"The distance {result.Value:G6} isn't proved: whether a vertex of one shape is inside a solid of the other couldn't be decided, so the shapes may overlap and the distance may be 0."))
                 .WithValue("found", result.Value).WithValue("lower", 0.0);
             return Result<DistanceResult>.Success(result, [warning]);
         }
@@ -1271,8 +1297,6 @@ public static class MeasureOperations
 
         return result;
     }
-
-    private static bool IsSolid(in Shape s) => s.Type is ShapeKind.Solid or ShapeKind.CompositeSolid;
 
     private static ClosestFeatureKind Kind(SupportType type) => type switch
     {
@@ -1306,7 +1330,7 @@ public static class MeasureOperations
     private static Shape NotNull(Shape shape, [System.Runtime.CompilerServices.CallerArgumentExpression(nameof(shape))] string? name = null)
         => shape.IsDefault ? throw new KernelArgumentException("The shape is null.", name) : shape;
 
-    // Kerf (decision 92102): a point to classify with a NaN or infinite coordinate, or a NaN tolerance, is the caller's argument,
+    // Kerf (decision 3686): a point to classify with a NaN or infinite coordinate, or a NaN tolerance, is the caller's argument,
     // refused before any work on every shape alike (a NaN tolerance threw only where the shape had a loose face)
     internal static void Finite(in Point3D point, [System.Runtime.CompilerServices.CallerArgumentExpression(nameof(point))] string? name = null)
     {

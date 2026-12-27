@@ -21,6 +21,10 @@ internal static class KnownCauses
     public const string SweepsBySections =
         "decision 2917's sweeps through several sections (d2a587c08: 896ea447d, 824ef5617): blended by length and the sections placed where the sweep shows them, so the port's results differ from native's and feed its arguments";
 
+    /// <summary>Decision 84801.</summary>
+    public const string CrossingsOverSeams =
+        "decision 84801: the ellipses two tubes cross in are found whole over their seams, so the corner is mitred and valid (area 190.590); native leaves it untrimmed, the tubes through each other, and invalid (423.386)";
+
     /// <summary>Cause C: decision 2793.</summary>
     public const string ExactForms =
         "decision 2793's approximations kept only within their tolerance (7eb774e08, the loud batch): a primitive's B-spline form is GeomConvert's exact one where OCCT's approximation was kept, so the port's results that feed native's arguments changed";
@@ -40,6 +44,14 @@ internal static class KnownCauses
     /// <summary>Lane GCS's nearer pairs (branch fix/extcs-far-feet): the curve/surface extrema add the nearest pair where native's search ends further.</summary>
     public const string NearerPair =
         "lane GCS's nearer pairs (fix/extcs-far-feet): the curve/surface extrema add the nearest pair of the curve and the surface where native's search ends further";
+
+    /// <summary>Lane CFD's nearest points on a crease (branch fix/corner-face-distance).</summary>
+    public const string Creases =
+        "lane CFD's nearest points on a crease (fix/corner-face-distance): the searches look for the nearest point on a corner line inside a face, where native's search ends further";
+
+    /// <summary>Lane DVF's feet in narrow faces (branch fix/far-vertex-face-distance).</summary>
+    public const string NarrowFace =
+        "lane DVF's feet in narrow faces (fix/far-vertex-face-distance): an infinite plane is cut to a square 8e-7 across round the edge that crosses it, under the 1e-5 by which native's classifier takes a crossing for one at an edge's end, so native puts the crossing out of the plane and gives a distance where the two meet";
 
     /// <summary>Cause I: decision 2719.</summary>
     public const string DistancePairs =

@@ -9,7 +9,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepClass3d;
 
 /// <summary>
-/// Decision 97403: a fault inside the classifier makes the public classification UNKNOWN with a warning naming it
+/// Decision 3692: a fault inside the classifier makes the public classification UNKNOWN with a warning naming it
 /// (<c>measurement.classification-failed</c>), never the exception; cancellation and the caller's misuse still throw.
 /// </summary>
 public class ClassificationFailedTests

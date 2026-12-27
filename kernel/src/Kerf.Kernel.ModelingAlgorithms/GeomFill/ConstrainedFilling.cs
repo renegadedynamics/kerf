@@ -1158,6 +1158,119 @@ internal class ConstrainedFilling
     // curve's breaks, with the second-order bound between, refined where it is largest
     private void MeasureAgainstBoundaries()
     {
+        // Kerf (decision 86109): the same filling of the same boundaries, made twice in one operation, is measured once
+        if (s_measured is null)
+        {
+            Measure();
+            return;
+        }
+        var made = new Filled(this);
+        if (s_measured.TryGetValue(made, out var known))
+        {
+            Strays = known;
+            return;
+        }
+        Measure();
+        s_measured[made] = Strays;
+    }
+
+    [ThreadStatic]
+    private static Dictionary<Filled, (double Largest, double Tolerance, bool Measured)?>? s_measured;
+
+    /// <summary>
+    /// Until it's disposed of, a filling made again on this thread, bit for bit, of boundaries that are the same bit for bit, has the
+    /// <see cref="Strays"/> it had, not measured again: for an operation that blends a part twice, with and without a feature (decision 86109).
+    /// </summary>
+    internal static Remembering Remember() => new(s_measured is null);
+
+    internal readonly struct Remembering : IDisposable
+    {
+        private readonly bool _outermost;
+
+        internal Remembering(bool outermost)
+        {
+            _outermost = outermost;
+            s_measured ??= [];
+        }
+
+        public void Dispose()
+        {
+            if (_outermost)
+            {
+                s_measured = null;
+            }
+        }
+    }
+
+    // A filling and what it's measured against: the surface's poles, knots and degrees, and each boundary's tolerance and range with
+    // its points and derivatives at 65 parameters
+    private sealed class Filled : IEquatable<Filled>
+    {
+        private const int Spans = 64;
+        private readonly long[] _bits;
+        private readonly int _hash;
+
+        public Filled(ConstrainedFilling filling)
+        {
+            var bits = new List<long>();
+            void Add(double x) => bits.Add(BitConverter.DoubleToInt64Bits(x));
+            void Point(double x, double y, double z)
+            {
+                Add(x);
+                Add(y);
+                Add(z);
+            }
+            BSplineSurface surface = filling._surf!;
+            NCollection_Array2<Point3D> poles = surface.InternalPoles();
+            bits.AddRange([surface.UDegree, surface.VDegree, poles.ColLength(), poles.RowLength()]);
+            for (int i = poles.LowerRow(); i <= poles.UpperRow(); i++)
+            {
+                for (int j = poles.LowerCol(); j <= poles.UpperCol(); j++)
+                {
+                    Point(poles[i, j].X, poles[i, j].Y, poles[i, j].Z);
+                }
+            }
+            foreach (double knot in surface.UKnotSequence.Concat(surface.VKnotSequence))
+            {
+                Add(knot);
+            }
+            for (int i = 0; i < 4; i++)
+            {
+                Boundary bound = filling._ptch!.Bound(i);
+                bits.Add(bound.IsDegenerated ? 1 : bound.Curve is null ? 2 : 3);
+                Add(bound.Tol3d());
+                if (bound.IsDegenerated || bound.Curve is not { } curve)
+                {
+                    continue;
+                }
+                double first = curve.FirstParameter(), last = curve.LastParameter();
+                Add(first);
+                Add(last);
+                for (int k = 0; k <= Spans; k++)
+                {
+                    curve.D1(first + (last - first) * k / Spans, out Point3D p, out Vector3D d);
+                    Point(p.X, p.Y, p.Z);
+                    Point(d.X, d.Y, d.Z);
+                }
+            }
+            _bits = [.. bits];
+            var hash = new HashCode();
+            foreach (long one in _bits)
+            {
+                hash.Add(one);
+            }
+            _hash = hash.ToHashCode();
+        }
+
+        public bool Equals(Filled? other) => other is not null && _bits.AsSpan().SequenceEqual(other._bits);
+
+        public override bool Equals(object? obj) => Equals(obj as Filled);
+
+        public override int GetHashCode() => _hash;
+    }
+
+    private void Measure()
+    {
         var surface = new global::Kerf.Engine.Geometry.Adaptors.SurfaceAdaptor(_surf!);
         double worst = 0, tolerance = 0, ratio = 0;
         bool measured = true;
@@ -1196,7 +1309,7 @@ internal class ConstrainedFilling
             }
 
             double allowed = Max(bound.Tol3d(), global::Kerf.Engine.Foundation.Precision.Confusion());
-            // Kerf (lane PRF, decision 92203): first with feet found near the feet already found along this boundary, which
+            // Kerf (lane PRF, decision 3561): first with feet found near the feet already found along this boundary, which
             // proves the same thing, as any point of the surface bounds the distance; only a proof that the boundary is
             // within is kept from that, and any other verdict is proved again with the global feet, as before
             var proof = bound.Curve is { } curve
@@ -1216,7 +1329,7 @@ internal class ConstrainedFilling
 
             // Past with no finite bound (a boundary whose derivatives aren't bounded, so only sampled): the distance found
             // is to a foot, which overstates where the foot isn't the nearest, so nothing is proved either way, and the
-            // boundary is unmeasured, never a figure of infinity (lane FIN, decision 97301)
+            // boundary is unmeasured, never a figure of infinity (lane FIN, decision 3485)
             if (proof.Verdict == global::Kerf.Engine.Geometry.Conversion.FitVerdict.Past && double.IsFinite(proof.Upper))
             {
                 if (proof.Upper / allowed > ratio)
@@ -1263,7 +1376,7 @@ internal class ConstrainedFilling
         return proof;
     }
 
-    // Kerf (lane PRF, decision 92203): a foot found by the local search from the foot of the nearest point already asked
+    // Kerf (lane PRF, decision 3561): a foot found by the local search from the foot of the nearest point already asked
     // about, kept where the search converged inside the surface's range to a point within the boundary's tolerance;
     // otherwise the global projection's. The proof is sound with any point of the surface as a foot (FitDeviation.OfBoundary):
     // a foot that isn't the nearest only overstates a distance

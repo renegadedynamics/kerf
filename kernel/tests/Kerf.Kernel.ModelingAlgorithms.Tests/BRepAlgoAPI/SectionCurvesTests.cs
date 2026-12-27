@@ -8,7 +8,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
-/// <c>BooleanOperations.SectionCurves</c> (decision 92501): two faces' curves and points, with their curves on both faces.
+/// <c>BooleanOperations.SectionCurves</c> (decision 3636): two faces' curves and points, with their curves on both faces.
 /// Analytic pairs are judged against their closed forms, independently of the intersector: every point of every curve on
 /// both surfaces' equations, each curve's curves on the faces landing on it, and the closed form's points all reached.
 /// </summary>
@@ -98,7 +98,7 @@ public class SectionCurvesTests
     }
 
     // A pair whose curve on a face is a B-spline (an ellipse on a cylinder, a conic on a cone): the section's way, as the
-    // direct way returns lines and conics on the faces only (decision 92501)
+    // direct way returns lines and conics on the faces only (decision 3636)
     private static SectionCurves Approximated(Face first, Face second)
     {
         Result<SectionCurves> made = BooleanOperations.SectionCurves(first, second);

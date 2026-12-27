@@ -4,7 +4,7 @@
 
 ## Tests
 
-## Stated figures (decisions 99301–99303)
+## Stated figures (decisions 3491–3493)
 
 - [ ] Every `FigureBasis.Proved` this change adds names its proof routine in a comment (`// Proof: Routine`); `ProvedClaimsSourceTests` checks it.
 - [ ] **Rounding:** for each new or changed `Proved` figure, say how the proof covers floating-point rounding (an accounted γ_k bound, outward rounding, a stated margin), or why none is needed. A proof whose rounding isn't covered states `Measured`, not `Proved`.

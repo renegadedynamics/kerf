@@ -206,4 +206,92 @@ public class SplinePointTests
         Parallel.For(0, 32, new ParallelOptions { MaxDegreeOfParallelism = 8 }, i => made[i] = new Spline(points).Edge);
         Assert.All(made, e => Assert.True(Identical(e, expected)));
     }
+
+    // The points and conditions turned about an axis through the origin, then moved
+    private static SplinePoint[] Turned(IEnumerable<SplinePoint> points, Vector3D axis, double angle, Vector3D move)
+    {
+        Vector3D Turn(Vector3D v) => v * Math.Cos(angle) + axis.Cross(v) * Math.Sin(angle) + axis * (axis.Dot(v) * (1 - Math.Cos(angle)));
+        return [.. points.Select(p => p with
+        {
+            Point = P(0, 0) + Turn(p.Point - P(0, 0)) + move,
+            Tangents = [.. p.Tangents.Select(t => t switch
+            {
+                SplineTangent.Along a => new SplineTangent.Along(Turn(a.Direction)),
+                SplineTangent.TangentTo a => (SplineTangent)new SplineTangent.TangentTo(Frame3D.At(P(0, 0), zDirection: Turn((Vector3D)a.Plane.ZDirection))),
+                _ => throw new InvalidOperationException(),
+            })],
+        })];
+    }
+
+    // GitHub issue 104: 22.575085 at 20 degrees, 22.759240 at 45 and 22.950714 at 70
+    [Theory]
+    [InlineData(0)]
+    [InlineData(20)]
+    [InlineData(45)]
+    [InlineData(70)]
+    [InlineData(90)]
+    [InlineData(200)]
+    public void A_spline_with_a_tangent_keeps_its_length_as_it_is_turned(double degrees)
+    {
+        SplinePoint[] points = [new SplinePoint(P(0, 0)).With(new SplineTangent.Along(new Vector3D(0, 1, 0))), P(10, 0), P(20, 5)];
+        var spline = Spline.Make(Turned(points, new Vector3D(0, 0, 1), degrees * Math.PI / 180, Vector3D.Zero)).Value;
+        Assert.Equal(23.178303, spline.Edges()[0].Length, 6);
+    }
+
+    [Fact]
+    public void A_spline_turned_and_moved_in_space_is_the_same_curve_turned()
+    {
+        var flat = Frame3D.At(P(0, 0), zDirection: new Vector3D(1, 2, -1));
+        SplinePoint Along(Point3D p, double x, double y, double z) => new SplinePoint(p).With(new SplineTangent.Along(new Vector3D(x, y, z)));
+        (SplinePoint[] Points, bool Periodic)[] cases =
+        [
+            ([Along(P(0, 0), 1, 0, 0), P(4, 3, 1), P(9, -1, 2)], false),
+            ([Along(P(0, 0), 1, 2, 3), P(4, 3, 1), Along(P(9, -1, 2), 0, -1, 1) with { Weight = 1.5 }, P(12, 0, 5)], false),
+            ([P(0, 0), P(4, 3, 1), P(9, -1, 2), Along(P(12, 0, 5), 0, 0, 2)], false),
+            ([Along(P(0, 0), 0, 0, 1), Along(P(5, 1, 2), 1, 1, 0)], false),
+            ([Along(P(0, 0), 1, 1, 0), P(8, 1, 3), P(3, 7, -2)], true),
+            ([P(0, 0), new SplinePoint(P(4, 3, 1)).With(new SplineTangent.TangentTo(flat)), P(9, -1, 2)], false),
+            // Through two points, the free direction a plane projects was rounding: the shape came of the turn
+            ([new SplinePoint(P(0, 0)).With(new SplineTangent.TangentTo(flat)), P(4, 3, 1)], false),
+            ([Along(P(0, 0), 0, 0, 1), new SplinePoint(P(4, 3, 1)).With(new SplineTangent.TangentTo(flat))], false),
+        ];
+        var axis = new Vector3D(2, -3, 5).Normalized();
+        var move = new Vector3D(7, -20, 11);
+        for (int c = 0; c < cases.Length; c++)
+        {
+            var (points, periodic) = cases[c];
+            var edge = Spline.Make(points, periodic).Value.Edge;
+            for (int k = 1; k < 8; k++)
+            {
+                var turned = Spline.Make(Turned(points, axis, k * 0.8, move), periodic).Value.Edge;
+                for (int i = 0; i <= 20; i++)
+                {
+                    var expected = Turned([new SplinePoint(edge.PositionAt(i / 20.0))], axis, k * 0.8, move)[0].Point;
+                    Assert.True(expected.DistanceTo(turned.PositionAt(i / 20.0)) < 1e-7, $"case {c}, turn {k}, at {i / 20.0}");
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void A_plane_condition_through_two_points_takes_the_line_between_them()
+    {
+        // The line's direction projected into the plane; it was whatever rounding left of a curve standing still there
+        var spline = Spline.Make([new SplinePoint(P(0, 0)).With(new SplineTangent.TangentTo(Frame3D.XY)), P(3, 4, 5)]).Value;
+        Assert.True(Angle(TangentThrough(spline, P(0, 0)), new Vector3D(3, 4, 0)) < 1e-9);
+    }
+
+    [Fact]
+    public void Tangents_along_the_axes_of_a_flat_curve_make_the_same_spline_as_ever()
+    {
+        // Bit for bit the kernel's own scaling, as before 0.13.0 (decision 3652)
+        Point3D[] at = [P(0, 0), P(3, 5), P(7, -2), P(10, 1)];
+        Vector3D[] tangents = [new(0, 1, 0), Vector3D.Zero, new(-1, 0, 0), new(1, 0, 0)];
+        var parameters = new double[at.Length];
+        for (int i = 1; i < at.Length; i++)
+            parameters[i] = parameters[i - 1] + at[i - 1].DistanceTo(at[i]);
+        var kernel = BSplineCurve3D.Interpolate(at, new InterpolationOptions { Tangents = [.. tangents], Parameters = [.. parameters], Tolerance = 1e-6 }).Value;
+        var spline = Spline.Make(at.Zip(tangents, (p, t) => t.Magnitude > 0 ? new SplinePoint(p).With(new SplineTangent.Along(t)) : p)).Value;
+        Assert.True(Identical(EdgeExtensions.FromCurve(kernel), spline.Edge));
+    }
 }

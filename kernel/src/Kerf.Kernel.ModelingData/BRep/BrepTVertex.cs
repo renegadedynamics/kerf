@@ -58,7 +58,7 @@ internal class BrepTVertex : TVertex
         }
 
         CheckMutable();
-        // Kerf (decision 95201): an atomic maximum. Parallel solvers raise the tolerance of a vertex they share (the pave
+        // Kerf (decision 3574): an atomic maximum. Parallel solvers raise the tolerance of a vertex they share (the pave
         // filler's MakePCurves); OCCT's read-compare-write could lose a larger value to a concurrent smaller one
         AtomicTolerance.Raise(ref _tolerance, t);
     }

@@ -1,0 +1,53 @@
+# The areas of Kerf.Kernel.ModelingAlgorithms, lowest first. An area may use itself and the areas above it in this file.
+# AreaMapTests checks the compiled code against it. How to read and change it: kernel/docs/areas.md.
+
+area Intersection                   # curves and surfaces met with each other; hatching
+  folders: IntPatch IntWalk IntSurf IntStart IntImp IntImpParGen IntCurve IntCurveSurface IntRes2d IntPolyh Intf Intrv
+  folders: GeomInt Geom2dInt ApproxInt BRepApprox TopTrans TopClass Hatch HatchGen Geom2dHatch
+  types: GeometryDiagnostics WalkBounds
+
+area Curves and surfaces            # made and fitted, without topology
+  folders: GeomFill GeomPlate Plate NLPlate FairCurve Law LocalAnalysis HelixGeom AppBlend
+  folders: GccAna Geom2dGcc GccEnt GccInt Geom2dAPI GeomAPI Bisector MAT MAT2d
+  types: AppFunction AppSurf BlendPoint Extremity Line PointOnRst   # what a blend's surface is fitted from
+
+area Core                           # one group: its four parts call each other, and that is allowed
+  # Topology tools
+  folders: BRepLib BRepTopAdaptor BRepClass BRepClass3d BRepCheck BRepExtrema BRepGProp BRepBndLib BRepMAT2d IntTools
+  folders: IntCurvesFace BRepIntCurveSurface BRepBuilderAPI BRepPrim BRepPrimAPI BRepSweep Sweep HelixBRep TopCnx TopBas
+  folders: ShapeAnalysis ShapeExtend ShapeBuild
+  # Mesh engine
+  folders: BRepMesh BRepMeshData IMeshData IMeshTools XBRepMesh Aspect
+  # Measurement
+  folders: Measurement Meshing MeshExtraction
+  # Common operations
+  folders: Results Geometry
+  types: ConstructionDiagnostics Kerf.Construction.LocalFrame ProvedBoxes ShapeFactory ShapeTransforms UndoneFixes
+
+area Text                           # fonts and outlines of text
+  folders: Fonts
+
+area Healing
+  folders: Healing ShapeFix ShapeUpgrade ShapeCustom ShapeProcess ShapeProcessAPI ShapeAlgo ShapeConstruct SHMessage
+  types: Unified
+
+area Booleans
+  folders: Booleans BOPAlgo BOPDS BOPTools BRepAlgoAPI BRepAlgo BRepPreviewAPI TopOpeBRepDS TopOpeBRepBuild TopOpeBRepTool
+  types: ResultVolumes
+
+area Fillets                        # and chamfers
+  folders: Fillets ChFi3d ChFiDS ChFi2d ChFiKPart FilletSurf Blend BlendFunc BRepBlend BRepFilletAPI
+
+area Sweeps and lofts
+  folders: Construction BRepFill BRepProj
+  types: ApiMakePipe MakeEvolved MakeFilling MakePipeShell ThruSections
+
+area Offsets                        # and shells, thickening and draft
+  folders: Offsets BRepOffset BRepOffsetAPI BiTgte Draft
+
+area Features                       # holes, ribs, prisms and the like, made on a shape
+  folders: Features BRepFeat LocOpe
+
+area Drawing                        # last, so nothing else here may use it
+  may use only: Intersection, Core, Text
+  folders: Drawing HLRBRep HLRAlgo HLRTopoBRep HLRAppli Contap StdPrs Prs3d

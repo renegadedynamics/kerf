@@ -1,4 +1,4 @@
-// Figures raised from AtLeast to Measured (decision 98702), each against an independent dense measure written here, knowing
+// Figures raised from AtLeast to Measured (decision 3516), each against an independent dense measure written here, knowing
 // nothing of how the producer samples: evenly at tens of thousands of places, every local largest then refined by golden
 // section between its neighbors. The figure must not be below it. The cases are the attack ledger's: a narrow tooth of
 // short spans between even samples, far from the origin (1e6), tiny (1e-3) and huge (1e5) parts, and tolerances at the edge
@@ -70,9 +70,10 @@ public class MeasuredFiguresTests(ITestOutputHelper output)
     /// <summary>The nearest distance from p to a curve, by golden section about the nearest of its points at the parameters given.</summary>
     private static double Nearest(Func<double, Point3D> curve, double[] ts, Point3D p)
     {
+        var given = Array.ConvertAll(ts, t => curve(t).DistanceTo(p));
         int k = 0;
         for (int i = 1; i < ts.Length; i++)
-            if (curve(ts[i]).DistanceTo(p) < curve(ts[k]).DistanceTo(p))
+            if (given[i] < given[k])
                 k = i;
         double lo = ts[Math.Max(0, k - 1)], hi = ts[Math.Min(ts.Length - 1, k + 1)];
         const double g = 0.6180339887498949;
@@ -84,7 +85,7 @@ public class MeasuredFiguresTests(ITestOutputHelper output)
             else
                 lo = c;
         }
-        return Math.Min(curve(0.5 * (lo + hi)).DistanceTo(p), curve(ts[k]).DistanceTo(p));
+        return Math.Min(curve(0.5 * (lo + hi)).DistanceTo(p), given[k]);
     }
 
     // ---- A curve with a tooth: four short spans a 2e-3 of its length wide, its tip 0.3 high ----
@@ -222,12 +223,15 @@ public class MeasuredFiguresTests(ITestOutputHelper output)
         Point3D True(double v)
         {
             double Side(double u) => (s(u, v) - P(at.X + 5 * scale, at.Y, at.Z)).Dot(normal);
-            double lo = 4.5, hi = 5.6;
+            double lo = 4.5, hi = 5.6, low = Side(lo);
             for (int i = 0; i < 64; i++)
             {
                 double m = 0.5 * (lo + hi);
-                if (Side(m) * Side(lo) > 0)
-                    lo = m;
+                if (m == lo || m == hi)
+                    break;
+                double side = Side(m);
+                if (side * low > 0)
+                    (lo, low) = (m, side);
                 else
                     hi = m;
             }
@@ -301,19 +305,30 @@ public class MeasuredFiguresTests(ITestOutputHelper output)
 
     // A point's distance from a face's surface: Gauss-Newton on its first derivatives from the nearest of a grid
     // (the kernel's extrema converge to an absolute 1e-12 or so, too coarse for a 1e-3 part's rounding-level figures)
-    private static double Foot(Face face, Point3D p)
+    private static Func<Point3D, double> Foot(Face face)
     {
         var surface = face.ToSurface().Value;
         var (ub, vb) = face.UVBounds().Value;
-        // Seeded from the nearest of a 40 x 40 grid of the face's parameters
-        double u = ub.Minimum, v = vb.Minimum, best = double.PositiveInfinity;
+        // Seeded from the nearest of a 40 x 40 grid of the face's parameters, evaluated once for every point asked
+        var grid = new List<(Point3D Point, double U, double V)>();
         for (int i = 0; i <= 40; i++)
             for (int j = 0; j <= 40; j++)
             {
-                double gu = ub.Minimum + ub.Length * i / 40, gv = vb.Minimum + vb.Length * j / 40, d = surface.Evaluate(gu, gv).DistanceTo(p);
-                if (d < best)
-                    (best, u, v) = (d, gu, gv);
+                double gu = ub.Minimum + ub.Length * i / 40, gv = vb.Minimum + vb.Length * j / 40;
+                grid.Add((surface.Evaluate(gu, gv), gu, gv));
             }
+        return p => Foot(surface, grid, p);
+    }
+
+    private static double Foot(FaceSurface surface, List<(Point3D Point, double U, double V)> grid, Point3D p)
+    {
+        double u = grid[0].U, v = grid[0].V, best = double.PositiveInfinity;
+        foreach (var (point, gu, gv) in grid)
+        {
+            double d = point.DistanceTo(p);
+            if (d < best)
+                (best, u, v) = (d, gu, gv);
+        }
         var q = surface.Evaluate(u, v);
         for (int i = 0; i < 40; i++)
         {
@@ -347,14 +362,14 @@ public class MeasuredFiguresTests(ITestOutputHelper output)
         var made = NetworkSurface.Make(sections, rails, new NetworkSurfaceOptions { Fit = NetworkFit.ExactElseApproximate });
         Assert.True(made.IsSuccess, made.Error?.Message);
         var r = made.Value.Report;
-        var face = made.Value.Faces().Single();
+        var foot = Foot(made.Value.Faces().Single());
         // Each curve's points from the face: the distance from the face itself (the kernel's projection), every curve
         // densely; a lower figure than the report's both ways, which it must not be below
         foreach (var (shape, report) in sections.Zip(r.Sections).Concat(rails.Zip(r.Rails)))
         {
             var edge = ((IShape)shape).AsShape().SubShapes<Edge>().Single();
             Assert.True(edge.TryGetCurve(out var curve, out var range));
-            double Off(double t) => Foot(face, curve!.Evaluate(range.Minimum + t * (range.Maximum - range.Minimum)));
+            double Off(double t) => foot(curve!.Evaluate(range.Minimum + t * (range.Maximum - range.Minimum)));
             var (dense, _) = Dense(Off, 0, 1, 1000);
             output.WriteLine($"curve {report.Given}: stated {report.Deviation}, dense {dense:G6}");
             Assert.Equal(FigureBasis.Measured, report.Deviation.Basis);
@@ -494,6 +509,57 @@ public class MeasuredFiguresTests(ITestOutputHelper output)
         Assert.True(worst <= Figure.RoundingAllowance(1, 1), $"{worst:G3}");
     }
 
+    [Theory]
+    [InlineData(1e4)]
+    [InlineData(1e5)]
+    [InlineData(1e6)]
+    public void Rounding_between_two_breaks_that_are_one_knot_is_not_stated_as_rise(double reach)
+    {
+        // Decision 3463: a smooth measure of 2.45e-8 mm at most whose values round as distances between points `reach` out do,
+        // with a break found twice, 1e-16 to 1e-13 apart. The rounding over that gap is no slope the peak could rise by
+        double allowance = Figure.RoundingAllowance(0, reach), most = double.NegativeInfinity, least = double.PositiveInfinity;
+        foreach (double gap in new[] { 1.2e-16, 1e-15, 1e-14, 1e-13 })
+            for (int pos = 0; pos < 200; pos++)
+            {
+                double knot = 0.3 + pos * 0.002;
+                double F(double t) => 2.45e-8 * (1 - (t - 0.5) * (t - 0.5)) + 5e-17 * reach * Math.Sin(1e17 * t);
+                var sites = DenseMeasure.Sites(0, 1, [knot, knot + gap], 8);
+                double found = DenseMeasure.LargestAt(F, sites, allowance).Value - 2.45e-8;
+                (most, least) = (Math.Max(most, found), Math.Min(least, found));
+            }
+        output.WriteLine($"{reach}: {least:G3} to {most:G3} from the peak; the allowance {allowance:G3}");
+        Assert.InRange(most, -allowance, allowance);
+        Assert.InRange(least, -allowance, allowance);
+    }
+
+    [Theory]
+    [InlineData(0.0, 3e-11)]
+    [InlineData(0.0, 1e-11)]
+    [InlineData(0.0, 1e-12)]
+    [InlineData(1e4, 1e-6)]
+    [InlineData(1e4, 1e-8)]
+    [InlineData(1e6, 1e-4)]
+    [InlineData(1e8, 1e-2)]
+    [InlineData(0.0, 1e-3)]
+    public void A_peak_on_spans_narrower_than_the_least_step_is_stated_no_lower_than_its_top(double from, double span)
+    {
+        // Review 1 of decision 3463: on spans no wider than a few of Brent's least steps he takes none or few, and the
+        // figure is the samples' largest plus their slope over the bracket. A slope over the least step at least, whatever
+        // the bracket, fell up to 4 % short of the top
+        double start = from + 0.4321, smooth = 0, kink = 0;
+        double[] knots = [.. Enumerable.Range(0, 5).Select(i => start + i * span)];
+        var sites = DenseMeasure.Sites(from, from + 1, knots, 8);
+        for (int n = 0; n < 60; n++)
+        {
+            double top = 2 + (n + 0.5) / 60;
+            smooth = Math.Max(smooth, 1 - DenseMeasure.LargestAt(t => Math.Exp(-3 * Math.Pow((t - start) / span - top, 2)), sites, 1e-13).Value);
+            kink = Math.Max(kink, 1 - DenseMeasure.LargestAt(t => Math.Max(0, 1 - 0.7 * Math.Abs((t - start) / span - top)), sites, 1e-13).Value);
+        }
+        output.WriteLine($"from {from}, spans of {span}: short by {smooth:G3} smooth, {kink:G3} at a kink");
+        Assert.InRange(smooth, double.NegativeInfinity, 1e-12);
+        Assert.InRange(kink, double.NegativeInfinity, 1e-12);
+    }
+
     [Fact]
     public void A_plateau_of_equal_samples_hiding_bumps_is_refined()
     {
@@ -544,7 +610,7 @@ public class MeasuredFiguresTests(ITestOutputHelper output)
     private static readonly (string File, string Contains, string Why)[] Allowed =
     [
         ("KeptVolumes.cs", "new Figure(volume, EdgeStrips.MayNeedClosing", "KeptVolumes' own private record named Figure (a volume and a flag), not Kerf.Figure"),
-        ("CurveTracer.cs", "figure = figure with { Value = settled };", "a section's figure raised to the floor Newton's method settles to, never lowered (decision 98704)"),
+        ("CurveTracer.cs", "figure = figure with { Value = settled };", "a section's figure raised to the floor Newton's method settles to, never lowered (decision 3518)"),
         ("Assurance.cs", "t with { Value = t.Value * factor }", "an applied tolerance (not a figure) scaled with its shape"),
         ("Assurance.cs", "f.Deviation with { Value = f.Deviation.Value * factor }", "a face figure scaled with its shape by a uniform scale: its allowance scales with its coordinates"),
     ];

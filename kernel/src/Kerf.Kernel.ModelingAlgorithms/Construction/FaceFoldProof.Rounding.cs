@@ -5,7 +5,7 @@ using Kerf.Geometry;
 
 namespace Kerf.Construction;
 
-// Kerf (decision 98201): the fold proof's own rounding, bounded rigorously with the machinery of decision 97701
+// Kerf (decision 3587): the fold proof's own rounding, bounded rigorously with the machinery of decision 3584
 // (ProofRounding, Enclosure). Each piece carries ρ (Error), relative to its poles' weights, and S (Scale), bounding the
 // exact poles' points' coordinates: every homogeneous coordinate is within ρ·S·W of the exact patch's, and every weight
 // within ρ·W. The tests read bounds derived from them, never a margin chosen as many times a typical rounding; the old
@@ -58,9 +58,9 @@ internal sealed partial class FaceFoldProof
     }
 
     /// <summary>
-    /// The relative bound and scale of the surface's Bézier poles as the proof reads them (decision 98201): OCCT's cutting
+    /// The relative bound and scale of the surface's Bézier poles as the proof reads them (decision 3587): OCCT's cutting
     /// of the surface into patches (Segment, InsertUKnot: de Boor's steps on homogeneous poles, bounded by
-    /// <see cref="ProofRounding.ConversionRelative"/> as the classifier's patches are, decision 97701), each pole then read
+    /// <see cref="ProofRounding.ConversionRelative"/> as the classifier's patches are, decision 3584), each pole then read
     /// back as a point (x·w / w) and multiplied by its weight again (H.Of): the point within d = PointError(ρc, S, |p|),
     /// the product within W·((1 + ρc)·(d + u·|p|) + S·ρc) of the exact x·W. Infinite where the weights aren't positive or
     /// the bound passes a half.
@@ -177,10 +177,10 @@ internal sealed partial class FaceFoldProof
     }
 
     /// <summary>
-    /// Decision 99002: a non-periodic surface's Bézier patches over [ka, kb] × [kc, kd] (knots of its own), made by Kerf's
+    /// Decision 3593: a non-periodic surface's Bézier patches over [ka, kb] × [kc, kd] (knots of its own), made by Kerf's
     /// own Boehm insertion on homogeneous poles with each pole's rounding bound carried beside it (as the loft's,
-    /// decision 98205: <see cref="BlendBound"/>), not OCCT's Segment and InsertUKnot bounded by a level for every knot
-    /// (SplinePatches.ConversionError, decision 97701). The poles' points and weights, the distinct knots, and
+    /// decision 3591: <see cref="BlendBound"/>), not OCCT's Segment and InsertUKnot bounded by a level for every knot
+    /// (SplinePatches.ConversionError, decision 3584). The poles' points and weights, the distinct knots, and
     /// the largest bound of the poles kept (relative to their weights, S the surface's poles' points' size); null where
     /// the surface is periodic, a knot's multiplicity passes the degree, or the bounds can't be carried (the caller then
     /// converts as before).
@@ -325,7 +325,7 @@ internal sealed partial class FaceFoldProof
     }
 
     /// <summary>
-    /// The bound on a Boehm blend α̃·a + fl(1 − α̃)·c of two computed poles, each within its ρ of the exact (decision 98205's
+    /// The bound on a Boehm blend α̃·a + fl(1 − α̃)·c of two computed poles, each within its ρ of the exact (decision 3591's
     /// <c>HCurve.BlendBound</c>, the same derivation): ρ_max + 8u·(1 + σ), σ the two poles' exact weights' ratio, at most
     /// the computed ratio times (1 + ρ_max)/(1 − ρ_max); infinite where ρ_max isn't under a quarter, α̃ isn't in [0, 1] or
     /// a weight isn't positive and finite.

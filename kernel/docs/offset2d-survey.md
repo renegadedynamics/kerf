@@ -90,7 +90,7 @@ kernel gives a wire of no area. Left: it's the limit itself.
 
 ### Fixed here (decisions 1956 and 1957)
 
-In `Kerf.Modeling` (`Topology/OneD.cs`, `Operations/OperationsGeneric.cs`):
+In `Kerf.Modeling` (`Shapes/OneD.cs`, `Operations/OperationsGeneric.cs`):
 
 - **A closed curve that closes up or splits is a failure, `modeling.offset-failed`,** "leaves nothing: the curve closes
   up at that distance" or "splits the curve into N pieces", the pieces carried as the failure's shapes. It was an

@@ -499,6 +499,7 @@ internal static class RstInt
         domain.Init();
         while (domain.More())
         {
+            Cancellation.ThrowIfRequested(); // Kerf: each arc is searched against the whole line (decision 3577)
             numeroEdge++;
             arc = domain.Value();
 
@@ -666,6 +667,7 @@ internal static class RstInt
                     int nbSectionPts = commun.SectionPointCount;
                     for (i = 1; i <= nbSectionPts; i++)
                     {
+                        Cancellation.ThrowIfRequested(); // Kerf: each point is refined and found on the line
                         double w1 = commun.PntValue(i).ParamOnFirst(), w2 = commun.PntValue(i).ParamOnSecond();
 
                         int nbTreated = 0;

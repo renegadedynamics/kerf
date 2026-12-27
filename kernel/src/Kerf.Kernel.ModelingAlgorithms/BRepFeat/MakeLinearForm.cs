@@ -1169,7 +1169,7 @@ internal sealed class MakeLinearForm : RibSlot
         }
     }
 
-    // Kerf (decision 96201): whether the edge comes within the tolerance of the face. OCCT asks for exactly one extremum and
+    // Kerf (decision 3495): whether the edge comes within the tolerance of the face. OCCT asks for exactly one extremum and
     // reads the first; the curve/surface extrema now add a nearer pair after OCCT's where OCCT's search ended further, which
     // would make two, so the least of any number is read (the intent: the sliding edge touches the face)
     private static bool TouchesWithin(ExtCF ext, double tolerance)

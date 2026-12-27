@@ -74,7 +74,7 @@ public static class BoundingBoxExtensions
             return axes;
         }
 
-        // The tolerance given, or the query rule's for the two boxes together (decision 97807): 1e-6 for boxes under 1 m
+        // The tolerance given, or the query rule's for the two boxes together (decision 3706): 1e-6 for boxes under 1 m
         // across, 1e-9 of their size beyond, and the numeric floor far from the origin
         private double Reach(BoundingBox other, double? tolerance) =>
             tolerance ?? ToleranceSizes.Query(box.IsEmpty ? other : other.IsEmpty ? box : box.Union(other));

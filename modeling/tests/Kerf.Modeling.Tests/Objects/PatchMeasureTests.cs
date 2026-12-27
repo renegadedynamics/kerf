@@ -62,6 +62,28 @@ public class PatchMeasureTests(ITestOutputHelper output)
             yield return Math.Clamp(s0 - 6 * e + 12 * e * k / 4000, 0, 1);
     }
 
+    // The largest distance from a face of a curve's points at the parameters given. A point is no farther from the face than
+    // any other point's distance from it and the way between the two, so one that can't be the farthest isn't asked, the
+    // farthest that may be next
+    private static double Largest(IEnumerable<double> at, BSplineCurve3D curve, Func<Point3D, double> distance)
+    {
+        var points = at.Select(curve.Evaluate).ToArray();
+        // Choosing the next goes over them all, so many points, near a face quickly asked, are simply all asked
+        if (points.Length > 10000)
+            return points.Max(distance);
+        var most = new double[points.Length];
+        Array.Fill(most, double.PositiveInfinity);
+        double largest = 0;
+        for (int next = 0; most[next] > largest; next = Array.IndexOf(most, most.Max()))
+        {
+            double here = distance(points[next]);
+            largest = Math.Max(largest, here);
+            for (int i = 0; i < points.Length; i++)
+                most[i] = Math.Min(most[i], here + points[i].DistanceTo(points[next]));
+        }
+        return largest;
+    }
+
     // ---- Inner curves of a network made tangent at its boundary (the fill through them) ----
 
     public static TheoryData<double, double, double> InnerTeeth => new()
@@ -97,7 +119,7 @@ public class PatchMeasureTests(ITestOutputHelper output)
             return;
         }
         var face = made.Value.Faces().Single();
-        double here = Dense(curve, s0, e).Max(s => face.DistanceTo(curve.Evaluate(s)));
+        double here = Largest(Dense(curve, s0, e), curve, p => face.DistanceTo(p));
         var stated = made.Value.Report.Sections[1].Deviation.Value;
         output.WriteLine(FormattableString.Invariant($"e {e}, h {h}, s0 {s0}: built, stated {stated:G4} (all {made.Value.Report.Deviation.Value:G4}, T {made.Value.Report.AppliedTolerance.Value:G3}), here {here:G4}"));
         Assert.True(here <= stated * (1 + 1e-6) + 1e-12, $"{here} against the stated {stated}");
@@ -145,7 +167,7 @@ public class PatchMeasureTests(ITestOutputHelper output)
         var patch = made.Value;
         var face = patch.Faces().Single();
         // The tooth's points from the face's surface (untrimmed: the edge itself is the face's)
-        double here = Dense(curve!, s0, e).Max(s => face.ParametersOf(curve!.Evaluate(s)).Gap);
+        double here = Largest(Dense(curve!, s0, e), curve!, p => face.ParametersOf(p).Gap);
         var stated = patch.Report.Edges[0].Deviation.Value;
         output.WriteLine(FormattableString.Invariant($"e {e}, h {h}, s0 {s0}: {patch.Report.Construction}, stated {stated:G4} (T {patch.Report.AppliedTolerance.Value:G3}), here {here:G4}"));
         Assert.True(here <= stated * (1 + 1e-6) + 1e-12, $"{here} against the stated {stated}");
@@ -218,7 +240,7 @@ public class PatchMeasureTests(ITestOutputHelper output)
             return;
         }
         var face = made.Value.Faces().Single();
-        double here = at.Max(s => face.ParametersOf(curve.Evaluate(s)).Gap);
+        double here = Largest(at, curve, p => face.ParametersOf(p).Gap);
         double stated = made.Value.Report.Edges[0].Deviation.Value;
         output.WriteLine(FormattableString.Invariant($"{name}: {made.Value.Report.Construction}, stated {stated:G4} (T {made.Value.Report.AppliedTolerance.Value:G3}), here {here:G4}"));
         Assert.True(here <= stated * (1 + 1e-6) + 1e-12, $"{here} against the stated {stated}");
@@ -313,8 +335,7 @@ public class PatchMeasureTests(ITestOutputHelper output)
             int[] multiplicities = [.. knots.Select((_, k) => k == 0 || k == spans ? 4 : 1)];
             return ShapeFactory.FromCurve(new BSplineCurve3D(poles, knots, multiplicities, 3)).Value;
         });
-        using var cancel = new CancellationTokenSource(TimeSpan.FromSeconds(2));
-        var watch = System.Diagnostics.Stopwatch.StartNew();
+        using var cancel = new SoonCancelled(TimeSpan.FromSeconds(2));
         Exception? thrown = null;
         try
         {
@@ -325,10 +346,10 @@ public class PatchMeasureTests(ITestOutputHelper output)
         {
             thrown = x;
         }
-        watch.Stop();
-        output.WriteLine(FormattableString.Invariant($"cancelled after {watch.Elapsed.TotalSeconds:F1} s"));
+        var since = cancel.Since;
+        output.WriteLine(FormattableString.Invariant($"stopped {since.TotalSeconds:F1} s after the cancel"));
         Assert.NotNull(thrown);
-        Assert.True(watch.Elapsed.TotalSeconds < 12, $"{watch.Elapsed.TotalSeconds}");
+        Assert.True(since < LoadFactor.Stretched(TimeSpan.FromSeconds(10)), $"{since.TotalSeconds}");
     }
 
     [Theory]

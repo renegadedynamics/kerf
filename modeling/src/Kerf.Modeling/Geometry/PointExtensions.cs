@@ -29,7 +29,7 @@ public static class PointExtensions
         return $"{name}: (X={Component(x)}, Y={Component(y)}, Z={Component(z)})";
     }
 
-    // IsNear's default reach (decision 97807, the review of TOL's F7): the query rule's for what is compared, its size the
+    // IsNear's default reach (decision 3706, the review of TOL's F7): the query rule's for what is compared, its size the
     // largest coordinate, never under IsNear's own 1e-5: 1e-5 within 10 m of the origin, 1e-9 of the distance beyond
     internal static double NearReach(double extent) => Math.Max(Constants.NearTolerance, ToleranceSizes.Query(extent, extent));
 
@@ -42,7 +42,7 @@ public static class PointExtensions
 
         /// <summary>
         /// True if the two points are at most <see cref="Constants.NearTolerance"/> (1e-5) apart, or, far from the origin,
-        /// the query rule's for their largest coordinate if that is more (decision 97807: 1e-9 of it, more than 1e-5 past
+        /// the query rule's for their largest coordinate if that is more (decision 3706: 1e-9 of it, more than 1e-5 past
         /// 10 m from the origin): the kernel's <c>IsNear(other, tolerance)</c> with the layer's default. A
         /// tolerance test, not an equality: don't key a set by it (see <see cref="PointComparer"/>).
         /// </summary>

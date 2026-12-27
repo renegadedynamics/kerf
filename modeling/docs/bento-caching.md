@@ -53,7 +53,7 @@ A Kerf shape is immutable, so a result can be reused whenever the same operation
 
 **Don't use `Equals` for cache keys, on shapes or geometry.** All of these are checked in Kerf's code:
 
-- **`ModelShape.Equals` is `IsSame`:** it ignores orientation, and also label and colour (`Topology/ModelShape.cs`, line 252). A reversed shape, or one renamed or recoloured, compares equal, so a key on `Equals` returns the wrong one. **Compare shapes by reference.** It's stricter and always safe: a miss costs time, never a wrong answer.
+- **`ModelShape.Equals` ignores label, colour and warnings** (`Shapes/ModelShape.cs`; it compares orientation since decision 3118). A shape renamed or recoloured compares equal, so a key on `Equals` returns the wrong one. **Compare shapes by reference.** It's stricter and always safe: a miss costs time, never a wrong answer.
 - **Geometry's `Equals` rounds:** `Location`, `Plane` and `Axis` compare through `GeomKey.Round`, to `Constants.KeyDigits` decimals, so two different values can compare equal. A dimension changed in the last digits would return the old shape. Compare exact components instead.
 - **Numbers by their bits:** `0.0 == -0.0` is true, and `NaN == NaN` is false. Compare `BitConverter.DoubleToInt64Bits` so that a key is exact and NaN can still hit.
 - **Lists:** element by element, under the same rules. `ShapeList.Equals` compares as a set, ignoring order, so don't use it either. Compute the hash once, as lists can be long.

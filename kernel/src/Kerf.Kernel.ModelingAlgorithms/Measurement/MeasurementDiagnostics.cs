@@ -36,7 +36,7 @@ public static class MeasurementDiagnostics
 
     /// <summary>
     /// The code of a point the solid classifier couldn't decide is inside, outside or on a solid:
-    /// <c>measurement.classification-unknown</c> (decision 2941). Every line it tried touched a B-spline or Bézier face too
+    /// <c>measurement.classification-unknown</c> (decision 2941). Every line it tried touched a curved face (B-spline, Bézier, revolved or extruded) too
     /// closely to prove where it crosses, or proving it took more work than a point is given. <c>ClassifyPoint</c> and
     /// <c>Classify</c> say so as <see cref="Containment.Unknown"/>; the operations that classify points (Booleans, distances,
     /// offsets, fillets) fail with this code, and so does <c>IsOnFace</c>'s result.
@@ -45,7 +45,7 @@ public static class MeasurementDiagnostics
 
     /// <summary>
     /// The code of the warning a point's classification carries where the classifier failed unexpectedly:
-    /// <c>measurement.classification-failed</c> (decision 97403). <c>ClassifyPoint</c> and <c>Classify</c> answer
+    /// <c>measurement.classification-failed</c> (decision 3692). <c>ClassifyPoint</c> and <c>Classify</c> answer
     /// <see cref="Containment.Unknown"/> with this warning, whose message names the exception's type and message and where
     /// it was thrown, rather than let the exception out: a fault of the kernel, or a shape damaged past what it can read.
     /// </summary>
@@ -60,8 +60,8 @@ public static class MeasurementDiagnostics
     /// shape), so the least distance is no greater; a face near enough to be nearer couldn't be searched to the end (its
     /// surface's derivatives can't be bounded, an offset surface for one, or the search didn't settle within its budget),
     /// and the least distance is at least the value <c>lower</c>. The value <c>found</c> is the distance returned. It is
-    /// also given, with <c>lower</c> 0, where a vertex of one shape within 0.001 of a solid's boundary couldn't be
-    /// classified in the solid, so the shapes may overlap (decision 2792).
+    /// also given, with <c>lower</c> 0, where a vertex of one shape within 0.001 of a solid's boundary, or anywhere in a
+    /// solid that a compound holds, couldn't be classified in the solid, so the shapes may overlap (decisions 2792 and 3471).
     /// </summary>
     public static DiagnosticCode DistanceUnproven { get; } = new("measurement.distance-unproven");
 

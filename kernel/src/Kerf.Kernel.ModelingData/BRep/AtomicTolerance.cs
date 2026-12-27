@@ -3,7 +3,7 @@
 namespace Kerf.Engine.Topology.Brep;
 
 /// <summary>
-/// The raise of a stored tolerance to the larger of it and a value, as an atomic maximum (decision 95201): OCCT's
+/// The raise of a stored tolerance to the larger of it and a value, as an atomic maximum (decision 3574): OCCT's
 /// read-compare-write (<c>if (t > tol) tol = t</c>) can lose a larger value to a concurrent smaller one when parallel
 /// solvers share a vertex or an edge. A compare-and-swap loop needs no lock, and the largest value wins in any order.
 /// </summary>

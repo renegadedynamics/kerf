@@ -13,7 +13,7 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepFilletAPI;
 
 /// <summary>
 /// A chamfer on a straight edge between a plane and a cylinder along it, where ChFi3d fails: the knife edge where a round wall runs out
-/// tangent into a flat face (lane SC2, decision 90702; SolidCore's fixture 851). Each answer is checked against the section's area
+/// tangent into a flat face (lane SC2, decision 3597; SolidCore's fixture 851). Each answer is checked against the section's area
 /// worked out here by a polygon of the arc (Green's theorem on 20,000 points), apart from how it's built, and against SolidCore's own
 /// closed forms.
 /// </summary>
