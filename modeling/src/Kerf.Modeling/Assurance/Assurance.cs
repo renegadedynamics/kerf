@@ -649,12 +649,13 @@ internal static class Assured
         var measured = diagnostics.Where(d => d.Code == Kerf.Fillets.FilletDiagnostics.RoundMeasured).ToList();
         if (measured.Count == 0)
             return;
+        double extent = ToleranceSizes.Of(made.Shape).Extent;
         var rounds = new HashSet<Shape>(ShapeComparer.Same);
         foreach (var round in measured)
             if (round.TryGetValue("deviation", out double deviation))
                 foreach (var face in round.Shapes)
                     if (rounds.Add(face))
-                        Face(new FaceFigure((Face)face, new Figure(deviation, FigureBasis.Measured), FigureReference.RollingBall));
+                        Face(new FaceFigure((Face)face, Kerf.Figure.Measured(deviation, extent), FigureReference.RollingBall));
         var fitted = given.Edges().Select(e => (Shape)e).Concat(given.Vertices().Select(v => (Shape)v)).SelectMany(s => made.History.Generated(s))
                           .FirstOrDefault(f => f.IsFace() && !rounds.Contains(f)
                                                && !(((Face)f).ToSurface().TryGetValue(out var surface) && surface.Kind is SurfaceKind.Plane or SurfaceKind.Cylinder
