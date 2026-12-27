@@ -8,8 +8,8 @@
 - **Rounds on a top edge and on the foot asked for together** give what they give one after the other, the convex edge
   first. **Results change:** both top edges and the foot rounded together built valid and wrong (on a bar 40 x 16 x 10,
   9404.378 for 9403.289 at radius 1 and 9139.193 for 9086.539 at 5).
-- **Results change: some rounds and chamfers that built wrong there are refused** (`fillet.tangent-end`, or
-  `fillet.failed` where nothing was built): a convex and a concave edge that end together on a leaning side, or beside
+- **Results change: some rounds and chamfers that built wrong there are refused** (`fillet.tangent-end`):
+  a convex and a concave edge that end together on a leaning side, or beside
   a bore.
 - **Chamfers of a convex and a concave edge that end together there are refused** (`fillet.tangent-end`), and the
   message says to chamfer the convex edge first: the two orders give different solids.

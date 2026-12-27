@@ -133,6 +133,10 @@ internal abstract partial class FilletBuilderBase
         for (int i = 1; i <= _vDataMap.Extent(); i++)
         {
             Vertex vtx = _vDataMap.FindKey(i);
+            if (_vDataMap[i].Extent() < least)
+            {
+                continue;
+            }
             int stripes = 0;
             bool smooth = false;
             var seen = new HashSet<Stripe>(ReferenceEqualityComparer.Instance);
@@ -147,14 +151,30 @@ internal abstract partial class FilletBuilderBase
                     continue; // where the edge itself turns smooth the round comes to nothing, and OCCT closes it there right
                 }
                 stripes++;
-                for (var beside = new NCollection_List<Shape>.Iterator(_efMap[ending]); beside.More() && !smooth; beside.Next())
+                for (var there = new NCollection_List<Shape>.Iterator(_veMap[vtx]); there.More() && !smooth; there.Next())
                 {
-                    Face over = ShapeCasts.Face(beside.Value());
-                    smooth = over.AllEdges().Any(e => !e.IsSame(ending) && !Tool.Degenerated(e) && e.AllVertices().Any(v => v.IsSame(vtx))
-                                                      && OtherFace(e, over) is { } next && ChFi3d.IsTangentFaces(e, over, next));
+                    Edge edge = ShapeCasts.Edge(there.Value());
+                    for (var beside = new NCollection_List<Shape>.Iterator(_efMap[ending]); beside.More() && !smooth && !edge.IsSame(ending) && !Tool.Degenerated(edge); beside.Next())
+                    {
+                        Face over = ShapeCasts.Face(beside.Value());
+                        smooth = Bounds(edge, over) && OtherFace(edge, over) is { } next && ChFi3d.IsTangentFaces(edge, over, next);
+                    }
                 }
             }
             if (smooth && stripes >= least && (stripes > 1 || !_tangentEnds.Contains(vtx)))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Whether an edge is one of a face's
+    private bool Bounds(Edge edge, Face face)
+    {
+        for (var it = new NCollection_List<Shape>.Iterator(_efMap[edge]); it.More(); it.Next())
+        {
+            if (it.Value().IsSame(face))
             {
                 return true;
             }

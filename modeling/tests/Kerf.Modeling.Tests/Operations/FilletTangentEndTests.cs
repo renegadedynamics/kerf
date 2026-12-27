@@ -137,5 +137,20 @@ public class FilletTangentEndTests
         Is(Chamfer(first, Foot(first), 2), 9432.066057);
     }
 
+    // The sides leaning in 5 degrees, the boss a cone: the two rounds together built 8278.857 for SolidCore's 8277.104, valid, with an end guessed at
+    [Fact]
+    public void On_a_drafted_peg_the_two_rounds_together_are_refused_with_what_to_do()
+    {
+        Sketch outline = new Rectangle(40, 16, align: new(Align.Minimum, Align.Minimum)) + Placement.Translation(40, 8, 0) * new Circle(8);
+        double step = 10 * Math.Tan(Math.PI / 36);
+        Part peg = Extrude([outline.Faces().Single()], 10, new ModelExtrudeOptions { Taper = Angle.FromDegrees(5) }).Value
+                   + Placement.Translation(40, 8, 10) * new Cone(8 - step, 8 - 2 * step, 10, align: CenterCenterMin);
+        Edge[] top = [.. peg.Edges().Where(e => Math.Abs(e.PositionAt(0.5).Z - 10) < 1e-6 && Math.Abs(e.PositionAt(0).Z - 10) < 1e-6)];
+        Edge front = top.Where(e => e.GeometryKind == GeometryKind.Line && e.Length > 20).MinBy(e => e.PositionAt(0.5).Y)!;
+        var together = Fillet(peg, [front, .. top.Where(e => e.GeometryKind == GeometryKind.Circle && e.PositionAt(0.5).X < 39)], 2);
+        Assert.True(together.IsFailure);
+        Assert.Contains("the convex ones first", together.Error?.Message, StringComparison.Ordinal);
+    }
+
     private static Result<Part> Made(Part part, IEnumerable<Edge> edges, double size, bool chamfer) => chamfer ? Chamfer(part, edges, size) : Fillet(part, edges, size);
 }

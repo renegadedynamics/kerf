@@ -107,6 +107,9 @@ public static class FilletDiagnostics
     /// between two fillets (unit 16D; decision 2467): <c>fillet.tangent-end</c>. Such a chamfer can't be ended there, so
     /// another length is unlikely to help; chamfering before filleting can. The message names the first vertex and how many
     /// more; the diagnostic's shapes are the edges asked whose chamfer runs on. ChFi3d's own failure follows it.
+    /// Also a fillet or chamfer of convex and concave edges that end together where a face beside them runs smoothly into
+    /// a round wall, as a bar's top edge and the foot of a boss as wide as the bar, where what it is there couldn't be built:
+    /// the message says to do the convex edges first (decision 88703).
     /// </summary>
     public static DiagnosticCode TangentEnd { get; } = new("fillet.tangent-end");
 
