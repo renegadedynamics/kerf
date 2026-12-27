@@ -1221,7 +1221,7 @@ internal sealed class Inter3d
                         NCollection_List<Shape> lInt1 = new(), lInt2 = new();
                         NCollection_List<Shape> loe = new();
                         loe.Append(oe);
-                        OffsetTool.Inter3D(wcf, nf, lInt1, lInt2, side, E, cf, F, straight: true);
+                        OffsetTool.Inter3D(wcf, nf, lInt1, lInt2, side, E, cf, F, straight: true, cap: extentContext ? cf : default);
                         SetDone(nf, cf);
                         if (!lInt1.IsEmpty())
                         {

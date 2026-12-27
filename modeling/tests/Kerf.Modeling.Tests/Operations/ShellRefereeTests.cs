@@ -35,6 +35,46 @@ public class ShellRefereeTests
         }
     }
 
+    // The walls of an opening that go straight in from its rounded edge (kernel decision 75003) aren't measured, being thinner at
+    // the edge than the thickness; everything else of the shell is, and so are they past a round tighter than the wall
+    [Theory]
+    [InlineData(3, 2, 2, 3, true)]
+    // The inside a tenth out, the walls right
+    [InlineData(3, 1.9, 2, 3, false)]
+    // The walls a tenth and a half outside the edge, through the round
+    [InlineData(3, 2, 2, 2.9, false)]
+    [InlineData(3, 2, 2, 2.5, false)]
+    // Right under the edge of a round of 1, where a wall of 3 needs them 2 further in
+    [InlineData(1, 3, 3, 1, false)]
+    [InlineData(1, 3, 3, 3, true)]
+    public void Only_the_walls_straight_in_from_a_wide_enough_round_go_unmeasured(double radius, double inside, double wall, double column, bool right)
+    {
+        // The box 40 x 30 x 20 with its top edges rounded, less its inside moved in by one distance and a column below the top
+        Part box = new Box(40, 30, 20);
+        Part solid = Fillet(box, box.Edges().Where(e => Math.Abs(e.PositionAt(0.5).Z - 10) < 1e-6), radius).Value;
+        Part shell = solid - Offset(solid, -inside).Value - Placement.Translation(0, 0, 10 - (wall + 1) / 2) * new Box(40 - 2 * column, 30 - 2 * column, wall + 1);
+        Shape given = solid.Shape, made = shell.Shape;
+        foreach (var join in new[] { JoinKind.Arc, JoinKind.Intersection })
+            Assert.Equal(right, ShellReferee.Check(given, made, -wall, join, [Top(given)], 1e-4) is null);
+    }
+
+    // A bore in the round beside the opening, nearer to the wall that goes straight in from its edge than the thickness: 0.85 of 2
+    [Theory]
+    [InlineData(0.9, 1.85, 0.05, false)]
+    [InlineData(1.8, 1.5, 0.15, false)]
+    [InlineData(3, 0.2, 0.3, true)]
+    public void A_bore_in_the_round_too_near_an_openings_wall_is_found(double beside, double above, double bore, bool right)
+    {
+        const double radius = 8, wall = 2;
+        Part box = new Box(40, 30, 20);
+        Part round = Fillet(box, box.Edges().Where(e => Math.Abs(e.PositionAt(0.5).Z - 10) < 1e-6), radius).Value;
+        Part solid = round - Placement.Translation(12 + beside, 0, 8 + above) * Placement.Rotation(x: Angle.FromDegrees(90)) * new Cylinder(bore, 60);
+        Part shell = solid - Offset(solid, -wall).Value - Placement.Translation(0, 0, 9) * new Box(24, 14, 4);
+        Shape given = solid.Shape, made = shell.Shape;
+        foreach (var join in new[] { JoinKind.Arc, JoinKind.Intersection })
+            Assert.Equal(right, ShellReferee.Check(given, made, -wall, join, [Top(given)], 1e-4) is null);
+    }
+
     private static Face Top(Shape shape) => shape.Faces().Where(f => f.GeometryKind == GeometryKind.Plane).MaxBy(f => f.Center().Z);
 
     [Theory]
@@ -127,11 +167,12 @@ public class ShellRefereeTests
         var held = Offset(part, -0.1, new ModelOffsetOptions { Openings = [.. top], Join = JoinKind.Arc, Tolerance = 1e-4 });
         Assert.False(held.IsSuccess);
         Assert.Equal(ModelingDiagnostics.OffsetFailed, held.Error!.Code);
-        // and says why (kernel decision 3555): one of the offset's faces was left without a boundary
+        // and says why (kernel decision 3555): one or two of the offset's faces were left without a boundary (one until lane FAR,
+        // whose boxes of small shapes are an ulp larger, which is enough to find or miss a crossing at 1e-4)
         var why = Assert.Single(held.Diagnostics, d => d.Code == OffsetDiagnostics.Failed && d.Severity == Severity.Error);
-        Assert.Contains("1 of the offset's faces came out with no boundary", why.Message);
+        Assert.Matches("[12] of the offset's faces came out with no boundary", why.Message);
         Assert.True(why.TryGetValue("faces-without-loops", out double left));
-        Assert.Equal(1, left);
+        Assert.InRange(left, 1, 2);
         Assert.Contains(held.Diagnostics, d => d.Code == OffsetDiagnostics.Scaled && d.Severity == Severity.Info);
 
         var byRule = Offset(part, -0.1, new ModelOffsetOptions { Openings = [.. top], Join = JoinKind.Arc });

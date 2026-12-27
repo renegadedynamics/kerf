@@ -133,6 +133,9 @@ public static class OffsetVolumes
             OffsetLids.Check(a.result, a.input, a.openings, a.distance, a.join, a.operationName) ??
             // Decision 87501: a repair keeps no record of whose offset a face is, so every face is asked
             (a.openings.Count == 0 ? OffsetFolds.Check(new OffsetFolds.Known(a.input, a.distance, a.openings, a.cancellationToken), OffsetOptions.Default.Tolerance, a.result, null, a.operationName) : null) ??
+            // Decision 75006: a repair can make a solid of one with a face turned inside out, and has no history to find it by
+            OffsetLimits.TurnedOver(a.input, a.openings, a.distance, a.result, a.operationName) ??
+            OffsetOpenings.Covered(a.result, a.input, a.openings, a.distance, a.join, a.operationName) ??
             OffsetReach.Check(a.input, a.distance, a.join, a.result, a.openings, a.openings.Count > 0 ? OffsetReach.Kind.Wall : OffsetReach.Kind.Offset,
                               a.operationName, a.cancellationToken, boundWall: true));
     }
