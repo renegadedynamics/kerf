@@ -41,9 +41,12 @@
 
 ### Fixed: a fillet or chamfer takes away only what lies in its way (lane VRF)
 
-- **A boss or a lug that stands across an edge of the face at a chain's end, or on a ledge beside the edge, was deleted without a
-  word** by a fillet or chamfer. Now refused (`fillet.reaches-feature`): what is gone has to lie in the corner behind both
-  faces of an edge that is blended (decision 81116). With a foot wholly inside a face it was put right by lane PIN.
+- **A boss, lug, tab or plate at a chain's end or on a ledge beside the edge was deleted, or nicked, without a word** by a fillet
+  or chamfer. Now refused (`fillet.reaches-feature`): whatever the result lost has to lie between the two faces of an edge that is
+  blended and the blend's own face (decision 81116). With a foot wholly inside a face it was put right by lane PIN.
+- **A round or chamfer that goes on past the end of an edge,** over a step lower than it is deep or a lug flush with a wall, now says so
+  with the warning `fillet.past-edge-end` (decision 81121). The result is as it was.
+- The warning that a corner's filling is off its edges, or couldn't be confirmed, names the corner (decision 81123).
 - **A fillet by a law, or with an end radius, that reaches a pocket or a hole is cut through by it,** as one of a constant radius is
   (decision 81119). Beside a boss it is refused with the scale at which it fits.
 - `fillet.radius-changes-at-a-corner` says that it is also the answer for a law of many steep spans or a long chain with no

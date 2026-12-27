@@ -206,4 +206,32 @@ public class VariableFilletTests
         Assert.Equal(-13, bore.Center().Y, 0.05);
         Assert.Equal(GeometryKind.Cylinder, bore.GeometryKind);
     }
+
+    // The guide's section 5 (modeling/docs/guide.md): its own lines, in its order, on its box
+    [Fact]
+    public void The_guides_example()
+    {
+        Part box = new Box(30, 30, 10);
+        var topEdges = box.Edges().GroupBy(Axis3D.ZAxis).Last();       // the four edges at the top
+
+        Edge front = box.Edges().GroupBy(Axis3D.ZAxis).Last()[0];
+        Part each = Fillet(box, [new EdgeFillet(topEdges[0], 1), new EdgeFillet(topEdges[1], 2)]).Value;
+        Part straight = Fillet(box, [front], RadiusLaw.Linear(1, 3)).Value;            // from 1 to 3
+        Part closing = Fillet(box, [front], RadiusLaw.Linear(3, 0)).Value;             // to nothing at the corner
+        Part level = Fillet(box, [front], RadiusLaw.Smooth(1, 3)).Value;               // level at both ends, steepest in the middle
+        Part shaped = Fillet(box, [front], RadiusLaw.Spline(2, [0, 0, 0, 1, 1, 1], [1, 4, 1])).Value;
+        Part tapered = Fillet(box, [front], RadiusLaw.TaperToFit(2)).Value;            // 2, less only where 2 doesn't fit
+        Part wide = Fillet(box, [front], RadiusLaw.ChordWidth(2)).Value;               // 2 across from face to face
+
+        // What each law takes off a square edge 30 long: (1 - pi/4) r^2 along it, a cone's a little less for its slope
+        double Taken(Part part) => (9000 - part.Volume) / ((1 - Math.PI / 4) * 30);
+        Assert.All(new[] { each, straight, closing, level, shaped, tapered, wide }, p => Assert.True(p.IsValid));
+        Assert.Equal(13.0 / 3, Taken(straight), 0.05);
+        Assert.Equal(3, Taken(closing), 0.05);
+        Assert.Equal(4, Taken(tapered), 1e-6);
+        Assert.Equal(2, Taken(wide), 1e-6);
+        Assert.InRange(Taken(level), 4.3, 4.6);
+        Assert.Equal(4.2, Taken(shaped), 0.05); // the mean square of 1 + 6t(1 - t)
+        Assert.InRange(Taken(each), 4.5, 5);
+    }
 }

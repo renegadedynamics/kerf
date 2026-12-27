@@ -177,6 +177,7 @@ internal sealed class RollingRoom
     private readonly Dictionary<Wall, List<Sample>> _samples = new(ReferenceEqualityComparer.Instance);
     private readonly List<(double First, double Last, double Radius, Point3D At)> _bends = [];
     private readonly double _fine;
+    private readonly bool _meetsAnother;
 
     /// <summary>The room along a chain for radii up to <paramref name="reach"/>.</summary>
     /// <param name="neighbours">The part's faces and edges.</param>
@@ -195,6 +196,8 @@ internal sealed class RollingRoom
         {
             start = EndOf(chain.Links[0], true);
             end = EndOf(chain.Links[^1], false);
+            _meetsAnother = others.Any(o => !chain.Links.Any(l => l.Edge.IsSame(o.Edge))
+                && o.Edge.AllVertices().Any(v => (start is { } s && v.IsSame(s)) || (end is { } e && v.IsSame(e))));
         }
         foreach (RollingChain.Link link in chain.Links)
         {
@@ -378,8 +381,19 @@ internal sealed class RollingRoom
     private static bool On(RollingChain.Link link, double station) =>
         station >= link.First - 1e-9 * link.Length && station <= link.Last + 1e-9 * link.Length;
 
-    // The places of a wall over its link, those where it crosses the link's ends among them
+    // The places of a wall over its link. One that only comes up to an open end of the chain from past it is none of the chain's, as the
+    // foot of a step past the edge's end: the round goes on over it there, as one of one radius does (review 4). Not at a corner of several rounds
     private IEnumerable<(double T, Place Place)> Places(Wall wall)
+    {
+        (double T, Place Place)[] all = [.. OnLink(wall)];
+        double first = _chain.Links[0].First, last = _chain.Links[^1].Last, near = 1e-7 * wall.Link.Length;
+        return !_chain.IsClosed && !_meetsAnother && wall.Role == Role.Wall
+            && (Array.TrueForAll(all, p => p.Place.Station <= first + near) && Samples(wall).Exists(s => s.Place is { } p && p.Station < first - near)
+                || Array.TrueForAll(all, p => p.Place.Station >= last - near) && Samples(wall).Exists(s => s.Place is { } p && p.Station > last + near)) ? [] : all;
+    }
+
+    // Those where it crosses the link's ends among them
+    private IEnumerable<(double T, Place Place)> OnLink(Wall wall)
     {
         Sample? last = null;
         foreach (Sample sample in Samples(wall))

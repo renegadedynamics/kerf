@@ -688,6 +688,15 @@ internal abstract partial class FilletBuilderBase
     // purpose  : Load vertex and degenerated edges.
     //=======================================================================
 
+    // Kerf (lane VRF, decision 81122): a chain that ends at the vertex it starts at is listed there twice, first by its start and then by
+    // its end; OCCT asked after its start both times
+    private static int EndAt(in Vertex vtx, Stripe stripe, HashSet<Stripe> seen, out bool isfirst)
+    {
+        int num = ChFi3d_IndexOfSurfData(vtx, stripe, out int sens);
+        isfirst = seen.Add(stripe) && sens == 1;
+        return isfirst || sens != 1 ? num : stripe.SetOfSurfData().Length();
+    }
+
     private void PerformSingularCorner(int index)
     {
         NCollection_List<Stripe>.Iterator it = new();
@@ -698,13 +707,12 @@ internal abstract partial class FilletBuilderBase
         SurfData? fd = null;
         int i = 0, icurv = 0;
         int ivtx = 0;
+        var seen = new HashSet<Stripe>(ReferenceEqualityComparer.Instance);
         for (it.Initialize(_vDataMap[index]), i = 0; it.More(); it.Next(), i++)
         {
             stripe = it.Value();
             // SurfData concerned and its CommonPoints,
-            int sens = 0;
-            int num = ChFi3d_IndexOfSurfData(vtx, stripe, out sens);
-            bool isfirst = (sens == 1);
+            int num = EndAt(vtx, stripe, seen, out bool isfirst);
             fd = stripe.SetOfSurfData().Value(num);
             CommonPoint cv1 = fd.Vertex(isfirst, 1);
             CommonPoint cv2 = fd.Vertex(isfirst, 2);
@@ -767,14 +775,13 @@ internal abstract partial class FilletBuilderBase
         bool nondegenere = true;
         bool toujoursdegenere = true;
         bool isfirst = false;
+        var seen = new HashSet<Stripe>(ReferenceEqualityComparer.Instance);
         for (it.Initialize(_vDataMap[index]), i = 0; it.More(); it.Next(), i++)
         {
             stripe = it.Value();
             sp = stripe.Spine();
             // SurfData and its CommonPoints,
-            int sens = 0;
-            int num = ChFi3d_IndexOfSurfData(vtx, stripe, out sens);
-            isfirst = (sens == 1);
+            int num = EndAt(vtx, stripe, seen, out isfirst);
             fd = stripe.SetOfSurfData().Value(num);
             CommonPoint cv1 = fd.Vertex(isfirst, 1);
             CommonPoint cv2 = fd.Vertex(isfirst, 2);
@@ -809,7 +816,8 @@ internal abstract partial class FilletBuilderBase
             nba=nba/2;*/
         int nba = ChFi3d_NumberOfSharpEdges(vtx, _veMap, _efMap);
 
-        if (nondegenere)
+        // Kerf (lane VRF, decision 81122): one chain whose two ends meet here, one of them closed to a point, is a corner of two
+        if (nondegenere || (!toujoursdegenere && i == 2 && seen.Count == 1 && nba <= 3))
         { // Normal processing
             switch (i)
             {

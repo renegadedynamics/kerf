@@ -33,17 +33,25 @@ internal partial class FilletBuilderBase
     /// Kerf (decision 2797): the corner filling furthest from its edges past their tolerance, of those this builder has
     /// kept, as its figure and the tolerance, or null: for the fillet or chamfer that keeps the builder's result to warn of.
     /// </summary>
-    internal (double Largest, double Tolerance, bool Measured)? CornerStrays { get; private set; }
+    internal (double Largest, double Tolerance, bool Measured, Point3D At)? CornerStrays { get; private set; }
 
     // Kerf (decision 2797): a corner filling kept, noted where it strays past its edges' tolerance
-    internal void NoteFilling(global::Kerf.Engine.Construction.Surfaces.ConstrainedFilling filling)
+    internal void NoteFilling(global::Kerf.Engine.Construction.Surfaces.ConstrainedFilling filling, Vertex? corner = null)
     {
         // The worst: unmeasured before measured, then furthest past its tolerance as a share of it
         if (filling.Strays is { } strays
             && (CornerStrays is not { } worst || (!strays.Measured && worst.Measured)
                 || (strays.Measured == worst.Measured && strays.Largest / strays.Tolerance > worst.Largest / worst.Tolerance)))
         {
-            CornerStrays = strays;
+            // At the part's corner, or where there's none, between two faces along an edge, the filling's own middle
+            Point3D at = corner is { } vertex ? Tool.Pnt(vertex) : default;
+            if (corner is null && filling.Surface() is { } surface)
+            {
+                surface.ParameterBounds(out double u1, out double u2, out double v1, out double v2);
+                at = surface.Value((u1 + u2) / 2, (v1 + v2) / 2);
+            }
+
+            CornerStrays = (strays.Largest, strays.Tolerance, strays.Measured, at);
         }
     }
 

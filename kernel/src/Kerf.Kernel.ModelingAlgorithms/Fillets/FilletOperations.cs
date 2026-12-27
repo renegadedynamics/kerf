@@ -543,6 +543,7 @@ public static class FilletOperations
                 // What the geometry already settles (decision 1898): within tolerance of the limit is the limit, past it nothing fits
                 FilletLimits.Fit? fit = null;
                 EdgeFillet[] specs = given;
+                bool varies = given.Any(static s => s.Varies);
                 EngineOutcome? built = null;
                 // The reaches the check by volume holds a result to, found when first asked (decision 3085)
                 var filletReaches = new Lazy<IReadOnlyList<(Edge Edge, double Reach)>>(() => FilletLimits.FilletReaches(solid, given, options), LazyThreadSafetyMode.None);
@@ -781,7 +782,7 @@ public static class FilletOperations
                     FilletTolerances t = options.Tolerances;
                     fillet.SetParams(t.Angular.Radians, t.EdgeChain, t.Parametric, t.Approximation3D, t.Approximation2D, t.Deflection);
                     fillet.SetContinuity(options.InternalContinuity, options.AngularTolerance.Radians);
-                    foreach (EdgeFillet spec in radii)
+                    foreach (EdgeFillet spec in varies ? InOrder(radii) : radii)
                     {
                         Cancellation.ThrowIfRequested(); // Kerf: finding a contour takes time on a large shape
                         if (fillet.InternalBuilder().IsSmooth(spec.Edge, SmoothAngle(spec)))
@@ -803,6 +804,20 @@ public static class FilletOperations
                         }
                     }
                     return fillet;
+                }
+
+                // Radii in the order of the shape's own edges, each as the shape has it: the filling of a corner of several depends on which
+                // comes first and which way it runs, and the answer mustn't on how they were picked (review 4). Not for constant radii, whose
+                // corners are spheres mostly, and whose results stay as they are
+                IEnumerable<EdgeFillet> InOrder(EdgeFillet[] radii)
+                {
+                    var place = new Dictionary<Shape, (int At, Edge Own)>(ShapeHasher.Instance);
+                    foreach (Edge edge in solid.AllEdges())
+                    {
+                        place.TryAdd(edge, (place.Count, edge));
+                    }
+                    return radii.Select(s => place.TryGetValue(s.Edge, out var own) ? (own.At, Spec: s with { Edge = own.Own }) : (At: int.MaxValue, Spec: s))
+                        .OrderBy(static s => s.At).Select(static s => s.Spec);
                 }
 
                 // The faces ChFi3d built, on each of its surfaces
@@ -1495,15 +1510,17 @@ public static class FilletOperations
         }
     }
 
+    private static string At(in Point3D p) => FilletLimits.At(p);
+
     // The warnings for the fillet's creases past the angular tolerance, each with its edge in the result
     // Kerf (decision 2797): the warning for a corner's filling kept further from its edges than their tolerance
     // A figure that isn't finite is no measure: said as unmeasured, never a diagnostic value (lane FIN, decision 3485)
-    private static Diagnostic CornerWarning((double Largest, double Tolerance, bool Measured) strays) => strays.Measured && double.IsFinite(strays.Largest)
+    private static Diagnostic CornerWarning((double Largest, double Tolerance, bool Measured, Point3D At) strays) => strays.Measured && double.IsFinite(strays.Largest)
         ? Diagnostic.Warning(GeometryDiagnostics.ConversionInexact, string.Create(System.Globalization.CultureInfo.InvariantCulture,
-                $"A corner's filling is up to {strays.Largest:G3} from the edges it meets, past their tolerance of {strays.Tolerance:G3}: OCCT's filling, kept, there being no exact form."))
+                $"The corner's filling at {At(strays.At)} is up to {strays.Largest:G3} from the edges it meets, past their tolerance of {strays.Tolerance:G3}: OCCT's filling, kept, there being no exact form."))
             .WithValue("largest", strays.Largest).WithValue("tolerance", strays.Tolerance)
         : Diagnostic.Warning(GeometryDiagnostics.ConversionInexact, string.Create(System.Globalization.CultureInfo.InvariantCulture,
-                $"A corner's filling couldn't be confirmed within {strays.Tolerance:G3} of the edges it meets: no bound on its distance from them could be proved. OCCT's filling, kept."))
+                $"The corner's filling at {At(strays.At)} couldn't be confirmed within {strays.Tolerance:G3} of the edges it meets: no bound on its distance from them could be proved. OCCT's filling, kept."))
             .WithValue("tolerance", strays.Tolerance);
 
     internal static ImmutableArray<Diagnostic> Creased(MakeFillet fillet, Func<Shape> made)
