@@ -252,6 +252,14 @@ internal readonly struct EnvelopeEnd(in EnvelopeCircle circle, in Point3D ball, 
     public Vector3D DCentre => _dc;
 
     /// <summary>
+    /// The other side's derivative of the centre at the rate this side's walk goes on (Kerf, lane VRF). Along the contacts' plane
+    /// the centre's derivative follows the radius's alone, so the two sides' differ there only where the radius's do: a law read at
+    /// each section's own ball changes at another rate along the guide from one face to the next, though the balls are the same.
+    /// </summary>
+    public Vector3D SpeedAs(in EnvelopeEnd other) =>
+        Math.Abs(other._dr) > 1.0e-12 * other._dc.Magnitude && _dr / other._dr is > 0.1 and < 10.0 ? _dr / other._dr * other._dc : other._dc;
+
+    /// <summary>
     /// The unit vector square to both contacts' directions from the ball's centre, the first's crossed with the
     /// second's as <see cref="EnvelopeCircle.Make"/> takes them; false where the contacts are in line with the centre.
     /// </summary>

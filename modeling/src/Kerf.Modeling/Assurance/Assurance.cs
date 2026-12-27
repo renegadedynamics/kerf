@@ -34,6 +34,10 @@ public enum FigureReference
 
     /// <summary>The curves the face was built through (a <see cref="NetworkSurface"/>): each curve's distance from the face's surface.</summary>
     Curves = 2,
+
+    /// <summary>The surface a ball sweeps rolling along the filleted edges on the faces beside them (a fillet's round): the
+    /// distance from the round to the boundary of the balls' union, the balls solved apart from the round's construction.</summary>
+    RollingBall = 3,
 }
 
 /// <summary>
@@ -441,6 +445,23 @@ internal sealed class AssuranceStatements
         Tolerances.AddRange(more.Tolerances);
     }
 
+    /// <summary>These, their faces moved by <paramref name="by"/>.</summary>
+    internal AssuranceStatements Moved(Passage by)
+    {
+        var moved = Copy();
+        for (int i = 0; i < moved.Faces.Count; i++)
+        {
+            var f = moved.Faces[i];
+            moved.Faces[i] = f with
+            {
+                Face = Relocation.Of(f.Face, by),
+                Pairs = f.Pairs.IsDefault ? default : [.. f.Pairs.Select(p => (Relocation.Of(p.Given, by), Relocation.Of(p.Own, by)))],
+                Curves = f.Curves.IsDefault ? default : [.. f.Curves.Select(c => Relocation.Of(c, by))],
+            };
+        }
+        return moved;
+    }
+
     internal AssuranceStatements Copy()
     {
         var copy = new AssuranceStatements { Floor = Floor, Reason = Reason, Keeps = Keeps, SettledByEdges = SettledByEdges, _figures = _figures };
@@ -616,6 +637,33 @@ internal static class Assured
             Figure(figure);
         Tolerance(report.AppliedTolerance);
         Check(Kerf.Construction.ConstructionDiagnostics.LoftFolds, CheckBasis.Measured);
+    }
+
+    /// <summary>
+    /// A fillet whose rounds the kernel measured (<c>fillet.round-measured</c>, lane VRF): each round's faces against the surface their
+    /// ball sweeps, its new edges' distances from their faces as a Boolean's. A corner's filling that isn't a sphere, a cylinder or
+    /// another exact surface isn't measured, so with one the step reads Unverified. States nothing where nothing was measured.
+    /// </summary>
+    internal static void Rounds(Shape given, ShapeWithHistory<Shape> made, ImmutableArray<Diagnostic> diagnostics)
+    {
+        var measured = diagnostics.Where(d => d.Code == Kerf.Fillets.FilletDiagnostics.RoundMeasured).ToList();
+        if (measured.Count == 0)
+            return;
+        double extent = ToleranceSizes.Of(made.Shape).Extent;
+        var rounds = new HashSet<Shape>(ShapeComparer.Same);
+        foreach (var round in measured)
+            if (round.TryGetValue("deviation", out double deviation))
+                foreach (var face in round.Shapes)
+                    if (rounds.Add(face))
+                        Face(new FaceFigure((Face)face, Kerf.Figure.Measured(deviation, extent), FigureReference.RollingBall));
+        var fitted = given.Edges().Select(e => (Shape)e).Concat(given.Vertices().Select(v => (Shape)v)).SelectMany(s => made.History.Generated(s))
+                          .FirstOrDefault(f => f.IsFace() && !rounds.Contains(f)
+                                               && !(((Face)f).ToSurface().TryGetValue(out var surface) && surface.Kind is SurfaceKind.Plane or SurfaceKind.Cylinder
+                                                   or SurfaceKind.Cone or SurfaceKind.Sphere or SurfaceKind.Torus));
+        WarningLog.State(s => s.State(fitted.IsDefault ? AssuranceClass.Measured : AssuranceClass.Unverified,
+                                      fitted.IsDefault ? "a fillet: its rounds against the surface their ball sweeps, its new edges' distances from their faces as built; Verify proves them"
+                                                       : "a fillet: a round or a corner's filling that wasn't measured against its ball", settledByEdges: fitted.IsDefault));
+        Check(Kerf.Fillets.FilletDiagnostics.OffRound, CheckBasis.Measured);
     }
 
     // Every figure a loft's report states, its parts' included

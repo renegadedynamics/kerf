@@ -233,7 +233,8 @@ public class FilletCornerGapTests
         FilletOperations.Fillet((global::Kerf.Topology.Shape)body, edges, new FilletOptions { Tolerances = new FilletTolerances { Approximation3D = tolerance } });
 
     // All three edges of a triangle on a hull of seven points: at 0.0589 the mitre at its corner of three edges was mended, and OCCT's
-    // blends at its two corners of six edges came with it, 0.2 of the radius off, where the fillet had been refused (decision 86508)
+    // blends at its two corners of six edges came with it, 0.2 of the radius off, where the fillet had been refused (decision 86508).
+    // They can't be mitred (decision 87302): one of the rounds ends in a patch there alone too
     [Fact]
     public void A_mended_miter_does_not_let_through_a_wrong_corner_of_six_edges()
     {
@@ -245,21 +246,68 @@ public class FilletCornerGapTests
         var made = RoundEach(hull, 1e-5 * r, [.. loop.Select(e => new EdgeFillet((global::Kerf.Topology.Edge)e, r))]);
         Assert.False(made.IsSuccess);
         Assert.StartsWith("fillet.", made.Error!.Code.ToString(), StringComparison.Ordinal);
+        Assert.Contains("the patch that fills the corner is about", made.Error.Message, StringComparison.Ordinal);
     }
 
-    // The patch where one of two big rounds ends alone was 0.73 of the radius off (0.10 off the round's own cylinder on the hull), and that of two rounds that widen by 1.4 along
-    // their edges 3.9 of it (decision 86505)
+    // The patch where one of two big rounds ends alone was 0.73 of the radius off (0.10 off the round's own cylinder on the hull): no mitre of
+    // them is right either (decisions 86505, 87306), and the refusal says why
     [Theory]
     [InlineData("cone-cut-tilted", 3, 7.969010038750083, 5, 10.359713050375108, 1.0, 5.7e-6)]
     [InlineData("hull-7", 5, 0.7060162664743919, 10, 0.7060162664743919, 1.0, 1.34e-6)]
-    [InlineData("two-cylinders", 7, 0.038278160668992915, 8, 0.07655632133798583, 1.4, 2.5e-7)]
-    public void Patches_at_one_round_and_at_widening_rounds_are_checked(string body, int first, double r1, int second, double r2, double widens, double tolerance)
+    public void Patches_at_one_round_are_checked(string body, int first, double r1, int second, double r2, double widens, double tolerance)
     {
         Part part = Read(body);
         var edges = part.Edges();
         EdgeFillet Of(int edge, double r) => new((global::Kerf.Topology.Edge)edges[edge], r) { EndRadius = widens == 1 ? null : r * widens };
-        Assert.False(RoundEach(part, tolerance, Of(first, r1), Of(second, r2)).IsSuccess);
+        var refused = RoundEach(part, tolerance, Of(first, r1), Of(second, r2));
+        Assert.False(refused.IsSuccess);
+        Assert.Contains(refused.Diagnostics, d => d.Message.Contains("off what a ball rolling along the edges leaves, and this case can't be built yet: try a smaller radius", StringComparison.Ordinal));
         Assert.True(RoundEach(part, tolerance, Of(first, r1 / 20), Of(second, r2 / 20)).IsSuccess);
+    }
+
+    // Two rounds that widen by 1.4 along their edges, whose corner's patch was 3.9 of the radius off: their mitre now (decision 87306). Every
+    // point of each round near the corner has a ball, of a radius that round has, that touches it and rests on the two faces beside its edge. The
+    // big round goes on past its edge's end as far as the mitre, where its radius keeps growing as it did: up to 1.45 (decision 81125)
+    [Fact]
+    public void Widening_rounds_meet_in_the_miter()
+    {
+        Part part = Read("two-cylinders");
+        var edges = part.Edges();
+        const double small = 0.038278160668992915, big = 0.07655632133798583, widens = 1.4;
+        var made = RoundEach(part, 2.5e-7, new((global::Kerf.Topology.Edge)edges[7], small) { EndRadius = small * widens },
+                                           new((global::Kerf.Topology.Edge)edges[8], big) { EndRadius = big * widens });
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Part after = new(made.Value.Shape);
+        var corner = edges[7].Vertices().Single(v => edges[8].Vertices().Any(w => w.IsSame(v))).Position;
+        var rests = new[] { (Edge: edges[7], R: small), (Edge: edges[8], R: big) }
+            .Select(e => (Faces: part.Faces().Where(f => f.Edges().Any(g => g.IsSame(e.Edge))).ToList(), e.R)).ToList();
+        int seen = 0;
+        foreach (Face face in after.Faces())
+        {
+            var near = face.Tessellate(small * 0.05).Value.Vertices.Where(p => p.DistanceTo(corner) < 5 * big).ToList();
+            if (part.Faces().Any(o => near.All(p => o.DistanceTo(p) < 1e-5))) continue; // a face of the body, cut back
+            for (int k = 0; k < near.Count; k += Math.Max(1, near.Count / 60))
+            {
+                var n = face.NormalAt(near[k]);
+                double off = rests.SelectMany(r => Enumerable.Range(0, 101).Select(i => r.R * (0.99 + 0.46 * i / 100)).SelectMany(q => new[] { -q, q })
+                                                             .Select(q => r.Faces.Max(f => Math.Abs(FromSurface(f, near[k] + q * new Vector3D(n.X, n.Y, n.Z)) - Math.Abs(q))) / Math.Abs(q))).Min();
+                Assert.InRange(off, 0, 0.01);
+                seen++;
+            }
+        }
+        Assert.True(seen > 60);
+    }
+
+    // The distance to a face's plane or cylinder, carried on past the face
+    private static double FromSurface(Face face, Point3D p)
+    {
+        var surface = new global::Kerf.Engine.Topology.Adaptors.FaceSurfaceAdaptor((global::Kerf.Topology.Face)face);
+        if (surface.GetType() == SurfaceKind.Cylinder)
+        {
+            var cylinder = surface.Cylinder();
+            return Math.Abs(new Vector3D(cylinder.Origin, p).Cross(new Vector3D(cylinder.Axis.Direction)).Magnitude - cylinder.Radius);
+        }
+        return Math.Abs(new Vector3D(surface.Plane().Origin, p).Dot(new Vector3D(surface.Plane().Axis.Direction)));
     }
 
     // An upright edge 1,000 radii long beside a round half as big: the right mitre, found on the shorter stretches, not the patch

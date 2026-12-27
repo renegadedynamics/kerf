@@ -1,6 +1,7 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using System.Globalization;
+using Kerf.Construction;
 using Kerf.Engine.Construction.Api;
 using Kerf.Engine.Geometry.Bounds;
 using Kerf.Engine.Intersection.Tools;
@@ -182,7 +183,7 @@ internal static class SectionContacts
                     ? string.Create(CultureInfo.InvariantCulture, $"the section's nearest edge or vertex is {gap.Value.Value:G3} from it")
                     : "no edge or vertex of the section comes near it";
             string message = string.Create(CultureInfo.InvariantCulture,
-                $"The section is incomplete near a tangential contact: the faces touch at ({one.Where.X:G9}, {one.Where.Y:G9}, {one.Where.Z:G9}), inside both, and {near}{(pairs > 1 ? $" ({pairs} pairs of faces touch so)" : "")}."
+                $"The section is incomplete near a tangential contact: the faces touch at {LocalFrame.Said(one.Where, "G9")}, inside both, and {near}{(pairs > 1 ? $" ({pairs} pairs of faces touch so)" : "")}."
                 + $" Kerf doesn't yet trace where a {Kind(one.Object)} and a {Kind(one.Tool)} touch tangentially: the section may lack a curve or a point there.");
             return Diagnostic.Error(BooleanDiagnostics.SectionContactMissed, message).WithShapes(one.Object, one.Tool).WithValue("contacts", pairs);
         }

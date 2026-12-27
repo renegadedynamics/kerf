@@ -104,7 +104,7 @@ internal static class OffsetDepths
                     depth = past;
                 }
                 return Diagnostic.Error(DiagnosticCode.InvalidResult, string.Create(CultureInfo.InvariantCulture,
-                    $"{what} is wrong: its wall is {depth:G4} thick at ({p.X:G6}, {p.Y:G6}, {p.Z:G6}), where {asked:G4} was asked."));
+                    $"{what} is wrong: its wall is {depth:G4} thick at {LocalFrame.Said(p, "G6")}, where {asked:G4} was asked."));
             }
         }
         return null;

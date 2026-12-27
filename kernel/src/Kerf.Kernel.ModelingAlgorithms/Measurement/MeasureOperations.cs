@@ -1,13 +1,16 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using System.Collections.Immutable;
+using Kerf.Construction;
 using Kerf.Engine.Classification;
 using Kerf.Engine.Foundation;
+using Kerf.Engine.Geometry.Adaptors;
 using Kerf.Engine.Geometry.Bounds;
 using Kerf.Engine.Intersection.CurveSurface;
 using Kerf.Engine.Measurement;
 using Kerf.Engine.Measurement.Distance;
 using Kerf.Engine.Topology;
+using Kerf.Engine.Topology.Tools;
 using Kerf.Geometry;
 using Kerf.Meshing;
 using Kerf.Topology;
@@ -455,16 +458,36 @@ public static class MeasureOperations
         Shape s = MeshSolids.OrThrow(given, "A line's crossings");
 
         var hits = ImmutableArray.CreateBuilder<LineHit>();
-        var intersector = new CurveShapeIntersector();
-        for (intersector.Init(s, line, tolerance); intersector.More(); intersector.Next())
+        // A frozen shape's intersector is kept for the next line (decision 84203), as a curve projected point by point asks
+        // for hundreds: its faces' boxes and polyhedra don't depend on the line
+        TShape? key = s.TShape() is { IsFrozen: true } frozen && WorkingOverlay.Current is null ? frozen : null;
+        LineTool? tool = key is null ? null : LineTools.Take(key);
+        if (tool is null || !tool.Shape.IsSameAndOriented(s) || !tool.Tolerance.Equals(tolerance))
+        {
+            tool = new LineTool(s, tolerance, new CurveShapeIntersector { KeepsPolyhedra = key is not null });
+            tool.Intersector.Load(s, tolerance);
+        }
+
+        CurveShapeIntersector intersector = tool.Intersector;
+        for (intersector.Init(new CurveAdaptor(new LineCurve3D(line))); intersector.More(); intersector.Next())
         {
             hits.Add(new LineHit(intersector.Pnt(), intersector.W(), intersector.Face(), intersector.U(), intersector.V(),
                                  intersector.State()));
         }
 
+        if (key is not null)
+        {
+            LineTools.Give(key, tool, intersector.BytesKept);
+        }
+
         // Stable, so hits at one parameter keep the order OCCT found them in
         return [.. hits.OrderBy(static h => h.LineParameter)];
     }
+
+    private sealed record LineTool(Shape Shape, double Tolerance, CurveShapeIntersector Intersector);
+
+    // The last 8 shapes met by lines, in 32 MiB together (decision 84203)
+    private static readonly LentTools<TShape, LineTool> LineTools = new(8, 32L << 20);
 
     extension<TShape>(TShape shape) where TShape : struct, IShape<TShape>
     {
@@ -1158,7 +1181,7 @@ public static class MeasureOperations
             .Select(m => ShortTypeName(m!.DeclaringTypeName) + "." + m.Name);
         string where = string.Join(" <- ", frames);
         return Diagnostic.Warning(MeasurementDiagnostics.ClassificationFailed, string.Create(System.Globalization.CultureInfo.InvariantCulture,
-            $"Whether the point ({point.X:G9}, {point.Y:G9}, {point.Z:G9}) is inside the shape couldn't be decided: the classifier failed with {e.GetType().Name}: {e.Message}{(where.Length > 0 ? " (in " + where + ")" : "")}. This is a fault of the kernel or of a damaged shape; the answer is Unknown."));
+            $"Whether the point {LocalFrame.Said(point, "G9")} is inside the shape couldn't be decided: the classifier failed with {e.GetType().Name}: {e.Message}{(where.Length > 0 ? " (in " + where + ")" : "")}. This is a fault of the kernel or of a damaged shape; the answer is Unknown."));
     }
 
     // A type's name without its namespace or generic arguments (Kerf.Engine.X.Inter`10[...] gives Inter)
@@ -1188,7 +1211,7 @@ public static class MeasureOperations
                     return Containment.Out;
                 }
                 Diagnostic why = Diagnostic.Error(MeasurementDiagnostics.ClassificationUnknown, string.Create(System.Globalization.CultureInfo.InvariantCulture,
-                    $"Whether the point ({point.X:G9}, {point.Y:G9}, {point.Z:G9}) is on the face couldn't be decided: the search of the face for a point within the tolerance couldn't finish."));
+                    $"Whether the point {LocalFrame.Said(point, "G9")} is on the face couldn't be decided: the search of the face for a point within the tolerance couldn't finish."));
                 return decided ? throw new UndecidedPointException(why) : Containment.Unknown;
             }
         }
@@ -1342,7 +1365,7 @@ public static class MeasureOperations
         if (!(Math.Abs(point.X) < at) || !(Math.Abs(point.Y) < at) || !(Math.Abs(point.Z) < at))
         {
             throw new KernelArgumentException(string.Create(System.Globalization.CultureInfo.InvariantCulture,
-                $"The point ({point.X}, {point.Y}, {point.Z}) isn't finite, or is past the kernel's infinity, 2e100, so it has no place to classify."), name);
+                $"The point {LocalFrame.Said(point, "")} isn't finite, or is past the kernel's infinity, 2e100, so it has no place to classify."), name);
         }
     }
 

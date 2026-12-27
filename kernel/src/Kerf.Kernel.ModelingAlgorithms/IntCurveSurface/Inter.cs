@@ -562,6 +562,13 @@ internal class Inter<TheCurve, TheCurveTool, TheSurface, TheSurfaceTool, ThePoly
         return ThePolyhedron.Create(surface, upars, vpars);
     }
 
+    /// <summary>
+    /// Kerf (decision 84203): the polyhedron a line is met with, of <paramref name="nbsu"/> by <paramref name="nbsv"/> cells on
+    /// the parameter range: a pure function of these and the surface.
+    /// </summary>
+    protected virtual ThePolyhedron LinePolyhedronFor(in TheSurface surface, int nbsu, int nbsv, double u1, double v1, double u2, double v2) =>
+        ThePolyhedron.Create(surface, nbsu, nbsv, u1, v1, u2, v2);
+
     protected void PerformConicSurf(in Line3D line, in TheCurve curve, in TheSurface surface, double u1, double v1,
                                     double u2, double v2)
     {
@@ -686,7 +693,7 @@ internal class Inter<TheCurve, TheCurveTool, TheSurface, TheSurfaceTool, ThePoly
                 nbsv = 20;
             }
 
-            ThePolyhedron polyhedron = ThePolyhedron.Create(surface, nbsu, nbsv, u1new, v1new, u2new, v2new);
+            ThePolyhedron polyhedron = LinePolyhedronFor(surface, nbsu, nbsv, u1new, v1new, u2new, v2new);
             PolygonTool bndTool = new();
             Box boxLine = new();
             bndTool.LinBox(line, polyhedron.Bounding(), ref boxLine);

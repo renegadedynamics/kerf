@@ -8,7 +8,11 @@ namespace Kerf.Modeling;
 public static partial class ShapeExtensions
 {
     /// <summary>A boolean operation, its result one shape or, of a kind of shape less than a compound, a compound of its pieces.</summary>
-    internal static Shape BoolOp(IEnumerable<Shape> args, IEnumerable<Shape> tools, BooleanKind operation, BooleanOptions? options = null)
+    internal static Shape BoolOp(IEnumerable<Shape> args, IEnumerable<Shape> tools, BooleanKind operation, BooleanOptions? options = null) =>
+        InFrame.Run(BoolOpNear, WarningLog.OpenIn, (IReadOnlyList<Shape>)[.. args], (IReadOnlyList<Shape>)[.. tools], operation, options);
+
+    [NearOrigin]
+    private static Shape BoolOpNear(IReadOnlyList<Shape> args, IReadOnlyList<Shape> tools, BooleanKind operation, BooleanOptions? options)
     {
         // Its checks, of the result as cleaned and as made and of each made again, share their faces' work (the kernel's
         // decision 3124)
@@ -47,7 +51,7 @@ public static partial class ShapeExtensions
         // sub-shape came through untouched, which is what the shortcuts above produce
         var history = new ModelHistory(arg, tool);
         // Whether the kernel gave the result only because it proved it, after an attempt met a curve that ran away: another made
-        // in its place wouldn't be asked for that proof, so none is (kernel decision 86705)
+        // in its place is kept only if the kernel says the same of it (kernel decisions 86705 and 87407)
         bool proved = false;
         if (topoResult is not { } result)
         {
@@ -78,8 +82,6 @@ public static partial class ShapeExtensions
             // An invalid result is made again as a wrong one is, and fails as it did if that doesn't mend it (decision 2366)
             invalid = failure;
         }
-        if (proved && (wrong is not null || invalid is not null))
-            throw invalid ?? Failures.Wrong(result, wrong!);
         if (wrong is not null || invalid is not null)
         {
             // Made again as the kernel's checked Booleans are, the other way round, then with a fuzzy value, then with its
@@ -91,6 +93,8 @@ public static partial class ShapeExtensions
             if (!retried.TryGetValue(out var again))
                 throw Failures.Faulted(retried, () => $"{TopoUtil.BooleanName(operation)} of {Names(argList)} with {Names(toolList)}")
                       ?? invalid ?? Failures.Wrong(result, wrong!);
+            if (proved && !retried.Diagnostics.Any(static d => d.Code == BooleanDiagnostics.CurveRanAway))
+                throw invalid ?? Failures.Wrong(result, wrong!);
             foreach (var diagnostic in retried.Diagnostics)
                 if (!diagnostic.IsError)
                     WarningLog.Raise(diagnostic);
@@ -315,24 +319,12 @@ public static partial class ShapeExtensions
             using ParallelVolumes.Scope parallel = TopoUtil.ParallelVolumesFor(parallelVolumes);
             // A mesh, wherever it is held, takes part as the solid it bounds (the kernel's decision 2808), before the
             // compounds are taken apart below
-            var list = toIntersect.Select(o => o.Held(nameof(toIntersect)) is Shape shape ? Meshes.AsSolid(shape) : o.Target).ToList();
+            var list = toIntersect.Select(o => new PlaceOrShape(o.Held(nameof(toIntersect)) is Shape shape ? Meshes.AsSolid(shape) : o.Target)).ToList();
             if (list.Count == 0 || self.IsEmpty)
                 return [];
-            if (list.Any(o => o is IShape { IsEmpty: true }))
+            if (list.Any(o => o.Held is IShape { IsEmpty: true }))
                 return [];
-
-            var commonSet = new List<Shape> { Meshes.AsSolid(self.AsShape()) };
-            foreach (var other in list)
-            {
-                var nextSet = new List<Shape>();
-                foreach (var obj in commonSet)
-                    if (IntersectOne(obj, other, tolerance, includeTouched) is { Count: > 0 } result)
-                        nextSet.AddRange(result.Expand());
-                if (nextSet.Count == 0)
-                    return [];   // chained: if any step finds nothing, there is nothing
-                commonSet = nextSet.Distinct(ShapeComparer.Same).ToList();
-            }
-            return new ShapeList<Shape>(commonSet);
+            return InFrame.Run(IntersectNear, WarningLog.OpenIn, Meshes.AsSolid(self.AsShape()), (IReadOnlyList<PlaceOrShape>)list, tolerance, includeTouched);
         }
 
         /// <summary>As the other forms of <c>Intersect</c>.</summary>
@@ -434,88 +426,95 @@ public static partial class ShapeExtensions
             if (self.IsEmpty)   // nothing to split; nothing on either side
                 return new SortedSplit([], [], [], []);
 
-            var trimTool = tool switch
-            {
-                Frame3D p => ShapeExtensions.MakePlaneFace(p),
-                IShape s => s.AsShape(),
-                _ => throw new LayerArgumentException($"Can't split with a {tool.GetType().Name}"),
-            };
-            // A mesh is split as the solid it bounds (the kernel's decision 2808)
-            var whole = Meshes.AsSolid(self.AsShape());
-            var split = Failures.Get(TopoUtil.Boolean(BooleanKind.Split, [whole], [trimTool]), () => TopoUtil.BooleanName(BooleanKind.Split));
-            // The pieces are proved the solids divided, whatever is kept: a solid's pieces summing to its volume, none inside out,
-            // and none across a plane face of the splitter that covers it, two pieces left as one, which a plane within a few
-            // tolerances of a seam made, a success (kernel decision 3344). A plane's split fails here; a face's or
-            // shell's carries the error, for Operations.Split to give after its own proof of the pieces (decision 3356)
-            var wrong = BooleanOperations.CheckSplit([whole], [trimTool], split);
-            var splitResult = TopoUtil.Downcast(split.Shape);
-            if (splitResult.IsCompound())
-                splitResult = TopoUtil.UnwrapCompound((Compound)splitResult);
-            var pieces = TopoUtil.TopLevelShapes(splitResult);
-            if (wrong is not null && tool is Frame3D)
-            {
-                // A solid given inside out fails as the input's fault first (decision 3410), as the face's split's WholeOf does
-                // before its pieces' error: its pieces are inside out too, which the check calls a wrong split. Only on this
-                // failing path, so a split that passes the check proves each piece once, below
-                foreach (var piece in pieces)
-                {
-                    if (TopoUtil.Dim(piece) == 3)
-                        ThrowIfInsideOut(self.AsShape(), piece, TopoUtil.Measuring("volume", () => TopoUtil.VolumeAtHome(piece)));
-                }
-                throw Failures.Wrong(split.Shape, wrong);
-            }
-            // Each piece noted with the split's record, for an operation that reads it back (an extrusion up to a face)
-            if (HistoryLog.Current is not null)
-            {
-                var record = ModelHistory.FromHistory(split.History, [whole], [trimTool]);
-                foreach (var piece in pieces)
-                    piece.MadeBy(record);
-            }
-            var all = new ShapeList<Shape>(pieces);
-            // A plane split's pieces are proved as a Boolean's result is, whatever is kept (decision 3410): each
-            // valid, or the kernel's validity error, and none inside out, which only a solid given inside out makes
-            var centres = tool is Frame3D ? new Point3D[pieces.Count] : null;
-            if (centres is not null)
-            {
-                for (int i = 0; i < pieces.Count; i++)
-                    centres[i] = ProvedPiece(self.AsShape(), pieces[i], centre: sort);
-            }
-            if (!sort)
-                return new SortedSplit(all, [], [], [], wrong);
+            return InFrame.Run(SplitSortedNear, WarningLog.OpenIn, self.AsShape(), new PlaceOrShape(tool), sort);
+        }
+    }
 
-            var tops = new List<Shape>();
-            var bottoms = new List<Shape>();
-            var unsided = new List<UnsidedPiece>();
-            if (tool is Frame3D plane)
+    [NearOrigin]
+    private static SortedSplit SplitSortedNear(Shape shape, PlaceOrShape splitter, bool sort)
+    {
+        object tool = splitter.Held;
+        var trimTool = tool switch
+        {
+            Frame3D p => ShapeExtensions.MakePlaneFace(p),
+            IShape s => s.AsShape(),
+            _ => throw new LayerArgumentException($"Can't split with a {tool.GetType().Name}"),
+        };
+        // A mesh is split as the solid it bounds (the kernel's decision 2808)
+        var whole = Meshes.AsSolid(shape);
+        var split = Failures.Get(TopoUtil.Boolean(BooleanKind.Split, [whole], [trimTool]), () => TopoUtil.BooleanName(BooleanKind.Split));
+        // The pieces are proved the solids divided, whatever is kept: a solid's pieces summing to its volume, none inside out,
+        // and none across a plane face of the splitter that covers it, two pieces left as one, which a plane within a few
+        // tolerances of a seam made, a success (kernel decision 3344). A plane's split fails here; a face's or
+        // shell's carries the error, for Operations.Split to give after its own proof of the pieces (decision 3356)
+        var wrong = BooleanOperations.CheckSplit([whole], [trimTool], split);
+        var splitResult = TopoUtil.Downcast(split.Shape);
+        if (splitResult.IsCompound())
+            splitResult = TopoUtil.UnwrapCompound((Compound)splitResult);
+        var pieces = TopoUtil.TopLevelShapes(splitResult);
+        if (wrong is not null && tool is Frame3D)
+        {
+            // A solid given inside out fails as the input's fault first (decision 3410), as the face's split's WholeOf does
+            // before its pieces' error: its pieces are inside out too, which the check calls a wrong split. Only on this
+            // failing path, so a split that passes the check proves each piece once, below
+            foreach (var piece in pieces)
             {
-                // A piece lies wholly on one side of the plane and so does its centre of mass. Its geometric centre
-                // need not: that of a curved face is the middle of its surface, trimmed away or not.
-                for (int i = 0; i < pieces.Count; i++)
-                    (plane.ToLocalCoordinates(centres![i]).Z >= 0 ? tops : bottoms).Add(pieces[i]);
-                return new SortedSplit(all, new(tops), new(bottoms), unsided, wrong);
+                if (TopoUtil.Dim(piece) == 3)
+                    ThrowIfInsideOut(shape, piece, TopoUtil.Measuring("volume", () => TopoUtil.VolumeAtHome(piece)));
             }
+            throw Failures.Wrong(split.Shape, wrong);
+        }
+        // Each piece noted with the split's record, for an operation that reads it back (an extrusion up to a face)
+        if (HistoryLog.Current is not null)
+        {
+            var record = ModelHistory.FromHistory(split.History, [whole], [trimTool]);
+            foreach (var piece in pieces)
+                piece.MadeBy(record);
+        }
+        var all = new ShapeList<Shape>(pieces);
+        // A plane split's pieces are proved as a Boolean's result is, whatever is kept (decision 3410): each
+        // valid, or the kernel's validity error, and none inside out, which only a solid given inside out makes
+        var centres = tool is Frame3D ? new Point3D[pieces.Count] : null;
+        if (centres is not null)
+        {
+            for (int i = 0; i < pieces.Count; i++)
+                centres[i] = ProvedPiece(shape, pieces[i], centre: sort);
+        }
+        if (!sort)
+            return new SortedSplit(all, [], [], [], wrong);
 
-            var sides = new SplitSides(trimTool, split.History);
-            Shape? halfSpace = null;
-            foreach (var part in pieces)
-            {
-                var (side, against) = part.Type == ShapeKind.Solid ? sides.SideOf(part) : (SplitSide.None, []);
-                if (side == SplitSide.None)
-                {
-                    if (PlaneSide(part, trimTool) is { } onTop)
-                        side = onTop ? SplitSide.Top : SplitSide.Bottom;
-                    else if (part.Type != ShapeKind.Solid)
-                        side = OnHalfSpace(part, halfSpace ??= SplitHalfSpace(trimTool)) ? SplitSide.Top : SplitSide.Bottom;
-                }
-                switch (side)
-                {
-                    case SplitSide.Top: tops.Add(part); break;
-                    case SplitSide.Bottom: bottoms.Add(part); break;
-                    default: unsided.Add(new UnsidedPiece(part, against, side)); break;
-                }
-            }
+        var tops = new List<Shape>();
+        var bottoms = new List<Shape>();
+        var unsided = new List<UnsidedPiece>();
+        if (tool is Frame3D plane)
+        {
+            // A piece lies wholly on one side of the plane and so does its centre of mass. Its geometric centre
+            // need not: that of a curved face is the middle of its surface, trimmed away or not.
+            for (int i = 0; i < pieces.Count; i++)
+                (plane.ToLocalCoordinates(centres![i]).Z >= 0 ? tops : bottoms).Add(pieces[i]);
             return new SortedSplit(all, new(tops), new(bottoms), unsided, wrong);
         }
+
+        var sides = new SplitSides(trimTool, split.History);
+        Shape? halfSpace = null;
+        foreach (var part in pieces)
+        {
+            var (side, against) = part.Type == ShapeKind.Solid ? sides.SideOf(part) : (SplitSide.None, []);
+            if (side == SplitSide.None)
+            {
+                if (PlaneSide(part, trimTool) is { } onTop)
+                    side = onTop ? SplitSide.Top : SplitSide.Bottom;
+                else if (part.Type != ShapeKind.Solid)
+                    side = OnHalfSpace(part, halfSpace ??= SplitHalfSpace(trimTool)) ? SplitSide.Top : SplitSide.Bottom;
+            }
+            switch (side)
+            {
+                case SplitSide.Top: tops.Add(part); break;
+                case SplitSide.Bottom: bottoms.Add(part); break;
+                default: unsided.Add(new UnsidedPiece(part, against, side)); break;
+            }
+        }
+        return new SortedSplit(all, new(tops), new(bottoms), unsided, wrong);
     }
 
     /// <summary>
@@ -526,6 +525,14 @@ public static partial class ShapeExtensions
     internal readonly record struct SortedSplit(ShapeList<Shape> Pieces, ShapeList<Shape> Top, ShapeList<Shape> Bottom,
                                                 IReadOnlyList<UnsidedPiece> Unsided, Diagnostic? Wrong = null)
     {
+        /// <summary>The split moved by <paramref name="by"/>.</summary>
+        internal SortedSplit Moved(Passage by)
+        {
+            ShapeList<Shape> All(ShapeList<Shape> pieces) => new(pieces.Select(p => Relocation.Of(p, by)));
+            return new(All(Pieces), All(Top), All(Bottom),
+                       [.. Unsided.Select(u => u with { Piece = Relocation.Of(u.Piece, by), Against = [.. u.Against.Select(f => Relocation.Of(f, by))] })], Wrong?.Relocated(by));
+        }
+
         /// <summary>Throws <see cref="Wrong"/>, carrying the pieces, if there is one.</summary>
         internal void ThrowIfWrong()
         {
@@ -567,6 +574,23 @@ public static partial class ShapeExtensions
     /// <summary>The failure for a piece of a split with no side, as <see cref="UnsidedPiece"/> gives its code and message.</summary>
     internal static Exception NoSide(UnsidedPiece unsided, string what, Shape? by, Shape? solid = null) =>
         Failures.Expected(unsided.Code, unsided.Message(what), shapes: unsided.Shapes(solid, by));
+
+    [NearOrigin]
+    private static ShapeList<Shape> IntersectNear(Shape shape, IReadOnlyList<PlaceOrShape> others, double tolerance, bool includeTouched)
+    {
+        var commonSet = new List<Shape> { shape };
+        foreach (var other in others)
+        {
+            var nextSet = new List<Shape>();
+            foreach (var obj in commonSet)
+                if (IntersectOne(obj, other.Held, tolerance, includeTouched) is { Count: > 0 } result)
+                    nextSet.AddRange(result.Expand());
+            if (nextSet.Count == 0)
+                return [];   // chained: if any step finds nothing, there is nothing
+            commonSet = nextSet.Distinct(ShapeComparer.Same).ToList();
+        }
+        return new ShapeList<Shape>(commonSet);
+    }
 
     // A shape named by the centre of its box, as a maker finds it
     private static string Point(Shape shape) => Formatting.Point(shape.BoxWithWarnings().Center);

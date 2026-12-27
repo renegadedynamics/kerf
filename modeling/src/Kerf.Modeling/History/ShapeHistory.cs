@@ -73,6 +73,16 @@ public sealed class ModelHistory
                                            IEnumerable<Shape>? addedInputs = null) =>
         new(history ?? ShapeHistory.Empty, existingInputs ?? [], addedInputs ?? []);
 
+    /// <summary>This record with every shape it names moved by <paramref name="by"/>: that of an operation that ran on its inputs
+    /// moved, where they are.</summary>
+    internal ModelHistory Moved(Passage by)
+    {
+        // Removals first: a relation said after it doesn't take one back, and one said before it is lost
+        var entries = _wrapped.Entries.Select(e => new ShapeHistoryEntry(Relocation.Of(e.Initial, by), e.Kind, [.. e.Results.Select(r => Relocation.Of(r, by))])).ToList();
+        ShapeHistoryEntry[] ordered = [.. entries.Where(e => e.Kind == ShapeHistoryKind.Removed), .. entries.Where(e => e.Kind != ShapeHistoryKind.Removed)];
+        return new(ShapeHistory.Create(ordered), ExistingInputs.Select(s => Relocation.Of(s, by)), AddedInputs.Select(s => Relocation.Of(s, by)), _keepsMakers);
+    }
+
     /// <summary>This record, of an operation that takes away what it makes others from: see <c>_keepsMakers</c>.</summary>
     internal ModelHistory KeepingMakers() => _keepsMakers ? this : new(_wrapped, ExistingInputs, AddedInputs, keepsMakers: true);
 

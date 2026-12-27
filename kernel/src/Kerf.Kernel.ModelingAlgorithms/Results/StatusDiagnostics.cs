@@ -95,7 +95,7 @@ internal static class StatusDiagnostics
         ErrorStatus.WalkingFailure => Error(FilletDiagnostics.WalkingFailed, "The fillet's surface couldn't be followed along the edges."),
         ErrorStatus.StartsolFailure => Error(FilletDiagnostics.NoStartingSolution, "No starting point was found for the fillet's surface."),
         ErrorStatus.TwistedSurface => Error(FilletDiagnostics.TwistedSurface, "The fillet's surface would be twisted."),
-        ErrorStatus.EnvelopeCorner => Error(FilletDiagnostics.RadiusChangesAtACorner, "The fillet's radius is changing where the path of the rolling ball's center has a corner (where its edges' curvature jumps, where the ball comes to rest on an edge or leaves it, or where the radius's rate of change jumps): the surface the ball sweeps has a piece of the ball or a crease there, which couldn't be built."),
+        ErrorStatus.EnvelopeCorner => Error(FilletDiagnostics.RadiusChangesAtACorner, "The fillet's radius is changing where the path of the rolling ball's center has a corner (where its edges' curvature jumps, where the ball comes to rest on an edge or leaves it, or where the radius's rate of change jumps): the surface the ball sweeps has a piece of the ball or a crease there, which couldn't be built. The same is said where the law and the edges have no such corner but the round's surfaces came out with one too flat to tell from none, which happens with a law of many steep spans and on long chains of lines and arcs: a gentler law, or fewer edges at a time, may build."),
         _ => Unknown(status),
     };
 
@@ -107,7 +107,7 @@ internal static class StatusDiagnostics
     public static Diagnostic? FilletCreased(double angle, double angularTolerance, in Kerf.Geometry.Point3D at) =>
         angle > angularTolerance
             ? Diagnostic.Warning(FilletDiagnostics.Creased, string.Create(System.Globalization.CultureInfo.InvariantCulture,
-                $"The fillet's surface has a crease of {angle * 180.0 / Math.PI:0.##} degrees at ({at.X:0.###}, {at.Y:0.###}, {at.Z:0.###}): its radius is changing where the path of the rolling ball's center has a corner, and the surface the ball sweeps isn't smooth there."))
+                $"The fillet's surface has a crease of {angle * 180.0 / Math.PI:0.##} degrees at {LocalFrame.Said(at, "0.###")}: its radius is changing where the path of the rolling ball's center has a corner, and the surface the ball sweeps isn't smooth there."))
             : null;
 
     /// <summary>The error a 3D offset's status reports, or null if it built the offset.</summary>

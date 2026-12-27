@@ -1,5 +1,7 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
+using System.Collections.Immutable;
+using Kerf.Construction;
 using Kerf.Engine.Foundation;
 using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Adaptors;
@@ -44,7 +46,7 @@ internal static partial class FilletLimits
             {
                 return null;
             }
-            if (specs.All(s => s.EndRadius is null && s.Radius == specs[0].Radius) && BuildCorners(shape, specs) is { } all)
+            if (specs.All(s => !s.Varies && s.Radius == specs[0].Radius) && BuildCorners(shape, specs) is { } all)
             {
                 return all;
             }
@@ -53,7 +55,7 @@ internal static partial class FilletLimits
             // the faces' widths and arms hold them (decisions 1898, 2557), and each step is proved, the first against the planes
             EdgeFillet[] pivoting = [.. specs.Where(s => pivots.Any(p => p.One.IsSame(s.Edge) || p.Other.IsSame(s.Edge)))];
             EdgeFillet[] others = [.. specs.Where(s => !pivoting.Contains(s))];
-            if (others.Length == 0 || pivoting.Any(s => s.EndRadius is not null || s.Radius != pivoting[0].Radius)
+            if (others.Length == 0 || pivoting.Any(s => s.Varies || s.Radius != pivoting[0].Radius)
                 || pivoting.Any(p => others.Any(o => o.Edge.AllVertices().Any(v => p.Edge.AllVertices().Any(w => w.IsSame(v)))))
                 || BuildCorners(shape, pivoting) is not { IsDone: true } first)
             {
@@ -68,18 +70,53 @@ internal static partial class FilletLimits
         }
         if (pivots.Count > 0)
         {
-            (Point3D p, Edge one, Edge other) = pivots[0];
-            refused = Diagnostic.Error(FilletDiagnostics.Failed, FormattableString.Invariant(
-                          $"The fillet couldn't be built: two of its edges meet round a re-entrant corner at ({Math.Round(p.X, 6):G6}, {Math.Round(p.Y, 6):G6}, {Math.Round(p.Z, 6):G6}), ")
-                          + "where the ball has to pivot, and OCCT's fillet mitres them there instead, taking off too much, while Kerf's construction "
-                          + "can't build these edges together. With one radius on the edges at that corner, or fewer edges there, it builds.")
-                      .WithShapes([one, other]);
+            refused = PivotRefusal(pivots[0], specs);
         }
         return null;
     }
 
+    /// <summary>Where ChFi3d has refused edges of which two meet round a re-entrant corner, along edges that are straight though held as splines,
+    /// as a loft's: the reason, which is the one the same body of planes and lines gets; else null (decision 87311).</summary>
+    public static Diagnostic? RefusedAtPivot(Shape shape, EdgeFillet[] specs) =>
+        Safely(() => specs.Length > 1 && ReentrantPairs(shape, specs, asSplines: true).Find(static p => new[] { p.One, p.Other }.Any(static e => new EdgeCurveAdaptor(e).GetType() != CurveKind.Line)) is { One.IsDefault: false } first
+            ? new EngineOutcome(false, static () => default, Failure: PivotRefusal(first, specs)) : null)?.Failure;
+
+    /// <summary>A warning for each re-entrant corner that ChFi3d mitred along edges straight but held as splines: along lines it is refused or
+    /// built by Kerf (decision 2559), but these have always been built, so they are, and said (decision 87311).</summary>
+    public static ImmutableArray<Diagnostic> MitredPivots(Shape shape, EdgeFillet[] specs, IReadOnlyList<Vertex> patched)
+    {
+        if (specs.Length < 2 || specs.All(static s => new EdgeCurveAdaptor(s.Edge).GetType() == CurveKind.Line))
+        {
+            return [];
+        }
+        var warnings = ImmutableArray.CreateBuilder<Diagnostic>();
+        foreach ((Point3D p, Edge one, Edge other) in ReentrantPairs(shape, specs, asSplines: true))
+        {
+            Vertex[] shared = [.. one.AllVertices().Where(v => other.AllVertices().Any(w => w.IsSame(v)))];
+            if (shared.Length == 0 || patched.Any(v => v.IsSame(shared[0])))
+            {
+                continue;
+            }
+            warnings.Add(Diagnostic.Warning(FilletDiagnostics.CornerPatched, FormattableString.Invariant(
+                    $"The fillet's corner at {LocalFrame.Said(p, Tidy)}, where two of its edges meet round a re-entrant corner, isn't held to the radius: ")
+                    + "the rounds are mitred there, where a ball rolling along the edges would turn on the corner and take off a little less. The rounds along the edges are right.")
+                .WithShapes([shared[0], one, other]).WithValue("radius", specs.First(s => s.Edge.IsSame(one)).Radius));
+        }
+        return warnings.ToImmutable();
+    }
+
+    private static Diagnostic PivotRefusal((Point3D At, Edge One, Edge Other) pivot, EdgeFillet[] specs)
+    {
+        (Point3D p, Edge one, Edge other) = pivot;
+        return Diagnostic.Error(FilletDiagnostics.Failed, FormattableString.Invariant(
+                          $"The fillet couldn't be built: two of its edges meet round a re-entrant corner at {LocalFrame.Said(p, Tidy)}, ")
+                          + "where the ball has to pivot, and OCCT's fillet mitres them there instead, taking off too much, while Kerf's construction "
+                          + "can't build these edges together. It builds with only one edge there rounded, or with one radius on both where their faces meet at the same angle.")
+                      .WithShapes([one, other]).WithValue("radius", specs.First(s => s.Edge.IsSame(one)).Radius);
+    }
+
     // Each two of the straight edges, alone at a vertex among those asked, where a plane beside both turns back into itself
-    private static List<(Point3D At, Edge One, Edge Other)> ReentrantPairs(Shape shape, EdgeFillet[] specs)
+    private static List<(Point3D At, Edge One, Edge Other)> ReentrantPairs(Shape shape, EdgeFillet[] specs, bool asSplines = false)
     {
         var pairs = new List<(Point3D At, Edge One, Edge Other)>();
         // By the vertices the edges share: nothing to look at unless two meet, and only two straight ones
@@ -103,8 +140,16 @@ internal static partial class FilletLimits
                 }
             }
         }
-        static bool Straight(Edge e) => e.AllVertices().Length == 2 && new EdgeCurveAdaptor(e).GetType() == CurveKind.Line;
-        if (!atVertex.Values.Any(static l => l.Count == 2 && Straight(l[0]) && Straight(l[1])))
+        bool Straight(Edge e) => e.AllVertices().Length == 2 && new EdgeCurveAdaptor(e) is var c && (c.GetType() == CurveKind.Line || (asSplines && OnItsChord(c)));
+        static bool OnItsChord(EdgeCurveAdaptor c)
+        {
+            double from = c.FirstParameter(), to = c.LastParameter();
+            Point3D start = c.Value(from);
+            Vector3D chord = new(start, c.Value(to));
+            return chord.Magnitude > 0
+                && Enumerable.Range(1, 15).All(i => new Vector3D(start, c.Value(from + i / 16.0 * (to - from))).Cross(chord).Magnitude <= Tolerances.Linear * chord.Magnitude);
+        }
+        if (!atVertex.Values.Any(l => l.Count == 2 && Straight(l[0]) && Straight(l[1])))
         {
             return pairs;
         }

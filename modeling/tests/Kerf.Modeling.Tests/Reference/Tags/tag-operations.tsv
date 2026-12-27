@@ -57,6 +57,8 @@ FilletShorthands.Chamfer(T, IEnumerable<Edge>, Double, Double, Nullable<Face>, C
 FilletShorthands.Chamfer2D(Curve, IEnumerable<Vertex>, Double, Nullable<Double>, Nullable<Edge>)	carries
 FilletShorthands.Chamfer2D(Sketch, IEnumerable<Vertex>, Double, Nullable<Double>, Nullable<Edge>)	carries
 FilletShorthands.Fillet(T, IEnumerable<Edge>, Double, ModelFilletOptions)	carries
+FilletShorthands.Fillet(T, IEnumerable<Edge>, RadiusLaw, ModelFilletOptions)	carries
+FilletShorthands.Fillet(T, IEnumerable<EdgeFillet>, ModelFilletOptions)	carries
 FilletShorthands.Fillet2D(Curve, IEnumerable<Vertex>, Double)	carries
 FilletShorthands.Fillet2D(Sketch, IEnumerable<Vertex>, Double)	carries
 Helix.Make(Double, Double, Double, Nullable<Point3D>, Nullable<Vector3D>, Angle, Boolean)	takes no object
@@ -169,6 +171,8 @@ Operations.FillOutline(IEnumerable<T>)	takes no object
 Operations.FillOutline(IShape)	carries
 Operations.Fillet(Curve, IEnumerable<Vertex>, Double)	carries
 Operations.Fillet(IShape, IEnumerable<Edge>, Double, ModelFilletOptions)	carries
+Operations.Fillet(IShape, IEnumerable<Edge>, RadiusLaw, ModelFilletOptions)	carries
+Operations.Fillet(IShape, IEnumerable<EdgeFillet>, ModelFilletOptions)	carries
 Operations.Fillet(IShape, IEnumerable<Vertex>, Double)	carries
 Operations.Fillet(Sketch, IEnumerable<Vertex>, Double)	carries
 Operations.FindRegions(IEnumerable<IShape>, Nullable<Frame3D>)	carries

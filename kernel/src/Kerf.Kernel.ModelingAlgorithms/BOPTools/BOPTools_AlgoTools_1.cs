@@ -300,7 +300,7 @@ internal static partial class AlgoTools
             Vertex v = ShapeCasts.Vertex(itS.Value());
             //
             BrepTVertex tv = (BrepTVertex)v.TShape()!;
-            Point3D pv = tv.Pnt();
+            Point3D pv = tv.Drawn();
             //
             double tol = Tool.Tolerance(v);
             tol = Max(tol, tolE);
@@ -325,7 +325,7 @@ internal static partial class AlgoTools
                             if (pr.IsPointOnCurve(c, l))
                             {
                                 Point3D pc = c.Value(pr.Parameter());
-                                pc = pc.Transformed(l.Transform);
+                                pc = pc.Transformed(tv.FromDrawn(l).Transform);
                                 double d2 = pv.DistanceSquaredTo(pc);
                                 if (d2 > tol)
                                 {
@@ -352,7 +352,7 @@ internal static partial class AlgoTools
                             {
                                 pc = c.Value(gc.Last());
                             }
-                            pc = pc.Transformed(l.Transform);
+                            pc = pc.Transformed(tv.FromDrawn(l).Transform);
                             //
                             double d2 = pv.DistanceSquaredTo(pc);
                             if (d2 > tol)

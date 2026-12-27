@@ -7,6 +7,7 @@ using Kerf.Engine.Collections;
 using Kerf.Engine.Foundation;
 using Kerf.Engine.Meshing.Model;
 using Kerf.Engine.Meshing.Tools;
+using Kerf.Engine.Topology.Adaptors;
 using Kerf.Geometry;
 using Kerf.Topology;
 using static Kerf.Topology.Orientation;
@@ -36,9 +37,15 @@ internal abstract class BaseMeshAlgo : MeshAlgo
     private DataStructureOfDelaun? _structure;
     private List<Point3D>? _nodesMap;
     private Dictionary<int, int>? _usedNodes;
-    // Kerf: the deflection the face's mesh is measured against once made: the face's before an algorithm's control
-    // replaces it with its own figure
+    // Kerf: the deflection the face's mesh is measured against once made: the one asked, not raised by the edges' tolerances
+    // (decision 84401)
     private double _limit;
+    // Kerf: the mesh first made of a face whose deflection its edges' tolerances raise, while it's made again to the one asked
+    private Triangulation? _first;
+    // Kerf: its measure, only until a point of it was found past the deflection asked: it strays by that at least
+    private MeshMeasure _firstMeasure;
+    // Kerf: its whole measure, where that was needed
+    private MeshMeasure? _firstWhole;
 
     /// <summary>An algorithm.</summary>
     protected BaseMeshAlgo()
@@ -59,12 +66,16 @@ internal abstract class BaseMeshAlgo : MeshAlgo
             return;
         }
 
+        Broke = false;
         try
         {
             _dFace = dFace;
+            _checker = ToAsked ? _checker : null;
             _parameters = parameters;
-            _limit = Deflection.SurfaceLimit(dFace, parameters);
-            _structure = new DataStructureOfDelaun(storage: MeshWorkStorage.Rent()) { InProportion = true };
+            _limit = Deflection.AskedLimit(dFace, parameters);
+            _made = !ToAsked && dFace.RaisedDeflection > 0 ? dFace.RaisedDeflection : dFace.GetDeflection();
+            _raised = _made > _limit * (1 + 1e-9);
+            _structure = new DataStructureOfDelaun(storage: MeshWorkStorage.Rent()) { InProportion = true, Work = parameters.Work };
             if (parameters.Budget is { } budget)
             {
                 _structure.MaxCircleEntries = budget.MaxCircleEntries;
@@ -85,16 +96,25 @@ internal abstract class BaseMeshAlgo : MeshAlgo
         }
         catch (MeshFaceRefusedException)
         {
-            // Kerf: the face, not the mesh, fails, and a public mesh says so (decision 1942)
-            dFace.SetStatus(StatusModel.Failure);
-            parameters.Budget?.RefuseFace();
+            // Kerf: the face, not the mesh, fails, and a public mesh says so (decision 1942); one being made again keeps its first
+            if (!ToAsked)
+            {
+                dFace.SetStatus(StatusModel.Failure);
+                parameters.Budget?.RefuseFace();
+            }
         }
         catch (Exception exception) when (ModelAlgo.IsCaughtFailure(exception))
         {
+            Broke = true;
         }
         catch (InsufficientMemoryException) when (parameters.Budget is not null)
         {
             parameters.Budget.Refuse();
+        }
+
+        if (_structure is not null)
+        {
+            _structure.HandOnWork();
         }
 
         _dFace = null; // Do not hold link to face.
@@ -102,7 +122,66 @@ internal abstract class BaseMeshAlgo : MeshAlgo
         _structure = null;
         _nodesMap = null;
         _usedNodes = null;
+
+        if (_first is { } first && !ToAsked)
+        {
+            MakeAgain(dFace, parameters, first);
+        }
     }
+
+    /// <summary>
+    /// Kerf: whether the face is being made again to the deflection asked, its first mesh having strayed at the one its edges'
+    /// tolerances raise (decision 84401): an edge's node is then taken where the surface is at its parameters by a control
+    /// that measures the triangles, as no node added brings a triangle nearer than its edge.
+    /// </summary>
+    protected bool ToAsked { get; private set; }
+
+    /// <summary>Kerf: whether the last meshing was broken off by a failure, which leaves the face without a mesh.</summary>
+    protected bool Broke { get; private set; }
+
+    // Kerf: whether the face's deflection is raised over the one asked
+    private bool _raised;
+
+    // Kerf: the deflection the face is being made to, as its edges' tolerances have it: not the face's deflection, in which a
+    // control's last pass puts its own furthest distance, and with which a second try is made
+    private double _made;
+
+    // Kerf: makes the face's mesh again to the deflection asked, and keeps the first where that can't be made (as past the
+    // budget) or is no nearer
+    private void MakeAgain(FaceModel dFace, in ToolParameters parameters, Triangulation first)
+    {
+        MeshMeasure measure = _firstMeasure;
+        double raised = _made;
+        double last = dFace.GetDeflection();
+        dFace.SetDeflection(measure.Limit);
+        ToAsked = true;
+        try
+        {
+            Perform(dFace, parameters, new ProgressRange());
+        }
+        catch (MeshTooLargeException)
+        {
+        }
+        finally
+        {
+            ToAsked = false;
+            _first = null;
+        }
+
+        MeshMeasure? whole = _firstWhole;
+        _firstWhole = null;
+
+        if (ReferenceEquals(dFace.MadeTriangulation, first))
+        {
+            dFace.SetDeflection(last);
+            dFace.SetMeasured((whole ?? Whole(dFace.GetSurface(), first, measure)) with { Raised = raised });
+            dFace.UnsetStatus(StatusModel.Failure);
+        }
+    }
+
+    // Kerf: the whole measure of a face's first mesh, which was measured only until a point of it strayed
+    private MeshMeasure Whole(FaceSurfaceAdaptor surface, Triangulation first, in MeshMeasure part) =>
+        MeshDeviation.Of(surface, first, part.Limit, _checker ?? new MeshDeviation.Checker(surface), out _) with { Edges = part.Edges };
 
     /// <summary>The discrete face.</summary>
     protected FaceModel GetDFace() => _dFace!;
@@ -300,14 +379,257 @@ internal abstract class BaseMeshAlgo : MeshAlgo
             return;
         }
 
+        _structure!.Count(MeshWork.Measure * (long)triangulation.TriangleCount);
+
         CollectNodes(triangulation);
+
+        // Kerf: a triangulation with a hole or a fold about the face's internal edges is made again on the same nodes (decision
+        // 84405); where it can't be, the face has no mesh, and is said to have none
+        (HashSet<(int, int)> inside, HashSet<(int, int)> outline) = InternalLinks();
+        if (inside.Count > 0)
+        {
+            Point2D[] at = StructureNodes(triangulation.NodeCount);
+            if (!ConstrainedMesh.IsSound(triangulation, at, outline))
+            {
+                if ((ConstrainedMesh.Made(triangulation, at, inside, outline, _structure!.Count) ?? MadeByWires(triangulation, at)) is { } sound)
+                {
+                    triangulation = sound;
+                }
+                else if (!_dFace!.FoldedKept)
+                {
+                    // (if nothing else comes of the face it is meshed once more and they are kept)
+                    _structure.Count(MeshWork.Measure * (long)triangulation.TriangleCount);
+                    _dFace.FoldedDropped |= FaceDiscret.HasOwnArea(_dFace, triangulation);
+                    Broke = true;
+                    return;
+                }
+            }
+
+            // (and a triangle there that is the right way round in the parameters can still face against the surface)
+            triangulation = MeshRefinement.Unfolded(_dFace!.GetSurface(), Checker(), triangulation, EdgeLinks(), _made) ?? triangulation;
+        }
+
+        // Kerf: triangles of no width at a cone's tip are taken out (decision 84404)
+        if (HasTip() && MeshRefinement.Widened(_dFace!.GetSurface(), Checker(), triangulation, EdgeLinks()) is { } wide)
+        {
+            triangulation = wide;
+        }
 
         // Kerf: the mesh measured against the surface, every kind of it, whatever made it; a face further than its deflection
         // is warned of (this branch's decision; decision 2071's warning, which only spheres' and tori's guards gave)
-        _dFace!.SetMeasured(MeshDeviation.Of(_dFace.GetSurface(), triangulation, _limit));
+        bool again = _raised && !ToAsked && _parameters.LooseToAsked;
+        MeshMeasure measure = Measured(triangulation, out MeshDeviation.Findings found, untilOver: again);
+        if (found.Stopped && !measure.Strays)
+        {
+            // The point it stopped at is nearer another part of the surface
+            measure = Measured(triangulation, out found);
+        }
 
-        _parameters.Budget?.Commit(triangulation.TriangleCount);
+        again &= measure.Strays;
+        if (again)
+        {
+            // Kept to the deflection its edges' tolerances raise, it strays from the one asked: made again to that, the first
+            // kept in case it can't be (decision 84401)
+            (_first, _firstMeasure) = (triangulation, measure);
+        }
+        else if (measure.Strays && _limit > 0)
+        {
+            // Kerf: what the algorithm's passes couldn't bring within the deflection is split until it is (decision 84402)
+            long most = Math.Min(4L * triangulation.TriangleCount + 1000, int.MaxValue);
+            while (_parameters.Budget is { } budget && most > triangulation.TriangleCount && !budget.Fits(0.5 * most))
+            {
+                most = most * 3 / 4;
+            }
+
+            // (to the deflection it was made to, where its edges' tolerances raise that and it isn't to be made again)
+            double limit = _raised ? _made : _limit;
+            double furthest = Math.Max(measure.Footed, measure.Unfooted);
+            if (furthest > limit
+                && MeshRefinement.Refined(_dFace!.GetSurface(), Checker(), triangulation, EdgeLinks(), _raised ? found.Past : found.Suspects, limit, _parameters.MinSize, most, Nearer * furthest) is { } refined)
+            {
+                _structure!.Count(MeshWork.Measure * (long)refined.TriangleCount);
+                // It takes the first's place only if it is nearer, with no more folds and no more triangles of no width
+                MeshMeasure after = Measured(refined, out _, found);
+                if ((IsNearer(after, measure) || Math.Max(after.Footed, after.Unfooted) <= limit)
+                    && MeshRefinement.Thin(refined) <= MeshRefinement.Thin(triangulation)
+                    && !MeshRefinement.IsMoreFolded(_dFace!.GetSurface(), triangulation, refined, EdgeLinks()))
+                {
+                    (triangulation, measure) = (refined, after);
+                }
+            }
+        }
+
+        if (ToAsked && !IsNearer(measure, _firstMeasure))
+        {
+            _firstWhole = Whole(_dFace!.GetSurface(), _first!, _firstMeasure);
+            if (!IsNearer(measure, _firstWhole.Value))
+            {
+                return;
+            }
+        }
+
+        _dFace!.SetMeasured(measure with { Raised = _raised ? _made : 0.0 });
+        // (once a face: one made again was counted by its first mesh)
+        _parameters.Budget?.Commit(triangulation.TriangleCount - (ToAsked ? _first!.TriangleCount : 0));
         ShapeTool.AddInFace(_dFace!, triangulation);
+    }
+
+    // Kerf: whether an edge of the face has no length, on a cone, whose generators are straight and meet there
+    private bool HasTip()
+    {
+        if (_dFace!.GetSurface().GetType() != SurfaceKind.Cone)
+        {
+            return false;
+        }
+
+        for (int wire = 0; wire < _dFace.WiresNb(); wire++)
+        {
+            WireModel dWire = _dFace.GetWire(wire);
+            for (int edge = 0; edge < dWire.EdgesNb(); edge++)
+            {
+                if (dWire.GetEdge(edge).GetDegenerated())
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    // Kerf: whether a mesh is worth having for the one it would replace, which strays: it doesn't, or by a fifth less at least.
+    // Otherwise both are held off by the same thing, as the face's edges, and the first says so with fewer triangles
+    private static bool IsNearer(in MeshMeasure after, in MeshMeasure before) =>
+        !after.Strays || Math.Max(after.Footed, after.Unfooted) <= Nearer * Math.Max(before.Footed, before.Unfooted);
+
+    private const double Nearer = 0.8;
+
+    // Kerf: what the face's meshes are measured with, its surface's bounds, made once a face
+    private MeshDeviation.Checker Checker() => _checker ??= new MeshDeviation.Checker(_dFace!.GetSurface());
+
+    private MeshDeviation.Checker? _checker;
+
+    // Kerf: the mesh measured, with how far the nodes of the face's edges are from its surface where it's further than its
+    // deflection
+    private MeshMeasure Measured(Triangulation triangulation, out MeshDeviation.Findings found, MeshDeviation.Findings? before = null, bool untilOver = false)
+    {
+        FaceSurfaceAdaptor surface = _dFace!.GetSurface();
+        MeshMeasure measure = MeshDeviation.Of(surface, triangulation, _limit, Checker(), out found, before, untilOver,
+                                                _raised ? _made : 0.0);
+        if (!measure.Strays)
+        {
+            return measure;
+        }
+
+        double furthest = 0.0;
+        foreach ((int a, int b) in EdgeLinks())
+        {
+            foreach (int node in (ReadOnlySpan<int>)[a + 1, b + 1])
+            {
+                furthest = Math.Max(furthest, Checker().Distance(triangulation.Node(node), triangulation.UVNode(node)));
+            }
+        }
+
+        return measure with { Edges = furthest };
+    }
+
+    // Kerf: the triangulation's nodes in the structure's parameters, the face's scaled, in which the triangulator works
+    private Point2D[] StructureNodes(int count)
+    {
+        var at = new Point2D[count];
+        foreach ((int node, int index) in _usedNodes!)
+        {
+            at[index - 1] = new Point2D(_structure!.GetNode(node).Coord());
+        }
+
+        return at;
+    }
+
+    // Kerf: the links of the face's internal edges, as EdgeLinks' are, and those of its outlines from node to node, the face to
+    // their left in its parameters
+    private (HashSet<(int, int)> Inside, HashSet<(int, int)> Outline) InternalLinks()
+    {
+        HashSet<(int, int)> inside = [], outline = [];
+        for (int index = 1; index <= _structure!.LinkCount; index++)
+        {
+            MeshEdge link = _structure.GetLink(index);
+            if (link.Movability() is DegreeOfFreedom.Fixed or DegreeOfFreedom.Frontier
+                && _usedNodes!.TryGetValue(link.FirstNode(), out int a) && _usedNodes.TryGetValue(link.LastNode(), out int b))
+            {
+                _ = link.Movability() == DegreeOfFreedom.Frontier ? outline.Add((a - 1, b - 1)) : inside.Add(a < b ? (a - 1, b - 1) : (b - 1, a - 1));
+            }
+        }
+
+        return (inside, outline);
+    }
+
+    // Kerf: the triangulation, or it made again, where it is sound by the outline the face's wires have; null where neither is.
+    // The structure keeps a link once however many edges have it, and where one of an inner wire repeats another's it is marked as
+    // an internal edge's (as OCCT marks it, against holes about a wire of no area). An outline beside whose links an internal edge
+    // runs, too near for the nodes to be told apart, is then not closed as InternalLinks has it (decision 84450)
+    private Triangulation? MadeByWires(Triangulation triangulation, Point2D[] at)
+    {
+        (HashSet<(int, int)> inside, HashSet<(int, int)> outline) = WireLinks();
+        _structure!.Count(MeshWork.Link * 3L * triangulation.TriangleCount);
+        return ConstrainedMesh.IsSound(triangulation, at, outline)
+            ? triangulation
+            : ConstrainedMesh.Made(triangulation, at, inside, outline, _structure.Count);
+    }
+
+    // Kerf: the links InternalLinks gives, as the face's wires have them: one of the outline's that an internal edge repeats is the
+    // outline's, and one that two outlines have, each its own way along, bounds nothing
+    private (HashSet<(int, int)> Inside, HashSet<(int, int)> Outline) WireLinks()
+    {
+        HashSet<(int, int)> all = [], outline = [];
+        for (int wire = 0; wire < _dFace!.WiresNb(); wire++)
+        {
+            WireModel dWire = _dFace.GetWire(wire);
+            for (int edge = 0; edge < dWire.EdgesNb() && !dWire.IsSet(StatusModel.SelfIntersectingWire); edge++)
+            {
+                EdgeModel dEdge = dWire.GetEdge(edge);
+                PCurveModel pCurve = dEdge.GetPCurve(_dFace, dWire.GetEdgeOrientation(edge));
+                Orientation orientation = FixSeamEdgeOrientation(dEdge, pCurve);
+                _structure!.Count(MeshWork.Link * (long)pCurve.ParametersNb());
+                for (int i = 1; i < pCurve.ParametersNb(); i++)
+                {
+                    if (!_usedNodes!.TryGetValue(pCurve.GetIndex(i - 1), out int a) || !_usedNodes.TryGetValue(pCurve.GetIndex(i), out int b) || a == b)
+                    {
+                        continue;
+                    }
+
+                    (a, b) = orientation == Reversed ? (b - 1, a - 1) : (a - 1, b - 1);
+                    all.Add(a < b ? (a, b) : (b, a));
+                    if (orientation != Internal && !outline.Remove((b, a)))
+                    {
+                        outline.Add((a, b));
+                    }
+                }
+            }
+        }
+
+        all.RemoveWhere(link => outline.Contains(link) || outline.Contains((link.Item2, link.Item1)));
+        return (all, outline);
+    }
+
+    // Kerf: the links of the face's edges, by their nodes' places in the triangulation counted from 0, the lesser first
+    private HashSet<(int, int)> EdgeLinks()
+    {
+        var links = new HashSet<(int, int)>();
+        for (int index = 1; index <= _structure!.LinkCount; index++)
+        {
+            MeshEdge link = _structure.GetLink(index);
+            if (link.Movability() is DegreeOfFreedom.Free or DegreeOfFreedom.Deleted)
+            {
+                continue;
+            }
+
+            if (_usedNodes!.TryGetValue(link.FirstNode(), out int a) && _usedNodes.TryGetValue(link.LastNode(), out int b))
+            {
+                links.Add(a < b ? (a - 1, b - 1) : (b - 1, a - 1));
+            }
+        }
+
+        return links;
     }
 
     // Collects triangles to output data.

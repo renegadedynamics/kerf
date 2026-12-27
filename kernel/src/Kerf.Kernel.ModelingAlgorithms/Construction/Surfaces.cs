@@ -506,7 +506,7 @@ public static partial class Surfaces
         double degrees = left.Crease.Angle * 180 / Math.PI;
         var at = left.Crease.Point;
         return Result<GordonSurface>.Success(made, [Diagnostic.Warning(ConstructionDiagnostics.GordonCreased, string.Create(CultureInfo.InvariantCulture,
-                $"The Gordon surface has a crease of {degrees:G3} degrees between its curves, at its largest near ({at.X:G6}, {at.Y:G6}, {at.Z:G6}): {why}. An offset of it will be refused."))
+                $"The Gordon surface has a crease of {degrees:G3} degrees between its curves, at its largest near {LocalFrame.Said(at, "G6")}: {why}. An offset of it will be refused."))
             .WithValue("reason", (int)left.Reason).WithValue("angle", degrees).WithValue(left.Crease.IsConstantU ? "u" : "v", left.Crease.Line)
             .WithValue("x", at.X).WithValue("y", at.Y).WithValue("z", at.Z)]);
     }

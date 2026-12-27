@@ -807,7 +807,7 @@ public static class ShapeFactory
         Point3D[] ends = [.. new[] { start, end }.Where(v => !v.IsDefault).Select(v => BrepTool.Pnt(v))];
         double[] gaps = [.. ends.Select(p => open.Count == 0 ? double.PositiveInfinity : open.Min(q => p.DistanceTo(q)))];
         var invariant = System.Globalization.CultureInfo.InvariantCulture;
-        string At(Point3D p) => string.Create(invariant, $"({p.X:G6}, {p.Y:G6}, {p.Z:G6})");
+        string At(Point3D p) => LocalFrame.Said(p, "G6");
         string Gap(double d) => d.ToString("G3", invariant);
         string so = index == 1 ? "edge 0" : $"edges 0 to {index - 1}";
         string against = hasOpenEnds

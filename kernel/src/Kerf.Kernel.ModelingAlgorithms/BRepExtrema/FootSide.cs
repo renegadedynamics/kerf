@@ -70,6 +70,67 @@ internal static class FootSide
         return (u, v);
     }
 
+    /// <summary>
+    /// Kerf (decision 87408): a face's extent in a closed surface's parameters where it is more than one turn. An extremum gives
+    /// a foot in one turn only, and such a face, whose seam steps round it, may hold the foot a turn on: a hole's wall joined by
+    /// a clean from pieces whose seams differed read as 0.04 from points on it.
+    /// </summary>
+    internal sealed class Turns
+    {
+        // No face is known to need more than two; one whose curves ran away isn't followed round (as decision 2824)
+        private const int Most = 8;
+
+        private static readonly Turns One = new();
+        private double _u0, _u1, _v0, _v1, _aroundU, _aroundV;
+
+        /// <summary>Whether the face is wider than one turn.</summary>
+        public bool Any => _aroundU > 0 || _aroundV > 0;
+
+        public static Turns Of(in Face face)
+        {
+            var surface = new FaceSurfaceAdaptor(face, false);
+            if (surface.GetType() == SurfaceKind.OtherSurface || !(surface.IsUPeriodic || surface.IsVPeriodic))
+            {
+                return One;
+            }
+
+            BrepTools.UVBounds(face, out double u0, out double u1, out double v0, out double v1);
+            double Around(bool closed, double period, double width) => closed && width > period * (1 + 1e-9) && width <= Most * period ? period : 0;
+            return new Turns
+            {
+                _u0 = u0, _u1 = u1, _v0 = v0, _v1 = v1,
+                _aroundU = Around(surface.IsUPeriodic, surface.IsUPeriodic ? surface.UPeriod() : 0, u1 - u0),
+                _aroundV = Around(surface.IsVPeriodic, surface.IsVPeriodic ? surface.VPeriod() : 0, v1 - v0),
+            };
+        }
+
+        /// <summary>The same point of the surface at its other parameters within the face's extent.</summary>
+        public IEnumerable<Point2D> From(Point2D at)
+        {
+            if (!Any)
+            {
+                yield break;
+            }
+
+            var (fromU, toU) = Range(at.X, _u0, _u1, _aroundU);
+            var (fromV, toV) = Range(at.Y, _v0, _v1, _aroundV);
+            for (int i = fromU; i <= toU; i++)
+            {
+                for (int j = fromV; j <= toV; j++)
+                {
+                    if (i != 0 || j != 0)
+                    {
+                        yield return new Point2D(at.X + i * _aroundU, at.Y + j * _aroundV);
+                    }
+                }
+            }
+        }
+
+        private static (int From, int To) Range(double at, double first, double last, double period) =>
+            period > 0 && Math.Abs(at - first) <= 2 * Most * period
+                ? ((int)Math.Ceiling((first - at) / period - 1e-9), (int)Math.Floor((last - at) / period + 1e-9)) : (0, 0);
+    }
+
     /// <summary>As above, for a face whose surface's adaptor isn't at hand.</summary>
     public static double Tolerance(in Face face) => Tolerance(face, new FaceSurfaceAdaptor(face, false));
 }

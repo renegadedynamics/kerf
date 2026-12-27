@@ -1,6 +1,7 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using System.Globalization;
+using Kerf.Construction;
 using Kerf.Engine.Classification;
 using Kerf.Engine.Topology.Adaptors;
 using Kerf.Engine.Topology.Brep;
@@ -159,7 +160,7 @@ internal static class OffsetLimits
         }
         double radius = 1 / sharpest;
         return new Bend(radius, Whole: false, Exact: false, "the face",
-                        $"it bends with that radius at ({Number(at.X)}, {Number(at.Y)}, {Number(at.Z)})");
+                        $"it bends with that radius at {LocalFrame.Said(at, Number)}");
     }
 
     /// <summary>The error if thickening <paramref name="face"/> by <paramref name="thickness"/> passes a centre it curves about,
@@ -580,7 +581,7 @@ internal static class OffsetLimits
             }
             Edge? pole = face.AllEdges().FirstOrDefault(static e => e.IsDegenerate);
             string where = pole is { } e && e.AllVertices() is { Length: > 0 } ends
-                ? $" at ({Number(ends[0].Point.X)}, {Number(ends[0].Point.Y)}, {Number(ends[0].Point.Z)})"
+                ? $" at {LocalFrame.Said(ends[0].Point, Number)}"
                 : "";
             string why = way == global::Kerf.Engine.Offsets.PointWay.Unread
                 ? $"{what} couldn't be built: a face comes to a point{where}, and which way its offset goes there, "

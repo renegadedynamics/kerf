@@ -370,6 +370,7 @@ public static class BooleanVolumes
                 _ => null,
             }) ?? ProvedByPoints(rule, shared, fuzzyValue, Math.Min(a.Sum, b.Sum)) ?? ProvedByInputFaces(rule, shared, fuzzyValue, Math.Min(a.Sum, b.Sum))
               ?? ProvedInsideTools(rule, shared, fuzzyValue, Math.Min(a.Sum, b.Sum))
+              ?? ProvedOfSeveral(rule, shared, fuzzyValue)
               ?? ProvedThroughEachOther(rule, shared, fuzzyValue)
               // Kerf (decision 3148): a common of loose inputs, which those proofs ask only as deep as the loose tolerance, is asked
               // at a sound input's depth for a point in both inputs and out of it: what only that tolerance could excuse isn't
@@ -601,7 +602,7 @@ public static class BooleanVolumes
             {
                 return null;
             }
-            string at = $"({Figure(first.X)}, {Figure(first.Y)}, {Figure(first.Z)})";
+            string at = LocalFrame.Said(first, Figure);
             return Diagnostic.Error(DiagnosticCode.InvalidResult, rule switch
             {
                 BooleanKind.Intersect when plainDepth => $"The common's result can't be shown right: {(missing ? "the point " + at + " and others are inside both inputs and not in it" : "it's empty, but the point " + at + " and others are inside both inputs")}, and only an input's loose tolerance, {Figure(shared.InputTolerance)}, could excuse it.",
@@ -689,7 +690,7 @@ public static class BooleanVolumes
         // Two points hidden so, and none deep past the result's tolerance: the check can't vouch for the cut
         Diagnostic? Hidden() => hidden >= 2
             ? Diagnostic.Error(DiagnosticCode.InvalidResult, string.Create(CultureInfo.InvariantCulture,
-                $"The cut's result can't be shown right: it removed nothing, but the point ({Figure(hiddenAt.X)}, {Figure(hiddenAt.Y)}, {Figure(hiddenAt.Z)}) and others are inside the tool and still in the result, and its tolerance, {Figure(shared.ResultTolerance)}, which its inputs' don't explain, is too large to tell."))
+                $"The cut's result can't be shown right: it removed nothing, but the point {LocalFrame.Said(hiddenAt, Figure)} and others are inside the tool and still in the result, and its tolerance, {Figure(shared.ResultTolerance)}, which its inputs' don't explain, is too large to tell."))
             : null;
     }
 
@@ -862,7 +863,7 @@ public static class BooleanVolumes
                 1 => onResult ? "are on its boundary, not inside it" : "are outside it",
                 _ => onResult ? "are on its boundary, not outside it" : "are inside it",
             };
-            return $"the point ({Figure(point.X)}, {Figure(point.Y)}, {Figure(point.Z)}) and others, on {(isArgument ? "the object's" : "the tool's")} faces {(inOther ? "inside" : "outside")} the other input, {what}";
+            return $"the point {LocalFrame.Said(point, Figure)} and others, on {(isArgument ? "the object's" : "the tool's")} faces {(inOther ? "inside" : "outside")} the other input, {what}";
         }
 
         for (int k = 0; k < points.Count; k++)
@@ -1182,7 +1183,7 @@ public static class BooleanVolumes
                 if (DeepIn(i, point, depth) && DeepIn(j, point, depth) && ++found == 2)
                 {
                     return !shared.Trustworthy ? null : Diagnostic.Error(DiagnosticCode.InvalidResult,
-                        $"The fuse's result is wrong: two of its solids go through each other, the point ({Figure(point.X)}, {Figure(point.Y)}, {Figure(point.Z)}) and others inside both, so one of the inputs wasn't joined.");
+                        $"The fuse's result is wrong: two of its solids go through each other, the point {LocalFrame.Said(point, Figure)} and others inside both, so one of the inputs wasn't joined.");
                 }
             }
         }
@@ -1264,7 +1265,7 @@ public static class BooleanVolumes
                         }
                         if (found >= 2)
                         {
-                            string at = $"({Figure(first.X)}, {Figure(first.Y)}, {Figure(first.Z)})";
+                            string at = LocalFrame.Said(first, Figure);
                             return Diagnostic.Error(DiagnosticCode.InvalidResult, firstShould
                                 ? $"The cut's result is wrong: the point {at} and others, inside the object and outside every tool, aren't in it."
                                 : $"The cut's result is wrong: the point {at} and others, inside the object and a tool, are in it.");
@@ -1282,7 +1283,7 @@ public static class BooleanVolumes
             Point3D at = found > 0 ? first : hiddenAt;
             bool should = found > 0 ? firstShould : hiddenShould;
             return Diagnostic.Error(DiagnosticCode.InvalidResult, string.Create(CultureInfo.InvariantCulture,
-                $"The cut's result can't be shown right: the point ({Figure(at.X)}, {Figure(at.Y)}, {Figure(at.Z)}) and others, inside the object and {(should ? "outside every tool, aren't in it" : "a tool, are in it")}, and its tolerance, {Figure(shared.ResultTolerance)}, which its inputs' don't explain, is too large to tell."));
+                $"The cut's result can't be shown right: the point {LocalFrame.Said(at, Figure)} and others, inside the object and {(should ? "outside every tool, aren't in it" : "a tool, are in it")}, and its tolerance, {Figure(shared.ResultTolerance)}, which its inputs' don't explain, is too large to tell."));
         }
         return null;
     }
@@ -1735,7 +1736,7 @@ public static class BooleanVolumes
 
                     if (found >= 2)
                     {
-                        string at = $"({Figure(first.X)}, {Figure(first.Y)}, {Figure(first.Z)})";
+                        string at = LocalFrame.Said(first, Figure);
                         return Diagnostic.Error(DiagnosticCode.InvalidResult, rule == BooleanKind.Intersect
                             ? $"The common's result isn't the part of its faces inside the solid, at the point {at} and others. An intersection was probably lost."
                             : $"The cut's result isn't the part of its faces outside the solid, at the point {at} and others. An intersection was probably lost.");
@@ -1744,6 +1745,99 @@ public static class BooleanVolumes
             }
         }
 
+        return null;
+    }
+
+    // Kerf (decision 87406): the proofs above ask an object of one solid and a tool of one solid, or a cut's several tools, as what
+    // several solids mean together isn't plain, and the volume of several proves little: a fuse is only known to be as large as its
+    // largest solid. A plate and a ball with a rod through it, all one object, fused with a small ball, gave the plate and the small
+    // ball alone, 65065 for 71828, valid and inside every rule. But what a point on one solid's face says needs no other: it is in the
+    // union, whatever the others are; it is in the cut if it is the object's and out of each tool; and in the common if a solid of
+    // the other side holds it. Two such points well outside the result prove that the result lost a part. And one on a tool's face
+    // is never inside a cut, nor one of a common's outside every solid of the other side: two that are prove that it kept a part (a
+    // ball and a rod cut from a block at once, the ball sticking out of the rod, left the ball's part of 25 in)
+    private static Diagnostic? ProvedOfSeveral(BooleanKind rule, Shared shared, double fuzzyValue)
+    {
+        (Classified[] objects, Classified[] tools) = shared.Solids();
+        if (objects.Length == 1 && tools.Length == 1)
+        {
+            return null;
+        }
+        ResultBoundary boundary = shared.Boundary;
+        Classified result = shared.Result;
+        bool empty = result.Box.IsEmpty;
+        int found = 0;
+        Point3D first = default;
+        foreach ((Classified own, bool isObject) in objects.Select(static o => (o, true)).Concat(tools.Select(static t => (t, false))))
+        {
+            Classified[] others = isObject ? tools : objects;
+            double depth = -1;
+            foreach (Face face in own.Shape.AllFaces())
+            {
+                Cancellation.ThrowIfRequested();
+                if (boundary.Has(face)
+                    || (face.BoundsOrThrow(optimal: false) is var faceBox && (faceBox.IsEmpty || !(faceBox.Minimum.DistanceTo(faceBox.Maximum) <= UnboundedFace)))
+                    || (rule == BooleanKind.Intersect && !others.Any(o => o.Box.Intersects(faceBox))))
+                {
+                    continue;
+                }
+                FaceSurfaceAdaptor surface = Bounded(face, out double fromU, out double toU, out double fromV, out double toV);
+                if (!double.IsFinite(fromU + toU + fromV + toV))
+                {
+                    continue;
+                }
+                FaceClassifier2D inFace = shared.FaceClassifiers.Of(face);
+                ResultBoundary.Here onIt = boundary.Near(face, surface);
+                for (int k = 0; k < InputFaceGrid * InputFaceGrid; k++)
+                {
+                    double u = fromU + (toU - fromU) * (k / InputFaceGrid + 1) / (InputFaceGrid + 1), v = fromV + (toV - fromV) * (k % InputFaceGrid + 1) / (InputFaceGrid + 1);
+                    var uv = new Point2D(u, v);
+                    if (inFace.Perform(uv) != Containment.In || onIt.HoldsInFace(uv))
+                    {
+                        continue;
+                    }
+                    Point3D point = surface.Value(u, v);
+                    if (onIt.HoldsOnPlane(point))
+                    {
+                        continue;
+                    }
+                    Containment inResult = empty ? Containment.Out : result.Quick(point);
+                    if (inResult is not (Containment.In or Containment.Out) || (inResult == Containment.In && (rule == BooleanKind.Fuse || (rule == BooleanKind.Cut && isObject)))
+                        || (inResult == Containment.Out && rule == BooleanKind.Cut && !isObject))
+                    {
+                        continue;
+                    }
+                    if (depth < 0)
+                    {
+                        if (!shared.Trustworthy)
+                        {
+                            return null;
+                        }
+                        depth = OverlapDepth * Math.Cbrt(VolumeOf(own.Shape)) + MarginOfTolerance * (shared.LargestTolerance + fuzzyValue);
+                    }
+                    bool OutOfOthers() => others.All(o => o.Quick(point) == Containment.Out && o.Deep(point, depth));
+                    bool wrong = rule switch
+                    {
+                        BooleanKind.Fuse => true,
+                        BooleanKind.Cut => !isObject || OutOfOthers(),
+                        _ => inResult == Containment.In ? OutOfOthers() : others.Any(o => o.Quick(point) == Containment.In && o.Deep(point, depth)),
+                    };
+                    if (!wrong || !(empty || result.Deep(point, depth)))
+                    {
+                        continue;
+                    }
+                    if (found++ == 0)
+                    {
+                        first = point;
+                    }
+                    if (found >= 2)
+                    {
+                        return Diagnostic.Error(DiagnosticCode.InvalidResult, string.Create(CultureInfo.InvariantCulture,
+                            $"The {Name(rule)}'s result is wrong: it {(inResult == Containment.In ? "kept" : "lost")} part of an input, as the point {LocalFrame.Said(first, Figure)} and others, on its solids' faces, show."));
+                    }
+                }
+            }
+        }
         return null;
     }
 
@@ -1836,7 +1930,7 @@ public static class BooleanVolumes
                         if (found >= 2)
                         {
                             return Diagnostic.Error(DiagnosticCode.InvalidResult,
-                                $"The fuse's result is wrong: it lost part of an input, as the point ({Figure(first.X)}, {Figure(first.Y)}, {Figure(first.Z)}) and others are on that input and outside the result.");
+                                $"The fuse's result is wrong: it lost part of an input, as the point {LocalFrame.Said(first, Figure)} and others are on that input and outside the result.");
                         }
                     }
                 }
@@ -1927,7 +2021,7 @@ public static class BooleanVolumes
                             BooleanKind.Cut => "cut",
                             _ => "fuse",
                         };
-                        string at = $"({Figure(first.X)}, {Figure(first.Y)}, {Figure(first.Z)})";
+                        string at = LocalFrame.Said(first, Figure);
                         return Diagnostic.Error(DiagnosticCode.InvalidResult, should
                             ? $"The {name}'s result is wrong: the point {at} and others should be in it and aren't."
                             : $"The {name}'s result is wrong: the point {at} and others shouldn't be in it and are.");
@@ -2072,7 +2166,7 @@ public static class BooleanVolumes
                         }
                         if (found >= 2)
                         {
-                            string at = $"({Figure(first.X)}, {Figure(first.Y)}, {Figure(first.Z)})";
+                            string at = LocalFrame.Said(first, Figure);
                             return Diagnostic.Error(DiagnosticCode.InvalidResult, rule == BooleanKind.Intersect
                                 ? $"The common's result is wrong: the point {at} and others, on an input's face inside the other input, aren't on its boundary."
                                 : firstOnTool
@@ -2424,6 +2518,10 @@ public static class BooleanVolumes
             {
                 tool.Destroy();
             }
+            foreach (Classified solid in _solids is { } solids ? solids.Objects.Concat(solids.Tools) : [])
+            {
+                solid.Destroy();
+            }
             // Kerf (decision 3124): what it built for its faces, to the operation's next check, where the check ran
             // to its end, no classification failed, nothing was reported to the scopes an operation warns from meanwhile, and
             // the settings are still those the work was made under
@@ -2463,6 +2561,20 @@ public static class BooleanVolumes
 
         // Each tool's classifier, the first the one Tool asks
         public Classified[] ToolsClassified => _tools ??= [Tool, .. tools.Skip(1).Select(t => new Classified(t, _intersectors, Reading))];
+
+        // Each side's solids, one by one, classified each by itself
+        public (Classified[] Objects, Classified[] Tools) Solids()
+        {
+            if (_solids is not { } solids)
+            {
+                Classified[] Of(IReadOnlyList<Shape> shapes) =>
+                    [.. shapes.SelectMany(static s => s.AllSolids()).Select(s => new Classified(s.AsShape(), _intersectors, Reading))];
+                _solids = solids = (Of(arguments), Of(tools));
+            }
+            return solids;
+        }
+
+        private (Classified[] Objects, Classified[] Tools)? _solids;
 
         public Classified Argument => _argument ??= new Classified(arguments[0], _intersectors, Reading);
 

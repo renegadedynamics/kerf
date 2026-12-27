@@ -4265,6 +4265,7 @@ internal static class OffsetTool
 
         MakeFace(s, uu1, uu2, vv1, vv2, uclosed, vclosed, isVV1degen, isVV2degen, ref nf);
         nf.Location(l);
+        nf = ShapeCasts.Face(Kerf.Construction.LocalFrame.Settled(nf)); // Kerf (decision 87707): the place of the surface within the face isn't the face's
         /*
           if (S->DynamicType() == STANDARD_TYPE(Geom_RectangularTrimmedSurface)) {
             BRep_Builder B;

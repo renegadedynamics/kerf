@@ -37,7 +37,7 @@ internal class EvolRad : BlendFunction, IEnvelopeSections
     private readonly SurfaceAdaptorBase _surf2;
     private readonly CurveAdaptorBase _curv;
     private CurveAdaptorBase _tcurv;
-    private readonly LawsFunction _fevol;
+    private LawsFunction _fevol;
     private LawsFunction _tevol;
     private Point3D _pts1;
     private Point3D _pts2;
@@ -575,6 +575,16 @@ internal class EvolRad : BlendFunction, IEnvelopeSections
         _first = first;
         _last = last;
         // Kerf (unit 15AK): the positioning kept is the other interval's, whose derivatives at a shared end differ.
+        _tval = -9.876e100;
+        _tOrder = -1;
+    }
+
+    /// <summary>The radius by another law from here on, what the walk has found of its sections kept (Kerf, lane VRF).</summary>
+    internal void SetLaw(LawsFunction law)
+    {
+        _fevol = law;
+        _tevol = law;
+        _tcurv = _curv;
         _tval = -9.876e100;
         _tOrder = -1;
     }
@@ -1295,6 +1305,25 @@ internal class EvolRad : BlendFunction, IEnvelopeSections
         _tval = -9.876e100;
         _tOrder = -1;
         return ok;
+    }
+
+    /// <summary>
+    /// The walk's solution at <paramref name="prm"/>, found from the point <paramref name="near"/> it (Kerf, lane VRF); false where it
+    /// can't be had.
+    /// </summary>
+    public bool PointAt(in BlendPoint near, double prm, out BlendPoint point)
+    {
+        math_Vector y = new(1, 4);
+        near.ParametersOnS1(out y[1], out y[2]);
+        near.ParametersOnS2(out y[3], out y[4]);
+        point = near;
+        if (!SolveAt(y, prm) || !ComputeValues(y, 0, true, prm))
+        {
+            return false;
+        }
+
+        point = new BlendPoint(_pts1, _pts2, prm, y[1], y[2], y[3], y[4]);
+        return true;
     }
 
     public bool SectionEnd(in BlendPoint at, out EnvelopeEnd end) => End(at, at.Parameter(), out end);

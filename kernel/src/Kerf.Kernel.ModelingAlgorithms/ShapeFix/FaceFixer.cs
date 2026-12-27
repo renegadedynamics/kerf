@@ -1081,6 +1081,7 @@ internal partial class FaceFixer : RootFixer
         Surface surf = Tool.Surface(_face, out Placement l)!;
         Face ftmp = _isWholeWithHoles ? WholeFace(surf) : new MakeFace(surf, Kerf.Engine.Foundation.Precision.Confusion()).InternalFace();
         ftmp.Location(l);
+        ftmp = ShapeCasts.Face(Kerf.Construction.LocalFrame.Settled(ftmp)); // Kerf (decision 87707): its wire goes to the face
         for (wi.Initialize(ftmp, false); wi.More(); wi.Next())
         {
             if (wi.Value().Type != ShapeKind.Wire)

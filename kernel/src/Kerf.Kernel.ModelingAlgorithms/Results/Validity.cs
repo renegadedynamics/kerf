@@ -1,5 +1,6 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
+using Kerf.Construction;
 using Kerf.Engine.Healing.Checks;
 using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Brep;
@@ -19,13 +20,33 @@ internal static class Validity
     /// Kerf (decision 83014): <paramref name="shape"/> as it was drawn, without its own placement, which is what is checked:
     /// moving a part doesn't make it invalid, but the check compares coordinates against tolerances near 1e-7, and 100 km
     /// from the origin a coordinate is only known to 1.5e-8. A mirrored or scaled placement is kept, as it isn't a move.
+    /// A compound's shapes are often what is placed, as a part's solids are: where they are far off, all of them are
+    /// checked in their local frame (decision 87706).
     /// </summary>
-    internal static Shape Drawn(in Shape shape) =>
-        shape.IsDefault || shape.Placement.IsIdentity || !IsMove(shape.Placement.Transform) ? shape : shape.Located(new Placement());
+    internal static DrawnShape Drawn(in Shape shape)
+    {
+        if (shape.IsDefault)
+        {
+            return new DrawnShape(shape, Placement.Identity, null, false);
+        }
+        bool own = !shape.Placement.IsIdentity && IsMove(shape.Placement.Transform);
+        Shape drawn = own ? shape.Located(new Placement()) : shape;
+        Placement back = own ? shape.Placement : Placement.Identity;
+        return LocalFrame.For([drawn]) is { } frame
+            ? new DrawnShape(drawn.MovedAsPlacement(frame.Into), back * frame.Back, frame, own)
+            : new DrawnShape(drawn, back, null, own);
+    }
 
-    /// <summary>A sub-shape of <see cref="Drawn"/>(<paramref name="shape"/>) where it is in <paramref name="shape"/> itself.</summary>
-    internal static Shape Back(in Shape sub, in Shape shape) =>
-        sub.IsDefault || shape.Placement.IsIdentity || !IsMove(shape.Placement.Transform) ? sub : sub.MovedAsPlacement(shape.Placement);
+    /// <summary>What is checked of a shape.</summary>
+    /// <param name="Shape">The shape as it is checked.</param>
+    /// <param name="ToGiven">What moves it back to where it is.</param>
+    /// <param name="Frame">The frame it is checked in, or null.</param>
+    /// <param name="WithoutOwn">Whether its own placement is left out.</param>
+    internal readonly record struct DrawnShape(Shape Shape, Placement ToGiven, LocalFrame? Frame, bool WithoutOwn)
+    {
+        /// <summary>A sub-shape of <see cref="Shape"/> where it is in the shape given.</summary>
+        internal Shape Back(in Shape sub) => sub.IsDefault || ToGiven.IsIdentity ? sub : sub.MovedAsPlacement(ToGiven);
+    }
 
     private static bool IsMove(in Transform3D t) => !t.IsNegative && Math.Abs(t.ScaleFactor - 1.0) <= Placement.ScalePrec();
 
@@ -40,8 +61,9 @@ internal static class Validity
         {
             // The report is only worth building for a fault. A check that finds none anywhere may skip the faces a whole check
             // found so before; one that finds something and skipped faces is made again in full (unit 13K)
-            Shape drawn = Drawn(shape);
-            var analyzer = Analyzer.Remembering(drawn, true);
+            DrawnShape drawn = Drawn(shape);
+            using var inUse = drawn.Frame?.Use();
+            var analyzer = Analyzer.Remembering(drawn.Shape, true);
             if (analyzer.IsClean)
             {
                 return null;
@@ -49,7 +71,7 @@ internal static class Validity
 
             if (analyzer.SkippedFaces > 0)
             {
-                analyzer = new Analyzer(drawn, true, true);
+                analyzer = new Analyzer(drawn.Shape, true, true);
             }
 
             return analyzer.IsValid() ? null : shape.Validate().ToDiagnostic(what);

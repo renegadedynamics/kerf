@@ -1,6 +1,7 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using System.Globalization;
+using Kerf.Construction;
 using Kerf.Engine;
 using Kerf.Engine.Booleans.Api;
 using Kerf.Engine.Construction.Api;
@@ -205,7 +206,7 @@ internal static partial class FilletLimits
 
     /// <summary>How one radius on all these edges stands, or null if the specs don't give one radius or the edges give no limit.</summary>
     public static Fit? Judge(Shape shape, EdgeFillet[] specs) =>
-        specs.Any(s => s.EndRadius is not null) || specs.Any(s => s.Radius != specs[0].Radius)
+        specs.Any(s => s.Varies) || specs.Any(s => s.Radius != specs[0].Radius)
             ? null
             : Quietly(() => JudgeFillet(shape, [.. specs.Select(s => s.Edge)], specs[0].Radius));
 
@@ -356,6 +357,9 @@ internal static partial class FilletLimits
         return null;
     }
 
+    // A coordinate in a message, its noise left out
+    private static string Tidy(double c) => Math.Round(c, 6).ToString("G6", CultureInfo.InvariantCulture);
+
     private static string Edges(Edge[] edges)
     {
         if (edges.Length != 1)
@@ -369,18 +373,18 @@ internal static partial class FilletLimits
             if (curve.GetType() == CurveKind.Circle)
             {
                 Circle3D circle = curve.Circle();
-                return $"the circular edge of radius {circle.Radius:G6} at ({Math.Round(circle.Origin.X, 6):G6}, {Math.Round(circle.Origin.Y, 6):G6}, {Math.Round(circle.Origin.Z, 6):G6})";
+                return $"the circular edge of radius {circle.Radius:G6} at {LocalFrame.Said(circle.Origin, Tidy)}";
             }
             return "this edge";
         }
         Point3D a = Tool.Pnt(ends[0]), b = Tool.Pnt(ends[1]);
-        return $"the edge at ({Math.Round((a.X + b.X) / 2, 6):G6}, {Math.Round((a.Y + b.Y) / 2, 6):G6}, {Math.Round((a.Z + b.Z) / 2, 6):G6})";
+        return $"the edge at {LocalFrame.Said(new Point3D((a.X + b.X) / 2, (a.Y + b.Y) / 2, (a.Z + b.Z) / 2), Tidy)}";
     }
 
     /// <summary>The fillet, if each edge is a straight one between planes, the edges share no vertex, and a face just disappears.</summary>
     public static EngineOutcome? Fillet(Shape shape, EdgeFillet[] specs, FilletOptions options)
     {
-        if (options.SurfaceForm != FilletSurfaceForm.Rational || specs.Any(s => s.EndRadius is not null))
+        if (options.SurfaceForm != FilletSurfaceForm.Rational || specs.Any(s => s.Varies))
         {
             return null;
         }
@@ -390,7 +394,7 @@ internal static partial class FilletLimits
     /// <summary>What's built once ChFi3d has failed: the fillet, if the edges are whole circles between surfaces turned about their axes, or straight between planes, meeting or not.</summary>
     public static EngineOutcome? AfterAlgorithm(Shape shape, EdgeFillet[] specs, FilletOptions options)
     {
-        if (options.SurfaceForm != FilletSurfaceForm.Rational || specs.Any(s => s.EndRadius is not null))
+        if (options.SurfaceForm != FilletSurfaceForm.Rational || specs.Any(s => s.Varies))
         {
             return null;
         }
