@@ -131,11 +131,11 @@ public class RevolvedShellTests(ITestOutputHelper output)
     }
 
     // Too thick: inside the bowl open at the top no point is 40 from its walls, and the kernel's check of its offset finds a
-    // face's offset left out; the waisted one's walls 25 in meet across its waist, and the shell's referee finds a point of
-    // the inside nearer the walls than the thickness. Each is refused, saying why
+    // face's offset left out; the waisted one's walls, 24.797 from the axis at its waist, pass it at 25 and fold over. Each is
+    // refused, saying why
     [Theory]
     [InlineData(false, 40, "offset.face-left-out", "nearer than its thickness of 40, so that face's offset was left out")]
-    [InlineData(true, 25, "modeling.offset-failed", "nearer to the solid's surface than the thickness")]
+    [InlineData(true, 25, "offset.too-large", "a hollow bend of radius 24.7974")]
     public void A_shell_too_thick_for_the_bowl_is_refused(bool bothEnds, double t, string code, string why)
     {
         var bowl = Bowl(bothEnds ? Waisted : Leaning);
