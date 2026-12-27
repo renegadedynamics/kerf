@@ -432,8 +432,12 @@ internal static partial class FilletLimits
         }
     }
 
+    // Whether a face goes up from another over the edge between them
+    private static bool Rises(Face from, Edge edge, Face face) =>
+        SpotsOn(face, new HashSet<Shape>(ShapeHasher.Instance)) is not { } spots || spots.Any(s => Above(from, edge, s.At));
+
     // A hole's floor meets its wall as a boss's side meets the face it stands on. What is gone from rim to rim goes into the part, and its
-    // hole with it, where it meets the rest at convex edges only (review 4)
+    // hole with it, where it meets the rest at convex edges only, or smooth ones it goes down from (review 4; decision 88401)
     private static bool GoesIn(Neighbours neighbours, HashSet<Shape> beside, HashSet<Shape> gone, IReadOnlyCollection<Shape> group)
     {
         var all = new HashSet<Shape>(group, ShapeHasher.Instance);
@@ -449,7 +453,8 @@ internal static partial class FilletLimits
                         all.Add(other);
                         ask.Enqueue(other);
                     }
-                    else if (Turn(neighbours, edge) != -1)
+                    // A hole's wall that only just touches a face runs on from it, down and not up
+                    else if (Turn(neighbours, edge) is var turn && (turn == 1 || (turn == 0 && Rises(other, edge, ShapeCasts.Face(face)))))
                     {
                         return false;
                     }

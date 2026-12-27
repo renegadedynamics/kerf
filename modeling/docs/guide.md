@@ -1845,9 +1845,9 @@ its limit the wall's distance from the edge.
 
 **A chamfer stops where its edge ends.** Where that is at a wall, the wall's surface ends it; between two walls, the one
 the edge runs into most squarely. Beside some walls it can't be stopped yet, as one that reaches less far down beside the
-edge than the chamfer does: it runs on past, with the warning `fillet.past-edge-end`. Fillets of varying radius
-give the same warning where they go on over something level with a face beside the edge; fillets of one radius are not
-checked for this.
+edge than the chamfer does: it runs on past, with the warning `fillet.past-edge-end`. Fillets and
+chamfers give the same warning where they are deeper than a step past the edge's end, or a lug there flush with a face
+beside the edge, and go on over it. What would be gone whole there is refused.
 
 **A fillet or chamfer that reaches something on a face beside its edges**: a pocket or a hole is cut through it, as if
 drilled after it. A pin or a boss has no such answer, and fails, the message naming it and, where the faces are flat or

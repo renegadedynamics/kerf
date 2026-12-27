@@ -90,9 +90,9 @@ public static class FilletDiagnostics
     /// <summary>
     /// A warning: the blend runs on past the end of its edge: <c>fillet.past-edge-end</c>. A chamfer, into (or, on a concave edge, out past) a
     /// wall the edge ends at, where it should stop and can't be stopped yet (decision 87802): the message gives the point the edge ends at and
-    /// how far past the wall the chamfer goes, and the shapes are the edge and the walls. A round of varying radius, over something there that is
-    /// level with a face beside the edge, as the lower part of a step or a lug flush with a wall, which takes its corner too, or fills over it in
-    /// an inside edge (decisions 81121 and 81124): the shapes are the edges asked and a face of what it went over, and a smaller size may keep
+    /// how far past the wall the chamfer goes, and the shapes are the edge and the walls. Any blend, over something there, as the
+    /// lower part of a step, a lug flush with a face beside the edge or the far side of a notch, where it takes its corner too, or fills over it in
+    /// an inside edge (decisions 81121, 81124 and 88401): the shapes are the edges asked and a face of what it went over, and a smaller size may keep
     /// clear of it.
     /// </summary>
     public static DiagnosticCode PastEdgeEnd { get; } = new("fillet.past-edge-end");
