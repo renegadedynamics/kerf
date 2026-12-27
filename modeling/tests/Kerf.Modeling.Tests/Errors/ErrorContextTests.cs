@@ -36,7 +36,7 @@ public class ErrorContextTests
         Exception[] refusals =
         [
             Assert.ThrowsAny<ArgumentOutOfRangeException>(() => new Box(0, 1, 1)),
-            Assert.ThrowsAny<ArgumentException>(() => new Cone(0, 0, 1)),
+            Assert.ThrowsAny<ArgumentException>(() => new Cone(1, 1, 1)),
             Assert.ThrowsAny<ArgumentException>(() => (Solid)global::Kerf.Construction.Sweeps.Extrude(global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-1 * 0.5, 1 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value, new Vector3D(0, 0, 0)).Value.Shape),
             new Kerf.Engine.Foundation.KernelArgumentNullException("profile"),
         ];

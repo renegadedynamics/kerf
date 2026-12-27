@@ -2700,6 +2700,8 @@ internal sealed partial class ImpImpIntersection
 
                 while (anU1 <= ul)
                 {
+                    Cancellation.ThrowIfRequested(); // Kerf: its least step is 1e-9 of a turn (decision 86704)
+
                     // Change value of U-parameter on the 1st surface from anUf to anUl
                     //(anUf will be modified in the cycle body). However, this cycle
                     // can be broken if WL goes though some critical point.

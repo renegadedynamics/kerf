@@ -111,7 +111,7 @@ public class SvgTests
         <svg xmlns="http://www.w3.org/2000/svg" version="1.1" width="110mm" height="60mm" viewBox="0 0 110 60">
           <rect x="0" y="0" width="110" height="60" fill="#ffffff"/>
           <g id="hidden" fill="none" stroke="#808080" stroke-width="0.18" stroke-dasharray="1.5 1" stroke-linecap="round" stroke-linejoin="round">
-            <path class="sharp" d="M 55 15 A 10 10 0 0 0 35 15 A 10 10 0 0 0 55 15"/>
+            <path class="sharp" d="M 55 15 A 10 10 0 0 0 45 5 A 10 10 0 0 0 35 15 A 10 10 0 0 0 45 25 A 10 10 0 0 0 55 15"/>
           </g>
           <g id="visible" fill="none" stroke="#000080" stroke-width="0.5" stroke-linecap="round" stroke-linejoin="round">
             <path class="sharp" d="M 5 55 L 85 55"/>
@@ -155,10 +155,103 @@ public class SvgTests
         string quadratic = (string)Paths(svg, "visible").Single(p => (string?)p.Attribute("class") == "sewn").Attribute("d")!;
         Assert.Equal(2, quadratic.Split(" Q ").Length - 1);
         string circle = (string)Assert.Single(Paths(svg, "hidden")).Attribute("d")!;
-        Assert.Equal(2, circle.Split(" A ").Length - 1); // a whole circle: two arcs
+        Assert.Equal(4, circle.Split(" A ").Length - 1); // a whole circle: four arcs of a quarter turn
         string rational = (string)Paths(svg, "visible").Single(p => (string?)p.Attribute("class") == "isoline").Attribute("d")!;
         Assert.DoesNotContain(" Q ", rational);
         Assert.True(rational.Split(" L ").Length > 3);
+    }
+
+    // How far the middles of a path's arcs, read back as SVG 1.1's F.6.5 has a reader do it, are from a circle
+    private static double OffCircle(string path, double cx, double cy, double r)
+    {
+        string[] t = path.Split(' ');
+        double N(int i) => double.Parse(t[i], CultureInfo.InvariantCulture);
+        (double x1, double y1, double worst) = (N(1), N(2), 0);
+        for (int i = 3; i < t.Length; i += 8)
+        {
+            Assert.Equal("A", t[i]);
+            double radius = N(i + 1), x2 = N(i + 6), y2 = N(i + 7);
+            double side = t[i + 4] == t[i + 5] ? -1 : 1;
+            double hx = (x1 - x2) / 2, hy = (y1 - y2) / 2, half2 = hx * hx + hy * hy;
+            radius = Math.Max(radius, Math.Sqrt(half2));
+            double k = side * Math.Sqrt(Math.Max(0, (radius * radius - half2) / half2));
+            double ox = k * hy + (x1 + x2) / 2, oy = -k * hx + (y1 + y2) / 2;
+            worst = Math.Max(worst, Math.Abs(Math.Sqrt((ox - cx) * (ox - cx) + (oy - cy) * (oy - cy)) + Math.Abs(radius - r)));
+            (x1, y1) = (x2, y2);
+        }
+
+        return worst;
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    [InlineData(10)]
+    [InlineData(40)]
+    [InlineData(150)]
+    public void Arcs_near_a_half_turn_are_read_back_where_they_are(double r)
+    {
+        // An SVG arc is given by its rounded ends and radius: a half circle's came back with its centre off by the square
+        // root of the rounding times the radius, 0.26 for a radius of 150 (decision 87613)
+        foreach (double sweep in new[] { 0.5, 0.65, 0.9, 0.99, 1, 1.01, 1.5, 1.9, 2 })
+        {
+            for (int turn = 0; turn < 18; turn++)
+            {
+                double from = turn * Math.PI / 9 + 0.1;
+                // Where it starts is worked out: the page's origin is the drawing's corner
+                Curve2D arc = new TrimmedCurve2D(new CircleCurve2D(new Axis2D(new Point2D(0, 0), new Direction2D(1, 0)), r), from, from + sweep * Math.PI);
+                Curve2D frame = new TrimmedCurve2D(new LineCurve2D(new Point2D(-r, -r), new Direction2D(1, 1)), 0, 2 * r * Math.Sqrt(2));
+                var drawing = new LineDrawing(Camera.Top, [new DrawnEdge(arc, LineKind.Sharp, true, default), new DrawnEdge(frame, LineKind.Smooth, true, default)]);
+                XElement path = Paths(XDocument.Parse(Svg.WriteToString(drawing)), "visible").Single(p => (string?)p.Attribute("class") == "sharp");
+                double off = OffCircle((string)path.Attribute("d")!, r + 5, r + 5, r);
+                Assert.True(off < 0.003, $"{sweep} of a half turn from {from}: {off:G3} off");
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(150, 0.01)]
+    [InlineData(150, 0.1)]
+    [InlineData(150, 10)]
+    [InlineData(0.1, 150)]
+    [InlineData(20, 2.4)]
+    public void A_flat_ellipse_is_read_back_where_it_is(double x, double y)
+    {
+        // As arcs, 150 x 0.1 came back 1.09 out and 150 x 0.01 by 11: an end's rounding across it moves the centre along it
+        double longer = Math.Max(x, y), across = Math.Min(x, y);
+        var axis = new Axis2D(new Point2D(0, 0), x > y ? new Direction2D(1, 0) : new Direction2D(0, 1));
+        foreach (double sweep in new[] { 0.3, 0.5, 1.0, 1.7, 2 })
+        {
+            for (int turn = 0; turn < 18; turn++)
+            {
+                double from = turn * Math.PI / 9 + 0.1;
+                var ellipse = new EllipseCurve2D(axis, longer, across);
+                Curve2D arc = new TrimmedCurve2D(ellipse, from, from + sweep * Math.PI);
+                Curve2D frame = new TrimmedCurve2D(new LineCurve2D(new Point2D(-x, -y), new Direction2D(x, y)), 0, 2 * Math.Sqrt(x * x + y * y));
+                var drawing = new LineDrawing(Camera.Top, [new DrawnEdge(arc, LineKind.Sharp, true, default), new DrawnEdge(frame, LineKind.Smooth, true, default)]);
+                XElement path = Paths(XDocument.Parse(Svg.WriteToString(drawing)), "visible").Single(p => (string?)p.Attribute("class") == "sharp");
+                string[] t = ((string)path.Attribute("d")!).Split(' ');
+                Assert.DoesNotContain("A", t);
+                double N(int i) => double.Parse(t[i], CultureInfo.InvariantCulture);
+                (double px, double py, double worst) = (N(1), N(2), 0);
+                for (int i = 3; i < t.Length; i += 7)
+                {
+                    Assert.Equal("C", t[i]);
+                    for (int k = 0; k <= 8; k++)
+                    {
+                        double s = k / 8.0, a = (1 - s) * (1 - s) * (1 - s), b = 3 * s * (1 - s) * (1 - s), c = 3 * s * s * (1 - s), e = s * s * s;
+                        var at = new Point2D(a * px + b * N(i + 1) + c * N(i + 3) + e * N(i + 5) - 5 - x, -(a * py + b * N(i + 2) + c * N(i + 4) + e * N(i + 6) - 5 - y));
+                        worst = Math.Max(worst, ellipse.Project(at).Min(p => p.Point.DistanceTo(at)));
+                    }
+
+                    (px, py) = (N(i + 5), N(i + 6));
+                }
+
+                Assert.True(worst < 0.002, $"{sweep} of a half turn from {from}: {worst:G3} off");
+                Point2D end = arc.Evaluate(arc.LastParameter);
+                Assert.True(Math.Abs(px - 5 - x - end.X) < 0.001 && Math.Abs(5 + y - py - end.Y) < 0.001);
+            }
+        }
     }
 
     [Fact]
