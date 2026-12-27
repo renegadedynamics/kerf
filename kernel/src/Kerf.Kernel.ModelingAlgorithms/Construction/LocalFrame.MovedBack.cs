@@ -6,6 +6,7 @@ using Kerf.Engine.Meshing;
 using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Brep;
 using Kerf.Engine.Topology.Tools;
+using Kerf.Geometry;
 using Kerf.Topology;
 
 namespace Kerf.Construction;
@@ -51,10 +52,12 @@ public sealed partial class LocalFrame
 
     // How many times the frame's own placement is in one, less its inverse: 1 for what was moved in, 0 for what was made in the
     // frame, which is told from a placement given with a shape by the datum, never by the numbers
-    private int Moves(Placement placement)
+    private int Moves(Placement placement) => Moves(placement, Into.FirstDatum());
+
+    private static int Moves(Placement placement, Datum3D datum)
     {
         int moves = 0;
-        for (Datum3D datum = Into.FirstDatum(); !placement.IsIdentity; placement = placement.NextLocation())
+        for (; !placement.IsIdentity; placement = placement.NextLocation())
         {
             if (ReferenceEquals(placement.FirstDatum(), datum))
             {
@@ -111,35 +114,26 @@ public sealed partial class LocalFrame
         }
         if (moves <= 0)
         {
-            Place(copy);
+            if (copy is not BrepTEdge)
+            {
+                Place(copy, Back);
+            }
+            PlaceMeshes(copy);
         }
         BrepTools.CopyFlags(data, copy);
         return _outside[(data, moves)] = copy;
     }
 
-    private void Place(TShape copy)
+    private void PlaceMeshes(TShape copy)
     {
-        switch (copy)
+        if (copy is BrepTFace { TriangulationCount: > 0 } face)
         {
-            case BrepTFace face:
-                face.Location(Back * face.Location());
-                if (face.TriangulationCount > 0)
-                {
-                    var meshes = new NCollection_List<Triangulation>();
-                    foreach (Triangulation mesh in face.Triangulations())
-                    {
-                        meshes.Append(Outside(mesh)!);
-                    }
-                    face.Triangulations(meshes, Outside(face.ActiveTriangulation()));
-                }
-                break;
-            case BrepTVertex vertex:
-                vertex.Place(vertex.Drawn(), Back * vertex.Location());
-                foreach (PointRepresentation r in vertex.ChangePoints())
-                {
-                    r.Location(Back * r.Location());
-                }
-                break;
+            var meshes = new NCollection_List<Triangulation>();
+            foreach (Triangulation mesh in face.Triangulations())
+            {
+                meshes.Append(Outside(mesh)!);
+            }
+            face.Triangulations(meshes, Outside(face.ActiveTriangulation()));
         }
     }
 
@@ -161,13 +155,9 @@ public sealed partial class LocalFrame
                     ? new PolygonOnClosedTriangulation(c.PolygonOnTriangulation(), c.PolygonOnTriangulation2(), mesh, at)
                     : new PolygonOnTriangulationRepresentation(p.PolygonOnTriangulation(), mesh, at);
             }
-            else if (moves <= 0 && r is CurveOn2Surfaces two)
-            {
-                placed = new CurveOn2Surfaces(two.Surface(), two.Surface2(), Back * two.Location(), Back * two.Location2(), two.Continuity());
-            }
             else if (moves <= 0)
             {
-                r.Location(Back * r.Location());
+                placed = Placed(r, Back);
             }
             curves.Append(placed);
         }
@@ -184,6 +174,100 @@ public sealed partial class LocalFrame
             _meshes[mesh] = made = TrsfModification.Transformed(mesh, Back.Transform, false);
         }
         return made;
+    }
+
+    // The datum of a frame's shift, told from those a caller places shapes by
+    private sealed class ShiftDatum(in Transform3D shift) : Datum3D(shift);
+
+    /// <summary>
+    /// <paramref name="shape"/>, made just now from a surface or curve and put where <see cref="Tool"/> said it was, with any
+    /// earlier frame's shift taken out of its placement and into its data again. An algorithm that takes the whole of that place
+    /// for its shape's would show the shift to a caller. Any other shape is given back as it is. It has no meshes yet.
+    /// </summary>
+    internal static Shape Settled(Shape shape) => Settled(shape, shape.Placement, []);
+
+    private static Shape Settled(Shape shape, Placement at, Dictionary<(TShape Data, Placement Within), TShape> known)
+    {
+        Placement within = TakeShifts(ref at);
+        Shape made = shape;
+        if (!within.IsIdentity)
+        {
+            TShape data = shape.TShape()!;
+            if (!known.TryGetValue((data, within), out TShape? copy))
+            {
+                copy = BrepTools.CopyData(data);
+                foreach (Shape part in data._shapes)
+                {
+                    copy._shapes.Append(Settled(part, within * part.Placement, known));
+                }
+                Place(copy, within);
+                BrepTools.CopyFlags(data, copy);
+                known[(data, within)] = copy;
+            }
+            made.TShape(copy);
+        }
+        return made.LocatedAsPlacement(at);
+    }
+
+    // Takes the way back out of frames off the end of a placement, and gives it
+    private static Placement TakeShifts(ref Placement at)
+    {
+        var within = new Placement();
+        while (LastShift(at) is { } datum)
+        {
+            var into = new Placement(datum);
+            at *= into;
+            within = into.Inverted() * within;
+        }
+        return within;
+    }
+
+    private static ShiftDatum? LastShift(Placement at)
+    {
+        ShiftDatum? last = null;
+        for (Placement rest = at; !rest.IsIdentity; rest = rest.NextLocation())
+        {
+            if (rest.FirstDatum() is ShiftDatum datum && Moves(at, datum) < 0)
+            {
+                last = datum;
+            }
+        }
+        return last;
+    }
+
+    private static void Place(TShape copy, in Placement within)
+    {
+        switch (copy)
+        {
+            case BrepTFace face:
+                face.Location(within * face.Location());
+                break;
+            case BrepTEdge edge:
+                CurveRepresentation[] all = [.. edge.ChangeCurves()];
+                edge.ChangeCurves().Clear();
+                foreach (CurveRepresentation r in all)
+                {
+                    edge.ChangeCurves().Append(Placed(r, within));
+                }
+                break;
+            case BrepTVertex vertex:
+                vertex.Place(vertex.Drawn(), within * vertex.Location());
+                foreach (PointRepresentation r in vertex.ChangePoints())
+                {
+                    r.Location(within * r.Location());
+                }
+                break;
+        }
+    }
+
+    private static CurveRepresentation Placed(CurveRepresentation r, in Placement within)
+    {
+        if (r is CurveOn2Surfaces two)
+        {
+            return new CurveOn2Surfaces(two.Surface(), two.Surface2(), within * two.Location(), within * two.Location2(), two.Continuity());
+        }
+        r.Location(within * r.Location());
+        return r;
     }
 
     private sealed class DataComparer : IEqualityComparer<(TShape Data, int Moves)>

@@ -38,7 +38,7 @@ public sealed partial class LocalFrame
 
     private LocalFrame(Vector3D shift)
     {
-        Into = Placement.Translation(shift);
+        Into = new Placement(new ShiftDatum(Placement.Translation(shift).Transform));
         Back = Into.Inverted();
         _back = new Vector3D(-shift.X, -shift.Y, -shift.Z);
     }

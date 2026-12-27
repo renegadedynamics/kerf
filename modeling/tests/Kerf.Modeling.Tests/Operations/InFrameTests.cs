@@ -441,6 +441,51 @@ public class InFrameTests
         }
     }
 
+    // A further step on a part whose rounded uprights were made in a frame, so that the shift is in the place of their surfaces
+    private static readonly Dictionary<string, Func<Placement, Part, ModelShape>> Further = new()
+    {
+        ["hollow, an opening"] = (w, p) => Get(Hollow(p, -1, new ModelOffsetOptions { Openings = [.. p.Faces().Where(f => Along(w, f, 0, 0, 1))] })),
+        ["hollow"] = (w, p) => Get(Hollow(p, -1)),
+        ["hollow, outward"] = (w, p) => Get(Hollow(p, 1, new ModelOffsetOptions { Openings = [.. p.Faces().Where(f => Along(w, f, 0, 0, 1))] })),
+        ["offset"] = (w, p) => Get(Offset(p, 1)),
+        ["offset inward"] = (w, p) => Get(Offset(p, -1)),
+        ["offset faces"] = (w, p) => Get(OffsetFaces(p, p.Faces().Where(f => Along(w, f, 0, 0, 1)), 3)),
+        ["chamfer"] = (w, p) => Get(Chamfer(p, p.Faces().Single(f => Along(w, f, 0, 0, 1)).Edges(), 0.5)),
+        ["fillet"] = (w, p) => Get(Fillet(p, p.Faces().Single(f => Along(w, f, 0, 0, 1)).Edges(), 0.5)),
+        ["cut"] = (w, p) => Get(p.Subtract(P(w, At(13, 8, 0) * (Part)new Cylinder(3, 30)))),
+        ["split"] = (w, p) => Get(Split(p, F(w, new Frame3D(new Point3D(13.5, 1, 1), new Direction3D(1, 0.1, 0))), Keep.Bottom)),
+        ["thicken a rounded face"] = (w, p) => Get(Thicken(p.Faces().First(f => f.GeometryKind == GeometryKind.Cylinder), 1)),
+    };
+
+    public static TheoryData<string> FurtherNames => [.. Further.Keys];
+
+    /// <summary>The second review's: an algorithm that takes the place of a face's surface for the face's own showed the shift of
+    /// an earlier step's frame.</summary>
+    [Theory]
+    [MemberData(nameof(FurtherNames))]
+    public void A_step_after_a_fillet_is_placed_as_without_the_frame(string name)
+    {
+        int compared = 0;
+        var wrong = new List<string>();
+        foreach (var world in (Placement[])[At(61000, -70000, 38000), At(1.5e5, 0, 0), World(2.5e5)])
+        {
+            ModelShape Made()
+            {
+                var plate = Get(P(world, new Box(30, 20, 10)).Subtract(P(world, new Cylinder(4, 30))));
+                var up = world.Transform * new Vector3D(0, 0, 1);
+                var uprights = plate.Edges().Where(e => e.GeometryKind == GeometryKind.Line
+                    && Math.Abs(new Vector3D(e.Vertices()[0].Point, e.Vertices()[1].Point).Dot(up)) > 9 && e.Center().DistanceTo(world.Transform * default(Point3D)) > 15).ToList();
+                Assert.Equal(4, uprights.Count);
+                return Further[name](world, Get(Fillet(plate, uprights, 2)));
+            }
+            if (Differing(name, Made().Shape, WithoutFrame(Made).Shape) is not { } differ)
+                continue;
+            compared++;
+            wrong.AddRange(differ);
+        }
+        Assert.True(compared > 0 && wrong.Count == 0, $"{name}: compared at {compared}, {wrong.Count} differ: {string.Join("; ", wrong.Distinct().Take(4))}");
+    }
+
     private static string Said(Func<Shape, object?>? member, Shape s) =>
         member is null ? "" : string.Join(" ", (Figures(member, s) ?? []).Select(f => f.ToString("G9", System.Globalization.CultureInfo.InvariantCulture)));
 
