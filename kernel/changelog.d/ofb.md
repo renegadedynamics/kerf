@@ -22,5 +22,5 @@
   4,582 were. On 3,216 more, on parts mirrored, scaled, or with tori and round grooves, 1,471 are right where 510 were. 32 of them all were
   wrong with no warning, and none is now. No move that was right is lost; those took a third as long or less.
 - **Known misses:** two in three of the random moves on parts with tori are still refused (19 in 20 before), as are a wall of a stepped bore or shaft
-  moved level with the next, some free-form sides and some roofs with a valley. `Fillet` can round a foot wrongly beside a smaller round that overlaps
-  it, with no warning (decision 86603).
+  moved level with the next, some free-form sides and some roofs with a valley. `Fillet` beside another round it overlaps is
+  treated under lane FOF.
