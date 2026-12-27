@@ -1811,6 +1811,10 @@ no warning unless the round cuts into the notch's floor (`fillet.through-wall`),
 proud of the faces there. A pocket whose near wall runs along the edge counts as the face's end: `fillet.past-face-end`,
 its limit the wall's distance from the edge.
 
+**A chamfer stops where its edge ends.** Where that is at a wall, the wall's surface ends it; between two walls, the one
+the edge runs into most squarely. Beside some walls it can't be stopped yet, as one that reaches less far down beside the
+edge than the chamfer does: it runs on past, with the warning `fillet.past-edge-end`. Fillets are not checked for this.
+
 **A fillet or chamfer that reaches something on a face beside its edges**: a pocket or a hole is cut through it, as if
 drilled after it. A pin or a boss has no such answer, and fails, the message naming it and, where the faces are flat or
 square to one another, the size under which the blend keeps clear of it (the `limit` of the kernel's
