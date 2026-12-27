@@ -229,6 +229,36 @@ public class ShapeProcessNativeTests(ITestOutputHelper output)
         // edge under a tolerance of 1e-7; Kerf stores the one curve, and the text is native's but for that curve and the numbers
         // of those after it
         ["4DCE375C80D164DE"] = "lane KMU's modifier without its placeholder curve (fix/understated-made-tolerances): CTO900_pro6050a.rle:",
+        // A whole torus's four seam uses share one vertex, so OCCT orders them by their vertices as they stand, jumps and all.
+        // res4.rle: OCCT's healing leaves it invalid, its volume 39,899.48; Kerf's leaves it valid and as read, 39,886.33.
+        // torus.rle and torusETR.rle are the same shapes either way, their seams listed from another place
+        // res4.rle: native 'FromIGES 1 59773677ed15871e 3 7 5 5 00f3cce232c9b143 1 73cfb6bad85cce40 cbf29ce484222325'
+        // port 'FromIGES 1 98d193b8e55f996f 3 8 5 5 00f3cce232c9b143 0 cbf29ce484222325 cbf29ce484222325'
+        ["F9DD01F45AB9BF29"] = "decision 86901, a torus's seams put in order by their curves: res4.rle:",
+        // res4.rle: native 'FromSTEP 1 59773677ed15871e 3 7 5 5 00f3cce232c9b143 1 73cfb6bad85cce40 cbf29ce484222325'
+        // port 'FromSTEP 1 98d193b8e55f996f 3 8 5 5 00f3cce232c9b143 0 cbf29ce484222325 cbf29ce484222325'
+        ["14EA86E693A78D39"] = "decision 86901, a torus's seams put in order by their curves: res4.rle:",
+        // res4.rle: native 'OP:FixShape 1 59773677ed15871e 3 7 5 5 00f3cce232c9b143 1 73cfb6bad85cce40 cbf29ce484222325'
+        // port 'OP:FixShape 1 98d193b8e55f996f 3 8 5 5 00f3cce232c9b143 0 cbf29ce484222325 cbf29ce484222325'
+        ["7A6B3401442EACD3"] = "decision 86901, a torus's seams put in order by their curves: res4.rle:",
+        // torus.rle: native 'FromIGES 1 530a6c78db460d5c 1 2 1 1 09058207b59eeacd 0 cbf29ce484222325 cbf29ce484222325'
+        // port 'FromIGES 1 ad12f7a7689c86f6 1 2 1 1 09058207b59eeacd 0 cbf29ce484222325 cbf29ce484222325'
+        ["4E64CA4058375BBC"] = "decision 86901, a torus's seams put in order by their curves: torus.rle:",
+        // torus.rle: native 'FromSTEP 1 530a6c78db460d5c 1 2 1 1 09058207b59eeacd 0 cbf29ce484222325 cbf29ce484222325'
+        // port 'FromSTEP 1 ad12f7a7689c86f6 1 2 1 1 09058207b59eeacd 0 cbf29ce484222325 cbf29ce484222325'
+        ["839798402B107320"] = "decision 86901, a torus's seams put in order by their curves: torus.rle:",
+        // torus.rle: native 'OP:FixShape 1 530a6c78db460d5c 1 2 1 1 09058207b59eeacd 0 cbf29ce484222325 cbf29ce484222325'
+        // port 'OP:FixShape 1 ad12f7a7689c86f6 1 2 1 1 09058207b59eeacd 0 cbf29ce484222325 cbf29ce484222325'
+        ["B07B5E80CAAED737"] = "decision 86901, a torus's seams put in order by their curves: torus.rle:",
+        // torusETR.rle: native 'FromIGES 1 44ac8f919cb2109b 1 2 1 3 985b8e2468e7e042 0 cbf29ce484222325 cbf29ce484222325'
+        // port 'FromIGES 1 07ff560e262f5999 1 2 1 3 985b8e2468e7e042 0 cbf29ce484222325 cbf29ce484222325'
+        ["68BB1A3FFCABE588"] = "decision 86901, a torus's seams put in order by their curves: torusETR.rle:",
+        // torusETR.rle: native 'FromSTEP 1 44ac8f919cb2109b 1 2 1 3 985b8e2468e7e042 0 cbf29ce484222325 cbf29ce484222325'
+        // port 'FromSTEP 1 07ff560e262f5999 1 2 1 3 985b8e2468e7e042 0 cbf29ce484222325 cbf29ce484222325'
+        ["51C59161420CAD74"] = "decision 86901, a torus's seams put in order by their curves: torusETR.rle:",
+        // torusETR.rle: native 'OP:FixShape 1 44ac8f919cb2109b 1 2 1 3 985b8e2468e7e042 0 cbf29ce484222325 cbf29ce484222325'
+        // port 'OP:FixShape 1 07ff560e262f5999 1 2 1 3 985b8e2468e7e042 0 cbf29ce484222325 cbf29ce484222325'
+        ["28539C5660989623"] = "decision 86901, a torus's seams put in order by their curves: torusETR.rle:",
     };
 
     private static string Metadata(string theKey) =>

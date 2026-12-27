@@ -18,7 +18,8 @@ namespace Kerf.Modeling;
 /// </para>
 /// <para>
 /// What it makes is moved back, with the records of how it was made, its warnings, the figures it stated, and a failure's
-/// shapes. All of it is placed, never copied: a face the operation left alone is the same face. Points in messages are written
+/// shapes, each with the placement it would have had if the work had been done where the parts are
+/// (<see cref="LocalFrame.MovedBack(Shape)"/>). A face the operation left alone is the same face. Points in messages are written
 /// where they are outside the frame (<see cref="Formatting.Point(Point3D)"/>). What concerns the objects, their lineage, tags
 /// and assurance, is worked out by the operation round this, where the part is.
 /// </para>
@@ -73,7 +74,7 @@ internal static class InFrame
         using var warnings = openWarnings(frame);
         try
         {
-            return (TMade)MovedBack(work(), frame);
+            return (TMade)MovedBack(work(), new(frame, Out: true));
         }
         catch (ModelingException e) when (e.HoldsShapes)
         {
@@ -180,15 +181,15 @@ internal static class InFrame
     // ---- what comes out ----
 
     // A type the operations return: another is an oversight, as its shapes would be left near the origin
-    private static object MovedBack(object? made, LocalFrame frame) => made switch
+    private static object MovedBack(object? made, Passage outward) => made switch
     {
-        Shape shape => Relocation.Of(shape, frame.Back),
-        ShapeList<Shape> list => new ShapeList<Shape>(list.Select(s => Relocation.Of(s, frame.Back))),
-        (ShapeList<Shape> list, double figure) => (new ShapeList<Shape>(list.Select(s => Relocation.Of(s, frame.Back))), figure),
-        (Shape shape, null) => (Relocation.Of(shape, frame.Back), (ModelHistory?)null),
-        (Shape shape, ModelHistory record) => (Relocation.Of(shape, frame.Back), (ModelHistory?)record.Moved(frame.Back)),
-        ShapeExtensions.SortedSplit split => split.Moved(frame.Back),
-        Made operation => operation.Moved(frame.Back),
+        Shape shape => Relocation.Of(shape, outward),
+        ShapeList<Shape> list => new ShapeList<Shape>(list.Select(s => Relocation.Of(s, outward))),
+        (ShapeList<Shape> list, double figure) => (new ShapeList<Shape>(list.Select(s => Relocation.Of(s, outward))), figure),
+        (Shape shape, null) => (Relocation.Of(shape, outward), (ModelHistory?)null),
+        (Shape shape, ModelHistory record) => (Relocation.Of(shape, outward), (ModelHistory?)record.Moved(outward)),
+        ShapeExtensions.SortedSplit split => split.Moved(outward),
+        Made operation => operation.Moved(outward),
         _ => throw new LayerFaultException($"{made?.GetType().Name ?? "Nothing"} is made by an operation that runs near the origin, and how to move it back isn't said (InFrame.MovedBack)."),
     };
 }
@@ -237,7 +238,7 @@ internal sealed record Made(IReadOnlyList<Shape> Pieces, Func<IReadOnlyList<Shap
 
     internal ModelShape Object() => Wrap(Pieces).MadeBy(Record, Rule, Name, Gone, Trust, Partial);
 
-    internal Made Moved(Placement by) => this with
+    internal Made Moved(Passage by) => this with
     {
         Pieces = [.. Pieces.Select(p => Relocation.Of(p, by))],
         Record = Record?.Moved(by),

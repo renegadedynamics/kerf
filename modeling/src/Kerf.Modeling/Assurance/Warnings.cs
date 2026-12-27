@@ -519,9 +519,9 @@ internal static class WarningLog
             if (Frame is { } frame)
             {
                 // A part of the step round it, not a step inside it: what it stated is that step's object's
-                raised = [.. raised.Select(w => w.Relocated(frame.Back))];
+                raised = [.. raised.Select(w => w.Relocated(new(frame, Out: true)))];
                 if (stated is not null)
-                    Live(Parent)?.State(s => s.Add(stated.Moved(frame.Back)));
+                    Live(Parent)?.State(s => s.Add(stated.Moved(new(frame, Out: true))));
             }
             if (_stands && NeedAttention(raised) && Live(Parent) is null)
                 throw WarningLog.NotCarried(raised);

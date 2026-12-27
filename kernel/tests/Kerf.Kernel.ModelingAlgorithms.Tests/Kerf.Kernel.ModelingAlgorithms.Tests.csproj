@@ -117,5 +117,6 @@
 
   <ItemGroup>
     <Compile Include="..\Shared\BooleanIssueShapes.cs" Link="Shared\BooleanIssueShapes.cs" />
+    <Compile Include="..\Shared\LimitClock.cs" Link="Shared\LimitClock.cs" />
   </ItemGroup>
 </Project>

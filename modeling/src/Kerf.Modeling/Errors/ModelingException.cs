@@ -59,10 +59,10 @@ public sealed class ModelingException : ResultFailureException
         // The diagnostics of the cause are often its own: each is moved once, so the two hold the same still
         var moved = new Dictionary<Diagnostic, Diagnostic>(ReferenceEqualityComparer.Instance);
         ImmutableArray<Diagnostic> Moved(ImmutableArray<Diagnostic> all) =>
-            [.. all.Select(d => moved.TryGetValue(d, out var known) ? known : moved[d] = d.Relocated(frame.Back))];
+            [.. all.Select(d => moved.TryGetValue(d, out var known) ? known : moved[d] = d.Relocated(new Passage(frame, Out: true)))];
         return new ModelingException(Message, Moved(Diagnostics), InnerException)
         {
-            Invalid = Invalid is { } invalid ? Relocation.Of(invalid, frame.Back) : null,
+            Invalid = Invalid is { } invalid ? Relocation.Of(invalid, new Passage(frame, Out: true)) : null,
             Operation = Operation,
             Cause = Cause is { } cause ? Moved(cause) : null,
             Unsaid = Unsaid,

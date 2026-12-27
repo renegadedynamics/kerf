@@ -25,6 +25,11 @@ namespace Kerf.Modeling;
 /// own allowance: a face off by more is a shell that isn't the solid's offset, and is refused with
 /// <see cref="ModelingDiagnostics.OffsetFailed"/>, its values <c>largest</c> (the furthest off) and <c>thickness</c>.
 /// </para>
+/// <para>
+/// Not measured, as the thickness says nothing of them: a point nearest an opening's edge, and a point of an opening's walls
+/// where they go straight in from a rounded edge of a flat opening (kernel decision 75003): no deeper than the thickness,
+/// right under the edge, its foot there the thickness from the surface.
+/// </para>
 /// </remarks>
 internal static class ShellReferee
 {
@@ -45,6 +50,18 @@ internal static class ShellReferee
         var depth = Math.Abs(thickness);
         var onInput = Math.Max(tolerance, 1e-7 * size);
         var openingSurfaces = openings.Select(f => f.AsSurface()).ToList();
+        // The rounded edges of the flat openings, from which an opening's walls go straight in (kernel decision 75003)
+        var rounded = thickness < 0 ? openings.SelectMany(o => Rounded(o, faces)).ToList() : [];
+        // Under such an edge, no deeper than the thickness, the solid is as thick beside the wall as the round there leaves it.
+        // Only where the wall's foot, the thickness below the edge, is the thickness from the solid's surface: past a round
+        // tighter than that it isn't, and a wall there is a wrong one. And only the rounds beside the opening may be nearer than
+        // the thickness: a bore in one of them is measured as anywhere
+        bool Straight(Point3D p) => rounded.Any(r => (r.At - p).Dot(r.Out) is var down && down >= -onInput && down <= depth + onInput
+                                                     && r.Edge.DistanceTo(p + down * r.Out) <= onInput
+                                                     && Nearest(faces, rims, p + (down - depth) * r.Out, depth, tolerance) is { } foot
+                                                     && foot.D + 2 * foot.Allowance + tolerance >= depth
+                                                     && (r.Others.Count == 0 || Nearest(r.Others, rims, p, depth, tolerance) is { } other
+                                                         && other.D + 2 * other.Allowance + tolerance >= depth));
         // Each point measured off the thickness by more than the tolerance, with how far, paired with its point
         var suspects = new List<(double Off, Point3D At)>();
         // Faces that couldn't be sampled at all (their mesh failed) and don't lie on the input: none of their points is
@@ -65,7 +82,7 @@ internal static class ShellReferee
                 continue;
             var measured = new List<(Point3D At, double D, double Allowance, ClosestFeatureKind Support)>();
             foreach (var p in points)
-                if (Nearest(faces, rims, p, depth, tolerance) is { } found)
+                if (!Straight(p) && Nearest(faces, rims, p, depth, tolerance) is { } found)
                     measured.Add((p, found.D, found.Allowance, found.Support));
             // A face lying on the input is one it kept
             if (measured.Count == 0 || measured.All(m => m.D <= onInput + 2 * m.Allowance))
@@ -105,6 +122,34 @@ internal static class ShellReferee
             return Wrong(shell, thickness, double.NaN,
                          $"{unsampled} face{(unsampled == 1 ? "" : "s")} it made couldn't be meshed to be measured, so the shell couldn't be confirmed");
         return null;
+    }
+
+    // The edges of a flat opening where a curved face runs on from it smoothly, each with a point of the opening's plane, the
+    // way out of it, and the kept faces that don't run on smoothly from the opening, at an edge or a corner of it
+    private static IEnumerable<(Edge Edge, Point3D At, Vector3D Out, List<(Face Face, BoundingBox Box, Lazy<FaceParameterClassifier> Uv)> Others)> Rounded(
+        Face opening, List<(Face Face, BoundingBox Box, Lazy<FaceParameterClassifier> Uv)> kept)
+    {
+        if (opening.GeometryKind != GeometryKind.Plane)
+            yield break;
+        var outwards = opening.NormalAt().Normalized();
+        bool Smooth(Face face, Point3D at)
+        {
+            if (!face.AsSurface().TryProjectNearest(at, out var on))
+                return false;
+            var normal = TopoUtil.FaceNormalVector(face, on.U, on.V);
+            // No normal at a pole, which is where a round corner of three rounds comes to the opening's corner
+            return normal.Magnitude <= 1e-12 || normal.Dot(outwards) > (1 - 1e-6) * normal.Magnitude;
+        }
+        var curved = kept.Where(f => f.Face.GeometryKind != GeometryKind.Plane).ToList();
+        var edges = opening.Edges().Select(e => (Edge: e, Beside: curved.Where(f => f.Face.Edges().Any(x => x.IsSame(e)))
+            .Any(f => new[] { 0.25, 0.5, 0.75 }.All(t => Smooth(f.Face, e.PositionAt(t)))))).Where(e => e.Beside).Select(e => e.Edge).ToList();
+        if (edges.Count == 0)
+            yield break;
+        var corners = opening.Vertices();
+        var others = kept.Where(f => !curved.Contains(f) || !(f.Face.Edges().Any(x => edges.Any(e => e.IsSame(x)))
+            || f.Face.Vertices().Any(v => corners.Any(c => c.IsSame(v)) && Smooth(f.Face, v.Center())))).ToList();
+        foreach (var edge in edges)
+            yield return (edge, edge.PositionAt(0.5), outwards, others);
     }
 
     // How far a point at distance d from the input is off the thickness: with the arc join, or where its nearest point is

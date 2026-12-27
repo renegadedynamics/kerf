@@ -171,13 +171,14 @@ IReadOnlyList<Shape> capFaces = spun.Value.History.Generated(profile);   // what
 Shape cut;
 if (LocalFrame.For([block, tool]) is { } frame)
     using (frame.Use())   // messages give the points where the shapes are
-        cut = BooleanOperations.Cut(block.Moved(frame.Into), tool.Moved(frame.Into)).Value.Shape.Moved(frame.Back);
+        cut = frame.MovedBack(BooleanOperations.Cut(block.Moved(frame.Into), tool.Moved(frame.Into)).Value.Shape);
 else
     cut = BooleanOperations.Cut(block, tool).Value.Shape;
 ```
 
 Every place given with the operation, a point, a plane or an axis, has to be moved by `Into` as well, and the shapes of its
-history and diagnostics by `Back`.
+history and diagnostics taken out by `MovedBack` of the same frame. The shift goes to the geometry within the shapes, so no
+`Placement` holds it (decision 87707); an edge's `TryGetLocalCurve` gives it with the curve.
 
 ## From OCCT.NET
 

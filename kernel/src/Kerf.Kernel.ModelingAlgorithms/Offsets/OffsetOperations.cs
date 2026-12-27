@@ -153,7 +153,7 @@ public static partial class OffsetOperations
                 }
                 // With no openings it's the offset, turned inside out when outwards (OCCT's MakeThickSolid); with them, a wall
                 return Checked(plain, thickness, options, "The thick solid", [.. faces.Select(static f => (Face)f)], isWall: !faces.IsEmpty(), reversed: faces.IsEmpty() && thickness > 0,
-                               (on, open, d, o, p) => Thick<Shape>(on, Listed(open), d, o, "The thick solid", p, cancellationToken), progress, cancellationToken);
+                               (on, open, d, o, p) => Thick<Shape>(on, Listed(open), d, o, "The thick solid", on.IsSame(plain), p, cancellationToken), progress, cancellationToken);
             });
         }
 
@@ -269,7 +269,7 @@ public static partial class OffsetOperations
                     faces.Append(own(face));
                 }
                 return Checked(plain, thickness, options, "The hollow solid", [.. faces.Select(static f => (Face)f)], isWall: true, reversed: false,
-                               (on, open, d, o, p) => Thick<Solid>(on, Listed(open), d, o, "The hollow solid", p, cancellationToken), progress, cancellationToken);
+                               (on, open, d, o, p) => Thick<Solid>(on, Listed(open), d, o, "The hollow solid", on.IsSame(plain), p, cancellationToken), progress, cancellationToken);
             });
         }
     }
@@ -288,6 +288,12 @@ public static partial class OffsetOperations
             ? Result<ShapeWithHistory<T>>.Success(built, [.. made.Diagnostics, grown])
             : made;
     }
+
+    /// <summary>A solid's whole offset, checked, on the way to another operation's result: not made again on a scaled copy where it
+    /// fails, as that operation is itself (decision 75003).</summary>
+    internal static Result<ShapeWithHistory<Shape>> OffsetOnce(Shape s, double distance, OffsetOptions options, bool scaledToo, CancellationToken cancellationToken) =>
+        InexactFits.Watched(() => CheckedMade(s, distance, options with { CheckResult = true }, "The offset's result", [], isWall: false, reversed: false,
+                                              (on, _, d, o, p) => OffsetShape(on, d, o, p, cancellationToken), null, cancellationToken, scaledToo: scaledToo));
 
     // How many times the tolerance asked (or the input's, if larger) a result's tolerance may grow before it is said
     private const double GrownFactor = 100;
@@ -329,7 +335,7 @@ public static partial class OffsetOperations
     }
 
     private static Result<ShapeWithHistory<T>> CheckedMade<T>(Shape input, double distance, OffsetOptions options, string what, Face[] openings, bool isWall, bool reversed,
-                                               Rebuild<T> rebuild, IProgress<double>? progress, CancellationToken cancellationToken)
+                                               Rebuild<T> rebuild, IProgress<double>? progress, CancellationToken cancellationToken, bool scaledToo = true)
         where T : struct, IShape<T>
     {
         Result<ShapeWithHistory<T>> Build(OffsetOptions o, IProgress<double>? p) => rebuild(input, openings, distance, o, p);
@@ -366,7 +372,7 @@ public static partial class OffsetOperations
         // failure stands, with a note that the retry was made. Not where faces facing each other meet: that is the failure's
         // reason at any scale
         // Decision 3554: at every size, a large part scaled down as a small one is scaled up
-        if (Scaled.Exponent(input, anySize: true) is { } k && Scaled.Retryable(wrong ?? made.Error) && Meet() is null)
+        if (scaledToo && Scaled.Exponent(input, anySize: true) is { } k && Scaled.Retryable(wrong ?? made.Error) && Meet() is null)
         {
             return ScaledRetry(k, FirstFailure);
         }
@@ -452,6 +458,11 @@ public static partial class OffsetOperations
             if (Crossing(input, distance, join, openings, outward, result.History, what) is { } crossing)
             {
                 return crossing;
+            }
+            // Decision 75004
+            if (OffsetOpenings.Covered(outward, input, openings, distance, join, what) is { } covered)
+            {
+                return covered;
             }
             Diagnostic? reach = OffsetReach.Check(input, distance, join, outward, openings, isWall ? OffsetReach.Kind.Wall : OffsetReach.Kind.Offset,
                                                   what, cancellationToken);
@@ -717,7 +728,7 @@ public static partial class OffsetOperations
 
     // OCCT's thick solid, of the type asked for: a hollow solid is a solid, a thick solid whatever OCCT makes
     private static Result<ShapeWithHistory<T>> Thick<T>(Shape s, NCollection_List<Shape> faces, double thickness, OffsetOptions options, string what,
-                                             IProgress<double>? progress, CancellationToken cancellationToken)
+                                             bool first, IProgress<double>? progress, CancellationToken cancellationToken)
         where T : struct, IShape<T> =>
         EngineOperation.Run<T>(range =>
         {
@@ -725,6 +736,12 @@ public static partial class OffsetOperations
             if (OffsetLimits.PointUnread(s, thickness, [.. faces.Select(static f => (Face)f)], what) is { } unread)
             {
                 return new EngineOutcome(false, static () => default, Failure: unread);
+            }
+            // Decision 75003: a flat opening with rounded edges, which the engine shuts. Not on a copy scaled after that failed: it makes no
+            // more of one there, at twice the cost
+            if (first && OffsetPlugs.Open(s, [.. faces.Select(static f => (Face)f)], thickness, options, cancellationToken) is { } plugged)
+            {
+                return plugged;
             }
             if (OffsetLimits.NotStraight(s, thickness, options.Join, options.Tolerance, [.. faces.Select(static f => (Face)f)], what) is { } notStraight)
             {

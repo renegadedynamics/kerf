@@ -442,7 +442,7 @@ internal sealed class AssuranceStatements
     }
 
     /// <summary>These, their faces moved by <paramref name="by"/>.</summary>
-    internal AssuranceStatements Moved(Placement by)
+    internal AssuranceStatements Moved(Passage by)
     {
         var moved = Copy();
         for (int i = 0; i < moved.Faces.Count; i++)

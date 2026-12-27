@@ -676,7 +676,7 @@ internal class TransferParametersProjAnalysis : TransferParametersAnalysis
 
         // update tolerance
         bool            needUpdate = false;
-        Point3D          pv        = ((BrepTVertex)anewV.TShape()!).Pnt();
+        Point3D          pv        = ((BrepTVertex)anewV.TShape()!).Drawn();
         Placement toLoc      = toedge.Placement;
         // Kerf: frozen: OCCT iterates toedge's ChangeCurves(); it only reads them
         NCollection_List<CurveRepresentation>.Iterator toitcr =
@@ -695,7 +695,7 @@ internal class TransferParametersProjAnalysis : TransferParametersAnalysis
             Curve2D ac2d1    = toGC.PCurve()!;
             Point2D     p2d     = ac2d1.Value(apar);
             Point3D       p3d     = surface1.Value(p2d.X, p2d.Y);
-            p3d = p3d.Transformed(l.Transform);
+            p3d = p3d.Transformed(((BrepTVertex)anewV.TShape()!).FromDrawn(l).Transform);
             double adist = pv.DistanceTo(p3d);
             if (adist > tol)
             {

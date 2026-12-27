@@ -75,7 +75,7 @@ public sealed class ModelHistory
 
     /// <summary>This record with every shape it names moved by <paramref name="by"/>: that of an operation that ran on its inputs
     /// moved, where they are.</summary>
-    internal ModelHistory Moved(Placement by)
+    internal ModelHistory Moved(Passage by)
     {
         // Removals first: a relation said after it doesn't take one back, and one said before it is lost
         var entries = _wrapped.Entries.Select(e => new ShapeHistoryEntry(Relocation.Of(e.Initial, by), e.Kind, [.. e.Results.Select(r => Relocation.Of(r, by))])).ToList();

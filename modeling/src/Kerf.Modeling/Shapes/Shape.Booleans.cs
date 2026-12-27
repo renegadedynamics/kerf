@@ -526,7 +526,7 @@ public static partial class ShapeExtensions
                                                 IReadOnlyList<UnsidedPiece> Unsided, Diagnostic? Wrong = null)
     {
         /// <summary>The split moved by <paramref name="by"/>.</summary>
-        internal SortedSplit Moved(Placement by)
+        internal SortedSplit Moved(Passage by)
         {
             ShapeList<Shape> All(ShapeList<Shape> pieces) => new(pieces.Select(p => Relocation.Of(p, by)));
             return new(All(Pieces), All(Top), All(Bottom),

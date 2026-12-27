@@ -3542,8 +3542,8 @@ Shape whole = Kerf.Booleans.BooleanOperations.Fuse([plate], [Extrude([ring, tab]
 - **Parts far from the origin.** A coordinate is rounded to about 2.2e-16 of its size: 1e8 mm away that is 2.2e-8 mm,
   a fifth of the kernel's 1e-7. A part drawn near the origin and placed further from it than 1,024 times its size keeps
   its digits: Booleans, `Split`, `Clean`, `Offset`, `Hollow`, `Extrude`, `Revolve`, `Rib`, `Chamfer` and `Fillet` work on it near the
-  origin and move the result back by a placement, so the result carries one (`Shape.Placement`), and its faces' surfaces are
-  in their own frame. A part whose geometry was drawn far off has lost them. Fillets and sweeps of such a part are
+  origin and move the result back; its `Placement` is what it would have been anyway. Of one of its edges, apply the
+  placement `TryGetLocalCurve` gives with the curve; `TryGetCurve` and `TryGetSurface` give the world's coordinates. A part whose geometry was drawn far off has lost them. Fillets and sweeps of such a part are
   worked out near the origin and moved back (the history and the diagnostics' shapes are the part's own; a message
   says the shift and what to add to a point in it); where the result moved back isn't valid with the tolerances it
   had near the origin, they are raised to the numeric floor there (50 times the double precision of its largest

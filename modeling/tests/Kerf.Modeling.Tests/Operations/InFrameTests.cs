@@ -1,4 +1,4 @@
-// Lane FRM (0.14.0): the operations that work near the origin on parts placed far from it (InFrame, the kernel's LocalFrame).
+﻿// Lane FRM (0.14.0): the operations that work near the origin on parts placed far from it (InFrame, the kernel's LocalFrame).
 // Decisions 87701 to 87706.
 using System.Reflection;
 using System.Text.RegularExpressions;
@@ -68,6 +68,46 @@ public class InFrameTests
         var marked = typeof(Part).Assembly.GetTypes().SelectMany(t => t.GetMethods(BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.DeclaredOnly))
             .Where(m => m.GetCustomAttribute<NearOriginAttribute>() is not null).Select(m => m.Name).Order(StringComparer.Ordinal);
         Assert.Equal(marked, run);
+    }
+
+    // Every public operation of the layer: the work it runs near the origin, or why it runs where the parts are. One added is
+    // written here only after asking which it is
+    private const string Later = "works where the parts are: left for 0.15.0", Measures = "reads or measures the shapes, and works out none by an algorithm with tolerances", Moves = "places, copies or scales, and works out no geometry";
+
+    private static readonly Dictionary<string, string> PublicOperations = new()
+    {
+        ["Add"] = "BoolOpNear", ["Subtract"] = "BoolOpNear", ["Intersect"] = "BoolOpNear", ["Chamfer"] = "ChamferNear, CornerToolsNear", ["Clean"] = "CleanNear",
+        ["Extrude"] = "ExtrudeNear", ["Fillet"] = "FilletNear", ["Hollow"] = "HollowNear", ["Offset"] = "OffsetNear", ["OffsetFaces"] = "FacesOffsetNear",
+        ["Revolve"] = "RevolveNear, RevolveUntilNear", ["Rib"] = "RibsNear", ["Web"] = "RibsNear", ["Split"] = "BoolOpNear, SplitSortedNear",
+        ["CutHole"] = "BoolOpNear", ["CutCounterBoreHole"] = "BoolOpNear", ["CutCounterSinkHole"] = "BoolOpNear",
+        ["Draft"] = Later, ["FullRound"] = Later, ["Loft"] = Later, ["SurfaceLoft"] = Later, ["Pipe"] = Later, ["Sweep"] = Later, ["Section"] = Later, ["Thicken"] = Later,
+        ["Project"] = Later, ["Sew"] = Later, ["MeshToSolid"] = Later, ["MeshToSolids"] = Later,
+        ["ConnectEdges"] = Later, ["ConvexHull"] = Later, ["Enclose"] = Later, ["FillOutline"] = Later, ["FindRegions"] = Later, ["FromViews"] = Later, ["Interpolate"] = Later, ["Trace"] = Later,
+        ["BoundingBox"] = Measures, ["Openings"] = Measures, ["ProjectPoints"] = Measures, ["ProjectWorkplane"] = Measures, ["TangentChain"] = Measures, ["ParentsOf"] = Measures,
+        ["Edges"] = Measures, ["Faces"] = Measures, ["Shells"] = Measures, ["Solids"] = Measures, ["Vertices"] = Measures, ["Wires"] = Measures,
+        ["EdgesDerivedFrom"] = Measures, ["FacesDerivedFrom"] = Measures, ["VerticesDerivedFrom"] = Measures, ["EdgesMadeBy"] = Measures, ["FacesMadeBy"] = Measures, ["VerticesMadeBy"] = Measures,
+        ["Tagged"] = Measures, ["TaggedEdge"] = Measures, ["TaggedFace"] = Measures, ["TaggedVertex"] = Measures,
+        ["Mirror"] = Moves, ["Scale"] = Moves,
+    };
+
+    [Fact]
+    public void Every_public_operation_is_run_there_or_said_why_not()
+    {
+        // The operations' own class, and what a shape's own members make of it: not the makers of objects ("Make"), nor files
+        static bool OfAShape(MethodInfo m) => !m.IsStatic ? typeof(IShape).IsAssignableFrom(m.DeclaringType)
+            : m.GetParameters() is [var first, ..] && (typeof(IShape).IsAssignableFrom(first.ParameterType) || first.ParameterType.IsGenericParameter);
+        static bool Makes(Type t) => t.IsGenericType && t.GetGenericTypeDefinition() == typeof(Result<>)
+            && (typeof(IShape).IsAssignableFrom(t.GetGenericArguments()[0]) || t.GetGenericArguments()[0].IsGenericParameter || t.GetGenericArguments()[0].Name.StartsWith("ShapeList", StringComparison.Ordinal));
+        var names = typeof(Part).Assembly.GetExportedTypes()
+            .SelectMany(t => t.GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.Instance | BindingFlags.DeclaredOnly))
+            .Where(m => m.DeclaringType == typeof(Kerf.Modeling.Operations) || (OfAShape(m) && Makes(m.ReturnType) && m.Name != "Make") || m.Name == "Clean")
+            .Select(m => m.Name).Distinct().Order(StringComparer.Ordinal).ToList();
+        string[] unsaid = [.. names.Except(PublicOperations.Keys)], gone = [.. PublicOperations.Keys.Except(names)];
+        Assert.True(unsaid.Length == 0 && gone.Length == 0, $"not said: {string.Join(", ", unsaid)}; not there: {string.Join(", ", gone)}");
+        var works = typeof(Part).Assembly.GetTypes().SelectMany(t => t.GetMethods(BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.DeclaredOnly))
+            .Where(m => m.GetCustomAttribute<NearOriginAttribute>() is not null).Select(m => m.Name).ToHashSet(StringComparer.Ordinal);
+        foreach (var (name, how) in PublicOperations.Where(o => o.Value is not (Later or Measures or Moves)))
+            Assert.All(how.Split(", "), w => Assert.Contains(w, works));
     }
 
     [Fact]
@@ -234,9 +274,8 @@ public class InFrameTests
         Assert.Equal(Size(near.Shape), Size(home), 1e-8 * Size(near.Shape) + 100 * tolerance);
         foreach (var vertex in home.Vertices())
             Assert.True(near.Vertices().Min(v => v.Point.DistanceTo(vertex.Point)) < tolerance, $"no vertex of the near one is at {vertex.Point}");
-        // The result is placed: nothing of it was drawn far off
-        foreach (var vertex in there.Vertices())
-            Assert.True(vertex.AsShape().Placement.Transform.TranslationPart.Magnitude > 0.9 * far, "drawn far off");
+        // Nothing of it was drawn far off: a further operation has a frame too
+        Assert.NotNull(LocalFrame.For([there.Shape]));
         Assert.True(there.Vertices().Max(v => v.Tolerance) <= 2 * near.Vertices().Max(v => v.Tolerance) + 1e-12);
         // How it was made, how sure it is, and what was said
         Assert.Equal(near.Assurance.Class, there.Assurance.Class);
@@ -247,6 +286,219 @@ public class InFrameTests
             static (int, int, int) Count(ModelHistory h) => (h.ToHistory().Entries.Count(e => e.Kind == ShapeHistoryKind.Modified), h.ToHistory().Entries.Count(e => e.Kind == ShapeHistoryKind.Generated),
                                                              h.ToHistory().Entries.Count(e => e.Kind == ShapeHistoryKind.Removed));
             Assert.Equal(Count(record), Count(there.History!));
+        }
+    }
+
+    // ---- a result's placement is what it would have been without the frame ----
+
+    // Every public member that reads a shape's placement, sets it, or works from it, by its name. What each gives is read as
+    // figures: of the shape given back, its placement and its vertices
+    private static readonly Dictionary<string, Func<Shape, object?>> PlacementMembers = new()
+    {
+        ["Placement"] = s => s.Placement,
+        ["Position"] = s => s.Position,
+        ["Orientation"] = s => s.Placement.ToEulerAngles() is var (a, b, c) ? new Vector3D(a.Degrees, b.Degrees, c.Degrees) : null,
+        ["Located"] = s => s.Located(At(1, 2, 3)),
+        ["Moved"] = s => s.Moved(At(1, 2, 3) * Placement.Rotation(D(10), D(20), D(30))),
+        ["WithPosition"] = s => s.WithPosition(default),
+        ["WithEulerAngles"] = s => s.WithEulerAngles(D(10), D(20), D(30)),
+        ["Rotated"] = s => s.Rotated(Axis3D.ZAxis, D(35)),
+        ["Rotated, the geometry"] = s => s.Rotated(Axis3D.ZAxis, D(35), transformGeometry: true),
+        ["Translated"] = s => s.Translated(new Vector3D(3, 4, 5)),
+        ["Translated, the geometry"] = s => s.Translated(new Vector3D(3, 4, 5), transformGeometry: true),
+        ["Mirrored"] = s => s.Mirrored(Frame3D.YZ),
+        ["Scaled"] = s => ShapeOperations.Scaled(s, 2),
+        ["Scaled, each way"] = s => ShapeOperations.Scaled(s, new Vector3D(1, 2, 3)),
+        ["TransformGeometry"] = s => ShapeOperations.TransformGeometry(s, new GeneralTransform3D()),
+        ["TransformShape"] = s => ShapeOperations.TransformShape(s, new GeneralTransform3D()),
+        ["Scale"] = s => Scale(ModelShape.For(s), 2).Shape,
+        ["Mirror"] = s => Mirror(ModelShape.For(s), Frame3D.YZ).Shape,
+        ["a model shape's Position"] = s => ModelShape.For(s).Position,
+        ["a model shape's WithPosition"] = s => ModelShape.For(s).WithPosition(default).Shape,
+        ["a model shape's WithEulerAngles"] = s => ModelShape.For(s).WithEulerAngles(D(10), D(20), D(30)).Shape,
+        ["a model shape's Located"] = s => ModelShape.For(s).Located(At(1, 2, 3)).Shape,
+        ["Transformed"] = s => s.Transformed(At(1, 2, 3).Transform).Value.Shape,
+        ["Transformed, a copy"] = s => s.Transformed(At(1, 2, 3).Transform, copyGeometry: true).Value.Shape,
+    };
+
+    private static double[]? Figures(Func<Shape, object?> member, Shape s)
+    {
+        object? given;
+        try
+        {
+            given = member(s);
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            return null; // One that refuses this kind of shape refuses it both ways
+        }
+        static double[] Of(Placement p)
+        {
+            var (o, x, z) = (p.Origin, p.Frame.XDirection, p.Frame.ZDirection);
+            return [o.X, o.Y, o.Z, x.X, x.Y, x.Z, z.X, z.Y, z.Z];
+        }
+        static double[] Points(Shape shape)
+        {
+            var points = shape.Vertices().Select(v => v.Point).ToList();
+            return points.Count == 0 ? [] : [points.Average(p => p.X), points.Average(p => p.Y), points.Average(p => p.Z),
+                points.Max(p => p.X), points.Max(p => p.Y), points.Max(p => p.Z), points.Min(p => p.X), points.Min(p => p.Y), points.Min(p => p.Z)];
+        }
+        return given switch
+        {
+            Placement p => Of(p),
+            Point3D p => [p.X, p.Y, p.Z],
+            Vector3D v => [v.X, v.Y, v.Z],
+            Shape shape => [.. Of(shape.Placement), .. Points(shape)],
+            _ => throw new InvalidOperationException("not read: " + given),
+        };
+    }
+
+    // The same operation without the frame: none is opened inside another
+    private static T WithoutFrame<T>(Func<T> work)
+    {
+        using var other = LocalFrame.For([((Part)new Box(1, 1, 1)).Shape.Moved(At(1e6, 0, 0))])!.Use();
+        return work();
+    }
+
+    public static TheoryData<string> CaseNames => [.. Cases.Keys];
+
+    [Theory]
+    [MemberData(nameof(CaseNames))]
+    public void Every_shape_of_a_result_is_placed_as_without_the_frame(string name)
+    {
+        int compared = 0;
+        var wrong = new List<string>();
+        foreach (var world in (Placement[])[World(2.5e5), At(1.5e5, 0, 0), At(0, 3e5, 0)])
+        {
+            var made = Cases[name](world);
+            Assert.NotNull(LocalFrame.For([made.Shape]));
+            var expected = WithoutFrame(() => Cases[name](world));
+            var differ = Differing(name, made.Shape, expected.Shape);
+            // And of a further operation on it, moved about between
+            if (differ is { Count: 0 } && made.Dim == 3)
+                differ = Differing(name + ", cut again", Again(made, world), WithoutFrame(() => Again(expected, world))) ?? [];
+            if (differ is null)
+                continue;
+            compared++;
+            wrong.AddRange(differ);
+            // Which way up a 2D fillet takes its plane, and with it where it puts its edges, turns on rounding, near the origin
+            // too: one place where the two agree is enough
+            if (differ.Count == 0 && name is "fillet a curve" or "fillet a sketch")
+                wrong.Clear();
+        }
+        Assert.True(compared > 0 && wrong.Count == 0, $"{name}: compared at {compared}, {wrong.Count} differ: {string.Join("; ", wrong.Distinct().Take(4))}");
+
+        static Shape Again(ModelShape s, Placement w)
+        {
+            var moved = new Part(s.Shape).Moved(At(5, 6, 7));
+            return Get(moved.Subtract(At(5, 6, 7) * P(w, At(4, 3, 0) * (Part)new Cylinder(1, 90)))).Shape;
+        }
+    }
+
+    private static string Said(Func<Shape, object?>? member, Shape s) =>
+        member is null ? "" : string.Join(" ", (Figures(member, s) ?? []).Select(f => f.ToString("G9", System.Globalization.CultureInfo.InvariantCulture)));
+
+    // Which of the shapes of the one are placed as none of the other's; null where the other has edges left in two, as without the
+    // frame some have, so that there is no telling
+    private static List<string>? Differing(string name, Shape made, Shape expected)
+    {
+        const double tolerance = 1e-5;
+        if ((made.Faces().Count, made.Edges().Count, made.Vertices().Count) != (expected.Faces().Count, expected.Edges().Count, expected.Vertices().Count))
+            return null;
+        var wrong = new List<string>();
+        foreach (var (kind, ours, theirs) in ((string, IEnumerable<Shape>, IEnumerable<Shape>)[])[
+            ("the result", [made], [expected]),
+            ("solid", made.Solids().Select(s => (Shape)s), expected.Solids().Select(s => (Shape)s)),
+            ("shell", made.Shells().Select(s => (Shape)s), expected.Shells().Select(s => (Shape)s)),
+            ("face", made.Faces().Select(s => (Shape)s), expected.Faces().Select(s => (Shape)s)),
+            ("wire", made.Wires().Select(s => (Shape)s), expected.Wires().Select(s => (Shape)s)),
+            ("edge", made.Edges().Select(s => (Shape)s), expected.Edges().Select(s => (Shape)s)),
+            ("vertex", made.Vertices().Select(s => (Shape)s), expected.Vertices().Select(s => (Shape)s))])
+        {
+            var others = theirs.ToList();
+            var figures = new Dictionary<(string, int), double[]?>();
+            foreach (var shape in ours)
+            {
+                // The same one in the other: by its middle and size, then by what most members give
+                string[] best = ["nothing there"];
+                int nearest = 0;
+                for (int i = 0; i < others.Count && best.Length > 0; i++)
+                {
+                    var differ = new List<string>();
+                    foreach (var (member, read) in PlacementMembers)
+                    {
+                        if (!figures.TryGetValue((member, i), out var theirsRead))
+                            figures[(member, i)] = theirsRead = Figures(read, others[i]);
+                        var oursRead = Figures(read, shape);
+                        if (oursRead?.Length != theirsRead?.Length || oursRead is not null && oursRead.Zip(theirsRead!).Any(p => !(Math.Abs(p.First - p.Second) <= tolerance)))
+                            differ.Add(member);
+                    }
+                    if (i == 0 || differ.Count < best.Length)
+                        (best, nearest) = ([.. differ], i);
+                }
+                if (best.Length > 0)
+                    wrong.Add($"{kind}: {string.Join(", ", best)}; for its {best[0]} [{Said(PlacementMembers.GetValueOrDefault(best[0]), shape)}], without [{(others.Count == 0 ? "" : Said(PlacementMembers.GetValueOrDefault(best[0]), others[nearest]))}]");
+            }
+        }
+        return [.. wrong.Select(w => name + ", " + w)];
+    }
+
+    /// <summary>A public member that reads or sets a placement, added, is compared above too, or is said here to work from the
+    /// geometry alone.</summary>
+    [Fact]
+    public void Every_member_that_works_from_a_placement_is_compared()
+    {
+        string[] fromGeometry = ["CenterPlacement", "PlacementAt", "Placements", "DistributePlacements", "PositionAt", "Positions"];
+        var name = new Regex("^(get_)?(Placement|Position|Located|Moved|With(Position|Euler)|Rotated|Translated|Mirrored?$|Scaled?$|Transform(Geometry|Shape|ed)$|CenterPlacement|DistributePlacements)");
+        var found = typeof(Part).Assembly.GetExportedTypes().Concat(typeof(ShapeOperations).Assembly.GetExportedTypes()).Distinct()
+            .Where(t => t.IsAbstract && t.IsSealed).SelectMany(t => t.GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly))
+            .Where(m => m.GetParameters() is [var first, ..] && (typeof(IShape).IsAssignableFrom(first.ParameterType) || first.ParameterType.IsGenericParameter))
+            .Select(m => m.Name).Where(n => name.IsMatch(n)).Select(n => n.Replace("get_", "", StringComparison.Ordinal)).Distinct().Order(StringComparer.Ordinal).ToList();
+        Assert.NotEmpty(found);
+        string[] missed = [.. found.Except(fromGeometry).Where(n => !PlacementMembers.Keys.Any(k => k.Split(',')[0] == n))];
+        Assert.True(missed.Length == 0, string.Join(", ", missed));
+    }
+
+    /// <summary>The review's own: a hollow box 39 m off, scaled, put at the origin and turned.</summary>
+    [Fact]
+    public void A_far_hollow_scales_and_turns_about_the_origin()
+    {
+        var made = Get(Hollow(P(At(39000, 0, 0), new Box(30, 20, 10)), -1));
+        Assert.NotNull(LocalFrame.For([made.Shape]));
+        Assert.True(made.Position.IsNear(default));
+        Assert.Equal(78000, Scale(made, 2).Shape.BoundsOrThrow().Center.X, 1e-6);
+        Assert.Equal(39000, made.WithPosition(default).Shape.BoundsOrThrow().Center.X, 1e-6);
+        Assert.True(made.WithEulerAngles(D(0), D(0), D(90)).Shape.BoundsOrThrow().Center.IsNear(new Point3D(0, 39000, 0), 1e-6));
+        Assert.All(made.Solids(), s => Assert.True(((Shape)s).Placement.IsIdentity));
+    }
+
+    /// <summary>Written and read, copied, and made from its text, a result is the same shape where it is.</summary>
+    [Theory]
+    [InlineData("cut")]
+    [InlineData("fillet")]
+    [InlineData("offset a part")]
+    public void A_result_is_written_where_it_is(string name)
+    {
+        var made = Cases[name](World(1e5));
+        var expected = WithoutFrame(() => Cases[name](World(1e5)));
+        foreach (var through in (string[])["brep", "step", "a copy"])
+        {
+            using var stream = new MemoryStream();
+            if (through == "brep")
+                Assert.True(Exporters3D.ExportBrep(made, stream).IsSuccess);
+            else if (through == "step")
+                Assert.True(Exporters3D.ExportStep(made, stream).IsSuccess);
+            stream.Position = 0;
+            var read = through switch
+            {
+                "brep" => Get(Importers.ImportBrep(stream)).Shape,
+                "step" => Get(Importers.ImportStep(stream)).Shape,
+                _ => made.Shape.Transformed(Transform3D.Identity, copyGeometry: true).Value.Shape,
+            };
+            Assert.True(read.IsValid);
+            Assert.True(read.BoundsOrThrow().Center.IsNear(expected.Shape.BoundsOrThrow().Center, 1e-6));
+            Assert.Equal(expected.Volume, read.Volume, 1e-3);
+            Assert.Equal(made.Vertices().Count, read.Vertices().Count);
         }
     }
 

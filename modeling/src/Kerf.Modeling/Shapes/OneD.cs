@@ -502,7 +502,7 @@ internal static class OneD
             }
             var adaptor = edge.AsCurve();
             // Fit only the part of the offset curve the edge uses, as it lies before the edge's placement
-            edge.TryGetLocalCurve(out var curve, out _, out _);
+            edge.TryGetLocalCurve(out var curve, out _, out var placement);
             var trimmed = new TrimmedCurve3D(curve!, adaptor.Range.Minimum, adaptor.Range.Maximum);
             // GeomConvert_ApproxCurve within a tenth of the tolerance
             var options = new ConversionOptions
@@ -518,7 +518,7 @@ internal static class OneD
             var spline = Failures.Get(trimmed.ToBSpline(options), () => "offset curve as a B-spline");
             var made = Failures.Get(Edge.FromCurve(spline), () => "edge");
             // The curve is stored without the placement or direction of its edge
-            var placed = made.Located(edge.Placement);
+            var placed = made.Located(placement);
             fitted.Add(placed.Oriented(edge.Orientation));
         }
         // The edges came from the wire with its direction applied, so the new wire winds the same way

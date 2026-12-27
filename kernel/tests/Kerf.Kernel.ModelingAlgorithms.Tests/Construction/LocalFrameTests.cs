@@ -45,9 +45,45 @@ public class LocalFrameTests
         Shape block = At(Box(10), 1e7);
         Shape tool = At(Box(4).Moved(Placement.Translation(3, 3, 8)), 1e7);
         LocalFrame frame = LocalFrame.For([block, tool])!;
-        Shape cut = BooleanOperations.Cut(block.Moved(frame.Into), tool.Moved(frame.Into)).Value.Shape.Moved(frame.Back);
+        Shape cut = frame.MovedBack(BooleanOperations.Cut(block.Moved(frame.Into), tool.Moved(frame.Into)).Value.Shape);
         Assert.Equal(5, cut.Faces().Count(f => block.Faces().Any(g => g.IsSame(f))));
         Assert.Equal(1000 - 32, cut.IntegrateVolumeOrThrow(), 1e-6);
+    }
+
+    // Decision 87707: what was made there has no placement of the frame's, and is where it was, to the bit of the coordinates
+    // near the origin: moved in again, its points, edges, faces and meshes meet as they did
+    [Theory]
+    [InlineData(1e6)]
+    [InlineData(1e9)]
+    public void What_was_made_there_has_the_placement_it_would_have_had(double far)
+    {
+        Shape block = At(Box(10), far), tool = At(Solid.Cylinder(2, 30).Value.Shape.AsShape(), far);
+        LocalFrame frame = LocalFrame.For([block, tool])!;
+        Shape inside = BooleanOperations.Cut(block.Moved(frame.Into), tool.Moved(frame.Into)).Value.Shape;
+        _ = new Kerf.Engine.Meshing.IncrementalMesh(inside, 0.05);
+        Shape cut = frame.MovedBack(inside);
+
+        Assert.True(cut.Placement.IsIdentity);
+        Assert.All(cut.AllSolids(), s => Assert.True(((Shape)s).Placement.IsIdentity));
+        Assert.True(cut.IsSame(frame.MovedBack(inside)));
+        Assert.True(cut.Validate().IsValid);
+        // The same data is the same outside, in whatever it is held
+        Assert.All(inside.AllEdges(), e => Assert.Contains(cut.AllEdges(), o => o.IsSame(frame.MovedBack(e))));
+
+        LocalFrame again = LocalFrame.For([cut])!;
+        Shape home = cut.Moved(again.Into);
+        Vector3D apart = again.Into.Transform.TranslationPart - frame.Into.Transform.TranslationPart;
+        Assert.Equal(inside.AllVertices().Select(v => v.Point + apart), home.AllVertices().Select(v => v.Point));
+        Assert.Equal(inside.IntegrateVolumeOrThrow(), home.IntegrateVolumeOrThrow(), 1e-9);
+        foreach (Face face in home.AllFaces())
+        {
+            Kerf.Engine.Meshing.Triangulation mesh = Kerf.Engine.Topology.Brep.Tool.Triangulation(face, out Placement at)!;
+            Assert.True(face.TryGetSurface(out Surface? surface));
+            for (int i = 1; i <= mesh.NodeCount; i++)
+            {
+                Assert.True(surface.Value(mesh.UVNode(i).X, mesh.UVNode(i).Y).DistanceTo(mesh.Node(i).Transformed(at.Transform)) < 1e-7 + 1e-15 * far);
+            }
+        }
     }
 
     [Fact]

@@ -32,7 +32,7 @@ internal static class Validity
         bool own = !shape.Placement.IsIdentity && IsMove(shape.Placement.Transform);
         Shape drawn = own ? shape.Located(new Placement()) : shape;
         Placement back = own ? shape.Placement : Placement.Identity;
-        return drawn.Type is ShapeKind.Compound or ShapeKind.CompositeSolid && LocalFrame.For([drawn]) is { } frame
+        return LocalFrame.For([drawn]) is { } frame
             ? new DrawnShape(drawn.MovedAsPlacement(frame.Into), back * frame.Back, frame, own)
             : new DrawnShape(drawn, back, null, own);
     }

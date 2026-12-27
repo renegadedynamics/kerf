@@ -256,9 +256,9 @@ internal sealed class HistoryLog : IDisposable
             return null;
         if (_records.TryGetValue(shape, out var record) || _read is not null && _read.TryGetValue(shape, out record))
             return record;
-        if (_frame is null || _outer!.Find(shape.Moved(_frame.Back)) is not { } outside)
+        if (_frame is null || _outer!.Find(Relocation.Of(shape, new Passage(_frame, Out: true))) is not { } outside)
             return null;
-        return _read![shape] = outside.Moved(_frame.Into);
+        return _read![shape] = outside.Moved(new(_frame, Out: false));
     }
 
     /// <summary>Closes the log.</summary>
@@ -272,8 +272,8 @@ internal sealed class HistoryLog : IDisposable
         foreach (var (shape, record) in _records)
         {
             if (!moved.TryGetValue(record, out var outside))
-                moved[record] = outside = record.Moved(_frame.Back);
-            _outer.Note(shape.Moved(_frame.Back), outside);
+                moved[record] = outside = record.Moved(new(_frame, Out: true));
+            _outer.Note(Relocation.Of(shape, new Passage(_frame, Out: true)), outside);
         }
     }
 }

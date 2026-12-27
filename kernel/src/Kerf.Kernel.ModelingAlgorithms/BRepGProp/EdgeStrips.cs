@@ -1139,8 +1139,8 @@ internal sealed class EdgeStrips
                     continue;
                 }
 
-                Point3D p = tv.Pnt();
-                Placement where = Below(at, v);
+                Point3D p = tv.Drawn();
+                Placement where = Below(at, v) * tv.Location();
                 if (!where.IsIdentity)
                 {
                     p = p.Transformed(where.Transform);

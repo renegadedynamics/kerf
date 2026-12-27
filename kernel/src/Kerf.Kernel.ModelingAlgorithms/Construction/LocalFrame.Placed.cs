@@ -2,6 +2,7 @@
 
 using System.Globalization;
 using Kerf.Engine.Topology;
+using Kerf.Engine.Topology.Brep;
 using Kerf.Geometry;
 using Kerf.Measurement;
 using Kerf.Topology;
@@ -10,9 +11,8 @@ namespace Kerf.Construction;
 
 /// <summary>
 /// A frame near an operation's inputs, for shapes drawn near the origin and placed far from it: the operation runs with
-/// everything it was given moved by <see cref="Into"/>, and what it makes is moved back by <see cref="Back"/>. Both are
-/// placements, so nothing is copied and no coordinate is rounded, and a sub-shape moved in and back is the same one
-/// (<see cref="Shape.IsSame"/>).
+/// everything it was given moved by <see cref="Into"/>, and what it makes is taken out by <see cref="MovedBack(Shape)"/>. No
+/// coordinate is rounded, and a sub-shape moved in and back is the same one (<see cref="Shape.IsSame"/>).
 /// </summary>
 /// <remarks>
 /// <para>
@@ -49,7 +49,7 @@ public sealed partial class LocalFrame
     /// of two at least the shapes' size, which adds to a coordinate and takes back without rounding.</summary>
     public Placement Into { get; }
 
-    /// <summary>The placement that moves what the operation made back: <see cref="Into"/>'s own inverse, which cancels with it.</summary>
+    /// <summary><see cref="Into"/>'s own inverse, which cancels with it: for points, planes and axes met in the frame. Shapes are taken out by <see cref="MovedBack(Shape)"/>, which keeps it out of their placements.</summary>
     public Placement Back { get; }
 
     /// <summary>
@@ -70,7 +70,7 @@ public sealed partial class LocalFrame
         {
             AddLeaves(shape, leaves);
         }
-        if (leaves.Count == 0 || leaves.TrueForAll(static l => l.Placement.IsIdentity) || CertainlyNear(leaves))
+        if (leaves.Count == 0 || CertainlyNear(leaves))
         {
             return null;
         }
@@ -78,8 +78,14 @@ public sealed partial class LocalFrame
         // Each shape's own box, as drawn, and all of them where they are placed
         var drawn = new BoundingBox[leaves.Count];
         BoundingBox all = BoundingBox.Empty;
+        double reach;
         try
         {
+            if (DrawnReach(leaves) is not { } found)
+            {
+                return null;
+            }
+            reach = found;
             for (int i = 0; i < drawn.Length; i++)
             {
                 Shape leaf = leaves[i];
@@ -99,7 +105,7 @@ public sealed partial class LocalFrame
             return null;
         }
         double near = FarFactor * all.Minimum.DistanceTo(all.Maximum);
-        return Array.TrueForAll(drawn, b => b.IsEmpty || Reach(b) <= near) ? new LocalFrame(shift) : null;
+        return reach <= near ? new LocalFrame(shift) : null;
     }
 
     /// <summary>Says that work on this flow runs in this frame, until disposed: messages written meanwhile give their points where
@@ -177,6 +183,42 @@ public sealed partial class LocalFrame
         }
         double size = seen.Minimum.DistanceTo(seen.Maximum);
         return size > 0 && Reach(seen) <= (FarFactor - 1) * size;
+    }
+
+    // The largest coordinate any of the shapes was drawn with, before the placements that took it where it is: its own, those of
+    // its sub-shapes, and that of a point within its vertex (what a frame made). Null where none was placed at all, so that all
+    // were drawn where they are. A shape with no vertex is asked by its box, without its own placement
+    private static double? DrawnReach(List<Shape> leaves)
+    {
+        double reach = 0;
+        bool placed = false;
+        var met = new HashSet<TShape>(ReferenceEqualityComparer.Instance);
+        foreach (Shape leaf in leaves)
+        {
+            bool any = false;
+            for (var it = new Explorer(leaf, ShapeKind.Vertex); it.More(); it.Next())
+            {
+                any = true;
+                Shape vertex = it.Current();
+                var data = (BrepTVertex)vertex.TShape()!;
+                placed |= !vertex.Placement.IsIdentity || !data.Location().IsIdentity;
+                if (met.Add(data))
+                {
+                    Point3D p = data.Drawn();
+                    reach = Math.Max(reach, Math.Max(Math.Abs(p.X), Math.Max(Math.Abs(p.Y), Math.Abs(p.Z))));
+                }
+            }
+            if (!any && leaf.Placement is { IsIdentity: false } at)
+            {
+                placed = true;
+                BoundingBox box = leaf.MovedAsPlacement(at.Inverted()).BoundsOrThrow(optimal: false);
+                if (!box.IsEmpty)
+                {
+                    reach = Math.Max(reach, Reach(box));
+                }
+            }
+        }
+        return placed ? reach : null;
     }
 
     // The largest coordinate of a box
