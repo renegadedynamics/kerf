@@ -412,7 +412,31 @@ internal static class MovedThrough
                 }
             }
         }
+        Corners(solid, solids[0], moved.SelectMany(static m => m.Faces), history);
         return new Outcome(solids[0], history, null);
+    }
+
+    // Where the moved faces' corners went: to the one corner of the result where the same faces meet, told from the faces' own history. The
+    // Booleans know only that one went and another came, and a tag on it was lost. A corner that is still there, for a face that stayed, is both
+    private static void Corners(Shape solid, Solid made, IEnumerable<Face> moved, History history)
+    {
+        Face[] before = [.. solid.AllFaces()], after = [.. made.AllFaces()];
+        Vertex[] corners = [.. made.AllVertices()];
+        foreach (Vertex corner in moved.SelectMany(static f => f.AllVertices()).DistinctBy(static v => (Shape)v, ShapeHasher.Instance))
+        {
+            Face[][] meet = [.. before.Where(f => f.AllVertices().Any(v => v.IsSame(corner)))
+                                      .Select(f => (Shape[])[f, .. history.Modified(f)]).Select(images => after.Where(a => images.Any(i => i.IsSame(a))).ToArray())];
+            if (meet.Length < 3 || corners.Where(c => meet.All(m => m.Any(f => f.AllVertices().Any(v => v.IsSame(c))))).Take(2).ToArray() is not [var now] || now.IsSame(corner)
+                || history.Modified(corner).Any(m => m.IsSame(now)))
+            {
+                continue;
+            }
+            if (corners.Any(c => c.IsSame(corner)) && !history.Modified(corner).Any())
+            {
+                history.AddModified(corner, corner);
+            }
+            history.AddModified(corner, now);
+        }
     }
 
     // Two moved faces with a corner in common: where they go, each is beside the other, and neither stays to be carried on

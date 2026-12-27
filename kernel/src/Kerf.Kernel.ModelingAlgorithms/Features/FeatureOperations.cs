@@ -165,6 +165,10 @@ public static class FeatureOperations
                 }
             }
             turned = draft.Turned();
+            if (DraftSides.LeavesTangent(s, turned.Select(static t => t.Face)))
+            {
+                return new EngineOutcome(false, static () => default);
+            }
             Offsets.MovedThrough.Outcome made = Offsets.MovedThrough.ByCells(s, turned, undercuts: true);
             return made is { Solid: { } solid, History: { } history }
                 ? new EngineOutcome(true, () => solid, history)

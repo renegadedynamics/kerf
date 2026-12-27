@@ -6,6 +6,7 @@ using Kerf.Engine.Foundation;
 using Kerf.Engine.Geometry.Api;
 using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Brep;
+using Kerf.Fillets;
 using Kerf.Geometry;
 using Kerf.Topology;
 
@@ -28,6 +29,16 @@ internal static class DraftSides
     // up to ChFi3d's limit for a smooth run (0.1 radians), a face drafted outwards may carry the face beside back a little, until
     // that face turns away
     private const double Tangent = 1e-4;
+
+    /// <summary>Whether a drafted face runs on smoothly into one left as it was, but for two in one plane: turned alone, it leaves a kink or a
+    /// wrong solid (decision 88302).</summary>
+    internal static bool LeavesTangent(Shape shape, IEnumerable<Face> drafted)
+    {
+        var neighbours = new FilletLimits.Neighbours(shape);
+        Face[] turned = [.. drafted];
+        return turned.Any(face => neighbours.Edges(face).Where(static e => !Tool.Degenerated(e)).Any(edge => neighbours.Faces(edge).Any(beside =>
+            !turned.Any(t => t.IsSame(beside)) && !(Basis(Tool.Surface(face)) is PlaneSurface && Basis(Tool.Surface(beside)) is PlaneSurface) && ChFi3d.IsTangentFaces(edge, face, beside))));
+    }
 
     /// <summary>
     /// A failure if a face of <paramref name="shape"/> that <paramref name="draft"/> left on its surface, tangent to a drafted
