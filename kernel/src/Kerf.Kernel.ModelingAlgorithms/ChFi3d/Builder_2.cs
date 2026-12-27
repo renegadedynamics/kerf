@@ -45,7 +45,7 @@ internal partial class FilletBuilderBase
         {
             // At the part's corner, or where there's none, between two faces along an edge, the filling's own middle
             Point3D at = corner is { } vertex ? Tool.Pnt(vertex) : default;
-            if (corner is null && filling.Surface() is { } surface)
+            if (corner is null && filling.InternalSurface() is { } surface)
             {
                 surface.ParameterBounds(out double u1, out double u2, out double v1, out double v2);
                 at = surface.Value((u1 + u2) / 2, (v1 + v2) / 2);
