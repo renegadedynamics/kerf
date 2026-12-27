@@ -105,6 +105,8 @@ internal static partial class FilletLimits
         // Which way it goes, if only one
         int only = wedges.All(w => w.Turn == wedges[0].Turn) ? wedges[0].Turn : 0;
         var edges = new HashSet<Shape>(shape.AllEdges().Select(static e => (Shape)e), ShapeHasher.Instance);
+        // Whether another point past an end has nothing to add
+        bool said = false;
         foreach (Face face in changed.Where(f => !beside.Contains(f)))
         {
             Cancellation.ThrowIfRequested();
@@ -114,6 +116,7 @@ internal static partial class FilletLimits
             }
             // What stands past an end and is gone whole is lost, and not only cut along with the edge
             bool whole = blend.By == Judged.Constant && !made.Left(face).Any();
+            said = over is not null && !whole;
             foreach ((Spot spot, int way) in Lacking(face, spots))
             {
                 Taken taken = Best(spot, way, out _);
@@ -129,6 +132,7 @@ internal static partial class FilletLimits
                 if (taken == Taken.Over)
                 {
                     over ??= RunsOver(face, spot.At);
+                    said = !whole;
                 }
             }
         }
@@ -142,7 +146,7 @@ internal static partial class FilletLimits
             foreach (Spot spot in spots)
             {
                 // Over the face the blend made of an edge, it's known to be off the result, and the search of the solid is the dear part
-                if (only != 0 && Best(spot, only, out bool over) == Taken.Yes && over)
+                if (only != 0 && Best(spot, only, out bool over) is var best && over && (best == Taken.Yes || (best == Taken.Over && said)))
                 {
                     continue;
                 }
@@ -387,6 +391,7 @@ internal static partial class FilletLimits
         // The cosine between the edge's way out and a face's normal over which the face looks out of the end
         private const double Leaves = 0.1;
 
+        private readonly EdgeCurveAdaptor _edge = new(wedge.Edge);
         private readonly FaceSurfaceAdaptor?[] _surfaces = new FaceSurfaceAdaptor?[faces.Length];
         private readonly (Edge Edge, EdgeCurveAdaptor Curve)[]?[] _edges = new (Edge, EdgeCurveAdaptor)[]?[faces.Length];
         private readonly FClass2d?[] _insides = new FClass2d?[faces.Length];
@@ -415,11 +420,12 @@ internal static partial class FilletLimits
 
                 double Side(in Point3D p) => Foot(surface, p, out _, out Point3D foot, out Vector3D normal) ? (p - foot).Dot(Outward(face, normal)) : 0;
 
-                // Back along the edge to where it ends, to the edge, and on along that
+                // Back along the edge until level with a point on it inside its end, then to that. Not by the end itself: where the end leans in, the way
+                // would cross it at its own corner, and over convex edges
                 Point3D? Crossing(in Point3D from, double was)
                 {
                     double past = (from - end).Dot(along);
-                    Point3D[] way = past > 0 ? [from, from - past * along, end, inner] : [from, Nearest(wedge.Edge, from), inner];
+                    Point3D[] way = past > 0 ? [from, from - (past + (end - inner).Dot(along)) * along, inner] : [from, Nearest(wedge.Edge, _edge, from), inner];
                     for (int leg = 1; leg < way.Length; leg++)
                     {
                         Vector3D step = way[leg] - way[leg - 1];
@@ -529,25 +535,38 @@ internal static partial class FilletLimits
 
     // How far a point is off an edge: by search on a curve, as here only the nearest of a few is wanted, and the engine's distance costs far more
     private static double Off(Edge edge, EdgeCurveAdaptor curve, in Point3D at) =>
-        curve.GetType() is CurveKind.Line or CurveKind.Circle ? Distance(at, edge) : (Nearest(edge, at) - at).Magnitude;
+        curve.GetType() is CurveKind.Line or CurveKind.Circle ? Distance(at, edge) : (Nearest(edge, curve, at) - at).Magnitude;
 
     // The point of an edge nearest another
-    private static Point3D Nearest(Edge edge, in Point3D at)
+    private static Point3D Nearest(Edge edge, EdgeCurveAdaptor curve, in Point3D at)
     {
         Tool.Range(edge, out double first, out double last);
-        var curve = new EdgeCurveAdaptor(edge);
         if (curve.GetType() == CurveKind.Line)
         {
             return curve.Value(Math.Clamp(ElCLib.Parameter(curve.Line(), at), first, last));
         }
-        Point3D from = at;
-        double each = (last - first) / 16, t = Enumerable.Range(0, 17).Select(i => first + each * i).MinBy(t => (curve.Value(t) - from).Magnitude);
+        double each = (last - first) / 16, t = first, least = double.PositiveInfinity;
+        Point3D nearest = default;
+        for (int i = 0; i <= 16; i++)
+        {
+            Try(first + each * i, at);
+        }
         for (double step = each / 2; step > 1e-9 * (last - first); step /= 2)
         {
             double here = t;
-            t = new[] { here, Math.Max(first, here - step), Math.Min(last, here + step) }.MinBy(t => (curve.Value(t) - from).Magnitude);
+            Try(Math.Max(first, here - step), at);
+            Try(Math.Min(last, here + step), at);
         }
-        return curve.Value(t);
+        return nearest;
+
+        void Try(double there, in Point3D from)
+        {
+            Point3D point = curve.Value(there);
+            if (point.DistanceTo(from) is var off && off < least)
+            {
+                (t, least, nearest) = (there, off, point);
+            }
+        }
     }
 
     // The faces that can be reached from one across smooth edges alone
