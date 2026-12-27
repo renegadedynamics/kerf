@@ -27,7 +27,7 @@ public class CrossedOutlineMeshTests
 
         using FileStream data = File.OpenRead(path);
         Shape face = Brep.Read(data).Value;
-        ShapeMesh mesh = face.Mesh(new MeshOptions { LinearDeflection = 0.0169, AngularDeflection = Angle.FromRadians(0.5) }).Value;
+        ShapeMesh mesh = face.Mesh(new MeshOptions { LinearDeflection = 0.0169, AngularDeflection = Angle.FromRadians(0.5), LooseFacesToAsked = false }).Value;
         Assert.Equal(76, mesh.TriangleCount);
     }
 
@@ -44,7 +44,7 @@ public class CrossedOutlineMeshTests
 
         using FileStream data = File.OpenRead(path);
         Shape solid = Brep.Read(data).Value;
-        ShapeMesh mesh = solid.Mesh(new MeshOptions { LinearDeflection = 0.2571, AngularDeflection = Angle.FromRadians(0.5) }).Value;
+        ShapeMesh mesh = solid.Mesh(new MeshOptions { LinearDeflection = 0.2571, AngularDeflection = Angle.FromRadians(0.5), LooseFacesToAsked = false }).Value;
         Assert.Equal(238, mesh.TriangleCount);
     }
 

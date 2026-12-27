@@ -1562,6 +1562,7 @@ internal class SClassifier
         Result<global::Kerf.Meshing.ShapeMesh> meshed = global::Kerf.Meshing.Mesher.MeshUnchecked(solid, new global::Kerf.Meshing.MeshOptions
         {
             LinearDeflection = deflection, AngularDeflection = Angle.FromRadians(0.5), IsRelative = false, Parallel = false, MaxTriangles = WindingBudget,
+            LooseFacesToAsked = false,
         });
         if (!meshed.TryGetValue(out global::Kerf.Meshing.ShapeMesh? mesh) || !meshed.IsSuccess
             || meshed.Diagnostics.Any(d => d.Code == MeshDiagnostics.DeflectionExceeded || d.Code == MeshDiagnostics.FacesNotMeshed))

@@ -1,12 +1,13 @@
 ### Fixed: meshes that strayed from their part or were left open, some without a word (lane MSH)
 
-- **Fixed: a face with loose edges is meshed coarsely at any deflection, and nothing said so** (issue 149; decision
+- **Fixed: a face with loose edges was meshed coarsely at any deflection, and nothing said so** (issue 149; decision
   84401). The mesher raises a face's deflection to twice its edges' largest tolerance, and the check on the finished mesh
   used the raised figure too. The inner wall of a loft through circles of radius 30, 33 and 20, hollowed by 2 and open
   at the bottom, came out 0.11 off at a deflection of 0.05, 0.01 and 0.002 alike, in silence. Every face is now
   measured against the deflection asked, and `mesh.deflection-exceeded` names such a face, with its true distance, the
-  deflection its edges raise it to and their largest tolerance, and says so if the edges don't account for all of it. Its mesh is made no
-  finer than before. The same goes for hollowed pots with one loose inner edge, 0.10 to 0.20 off at any deflection (issues 246 and 250).
+  deflection its edges raise it to and their largest tolerance, and says so if the edges don't account for all of it. Such a face is
+  now meshed again to the deflection asked: that wall is within 0.05 at 0.05 and within 0.01 at 0.01, and 0.004 off at 0.002, as its edges are, with
+  the warning. The same mends hollowed pots with one loose inner edge, which were 0.10 to 0.20 off at any deflection (issues 246 and 250).
 - **Where the edges themselves are off the surface by more than the deflection, the warning says so too:** "Its edges are
   up to X from its surface, and the mesh follows them", with X as a new value, `edges`. No mesh that meets the face beside
   can be nearer than that.
@@ -53,4 +54,5 @@
   of 0.00005, and about 1.4 s for one of 0.000012. Where nothing is gained the work is bounded by a count: about 0.3 s more was seen on those posts, 0.8 s on
   other parts, where the first mesh takes 1.4 s, and 1.7 s (3.7 on a busy machine) where the step is so narrow, 0.00005 or less as a rule, that its mending isn't finished. Where the large faces beside it aren't finished,
   as on very fine meshes, or where one shape holds several such parts, it can take up to about four first meshes more (10.6 s where that takes 3.0). Such fine meshes that come right take long too: 14.6 s against 5.5 at most. Many equal narrow steps on one part can use that
-  count up, so that none is mended: 10 round posts in a row with a cap 0.0001 smaller are, 16 aren't. They were open before, and are now warned of. A finished mesh is made no finer where the edges are loose.
+  count up, so that none is mended: 10 round posts in a row with a cap 0.0001 smaller are, 16 aren't. They were open before, and are now warned of. **A part with loose edges, meshed again to the deflection
+  asked, takes longer:** 1.8 to 6.1 times on hollowed three-circle lofts, 1.1 to 1.4 where the loose walls are cones or cylinders, up to 6.6 on an imported part (21 ms against 3).

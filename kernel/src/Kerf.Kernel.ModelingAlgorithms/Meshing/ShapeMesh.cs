@@ -74,11 +74,11 @@ public sealed record MeshOptions
 
     /// <summary>
     /// Whether a face with loose edges, which the mesher makes only to twice their tolerance, is made again to the deflection
-    /// asked where its mesh strays from that (decision 84401). Off until the owner rules on its cost: such a hollowed loft
-    /// takes 2.4 to 6.5 times as long, about what its walls take where their edges are sound. The warning
-    /// <see cref="MeshDiagnostics.DeflectionExceeded"/> is given either way where the mesh strays.
+    /// asked where its mesh strays from that (decision 84401): on for a mesh a user asks for, and off where the engine meshes for a
+    /// purpose of its own and the coarser mesh serves. The warning <see cref="MeshDiagnostics.DeflectionExceeded"/> is given
+    /// either way where the mesh strays.
     /// </summary>
-    internal bool LooseFacesToAsked { get; init; }
+    internal bool LooseFacesToAsked { get; init; } = true;
 
     /// <summary>The engine's parameters: OCCT's defaults for what the options leave alone.</summary>
     internal Engine.Meshing.Tools.ToolParameters ToEngine()

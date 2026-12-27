@@ -193,7 +193,7 @@ internal static class MeasuredBoxes
     // The face meshed at the deflection; null where the mesh fails or doesn't keep to it
     private static FaceMesh? Meshed(Face face, double deflection)
     {
-        Result<ShapeMesh> meshed = face.Mesh(new MeshOptions { LinearDeflection = deflection, MaxTriangles = MaxTriangles });
+        Result<ShapeMesh> meshed = face.Mesh(new MeshOptions { LinearDeflection = deflection, MaxTriangles = MaxTriangles, LooseFacesToAsked = false });
         // Any warning but points unshared along an edge (which doesn't move a point) leaves the mesh unconfirmed:
         // deflection-exceeded, faces-not-meshed, an approximation past its tolerance. But a face whose loose edges hold its
         // mesh off its surface is measured, where the mesh is proved within twice its tolerance (decision 84401)
