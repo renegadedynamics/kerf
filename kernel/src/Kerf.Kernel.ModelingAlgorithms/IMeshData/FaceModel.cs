@@ -3,6 +3,7 @@
 // Open CASCADE Technology V8_0_1 (b8f597c6). Copyright (c) 2016-2026 OPEN CASCADE SAS.
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
+using Kerf.Engine.Meshing.Tools;
 using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Adaptors;
 using Kerf.Topology;
@@ -84,6 +85,9 @@ internal abstract class FaceModel : TessellatedShapeModel, IStatusOwnerModel
     /// <summary>Kerf: whether the chords of the face's outline cross still after they were halved as often as they may be, or as
     /// is worth their cost (decision 84406).</summary>
     internal bool CrossedStill { get; set; }
+
+    /// <summary>Kerf: the face's share of a second attempt's work, where each face that is mended has one (decision 84454).</summary>
+    internal MeshWork? Share { get; set; }
 
     /// <summary>Kerf: whether the face has been through its algorithm, so that it isn't meshed twice.</summary>
     internal bool Meshed { get; set; }

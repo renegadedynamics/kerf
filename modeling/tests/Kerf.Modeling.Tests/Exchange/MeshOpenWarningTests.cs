@@ -250,6 +250,44 @@ public class MeshOpenWarningTests
         }
     }
 
+    // Two solids apart in one shape. The one's ring parts once single chords are halved, but can't be meshed even so. It stays as the
+    // first mesh has it, and the other's, which comes right when that is meshed by itself, does so here too. (In turn: its new mesh
+    // was folded, it used up the attempt's work, it had next to no mesh left, and it had none before nor after)
+    [Theory]
+    [InlineData(0.001, 0.01108, 0.2, false)]
+    [InlineData(0.001, 0.01108, 0.2, true)]
+    [InlineData(0.005, 0.03, 0.3, false)]
+    [InlineData(0.005, 0.03, 0.3, true)]
+    [InlineData(0.001, 0.1, 0.3, false)]
+    [InlineData(0.001, 0.05, 0.2, false)]
+    public void A_ring_that_cant_be_meshed_doesnt_keep_another_from_being_mended(double step, double deflection, double angle, bool parallel)
+    {
+        const double wide = 7.170374171422037, wave = 0.12 * 0.24202517291625272, narrower = 0.0013596653186682449;
+        Part hopeless = Extrude(Wavy(wide), 5).Value + (Part)(Placement.Translation(0, 0, 5) * Extrude(Wavy(wide - narrower), 5).Value);
+        Part capped = Loft([(Sketch)new Ellipse(11, 10.9), (Sketch)(Placement.Translation(0, 0, 20) * new Ellipse(10, 9.9))]).Value.Part
+            + (Part)(Placement.Translation(0, 0, 20) * Extrude(new Ellipse(10 - step, 9.9 - step), 6).Value);
+        Part beside = Placement.Translation(60, 0, 0) * capped;
+        Assert.Equal(0, Assert.Single(Open(beside.Shape)));
+        int alone = Assert.Single(Open(hopeless.Shape));
+        Assert.NotEqual(0, alone);
+        Assert.Equal([alone, 0], Open(KS.Builder.MakeCompound(hopeless.Shape, beside.Shape)));
+
+        int[] Open(Shape shape)
+        {
+            var mesher = new IncrementalMesh();
+            mesher.SetShape(shape);
+            mesher.ChangeParameters() = new ToolParameters { Deflection = deflection, Angle = angle, InParallel = parallel, Budget = new MeshBudget(10_000_000) };
+            mesher.Perform();
+            return [.. MeshVolumes.Read(mesher.Shape(), null).Select(solid => solid.OpenSides)];
+        }
+
+        static Sketch Wavy(double across) => FillOutline([new Spline(Enumerable.Range(0, 12).Select(i =>
+        {
+            double at = 2 * Math.PI * i / 12, out3 = 1 + (wave * Math.Cos(3 * at));
+            return new Point3D(across * out3 * Math.Cos(at), wide * out3 * Math.Sin(at), 0);
+        }), true)]).Value;
+    }
+
     // Every edge's polygon on each face beside it: its nodes on the edge's curve, the same points on both faces, and each of its
     // sides a triangle's
     private static void AssertJoined(Shape shape)

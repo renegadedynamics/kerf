@@ -60,6 +60,7 @@ internal sealed class MeshWork
     public const long BesideFloor = 500_000_000, BesideTimes = 2;
 
     private readonly long _first, _vainFirst;
+    private readonly MeshWork? _whole;
     private long _limit, _vainLimit, _done, _vain;
 
     /// <summary>A count with these limits, or with none, as a first mesh has.</summary>
@@ -67,6 +68,20 @@ internal sealed class MeshWork
     {
         (_limit, _vainLimit) = (limit, vainLimit);
         (_first, _vainFirst) = (limit, vainLimit);
+    }
+
+    private MeshWork(MeshWork whole, long limit, long vainLimit)
+        : this(limit, vainLimit) => _whole = whole;
+
+    /// <summary>
+    /// After the mending has passed its limits: they are given once more, to be shared by so many faces, each of which then counts
+    /// its own as well as the whole. What was spent stays counted, as the limit. A face's own steps come in one order whatever the
+    /// threads do, so which face passes its share doesn't depend on them.
+    /// </summary>
+    public MeshWork[] Share(int faces)
+    {
+        (_done, _vain, _limit, _vainLimit) = (_limit, 0, _limit + _first, _vainFirst);
+        return [.. Enumerable.Range(0, faces).Select(_ => new MeshWork(this, _first / faces, _vainFirst / faces))];
     }
 
     /// <summary>Whether what it counts is the mending of the faces that cross, in a second attempt.</summary>
@@ -83,6 +98,9 @@ internal sealed class MeshWork
 
     /// <summary>Whether it came to more than it may.</summary>
     public bool IsOver => Done > _limit || Vain > _vainLimit;
+
+    /// <summary>Whether it is a face's share, and only that has come to more than it may, not the whole.</summary>
+    public bool IsOnlyShareOver => _whole is { IsOver: false } && IsOver;
 
     /// <summary>
     /// The faces that cross are mended, and those beside them follow, with this allowance, or what is left of the first if that is
@@ -115,6 +133,7 @@ internal sealed class MeshWork
     public void Count(long steps, long vain)
     {
         long done = Interlocked.Add(ref _done, steps), inVain = Interlocked.Add(ref _vain, vain);
+        _whole?.Count(steps, vain);
         if (done > _limit || inVain > _vainLimit)
         {
             throw new MeshAttemptOverException();

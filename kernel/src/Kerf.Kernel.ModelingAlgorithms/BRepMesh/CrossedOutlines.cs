@@ -129,12 +129,28 @@ internal static class CrossedOutlines
             foreach (FaceModel dFace in crossed)
             {
                 Cancellation.ThrowIfRequested();
+                try
+                {
+                    if (IsLeft(dFace, parameters))
+                    {
+                        left.Add(dFace);
+                    }
+                }
+                catch (MeshAttemptOverException) when (dFace.Share is { IsOnlyShareOver: true })
+                {
+                    dFace.CrossedStill = true;
+                }
+            }
+
+            // Whether the face's outline still has chords to halve, which are added to the others'
+            bool IsLeft(FaceModel dFace, in ToolParameters parameters)
+            {
                 bool isClear = IsClear(dFace, parameters, progress[dFace].HasGrown(Links(dFace)), out FaceChecker checker);
                 if (isClear)
                 {
                     if (!progress[dFace].MayPart() || IsClear(dFace, parameters, touching: true, out checker))
                     {
-                        continue;
+                        return false;
                     }
 
                     touching.Add(dFace);
@@ -142,26 +158,30 @@ internal static class CrossedOutlines
                 else if (!progress[dFace].IsWorthwhile(checker.Crossings.Count, Links(dFace)))
                 {
                     dFace.CrossedStill = IsHopeless(dFace, parameters);
-                    continue;
+                    return false;
                 }
 
-                left.Add(dFace);
-                foreach ((EdgeModel dEdge, int chord) in ToHalve(dFace, checker, progress[dFace].IsStalled, parameters.Work))
+                MeshWork? work = WorkOf(dFace, parameters);
+                foreach ((EdgeModel dEdge, int chord) in ToHalve(dFace, checker, progress[dFace].IsStalled, work))
                 {
                     if (!chords.TryGetValue(dEdge, out SortedSet<int>? of))
                     {
                         chords[dEdge] = of = [];
                     }
 
-                    of.Add(chord);
+                    if (of.Add(chord))
+                    {
+                        long steps = MeshWork.Point * (1L + dEdge.PCurvesNb());
+                        work?.Count(steps, steps);
+                    }
                 }
+
+                return true;
             }
 
             bool any = false;
             foreach ((EdgeModel dEdge, SortedSet<int> of) in chords)
             {
-                long steps = MeshWork.Point * (1L + dEdge.PCurvesNb()) * of.Count;
-                parameters.Work?.Count(steps, steps);
                 if (round < Rounds && Halve(dEdge, of, parameters.MinSize))
                 {
                     any = true;
@@ -177,7 +197,14 @@ internal static class CrossedOutlines
                 // No more to be had by halving, as where two edges touch: the outline crosses however it is divided
                 foreach (FaceModel dFace in left)
                 {
-                    dFace.CrossedStill = !touching.Contains(dFace) && IsHopeless(dFace, parameters);
+                    try
+                    {
+                        dFace.CrossedStill = !touching.Contains(dFace) && IsHopeless(dFace, parameters);
+                    }
+                    catch (MeshAttemptOverException) when (dFace.Share is { IsOnlyShareOver: true })
+                    {
+                        dFace.CrossedStill = true;
+                    }
                 }
             }
 
@@ -192,9 +219,12 @@ internal static class CrossedOutlines
     {
         checker = new FaceChecker(dFace, parameters, strict: true, touching);
         bool isClear = checker.Perform();
-        parameters.Work?.Count(checker.Steps, checker.Steps);
+        WorkOf(dFace, parameters)?.Count(checker.Steps, checker.Steps);
         return isClear;
     }
+
+    // What counts the work done for the face: its share of the attempt's, if it has one
+    private static MeshWork? WorkOf(FaceModel dFace, in ToolParameters parameters) => dFace.Share ?? parameters.Work;
 
     // The chords to halve, by their edges and their places on them: of two that touch, the one a node of the other lies on; of two that
     // cross both, or once that has stalled the one whose halving alone parts them, if only one's does

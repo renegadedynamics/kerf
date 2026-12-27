@@ -125,11 +125,12 @@ internal class FaceDiscret : ModelAlgo
         }
 
         dFace.Meshed = true;
+        ToolParameters given = ParametersOf(dFace);
 
         try
         {
             MeshAlgo? meshingAlgo =
-                _algoFactory!.GetAlgo(dFace.GetSurface().GetType(), _parameters);
+                _algoFactory!.GetAlgo(dFace.GetSurface().GetType(), given);
 
             if (meshingAlgo is null)
             {
@@ -144,16 +145,30 @@ internal class FaceDiscret : ModelAlgo
             }
 
             double deflection = dFace.GetDeflection();
-            meshingAlgo.Perform(dFace, _parameters, range);
+            meshingAlgo.Perform(dFace, given, range);
 
             Retry(dFace, deflection, range);
             KeepFolded(dFace, deflection, range);
             dFace.Open = dFace.MadeTriangulation is not null && !IsWholeByNodes(dFace) && !IsWhole(dFace, strict: true);
         }
+        catch (MeshAttemptOverException) when (dFace.Share is { IsOnlyShareOver: true })
+        {
+            // (it alone is given up, not the attempt)
+            dFace.MadeTriangulation = null;
+            dFace.SetStatus(StatusModel.Failure);
+        }
         catch (Exception exception) when (IsCaughtFailure(exception))
         {
             dFace.SetStatus(StatusModel.Failure);
         }
+    }
+
+    // What the face is meshed with: its work counted as its own share, if it has one
+    private ToolParameters ParametersOf(FaceModel dFace)
+    {
+        ToolParameters parameters = _parameters;
+        parameters.Work = dFace.Share ?? parameters.Work;
+        return parameters;
     }
 
     /// <summary>
@@ -206,7 +221,7 @@ internal class FaceDiscret : ModelAlgo
                 dFace.MarkDeflectionExceeded(0.0);
                 dFace.SetDeflection(with);
                 // Its own count of triangles, so that one that is thrown away takes nothing from the others' and refuses nothing
-                ToolParameters parameters = _parameters;
+                ToolParameters parameters = ParametersOf(dFace);
                 parameters.Budget = _parameters.Budget?.Another();
                 try
                 {
@@ -270,9 +285,10 @@ internal class FaceDiscret : ModelAlgo
         dFace.UnsetStatus(StatusModel.Failure);
         dFace.SetDeflection(deflection);
         dFace.FoldedKept = true;
-        _algoFactory!.GetAlgo(dFace.GetSurface().GetType(), _parameters)!.Perform(dFace, _parameters, range);
+        ToolParameters parameters = ParametersOf(dFace);
+        _algoFactory!.GetAlgo(dFace.GetSurface().GetType(), parameters)!.Perform(dFace, parameters, range);
         long steps = MeshWork.Measure * (long)(dFace.MadeTriangulation?.TriangleCount ?? 0);
-        _parameters.Work?.Count(steps, 0);
+        parameters.Work?.Count(steps, 0);
         if (dFace.IsSet(StatusModel.Failure) || dFace.MadeTriangulation is not { TriangleCount: > 0 } mesh || !HasOwnArea(dFace, mesh))
         {
             first.Restore(dFace);
@@ -285,6 +301,14 @@ internal class FaceDiscret : ModelAlgo
     /// <summary>Kerf: whether the mesh's area is within 2 per cent of the face's own (decision 84453).</summary>
     internal static bool HasOwnArea(FaceModel dFace, Triangulation mesh) =>
         OwnArea(dFace) is { } own && Math.Abs(Area(mesh) - own) <= 0.02 * own;
+
+    /// <summary>
+    /// Kerf: whether a face still open, or with no sound mesh, is better for its second mesh (decision 84454): the first is missing or over 2
+    /// per cent off the face's own area, and the second nearer it.
+    /// </summary>
+    internal static bool IsNearer(FaceModel first, FaceModel second) =>
+        second.MadeTriangulation is { TriangleCount: > 0 } && OwnArea(second) is { } own
+        && Math.Abs(Area(first) - own) is var off && off > 0.02 * own && Math.Abs(Area(second) - own) < off;
 
     /// <summary>
     /// Kerf: gives a face the mesh made of the same one in another model of the shape, where neither has points the other doesn't,

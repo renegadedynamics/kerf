@@ -280,6 +280,27 @@ public class MeshSecondTryTests
         Assert.Throws<MeshAttemptOverException>(() => other.Count(1, 0));
     }
 
+    // Shares are each a part of the limits, given once more, and one that passes its own doesn't end the attempt
+    [Fact]
+    public void A_face_that_passes_its_share_leaves_the_others_theirs()
+    {
+        var work = new MeshWork(1000, 100);
+        Assert.Throws<MeshAttemptOverException>(() => work.Count(1200, 0));
+        Assert.False(work.IsOnlyShareOver);
+        MeshWork[] shares = work.Share(2);
+        Assert.Equal((1000, 0, false), (work.Done, work.Vain, work.IsOver));
+        shares[0].Count(500, 50);
+        Assert.False(shares[0].IsOver);
+        Assert.Throws<MeshAttemptOverException>(() => shares[0].Count(1, 1));
+        Assert.True(shares[0].IsOnlyShareOver);
+        Assert.False(work.IsOver);
+        shares[1].Count(499, 49);
+        Assert.Equal((2000, 100, false), (work.Done, work.Vain, work.IsOver));
+        Assert.Throws<MeshAttemptOverException>(() => shares[1].Count(1, 0));
+        Assert.True(work.IsOver);
+        Assert.False(shares[1].IsOnlyShareOver);
+    }
+
     [Fact]
     public void A_face_given_up_keeps_its_first_mesh_and_the_others_are_mended()
     {
