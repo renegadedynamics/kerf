@@ -71,7 +71,7 @@ internal sealed class FaceDistances(IEnumerable<Face> faces)
             if (_elementary && _surface.TryProjectNearest(p, out var foot))
             {
                 double away = foot.Point.DistanceTo(p);
-                if (away >= most || (_within ??= new FClass2d(face, Tolerances.Linear)).Perform(new Point2D(foot.U, foot.V)) == Containment.In)
+                if (away >= most || (_within ??= new FClass2d(face, Tolerances.Linear)).Perform(new Point2D(foot.U, foot.V)) != Containment.Out)
                 {
                     return away;
                 }

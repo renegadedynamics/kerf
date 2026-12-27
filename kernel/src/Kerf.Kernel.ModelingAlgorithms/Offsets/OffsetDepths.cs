@@ -58,9 +58,18 @@ internal static class OffsetDepths
         var walls = new OffsetWalls(kept, openings, distance, join);
         // What the input's own tolerances can put an edge off by is no fault of the wall's
         double excused = Math.Max(Excused * asked, 10 * input.AllVertices().Select(static v => Tool.Tolerance(v)).Append(0).Max());
-        // The solid's own edges, which the wall's outside keeps, are none of its inner ones; and an end is shared by three edges or more
-        var tried = new HashSet<Shape>(input.AllEdges().Select(static e => (Shape)e), ShapeComparer.Same);
-        var ends = new HashSet<Shape>(input.AllVertices().Select(static v => (Shape)v), ShapeComparer.Same);
+        // The solid's own edges, which the wall's outside keeps, are none of its inner ones, by their points as they may be copies; and
+        // an end is shared by three edges or more. Two of a point's roundings apart is only measured for nothing
+        var tried = new HashSet<Shape>(ShapeComparer.Same);
+        var points = new HashSet<(double, double, double)>();
+        foreach (Edge edge in input.AllEdges())
+        {
+            if (!edge.IsDegenerate && Tool.Curve(edge, out double first, out double last) is { } curve)
+            {
+                points.Add(Rounded(curve.Value((first + last) / 2)));
+            }
+        }
+        points.UnionWith(input.AllVertices().Select(static v => Rounded(v.Point)));
         foreach (Edge edge in result.AllEdges())
         {
             if (edge.IsDegenerate || !tried.Add(edge) || Tool.Curve(edge, out double first, out double last) is not { } curve)
@@ -68,8 +77,12 @@ internal static class OffsetDepths
                 continue;
             }
             double loose = edge.AllVertices().Select(static v => Tool.Tolerance(v)).Append(Tool.Tolerance(edge)).Max(), allowed = Math.Max(Share * asked, Math.Min(10 * loose, excused));
-            foreach (Point3D p in edge.AllVertices().Where(v => ends.Add(v)).Select(static v => v.Point).Prepend(curve.Value((first + last) / 2)))
+            foreach (Point3D p in edge.AllVertices().Select(static v => v.Point).Prepend(curve.Value((first + last) / 2)))
             {
+                if (!points.Add(Rounded(p)))
+                {
+                    continue;
+                }
                 if (walls.From(p) is not { } away || Math.Abs(away - asked) <= allowed)
                 {
                     continue;
@@ -95,6 +108,8 @@ internal static class OffsetDepths
             }
         }
         return null;
+
+        static (double, double, double) Rounded(Point3D p) => (Math.Round(p.X, 5), Math.Round(p.Y, 5), Math.Round(p.Z, 5));
     }
 }
 
@@ -127,7 +142,10 @@ internal sealed class OffsetWalls(Face[] kept, IReadOnlyCollection<Face> opening
     /// than <paramref name="allowed"/>; null where it isn't, or it can't be told.</summary>
     public double? Beyond(Point3D p, double allowed)
     {
-        if (_from.To(p, out Face near) is not { } away || !(away > _asked + allowed) || Past(p, near) is not { } past || !(past > _asked + allowed))
+        if (_from.To(p, out Face near) is not { } away || !(away > _asked + allowed)
+            // A mitre may reach twice the thickness from any edge (Meet), and its nearest is on one where the face's surface, run on, is nearer
+            || join != JoinKind.Arc && away <= 2 * _asked && Tool.Surface(near)!.TryProjectNearest(p, out var foot) && foot.Point.DistanceTo(p) < away - allowed
+            || Past(p, near) is not { } past || !(past > _asked + allowed))
         {
             return null;
         }

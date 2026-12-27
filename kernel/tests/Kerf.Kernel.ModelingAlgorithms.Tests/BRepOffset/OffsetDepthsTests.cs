@@ -36,7 +36,8 @@ public class OffsetDepthsTests
         Shape strip = Box(1.2, 5, 2, 3, 15, 2.3);
         Diagnostic? found = Wall(room.Fuse(strip).Value.Shape, join);
         Assert.NotNull(found);
-        Assert.Contains("its wall is 1.2 thick at (1.2, ", found.Message, StringComparison.Ordinal);
+        // At the strip's end, or the middle of an edge there
+        Assert.Matches(@"its wall is 1\.[26] thick at \(1\.[26], ", found.Message);
     }
 
     // A block with a boss, moved in by 2 with mitred joins: what is left of the boss was not looked for where an edge is concave
