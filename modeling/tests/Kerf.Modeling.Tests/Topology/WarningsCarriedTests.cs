@@ -68,6 +68,8 @@ public partial class WarningsCarriedTests
         yield return ("offset a square and a disc inwards", () => Ops.Offset(new Rectangle(20, 20) + Placement.Translation(30, 0) * new Circle(1), -2));
         yield return ("tessellate a filleted cylinder finely", () => FilletedCylinder().Tessellate(0.005, Angle.FromRadians(0.5)));
         yield return ("triangulate a filleted cylinder finely", () => FilletedCylinder().Triangulate(0.005, Angle.FromRadians(0.5), isRelative: true));
+        yield return ("tessellate a loose cylinder finely", () => Exchange.MeshDeflectionWarningTests.LooseCylinder().Tessellate(0.0005, Angle.FromRadians(0.5)));
+        yield return ("triangulate a loose cylinder finely", () => Exchange.MeshDeflectionWarningTests.LooseCylinder().Triangulate(0.01, Angle.FromRadians(0.5)));
         yield return ("triangulate the thin loft", () => Fixture<Part>(typeof(Exchange.MeshVolumeWarningTests), "ThinLoft").Triangulate());
         yield return ("tessellate the thin loft coarsely", () => Fixture<Part>(typeof(Exchange.MeshVolumeWarningTests), "ThinLoft").Tessellate(0.15, Angle.FromRadians(0.5)));
         yield return ("cut the thread (parts)", () => { var (p, t) = Thread(); return new Part(p).Subtract(new Part(t)); });

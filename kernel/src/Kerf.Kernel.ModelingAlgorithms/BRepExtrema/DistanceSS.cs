@@ -1111,7 +1111,7 @@ internal sealed class DistanceSS
                                 }
                                 _modif = true;
                                 var sol1 = new SolutionElem(dstmin, p1, SupportType.IsVertex, s1);
-                                var sol2 = new SolutionElem(dstmin, pt, SupportType.IsInFace, s2, u, v);
+                                var sol2 = new SolutionElem(dstmin, pt, SupportType.IsInFace, s2, classifier.At.X, classifier.At.Y);
                                 seqSolShape1.Append(sol1);
                                 seqSolShape2.Append(sol2);
                             }
@@ -1386,7 +1386,7 @@ internal sealed class DistanceSS
                                     }
                                     _modif = true;
                                     var sol1 = new SolutionElem(dstmin, pt1, SupportType.IsOnEdge, s1, t1);
-                                    var sol2 = new SolutionElem(dstmin, pt2, SupportType.IsInFace, s2, u, v);
+                                    var sol2 = new SolutionElem(dstmin, pt2, SupportType.IsInFace, s2, classifier.At.X, classifier.At.Y);
                                     seqSolShape1.Append(sol1);
                                     seqSolShape2.Append(sol2);
                                 }
@@ -1469,7 +1469,7 @@ internal sealed class DistanceSS
                                     }
                                     _modif = true;
                                     var sol1 = new SolutionElem(dstmin, pnt, SupportType.IsOnEdge, s1, parameter);
-                                    var sol2 = new SolutionElem(dstmin, extPF.Point(ii), SupportType.IsInFace, s2, u, v);
+                                    var sol2 = new SolutionElem(dstmin, extPF.Point(ii), SupportType.IsInFace, s2, classifier.At.X, classifier.At.Y);
                                     seqSolution1.Append(sol1);
                                     seqSolution2.Append(sol2);
                                 }
@@ -1560,8 +1560,8 @@ internal sealed class DistanceSS
                                         _dstRef = dstmin;
                                     }
                                     _modif = true;
-                                    var sol1 = new SolutionElem(dstmin, pt1, SupportType.IsInFace, s1, u1, v1);
-                                    var sol2 = new SolutionElem(dstmin, pt2, SupportType.IsInFace, s2, u2, v2);
+                                    var sol1 = new SolutionElem(dstmin, pt1, SupportType.IsInFace, s1, classifier.At.X, classifier.At.Y);
+                                    var sol2 = new SolutionElem(dstmin, pt2, SupportType.IsInFace, s2, classifier2.At.X, classifier2.At.Y);
                                     seqSolShape1.Append(sol1);
                                     seqSolShape2.Append(sol2);
                                 }

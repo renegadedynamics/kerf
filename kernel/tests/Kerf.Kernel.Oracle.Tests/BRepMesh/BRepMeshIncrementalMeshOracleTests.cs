@@ -794,14 +794,33 @@ public sealed class BRepMeshIncrementalMeshOracleTests(ITestOutputHelper output)
                 // Decisions 1953 and 2056: meshes with spheres, or tori at a relative deflection, aren't native's, so neither
                 // are their properties. Measured with native's calls, and not compared
                 anOracle.NotComparing = MeshesDiffer(aPortF1, aSetting.Relative);
+                // Of wing.brep at 0.02 only the area isn't: a face native leaves 0.04764 from its surface, past its deflection of
+                // 0.0475, is split until it's within (decision 84402). Its area and centre are nearer the shape's own instead
+                bool isSplit = Path.GetFileName(aFile) == "wing.brep" && aSetting.Deflection == 0.02;
 
                 using (var aN = new N.GProp_GProps())
                 {
                     N.BRepGProp.SurfaceProperties(aNative, aN, false, true);
                     Properties aP = MassPropertiesBuilder.SurfaceProperties(aPort, false, true);
-                    anOracle.Same(aN.Mass(), aP.Mass(), aWhat + " area");
-                    using N.gp_Pnt aNC = aN.CentreOfMass();
+                    double aNArea = aN.Mass();
+                    using N.gp_Pnt aNativeC = aN.CentreOfMass();
+                    // (read once, as recorded)
+                    Point3D aNC = Oracle.FromNative(aNativeC);
+                    if (isSplit)
+                    {
+                        Properties anOwnP = MassPropertiesBuilder.SurfaceProperties(PortRead(aF1), false, false);
+                        double anOwn = anOwnP.Mass();
+                        Assert.True(Math.Abs(aP.Mass() - anOwn) < Math.Abs(aNArea - anOwn), $"{aWhat} area: {aP.Mass()}, native {aNArea}, the shape's {anOwn}");
+                        double aFar = aP.CentreOfMass().DistanceTo(anOwnP.CentreOfMass());
+                        double aNFar = aNC.DistanceTo(anOwnP.CentreOfMass());
+                        Assert.True(aFar < aNFar, $"{aWhat} centre: {aFar} from the shape's, native {aNFar}");
+                    }
+
+                    bool wasNotComparing = anOracle.NotComparing;
+                    anOracle.NotComparing |= isSplit;
+                    anOracle.Same(aNArea, aP.Mass(), aWhat + " area");
                     anOracle.Same(aNC, aP.CentreOfMass(), aWhat + " area centre");
+                    anOracle.NotComparing = wasNotComparing;
                 }
                 using (var aN = new N.GProp_GProps())
                 {

@@ -72,6 +72,14 @@ public sealed record MeshOptions
         init => field = value is null or > 0 ? value : throw new KernelArgumentOutOfRangeException(nameof(value), value, "The deflection must be more than zero.");
     }
 
+    /// <summary>
+    /// Whether a face with loose edges, which the mesher makes only to twice their tolerance, is made again to the deflection
+    /// asked where its mesh strays from that (decision 84401): on for a mesh a user asks for, and off where the engine meshes for a
+    /// purpose of its own and the coarser mesh serves. The warning <see cref="MeshDiagnostics.DeflectionExceeded"/> is given
+    /// either way where the mesh strays.
+    /// </summary>
+    internal bool LooseFacesToAsked { get; init; } = true;
+
     /// <summary>The engine's parameters: OCCT's defaults for what the options leave alone.</summary>
     internal Engine.Meshing.Tools.ToolParameters ToEngine()
     {
@@ -82,6 +90,7 @@ public sealed record MeshOptions
             Relative = IsRelative,
             InParallel = Parallel,
             InternalVerticesMode = IncludeInternalVertices,
+            LooseToAsked = LooseFacesToAsked,
             Budget = new Engine.Meshing.Tools.MeshBudget(MaxTriangles),
         };
         if (MinSize > 0)
@@ -287,8 +296,8 @@ public sealed class ShapeMesh
     internal int UnprovenFaces { get; set; }
 
     /// <summary>
-    /// Kerf (decision 2798): the largest deflection a face's mesh was kept to, by the mesher's measure (the deflection asked,
-    /// or a face's own where its edges' tolerances raise it); infinite where a face's mesh wasn't measured.
+    /// Kerf (decision 2798): the deflection every face's mesh is within, by the mesher's measure: the one asked, or the bound
+    /// on the face furthest past it (decision 84401); infinite where a face's mesh wasn't measured.
     /// </summary>
     internal double KeptDeflection { get; set; }
 

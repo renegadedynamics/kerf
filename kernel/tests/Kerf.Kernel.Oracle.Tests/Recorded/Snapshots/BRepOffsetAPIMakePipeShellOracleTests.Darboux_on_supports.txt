@@ -1,0 +1,31 @@
+# The port's own values in the known items of this test's replay (decision 2994), compared exactly in place of native's.
+# Written by KERF_TAPE_SNAPSHOT=1, never by hand: review the diff of every refresh in its commit.
+item	darboux case 10 TopAbs_SOLID rectangle
+	darboux case 10 TopAbs_SOLID rectangle status: port PipeDone/True/True
+	darboux case 10 TopAbs_SOLID rectangle ErrorOnSurface: port 0
+	darboux case 10 TopAbs_SOLID rectangle MakeSolid: port True
+	darboux case 10 TopAbs_SOLID rectangle result: port 694 lines, SHA-256 F8585EC146F66C9F; native 694 lines, SHA-256 94C61F69535E2DFF
+	darboux case 10 TopAbs_SOLID rectangle FirstShape: port 105 lines, SHA-256 D420F6D45E08EFA2; native 105 lines, SHA-256 9B713D7A47190F6A
+	darboux case 10 TopAbs_SOLID rectangle LastShape: port 105 lines, SHA-256 D420F6D45E08EFA2; native 105 lines, SHA-256 9B713D7A47190F6A
+	darboux case 10 TopAbs_SOLID rectangle Generated: port 261 characters, SHA-256 036F8BA7499642D1
+	tape: replays as recorded, to step 1076
+item	darboux case 17 TopAbs_SOLID ellipse
+	darboux case 17 TopAbs_SOLID ellipse status: port PipeDone/True/True
+	darboux case 17 TopAbs_SOLID ellipse ErrorOnSurface: port 0
+	darboux case 17 TopAbs_SOLID ellipse MakeSolid: port False
+	darboux case 17 TopAbs_SOLID ellipse result: port 295 lines, SHA-256 9BC0806B181BFCC7; native 249 lines, SHA-256 FEBC155AAEDFA167
+	tape: diverges at step 1590, native call TopoDS_Shape.IsNull() where the recording has BRepTools.Write(TopoDS_Shape,string,bool,bool,TopTools_FormatVersion); the arguments' running check 54BD5BA4
+	darboux case 17 TopAbs_SOLID ellipse FirstShape: port null
+	darboux case 17 TopAbs_SOLID ellipse LastShape: port null
+	darboux case 17 TopAbs_SOLID ellipse Generated: port 0.1: 0.2:2 0.3:7,9 0.4:10,12,14 0.5:27 0.6:31 0.7:22 0.8:19,21 0.9:15 2.1: 2.2:2,15,22,27 2.3:4,17,24,29
+	tape: its body ends after 60 calls past its divergence; the arguments' running check 333FD45A
+item	darboux case 19 TopAbs_FACE circle
+	darboux case 19 TopAbs_FACE circle status: port PipeDone/True/True
+	darboux case 19 TopAbs_FACE circle ErrorOnSurface: port 0
+	darboux case 19 TopAbs_FACE circle MakeSolid: port False
+	darboux case 19 TopAbs_FACE circle result: port 361 lines, SHA-256 87CE05DF9198C3FB; native 249 lines, SHA-256 A19011CB9C1063F2
+	tape: diverges at step 1717, native call TopoDS_Shape.IsNull() where the recording has BRepTools.Write(TopoDS_Shape,string,bool,bool,TopTools_FormatVersion); the arguments' running check 522108A9
+	darboux case 19 TopAbs_FACE circle FirstShape: port null
+	darboux case 19 TopAbs_FACE circle LastShape: port null
+	darboux case 19 TopAbs_FACE circle Generated: port 0.1: 0.2:2 0.3:7,9,11 0.4:12,14,16 0.5:35 0.6:30,32,34 0.7:26 0.8:21,23,25 0.9:17 2.1: 2.2:2,17,26,35 2.3:4,19,28,37
+	tape: its body ends after 60 calls past its divergence; the arguments' running check 3755330F

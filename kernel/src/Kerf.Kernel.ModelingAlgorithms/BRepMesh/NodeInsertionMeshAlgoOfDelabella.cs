@@ -84,7 +84,9 @@ internal class NodeInsertionMeshAlgoOfDelabella<RangeSplitter> : CustomDelaunayB
         for (int wireIt = 0; wireIt < dFace.WiresNb(); ++wireIt)
         {
             NCollection_Sequence<Point2D>? wire = wires[wireIt];
-            if (wire is not null && !wire.IsEmpty())
+            // Kerf: a wire of internal edges only bounds nothing: taken as a hole, the nodes inside its outline were left out
+            // (decision 84405)
+            if (wire is not null && !wire.IsEmpty() && !IsInternal(dFace.GetWire(wireIt)))
             {
                 _classifier!.RegisterWire(wire,
                                            tolUV,
@@ -124,6 +126,20 @@ internal class NodeInsertionMeshAlgoOfDelabella<RangeSplitter> : CustomDelaunayB
 
     /// <summary>The classifier.</summary>
     protected Classifier GetClassifier() => _classifier!;
+
+    // Kerf: whether every edge of the wire is internal to the face
+    private static bool IsInternal(WireModel dWire)
+    {
+        for (int edge = 0; edge < dWire.EdgesNb(); edge++)
+        {
+            if (dWire.GetEdgeOrientation(edge) != Orientation.Internal)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
 
     // Creates collection of points representing discrete wire (OCCT keeps pointers to the pcurves' points; the
     // points aren't changed while the face is meshed, so their values are kept).

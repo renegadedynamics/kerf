@@ -36,6 +36,16 @@ public static class FilletDiagnostics
     public static DiagnosticCode NotRounded { get; } = new("fillet.not-rounded");
 
     /// <summary>
+    /// A warning: where four or more edges meet at a corner and the fillet has no exact shape for it, the corner is filled with a smooth
+    /// patch that isn't held to the radius (decision 87301): <c>fillet.corner-patched</c>, one for each such corner whose patch is more than a hundredth
+    /// of the radius off what the rolling ball leaves, or stands where a mitre should (decision 87309). The message names the corner and says how far
+    /// off it is; the values <c>off</c> and <c>radius</c> hold the figures, and the diagnostic's shapes are the corner's vertex, then the edges asked
+    /// that meet there. Also where two edges held as splines, as a loft's, meet round a re-entrant corner and are mitred, though the ball
+    /// would turn on the corner (decision 87311): that one has no <c>off</c>.
+    /// </summary>
+    public static DiagnosticCode CornerPatched { get; } = new("fillet.corner-patched");
+
+    /// <summary>
     /// The result passes the validity check with two of its edges crossing, so the fillet or chamfer's surfaces run through
     /// each other (OCCT #1570; decision 2123): <c>fillet.self-intersecting</c>. The failure carries the result and names the
     /// edges; the message says where they cross.
@@ -75,6 +85,13 @@ public static class FilletDiagnostics
     /// that's known: where a face's far edge doesn't run along the edge, the least width found is said instead.
     /// </summary>
     public static DiagnosticCode PastFaceEnd { get; } = new("fillet.past-face-end");
+
+    /// <summary>
+    /// A warning: the chamfer runs on past the end of its edge, into (or, on a concave edge, out past) a wall the edge ends at,
+    /// where it should stop and can't be stopped yet (decision 87802): <c>fillet.past-edge-end</c>. The message gives the point
+    /// the edge ends at and how far past the wall the chamfer goes, and the diagnostic's shapes are the edge and the walls.
+    /// </summary>
+    public static DiagnosticCode PastEdgeEnd { get; } = new("fillet.past-edge-end");
 
     /// <summary>An error: the size of a 2D fillet or chamfer at a corner couldn't be computed (no arc or line of that size
     /// touches both edges there): <c>fillet.size-not-computed</c>.</summary>

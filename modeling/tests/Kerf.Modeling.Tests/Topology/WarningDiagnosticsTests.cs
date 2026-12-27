@@ -27,11 +27,9 @@ public class WarningDiagnosticsTests
     [Fact]
     public void A_kernels_warning_keeps_its_shapes()
     {
-        // A cylinder's top edge filleted at 0.3, meshed at a relative deflection of 0.005: the fillet's torus is further from its
-        // surface than that (MeshDeflectionWarningTests), and the warning names it
-        var cylinder = new Cylinder(10, 40);
-        var part = Operations.Fillet(cylinder, cylinder.Edges().Where(GeometryKind.Circle).GroupBy(Axis3D.ZAxis).Last(), 0.3).Value;
-        var mesh = part.Tessellate(0.005, Angle.FromRadians(0.5));
+        // A cylinder whose top edge is 0.05 off it, meshed more finely than that: its side follows its edge
+        // (MeshDeflectionWarningTests), and the warning names it
+        var mesh = Exchange.MeshDeflectionWarningTests.LooseCylinder().Tessellate(0.0005, Angle.FromRadians(0.5));
         var warning = Assert.Single(mesh.Diagnostics);
         Assert.Equal("mesh.deflection-exceeded", warning.Code.Value);
         Assert.NotEmpty(warning.Shapes);

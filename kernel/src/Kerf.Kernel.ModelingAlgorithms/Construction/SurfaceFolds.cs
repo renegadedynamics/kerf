@@ -761,7 +761,7 @@ internal static partial class SurfaceFolds
         try
         {
             double size = Kerf.Measurement.MeasureOperations.BoundsOrThrow(shape, optimal: false).Size.Magnitude;
-            if (!(size > 0) || !Kerf.Meshing.Mesher.MeshUnchecked(shape, new Kerf.Meshing.MeshOptions { LinearDeflection = 0.02 * size, AngularDeflection = Angle.FromRadians(1.0), IsRelative = false, Parallel = false })
+            if (!(size > 0) || !Kerf.Meshing.Mesher.MeshUnchecked(shape, new Kerf.Meshing.MeshOptions { LinearDeflection = 0.02 * size, AngularDeflection = Angle.FromRadians(1.0), IsRelative = false, Parallel = false, LooseFacesToAsked = false })
                                    .TryGetValue(out Kerf.Meshing.ShapeMesh? mesh) || mesh.ToTriangleMesh() is not { } triangles)
             {
                 return null;

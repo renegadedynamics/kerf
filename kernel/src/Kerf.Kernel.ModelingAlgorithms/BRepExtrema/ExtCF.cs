@@ -102,7 +102,8 @@ internal sealed class ExtCF
             // If the underlying surface of the face is periodic
             // Extrema should return the point within the period,
             // so there is no point to adjust it in classifier.
-            bool isAdjustPeriodic = false;
+            // Kerf (decision 87408): but a face wider than the period may hold it a turn on
+            bool isAdjustPeriodic = FootSide.Turns.Of(f2).Any;
 
             for (int i = 1; i <= _extCS.ExtCount; i++)
             {
