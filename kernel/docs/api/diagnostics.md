@@ -369,6 +369,16 @@ edge and never sewn make a closed file. One for each part, naming it; value `cou
 a mesh isn't asked, nor is a wire. glTF, for looking at, isn't warned of: there such faces have a material that is
 `doubleSided`, and OBJ, which has no such word, is written as before. `ExchangeDiagnostics.SurfaceNotClosed`.
 
+`exchange.precision-lost` is a warning of the STL writer, binary and ASCII, the 3MF writer and the glTF writer (decisions
+83017 and 83018): the single precision these formats hold a mesh's points in moves one by more than the mesh's own tolerance
+(the deflection it was made to; for a mesh given to STL as it is, 1e-4 of the size of its largest piece). A mesh far from
+the origin loses so much, and one whose pieces are far apart. One for each part, naming it; values, in the file's unit,
+`distance`, how far from the origin the mesh reaches, `moved`, the furthest a point was moved, `limit`, the tolerance, and
+`count`, the triangles left flat or turned over. The mesh is written all the same. Write the part, or each of its pieces,
+near the origin, or as STEP. glTF seldom has it to say: a part far from its origin is written about a point near it, its
+node's matrix holding the way back, and one whose solids are far apart as a node for each; one solid too long for its
+deflection is said. `ExchangeDiagnostics.PrecisionLost`.
+
 `exchange.not-finite` is the failure of an STL read (`ExchangeDiagnostics.NotFinite`, decision 2708): a triangle's corner holds a
 number that isn't finite (NaN, an infinity, or text past a double such as `1e999`).
 
@@ -497,6 +507,7 @@ own. Those a program is likely to test for are static properties of the operatio
 | `mesh.failed` | `Mesher`, the writers given a shape | The shape couldn't be meshed |
 | `mesh.too-large` | `Mesher` | The mesh would have more triangles than `MeshOptions.MaxTriangles`: the deflection is too fine for the shape, or the limit too low |
 | `mesh.faces-refused` | `Mesher` | Some faces were refused and left without triangles, as their mesh would take far more memory than their size and the deflection justify, from a damaged surface or range (decision 1942). The failure carries the rest of the mesh |
+| `exchange.precision-lost` | the STL, 3MF and glTF writers (warning) | A part is so far from the origin, or so wide, that single precision moves its mesh's points by more than the mesh's tolerance; naming the part, values `distance`, `moved`, `limit` and `count` (decision 83017) |
 | `exchange.part-not-written` | the STL, glTF, 3MF and OBJ writers, `Step.Write` (warning) | A part has no faces (a line, an edge, a wire), so nothing of it is written, as Kerf's mesh writers write only faces' triangles (glTF and OBJ could hold lines); naming the part (decision 2743). From `Step.Write`: a piece of the model has no STEP form (an edge without a curve) and was left out; the pieces are its shapes, value `count` how many (decision 3674) |
 | `exchange.write-failed` | the STEP, BREP, STL, glTF, 3MF and OBJ writers; Kerf.Modeling's `Export…` methods and `ExportDxf` | A writer couldn't write: an STL mesh with no triangles or too many, a shape holding a mesh written as BREP without triangles, a model that couldn't be written, or a stream or file that couldn't be written (the message gives the I/O error) |
 | `exchange.malformed` | the BREP and mesh readers, `TriangleMesh.Make` | The data is malformed or truncated, or holds nothing to read (STL data with no triangles, or none with an area); the message says what |

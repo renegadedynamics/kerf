@@ -818,6 +818,7 @@ Kerf.Exchange.ExchangeDiagnostics.NotFinite			diagnostic	code exchange.not-finit
 Kerf.Exchange.ExchangeDiagnostics.NothingDone			diagnostic	code exchange.nothing-done; was Kerf.Exchange.Step.NothingDone
 Kerf.Exchange.ExchangeDiagnostics.OutOfRange			diagnostic	code exchange.out-of-range; was Kerf.Exchange.Stl.OutOfRange
 Kerf.Exchange.ExchangeDiagnostics.PartNotWritten			diagnostic	code exchange.part-not-written; to fill
+Kerf.Exchange.ExchangeDiagnostics.PrecisionLost			diagnostic	code exchange.precision-lost; new in 0.14.0 (decision 83017)
 Kerf.Exchange.ExchangeDiagnostics.PrimitiveSkipped			diagnostic	code exchange.primitive-skipped; was Kerf.Exchange.Gltf.PrimitiveSkipped
 Kerf.Exchange.ExchangeDiagnostics.RootScaled			diagnostic	code exchange.root-scaled; was Kerf.Exchange.Brep.RootScaled
 Kerf.Exchange.ExchangeDiagnostics.SolidNotClosed			diagnostic	code exchange.solid-not-closed; new in 0.13.0

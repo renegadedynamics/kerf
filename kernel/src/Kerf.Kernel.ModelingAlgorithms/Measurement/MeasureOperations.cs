@@ -32,7 +32,7 @@ public static class MeasureOperations
     extension<TShape>(TShape shape) where TShape : struct, IShape<TShape>
     {
         /// <summary>The volume the shape's faces bound, whatever the shape is (OCCT's <c>BRepGProp::VolumeProperties</c>): zero for a shape
-        /// without faces; for an open shell, the signed volume of the cone from its location's origin.</summary>
+        /// without faces; for an open shell, the signed volume of the cone from the middle of its vertices.</summary>
         /// <returns>The figure, or a failure with <see cref="MeasurementDiagnostics.AccuracyUnconfirmed"/> naming the face and why where it
         /// couldn't be confirmed to the tolerance (decision 2460); an approximation kept past its tolerance on the way is the
         /// result's warning (decision 2797). Before 0.11 it threw (decision 3008).</returns>
@@ -136,7 +136,7 @@ public static class MeasureOperations
                 return measured.TryGetValue(out MassProperties? value) ? value : throw new UnconfirmedMeasureException(measured.Diagnostics.First(d => d.IsError));
             }
 
-            return ToMassProperties(Integrate(s, dimension, options ?? Moments, closed: true), dimension);
+            return ToMassProperties(Integrate(s, dimension, options ?? Moments, closed: true), dimension, s);
         }
 
         /// <summary>
@@ -429,7 +429,7 @@ public static class MeasureOperations
 
             try
             {
-                MassProperties mixed = ToMassProperties(Integrate(s, dimension, options ?? Moments, closed: true), dimension);
+                MassProperties mixed = ToMassProperties(Integrate(s, dimension, options ?? Moments, closed: true), dimension, s);
                 return dimension == Dimension.Volume ? Result<MassProperties>.Success(mixed, [.. parts.VolumeWarnings()]) : mixed;
             }
             catch (UnconfirmedMeasureException e)
@@ -440,7 +440,7 @@ public static class MeasureOperations
 
         try
         {
-            return ToMassProperties(Integrate(s, dimension, options ?? Moments, closed: true), dimension);
+            return ToMassProperties(Integrate(s, dimension, options ?? Moments, closed: true), dimension, s);
         }
         catch (UnconfirmedMeasureException e)
         {
@@ -796,24 +796,24 @@ public static class MeasureOperations
         switch (dimension)
         {
             case Dimension.Length:
-                MassPropertiesBuilder.LinearProperties(shape, props, options.CountSharedSubShapesOnce, options.UseTriangulation, settled: true);
+                MassPropertiesBuilder.LinearProperties(shape, props, options.CountSharedSubShapesOnce, options.UseTriangulation, settled: true, aboutMiddle: true);
                 break;
             case Dimension.Area when options.Tolerance > 0:
                 // A face that carries a mesh is measured on it with UseTriangulation; any other as the tolerance says (decision 2981)
                 props = Settled(shape, dimension, options, massOnly, (p, tolerance) =>
                     MassPropertiesBuilder.SurfaceProperties(measured, p, tolerance, options.CountSharedSubShapesOnce, massOnly, closeGaps: true, confirm: true,
-                                                            useTriangulation: options.UseTriangulation));
+                                                            useTriangulation: options.UseTriangulation, aboutMiddle: true));
                 break;
             case Dimension.Area:
-                MassPropertiesBuilder.SurfaceProperties(shape, props, options.CountSharedSubShapesOnce, options.UseTriangulation, closeGaps: true);
+                MassPropertiesBuilder.SurfaceProperties(shape, props, options.CountSharedSubShapesOnce, options.UseTriangulation, closeGaps: true, aboutMiddle: true);
                 break;
             case Dimension.Volume when options.Tolerance > 0:
                 props = Settled(shape, dimension, options, massOnly, (p, tolerance) =>
                     MassPropertiesBuilder.VolumeProperties(measured, p, tolerance, options.ClosedShellsOnly, options.CountSharedSubShapesOnce, massOnly, closeGaps: true, confirm: true,
-                                                           useTriangulation: options.UseTriangulation));
+                                                           useTriangulation: options.UseTriangulation, aboutMiddle: true));
                 break;
             case Dimension.Volume:
-                MassPropertiesBuilder.VolumeProperties(shape, props, options.ClosedShellsOnly, options.CountSharedSubShapesOnce, options.UseTriangulation, closeGaps: true);
+                MassPropertiesBuilder.VolumeProperties(shape, props, options.ClosedShellsOnly, options.CountSharedSubShapesOnce, options.UseTriangulation, closeGaps: true, aboutMiddle: true);
                 break;
             default:
                 throw new KernelArgumentOutOfRangeException(nameof(dimension), dimension, "Not a dimension.");
@@ -1092,10 +1092,12 @@ public static class MeasureOperations
         }
     }
 
-    internal static MassProperties ToMassProperties(Properties props, Dimension dimension)
+    internal static MassProperties ToMassProperties(Properties props, Dimension dimension, Shape shape = default)
     {
         double mass = props.Mass();
-        Point3D centre = props.CentreOfMass();
+        // Without mass there is no centre: the origin of the shape's placement is given, as OCCT gives it, not the point the
+        // sums were taken about (decision 83013)
+        Point3D centre = Math.Abs(mass) < 1e-20 && !shape.IsDefault ? new Point3D(0, 0, 0).Transformed(shape.Placement.Transform) : props.CentreOfMass();
         props.StaticMoments(out double mx, out double my, out double mz);
         (double, double, double) moments = (0, 0, 0);
         (Direction3D, Direction3D, Direction3D) axes = (Direction3D.UnitX, Direction3D.UnitY, Direction3D.UnitZ);

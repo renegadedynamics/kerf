@@ -29,7 +29,7 @@ public static class HealingOperations
     // The sub-shapes BRepCheck still finds invalid in a fixed shape, or null if it is valid
     private static Diagnostic? NotFixedError(Shape result)
     {
-        var analyzer = new Analyzer(result);
+        var analyzer = new Analyzer(Validity.Drawn(result));
         if (analyzer.IsValid())
         {
             return null;
@@ -51,7 +51,7 @@ public static class HealingOperations
 
             if (bad)
             {
-                invalid.Add(sub);
+                invalid.Add(Validity.Back(sub, result));
             }
         }
 
@@ -68,19 +68,21 @@ public static class HealingOperations
         public ValidationReport Validate(ValidationOptions? options = null)
         {
             options ??= ValidationOptions.Default;
+            // Checked without its own placement (decision 83014), the sub-shapes named being those of the shape given
+            Shape given = NotNull(shape.AsShape()), drawn = Validity.Drawn(given);
             // A check that finds nothing wrong anywhere has nothing to report, so it may skip the faces a whole check found so
             // before; one that finds something and skipped faces is made again in full for its report (unit 13K)
             Analyzer? remembering = null;
             if (options.CheckGeometry && !options.Exact)
             {
-                remembering = Analyzer.Remembering(NotNull(shape.AsShape()), options.Parallel);
+                remembering = Analyzer.Remembering(drawn, options.Parallel);
                 if (remembering.IsClean)
                 {
                     return new ValidationReport { IsValid = true, Problems = [] };
                 }
             }
 
-            Analyzer analyzer = remembering is { SkippedFaces: 0 } ? remembering : new Analyzer(NotNull(shape.AsShape()), options.CheckGeometry, options.Parallel, options.Exact);
+            Analyzer analyzer = remembering is { SkippedFaces: 0 } ? remembering : new Analyzer(drawn, options.CheckGeometry, options.Parallel, options.Exact);
             var problems = ImmutableArray.CreateBuilder<ShapeProblem>();
             var seen = new HashSet<ShapeProblem>();
             foreach ((Shape sub, ResultCheck? check) in analyzer.Results())
@@ -90,10 +92,11 @@ public static class HealingOperations
                     continue;
                 }
 
-                AddProblems(problems, seen, sub, new Shape(), check.Status(), check);
+                Shape named = Validity.Back(sub, given);
+                AddProblems(problems, seen, named, new Shape(), check.Status(), check, moved: drawn.Placement != given.Placement);
                 for (check.InitContextIterator(); check.MoreShapeInContext(); check.NextShapeInContext())
                 {
-                    AddProblems(problems, seen, sub, check.ContextualShape(), check.StatusOnShape(), check);
+                    AddProblems(problems, seen, named, Validity.Back(check.ContextualShape(), given), check.StatusOnShape(), check, moved: drawn.Placement != given.Placement);
                 }
             }
 
@@ -603,7 +606,7 @@ public static class HealingOperations
     }
 
     private static void AddProblems(ImmutableArray<ShapeProblem>.Builder problems, HashSet<ShapeProblem> seen, Shape shape, Shape context,
-                                    NCollection_List<StatusCheck> statuses, ResultCheck check)
+                                    NCollection_List<StatusCheck> statuses, ResultCheck check, bool moved)
     {
         foreach (StatusCheck status in statuses)
         {
@@ -614,7 +617,7 @@ public static class HealingOperations
 
             // A point the solid check couldn't decide: its own code and the point (decision 2942)
             (DiagnosticCode code, string message) = status == StatusCheck.UndecidedPoint && check is SolidCheck { Undecided: { } undecided }
-                ? (undecided.Code, undecided.Message)
+                ? (undecided.Code, moved ? undecided.Message + " (The point is given without the shape's own placement, as the shape is checked.)" : undecided.Message)
                 : Describe(status);
             var problem = new ShapeProblem(shape, context, code, message);
             if (seen.Add(problem))

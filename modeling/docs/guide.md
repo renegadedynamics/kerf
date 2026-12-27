@@ -2620,6 +2620,14 @@ An open surface has no inside to print: `ExportStl` and `ExportThreeMf` write it
 `exchange.surface-not-closed`, naming the part and how many of its faces enclose nothing. `ExportGltf` gives such faces a
 material drawn from both sides (`doubleSided`), as a viewer otherwise shows them from in front only.
 
+STL and 3MF hold a mesh's points in single precision, about seven digits: a kilometre from the origin a point is moved by
+up to 0.05 mm. Where that is more than the deflection asked, `ExportStl` and `ExportThreeMf` warn,
+`exchange.precision-lost`, saying how far the points were moved: write the part near the origin, or as STEP, which keeps
+every digit. The same goes for one part of two pieces a kilometre apart: write each to a file of its own. STL has nowhere to
+keep a placement, so it warns of a part placed far off too; 3MF writes a part's own placement apart. `ExportGltf` writes a
+part far from its origin about a point near it, its node holding the way back, and gives solids far apart a node each; it
+warns only of a solid too long for its deflection.
+
 A closed part's mesh is written closed, wherever it is placed: in 3MF the faces share their edges' vertices, so a
 slicer reads it as one watertight mesh; in glTF and STL a vertex shared by faces has the same coordinates in each (since
 0.5.1, and for parts placed after a Boolean of moved parts since 0.10). `ExportStep` and `ExportThreeMf` in inches write
@@ -3545,6 +3553,12 @@ Shape whole = Kerf.Booleans.BooleanOperations.Fuse([plate], [Extrude([ring, tab]
   Part rounded = Fillet(box, box.Edges(), 1).Value;           // near the origin
   Part placed = Placement.Translation(1e8, 0, 0) * rounded;   // then moved
   ```
+- **`placement * frame` moves a frame along the frame's own axes,** not the world's: `Placement.Translation(0, 0, 5) *
+  Frame3D.XZ` is 5 along the XZ plane's normal, which is -Y. To move a frame as a part is moved, so that it stays with the
+  part, write `frame.Transformed(placement.Transform)`.
+- **A viewer's buffers are single precision.** `ViewerMesh`'s `NodePositions` (and the kernel's `ShapeMesh`'s) hold global
+  coordinates in seven digits, so a part a kilometre away shakes by 0.05 mm on the screen. Triangulate the part without
+  its placement (`part.Shape.Located(new Placement())`), and give the renderer `part.Placement` as the model's matrix.
 - **Input that builds, but likely not what was meant,** is a warning with the result, new in 0.13.0: a `Sweep`'s section
   that starts off square to its path (`modeling.sweep-tilted`; draw it on `path.PlacementAt(0)`), a `Polyline` that
   crosses itself or doubles back (`modeling.polyline-crosses-itself`), `ConnectEdges` given a branch or an edge twice

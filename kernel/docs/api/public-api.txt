@@ -46,6 +46,7 @@ public static class Kerf.Exchange.ExchangeDiagnostics
   public static DiagnosticCode NothingDone { get; }
   public static DiagnosticCode OutOfRange { get; }
   public static DiagnosticCode PartNotWritten { get; }
+  public static DiagnosticCode PrecisionLost { get; }
   public static DiagnosticCode PrimitiveSkipped { get; }
   public static DiagnosticCode RootScaled { get; }
   public static DiagnosticCode SolidNotClosed { get; }
