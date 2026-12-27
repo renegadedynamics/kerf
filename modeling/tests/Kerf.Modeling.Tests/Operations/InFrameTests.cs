@@ -74,7 +74,7 @@ public class InFrameTests
     public void Work_that_could_hold_on_to_a_place_is_refused()
     {
         var outside = ((Part)new Box(1, 1, 1)).Shape;
-        Assert.Throws<LayerFaultException>(() => InFrame.Run(given => outside, outside));
+        Assert.Throws<LayerFaultException>(() => InFrame.Run(given => outside, WarningLog.OpenIn, outside));
     }
 
     /// <summary>
@@ -398,7 +398,7 @@ public class InFrameTests
     public void Points_in_messages_are_written_by_one_member()
     {
         // Lofts, sweeps and holes don't run in one of these frames, and drawings are 2D
-        string[] elsewhere = ["ControlledLoft", "Sweep", "QuietChecks", "OperationsHoles", "Selector", "Sheet", "PatchPoint", "LocalFrame", "Formatting.cs", "BoundingBoxExtensions", "Shape.Transforms.cs"];
+        string[] elsewhere = ["ControlledLoft", "Sweep", "QuietChecks", "OperationsHoles", "Selector", "Sheet", "PatchPoint", "LocalFrame", "Relocation.cs", "BoundingBoxExtensions", "Shape.Transforms.cs"];
         var byHand = new Regex(@"\{[^{}]*\.X\b[^{}]*\}\s*,\s*\{[^{}]*\.Y\b[^{}]*\}\s*,\s*\{[^{}]*\.Z\b");
         var direction = new Regex(@"\bdirection\.X");
         var root = Root();

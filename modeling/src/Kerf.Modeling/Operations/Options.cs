@@ -7,8 +7,11 @@ namespace Kerf.Modeling;
 // kernel has a record for the same operation, the modeling layer's is ModelXxxOptions (rename spec V8).
 
 /// <summary>How <see cref="Operations.Extrude(IShape, double, ModelExtrudeOptions?)"/> extrudes.</summary>
-public sealed record ModelExtrudeOptions
+public sealed record ModelExtrudeOptions : IHoldsPlaces
 {
+    object IHoldsPlaces.Moved(Placement by) =>
+        RoundedCorners.IsDefaultOrEmpty ? this : this with { RoundedCorners = [.. RoundedCorners.Select(v => Relocation.Of(v, by))] };
+
     /// <summary>The defaults: along each face's normal, one way, no taper, cleaned.</summary>
     public static ModelExtrudeOptions Default { get; } = new();
 
@@ -195,7 +198,7 @@ public sealed record ModelSweepOptions
 }
 
 /// <summary>How <see cref="Operations.Fillet(IShape, IEnumerable{Edge}, double, ModelFilletOptions?)"/> rounds edges.</summary>
-public sealed record ModelFilletOptions
+public sealed record ModelFilletOptions : IHoldsNoPlace
 {
     /// <summary>The defaults: the kernel's fit tolerance.</summary>
     public static ModelFilletOptions Default { get; } = new();
@@ -230,7 +233,7 @@ public sealed record ModelFilletOptions
 /// <summary>How <see cref="Operations.Revolve(IShape, Axis3D, Angle?, ModelRevolveOptions?)"/> revolves.</summary>
 /// <remarks>A record, so that a revolve's further settings (an extent up to a reference, say) can come without another
 /// change to its signature.</remarks>
-public sealed record ModelRevolveOptions
+public sealed record ModelRevolveOptions : IHoldsNoPlace
 {
     /// <summary>The defaults: one way from the profile, cleaned.</summary>
     public static ModelRevolveOptions Default { get; } = new();
@@ -283,7 +286,7 @@ public sealed record ModelHoleOptions
 }
 
 /// <summary>How <see cref="Operations.Rib"/> and <see cref="Operations.Web"/> fill.</summary>
-public sealed record ModelRibOptions
+public sealed record ModelRibOptions : IHoldsNoPlace
 {
     /// <summary>The defaults: one way from the line, to the part's faces, ending where the line does.</summary>
     public static ModelRibOptions Default { get; } = new();
@@ -312,8 +315,11 @@ public sealed record ModelRibOptions
 }
 
 /// <summary>How <see cref="Operations.Offset{T}(IEnumerable{T}, double, ModelOffsetOptions?)"/> offsets.</summary>
-public sealed record ModelOffsetOptions
+public sealed record ModelOffsetOptions : IHoldsPlaces
 {
+    object IHoldsPlaces.Moved(Placement by) =>
+        Openings.IsDefaultOrEmpty ? this : this with { Openings = [.. Openings.Select(f => Relocation.Of(f, by))] };
+
     /// <summary>The defaults: arcs at the corners, both sides of an edge, closed, nothing left open.</summary>
     public static ModelOffsetOptions Default { get; } = new();
 

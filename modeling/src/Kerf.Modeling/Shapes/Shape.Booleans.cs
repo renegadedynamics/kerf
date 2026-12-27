@@ -9,7 +9,7 @@ public static partial class ShapeExtensions
 {
     /// <summary>A boolean operation, its result one shape or, of a kind of shape less than a compound, a compound of its pieces.</summary>
     internal static Shape BoolOp(IEnumerable<Shape> args, IEnumerable<Shape> tools, BooleanKind operation, BooleanOptions? options = null) =>
-        InFrame.Run(BoolOpNear, (IReadOnlyList<Shape>)[.. args], (IReadOnlyList<Shape>)[.. tools], operation, options);
+        InFrame.Run(BoolOpNear, WarningLog.OpenIn, (IReadOnlyList<Shape>)[.. args], (IReadOnlyList<Shape>)[.. tools], operation, options);
 
     [NearOrigin]
     private static Shape BoolOpNear(IReadOnlyList<Shape> args, IReadOnlyList<Shape> tools, BooleanKind operation, BooleanOptions? options)
@@ -324,7 +324,7 @@ public static partial class ShapeExtensions
                 return [];
             if (list.Any(o => o.Held is IShape { IsEmpty: true }))
                 return [];
-            return InFrame.Run(IntersectNear, Meshes.AsSolid(self.AsShape()), (IReadOnlyList<PlaceOrShape>)list, tolerance, includeTouched);
+            return InFrame.Run(IntersectNear, WarningLog.OpenIn, Meshes.AsSolid(self.AsShape()), (IReadOnlyList<PlaceOrShape>)list, tolerance, includeTouched);
         }
 
         /// <summary>As the other forms of <c>Intersect</c>.</summary>
@@ -426,7 +426,7 @@ public static partial class ShapeExtensions
             if (self.IsEmpty)   // nothing to split; nothing on either side
                 return new SortedSplit([], [], [], []);
 
-            return InFrame.Run(SplitSortedNear, self.AsShape(), new PlaceOrShape(tool), sort);
+            return InFrame.Run(SplitSortedNear, WarningLog.OpenIn, self.AsShape(), new PlaceOrShape(tool), sort);
         }
     }
 
@@ -528,9 +528,9 @@ public static partial class ShapeExtensions
         /// <summary>The split moved by <paramref name="by"/>.</summary>
         internal SortedSplit Moved(Placement by)
         {
-            ShapeList<Shape> All(ShapeList<Shape> pieces) => new(pieces.Select(p => InFrame.Of(p, by)));
+            ShapeList<Shape> All(ShapeList<Shape> pieces) => new(pieces.Select(p => Relocation.Of(p, by)));
             return new(All(Pieces), All(Top), All(Bottom),
-                       [.. Unsided.Select(u => u with { Piece = InFrame.Of(u.Piece, by), Against = [.. u.Against.Select(f => InFrame.Of(f, by))] })], Wrong?.Relocated(by));
+                       [.. Unsided.Select(u => u with { Piece = Relocation.Of(u.Piece, by), Against = [.. u.Against.Select(f => Relocation.Of(f, by))] })], Wrong?.Relocated(by));
         }
 
         /// <summary>Throws <see cref="Wrong"/>, carrying the pieces, if there is one.</summary>

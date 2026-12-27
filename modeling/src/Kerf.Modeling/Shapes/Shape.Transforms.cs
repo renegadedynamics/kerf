@@ -124,7 +124,7 @@ internal static class ShapeTransforms
     /// <param name="shape">The shape.</param>
     /// <param name="kept">Its edges and vertices to keep as they are, and so the faces and edges either side of them apart; none by default.</param>
     internal static (Shape Shape, ModelHistory? Record) Clean(Shape shape, System.Collections.Immutable.ImmutableArray<Shape> kept = default) =>
-        InFrame.Run(CleanNear, shape, kept);
+        InFrame.Run(CleanNear, WarningLog.OpenIn, shape, kept);
 
     [NearOrigin]
     private static (Shape Shape, ModelHistory? Record) CleanNear(Shape shape, System.Collections.Immutable.ImmutableArray<Shape> kept)

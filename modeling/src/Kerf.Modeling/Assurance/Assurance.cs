@@ -450,9 +450,9 @@ internal sealed class AssuranceStatements
             var f = moved.Faces[i];
             moved.Faces[i] = f with
             {
-                Face = InFrame.Of(f.Face, by),
-                Pairs = f.Pairs.IsDefault ? default : [.. f.Pairs.Select(p => (InFrame.Of(p.Given, by), InFrame.Of(p.Own, by)))],
-                Curves = f.Curves.IsDefault ? default : [.. f.Curves.Select(c => InFrame.Of(c, by))],
+                Face = Relocation.Of(f.Face, by),
+                Pairs = f.Pairs.IsDefault ? default : [.. f.Pairs.Select(p => (Relocation.Of(p.Given, by), Relocation.Of(p.Own, by)))],
+                Curves = f.Curves.IsDefault ? default : [.. f.Curves.Select(c => Relocation.Of(c, by))],
             };
         }
         return moved;

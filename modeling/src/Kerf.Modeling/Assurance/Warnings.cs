@@ -176,7 +176,7 @@ internal static class WarningLog
     internal static Collector Trying() => Current.Value = new Collector(Collector.Live(Current.Value), handOn: false);
 
     /// <summary>
-    /// A collector for work in <paramref name="frame"/> (<see cref="InFrame"/>), part of the step running: what it is told is handed
+    /// A collector for work in <paramref name="frame"/> (<c>InFrame</c>), part of the step running: what it is told is handed
     /// on to that step when it ends, the shapes named where they are outside the frame. Null where no step is running, when a
     /// warning is thrown where it is raised, as anywhere.
     /// </summary>

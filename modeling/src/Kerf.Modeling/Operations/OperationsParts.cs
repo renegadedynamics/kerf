@@ -37,7 +37,7 @@ public static partial class Operations
         foreach (var vertex in vertices)
             if (!distinct.Any(v => v.IsSame(vertex)))
                 distinct.Add(vertex);
-        var (tools, removed) = InFrame.Run(CornerToolsNear, target.Shape, (IReadOnlyList<Vertex>)distinct, distance);
+        var (tools, removed) = InFrame.Run(CornerToolsNear, WarningLog.OpenIn, target.Shape, (IReadOnlyList<Vertex>)distinct, distance);
         var cut = Failures.Get(target.Subtract(tools), () => "chamfer the corners");
         // No more than the corners themselves (less where a hole runs into one)
         var gone = target.Volume - cut.Volume;

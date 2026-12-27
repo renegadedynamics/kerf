@@ -22,16 +22,12 @@ internal static class Formatting
     /// <summary>A point for a message, "(10, 0, 0)", its components as <see cref="Component"/> gives them: a shape's own
     /// text ("VERTEX FORWARD") says nothing a user can find in the model.</summary>
     /// <remarks>Every point in the layer's messages is written by this or the forms below: where the operation runs in a frame
-    /// near its inputs (<see cref="InFrame"/>) they say where the point is outside it.</remarks>
+    /// near its inputs (<c>InFrame</c>) they say where the point is outside it.</remarks>
     public static string Point(Point3D point) => Point(point, static c => Component(c, null));
 
     /// <summary>As the form above, its components in <paramref name="format"/> (a .NET numeric format).</summary>
     public static string Point(Point3D point, string format) => Point(point, c => c.ToString(format, CultureInfo.InvariantCulture));
 
     /// <summary>As the form above, its components written by <paramref name="component"/>.</summary>
-    public static string Point(Point3D point, Func<double, string> component)
-    {
-        point = Kerf.Construction.LocalFrame.InWorld(point);
-        return $"({component(point.X)}, {component(point.Y)}, {component(point.Z)})";
-    }
+    public static string Point(Point3D point, Func<double, string> component) => Relocation.Point(point, component);
 }

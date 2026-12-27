@@ -230,7 +230,7 @@ public static partial class Operations
         if (given is not null)
             log.Bring(given);
         CheckTapers(options, amount);
-        var made = InFrame.Run(ExtrudeNear, faces, walled, amount, until, target, options);
+        var made = InFrame.Run(ExtrudeNear, WarningLog.OpenIn, faces, walled, amount, until, target, options);
         // Kernel faces given carry no class: the extrusion is no surer than Unverified then
         if (made.Exact)
             Assured.Inputs(given);
@@ -538,7 +538,7 @@ public static partial class Operations
         if (profileFaces.Count == 0 && profileList.Any(p => !p.IsEmpty))
             throw Failures.NoFaces("revolve", profileList);
 
-        return (Part)InFrame.Run(RevolveNear, (IReadOnlyList<Face>)[.. profileFaces], axis, swept, -sign * second, options).Object();
+        return (Part)InFrame.Run(RevolveNear, WarningLog.OpenIn, (IReadOnlyList<Face>)[.. profileFaces], axis, swept, -sign * second, options).Object();
     }
 
     [NearOrigin]
@@ -603,7 +603,7 @@ public static partial class Operations
             throw Failures.NoFaces("revolve", [shape]);
         if (faces.Where(f => !f.TryGetPlane(out _)).Select(f => (Shape)f).ToList() is { Count: > 0 } bent)
             throw Failures.Expected(ModelingDiagnostics.NotPlanar, "A revolution up to a target needs a planar profile.", shapes: [.. bent]);
-        var made = InFrame.Run(RevolveUntilNear, (IReadOnlyList<Face>)faces, axis, until, target, options);
+        var made = InFrame.Run(RevolveUntilNear, WarningLog.OpenIn, (IReadOnlyList<Face>)faces, axis, until, target, options);
         Assured.Boolean();
         Assured.Inputs([profile]);
         // The target is a kernel shape, which carries no class

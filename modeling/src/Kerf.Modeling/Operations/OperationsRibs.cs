@@ -85,7 +85,7 @@ public static partial class Operations
             throw Failures.Expected(ModelingDiagnostics.RibFailed, $"The part has no volume, so there is nothing for a {what} to meet.");
         var along = direction.Normalized();
         using var log = HistoryLog.Open();
-        var added = InFrame.Run(RibsNear, part.Shape, (IReadOnlyList<Shape>)lines, along, thickness, options, what);
+        var added = InFrame.Run(RibsNear, WarningLog.OpenIn, part.Shape, (IReadOnlyList<Shape>)lines, along, thickness, options, what);
         Part made;
         try
         {

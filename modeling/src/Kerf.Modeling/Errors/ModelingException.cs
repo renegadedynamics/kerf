@@ -53,7 +53,7 @@ public sealed class ModelingException : ResultFailureException
     /// <summary>Whether it names or carries a shape.</summary>
     internal bool HoldsShapes => Invalid is not null || Diagnostics.Any(d => !d.Shapes.IsEmpty) || Cause is { } cause && cause.Any(d => !d.Shapes.IsEmpty);
 
-    /// <summary>This failure of work done in <paramref name="frame"/> (<see cref="InFrame"/>), its shapes where they are outside it.</summary>
+    /// <summary>This failure of work done in <paramref name="frame"/> (<c>InFrame</c>), its shapes where they are outside it.</summary>
     internal ModelingException MovedBack(Kerf.Construction.LocalFrame frame)
     {
         // The diagnostics of the cause are often its own: each is moved once, so the two hold the same still
@@ -62,7 +62,7 @@ public sealed class ModelingException : ResultFailureException
             [.. all.Select(d => moved.TryGetValue(d, out var known) ? known : moved[d] = d.Relocated(frame.Back))];
         return new ModelingException(Message, Moved(Diagnostics), InnerException)
         {
-            Invalid = Invalid is { } invalid ? InFrame.Of(invalid, frame.Back) : null,
+            Invalid = Invalid is { } invalid ? Relocation.Of(invalid, frame.Back) : null,
             Operation = Operation,
             Cause = Cause is { } cause ? Moved(cause) : null,
             Unsaid = Unsaid,

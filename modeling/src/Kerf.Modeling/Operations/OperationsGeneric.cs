@@ -795,7 +795,7 @@ public static partial class Operations
         // Phase 5: in builder mode the target is the builder's object, and the result replaces it
         if (objects is null)
             throw new LayerArgumentException("No objects provided");
-        return InFrame.Run(ChamferNear, target, (IReadOnlyList<Shape>)[.. objects], length, distance2, byAngle, reference, options).Object();
+        return InFrame.Run(ChamferNear, WarningLog.OpenIn, target, (IReadOnlyList<Shape>)[.. objects], length, distance2, byAngle, reference, options).Object();
     }
 
     [NearOrigin]
@@ -926,7 +926,7 @@ public static partial class Operations
         // Phase 5: in builder mode the target is the builder's object, and the result replaces it
         if (objects is null)
             throw new LayerArgumentException("No objects provided");
-        return InFrame.Run(FilletNear, target, (IReadOnlyList<Shape>)[.. objects], radius, options).Object();
+        return InFrame.Run(FilletNear, WarningLog.OpenIn, target, (IReadOnlyList<Shape>)[.. objects], radius, options).Object();
     }
 
     [NearOrigin]
@@ -1228,7 +1228,7 @@ public static partial class Operations
         // Phase 5: in builder mode the objects default to the builder's object, and the result replaces it by default
         if (objects is null)
             throw new LayerArgumentNullException(nameof(objects));
-        return InFrame.Run(OffsetNear, (IReadOnlyList<Shape>)[.. objects], amount, options).Object();
+        return InFrame.Run(OffsetNear, WarningLog.OpenIn, (IReadOnlyList<Shape>)[.. objects], amount, options).Object();
     }
 
     [NearOrigin]
@@ -1424,7 +1424,7 @@ public static partial class Operations
         log.Bring(target);
         ThrowIfTangentJoin(options.Join);
         target.NeedsGeometry("shell to hollow");
-        return (Part)InFrame.Run(HollowNear, target.Shape, thickness, options).Object();
+        return (Part)InFrame.Run(HollowNear, WarningLog.OpenIn, target.Shape, thickness, options).Object();
     }
 
     [NearOrigin]
@@ -1480,7 +1480,7 @@ public static partial class Operations
         target.NeedsGeometry("offset faces of");
         using var log = HistoryLog.Open();
         log.Bring(target);
-        return (Part)InFrame.Run(FacesOffsetNear, target.Shape, (IReadOnlyList<Face>)[.. list.Select(f => (Face)f)], distance).Object();
+        return (Part)InFrame.Run(FacesOffsetNear, WarningLog.OpenIn, target.Shape, (IReadOnlyList<Face>)[.. list.Select(f => (Face)f)], distance).Object();
     }
 
     [NearOrigin]

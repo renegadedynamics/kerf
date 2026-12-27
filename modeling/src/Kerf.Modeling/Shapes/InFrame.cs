@@ -10,7 +10,7 @@ namespace Kerf.Modeling;
 /// </summary>
 /// <remarks>
 /// <para>
-/// An operation's work is a static method marked <see cref="NearOriginAttribute"/>, run by <see cref="Run{TA, TMade}(Func{TA, TMade}, TA)"/>
+/// An operation's work is a static method marked <see cref="NearOriginAttribute"/>, run by <see cref="Run{TA, TMade}(Func{TA, TMade}, WarningsScope, TA)"/>
 /// with everything it was given. The method can hold on to nothing but its arguments, and each argument goes through
 /// <see cref="Moved"/>, which moves a place, passes on what holds none, and throws at a type it doesn't know: so a point, a
 /// plane or a target left behind, which would give a wrong shape without a word, can't be written by leaving something out.
@@ -25,27 +25,27 @@ namespace Kerf.Modeling;
 /// </remarks>
 internal static class InFrame
 {
-    internal static TMade Run<TA, TMade>(Func<TA, TMade> work, TA a) =>
-        FrameFor(work, a) is { } f ? Within(f, () => work(In(a, f))) : work(a);
+    internal static TMade Run<TA, TMade>(Func<TA, TMade> work, WarningsScope warnings, TA a) =>
+        FrameFor(work, a) is { } f ? Within(f, warnings, () => work(In(a, f))) : work(a);
 
-    internal static TMade Run<TA, TB, TMade>(Func<TA, TB, TMade> work, TA a, TB b) =>
-        FrameFor(work, a, b) is { } f ? Within(f, () => work(In(a, f), In(b, f))) : work(a, b);
+    internal static TMade Run<TA, TB, TMade>(Func<TA, TB, TMade> work, WarningsScope warnings, TA a, TB b) =>
+        FrameFor(work, a, b) is { } f ? Within(f, warnings, () => work(In(a, f), In(b, f))) : work(a, b);
 
-    internal static TMade Run<TA, TB, TC, TMade>(Func<TA, TB, TC, TMade> work, TA a, TB b, TC c) =>
-        FrameFor(work, a, b, c) is { } f ? Within(f, () => work(In(a, f), In(b, f), In(c, f))) : work(a, b, c);
+    internal static TMade Run<TA, TB, TC, TMade>(Func<TA, TB, TC, TMade> work, WarningsScope warnings, TA a, TB b, TC c) =>
+        FrameFor(work, a, b, c) is { } f ? Within(f, warnings, () => work(In(a, f), In(b, f), In(c, f))) : work(a, b, c);
 
-    internal static TMade Run<TA, TB, TC, TD, TMade>(Func<TA, TB, TC, TD, TMade> work, TA a, TB b, TC c, TD d) =>
-        FrameFor(work, a, b, c, d) is { } f ? Within(f, () => work(In(a, f), In(b, f), In(c, f), In(d, f))) : work(a, b, c, d);
+    internal static TMade Run<TA, TB, TC, TD, TMade>(Func<TA, TB, TC, TD, TMade> work, WarningsScope warnings, TA a, TB b, TC c, TD d) =>
+        FrameFor(work, a, b, c, d) is { } f ? Within(f, warnings, () => work(In(a, f), In(b, f), In(c, f), In(d, f))) : work(a, b, c, d);
 
-    internal static TMade Run<TA, TB, TC, TD, TE, TMade>(Func<TA, TB, TC, TD, TE, TMade> work, TA a, TB b, TC c, TD d, TE e) =>
-        FrameFor(work, a, b, c, d, e) is { } f ? Within(f, () => work(In(a, f), In(b, f), In(c, f), In(d, f), In(e, f))) : work(a, b, c, d, e);
+    internal static TMade Run<TA, TB, TC, TD, TE, TMade>(Func<TA, TB, TC, TD, TE, TMade> work, WarningsScope warnings, TA a, TB b, TC c, TD d, TE e) =>
+        FrameFor(work, a, b, c, d, e) is { } f ? Within(f, warnings, () => work(In(a, f), In(b, f), In(c, f), In(d, f), In(e, f))) : work(a, b, c, d, e);
 
-    internal static TMade Run<TA, TB, TC, TD, TE, TF, TMade>(Func<TA, TB, TC, TD, TE, TF, TMade> work, TA a, TB b, TC c, TD d, TE e, TF g) =>
-        FrameFor(work, a, b, c, d, e, g) is { } f ? Within(f, () => work(In(a, f), In(b, f), In(c, f), In(d, f), In(e, f), In(g, f)))
+    internal static TMade Run<TA, TB, TC, TD, TE, TF, TMade>(Func<TA, TB, TC, TD, TE, TF, TMade> work, WarningsScope warnings, TA a, TB b, TC c, TD d, TE e, TF g) =>
+        FrameFor(work, a, b, c, d, e, g) is { } f ? Within(f, warnings, () => work(In(a, f), In(b, f), In(c, f), In(d, f), In(e, f), In(g, f)))
                                             : work(a, b, c, d, e, g);
 
-    internal static TMade Run<TA, TB, TC, TD, TE, TF, TG, TMade>(Func<TA, TB, TC, TD, TE, TF, TG, TMade> work, TA a, TB b, TC c, TD d, TE e, TF g, TG h) =>
-        FrameFor(work, a, b, c, d, e, g, h) is { } f ? Within(f, () => work(In(a, f), In(b, f), In(c, f), In(d, f), In(e, f), In(g, f), In(h, f)))
+    internal static TMade Run<TA, TB, TC, TD, TE, TF, TG, TMade>(Func<TA, TB, TC, TD, TE, TF, TG, TMade> work, WarningsScope warnings, TA a, TB b, TC c, TD d, TE e, TF g, TG h) =>
+        FrameFor(work, a, b, c, d, e, g, h) is { } f ? Within(f, warnings, () => work(In(a, f), In(b, f), In(c, f), In(d, f), In(e, f), In(g, f), In(h, f)))
                                                : work(a, b, c, d, e, g, h);
 
     // The frame for the shapes among the arguments, all of them together; null to work where they are
@@ -66,11 +66,11 @@ internal static class InFrame
     /// The work done in the frame, and all that comes of it brought out: its records to the open <see cref="HistoryLog"/>, its
     /// warnings and what it stated to the step running, its shapes, or its failure.
     /// </summary>
-    private static TMade Within<TMade>(LocalFrame frame, Func<TMade> work)
+    private static TMade Within<TMade>(LocalFrame frame, WarningsScope openWarnings, Func<TMade> work)
     {
         using var inUse = frame.Use();
         using var records = HistoryLog.OpenIn(frame);
-        using var warnings = WarningLog.OpenIn(frame);
+        using var warnings = openWarnings(frame);
         try
         {
             return (TMade)MovedBack(work(), frame);
@@ -96,12 +96,11 @@ internal static class InFrame
         if (typeof(IShape).IsAssignableFrom(type) && type.IsValueType)
             return true;
         if (type == typeof(Point3D) || type == typeof(Frame3D) || type == typeof(Axis3D) || type == typeof(Placement)
-            || type == typeof(PlaceOrShape) || type == typeof(ModelExtrudeOptions) || type == typeof(ModelOffsetOptions))
+            || type == typeof(PlaceOrShape) || typeof(IHoldsPlaces).IsAssignableFrom(type))
             return true;
         // A vector is a direction or a distance along one. A point given as a vector would be wrong here: give the point
         if (type.IsPrimitive || type.IsEnum || type == typeof(string) || type == typeof(Angle) || type == typeof(Vector3D) || type == typeof(Direction3D)
-            || type == typeof(ModelRevolveOptions) || type == typeof(ModelRibOptions) || type == typeof(ModelFilletOptions)
-            || type == typeof(Kerf.Booleans.BooleanOptions) || type == typeof(Kerf.Fillets.ChamferOptions))
+            || typeof(IHoldsNoPlace).IsAssignableFrom(type) || type == typeof(Kerf.Booleans.BooleanOptions) || type == typeof(Kerf.Fillets.ChamferOptions))
             return false;
         return null;
     }
@@ -126,10 +125,8 @@ internal static class InFrame
                 return new PlaceOrShape(Moved(other.Held, by)!);
             case IReadOnlyList<PlaceOrShape> others:
                 return others.Select(o => (PlaceOrShape)Moved(o, by)!).ToList();
-            case ModelExtrudeOptions extrude:
-                return extrude.RoundedCorners.IsDefaultOrEmpty ? extrude : extrude with { RoundedCorners = [.. extrude.RoundedCorners.Select(v => Of(v, by))] };
-            case ModelOffsetOptions offset:
-                return offset.Openings.IsDefaultOrEmpty ? offset : offset with { Openings = [.. offset.Openings.Select(f => Of(f, by))] };
+            case IHoldsPlaces options:
+                return options.Moved(by);
         }
         return OfKind<Shape>(argument, by) ?? OfKind<Face>(argument, by) ?? OfKind<Edge>(argument, by) ?? OfKind<Vertex>(argument, by)
             ?? OfKind<Solid>(argument, by) ?? OfKind<Wire>(argument, by) ?? OfKind<Shell>(argument, by) ?? OfKind<Compound>(argument, by)
@@ -137,16 +134,14 @@ internal static class InFrame
                 : throw new LayerFaultException($"{argument.GetType().Name} is given to an operation that runs near the origin, and whether it holds a place isn't said (InFrame.HoldsAPlace)."));
     }
 
-    internal static T Of<T>(T shape, Placement by) where T : struct, IShape<T> => shape.AsShape().IsDefault ? shape : shape.AsShape().Moved(by).As<T>();
-
     // A shape of the kind, or a collection of them as the same type of collection (a List where only IReadOnlyList is asked)
     private static object? OfKind<T>(object argument, Placement by) where T : struct, IShape<T> => argument switch
     {
-        T one => Of(one, by),
-        ShapeList<T> list => new ShapeList<T>(list.Select(s => Of(s, by))),
-        ImmutableArray<T> array => array.IsDefault ? array : ImmutableArray.CreateRange(array, s => Of(s, by)),
-        T[] array => Array.ConvertAll(array, s => Of(s, by)),
-        IReadOnlyList<T> list => list.Select(s => Of(s, by)).ToList(),
+        T one => Relocation.Of(one, by),
+        ShapeList<T> list => new ShapeList<T>(list.Select(s => Relocation.Of(s, by))),
+        ImmutableArray<T> array => array.IsDefault ? array : ImmutableArray.CreateRange(array, s => Relocation.Of(s, by)),
+        T[] array => Array.ConvertAll(array, s => Relocation.Of(s, by)),
+        IReadOnlyList<T> list => list.Select(s => Relocation.Of(s, by)).ToList(),
         _ => null,
     };
 
@@ -187,22 +182,32 @@ internal static class InFrame
     // A type the operations return: another is an oversight, as its shapes would be left near the origin
     private static object MovedBack(object? made, LocalFrame frame) => made switch
     {
-        Shape shape => Of(shape, frame.Back),
-        ShapeList<Shape> list => new ShapeList<Shape>(list.Select(s => Of(s, frame.Back))),
-        (ShapeList<Shape> list, double figure) => (new ShapeList<Shape>(list.Select(s => Of(s, frame.Back))), figure),
-        (Shape shape, null) => (Of(shape, frame.Back), (ModelHistory?)null),
-        (Shape shape, ModelHistory record) => (Of(shape, frame.Back), (ModelHistory?)record.Moved(frame.Back)),
+        Shape shape => Relocation.Of(shape, frame.Back),
+        ShapeList<Shape> list => new ShapeList<Shape>(list.Select(s => Relocation.Of(s, frame.Back))),
+        (ShapeList<Shape> list, double figure) => (new ShapeList<Shape>(list.Select(s => Relocation.Of(s, frame.Back))), figure),
+        (Shape shape, null) => (Relocation.Of(shape, frame.Back), (ModelHistory?)null),
+        (Shape shape, ModelHistory record) => (Relocation.Of(shape, frame.Back), (ModelHistory?)record.Moved(frame.Back)),
         ShapeExtensions.SortedSplit split => split.Moved(frame.Back),
         Made operation => operation.Moved(frame.Back),
         _ => throw new LayerFaultException($"{made?.GetType().Name ?? "Nothing"} is made by an operation that runs near the origin, and how to move it back isn't said (InFrame.MovedBack)."),
     };
-
-    /// <summary><paramref name="diagnostic"/> with the shapes it names moved by <paramref name="by"/>; its words are left as they are.</summary>
-    internal static Diagnostic Relocated(this Diagnostic diagnostic, Placement by) =>
-        diagnostic.Shapes.IsEmpty ? diagnostic : diagnostic.WithShapes(diagnostic.Shapes.Select(s => Of(s, by)));
 }
 
-/// <summary>Marks an operation's work that <see cref="InFrame.Run{TA, TMade}(Func{TA, TMade}, TA)"/> runs, for the test that lists them.</summary>
+/// <summary>Opens the scope that collects the warnings of work in a frame, or gives null where no step is running: <c>WarningLog.OpenIn</c>, which is in
+/// an area above this one, so each operation gives it.</summary>
+internal delegate IDisposable? WarningsScope(LocalFrame frame);
+
+/// <summary>An operation's options that hold a place, a face or a vertex of the shapes given.</summary>
+internal interface IHoldsPlaces
+{
+    /// <summary>These options with their places moved by <paramref name="by"/>.</summary>
+    object Moved(Placement by);
+}
+
+/// <summary>An operation's options that hold no place: nothing in them says where anything is.</summary>
+internal interface IHoldsNoPlace;
+
+/// <summary>Marks an operation's work that <see cref="InFrame.Run{TA, TMade}(Func{TA, TMade}, WarningsScope, TA)"/> runs, for the test that lists them.</summary>
 [AttributeUsage(AttributeTargets.Method)]
 internal sealed class NearOriginAttribute : Attribute;
 
@@ -234,9 +239,9 @@ internal sealed record Made(IReadOnlyList<Shape> Pieces, Func<IReadOnlyList<Shap
 
     internal Made Moved(Placement by) => this with
     {
-        Pieces = [.. Pieces.Select(p => InFrame.Of(p, by))],
+        Pieces = [.. Pieces.Select(p => Relocation.Of(p, by))],
         Record = Record?.Moved(by),
-        Gone = Gone?.Select(g => InFrame.Of(g, by)).ToList(),
+        Gone = Gone?.Select(g => Relocation.Of(g, by)).ToList(),
         Partial = Partial?.Moved(by),
     };
 }
