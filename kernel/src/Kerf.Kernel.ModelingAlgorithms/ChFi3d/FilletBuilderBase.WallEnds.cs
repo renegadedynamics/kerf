@@ -3,6 +3,7 @@
 #nullable disable warnings
 
 using Kerf.Engine.Booleans.Legacy.Data;
+using Kerf.Engine.Extrema;
 using Kerf.Engine.Fillets.Data;
 using Kerf.Engine.Geometry.Adaptors;
 using Kerf.Engine.Topology;
@@ -10,6 +11,7 @@ using Kerf.Engine.Topology.Adaptors;
 using Kerf.Engine.Topology.Brep;
 using Kerf.Geometry;
 using Kerf.Topology;
+using static Kerf.Engine.Extrema.ExtFlag;
 using static Kerf.Engine.Fillets.Builder_0;
 using static Kerf.Engine.Fillets.Builder_C1;
 using static Kerf.Topology.Orientation;
@@ -111,7 +113,7 @@ internal abstract partial class FilletBuilderBase
         }
         return OtherEdge(across[on], vtx, OtherEdge(beside[on], vtx, ending)!.Value) is { } next ? new WallEnd(on + 1, across[on], next) : null;
 
-        // True if the surface of the wall on face i meets the contact on the other face before that contact's end or at it (there)
+        // True if the surface of the wall on face i meets the contact on the other face before that contact's end; there: at its end
         bool Stops(int i, out bool there)
         {
             there = false;
@@ -127,15 +129,12 @@ internal abstract partial class FilletBuilderBase
             var surface = new FaceSurfaceAdaptor();
             surface.Initialize(across[i].Oriented(Forward), false);
             CurveAdaptor along = line.IsPeriodic ? new CurveAdaptor(line) : new CurveAdaptor(line, contact.FirstParameter(), contact.LastParameter());
-            Point3D leaves = end.Point();
+            var nearest = new ExtPS(end.Point(), surface, _tolapp3d, _tolapp3d, ExtFlag_MIN);
+            int index = nearest.NearestIndex();
+            there = index != 0 && nearest.SquareDistance(index) <= _tolapp3d * _tolapp3d;
             Point2D onWall = new();
             double at = fd.Interference(i + 1).Parameter(isfirst);
-            if (!Update(surface, along, ref contact, ref end, ref onWall, isfirst, ref at))
-            {
-                return false;
-            }
-            there = end.Point().DistanceTo(leaves) <= _tolapp3d;
-            return true;
+            return !there && Update(surface, along, ref contact, ref end, ref onWall, isfirst, ref at);
         }
 
         bool Beside(Edge edge, Face face)
