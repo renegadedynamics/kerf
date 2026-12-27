@@ -26,10 +26,6 @@ public static partial class GeometryOperations
     // The projectors of the last 8 surfaces projected onto, in 32 MiB together (decision 84202)
     private static readonly LentTools<Surface, ProjectPointOnSurface> Projectors = new(8, 32L << 20);
 
-    /// <summary>The projectors made on this thread to be kept, for the tests (decision 84202).</summary>
-    [ThreadStatic]
-    internal static int s_projectorsMade;
-
     // --- Arcs and segments (GC_MakeArcOf…, GC_MakeSegment)
 
     extension(TrimmedCurve3D)
@@ -483,7 +479,7 @@ public static partial class GeometryOperations
                 if (projection is null)
                 {
                     projection = new ProjectPointOnSurface(point, surface);
-                    s_projectorsMade += keeps ? 1 : 0;
+                    LentToolCounts.s_projectorsMade += keeps ? 1 : 0;
                 }
                 else
                 {

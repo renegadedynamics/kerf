@@ -138,13 +138,13 @@ public class WorkKeptBetweenPointsTests
     public void Points_projected_onto_one_frozen_spline_give_a_fresh_projectors_bits_from_one_grid()
     {
         Surface surface = SurfaceOf(WavyFace(11, 9));
-        GeometryOperations.s_projectorsMade = 0;
+        LentToolCounts.s_projectorsMade = 0;
         for (int i = 0; i < 40; i++)
         {
             Point3D p = Asked(i % 23);
             Same(Fresh(surface, p), surface.Project(p));
         }
-        Assert.Equal(1, GeometryOperations.s_projectorsMade);
+        Assert.Equal(1, LentToolCounts.s_projectorsMade);
     }
 
     [Fact]
@@ -159,10 +159,10 @@ public class WorkKeptBetweenPointsTests
     public void A_surface_that_can_still_change_keeps_no_projector()
     {
         BSplineSurface surface = Wavy(7, 7);
-        GeometryOperations.s_projectorsMade = 0;
+        LentToolCounts.s_projectorsMade = 0;
         surface.Project(Asked(1));
         surface.Project(Asked(2));
-        Assert.Equal(0, GeometryOperations.s_projectorsMade);
+        Assert.Equal(0, LentToolCounts.s_projectorsMade);
     }
 
     private static ImmutableArray<SurfacePoint> Fresh(Surface surface, Point3D p)

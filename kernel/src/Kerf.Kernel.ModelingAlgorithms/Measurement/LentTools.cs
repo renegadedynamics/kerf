@@ -84,3 +84,11 @@ internal sealed class LentTools<TKey, TTool>(int slots, long most)
         }
     }
 }
+
+/// <summary>Counts of the tools made, for the tests.</summary>
+internal static class LentToolCounts
+{
+    /// <summary>The projectors made on this thread to be kept (decision 84202).</summary>
+    [ThreadStatic]
+    internal static int s_projectorsMade;
+}
