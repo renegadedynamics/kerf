@@ -456,7 +456,8 @@ internal sealed class TrimShellCorner
             // section runs: along the corner's axis. OCCT gave it to every pair that met at both, so a side curving out
             // from the axis (a half disc's arc, its flat side on the axis) was cut off by its chord, which its own face doesn't
             // hold. Such a pair shares nothing, and is filled between as any other on the outside of the corner
-            if (RunsStraight(ShapeCasts.Edge(e1)) && RunsStraight(ShapeCasts.Edge(e2)))
+            // One straight beside one curved is a corner between two sections that differ, which stays as OCCT has it
+            if (RunsStraight(ShapeCasts.Edge(e1)) || RunsStraight(ShapeCasts.Edge(e2)))
             {
                 newEdge = new LibraryMakeEdge(ShapeCasts.Vertex(commonVertices.First()),
                                                 ShapeCasts.Vertex(commonVertices.Last())).InternalEdge();

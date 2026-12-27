@@ -36,14 +36,14 @@ internal sealed partial record PathCorners(Wire Path, ImmutableArray<int> Given,
     /// <item>An ellipse's or a spline's mitre: no. Of ellipses' mitres of up to 10° 5 of 84 came out.</item>
     /// </list>
     /// </summary>
-    public static bool CutFirst(IReadOnlyList<Shape> sections, Wire path, IReadOnlyList<Angle> turns, ModelSweepOptions options)
+    public static bool CutFirst(IReadOnlyList<Shape> sections, Wire path, IReadOnlyList<Angle> turns, SweepCorners corners, double? tolerance)
     {
         if (turns.Any(t => t > Smoothed))
             return true;
         var kinds = sections.SelectMany(s => s.Edges()).Select(e => e.GeometryKind).ToHashSet();
-        bool mitred = options.Corners == SweepCorners.Mitered;
+        bool mitred = corners == SweepCorners.Mitered;
         if (kinds.IsSubsetOf([GeometryKind.Line]) || mitred && kinds.IsSubsetOf([GeometryKind.Line, GeometryKind.Circle]))
-            return turns.Max() > Unseen(sections, path, options.Tolerance);
+            return turns.Max() > Unseen(sections, path, tolerance);
         return !mitred && (turns.Min().Degrees >= 1 || turns.Max().Degrees >= 3);
     }
 

@@ -1919,7 +1919,7 @@ public static partial class Operations
         List<Shape> own = [.. sections];
         bool refuse = options.Corners == SweepCorners.Refuse;
         var slight = refuse ? PathCorners.Overlooked : PathCorners.Smoothed;
-        bool cutFirst = !refuse && inside.All(c => c.Straight || c.Turn > slight) && PathCorners.CutFirst(own, pathWire, [.. inside.Select(c => c.Turn)], options);
+        bool cutFirst = !refuse && inside.All(c => c.Straight || c.Turn > slight) && PathCorners.CutFirst(own, pathWire, [.. inside.Select(c => c.Turn)], options.Corners, options.Tolerance);
         Func<(Angle Turn, bool Straight), bool> through = c => c.Turn > slight, every = _ => true;
         Func<(Angle Turn, bool Straight), bool>[] tries = cutFirst ? [every, through]
             : !refuse && inside.Any(through) ? [through] : [through, every];

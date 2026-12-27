@@ -208,7 +208,8 @@ internal sealed class SectionPlacement
         // Kerf (decision 84601): the point where a closed path begins is where it ends too, so a section there lies on
         // the first edge and on the last, as one at any other corner lies on two. OCCT took whichever end the
         // round-off of the search left nearer: the last edge, along which a section square to the first lies flat. Its choice
-        // is measured first and stands unless the other is squarer, so that what was right stays the same to the last bit
+        // is measured first and stands unless the section is square to the other or lies along the one found, so that what was right
+        // stays the same to the last bit
         double closingEnd = _law.LawCount;
         bool onClosingJoin = _toSquarerSide && _law.LawCount > 1 && _law.IsClosed()
                              && (Math.Abs(sectionParam) < paramConfusion || Math.Abs(sectionParam - closingEnd) < paramConfusion);
@@ -278,7 +279,12 @@ internal sealed class SectionPlacement
             // (in the plane that halves the corner) went to either by where the part stood. The least angle that counts
             // is the one that moves the section's farthest point by the confusion tolerance
             double least = _toSquarerSide ? global::Kerf.Engine.Foundation.Precision.Confusion() / sectionPlacement.HalfDiagonal : 0;
-            if (sectionPlacement.Angle() > angle + least)
+            double otherAngle = sectionPlacement.Angle();
+            // Where a closed path begins, OCCT's choice stands for a section square to neither side: it is swept from the one
+            // found, as drawn. It goes to the other only where it is square to that one, or lies along the one found
+            const double Flat = 0.1; // Radians
+            bool belongs = !onClosingJoin || otherAngle >= Math.PI / 2 - least || angle < Flat;
+            if (otherAngle > angle + least && belongs)
             {
                 _trsf = sectionPlacement.Transformation(withContact, withCorrection);
                 _index = lawIndex2;
