@@ -29,9 +29,9 @@ public class MeshSecondTryTests
         return post.Fuse(cap).Value.Shape;
     }
 
-    private static MeshContext Meshed(Shape shape, bool parallel, double angle, double deflection, (long All, long Vain)? floors = null)
+    private static MeshContext Meshed(Shape shape, bool parallel, double angle, double deflection, (long All, long Vain, long Beside)? floors = null)
     {
-        var context = new MeshContext { WorkFloors = floors ?? (MeshWork.Floor, MeshWork.VainFloor) };
+        var context = new MeshContext { WorkFloors = floors ?? (MeshWork.Floor, MeshWork.VainFloor, MeshWork.BesideFloor) };
         var mesher = new IncrementalMesh();
         mesher.SetShape(shape);
         mesher.ChangeParameters() = new ToolParameters { Deflection = deflection, Angle = angle, InParallel = parallel, Budget = new MeshBudget(10_000_000) };
@@ -104,11 +104,12 @@ public class MeshSecondTryTests
     {
         Shape post = Post(9.99975, 9.9);
         MeshWork took = Meshed(post, !parallel, 0.5, 0.2).SecondWork!;
-        foreach ((long all, long vain) in new[] { (took.Done - 1, took.Vain), (took.Done, took.Vain - 1), (took.Done, took.Vain) })
+        Assert.InRange(took.Mended, 1, took.Done - 1);
+        foreach ((long all, long vain) in new[] { (took.Mended - 1, took.Vain), (took.Mended, took.Vain - 1), (took.Mended, took.Vain) })
         {
-            MeshContext context = Meshed(post, parallel, 0.5, 0.2, (all, vain));
+            MeshContext context = Meshed(post, parallel, 0.5, 0.2, (all, vain, took.Done - took.Mended));
             var (first, _, taken) = Models(context);
-            Assert.Equal((all, vain) == (took.Done, took.Vain), taken);
+            Assert.Equal((all, vain) == (took.Mended, took.Vain), taken);
             Assert.NotEqual(taken, context.SecondWork!.IsOver);
             if (taken)
             {
@@ -141,24 +142,60 @@ public class MeshSecondTryTests
         }
     }
 
-    // An attempt made again goes on with the count of the one before: nothing is allowed twice
+    // The faces beside the mended ones have an allowance of their own, and where they pass it, twice what the first mesh took for
+    // them: then the attempt is made again, with both counted, and comes out as it would have at once. With the larger angle the
+    // first mesh is so coarse that twice its work isn't enough
+    [Theory]
+    [InlineData(0.25, false, true)]
+    [InlineData(0.25, true, true)]
+    [InlineData(0.5, false, false)]
+    public void Faces_beside_that_pass_their_allowance_are_tried_again_with_twice_what_they_took_first(double angle, bool parallel, bool isEnough)
+    {
+        Shape post = Post(9.99975, 9.9);
+        MeshContext whole = Meshed(post, parallel, angle, 0.2);
+        long mended = whole.SecondWork!.Mended, beside = whole.SecondWork.Done - mended;
+        MeshContext context = Meshed(post, parallel, angle, 0.2, (mended, MeshWork.VainFloor, beside - 1));
+        var (first, second, taken) = Models(context);
+        Assert.Equal(isEnough, taken);
+        if (!taken)
+        {
+            Assert.All(Enumerable.Range(0, first.FacesNb()), i => Assert.True(first.GetFace(i).Meshed));
+            return;
+        }
+
+        // (a face with no new points now takes the first mesh's triangles, as those are made)
+        Assert.InRange(context.SecondWork!.Done, (2 * mended) + beside, 2 * (mended + beside));
+        for (int i = 0; i < second.FacesNb(); i++)
+        {
+            Assert.Equal(whole.SecondModel!.GetFace(i).Open, second.GetFace(i).Open);
+        }
+    }
+
     [Fact]
-    public void A_raised_limit_covers_both_attempts_and_isnt_raised_where_the_second_would_reach_it_again()
+    public void An_attempt_made_again_goes_on_with_its_count_and_only_for_a_larger_allowance()
     {
         var work = new MeshWork(1000, 100);
-        Assert.Throws<MeshAttemptOverException>(() => work.Count(1200, 0));
-        Assert.False(work.Raise(2001));
-        Assert.True(work.Raise(3000));
-        Assert.Equal((1000, 0, false), (work.Done, work.Vain, work.IsOver));
-        work.Count(2000, 100);
+        Assert.True(work.IsMending);
+        work.Count(900, 100);
+        work.GoBeside(500);
+        Assert.False(work.IsMending);
+        work.Count(500, 500);
+        Assert.Throws<MeshAttemptOverException>(() => work.Count(50, 0));
+        Assert.False(work.Again(500));
+        Assert.True(work.Again(501));
+        Assert.Equal((1400, 0, false, true), (work.Done, work.Vain, work.IsOver, work.IsMending));
+        work.Count(900, 100);
+        work.GoBeside(501);
+        work.Count(501, 0);
         Assert.Throws<MeshAttemptOverException>(() => work.Count(1, 0));
 
+        // What the mending leaves goes to the faces beside, where it is more
         var other = new MeshWork(1000, 100);
-        other.Count(100, 100);
-        other.FreeVain();
-        other.Count(900, 900);
-        Assert.False(other.IsOver);
-        Assert.Throws<MeshAttemptOverException>(() => other.Count(1, 1));
+        other.Count(100, 0);
+        other.GoBeside(500);
+        other.Count(900, 0);
+        Assert.False(other.Again(900));
+        Assert.Throws<MeshAttemptOverException>(() => other.Count(1, 0));
     }
 
     [Fact]

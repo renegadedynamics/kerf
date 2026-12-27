@@ -474,9 +474,10 @@ internal sealed class Delaun
         public bool IsEmpty => _frames.IsEmpty();
     }
 
-    // Kerf: the most cells a side in a second attempt at a mesh (decision 84406). The nodes of the narrow ring it is made for lie
-    // all but on one circle, and so do the circles of its triangles, each of which is then entered in nearly every cell. The mesh
-    // is the same whatever the cells, as they only say which circles are tried for a node, in the same order
+    // Kerf: the most cells a side while a second attempt at a mesh mends the faces that cross (decision 84406). The nodes of such a
+    // narrow ring lie all but on one circle, and so do the circles of its triangles, each of which is then entered in nearly every
+    // cell. The mesh is the same whatever the cells, as they only say which circles are tried for a node, in the same order. The
+    // large faces beside have the usual cells, with which they are the quicker
     private const int MostCellsAgain = 4;
 
     private void InitCirclesToolCore(in Box2d box, int cellsCountU, int cellsCountV)
@@ -501,7 +502,7 @@ internal sealed class Delaun
         _circles.LimitToProportion(_meshData.InProportion);
         _circles.SetMinMaxSize(new Xy(minX, minY), new Xy(maxX, maxY));
         (int cellsU, int cellsV) = (Math.Max(cellsCountU, scaler), Math.Max(cellsCountV, scaler));
-        if (_meshData.Work is { IsLimited: true })
+        if (_meshData.Work is { IsMending: true })
         {
             (cellsU, cellsV) = (Math.Min(cellsU, MostCellsAgain), Math.Min(cellsV, MostCellsAgain));
         }

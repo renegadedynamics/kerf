@@ -53,23 +53,27 @@ public class MeshOpenWarningTests
     }
 
     // The nodes of so narrow a ring lie all but on one circle, and so do its triangles' circles, each of which is entered in every
-    // cell it covers. In up to 12 by 12 cells, as a first mesh has, the second attempt took 392 million steps, more than it may now
-    [Fact]
-    public void A_step_of_a_fifty_thousandth_is_mended_by_a_second_attempt_well_within_its_limit()
+    // cell it covers. In as many cells as a first mesh has, the second attempt took 392 million steps, more than its mending may.
+    // The other is meshed so finely that most of the attempt goes on the large side beside the ring, which the new points on its
+    // edge have meshed again: that mustn't use up what the mending is allowed
+    [Theory]
+    [InlineData(0.00002, 0.2, 0.1)]
+    [InlineData(0.0002, 0.002, 0.2)]
+    public void A_narrow_step_is_mended_by_a_second_attempt_within_its_limits(double step, double deflection, double angle)
     {
         Part post = Loft([(Sketch)new Ellipse(11, 10.9), (Sketch)(Placement.Translation(0, 0, 20) * new Ellipse(10, 9.9))]).Value.Part;
-        Part part = post + (Part)(Placement.Translation(0, 0, 20) * Extrude(new Ellipse(9.99998, 9.89998), 6).Value);
+        Part part = post + (Part)(Placement.Translation(0, 0, 20) * Extrude(new Ellipse(10 - step, 9.9 - step), 6).Value);
         var context = new MeshContext();
         var mesher = new IncrementalMesh();
         mesher.SetShape(part.Shape);
-        mesher.ChangeParameters() = new ToolParameters { Deflection = 0.2, Angle = 0.1, InParallel = false, Budget = new MeshBudget(10_000_000) };
+        mesher.ChangeParameters() = new ToolParameters { Deflection = deflection, Angle = angle, InParallel = false, Budget = new MeshBudget(10_000_000) };
         mesher.Perform(context);
 
         ModelModel first = Assert.IsAssignableFrom<ModelModel>(context.FirstModel), second = Assert.IsAssignableFrom<ModelModel>(context.SecondModel);
         Assert.Contains(Enumerable.Range(0, first.FacesNb()), i => first.GetFace(i).Open);
         Assert.Same(second, context.GetModel());
         Assert.DoesNotContain(Enumerable.Range(0, second.FacesNb()), i => second.GetFace(i).Open);
-        Assert.InRange(context.SecondWork!.Done, MeshWork.Floor / 4, MeshWork.Floor * 3 / 4);
+        Assert.InRange(context.SecondWork!.Mended, 1, MeshWork.Floor * 3 / 4);
     }
 
     // Issue 237: a post lofted from ovals of 11 by 10.9 to 10 by 9.9, with a cap a hair smaller on it and no pin. Its mesh was
