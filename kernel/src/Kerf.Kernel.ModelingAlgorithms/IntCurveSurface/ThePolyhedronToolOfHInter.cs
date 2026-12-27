@@ -26,6 +26,9 @@ internal readonly struct ThePolyhedronToolOfHInter
     public static NCollection_HArray1<Box> ComponentsBounding(in ThePolyhedronOfHInter polyh) =>
         polyh.ComponentsBounding();
 
+    /// <summary>The boxes of the triangles, sorted (the polyhedron's own).</summary>
+    public static BoundSortBox SortedBoxes(in ThePolyhedronOfHInter polyh) => polyh.SortedBoxes();
+
     public static double DeflectionOverEstimation(in ThePolyhedronOfHInter polyh) =>
         polyh.DeflectionOverEstimation();
 
