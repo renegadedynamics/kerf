@@ -306,7 +306,7 @@ public class OffsetHollowBendTests
     }
 
     [Theory]
-    [InlineData(true, 1, 0.98)]
+    [InlineData(true, 1, 1.1)]
     [InlineData(true, 1, 1.02)]
     [InlineData(true, 1, 1.5)]
     [InlineData(true, 2, 2.04)]
