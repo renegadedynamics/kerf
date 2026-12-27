@@ -2244,8 +2244,10 @@ if (tooLarge.TryGetValue(DiagnosticValue.Limit, out double most))
   if one was made, to look at.
 - **A Boolean whose volume proves it wrong, or whose result isn't valid, is made again before it fails:** with its
   inputs the other way round, then with a fuzzy value of ten times their largest tolerance, then a thousand times, then
-  with each crossing near a vertex given a vertex of its own. A retry that passes is the result, with the warning
-  `boolean.retried-with-inputs-swapped`, `boolean.retried-with-fuzzy-tolerance` (which names the value) or `boolean.retried-with-separate-crossing-vertices`: in
+  with each crossing near a vertex given a vertex of its own, then with several tools taken in turn, then with the seams of
+  its curved faces moved away from where they cross. A retry that passes is the result, with the warning
+  `boolean.retried-with-inputs-swapped`, `boolean.retried-with-fuzzy-tolerance` (which names the value),
+  `boolean.retried-with-separate-crossing-vertices`, `boolean.retried-one-after-another` or `boolean.retried-with-seams-turned`: in
   `Diagnostics` from `Add`, `Subtract` and `Intersect`, and on the object made by them and by the operators
   (`Warnings`).
   A retry is checked as the first attempt was, at the fuzzy value you asked for (none by default), so a fuzzy value

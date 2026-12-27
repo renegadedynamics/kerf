@@ -393,6 +393,9 @@ internal static partial class TopoUtil
     internal static ParallelVolumes.Scope ParallelVolumesFor(bool? own) =>
         own is { } on && on != ParallelVolumes.Current ? ParallelVolumes.Use(on) : default;
 
+    // The kernel's code for the engine's solid builder failing, which it names in its documentation, not in BooleanDiagnostics
+    private static readonly DiagnosticCode SolidBuilderFailed = new("boolean.solid-builder-failed");
+
     /// <summary>
     /// The kernel's Boolean of a kind, as build123d runs OCCT's: in parallel, non-destructive (where an input needs a larger
     /// tolerance, OCCT works on a copy rather than changing it), and not simplified (the modelling layer's own clean does that).
@@ -415,8 +418,10 @@ internal static partial class TopoUtil
         };
         // A result that lost an edge where its inputs cross is made again as the kernel makes a wrong checked one, its first
         // attempt's warnings carried with the retry's, and fails with that error if none of those ways keeps it: every
-        // unchecked common, cut and fuse of the layer, not only BoolOp's (kernel decision 3343)
-        if (retry && result.Error?.Code == BooleanDiagnostics.SectionEdgeLost && operation is BooleanKind.Fuse or BooleanKind.Cut or BooleanKind.Common)
+        // unchecked common, cut and fuse of the layer, not only BoolOp's (kernel decision 3343). So is one whose solids couldn't be
+        // built, or that met a point it couldn't place, which the kernel makes again only when it checks (kernel decision 87405)
+        if (retry && result.Error?.Code is { } code && (code == BooleanDiagnostics.SectionEdgeLost || code == SolidBuilderFailed || code == MeasurementDiagnostics.ClassificationUnknown)
+            && operation is BooleanKind.Fuse or BooleanKind.Cut or BooleanKind.Common)
         {
             var again = BooleanOperations.RetryWithVolumeCheck(operation switch
             {

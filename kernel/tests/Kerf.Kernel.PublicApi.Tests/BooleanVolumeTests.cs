@@ -299,8 +299,10 @@ public class BooleanVolumeTests
         Assert.Null(Check(BooleanKind.Fuse, overlapping, Box(1), Box(15)));
         Fires(Check(BooleanKind.Fuse, overlapping, Box(1), Box(9)), "can't be smaller");
         Fires(Check(BooleanKind.Fuse, overlapping, Box(1), Box(25)), "can't be larger");
-        // Cut by them, the sum can't be held against the result
-        Assert.Null(Check(BooleanKind.Cut, overlapping, Box(1), Box(14)));
+        // Cut, their sum can't be held against the result. A box of 14 stood in for the cut here until decision 87406, when a Boolean of
+        // several solids was asked only of its volume: points on their faces now show it isn't the cut
+        Assert.Null(Check(BooleanKind.Cut, overlapping, Box(1), Box(14, at: 1)));
+        Fires(Check(BooleanKind.Cut, overlapping, Box(1), Box(14)), "lost part of an input");
         Fires(Check(BooleanKind.Cut, overlapping, Box(1), Box(8)), "more than its tool");
     }
 
