@@ -67,22 +67,21 @@ internal sealed partial class OffsetCreases
     }
 
     /// <summary>
-    /// The solid <paramref name="result"/> with the fold cut away along its crease and what became of its faces, edges and
+    /// The solid, or the shell a face or shell was offset to, <paramref name="result"/>, with the fold cut away along its crease and what became of its faces, edges and
     /// vertices, or null where it can't be.
     /// </summary>
-    /// <param name="result">The offset, one solid.</param>
+    /// <param name="result">The offset, one solid or shell.</param>
     /// <param name="fold">A fold it holds.</param>
-    /// <param name="input">What was offset.</param>
-    /// <param name="distance">How far.</param>
+    /// <param name="known">What was offset, how far, and its bends.</param>
     /// <param name="tolerance">How near the crease is fitted.</param>
-    internal static (Shape Shape, ShapeHistory History)? Trim(Shape result, in OffsetFolds.Fold fold, Shape input, double distance, double tolerance)
+    internal static (Shape Shape, ShapeHistory History)? Trim(Shape result, in OffsetFolds.Fold fold, OffsetFolds.Known known, double tolerance)
     {
-        if (result.Type != ShapeKind.Solid)
+        if (result.Type is not (ShapeKind.Solid or ShapeKind.Shell))
         {
             return null;
         }
-        OffsetNearest[] near = [.. OffsetFolds.NearestFaces(input, fold.Source).Select(static f => new OffsetNearest(f))];
-        var creases = new OffsetCreases(result, distance, tolerance, p => near.Min(f => f.To(p)));
+        OffsetNearest[] near = known.Near(fold.Source);
+        var creases = new OffsetCreases(result, known.Distance, tolerance, p => near.Min(f => f.To(p)));
         return creases.Follow(fold) && creases.Parted() ? creases.Rebuilt() : null;
     }
 
@@ -1407,7 +1406,11 @@ internal sealed partial class OffsetCreases
             faces[face] = made;
             entries.Add(new ShapeHistoryEntry(face, made.Count == 0 ? ShapeHistoryKind.Removed : ShapeHistoryKind.Modified, [.. made.Select(static f => (Shape)f)]));
         }
-        // The solid again, its other faces as they were
+        // The solid or shell again, its other faces as they were
+        if (_result.Type == ShapeKind.Shell)
+        {
+            return (Again(_result).AsShape().Oriented(_result.Orientation), ShapeHistory.Create(entries));
+        }
         var solid = new Solid();
         _builder.MakeSolid(ref solid);
         for (var shells = new Iterator(_result, cumOri: false, cumLoc: false); shells.More(); shells.Next())
@@ -1416,9 +1419,15 @@ internal sealed partial class OffsetCreases
             {
                 return null;
             }
+            _builder.Add(solid, Again(shells.Value()).AsShape().Oriented(shells.Value().Orientation));
+        }
+        return (solid.AsShape().Oriented(_result.Orientation), ShapeHistory.Create(entries));
+
+        Shell Again(Shape before)
+        {
             var shell = new Shell();
             _builder.MakeShell(ref shell);
-            for (var each = new Iterator(shells.Value(), cumOri: false, cumLoc: true); each.More(); each.Next())
+            for (var each = new Iterator(before, cumOri: false, cumLoc: true); each.More(); each.Next())
             {
                 if (faces.TryGetValue(each.Value(), out var made))
                 {
@@ -1432,10 +1441,9 @@ internal sealed partial class OffsetCreases
                     _builder.Add(shell, each.Value());
                 }
             }
-            shell.AsShape().Closed(true);
-            _builder.Add(solid, shell.AsShape().Oriented(shells.Value().Orientation));
+            shell.AsShape().Closed(_result.Type == ShapeKind.Solid || Tool.IsClosed(before));
+            return shell;
         }
-        return (solid.AsShape().Oriented(_result.Orientation), ShapeHistory.Create(entries));
     }
 
     // The pieces of an edge its cuts leave: not what lies between the two parameters that meet, nor on the fold's side of a cut one

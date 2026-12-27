@@ -758,6 +758,10 @@ internal static class MassPropertiesBuilder
     /// <summary>How many finer integrations, each ten times finer, may confirm a face's figure (decision 2456).</summary>
     private const int ConfirmLevels = 4;
 
+    /// <summary>How many times its own precision a finer integration that disagrees may miss by and the search still go on to the
+    /// next (decision 87507): an estimate of 1.02e-7 at 1e-7 isn't one stopped at its limit of subdivisions.</summary>
+    private const double NarrowMiss = 2;
+
     /// <summary>The finest precision a face is confirmed to: a tolerance below it is confirmed to it (decision 2456). Swept faces'
     /// integrations ten and a hundred times finer than 1e-12 stop at their limit of subdivisions, so nothing would confirm them.</summary>
     internal const double ConfirmFloor = 1e-10;
@@ -766,8 +770,8 @@ internal static class MassPropertiesBuilder
     /// A face's figure at <paramref name="eps"/> (<paramref name="first"/>), confirmed by integrating the face again ten times
     /// finer: kept where the two agree to <paramref name="eps"/> of the finer, which is the figure unchanged to the bit;
     /// otherwise the finer is confirmed in turn by one ten times finer again, up to <see cref="ConfirmLevels"/> times, and the
-    /// first that's confirmed is returned (unit 15E15, decision 2456). A finer integration that disagrees and doesn't reach its
-    /// own precision ends the search. From <see cref="NotAdaptiveFrom"/> up the first figure is OCCT's fixed points and the
+    /// first that's confirmed is returned (unit 15E15, decision 2456). A finer integration that disagrees and misses its
+    /// own precision by more than <see cref="NarrowMiss"/> times ends the search. From <see cref="NotAdaptiveFrom"/> up the first figure is OCCT's fixed points and the
     /// finer is at most <see cref="AdaptiveConfirm"/>, adaptive: where they agree the finer is kept (decision 3094). The
     /// adaptive estimate isn't a bound: two Gauss
     /// orders can agree far from the integral, and swept and offset faces came out up to 3e-5 off at 1e-6 with estimates of
@@ -782,6 +786,8 @@ internal static class MassPropertiesBuilder
         Properties coarse = first;
         double coarseError = error, level = eps, extent = double.NaN, scale = double.NaN, confirmed = Math.Max(eps, ConfirmFloor);
         Point3D at = location;
+        // The last finer figure missed its own precision, narrowly
+        bool missed = false;
         for (int k = 0; k < ConfirmLevels; k++)
         {
             // Kerf (decision 3094): a figure is confirmed by an adaptive integration, never by another of OCCT's fixed-order
@@ -795,7 +801,9 @@ internal static class MassPropertiesBuilder
                 allowed = Math.Max(allowed, confirmed * Scale());
             }
 
-            bool agree = diff <= allowed;
+            // Kerf (decision 87507): two that both stopped at their limit of subdivisions agree because they are the same figure,
+            // so after a miss only one that reached its own precision confirms
+            bool agree = diff <= allowed && (!missed || fineError <= level);
             if (agree && !massOnly)
             {
                 // The centres, against how far the face reaches from the reference point
@@ -824,7 +832,8 @@ internal static class MassPropertiesBuilder
                 return coarse;
             }
 
-            if (!(fineError <= level))
+            missed = !(fineError <= level);
+            if (missed && !(fineError <= NarrowMiss * level))
             {
                 // A finer that disagrees and didn't reach its own precision stopped at its limit of subdivisions, where its
                 // figure can be far out (bug5805_45 at 1e-12, 4.4e-3): nothing finer is to be trusted

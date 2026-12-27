@@ -250,8 +250,9 @@ public static partial class Shape2DExtensions
         /// so a cylinder changes radius and the faces of a shell stay joined.
         /// </summary>
         /// <remarks>
-        /// A curved surface offset by exactly its radius of curvature collapses and is rejected. Offsetting further folds the
-        /// surface over itself or turns it inside out, which is made and warned of (<c>offset.too-large</c>, with the radius).
+        /// A curved surface offset by exactly its radius of curvature collapses and is rejected. Offset past the radius of a hollow bend it
+        /// folds over itself: the fold is cut away, as a solid's is. Where that can't be done, or leaves a face in several,
+        /// it fails, naming the kernel's <c>Offset</c>, which returns a <see cref="Result{T}"/> with what was made.
         /// </remarks>
         /// <exception cref="ModelingException">The offset collapsed or failed (<see cref="ModelingDiagnostics.OffsetFailed"/>).</exception>
         internal Shape OffsetCore(double amount)
@@ -270,14 +271,21 @@ public static partial class Shape2DExtensions
             if (!offsetResult.TryKeep(out var built) || built.Shape.IsDefault)
                 throw Failures.Expected(ModelingDiagnostics.OffsetFailed, $"The offset of the {typeof(TSelf).Name} by {Formatting.Number(amount)} failed.",
                                         offsetResult);
-            // A face moved past the radius of a bend in it folds over itself: made, and said (kernel decision 87501)
+            const string kernel = "The kernel's Offset(distance, options) of Kerf.Offsets returns what it made, as a Result.";
+            // A face moved past the radius of a bend in it folds over itself, and the fold wasn't cut away (kernel decision 87501)
             foreach (var warning in offsetResult.Diagnostics)
+            {
+                if (warning.Code == Kerf.Offsets.OffsetDiagnostics.TooLarge && warning.Severity == Severity.Warning)
+                    throw Failures.Failed([warning with { Severity = Severity.Error, Message = $"{warning.Message} {kernel}" }]);
                 WarningLog.Raise(warning);
+            }
             var offset = built.Shape;
             var result = (offset);
             // The builder always returns a shell; a face offsets to a single face
             if (self.AsShape().TryAs<Face>(out _) && result.Faces().Count == 1)
                 result = result.Faces()[0];
+            else if (typeof(TSelf) == typeof(Face))
+                throw Failures.Expected(ModelingDiagnostics.OffsetFailed, $"The offset of the Face by {Formatting.Number(amount)} is {result.Faces().Count} faces, so it isn't a Face: past the radius of a hollow bend its fold is cut away, which parts it at the crease. {kernel}");
             if (result.Area <= Constants.Tolerance)
                 throw Failures.Expected(ModelingDiagnostics.OffsetFailed, $"Offsetting by {Formatting.Number(amount)} collapsed the {typeof(TSelf).Name} onto itself.");
             return result;

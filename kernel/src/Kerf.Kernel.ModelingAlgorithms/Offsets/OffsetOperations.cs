@@ -333,6 +333,7 @@ public static partial class OffsetOperations
         where T : struct, IShape<T>
     {
         Result<ShapeWithHistory<T>> Build(OffsetOptions o, IProgress<double>? p) => rebuild(input, openings, distance, o, p);
+        var folds = new OffsetFolds.Known(input, distance, openings, Cancellation.Effective(cancellationToken));
         Result<ShapeWithHistory<T>> made = Build(options, progress);
         Diagnostic? wrong = null, unverified = null;
         bool meetFound = false;
@@ -350,27 +351,24 @@ public static partial class OffsetOperations
         cancellationToken = Cancellation.Effective(cancellationToken);
         using Cancellation.Scope cancellation = Cancellation.Enter(cancellationToken);
         Cancellation.ThrowIfRequested(cancellationToken);
-        if (made.TryGetValue(out ShapeWithHistory<T>? built) && (wrong = Wrong(built, options.Join, out unverified)) is null)
+        bool folded = false;
+        if (made.TryGetValue(out ShapeWithHistory<T>? built))
         {
-            // A slight fold is cut away too where it can be
-            return unverified is null ? made
-                : OffsetFolds.Said(unverified) && input.AllSolids().Length > 0 && Creased(built, options) is { } trimmed
-                    ? Result<ShapeWithHistory<T>>.Success(trimmed.Made, [.. made.Diagnostics, .. Warned(trimmed.Unverified)])
-                : Result<ShapeWithHistory<T>>.Success(built, [.. made.Diagnostics, unverified]);
-        }
-        // Decision 87502: a fold is cut away along its crease, and what that leaves passes every check a first result does, or the
-        // refusal stands
-        if (wrong is { } folded && OffsetFolds.Said(folded))
-        {
-            if (Creased(built!, options) is { } creased)
+            // Decision 87502: a fold is cut away along its crease first, and what that leaves passes every check a first result
+            // does; where it can't be, the folded result is judged below
+            if (folds.Folded.Count > 0 && Creased(built, options, out folded) is { } creased)
             {
                 return Result<ShapeWithHistory<T>>.Success(creased.Made, [.. made.Diagnostics, .. Warned(creased.Unverified)]);
             }
-            // Where a face was left out besides, that says more of why: nothing may be left at this distance at all
-            if (Reach(built!, options.Join) is { IsError: true } left)
+            if ((wrong = Wrong(built, options.Join, out unverified, foldless: !folded)) is null)
             {
-                wrong = left;
+                return unverified is null ? made : Result<ShapeWithHistory<T>>.Success(built, [.. made.Diagnostics, unverified]);
             }
+        }
+        // Where a face was left out besides a fold, that says more of why: nothing may be left at this distance at all
+        if (wrong is { } fold && OffsetFolds.Said(fold) && Reach(built!, options.Join) is { IsError: true } left)
+        {
+            wrong = left;
         }
         if (MitredInstead(input, options, cancellationToken) is { } mitred
             && Build(mitred, null) is var retried
@@ -439,7 +437,7 @@ public static partial class OffsetOperations
                 return Result<ShapeWithHistory<T>>.Invalid(built!, wrong, made.Diagnostics);
             }
             // Nothing made, or nothing valid: a bend tighter than the distance is said, after the engine's own account (decision 87501)
-            return made.IsSuccess || OffsetFolds.Note(input, distance, openings, what, cancellationToken) is not { } note ? made
+            return made.IsSuccess || OffsetFolds.Note(folds, what) is not { } note ? made
                 : made.TryGetInvalid(out ShapeWithHistory<T>? notValid) ? Result<ShapeWithHistory<T>>.Invalid(notValid, [.. made.Diagnostics, note])
                 : Result<ShapeWithHistory<T>>.Failure([.. made.Diagnostics, note]);
         }
@@ -458,25 +456,28 @@ public static partial class OffsetOperations
             return meetCache;
         }
 
-        (ShapeWithHistory<T> Made, Diagnostic? Unverified)? Creased(ShapeWithHistory<T> result, OffsetOptions with)
+        // The result with every fold in it cut away, checked as any is; null where one can't be, or there is none
+        (ShapeWithHistory<T> Made, Diagnostic? Unverified)? Creased(ShapeWithHistory<T> result, OffsetOptions with, out bool folded)
         {
+            folded = false;
             ShapeWithHistory<T> at = result;
             // One fold at a time, each cut taking one away, until none is left
             for (int k = 0; ; k++)
             {
-                if (OffsetFolds.Find(input, distance, with.Tolerance, at.Shape.AsShape(), openings, Images(at.History), cancellationToken) is not { } fold)
+                if (OffsetFolds.Find(folds, with.Tolerance, at.Shape.AsShape(), Images(at.History)) is not { } fold)
                 {
                     break;
                 }
+                folded = true;
                 Cancellation.ThrowIfRequested(cancellationToken);
-                if (k == MostFolds || OffsetCreases.Trim(at.Shape.AsShape(), fold, input, distance, Math.Clamp(with.Tolerance / 10, Tolerances.Linear, 1e-5)) is not { } trimmed
+                if (k == MostFolds || OffsetCreases.Trim(at.Shape.AsShape(), fold, folds, Math.Clamp(with.Tolerance / 10, Tolerances.Linear, 1e-5)) is not { } trimmed
                     || !trimmed.Shape.TryAs(out T shape))
                 {
                     return null;
                 }
                 at = new ShapeWithHistory<T>(shape, at.History.Then(trimmed.History));
             }
-            return Validity.Problem(at.Shape.AsShape(), what) is null && Wrong(at, with.Join, out Diagnostic? notChecked, foldless: true) is null ? (at, notChecked) : null;
+            return folded && Validity.Problem(at.Shape.AsShape(), what) is null && Wrong(at, with.Join, out Diagnostic? notChecked, foldless: true) is null ? (at, notChecked) : null;
         }
 
         Diagnostic? Reach(ShapeWithHistory<T> result, JoinKind join) =>
@@ -499,13 +500,13 @@ public static partial class OffsetOperations
             {
                 // A face or shell that folds over itself is still said, as a warning: moved past a bend it has no inside to be wrong
                 // about (decision 87501)
-                notChecked = OffsetFolds.Check(input, distance, options.Tolerance, shape, openings, Images(result.History), what, cancellationToken) is { } over
+                notChecked = (foldless ? OffsetFolds.Untold(folds, what) : OffsetFolds.Check(folds, options.Tolerance, shape, Images(result.History), what)) is { } over
                     ? over with { Severity = Severity.Warning }
                     : null;
                 return null;
             }
             // Decision 87501: a face moved past the radius of a hollow bend in it, its fold still in the result
-            Diagnostic? fold = foldless ? null : OffsetFolds.Check(input, distance, options.Tolerance, shape, openings, Images(result.History), what, cancellationToken);
+            Diagnostic? fold = foldless ? OffsetFolds.Untold(folds, what) : OffsetFolds.Check(folds, options.Tolerance, shape, Images(result.History), what);
             if (fold is { IsError: true })
             {
                 return fold;
