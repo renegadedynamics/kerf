@@ -1252,8 +1252,15 @@ internal static partial class PairNearest
             // The tube's point r towards the foot is on the tube only where the foot is square to the core (as at a least
             // inside the core's run, not at its end): elsewhere f bounds the pair below but isn't one
             bool nearer = !tightening && f < best - tolerance;
-            Foot? onTube = nearer ? core.Surface(t, fp) : null;
-            bool pair = onTube is { } at && f >= -tolerance
+            // On a face that is its parameters' box the side costs less than the rest, so it is asked first there
+            if (nearer && inside is null && other.IsNatural)
+            {
+                inside = Inside(other, u, v);
+            }
+
+            Foot? onTube = nearer && inside != false ? core.Surface(t, fp) : null;
+            bool offTube = inside == true && onTube is { } side && core.Radius != 0 && core.Owner.IsNatural && !Inside(core.Owner, side.U, side.V);
+            bool pair = !offTube && onTube is { } at && f >= -tolerance
                         && (core.Radius == 0 || Closest(core.Owner, at.Point) is { } back && back.Distance <= tolerance);
             // The sides last, as they cost the most (decision 84201). The tube's point is put by only where the other's is
             // inside, as it was classified only there: until the tube's face remembers all it is to, that is asked

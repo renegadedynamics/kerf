@@ -1,5 +1,6 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
+using System.Runtime.InteropServices;
 using Kerf.Engine.Classification;
 using Kerf.Engine.Geometry.Adaptors;
 using Kerf.Engine.Meshing;
@@ -788,9 +789,17 @@ internal static partial class PairNearest
                 return Containment.In;
             }
 
-            for (int i = 0; i < _classified.Count; i++)
+            // Nothing more to remember, and the side of a face that is its parameters' box is cheaper worked out than found
+            if (RemembersAll && IsNatural)
             {
-                if (_classified[i].U == u && _classified[i].V == v)
+                return Classified(u, v);
+            }
+
+            ReadOnlySpan<(double U, double V, Containment? State)> known = CollectionsMarshal.AsSpan(_classified);
+            for (int i = 0; i < known.Length; i++)
+            {
+                ref readonly var at = ref known[i];
+                if (at.U == u && at.V == v)
                 {
                     return StateAt(i);
                 }
@@ -814,15 +823,16 @@ internal static partial class PairNearest
                 return;
             }
 
-            foreach (var (ku, kv, _) in _classified)
+            foreach (ref readonly var at in CollectionsMarshal.AsSpan(_classified))
             {
-                if (ku == u && kv == v)
+                if (at.U == u && at.V == v)
                 {
                     return;
                 }
             }
 
-            _classified.Add((u, v, null));
+            // On a face that is its parameters' box the side is a few comparisons, fewer than asking later
+            _classified.Add((u, v, IsNatural ? Classified(u, v) : (Containment?)null));
         }
 
         // Whether no point classified from here on is kept for KnownOut and Side
@@ -873,10 +883,11 @@ internal static partial class PairNearest
                 return Containment.In;
             }
 
-            for (int i = 0; i < _classified.Count; i++)
+            ReadOnlySpan<(double U, double V, Containment? State)> known = CollectionsMarshal.AsSpan(_classified);
+            for (int i = 0; i < known.Length; i++)
             {
-                var (u, v, _) = _classified[i];
-                if (u >= u0 && u <= u1 && v >= v0 && v <= v1 && StateAt(i) is var state and (Containment.In or Containment.Out))
+                ref readonly var at = ref known[i];
+                if (at.U >= u0 && at.U <= u1 && at.V >= v0 && at.V <= v1 && StateAt(i) is var state and (Containment.In or Containment.Out))
                 {
                     return state;
                 }
@@ -954,10 +965,12 @@ internal static partial class PairNearest
 
         public bool KnownOut(double u0, double u1, double v0, double v1)
         {
-            for (int i = 0; i < _classified.Count; i++)
+            // Asked for every pair of boxes: a point known to be in or on is passed over first
+            ReadOnlySpan<(double U, double V, Containment? State)> known = CollectionsMarshal.AsSpan(_classified);
+            for (int i = 0; i < known.Length; i++)
             {
-                var (u, v, _) = _classified[i];
-                if (u >= u0 && u <= u1 && v >= v0 && v <= v1 && StateAt(i) == Containment.Out)
+                ref readonly var at = ref known[i];
+                if (at.State is null or Containment.Out && at.U >= u0 && at.U <= u1 && at.V >= v0 && at.V <= v1 && StateAt(i) == Containment.Out)
                 {
                     return true;
                 }
