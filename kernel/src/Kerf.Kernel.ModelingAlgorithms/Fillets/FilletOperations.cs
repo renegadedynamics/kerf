@@ -1195,6 +1195,7 @@ public static class FilletOperations
                 {
                     int i = Array.FindIndex(specs, s => s.Edge.IsSame(edge));
                     var single = new MakeChamfer(solid);
+                    single.InternalBuilder()._stopsAtWalls = true;
                     single.SetMode(mode);
                     if (specs[i].SecondDistance is { } d2)
                     {
@@ -1212,6 +1213,7 @@ public static class FilletOperations
                 MakeChamfer Contours(EdgeChamfer[] lengths)
                 {
                     var chamfer = new MakeChamfer(solid);
+                    chamfer.InternalBuilder()._stopsAtWalls = true; // a chamfer stops at its edge's end (decision 87801)
                     chamfer.SetMode(mode);
                     for (int i = 0; i < lengths.Length; i++)
                     {
