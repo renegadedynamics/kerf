@@ -649,7 +649,7 @@ public static class Sweeps
             if (SweepKinks.Worst(pipe, sections.Length == 1) is { } kink && kink.Off > options.Tolerance)
             {
                 InexactFits.Report(kink.Off, options.Tolerance, FormattableString.Invariant(
-                    $"the corner inside an edge of the sweep's path near ({kink.Point.X:G6}, {kink.Point.Y:G6}, {kink.Point.Z:G6}), where it turns by {kink.Turn * 180 / Math.PI:G3}° and was swept through, so smoothed over,"));
+                    $"the corner inside an edge of the sweep's path near ({kink.Point.X:G6}, {kink.Point.Y:G6}, {kink.Point.Z:G6}), where it turns by {kink.Turn * 180 / Math.PI:G3}° and was swept through, so smoothed over there and along the stretches beside it,"));
             }
             // Kerf (decision 84609): a sliver left on the inside of a rounded corner, within what its vertex states
             if (pipe.InsideLoose > options.Tolerance)

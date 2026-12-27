@@ -200,7 +200,9 @@ internal static class SweepKinks
                     (Vector3D local, double foot) = leg.Local(made);
                     if (only is not null)
                     {
-                        worst = Math.Max(worst, only.Distance(local.X, local.Y));
+                        // The tip of a pointed section drawn in stays near the section's sides: the face's own edges, swept by
+                        // the ends of the section's, are held to those ends
+                        worst = Math.Max(worst, j is 0 or Across ? only.DistanceToEnds(local.X, local.Y) : only.Distance(local.X, local.Y));
                         continue;
                     }
 
@@ -245,6 +247,10 @@ internal static class SweepKinks
 
             return section._edges.Count > 0 ? section : null;
         }
+
+        /// <summary>How far a point of the plane across the path lies from the nearest end of the section's edges.</summary>
+        public double DistanceToEnds(double x, double y) =>
+            _edges.SelectMany(e => new[] { e.Points[0], e.Points[^1] }).Min(p => Math.Sqrt((p.X - x) * (p.X - x) + (p.Y - y) * (p.Y - y)));
 
         /// <summary>How far a point of the plane across the path lies from the section.</summary>
         public double Distance(double x, double y)

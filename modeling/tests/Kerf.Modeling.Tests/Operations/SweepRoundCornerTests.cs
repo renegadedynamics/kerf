@@ -462,6 +462,10 @@ public class SweepRoundCornerTests
     [InlineData("circle", 5, false)]
     [InlineData("circle", 0.12, true)]
     [InlineData("L", 0.1, true)]
+    [InlineData("wedge", -1, false)]
+    [InlineData("wedge", 1, false)]
+    [InlineData("diamond", -2.84, false)]
+    [InlineData("diamond", 5, true)]
     public void What_is_said_of_a_corner_smoothed_over_is_no_less_than_it_is(string section, double degrees, bool arcs)
     {
         const double radius = 20, length = 10;
@@ -478,6 +482,9 @@ public class SweepRoundCornerTests
         {
             "off" => [(0.2, -0.5), (1, -0.5), (1, 0.5), (0.2, 0.5)],
             "L" => [(-1, -1), (1, -1), (1, -0.4), (-0.4, -0.4), (-0.4, 1), (-1, 1)],
+            // Thin at a tip, which is drawn in and leaves what is made near the section's sides all the same
+            "wedge" => [(0, -0.2565), (5.78, 0), (0, 0.2565)],
+            "diamond" => [(-1.068, 0), (0.534, -0.1275), (5.34, 0), (0.534, 0.1275)],
             _ => [.. Enumerable.Range(0, 48).Select(i => (Math.Cos(i * Math.PI / 24), Math.Sin(i * Math.PI / 24)))],
         };
         Sketch drawn = section == "circle" ? new Circle(1)

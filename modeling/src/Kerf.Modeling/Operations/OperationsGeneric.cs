@@ -1906,8 +1906,9 @@ public static partial class Operations
     // first, and the other way where that fails: so a sweep that comes out with them swept through is never refused.
     //  - Cut first: where all lie between straight legs, cutting is quick and smoothing them over would show (PathCorners.CutFirst)
     //  - Swept through first: any other, and all where corners are to be refused, when the second try only says which. Where the path
-    //    has a sharp corner too there is no second try: it is the sharp one that failed, and with the slight ones cut as well none
-    //    of 8 came out, for 4 times the time
+    //    has a sharp corner too there is no second try: it is mostly the sharp one that failed, and with the slight ones cut as well
+    //    none of 8 came out, for 4 times the time. Rarely one would: a mitred tube along arc, line, arc, line turning by 0.372, 43.8
+    //    and 1.76 degrees
     // Some cut and some swept through is not tried: the legs beside a corner swept through are fitted, and cutting those takes 10
     // times as long and often fails. The kernel says how far a corner swept through is smoothed
     private static Swept<ModelShape> SweepCore(IEnumerable<Shape> sections, Wire pathWire, ModelSweepOptions options, IEnumerable<IShape>? given = null)
