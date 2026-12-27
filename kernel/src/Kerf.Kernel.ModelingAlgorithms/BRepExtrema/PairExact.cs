@@ -1592,9 +1592,15 @@ internal static partial class PairNearest
     // points. A pair that touches inside both is on the curve the whole sides cross in. A piece of that curve either leaves
     // one of the faces, through its boundary, which is measured apart, or is inside both all round. The thinner cylinder's
     // line nearest the other's axis meets every piece, so where neither of its two crossings is inside both faces no piece
-    // is. Null where one is, for the search to find the crossing
+    // is. Null where one is, for the search to find the crossing, and for a face of more than one turn: Inside takes a foot
+    // into its first turn only, so one inside a later turn would read as outside
     private static Outcome? SkewCylinders(Element a, Element b, double limit, double tolerance)
     {
+        if (IsWound(a) || IsWound(b))
+        {
+            return null;
+        }
+
         Cylinder3D ca = a.Analytic!.Cylinder(), cb = b.Analytic!.Cylinder();
         var da = new Vector3D(ca.Axis.Direction);
         var db = new Vector3D(cb.Axis.Direction);
@@ -1655,6 +1661,9 @@ internal static partial class PairNearest
 
         return IsSideUndecided(a, b) ? null : new Outcome(fa, fb, best, true, best, Floor: Bound.Of(best - tolerance));
     }
+
+    // Whether a face goes round its axis more than once (a whole turn, to rounding, isn't more)
+    private static bool IsWound(Element x) => x.U1 - x.U0 > 2 * Math.PI + 1e-12 * (1 + Math.Abs(x.U0) + Math.Abs(x.U1));
 
     // Two surfaces turned about one axis (cylinders and cones): their profiles in the meridian are segments, whose distance
     // is theirs, reached all the way round where their turns overlap

@@ -132,6 +132,45 @@ public class WorkKeptBetweenPointsTests
         Assert.Equal(0, rod.Distance(side).Value.Value, 1e-6);
     }
 
+    // A band of 2.5 round a cylinder of 5, rising by 4 a turn, in one face
+    private static Face Band(double turns)
+    {
+        var surface = new CylindricalSurface(CoordinateSystem.World, 5);
+        double u = 2 * Math.PI * turns, rise = 4 * turns;
+        Edge Line(double u0, double v0, double u1, double v1)
+        {
+            var along = new Vector2D(u1 - u0, v1 - v0);
+            return ShapeFactory.FromCurve(new LineCurve2D(new Point2D(u0, v0), new Direction2D(along.X, along.Y)), surface,
+                                          new Interval(0, along.Magnitude)).Value;
+        }
+
+        Wire boundary = ShapeFactory.FromEdges([Line(0, 0, u, rise), Line(u, rise, u, rise + 2.5), Line(u, rise + 2.5, 0, 2.5), Line(0, 2.5, 0, 0)]).Value;
+        return ShapeFactory.FromSurface(surface, boundary: boundary).Value;
+    }
+
+    [Theory]
+    [InlineData(1.5, 1.25)]
+    [InlineData(3, 1.7)]
+    [InlineData(3, 2.4)]
+    public void A_crossing_past_a_faces_first_turn_is_never_proved_away(double turns, double at)
+    {
+        // Decision 84205: the rod dips 0.3 into the band's middle at a turn after the first, and each one's boundary is more
+        // than 0.3 from the other. Distance itself finds the crossing later, by a section, so the search is asked here
+        double angle = 2 * Math.PI * at;
+        var across = new Direction3D(-Math.Sin(angle), Math.Cos(angle), 0);
+        var middle = new Point3D(5.7 * Math.Cos(angle), 5.7 * Math.Sin(angle), 4 * at + 1.25);
+        var frame = new Frame3D(middle.Translated(new Vector3D(across) * -4), across);
+        Face band = Band(turns);
+        Face rod = Solid.Cylinder(1, 8, frame).Value.Shape.SubShapes<Face>().First(f => SurfaceOf(f) is CylindricalSurface);
+
+        foreach ((Shape a, Shape b) in new (Shape, Shape)[] { (band, rod), (rod, band) })
+        {
+            PairNearest.Outcome found = PairNearest.Search(a, b, 0.3, 1e-7, 0);
+            double least = found.Proven ? found.Distance : found.Lower;
+            Assert.True(least <= 1e-7, $"proved no nearer than {least}, but they cross");
+        }
+    }
+
     // --- Points onto a surface
 
     [Fact]
