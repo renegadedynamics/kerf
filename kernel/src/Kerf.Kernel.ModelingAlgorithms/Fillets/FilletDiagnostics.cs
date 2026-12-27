@@ -77,7 +77,7 @@ public static class FilletDiagnostics
     public static DiagnosticCode PastFaceEnd { get; } = new("fillet.past-face-end");
 
     /// <summary>
-    /// The round or chamfer goes on past the end of an edge, over something there that is level with a face beside the edge, as the lower
+    /// A round of varying radius goes on past the end of an edge, over something there that is level with a face beside the edge, as the lower
     /// part of a step or a lug flush with a wall, and takes its corner too. A warning with the edges and a face of what it went over: that
     /// may not be what was wanted, and a smaller size may keep clear of it.
     /// </summary>

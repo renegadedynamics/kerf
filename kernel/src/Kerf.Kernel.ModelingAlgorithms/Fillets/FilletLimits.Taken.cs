@@ -48,13 +48,14 @@ internal static partial class FilletLimits
     /// A failure where the result lost something that isn't a blend's to take, whole or in part (decision 81116): a point of a face of the part that
     /// isn't on the result any more, or a point inside such a face where the result's own piece of it now ends, that is in none of the wedges between
     /// two faces beside an edge blended and the face the blend made of that edge. Null where only the faces beside the edges and those at their ends
-    /// changed, at the cost of a lookup a face.
+    /// changed, at the cost of a lookup a face. For radii that vary only: by a law it's refused, by a radius to an end radius said in
+    /// <paramref name="over"/>.
     /// </summary>
-    private static Diagnostic? NotTheBlends(Shape shape, ShapeWithHistory<Shape> result, Asked blend, out Diagnostic? over)
+    private static Diagnostic? NotTheBlends(Shape shape, ShapeWithHistory<Shape> result, Asked blend, HashSet<Shape> proved, out Diagnostic? over)
     {
         over = null;
         var made = new Made(result.Shape);
-        Face[] changed = [.. shape.AllFaces().Where(f => !made.Has(f))];
+        Face[] changed = [.. shape.AllFaces().Where(f => !made.Has(f) && !proved.Contains(f))];
         if (changed.Length == 0)
         {
             return null;
@@ -63,6 +64,20 @@ internal static partial class FilletLimits
         Wedge[] wedges = [.. blend.Reaches.Select(r => new Wedge(r.Edge, Turn(neighbours, r.Edge), [.. neighbours.Faces(r.Edge).Select(static f => (f, new FaceSurfaceAdaptor(f)))]))];
         var beside = new HashSet<Shape>(wedges.SelectMany(static w => w.Sides).Select(static s => (Shape)s.Face), ShapeHasher.Instance);
         var corners = new HashSet<Shape>(wedges.SelectMany(static w => w.Edge.AllVertices()).Select(static v => (Shape)v), ShapeHasher.Instance);
+        if (blend.By == Judged.Law && Elsewhere() is { } elsewhere)
+        {
+            return elsewhere;
+        }
+        // Two radii build what they did before the laws, and say where something that stood on the part is gone whole
+        if (blend.By == Judged.TwoRadii)
+        {
+            var gone = new HashSet<Shape>(changed.Where(f => !beside.Contains(f) && !made.Left(f).Any()).Select(static f => (Shape)f), ShapeHasher.Instance);
+            if (gone.Count > 0 && changed.FirstOrDefault(f => gone.Contains(f) && !GoesIn(neighbours, beside, gone, [f])) is { IsDefault: false } lost)
+            {
+                over = Said(lost, SpotsOn(lost, new HashSet<Shape>(ShapeHasher.Instance)) is { Count: > 0 } spots ? spots[0].At : Tool.Pnt(lost.AllVertices()[0]), false);
+                return null;
+            }
+        }
         if (changed.All(f => beside.Contains(f) || f.AllVertices().Any(v => corners.Contains(v))))
         {
             return null;
@@ -87,8 +102,11 @@ internal static partial class FilletLimits
                 }
                 switch (Best(spot, state == Containment.In ? 1 : -1))
                 {
-                    case Taken.No:
+                    case Taken.No when blend.By == Judged.Law:
                         return Lost(face, spot.At, state == Containment.In);
+                    case Taken.No:
+                        over = Said(face, spot.At, state == Containment.In);
+                        return null;
                     case Taken.Over:
                         over ??= RunsOver(face, spot.At);
                         break;
@@ -98,8 +116,11 @@ internal static partial class FilletLimits
             {
                 switch (Best(spot, 0))
                 {
-                    case Taken.No:
+                    case Taken.No when blend.By == Judged.Law:
                         return Lost(face, spot.At, false);
+                    case Taken.No:
+                        over = Said(face, spot.At, false);
+                        return null;
                     case Taken.Over:
                         over ??= RunsOver(face, spot.At);
                         break;
@@ -108,18 +129,36 @@ internal static partial class FilletLimits
         }
         return null;
 
+        // A law may change the faces beside its edges and those next to them, which it can't take whole; and a feature's, shown right (81116)
+        Diagnostic? Elsewhere()
+        {
+            foreach (Face face in changed.Where(f => !beside.Contains(f)))
+            {
+                if (!face.AllEdges().Any(e => neighbours.Faces(e).Any(f => beside.Contains(f))) || !made.Left(face).Any())
+                {
+                    Spot[] spots = [.. SpotsOn(face, new HashSet<Shape>(ShapeHasher.Instance)) ?? []];
+                    Containment[] states = [.. spots.Select(s => made.State(s))];
+                    int at = Array.FindIndex(states, static s => s is Containment.In or Containment.Out);
+                    return Lost(face, at >= 0 ? spots[at].At : Tool.Pnt(face.AllVertices()[0]), at >= 0 && states[at] == Containment.In);
+                }
+            }
+            return null;
+        }
+
+        // Over a face of the blend's that face says, and only elsewhere those near
         Taken Best(Spot spot, int way)
         {
             Taken best = Taken.No;
             foreach (Closer closer in closers)
             {
-                if (Takes(closer, spot, way) is var here && here > best)
+                Taken here = Takes(closer, spot, way, out bool over);
+                if (over && here == Taken.Over)
+                {
+                    return here;
+                }
+                if (here > best)
                 {
                     best = here;
-                    if (best == Taken.Yes)
-                    {
-                        break;
-                    }
                 }
             }
             return best;
@@ -131,19 +170,25 @@ internal static partial class FilletLimits
                 + $"over what is level there with a face beside it, at {At(at)}, and takes from that too. A smaller {SizeName(blend)} may keep clear of it.")
                 .WithShapes([.. blend.Edges.Select(static e => (Shape)e), face]);
 
+        Diagnostic Said(Face face, in Point3D at, bool buried) =>
+            Diagnostic.Warning(FilletDiagnostics.ReachesFeature,
+                $"{Start(blend)}: {(buried ? "the hollow" : "the one")} at {At(at)} may have part or all of it gone. A smaller {SizeName(blend)} may keep clear of it.")
+                .WithShapes([.. blend.Edges.Select(static e => (Shape)e), face]);
+
         Diagnostic Lost(Face face, in Point3D at, bool buried) =>
             Diagnostic.Error(FilletDiagnostics.ReachesFeature,
                 $"{Start(blend)}: {(buried ? "the hollow" : "the one")} at {At(at)} would be left with part or all of it gone. A smaller {SizeName(blend)} may keep clear of it.")
                 .WithShapes([.. blend.Edges.Select(static e => (Shape)e), face]);
 
         // Whether a point is in a wedge the face closes. way: 1 where it was buried, −1 where it was taken off, 0 on a border the blend cut
-        Taken Takes(Closer closer, in Spot spot, int way)
+        Taken Takes(Closer closer, in Spot spot, int way, out bool within)
         {
+            within = false;
             Point3D at = spot.At;
             double near = 2 * spot.Tolerance + closer.Tolerance;
             Taken best = Taken.No;
             Point3D? under = null;
-            bool looked = false, within = false;
+            bool looked = false;
             foreach (Wedge wedge in closer.Wedges)
             {
                 if (!Between(wedge, spot.Face, at, near, way))

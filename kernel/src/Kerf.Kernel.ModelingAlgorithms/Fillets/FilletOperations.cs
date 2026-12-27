@@ -77,8 +77,11 @@ public readonly record struct EdgeFillet(Edge Edge, double Radius, double? EndRa
         {
             MakerOutcome.Positive(end, argument);
         }
-        return Along(Edge, RadiusLaw.Linear(Radius, end));
+        return Along(Edge, RadiusLaw.Linear(Radius, end)) with { TwoRadii = true };
     }
+
+    /// <summary>Whether the law is a radius to an <see cref="EndRadius"/>, as releases before the laws built too.</summary>
+    internal bool TwoRadii { get; init; }
 
     /// <summary>Whether the radius varies along the chain.</summary>
     internal bool Varies => EndRadius is not null || Law is not null;
@@ -496,6 +499,7 @@ public static class FilletOperations
                         new FilletLimits.RoundKind(solid, asked, options),
                         asked.All(s => !s.Varies && s.Radius == asked[0].Radius) ? asked[0].Radius : null,
                         asked.Max(static s => s.Largest), "fillet",
+                        given.Any(static s => s.Law is not null && !s.TwoRadii) ? FilletLimits.Judged.Law : given.Any(static s => s.TwoRadii) ? FilletLimits.Judged.TwoRadii : FilletLimits.Judged.Constant,
                         (plain, _, volume) =>
                         {
                             bool plainCut = false;
@@ -509,7 +513,7 @@ public static class FilletOperations
             }
 
             Diagnostic? FilletChecks(Shape solid, EdgeFillet[] given, Shape made) =>
-                Validity.ToleranceProblem(made, ToleranceLimit(solid, given.Max(s => s.Largest)), "The fillet's result")
+                Validity.ToleranceProblem(made, ToleranceLimit(solid, given), "The fillet's result")
                 ?? EdgeCrossings.Problem(solid, made, "The fillet's result", FilletDiagnostics.SelfIntersecting);
 
             // cut: whether the result is the round's own region cut from the shape (FilletLimits.RoundCut and PastFaceEnd), proved and right
@@ -847,7 +851,7 @@ public static class FilletOperations
                 // And by volume, against what rounding the edges asked, and the chains ChFi3d carries them along, can change (decision
                 // 3085): the specs given, as one at a limit is within its tolerance of them; the reaches found once
                 Diagnostic? Check(Shape made) =>
-                    Validity.ToleranceProblem(made, ToleranceLimit(solid, specs.Max(s => s.Largest)), "The fillet's result")
+                    Validity.ToleranceProblem(made, ToleranceLimit(solid, specs), "The fillet's result")
                     ?? EdgeCrossings.Problem(solid, made, "The fillet's result", FilletDiagnostics.SelfIntersecting)
                     ?? FilletLimits.VolumeChangeProblem(solid, made, filletReaches.Value, "The fillet's result", "a fillet of these radii", before: volume);
 
@@ -1059,7 +1063,7 @@ public static class FilletOperations
                     new FilletLimits.ChamferKind(solid, given, options),
                     options.Mode == ChamferMode.ByDistances && given.All(s => s.Angle is null && s.Distance == given[0].Distance && (s.SecondDistance ?? s.Distance) == s.Distance)
                         ? given[0].Distance : null,
-                    given.Max(static s => Math.Max(s.Distance, s.SecondDistance ?? 0.0)), "chamfer",
+                    given.Max(static s => Math.Max(s.Distance, s.SecondDistance ?? 0.0)), "chamfer", FilletLimits.Judged.Constant,
                     (plain, face, volume) => Chamfered(plain, [.. given.Select(s => s.ReferenceFace is { } own ? s with { ReferenceFace = face(own) } : s)],
                                                [.. faces.Select(face)], static () => { }, volume),
                     outcome => EngineOperation.Run<Shape>(_ => outcome, ChamferFailureDefault, progress, cancellationToken, "The chamfer's result",
@@ -2376,6 +2380,11 @@ public static class FilletOperations
     // faulty contour with its own status and edges
     // A tolerance a fillet or chamfer's result could need: its largest size, or what its input already had
     private static double ToleranceLimit(Shape solid, double size) => Math.Max(size, Validity.LargestTolerance(solid));
+
+    // Where a radius varies, a hundredth of that: an edge off its curve by a good part of the radius is a corner that came apart, which can
+    // pass as valid and break the next Boolean (review 5; decision 81123). Constant radii keep the limit they have had
+    private static double ToleranceLimit(Shape solid, EdgeFillet[] specs) =>
+        ToleranceLimit(solid, specs.Max(static s => s.Largest) * (specs.Any(static s => s.Varies) ? 0.01 : 1));
 
     // What a broken chamfer's result means for the caller: it couldn't be built at its length, so a smaller one may do (by
     // distances; at an angle, said without the advice)
