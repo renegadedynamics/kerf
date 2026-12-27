@@ -92,25 +92,40 @@ internal static class ShapeBoxes
         // (100 km off) the search stopped early: boxes up to 7 mm too large on parts of 30 mm. Told by the box just worked out,
         // so a shape near the origin costs nothing more; the figure in place is kept where the shape can't be moved or the
         // box near the origin is known less well
-        if (Kerf.Construction.LocalFrame.ShiftOf(here, shape) is not { } shift)
+        if (Kerf.Construction.LocalFrame.ShiftOf(here, shape) is { } shift)
         {
-            return here;
+            ShapeBox near = InPlace(shape.MovedAsPlacement(Placement.Translation(shift)), optimal, useTriangulation);
+            if (near.TryGetBox(out BoundingBox box) && !box.IsEmpty && (near.IsKnown || !here.IsKnown))
+            {
+                return As(near, new BoundingBox(box.Minimum - shift, box.Maximum - shift));
+            }
         }
 
-        ShapeBox near = InPlace(shape.MovedAsPlacement(Placement.Translation(shift)), optimal, useTriangulation);
-        return near.TryGetBox(out BoundingBox box) && !box.IsEmpty ? ShapeBox.Known(MovedBack(box, shift)) : here;
+        // In place, but far enough off for its last digits to be short of the shape's points
+        return here.TryGetEnclosure(out BoundingBox there) && !there.IsEmpty && there.Size.Magnitude is > 0 and var size
+               && Math.Max(there.Minimum.DistanceTo(Point3D.Origin), there.Maximum.DistanceTo(Point3D.Origin)) > OutwardFactor * size
+            ? As(here, there) : here;
     }
 
-    // The box moved back by the shift, each side a unit in the last place further out than either rounding on the way could
-    // have brought it in: the subtraction's, and the shape's points' own where it is
-    private static BoundingBox MovedBack(in BoundingBox near, in Vector3D shift)
+    // How many times its size a box may reach from the origin before its sides are rounded outward
+    private const double OutwardFactor = 32;
+
+    // The box with these sides, known as it was (its kind, tolerance and reason), rounded outward so that it is never short of
+    // the shape: a point's coordinates are rounded where the shape is, by its placements one after another, each by a unit in
+    // the last place of the largest coordinate (a turn mixes the axes) or less. Four of them hold a shape placed within a
+    // placed shape within another
+    private static ShapeBox As(in ShapeBox known, in BoundingBox box)
     {
-        static double Unit(double value, double shift) => Math.BitIncrement(Math.Max(Math.Abs(value), Math.Abs(shift))) - Math.Max(Math.Abs(value), Math.Abs(shift));
-        static double Down(double value, double shift) => value - shift - 2 * Unit(value - shift, shift);
-        static double Up(double value, double shift) => value - shift + 2 * Unit(value - shift, shift);
-        Point3D lo = near.Minimum, hi = near.Maximum;
-        return new BoundingBox(new Point3D(Down(lo.X, shift.X), Down(lo.Y, shift.Y), Down(lo.Z, shift.Z)),
-                               new Point3D(Up(hi.X, shift.X), Up(hi.Y, shift.Y), Up(hi.Z, shift.Z)));
+        Point3D lo = box.Minimum, hi = box.Maximum;
+        double reach = Math.Max(Math.Max(Math.Max(Math.Abs(lo.X), Math.Abs(hi.X)), Math.Max(Math.Abs(lo.Y), Math.Abs(hi.Y))),
+                                Math.Max(Math.Abs(lo.Z), Math.Abs(hi.Z)));
+        BoundingBox outward = box.Enlarged(4 * (Math.BitIncrement(reach) - reach));
+        return known.Kind switch
+        {
+            ShapeBoxKind.Known => ShapeBox.Known(outward),
+            ShapeBoxKind.Measured => ShapeBox.Measured(outward, known.Tolerance, known.Reason!),
+            _ => ShapeBox.Of(outward, known.Reason!),
+        };
     }
 
     private static ShapeBox InPlace(Shape shape, bool optimal, bool useTriangulation)

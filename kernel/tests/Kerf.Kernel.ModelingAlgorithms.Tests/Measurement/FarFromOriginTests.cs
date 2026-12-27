@@ -216,6 +216,75 @@ public class FarFromOriginTests
         }
     }
 
+    [Theory]
+    [InlineData(1e4, false)]
+    [InlineData(1e4, true)]
+    [InlineData(1e6, false)]
+    [InlineData(1e6, true)]
+    public void A_far_box_is_known_as_it_was(double far, bool baked)
+    {
+        // A cone's tip offset: its box is measured from a mesh, to 0.000448, and says so wherever it is
+        ShapeBox near = Put(MeasuredBoxTests.ApexOnItsEdge().AsShape(), 0, baked).CheckedBounds(optimal: true);
+        Assert.Equal(ShapeBoxKind.Measured, near.Kind);
+        Shape there = Put(MeasuredBoxTests.ApexOnItsEdge().AsShape(), far, baked);
+        ShapeBox box = there.CheckedBounds(optimal: true);
+        Assert.Equal(ShapeBoxKind.Measured, box.Kind);
+        Assert.Equal(near.Tolerance, box.Tolerance, 0.01 * near.Tolerance);
+        Assert.Equal(MeasurementDiagnostics.BoxMeasured, box.Reason!.Code);
+        Assert.Single(there.Bounds().Diagnostics, static d => d.Code == MeasurementDiagnostics.BoxMeasured);
+        Assert.True((box.Box.Size - near.Box.Size).Magnitude < 1e-7);
+        // The loose box is known, near and far
+        Assert.Equal(ShapeBoxKind.Known, there.CheckedBounds(optimal: false).Kind);
+    }
+
+    [Theory]
+    [InlineData(1e4)]
+    [InlineData(1e5)]
+    [InlineData(1e6)]
+    [InlineData(1e7)]
+    public void Bounds_are_never_short_by_the_last_digit(double far)
+    {
+        // Placed within placed within placed, each rounding: they were short by 1 unit in the last place
+        Placement At(double f, bool turned) => Placement.Translation(new Vector3D(0.62, -0.48, 0.62) * f)
+            * (turned ? Placement.Rotation(Angle.FromDegrees(31), Angle.FromDegrees(17), Angle.FromDegrees(53)) : new Placement());
+        Shape block = Solid.Box(24, 20, 16).Value.Shape.AsShape(), rod = Solid.Cylinder(9, 24).Value.Shape.AsShape();
+        foreach (Shape part in new[] { block, rod })
+        {
+            Shape two = Compound.Create([part.Moved(At(far, true)), part.Moved(At(far, true)).Moved(Placement.Translation(60, 0, 0))]).AsShape();
+            Shape deep = Compound.Create([part.Moved(At(far, true)), part.Reversed().Moved(At(far, false)).Moved(Placement.Translation(80, 0, 0))]).AsShape()
+                .Moved(Placement.Translation(5, 6, 7) * Placement.Rotation(Angle.FromDegrees(5), Angle.FromDegrees(6), Angle.FromDegrees(7)));
+            foreach (Shape shape in new[] { part.Moved(At(far, true)), two, deep })
+            {
+                BoundingBox box = shape.Bounds().Value;
+                // The mesh's points are on the edges and faces where they are, the corners among them
+                ReadOnlySpan<double> points = shape.Mesh().Value.ToTriangleMesh()!.PointPositions.Span;
+                for (int i = 0; i < points.Length; i += 3)
+                {
+                    var point = new Point3D(points[i], points[i + 1], points[i + 2]);
+                    Assert.True(Holds(box, point), $"{point} is outside {box}");
+                }
+
+                foreach (Face face in shape.AllFaces())
+                {
+                    Surface surface = Tool.Surface(face)!;
+                    var inside = new Kerf.Engine.Topology.Adaptors.FClass2d(face, 1e-9);
+                    BrepTools.UVBounds(face, out double u0, out double u1, out double v0, out double v1);
+                    for (int i = 0; i <= 24; i++)
+                    {
+                        for (int j = 0; j <= 24; j++)
+                        {
+                            var uv = new Point2D(u0 + (u1 - u0) * i / 24, v0 + (v1 - v0) * j / 24);
+                            Assert.True(inside.Perform(uv) != Containment.In || Holds(box, surface.Value(uv.X, uv.Y)), $"{surface.Value(uv.X, uv.Y)} is outside {box}");
+                        }
+                    }
+                }
+            }
+        }
+
+        static bool Holds(in BoundingBox b, in Point3D p) =>
+            p.X >= b.Minimum.X && p.Y >= b.Minimum.Y && p.Z >= b.Minimum.Z && p.X <= b.Maximum.X && p.Y <= b.Maximum.Y && p.Z <= b.Maximum.Z;
+    }
+
     [Fact]
     public void Bounds_near_the_origin_are_worked_out_in_place()
     {

@@ -89,6 +89,85 @@ public class FarFromOriginExportTests
         Assert.Empty(Stl.Write(Stl.Read(file).Value, new MemoryStream()).Diagnostics);
     }
 
+    private static Shape TwoRods(double apart) =>
+        Compound.Create([Rod.Moved(Placement.Translation(-apart / 2, 0, 0)), Rod.Moved(Placement.Translation(apart / 2, 0, 0))]).AsShape();
+
+    [Theory]
+    [InlineData("stl", 1e6)]
+    [InlineData("ascii", 1e6)]
+    [InlineData("3mf", 1e6)]
+    [InlineData("stl", 1e7)]
+    [InlineData("3mf", 1e7)]
+    public void Two_parts_far_apart_in_one_shape_are_told_by_how_far_their_points_move(string format, double apart)
+    {
+        // The compound is as near the origin as its size: that was taken for nothing to say
+        Result written = Write(format, ModelNode.Part(TwoRods(apart), "rods"), new MemoryStream());
+        Assert.True(written.IsSuccess);
+        Diagnostic lost = Assert.Single(written.Diagnostics, static d => d.Code == ExchangeDiagnostics.PrecisionLost);
+        Assert.Contains("files of their own", lost.Message);
+        Assert.True(lost.TryGetValue("moved", out double moved) && moved > 0.01);
+        Assert.DoesNotContain(Write(format, ModelNode.Part(TwoRods(1000), "rods"), new MemoryStream()).Diagnostics, static d => d.Code == ExchangeDiagnostics.PrecisionLost);
+    }
+
+    [Fact]
+    public void Two_parts_far_apart_in_a_mesh_given_are_told_by_the_parts_size()
+    {
+        TriangleMesh mesh = TwoRods(1e6).Mesh(new MeshOptions { LinearDeflection = 0.01 }).Value.ToTriangleMesh()!;
+        Assert.Single(Stl.Write(mesh, new MemoryStream()).Diagnostics, static d => d.Code == ExchangeDiagnostics.PrecisionLost);
+    }
+
+    [Theory]
+    [InlineData(1e6)]
+    [InlineData(1e7)]
+    public void Two_parts_far_apart_in_one_shape_have_nodes_of_their_own_in_gltf(double apart)
+    {
+        var file = new MemoryStream();
+        ModelNode model = ModelNode.Part(TwoRods(apart).Moved(Placement.Translation(3, 4, 5)), "rods");
+        Result written = Write("glb", model, file);
+        Assert.True(written.IsSuccess);
+        Assert.DoesNotContain(written.Diagnostics, static d => d.Code == ExchangeDiagnostics.PrecisionLost);
+        file.Position = 0;
+        List<TriangleMesh> back = Meshes(Gltf.Read(file).Value, new Placement());
+        Assert.Equal(2, back.Count);
+        TriangleMesh near = Rod.Mesh(new MeshOptions { LinearDeflection = 0.01 }).Value.ToTriangleMesh()!;
+        foreach (double side in new[] { -1.0, 1.0 })
+        {
+            TriangleMesh rod = Assert.Single(back, m => Math.Sign(m.PointPositions.Span[0]) == (int)side);
+            Assert.Equal(near.Triangles.Length, rod.Triangles.Length);
+            ReadOnlySpan<double> p = rod.PointPositions.Span;
+            double worst = 0;
+            for (int i = 0; i < p.Length; i += 3)
+            {
+                double r = Math.Sqrt(Math.Pow(p[i] - 3 - side * apart / 2, 2) + Math.Pow(p[i + 1] - 4, 2));
+                worst = Math.Max(worst, r - 9); // no point is outside the rod
+            }
+
+            Assert.InRange(worst, -1e-3, 1e-5);
+        }
+    }
+
+    [Fact]
+    public void A_long_parts_lost_precision_is_said_in_gltf()
+    {
+        // One solid a kilometre long: no node can carry it
+        Result written = Gltf.Write(ModelNode.Part(Solid.Box(1e6 + 0.123456, 5, 5).Value.Shape.AsShape(), "rail"), new MemoryStream(), new GltfWriteOptions { LinearDeflection = 0.001 });
+        Assert.True(written.IsSuccess);
+        Assert.Single(written.Diagnostics, static d => d.Code == ExchangeDiagnostics.PrecisionLost);
+    }
+
+    [Fact]
+    public void A_sliver_left_flat_by_a_move_far_below_the_tolerance_is_nothing_to_say()
+    {
+        // The points move by about 1e-5, the mesh being true to 0.1; the second triangle is a sliver 1e-7 high
+        double[] points = [210, -130, 90, 221, -130, 90, 215.5, -130 + 1e-7, 90, 215, -119, 112];
+        int[] corners = [0, 1, 3, 0, 1, 2];
+        Assert.Null(SinglePrecision.Lost(points, corners, 0.1, "STL", null));
+        Assert.Null(SinglePrecision.Lost(points, corners, null, "STL", null));
+        Diagnostic? asked = SinglePrecision.Lost(points, corners, 1e-9, "STL", null);
+        Assert.NotNull(asked);
+        Assert.Contains("1 triangle flat", asked.Message);
+    }
+
     private static List<TriangleMesh> Meshes(ModelNode node, Placement placement)
     {
         if (node.Mesh is { } mesh)

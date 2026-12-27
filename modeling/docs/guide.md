@@ -2525,11 +2525,12 @@ An open surface has no inside to print: `ExportStl` and `ExportThreeMf` write it
 material drawn from both sides (`doubleSided`), as a viewer otherwise shows them from in front only.
 
 STL and 3MF hold a mesh's points in single precision, about seven digits: a kilometre from the origin a point is moved by
-up to 0.05 mm, and a small part's thin triangles come out flat. `ExportStl` and `ExportThreeMf` then warn,
-`exchange.precision-lost`, saying how far the points were moved and how many triangles were spoilt: write the part near
-the origin, or as STEP, which keeps every digit. STL has nowhere to keep a placement, so it warns of a part placed far off
-too; 3MF writes a part's own placement apart. `ExportGltf` needs no warning: a part further from its origin than 256
-times its size is written about a point near it, its node holding the way back.
+up to 0.05 mm. Where that is more than the deflection asked, `ExportStl` and `ExportThreeMf` warn,
+`exchange.precision-lost`, saying how far the points were moved: write the part near the origin, or as STEP, which keeps
+every digit. The same goes for one part of two pieces a kilometre apart: write each to a file of its own. STL has nowhere to
+keep a placement, so it warns of a part placed far off too; 3MF writes a part's own placement apart. `ExportGltf` writes a
+part far from its origin about a point near it, its node holding the way back, and gives solids far apart a node each; it
+warns only of a solid too long for its deflection.
 
 A closed part's mesh is written closed, wherever it is placed: in 3MF the faces share their edges' vertices, so a
 slicer reads it as one watertight mesh; in glTF and STL a vertex shared by faces has the same coordinates in each (since

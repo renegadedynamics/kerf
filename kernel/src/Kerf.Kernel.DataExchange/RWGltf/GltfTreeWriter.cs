@@ -381,8 +381,14 @@ internal sealed class GltfTreeWriter
         }
     }
 
-    // A part's accessors: per group, its position, normal and index accessors
-    private sealed record PartAccessors(ProductMesh Mesh, List<(int Position, int Normal, int Indices)> Groups, Vector3D? Apart);
+    // A part's meshes: one, or where that loses too much to single precision one for each of its pieces (decision 83018)
+    private sealed record PartAccessors(List<PieceAccessors> Pieces);
+
+    // A mesh's accessors: per group, its position, normal and index accessors; and the point its positions are written about
+    private sealed record PieceAccessors(ProductMesh Mesh, List<(int Position, int Normal, int Indices)> Groups, Vector3D? Apart);
+
+    /// <summary>What single precision still lost of the parts written, one warning a part (Kerf, decision 83018).</summary>
+    public List<Diagnostic> Lost { get; } = [];
 
     // Kerf (decision 83018): how many times its size a part may reach from its own origin before its positions, which glTF
     // holds in single precision, are written about a point near it and its node carries the way back. At this, rounding
@@ -391,7 +397,7 @@ internal sealed class GltfTreeWriter
 
     // The point a far part's positions are written about, a power of two no less than its size on every axis, so that taking
     // it from a coordinate is exact and the node's matrix holds it exactly; null for a part near its origin
-    private static Vector3D? ApartOf(ProductMesh mesh)
+    private static Vector3D? ApartOf(ProductMesh mesh, double farFactor)
     {
         double[] min = [double.MaxValue, double.MaxValue, double.MaxValue], max = [double.MinValue, double.MinValue, double.MinValue];
         foreach (ProductMesh.Group group in mesh.Groups)
@@ -405,14 +411,67 @@ internal sealed class GltfTreeWriter
 
         double size = Math.Sqrt((max[0] - min[0]) * (max[0] - min[0]) + (max[1] - min[1]) * (max[1] - min[1]) + (max[2] - min[2]) * (max[2] - min[2]));
         double reach = Math.Max(Math.Max(Math.Max(Math.Abs(min[0]), Math.Abs(max[0])), Math.Max(Math.Abs(min[1]), Math.Abs(max[1]))), Math.Max(Math.Abs(min[2]), Math.Abs(max[2])));
-        if (!(size > 0) || !double.IsFinite(reach) || !(reach > FarFactor * size))
+        if (!(size > 0) || !double.IsFinite(reach) || !(reach > farFactor * size))
         {
             return null;
         }
 
         double grid = Math.Pow(2, Math.Ceiling(Math.Log2(size)));
         double Middle(int axis) => Math.Round(0.5 * (min[axis] + max[axis]) / grid) * grid;
-        return new Vector3D(Middle(0), Middle(1), Middle(2));
+        var middle = new Vector3D(Middle(0), Middle(1), Middle(2));
+        return middle.Magnitude > 0 ? middle : null;
+    }
+
+    // How far single precision moves a mesh's points, written about the point, in the model's unit
+    private static double MovedBy(ProductMesh mesh, Vector3D? apart, double unit) =>
+        mesh.Groups.Select(g => Kerf.Exchange.SinglePrecision.Moved(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(g.Positions), apart ?? default, unit))
+            .DefaultIfEmpty(0).Max();
+
+    // The part's meshes and the points they are written about. A part near its origin is one mesh, as it always was. One whose
+    // points single precision would move by more than its mesh's tolerance is written about its middle, or, where it is too
+    // wide for that (two rods a kilometre apart), each of its solids about its own; what still loses more is said
+    private List<(ProductMesh Mesh, Vector3D? Apart)> MeshesOf(DocumentProduct part, double unit)
+    {
+        ProductMesh Made(IReadOnlyList<Kerf.Topology.Shape>? pieces) =>
+            ProductMesh.Make(part, Options.WriteNormals, Options.MergeFaces, toShareNodes: true, Options.OpenFaces, pieces);
+
+        ProductMesh whole = Made(null);
+        Vector3D? apart = ApartOf(whole, FarFactor);
+        if (Options.MeshTolerance is not { } tolerance || MovedBy(whole, apart, unit) <= tolerance)
+        {
+            return [(whole, apart)];
+        }
+
+        List<(ProductMesh Mesh, Vector3D? Apart)> meshes = [(whole, ApartOf(whole, 0))];
+        if (MovedBy(whole, meshes[0].Apart, unit) > tolerance && ProductMesh.Pieces(part) is { Count: > 1 } pieces)
+        {
+            meshes = [.. pieces.Select(p => Made(p)).Where(static m => m.Groups.Count > 0).Select(m => (m, ApartOf(m, 0)))];
+        }
+
+        (ProductMesh worst, Vector3D? about) = meshes.MaxBy(m => MovedBy(m.Mesh, m.Apart, unit));
+        if (MovedBy(worst, about, unit) > tolerance)
+        {
+            var points = new List<double>();
+            var corners = new List<int>();
+            foreach (ProductMesh.Group group in worst.Groups)
+            {
+                int first = points.Count / 3;
+                for (int i = 0; i < group.Positions.Count; i++)
+                {
+                    points.Add((group.Positions[i] - (about is { } a ? i % 3 == 0 ? a.X : i % 3 == 1 ? a.Y : a.Z : 0)) * unit);
+                }
+
+                corners.AddRange(group.Indices.Select(i => first + i));
+            }
+
+            if (Kerf.Exchange.SinglePrecision.Lost(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(points),
+                    System.Runtime.InteropServices.CollectionsMarshal.AsSpan(corners), tolerance * unit, "glTF", part.Name) is { } lost)
+            {
+                Lost.Add(lost);
+            }
+        }
+
+        return meshes;
     }
 
     private Model? Build(Tree tree, string? binUri, ProgressRange progress)
@@ -433,7 +492,7 @@ internal sealed class GltfTreeWriter
         var converter = new CoordinateConverter(unit, Options.ZUpToYUp);
         var model = new Model { BinUri = binUri, Generator = Options.Generator };
         var parts = new Dictionary<DocumentProduct, PartAccessors>(ReferenceEqualityComparer.Instance);
-        var meshes = new Dictionary<(DocumentProduct, ColorWithAlpha?), int>();
+        var meshes = new Dictionary<(DocumentProduct, ColorWithAlpha?), List<(int Mesh, Vector3D? Apart)>>();
         var materials = new Dictionary<(ColorWithAlpha?, bool), int>();
         int nbParts = aTree.Products().Count(p => !p.IsAssembly);
         using var partsPS = new ProgressScope(ps.Next(), "Meshes", Math.Max(1, nbParts));
@@ -466,42 +525,46 @@ internal sealed class GltfTreeWriter
                 return null;
             }
             partsPS.Next();
-            ProductMesh mesh = ProductMesh.Make(part, Options.WriteNormals, Options.MergeFaces, toShareNodes: true, Options.OpenFaces);
-            Vector3D? apart = ApartOf(mesh);
-            var groups = new List<(int, int, int)>();
-            foreach (ProductMesh.Group aGroup in mesh.Groups)
+            var result = new PartAccessors([]);
+            foreach ((ProductMesh mesh, Vector3D? apart) in MeshesOf(part, unit))
             {
-                groups.Add(WriteGroup(model, aGroup, converter, apart ?? new Vector3D(0, 0, 0)));
+                var groups = new List<(int, int, int)>();
+                foreach (ProductMesh.Group aGroup in mesh.Groups)
+                {
+                    groups.Add(WriteGroup(model, aGroup, converter, apart ?? new Vector3D(0, 0, 0)));
+                }
+                if (groups.Count > 0)
+                {
+                    result.Pieces.Add(new PieceAccessors(mesh, groups, apart));
+                }
             }
-            var result = new PartAccessors(mesh, groups, apart);
             parts.Add(part, result);
             return result;
         }
 
-        int MeshOf(DocumentProduct part, Style style)
+        List<(int Mesh, Vector3D? Apart)> MeshesFor(DocumentProduct part, Style style)
         {
             ColorWithAlpha? nodeColor = style.SurfaceColor ?? style.CurveColor;
-            if (meshes.TryGetValue((part, nodeColor), out int known))
+            if (meshes.TryGetValue((part, nodeColor), out List<(int Mesh, Vector3D? Apart)>? known))
             {
                 return known;
             }
             PartAccessors? accessors = AccessorsOf(part);
-            if (accessors is null || accessors.Groups.Count == 0)
+            var made = new List<(int Mesh, Vector3D? Apart)>();
+            foreach (PieceAccessors piece in accessors?.Pieces ?? [])
             {
-                meshes[(part, nodeColor)] = -1;
-                return -1;
+                var primitives = new List<Primitive>();
+                for (int i = 0; i < piece.Groups.Count; i++)
+                {
+                    (int pos, int normal, int indices) = piece.Groups[i];
+                    ColorWithAlpha? aColor = piece.Mesh.Groups[i].Color ?? nodeColor;
+                    primitives.Add(new Primitive(pos, normal, indices, MaterialOf(aColor, piece.Mesh.Groups[i].Open)));
+                }
+                model.Meshes.Add(new Mesh(part.Name, primitives));
+                made.Add((model.Meshes.Count - 1, piece.Apart));
             }
-            var primitives = new List<Primitive>();
-            for (int i = 0; i < accessors.Groups.Count; i++)
-            {
-                (int pos, int normal, int indices) = accessors.Groups[i];
-                ColorWithAlpha? aColor = accessors.Mesh.Groups[i].Color ?? nodeColor;
-                primitives.Add(new Primitive(pos, normal, indices, MaterialOf(aColor, accessors.Mesh.Groups[i].Open)));
-            }
-            model.Meshes.Add(new Mesh(part.Name, primitives));
-            int index = model.Meshes.Count - 1;
-            meshes[(part, nodeColor)] = index;
-            return index;
+            meshes[(part, nodeColor)] = made;
+            return made;
         }
 
         int Visit(Instance instance, Style parentStyle)
@@ -540,10 +603,23 @@ internal sealed class GltfTreeWriter
             }
             else
             {
-                node.Mesh = MeshOf(product, aStyle);
-                if (node.Mesh >= 0 && parts[product].Apart is { } apart)
+                List<(int Mesh, Vector3D? Apart)> made = MeshesFor(product, aStyle);
+                if (made.Count == 1)
                 {
-                    node.Matrix = converter.MapMatrix(instance.Location.Transform * Transform3D.Translation(apart));
+                    node.Mesh = made[0].Mesh;
+                    if (made[0].Apart is { } apart)
+                    {
+                        node.Matrix = converter.MapMatrix(instance.Location.Transform * Transform3D.Translation(apart));
+                    }
+                }
+                else
+                {
+                    // A node for each of its solids, under the part's
+                    foreach ((int mesh, Vector3D? about) in made)
+                    {
+                        model.Nodes.Add(new Node { Name = node.Name, Mesh = mesh, Matrix = about is { } p ? converter.MapMatrix(Transform3D.Translation(p)) : null });
+                        node.Children.Add(model.Nodes.Count - 1);
+                    }
                 }
             }
             return index;

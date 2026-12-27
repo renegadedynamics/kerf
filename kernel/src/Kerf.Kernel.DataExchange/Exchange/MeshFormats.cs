@@ -204,8 +204,8 @@ public static class Stl
     /// normal is worked out from its corners as written. A shape's mesh is written as <see cref="ShapeMesh.ToTriangleMesh"/>
     /// gives it. The mark is <see cref="StlWriteOptions.Producer"/>.
     /// </summary>
-    /// <returns>Success, with the warning <see cref="ExchangeDiagnostics.PrecisionLost"/> for a mesh so far from the origin that single
-    /// precision moves its points by more than 1e-4 of its size, or leaves triangles flat.</returns>
+    /// <returns>Success, with the warning <see cref="ExchangeDiagnostics.PrecisionLost"/> for a mesh whose points single
+    /// precision moves by more than 1e-4 of the size of its largest piece.</returns>
     /// <exception cref="ArgumentNullException">An argument is null.</exception>
     /// <exception cref="OperationCanceledException">The operation was cancelled.</exception>
     public static Result Write(TriangleMesh mesh, Stream stream, StlWriteOptions? options = null, CancellationToken cancellationToken = default)
@@ -535,7 +535,8 @@ public static class Gltf
     /// <returns>Success, with a warning (<c>mesh.deflection-exceeded</c>) for each part meshed further from its surfaces than
     /// the deflection, <c>mesh.faces-not-meshed</c> for each part with faces left without triangles, <c>mesh.volume-short</c>
     /// for each closed solid whose mesh holds noticeably less than it (decision 3095), and
-    /// <c>measurement.box-fallback</c> for each part whose box isn't known, so judged by its mesh (decision 2682); or a
+    /// <c>measurement.box-fallback</c> for each part whose box isn't known, so judged by its mesh (decision 2682); and
+    /// <see cref="ExchangeDiagnostics.PrecisionLost"/> for a part whose points single precision moves by more than the deflection; or a
     /// failure (<c>exchange.write-failed</c>).</returns>
     /// <exception cref="ArgumentNullException">An argument is null.</exception>
     /// <exception cref="OperationCanceledException">The operation was cancelled.</exception>
@@ -641,7 +642,8 @@ public static class Gltf
         using Cancellation.Scope cancellation = Cancellation.Enter(cancellationToken);
         Cancellation.ThrowIfRequested(cancellationToken);
         var open = new OpenFaces.Asked(warns: false);
-        var writer = new GltfTreeWriter(new GltfWriterOptions { InputLengthUnit = options.Unit.MillimetersPerUnit() / 1000.0, Generator = WriteTolerances.Mark(options.Producer), OpenFaces = open.Faces });
+        var writer = new GltfTreeWriter(new GltfWriterOptions { InputLengthUnit = options.Unit.MillimetersPerUnit() / 1000.0, Generator = WriteTolerances.Mark(options.Producer), OpenFaces = open.Faces,
+            MeshTolerance = options.LinearDeflection ?? WriteTolerances.Tolerance });
         var warnings = new List<Diagnostic>();
         if (ExchangeTree.OutOfRange([model], options.Unit.MillimetersPerUnit() / 1000.0, "glTF", WriteTolerances.Mesh(options.LinearDeflection, options.AngularDeflection?.Radians), warnings) is { } outOfRange)
         {
@@ -687,6 +689,7 @@ public static class Gltf
         }
 
         Cancellation.ThrowIfRequested(cancellationToken);
+        warnings.AddRange(writer.Lost);
         return done ? Result.Success([.. warnings]) : Result.Failure(Diagnostic.Error(ExchangeDiagnostics.WriteFailed, "The model couldn't be written as glTF."), [.. warnings]);
     }
 }
@@ -706,7 +709,8 @@ public static class ThreeMf
     /// <returns>Success, with a warning (<c>mesh.deflection-exceeded</c>) for each part meshed further from its surfaces than
     /// the deflection, <c>mesh.faces-not-meshed</c> for each part with faces left without triangles, <c>mesh.volume-short</c>
     /// for each closed solid whose mesh holds noticeably less than it (decision 3095), and
-    /// <c>measurement.box-fallback</c> for each part whose box isn't known, so judged by its mesh (decision 2682); or a
+    /// <c>measurement.box-fallback</c> for each part whose box isn't known, so judged by its mesh (decision 2682); and
+    /// <see cref="ExchangeDiagnostics.PrecisionLost"/> for a part whose points single precision moves by more than the deflection; or a
     /// failure (<c>exchange.write-failed</c>).</returns>
     /// <exception cref="ArgumentNullException">An argument is null.</exception>
     /// <exception cref="OperationCanceledException">The operation was cancelled.</exception>
@@ -813,7 +817,8 @@ public static class Obj
     /// <returns>Success, with a warning (<c>mesh.deflection-exceeded</c>) for each part meshed further from its surfaces than
     /// the deflection, <c>mesh.faces-not-meshed</c> for each part with faces left without triangles, <c>mesh.volume-short</c>
     /// for each closed solid whose mesh holds noticeably less than it (decision 3095), and
-    /// <c>measurement.box-fallback</c> for each part whose box isn't known, so judged by its mesh (decision 2682); or a
+    /// <c>measurement.box-fallback</c> for each part whose box isn't known, so judged by its mesh (decision 2682); and
+    /// <see cref="ExchangeDiagnostics.PrecisionLost"/> for a part whose points single precision moves by more than the deflection; or a
     /// failure (<c>exchange.write-failed</c>).</returns>
     /// <exception cref="ArgumentNullException"><paramref name="model"/> or <paramref name="obj"/> is null.</exception>
     /// <exception cref="OperationCanceledException">The operation was cancelled.</exception>
