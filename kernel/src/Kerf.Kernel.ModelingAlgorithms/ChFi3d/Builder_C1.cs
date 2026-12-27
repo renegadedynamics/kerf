@@ -169,6 +169,9 @@ internal partial class FilletBuilderBase
             stat = spine.LastStatus();
         }
         bool onsame = (stat == State.OnSame) || wall is not null;
+        // Kerf (decision 88701): the contact in the air ends on a smooth edge at the vertex, short of it: an ordinary end on the face fv
+        Face? tangentEnd = wall is null && !prepareOnSame ? EndsOnTangentEdge(vtx, spine, Fd, isfirst) : null;
+        onsame = onsame && tangentEnd is null;
         Face fv = new(), fad = new(), fop = new();
         Edge arcpiv = new(), arcprol = new(), arcspine = new();
         if (isfirst)
@@ -406,7 +409,11 @@ internal partial class FilletBuilderBase
         }
         else
         {
-            inters = FindFace(cv1, cv2, ref fv, fop);
+            if (tangentEnd is { } end)
+            {
+                fv = end;
+            }
+            inters = tangentEnd is not null || FindFace(cv1, cv2, ref fv, fop);
             if (!inters)
             {
                 PerformIntersectionAtEnd(index);
