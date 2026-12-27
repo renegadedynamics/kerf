@@ -1966,6 +1966,7 @@ internal sealed class Delaun
         Span<Point2D> splitLinkPnts = stackalloc Point2D[2];
         for (int polyIt = 1; polyIt < polyLen; ++polyIt)
         {
+            Cancellation.ThrowIfRequested();
             int curEdgeInfo = polygon[polyIt];
             int curEdgeId = Math.Abs(curEdgeInfo);
             MeshEdge curEdge = GetEdge(curEdgeId);
@@ -2300,6 +2301,8 @@ internal sealed class Delaun
         int polyLen = polygon.Length();
         for (int linkIt = 3; linkIt <= polyLen; ++linkIt)
         {
+            // Kerf (decision 86704): each link is held against all the others, and a polygon of thousands took half a minute
+            Cancellation.ThrowIfRequested();
             int linkInfo = polygon[linkIt];
             MeshEdge nextEdge = GetEdge(Math.Abs(linkInfo));
 

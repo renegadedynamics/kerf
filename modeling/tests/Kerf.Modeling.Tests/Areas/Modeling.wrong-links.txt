@@ -178,7 +178,6 @@ Assured -> PatchBuilder
 Assured -> PatchEdgeReport
 Assured -> PatchOptions
 Assured -> PatchReport
-DenseMeasure -> NetworkBuilder
 
 # Assurance -> Sweeps
 AssuranceOptions -> ISwept
