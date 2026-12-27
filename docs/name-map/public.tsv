@@ -22,6 +22,7 @@ Kerf.Booleans.BooleanDiagnostics.RetriedWithSpheresTurned			diagnostic	code bool
 Kerf.Booleans.BooleanDiagnostics.SectionContactMissed			diagnostic	code boolean.section-contact-missed; new in 0.12.0
 Kerf.Booleans.BooleanDiagnostics.SectionCurveOff			diagnostic	code boolean.section-curve-off; new in 0.13.0 (decision 3717): a section curve of two elementary faces off their true intersection
 Kerf.Booleans.BooleanDiagnostics.SectionEdgeLost			diagnostic	code boolean.section-edge-lost; decision 3342
+Kerf.Booleans.BooleanDiagnostics.SectionEdgeUndecided			diagnostic	code boolean.section-edge-undecided; new in 0.14.0
 Kerf.Booleans.BooleanDiagnostics.ToleranceGrown			diagnostic	code boolean.tolerance-grown; was Kerf.Booleans.BooleanOperations.ToleranceGrown
 Kerf.Booleans.BooleanKind			enum	was Kerf.Booleans.BooleanVolumeRule (rename spec)
 Kerf.Booleans.BooleanKind.Cut			enum-member	was Kerf.Booleans.BooleanVolumeRule.Cut
@@ -118,6 +119,7 @@ Kerf.Construction.ConstructionDiagnostics.FillNotTangent			diagnostic	code const
 Kerf.Construction.ConstructionDiagnostics.FillSlopeKink			diagnostic	code construction.fill-slope-kink: a degree-3 fill refused at a straight joint where the slope jumps
 Kerf.Construction.ConstructionDiagnostics.FillUndetermined			diagnostic	code construction.fill-undetermined: a filling that leans on a plate polynomial its boundary leaves free
 Kerf.Construction.ConstructionDiagnostics.FillUnmeasured			diagnostic	code construction.fill-unmeasured: a fill whose plate couldn't be measured for determinacy (warning)
+Kerf.Construction.ConstructionDiagnostics.GordonCreased			diagnostic	code construction.gordon-creased; new in 0.14.0, provisional (decision 84101)
 Kerf.Construction.ConstructionDiagnostics.GordonFailed			diagnostic	code construction.gordon-failed; new in 0.13.0 (decision 3529)
 Kerf.Construction.ConstructionDiagnostics.HelixFailed			diagnostic	code construction.helix-failed; was Kerf.Construction.Sweeps.HelixFailed
 Kerf.Construction.ConstructionDiagnostics.HelixToleranceExceeded			diagnostic	code construction.helix-tolerance-exceeded; was Kerf.Construction.Sweeps.HelixTolerance
@@ -192,6 +194,7 @@ Kerf.Construction.FillOptions.Tolerance2D			member
 Kerf.Construction.FillOptions.Tolerance3D			member	
 Kerf.Construction.GordonSurface	GeomFill_Gordon::BuildReport		type	new in 0.13.0 (decision 3529)
 Kerf.Construction.GordonSurface.ContactGap			member	new in 0.13.0 (decision 3529)
+Kerf.Construction.GordonSurface.Creased			member	new in 0.14.0, provisional (decision 84110)
 Kerf.Construction.GordonSurface.Deconstruct			member	new in 0.13.0 (decision 3529)
 Kerf.Construction.GordonSurface.Deviation			member	new in 0.13.0 (decision 3521)
 Kerf.Construction.GordonSurface.Equals			member	new in 0.13.0 (decision 3529)
@@ -3117,6 +3120,7 @@ Kerf.Healing.HealingOperations.Fix			member
 Kerf.Healing.HealingOperations.FixFace			member	
 Kerf.Healing.HealingOperations.FixWireframe			member	
 Kerf.Healing.HealingOperations.MakeSolid			member	
+Kerf.Healing.HealingOperations.MarkSmoothEdges	BRepLib::EncodeRegularity		member	new in 0.14.0 (decision 86406); a functional overlay, not the in-place static
 Kerf.Healing.HealingOperations.MisorientedEdges			member	
 Kerf.Healing.HealingOperations.OpenBoundaries			member	was Kerf.Healing.HealingOperations.FreeBoundaries
 Kerf.Healing.HealingOperations.RaiseTolerances	BRep_Builder::UpdateEdge		member	new in 0.13.0 (decision 3712); raises, never lowers; a functional overlay, not the in-place builder
@@ -4498,6 +4502,7 @@ Kerf.Modeling.ModelingDiagnostics.MadeByShared		made_by_shared	diagnostic	code m
 Kerf.Modeling.ModelingDiagnostics.MadeByUnknown		made_by_unknown	diagnostic	code modeling.made-by-unknown; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.MixedDimensions		mixed_dimensions	diagnostic	code modeling.mixed-dimensions; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.NetworkApproximate			diagnostic	code modeling.network-approximate; new in 0.13.0 (decision 3530)
+Kerf.Modeling.ModelingDiagnostics.NetworkCreased			diagnostic	code modeling.network-creased; new in 0.14.0, provisional (decision 84103)
 Kerf.Modeling.ModelingDiagnostics.NetworkCurvesMiss			diagnostic	code modeling.network-curves-miss; new in 0.13.0 (decision 3530)
 Kerf.Modeling.ModelingDiagnostics.NetworkFailed			diagnostic	code modeling.network-failed; new in 0.13.0 (decision 3530)
 Kerf.Modeling.ModelingDiagnostics.NetworkFolds			diagnostic	code modeling.network-folds; new in 0.13.0 (decision 3530)
@@ -4568,8 +4573,8 @@ Kerf.Modeling.ModelingDiagnostics.SweepTurnsOver			diagnostic	code modeling.swee
 Kerf.Modeling.ModelingDiagnostics.SweepUpAlongPath			diagnostic	code modeling.sweep-up-along-path; new in 0.12.0 (decisions 3381 to 3394)
 Kerf.Modeling.ModelingDiagnostics.TagAmbiguous			diagnostic	code modeling.tag-ambiguous; new in 0.12.0 (decision 3400)
 Kerf.Modeling.ModelingDiagnostics.TagLost			diagnostic	code modeling.tag-lost; new in 0.12.0 (decision 3404)
-Kerf.Modeling.ModelingDiagnostics.TagNotCarried			diagnostic	code modeling.tag-not-carried; new in 0.12.0 (decision 3402)
 Kerf.Modeling.ModelingDiagnostics.TagNotFound			diagnostic	code modeling.tag-not-found; new in 0.12.0 (decision 3400)
+Kerf.Modeling.ModelingDiagnostics.TagUnknown			diagnostic	code modeling.tag-unknown; was TagNotCarried (decision 77002)
 Kerf.Modeling.ModelingDiagnostics.TaperApproximate		taper_approximate	diagnostic	code modeling.taper-approximate; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.TaperChangesShape		taper_changes_shape	diagnostic	code modeling.taper-changes-shape; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.TaperCornerGap		taper_corner_unmet	diagnostic	code modeling.taper-corner-gap; b123d derived (verify); was Kerf.Modeling.ModelingDiagnostics.TaperCornerUnmet

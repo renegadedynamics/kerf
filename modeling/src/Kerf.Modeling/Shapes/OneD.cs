@@ -317,6 +317,23 @@ internal static class OneD
         return failure;
     }
 
+    // Whether a closed wire of straight edges bounds no area
+    private static bool IsThereAndBack(Wire wire)
+    {
+        var edges = wire.Edges();
+        if (edges.Any(e => e.GeometryKind != GeometryKind.Line))
+            return false;
+        var origin = edges[0].PositionAt(0);
+        var twiceArea = new Vector3D(0, 0, 0);
+        double length = 0;
+        foreach (var edge in edges)
+        {
+            twiceArea += (edge.PositionAt(0) - origin).Cross(edge.PositionAt(1) - origin);
+            length += edge.Length;
+        }
+        return twiceArea.Magnitude <= Tolerances.Linear * length;
+    }
+
     /// <summary>The pieces a closed curve's offset left (none when it closed up), if <paramref name="e"/> is that failure.</summary>
     internal static List<Wire>? PiecesOf(Exception e) => e.Data[PiecesKey] as List<Wire>;
 
@@ -409,6 +426,10 @@ internal static class OneD
             throw Failures.Expected(ModelingDiagnostics.OffsetFailed,
                                     $"The offset by {Formatting.Number(distance)} in the plane failed: the offset of a closed curve came out open.",
                                     offsetted.Diagnostics);
+        // At exactly that distance a curve of straight sides (a rectangle at half its width) is a line there and back,
+        // closed and valid but bounding nothing: it has closed up
+        if (line.IsClosed && signedDistance < 0 && OneD.IsThereAndBack(offsetWire))
+            throw OneD.Pieces([], distance);
         if (asBSpline)
             offsetWire = OneD.OffsetCurvesToBSplines(offsetWire);
 

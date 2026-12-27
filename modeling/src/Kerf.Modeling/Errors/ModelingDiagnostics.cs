@@ -942,30 +942,34 @@ public static class ModelingDiagnostics
 
     /// <summary>
     /// A tag finds nothing of the kind asked on the object it was asked of (<see cref="ModelShape.Tagged(string)"/>, the
-    /// <see cref="Selector.Tagged"/> step): no sub-shape of that kind carries it, and no object it was made from did. The
-    /// words say where the tag is instead (on vertices, not faces) or why it went (a curve <c>FindRegions</c> left out). The
+    /// <see cref="Selector.Tagged"/> step): no sub-shape of that kind carries it. The words say where the tag is instead (on
+    /// vertices, not faces) or why it went (the step that left nothing of what had it, a curve <c>FindRegions</c> left out). The
     /// tag is the diagnostic's first id (<see cref="Diagnostic.Ids"/>): <c>modeling.tag-not-found</c>.
     /// </summary>
     public static DiagnosticCode TagNotFound { get; } = new("modeling.tag-not-found");
 
     /// <summary>
-    /// A tag was asked of an object made from a tagged one by an operation that built new geometry (a Boolean, a fillet, an
-    /// extrusion, a mirror, a scale): tags stay on the object they were put on and on its placed copies, and aren't carried
-    /// through what operations build (decision 3402). The tag is the first id: <c>modeling.tag-not-carried</c>.
+    /// An operation doesn't say for certain what became of something with a tag, so the tag isn't guessed at (decision
+    /// 77002): <c>modeling.tag-unknown</c>. A warning on what the operation made, its ids the tags and its shapes the
+    /// sub-shapes given that had them; and an error where the tag is asked for (<see cref="ModelShape.Tagged(string)"/>, the
+    /// <see cref="Selector.Tagged"/> step), the tag its first id and what is known to have it its shapes. Tag what the
+    /// operation made (<c>WithTag</c>) to find it again. Before 0.14 <c>TagNotCarried</c>, when no operation carried tags.
     /// </summary>
-    public static DiagnosticCode TagNotCarried { get; } = new("modeling.tag-not-carried");
+    public static DiagnosticCode TagUnknown { get; } = new("modeling.tag-unknown");
 
     /// <summary>
-    /// A tag that must name one vertex, edge or face names two or more (<see cref="ModelShape.TaggedVertex(string)"/> and its
+    /// A tag that must be on one vertex, edge or face is on two or more (<see cref="ModelShape.TaggedVertex(string)"/> and its
     /// kin): they are the diagnostic's shapes, the tag its first id, and their number its <c>matches</c> value:
     /// <c>modeling.tag-ambiguous</c>.
     /// </summary>
     public static DiagnosticCode TagAmbiguous { get; } = new("modeling.tag-ambiguous");
 
     /// <summary>
-    /// A warning from <see cref="Operations.FindRegions(IShape, Frame3D?)"/> and <c>FillOutline</c>: a tagged vertex or edge
-    /// they were given is in none of the faces they made (a curve that encloses nothing), so its tag is on nothing of the
-    /// result. The tags are its ids and the sub-shapes given its shapes: <c>modeling.tag-lost</c>.
+    /// A warning that an operation left nothing of what had a tag, so the tag is on nothing of the result: a tagged face cut
+    /// away, an edge a fillet's neighbor took, a tagged curve <see cref="Operations.FindRegions(IShape, Frame3D?)"/> or
+    /// <c>FillOutline</c> put in no face. A cut, a join or an intersection says so of the first object only, not of what it is
+    /// cut by, joined with or intersected with. The tags are its ids and the sub-shapes given its shapes:
+    /// <c>modeling.tag-lost</c>.
     /// </summary>
     public static DiagnosticCode TagLost { get; } = new("modeling.tag-lost");
 
@@ -998,7 +1002,12 @@ public static class ModelingDiagnostics
     /// <summary>
     /// A <see cref="Patch"/>'s plate surface folds over itself: inside the loop its normal points both ways across the
     /// loop's mean plane. Values <c>angle</c> (degrees, the normal's largest turn from the mean plane's) and the point's
-    /// <c>x</c>, <c>y</c>, <c>z</c>; the loop's edges are its shapes: <c>modeling.patch-folds</c>.
+    /// <c>x</c>, <c>y</c>, <c>z</c>; the loop's edges are its shapes. Or its Coons patch or variational fill is shown to fold
+    /// or to pass through itself (where: <c>x</c>, <c>y</c>, <c>z</c>), and no other surface was made. As a warning, of a
+    /// patch that was made: its Coons patch turns back over itself without touching (<c>angle</c>, its normal's turn in
+    /// degrees, and <c>distance</c>, how far over itself it lies, mm), or couldn't be shown not to fold, or stands in for the
+    /// exact one of the loop's arcs, not in use yet, which folds or passes through itself (<c>x</c>, <c>y</c>, <c>z</c>); or
+    /// its fill comes within its tolerance of itself (<c>distance</c>, mm, at most): <c>modeling.patch-folds</c>.
     /// </summary>
     public static DiagnosticCode PatchFolds { get; } = new("modeling.patch-folds");
 
@@ -1349,7 +1358,8 @@ public static class ModelingDiagnostics
     /// A warning: the <see cref="NetworkSurface"/> was fitted approximately (<see cref="NetworkFit.ExactElseApproximate"/>),
     /// or within its tolerance as asked (<see cref="NetworkFit.WithinTolerance"/>, value <c>fit</c> 1, else 0), not built
     /// exactly through its curves; it is within its tolerance of them, measured. Values <c>deviation</c>, <c>tolerance</c>
-    /// and <c>fit</c>: <c>modeling.network-approximate</c>.
+    /// and <c>fit</c>; and where the fit has more poles than the surface built exactly, <c>poles</c> and <c>exact</c>, the
+    /// two counts, which the message gives too: <c>modeling.network-approximate</c>.
     /// </summary>
     public static DiagnosticCode NetworkApproximate { get; } = new("modeling.network-approximate");
 
@@ -1361,6 +1371,24 @@ public static class ModelingDiagnostics
     /// <c>bulge</c> (mm), <c>x</c>, <c>y</c>, <c>z</c>: <c>modeling.network-ripples</c>.
     /// </summary>
     public static DiagnosticCode NetworkRipples { get; } = new("modeling.network-ripples");
+
+    /// <summary>
+    /// A warning: a <see cref="NetworkSurface"/> built exactly was left with a crease of 0.003° or more between its curves,
+    /// along one of them, where the curves across it cross it at different fractions of their lengths (decision 84103).
+    /// Without it the surface is smooth there, or creased by less. A crease is left only where the smooth form can't be had:
+    /// the message says why, and the value <c>reason</c> is one of these: 1, it would take over four times the poles; 2, it would
+    /// bend much more sharply than the creased surface, or fold; 3, it couldn't be made (nor is
+    /// one tried for an approximate surface), or failed a check that this one passes; 4, the
+    /// crease is where arcs of 150° or more are made in pieces, which it can't take out; 5, a curve given turns a corner
+    /// there, and the surface turns there by more than the corner does; 6, a family is closed. A corner that a curve given turns
+    /// itself isn't one, nor a turn of up to half as much again as far as the curves either side. Other values: <c>angle</c> (degrees, the largest turn of its normal), <c>x</c>, <c>y</c>, <c>z</c>
+    /// where, and <c>rail</c> or <c>section</c> the curve it runs along (from 0): <c>modeling.network-creased</c>. A creased
+    /// face can't be thickened, hollowed or offset, and a fillet beside it can fail or be held to a smaller radius. The
+    /// message says what may help for its reason. A fit (<see cref="NetworkFit.WithinTolerance"/>) leaves no crease, but through
+    /// unevenly spaced crossings it can bend much more sharply between the curves. Provisional in 0.14: the code and its reasons
+    /// may change.
+    /// </summary>
+    public static DiagnosticCode NetworkCreased { get; } = new("modeling.network-creased");
 
     /// <summary>
     /// A <see cref="NetworkSurface"/> folds (its normal turning back or vanishing) or crosses itself. Values <c>x</c>,
