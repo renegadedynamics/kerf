@@ -15,10 +15,6 @@ public class WoundFaceDistanceTests
 {
     private const double Radius = 5, Pitch = 4, Width = 2.5, Rod = 1, Length = 3;
 
-    // A foot on a face is brought into its first turn only, so one past it isn't found and the boundary's distance is given:
-    // 0.565 where they touch, 0.854 where they are 0.4 apart, with the warning that it isn't proved. So before decision 84205 too
-    private const string FirstTurnOnly = "Known fault: a point inside a cylinder's face past its first turn isn't found (decision 84205)";
-
     private static Face Band(double turns)
     {
         var surface = new CylindricalSurface(CoordinateSystem.World, Radius);
@@ -74,14 +70,14 @@ public class WoundFaceDistanceTests
 
     [Theory]
     [InlineData(1.5, 1.25, -0.3, 0)]
-    [InlineData(1.5, 1.25, 0, 0, Skip = FirstTurnOnly)]
-    [InlineData(1.5, 1.25, 0.4, 0.4, Skip = FirstTurnOnly)]
+    [InlineData(1.5, 1.25, 0, 0)]
+    [InlineData(1.5, 1.25, 0.4, 0.4)]
     [InlineData(3, 1.7, -0.3, 0)]
-    [InlineData(3, 1.7, 0, 0, Skip = FirstTurnOnly)]
-    [InlineData(3, 1.7, 0.4, 0.4, Skip = FirstTurnOnly)]
+    [InlineData(3, 1.7, 0, 0)]
+    [InlineData(3, 1.7, 0.4, 0.4)]
     [InlineData(3, 2.4, -0.3, 0)]
-    [InlineData(3, 2.4, 0, 0, Skip = FirstTurnOnly)]
-    [InlineData(3, 2.4, 0.4, 0.4, Skip = FirstTurnOnly)]
+    [InlineData(3, 2.4, 0, 0)]
+    [InlineData(3, 2.4, 0.4, 0.4)]
     public void A_rod_beside_a_band_past_its_first_turn_is_as_far_as_the_bands_points(double turns, double at, double gap, double expected)
     {
         string wrong = Wrong(turns, at, gap, expected, orWarned: false);
