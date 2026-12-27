@@ -94,7 +94,7 @@ internal static class MovedThrough
     private sealed record Swept(Shape[] Solids, bool Adds);
 
     // A layer that was gone through: the surface left, and the pieces of it that were added or taken away
-    private sealed record Passage(Surface From, Solid[] Taken, bool Adds);
+    private sealed record Passage(Surface From, List<Face> Faces, Solid[] Taken, bool Adds);
 
     // Whether a face the solid hadn't may be there: by a point of it and its normal out of the result there
     private delegate bool Expects(Point3D at, Vector3D outward);
@@ -300,7 +300,7 @@ internal static class MovedThrough
                 if (taken.Count > 0)
                 {
                     swept.Add(new Swept([.. taken.Select(static c => (Shape)c)], adds));
-                    passages.Add(new Passage(from, [.. taken], adds));
+                    passages.Add(new Passage(from, faces, [.. taken], adds));
                 }
             }
         }
@@ -308,8 +308,9 @@ internal static class MovedThrough
         {
             return "a moved face passes through nothing";
         }
-        if (Hopeless(solid, moved, passages, [.. groups.Select(static g => g.To)], undercuts ? beside : []) is { } hopeless)
+        if (Hopeless(solid, moved, passages, [.. groups.Select(static g => g.To)], undercuts ? beside : [], neighbours, out bool either) is { } hopeless)
         {
+            final = either;
             return hopeless;
         }
         Outcome made = Made(solid, swept, [.. groups.Select(static g => ((IReadOnlyList<Face>)g.Faces, g.From, g.To))], (at, outward) =>
@@ -341,9 +342,7 @@ internal static class MovedThrough
             }
             read.Add(wall, (p, KeptClassifiers.Decided(solid, p, Tolerances.Linear) == through));
         }
-        var rays = new Rays(solid, through);
-        double? reach = null;
-        var edging = new HashSet<Shape>(moved.SelectMany(m => neighbours.Edges(m.Face)).SelectMany(neighbours.Faces).Select(static f => (Shape)f), ShapeHasher.Instance);
+        var rule = new Rule(solid, moved, neighbours, from, faces, through);
         bool[] settled = [.. cells.Select(c => taken.Any(t => t.IsSame(c)))];
         var reached = new Queue<int>(Enumerable.Range(0, cells.Length).Where(i => settled[i]));
         while (reached.TryDequeue(out int at))
@@ -387,37 +386,60 @@ internal static class MovedThrough
                 for (int j = i + 1; j < at.Length && past + goes < 8; j++)
                 {
                     Point3D p = at[i] + new Vector3D(at[i], at[j]) / 2;
-                    if (KeptClassifiers.Decided(cells[cell], p, Tolerances.Linear) != Containment.In || KeptClassifiers.Decided(solid, p, Tolerances.Linear) != through
-                        || Foot(from, p) is not { } foot)
+                    if (KeptClassifiers.Decided(cells[cell], p, Tolerances.Linear) != Containment.In || KeptClassifiers.Decided(solid, p, Tolerances.Linear) != through)
                     {
                         continue;
                     }
-                    if (rays.Leaves(p, foot, 10 * Near) is not { } ending)
+                    switch (rule.Of(p))
                     {
-                        past++;
-                    }
-                    else if (faces.Any(f => LooseFaces.IsOn(f, foot, Near) == true) || Goes(ending, foot))
-                    {
-                        goes++;
-                    }
-                    else
-                    {
-                        return false;
+                        case Fate.Goes:
+                            goes++;
+                            break;
+                        case Fate.Stays:
+                            past++;
+                            break;
+                        case Fate.Ledge:
+                            return false;
                     }
                 }
             }
             return past == 0 ? goes > 0 : goes > 0 ? false : null;
         }
+    }
+
+    // What becomes of a point of a layer: gone with the moved faces; left, as of something that goes on past the old surface; or under a face that
+    // isn't bounded by what goes, so left or taken with as much reason
+    private enum Fate { Unknown, Goes, Stays, Ledge }
+
+    // The rule for a point that is open in the layer (decision 88304), by what is met straight out from it towards the old surface
+    private sealed class Rule(Shape solid, IReadOnlyList<(Face Face, Surface To)> moved, FilletLimits.Neighbours neighbours, Surface from, List<Face> faces, Containment through)
+    {
+        private readonly Rays _rays = new(solid, through);
+        private readonly HashSet<Shape> _edging = new(moved.SelectMany(m => neighbours.Edges(m.Face)).SelectMany(neighbours.Faces).Select(static f => (Shape)f), ShapeHasher.Instance);
+        private double? _reach;
+
+        public Fate Of(Point3D p)
+        {
+            if (Foot(from, p) is not { } foot)
+            {
+                return Fate.Unknown;
+            }
+            if (_rays.Leaves(p, foot, 10 * Near) is not { } ending)
+            {
+                return Fate.Stays;
+            }
+            return faces.Any(f => LooseFaces.IsOn(f, foot, Near) == true) || Goes(ending, foot) ? Fate.Goes : Fate.Ledge;
+        }
 
         // A moved face or one beside it; or one with only such faces round its outside, and the moved faces both sides of it (a notch's back in a
         // wall, but not the lower half of a round step)
-        bool Goes(Face face, Point3D foot) => edging.Contains(face)
+        private bool Goes(Face face, Point3D foot) => _edging.Contains(face)
                                               || BrepTools.OuterWire(face) is var round
-                                              && round.AllEdges().All(e => neighbours.Faces(e).All(f => f.IsSame(face) || edging.Contains(f)))
+                                              && round.AllEdges().All(e => neighbours.Faces(e).All(f => f.IsSame(face) || _edging.Contains(f)))
                                               && Between(foot);
 
         // Whether some line through a place on the old surface meets the moved faces both ways, on a round one as if it were unrolled
-        bool Between(Point3D foot)
+        private bool Between(Point3D foot)
         {
             if (Place(from, foot) is not { } at)
             {
@@ -425,13 +447,13 @@ internal static class MovedThrough
             }
             const int headings = 24, steps = 32;
             double turn = from is PlaneSurface ? 1 : new Vector3D(((ElementarySurface)from).Origin, foot).Cross(new Vector3D(((ElementarySurface)from).Axis.Direction)).Magnitude;
-            reach ??= faces.Max(static f => f.BoundsOrThrow(optimal: false).Size.Magnitude);
+            _reach ??= faces.Max(static f => f.BoundsOrThrow(optimal: false).Size.Magnitude);
             bool Met(double angle)
             {
                 (double sin, double cos) = Math.SinCos(angle);
                 for (int i = 1; i <= steps; i++)
                 {
-                    double t = reach.Value * i * i / (steps * steps), du = t * cos / turn;
+                    double t = _reach.Value * i * i / (steps * steps), du = t * cos / turn;
                     if (from is not PlaneSurface && Math.Abs(du) >= Math.PI)
                     {
                         return false;
@@ -509,8 +531,11 @@ internal static class MovedThrough
 
     // Why the pieces taken can't make what is asked, told by points of them before they are added or taken away, which takes the time: each shows
     // that one of the checks after would fail
-    private static string? Hopeless(Shape solid, IReadOnlyList<(Face Face, Surface To)> moved, List<Passage> passages, Surface[] to, List<(Face Face, Surface Surface)> stands)
+    private static string? Hopeless(Shape solid, IReadOnlyList<(Face Face, Surface To)> moved, List<Passage> passages, Surface[] to, List<(Face Face, Surface Surface)> stands,
+                                    FilletLimits.Neighbours neighbours, out bool either)
     {
+        // (whether dividing the layer by the next faces along too makes no difference)
+        either = false;
         const double off = 5 * Near;
         Face[] own = [.. solid.AllFaces()];
         foreach ((Face face, Surface _) in moved)
@@ -524,9 +549,10 @@ internal static class MovedThrough
                 }
             }
         }
-        foreach ((Surface from, Solid[] taken, bool adds) in passages)
+        foreach ((Surface from, List<Face> faces, Solid[] taken, bool adds) in passages)
         {
             Containment through = adds ? Containment.Out : Containment.In;
+            Rule? rule = null;
             foreach (Face wall in taken.SelectMany(static c => c.AllFaces()))
             {
                 foreach (Point3D p in PointsOf(wall).Take(4))
@@ -550,6 +576,8 @@ internal static class MovedThrough
                     if (!own.Any(f => Basis(Tool.Surface(f)) is { } surface && Distance(surface, p) <= Near && Outward(f, p) is { } its
                                       && (its.Dot(outward) > 0.5 || !adds && surface is PlaneSurface && stands.Any(b => b.Face.IsSame(f)))))
                     {
+                        rule ??= new Rule(solid, moved, neighbours, from, faces, through);
+                        either = rule.Of(p - side * off) == Fate.Goes && rule.Of(p + side * off) is Fate.Stays or Fate.Ledge;
                         return $"a moved face goes past the end of one beside it, by {LocalFrame.Said(p, "G6")}";
                     }
                 }
@@ -558,16 +586,14 @@ internal static class MovedThrough
         return null;
     }
 
-    private static readonly double[] Headings = [0, 0.6, -0.6, 1.1, -1.1];
-
-    // Whether something is left that should have gone, told from the result alone, and not by the pieces of the layer (the rule's check, decision
-    // 88301): beside each wall that what was added or taken away leaves, followed back to the old surface, the solid it was must go on, and out past
+    // Whether something is left that should have gone, told from the result alone, and not by the pieces of the layer (the check of decision
+    // 88304): beside each wall that what was added or taken away leaves, followed back to the old surface, the solid it was must go on, and out past
     // that surface. What a draft leaves hanging over a flat neighbour must not lead back to something taken
     private static string? LeftStanding(Shape solid, Shape made, List<Passage> passages, Surface[] to, List<(Face Face, Surface Surface)> stands)
     {
         const double off = 5 * Near;
         const int steps = 12;
-        foreach ((Surface from, Solid[] taken, bool adds) in passages)
+        foreach ((Surface from, _, Solid[] taken, bool adds) in passages)
         {
             Cancellation.ThrowIfRequested();
             Containment through = adds ? Containment.Out : Containment.In;
@@ -591,7 +617,7 @@ internal static class MovedThrough
                         break;
                     }
                     Vector3D left = adds ? outward : -outward;
-                    if (!Headings.Any(turn => Follows(p, surface, wall, turn)) && !Straight(p + left * off)
+                    if (!Follows(p, surface, wall) && !Straight(p + left * off)
                         && !(stands.Any(b => b.Surface is PlaneSurface && Distance(b.Surface, p) <= Near) && Hangs(p + left * off, left)))
                     {
                         return $"the moved faces would leave a face beside them standing on its own, by {LocalFrame.Said(p, "G6")}";
@@ -599,8 +625,8 @@ internal static class MovedThrough
                 }
             }
 
-            // Along the wall's surface to the old one, and past it: the shortest way, or turned from it, where what stands there ends beside that
-            bool Follows(Point3D p, Surface surface, Face wall, double turn)
+            // Along the wall's surface to the old one, and past it
+            bool Follows(Point3D p, Surface surface, Face wall)
             {
                 double step = double.NaN;
                 for (int i = 0; i <= steps; i++)
@@ -625,8 +651,7 @@ internal static class MovedThrough
                     {
                         return false;
                     }
-                    along = along.Normalized() * Math.Cos(turn) + side.Cross(along.Normalized()) * Math.Sin(turn);
-                    double lean = along.Dot(way);
+                    double lean = along.Dot(along);
                     // The last a little past the old surface
                     double by = i < steps - 1 ? step : i == steps - 1 ? far - off : far + off;
                     p += along * (by / lean);
