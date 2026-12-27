@@ -112,6 +112,29 @@ public static class FeatureOperations
         return (made, done);
     }
 
+    // The draft made by what its faces turn through, added or taken away: for one whose solid gains or loses faces, edges or corners (decision 88302)
+    private static Result<ShapeWithHistory<Shape>> DraftedThrough(Shape s, (Face Face, double Angle)[] list, Direction3D pullDirection, Plane3D plane)
+    {
+        List<(Face Face, Surface Surface)> turned = [];
+        return EngineOperation.Run<Shape>(_ =>
+        {
+            var draft = new DraftAngle(s);
+            foreach ((Face face, double angle) in list)
+            {
+                draft.Add(face, pullDirection, angle, plane);
+                if (!draft.AddDone())
+                {
+                    return new EngineOutcome(false, static () => default);
+                }
+            }
+            turned = draft.Turned();
+            Offsets.MovedThrough.Outcome made = Offsets.MovedThrough.ByCells(s, turned, undercuts: true);
+            return made is { Solid: { } solid, History: { } history }
+                ? new EngineOutcome(true, () => solid, history)
+                : new EngineOutcome(false, static () => default, Failure: Diagnostic.Error(FeatureDiagnostics.DraftFaceFailed, $"The draft couldn't be built: {made.Why}."));
+        }, Failure, checkedAs: "The draft's result", alsoCheck: result => FeatureVolumes.DraftProblem(s, result, turned));
+    }
+
     extension<TShape>(TShape shape) where TShape : struct, IShape<TShape>
     {
         /// <summary>The shape with <paramref name="faces"/> tilted by <paramref name="angle"/> from
@@ -153,7 +176,12 @@ public static class FeatureOperations
             Own(s, list.Select(p => p.Face), nameof(faces));
             // The joints of sides in bands stay in their planes; where that doesn't build, OCCT's way with them (decision 86407)
             (Result<ShapeWithHistory<Shape>> made, DraftAngle? done) = Drafted(s, list, pullDirection, neutralPlane, keepsJoints: true);
-            return made.IsSuccess || done?.HasJoints != true ? made : Drafted(s, list, pullDirection, neutralPlane, keepsJoints: false).Made;
+            if (made.IsFailure && done?.HasJoints == true)
+            {
+                made = Drafted(s, list, pullDirection, neutralPlane, keepsJoints: false).Made;
+            }
+            // Where the solid's faces, edges or corners change, by what the faces turn through (decision 88302)
+            return made.IsSuccess || s.Type != ShapeKind.Solid ? made : DraftedThrough(s, list, pullDirection, neutralPlane) is { IsSuccess: true } through ? through : made;
         }
 
         /// <summary>The shape with <paramref name="profile"/>, a face on <paramref name="sketchFace"/> (a face of the

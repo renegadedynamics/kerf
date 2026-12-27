@@ -230,7 +230,7 @@ internal static class MovedLevel
     }
 
     // A point inside a face, clear of its edges where one is found
-    private static Point3D? PointOf(Face face)
+    internal static Point3D? PointOf(Face face)
     {
         BrepTools.UVBounds(face, out double u0, out double u1, out double v0, out double v1);
         Surface surface = Tool.Surface(face)!;

@@ -74,6 +74,9 @@ internal class DraftAngle : ModifyShape
     /// <summary>Kerf (decision 86407): whether the shape has joints between bands.</summary>
     internal bool HasJoints => this.Draft().HasJoints;
 
+    /// <summary>Kerf (decision 88302): the faces added and their tangent neighbours, with the surfaces they are turned onto, before anything is built.</summary>
+    internal List<(Face Face, Surface Surface)> Turned() => this.Draft().Turned();
+
     private DraftModification Draft() => (DraftModification)_modification!;
 
     //=================================================================================================

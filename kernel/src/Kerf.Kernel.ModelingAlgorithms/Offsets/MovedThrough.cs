@@ -1,0 +1,800 @@
+// Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
+
+using Kerf.Booleans;
+using Kerf.Construction;
+using Kerf.Engine.Classification;
+using Kerf.Engine.Construction.Api;
+using Kerf.Engine.Geometry.Api;
+using Kerf.Engine.Healing.Upgrade;
+using Kerf.Engine.Topology;
+using Kerf.Engine.Topology.Adaptors;
+using Kerf.Engine.Topology.Brep;
+using Kerf.Engine.Topology.Tools;
+using Kerf.Fillets;
+using Kerf.Geometry;
+using Kerf.Measurement;
+using Kerf.Topology;
+
+namespace Kerf.Offsets;
+
+/// <summary>
+/// Faces moved onto other surfaces where the solid's faces, edges or corners change on the way: a wall past a notch or a hole beside it,
+/// a face that touches another in its plane at a corner, one piece of a split face (decision 88301). What a face passes through on its
+/// way is made as a solid, and fused to the solid or cut from it.
+/// </summary>
+/// <remarks>
+/// <para>Where every face beside a flat moved one runs straight along its normal, that is the prism the face sweeps
+/// (<c>ByPrism</c>). Otherwise (<c>ByCells</c>) the layer between the face's surface and the one it goes to is divided by
+/// the surfaces of the faces beside it, carried on, and the pieces that stand on the face are taken.</para>
+/// <para>The result is given only if each face it has that the solid hadn't lies on the moved face's new surface, or carries on a face
+/// beside the moved one, its material on the same side. So a boss's top moved down past the plate it stands on, which would leave a
+/// pit, isn't made, nor is a face moved out past the end of one beside it.</para>
+/// </remarks>
+internal static class MovedThrough
+{
+    private const double Near = 10 * Tolerances.Linear;
+
+    private static readonly MassOptions Precise = new() { Tolerance = 1e-10 };
+
+    private static readonly BooleanOptions Apart = new() { Simplify = false };
+
+    /// <summary>What was made, with its history, or why nothing was.</summary>
+    internal readonly record struct Outcome(Solid? Solid, History? History, string? Why)
+    {
+        public static implicit operator Outcome(string why) => new(null, null, why);
+    }
+
+    // What some faces of one surface pass through: solids to add or to take away
+    private sealed record Swept(Shape[] Solids, bool Adds);
+
+    // Whether a face the solid hadn't may be there: by a point of it and its normal out of the result there
+    private delegate bool Expects(Point3D at, Vector3D outward);
+
+    /// <summary>Flat faces, each with only faces beside it that run along its normal, or that lie in its plane, moved by the prisms they sweep.</summary>
+    internal static Outcome ByPrism(Shape solid, IReadOnlyList<Face> moved, double distance)
+    {
+        var neighbours = new FilletLimits.Neighbours(solid);
+        var swept = new List<Swept>();
+        var flats = new List<(Face Face, Vector3D Normal, PlaneSurface Plane, List<(Edge Edge, Face Beside, bool Level)> Around)>();
+        foreach (Face face in moved)
+        {
+            if (MovedFacesMeet.FlatNormal(face) is not { } normal || Basis(Tool.Surface(face)) is not PlaneSurface plane)
+            {
+                return "a moved face isn't flat";
+            }
+            var around = new List<(Edge, Face, bool)>();
+            foreach (Edge edge in neighbours.Edges(face))
+            {
+                foreach (Face beside in neighbours.Faces(edge))
+                {
+                    if (beside.IsSame(face))
+                    {
+                        continue;
+                    }
+                    bool level = MovedFacesMeet.FlatNormal(beside) is { } other && normal.Dot(other) > 1 - 1e-12;
+                    if (!level && !RunsAlong(edge, beside, normal))
+                    {
+                        return "a face beside a moved one doesn't run along its normal";
+                    }
+                    around.Add((edge, beside, level));
+                }
+            }
+            flats.Add((face, normal, plane, around));
+        }
+        if (Together(moved) is { } share)
+        {
+            return share;
+        }
+        foreach ((Face face, Vector3D normal, _, _) in flats)
+        {
+            if (!face.Extrude(normal * distance).TryGetValue(out ShapeWithHistory<Shape>? prism))
+            {
+                return "the prism a moved face sweeps couldn't be made";
+            }
+            swept.Add(new Swept([prism.Shape], distance > 0));
+        }
+        return Made(solid, swept, [.. flats.Select(f => ((IReadOnlyList<Face>)[f.Face], (Surface)f.Plane.Translated(f.Normal * distance)))], (at, outward) =>
+        {
+            foreach ((_, Vector3D normal, PlaneSurface plane, var around) in flats)
+            {
+                double height = new Vector3D(plane.Origin, at).Dot(normal);
+                if (height * Math.Sign(distance) < -Near || Math.Abs(height) > Math.Abs(distance) + Near)
+                {
+                    continue;
+                }
+                // Straight back along the normal is a place on the moved face's edge, and the face there is the one carried on
+                Point3D foot = at - normal * height;
+                Vertex place = new MakeVertex(foot).Vertex();
+                foreach ((Edge edge, Face beside, bool level) in around)
+                {
+                    if (MeasureOperations.DistanceBetween(edge, place).TryGetValue(out DistanceResult? d) && d.Value <= Near + Tool.Tolerance(edge)
+                        && (level || Outward(beside, foot) is { } out1 && out1.Dot(outward) > 0.5))
+                    {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        });
+    }
+
+    /// <summary>
+    /// Flat faces, cylinders and cones moved or turned onto other such surfaces, a cylinder or cone onto one about its own axis.
+    /// </summary>
+    /// <param name="solid">The solid.</param>
+    /// <param name="moved">Its faces to move, and the surfaces they go to.</param>
+    /// <param name="undercuts">Whether what stands on a flat face beside a moved one may be left hanging over, where the moved face goes in
+    /// under it.</param>
+    /// <remarks>Where a face beside a moved one ends on the way (a notch that closes), the moved one meets the next face along: the layer is
+    /// then divided by those too, which may be carried on as they are but not begin again apart.</remarks>
+    internal static Outcome ByCells(Shape solid, IReadOnlyList<(Face Face, Surface To)> moved, bool undercuts) =>
+        ByCells(solid, moved, undercuts, next: false) is var near && near.Solid is not null || ByCells(solid, moved, undercuts, next: true) is not { Solid: not null } far
+            ? near : far;
+
+    private static Outcome ByCells(Shape solid, IReadOnlyList<(Face Face, Surface To)> moved, bool undercuts, bool next)
+    {
+        BoundingBox box = solid.BoundsOrThrow(optimal: false);
+        Point3D middle = box.Center;
+        double size = box.Size.Magnitude;
+        var neighbours = new FilletLimits.Neighbours(solid);
+        // Faces of one surface that go to one surface are moved as one (a cylinder in two halves)
+        var groups = new List<(List<Face> Faces, Surface From, Surface To)>();
+        foreach ((Face face, Surface to) in moved)
+        {
+            if (Basis(Tool.Surface(face)) is not { } from || Basis(to) is not { } onto)
+            {
+                return "a moved face has no surface";
+            }
+            if (groups.FindIndex(g => SameSurface(g.From, from) && SameSurface(g.To, onto)) is >= 0 and var at)
+            {
+                groups[at].Faces.Add(face);
+            }
+            else
+            {
+                groups.Add(([face], from, onto));
+            }
+        }
+        for (int i = 0; i < groups.Count; i++)
+        {
+            if (Together([.. groups.Skip(i + 1).SelectMany(static g => g.Faces)], groups[i].Faces) is { } share)
+            {
+                return share;
+            }
+        }
+
+        var swept = new List<Swept>();
+        var beside = new List<(Face Face, Surface Surface)>();
+        foreach ((List<Face> faces, Surface from, Surface to) in groups)
+        {
+            Cancellation.ThrowIfRequested();
+            if (Layers(faces[0], from, to, middle, size, next ? solid : null) is not { } layers)
+            {
+                return "the surfaces a moved face goes between have no plain layer between them";
+            }
+            var cutters = new List<(Shape Face, Surface Surface)>();
+            foreach (Face other in faces.SelectMany(neighbours.Edges).SelectMany(neighbours.Faces))
+            {
+                if (faces.Any(f => f.IsSame(other)) || beside.Any(b => b.Face.IsSame(other)) && cutters.Any(c => SameSurface(c.Surface, Basis(Tool.Surface(other))!)))
+                {
+                    continue;
+                }
+                if (Basis(Tool.Surface(other)) is not { } surface || SameSurface(surface, from))
+                {
+                    return "a face beside a moved one lies on its surface and stays";
+                }
+                beside.Add((other, surface));
+                if (!cutters.Any(c => SameSurface(c.Surface, surface)))
+                {
+                    if (CarriedOn(other, surface, middle, 8 * size, next ? solid : null) is not { } wide)
+                    {
+                        return $"{OffsetReach.Describe(other)}, beside a moved one, can't be carried on";
+                    }
+                    cutters.Add((wide, surface));
+                }
+            }
+            if (next)
+            {
+                foreach (Face other in faces.SelectMany(neighbours.Edges).SelectMany(neighbours.Faces).SelectMany(neighbours.Edges).SelectMany(neighbours.Faces).ToArray())
+                {
+                    if (!moved.Any(m => m.Face.IsSame(other)) && Basis(Tool.Surface(other)) is { } surface && !SameSurface(surface, from) && !SameSurface(surface, to)
+                        && !cutters.Any(c => SameSurface(c.Surface, surface)) && CarriedOn(other, surface, middle, 8 * size, solid) is { } wide)
+                    {
+                        cutters.Add((wide, surface));
+                    }
+                }
+            }
+            foreach ((Shape layer, bool adds) in layers)
+            {
+                // By one surface at a time, those that don't stand on the face dropped as they come: where two surfaces all but touch, a division
+                // by both at once can come out undivided. With the next faces along, what is left counts too, and all divide at once
+                Solid[] cells = [.. layer.AllSolids()];
+                foreach (Shape[] by in next ? [[.. cutters.Select(static c => c.Face)]] : cutters.Select(static c => new[] { c.Face }))
+                {
+                    if (cells.Length == 0)
+                    {
+                        break;
+                    }
+                    if (!BooleanOperations.Split([.. cells.Select(static c => (Shape)c)], by).TryGetValue(out ShapeWithHistory<Shape>? split))
+                    {
+                        return "the layer a moved face goes through couldn't be divided by the faces beside it";
+                    }
+                    cells = [.. split.Shape.AllSolids().Where(c => next || c.AllFaces().Any(f => StandsOn(f, from, faces, solid)))];
+                }
+                List<Solid> taken = next ? [.. cells.Where(c => c.AllFaces().Any(f => StandsOn(f, from, faces, solid)))] : [.. cells];
+                if (next)
+                {
+                    Spread(solid, cells, taken, from, faces, adds);
+                }
+                foreach (Face wall in taken.SelectMany(static c => c.AllFaces()))
+                {
+                    if (MovedLevel.PointOf(wall) is not { } p)
+                    {
+                        return "a piece of the layer a moved face goes through couldn't be read";
+                    }
+                    if (!(Distance(from, p) <= Near || Distance(to, p) <= Near || cutters.Any(c => Distance(c.Surface, p) <= Near)))
+                    {
+                        return $"the faces beside a moved one don't close round it where it goes, by ({p.X:G6}, {p.Y:G6}, {p.Z:G6})";
+                    }
+                }
+                if (taken.Count > 0)
+                {
+                    swept.Add(new Swept([.. taken.Select(static c => (Shape)c)], adds));
+                }
+            }
+        }
+        return swept.Count == 0
+            ? "a moved face passes through nothing"
+            : Made(solid, swept, [.. groups.Select(static g => ((IReadOnlyList<Face>)g.Faces, g.To))], (at, outward) =>
+                beside.Any(b => Distance(b.Surface, at) <= Near && Outward(b.Face, at) is { } own
+                                && (own.Dot(outward) > 0.5 || undercuts && b.Surface is PlaneSurface && swept.TrueForAll(static s => !s.Adds))));
+    }
+
+    // Takes what else goes with the pieces taken: one that runs into one of them with nothing between, material all through for what is taken
+    // away (under a blind hole's floor), none for what is added, and that lies straight in from the moved faces. Not one beside a piece that
+    // goes on past the moved faces' old surface away from them: that is of a part that stands beside the faces, not on their way
+    private static void Spread(Shape solid, Solid[] cells, List<Solid> taken, Surface from, List<Face> faces, bool adds)
+    {
+        Containment through = adds ? Containment.Out : Containment.In;
+        var walls = cells.Select(static c => c.AllFaces()).ToArray();
+        var read = new Dictionary<Shape, (Point3D At, bool Open)>(ShapeHasher.Instance);
+        foreach (Face wall in walls.SelectMany(static w => w))
+        {
+            if (read.ContainsKey(wall))
+            {
+                continue;
+            }
+            if (MovedLevel.PointOf(wall) is not { } p)
+            {
+                return;
+            }
+            read.Add(wall, (p, KeptClassifiers.Decided(solid, p, Tolerances.Linear) == through));
+        }
+        bool[] had = [.. cells.Select(c => taken.Any(t => t.IsSame(c)))];
+        bool[] past = [.. walls.Select((w, i) => !had[i] && w.Any(f => read[f] is { Open: true } r && Distance(from, r.At) <= Near))];
+        bool Meets(int one, int other) => walls[one].Any(w => read[w].Open && walls[other].Any(o => o.IsSame(w)));
+        var left = Enumerable.Range(0, cells.Length).Where(i => !had[i] && !past[i] && !Enumerable.Range(0, cells.Length).Any(k => past[k] && Meets(i, k))
+                                                               && walls[i].All(w => Foot(from, read[w].At) is { } foot && faces.Any(f => LooseFaces.IsOn(f, foot, Near) == true))).ToList();
+        for (bool more = true; more;)
+        {
+            more = false;
+            foreach (int i in left.Where(i => !had[i] && Enumerable.Range(0, cells.Length).Any(k => had[k] && Meets(i, k))).ToArray())
+            {
+                had[i] = more = true;
+                taken.Add(cells[i]);
+            }
+        }
+    }
+
+    // The place on a plane straight above a point, or on a cylinder or cone straight out from the axis
+    private static Point3D? Foot(Surface surface, Point3D at)
+    {
+        var round = (ElementarySurface)surface;
+        var from = new Vector3D(round.Origin, at);
+        Vector3D axis = new(round.Axis.Direction);
+        double z = from.Dot(axis);
+        if (surface is PlaneSurface)
+        {
+            return at - axis * z;
+        }
+        Vector3D away = from - axis * z;
+        double radius = surface is ConicalSurface cone ? cone.ReferenceRadius + z * Math.Tan(cone.SemiAngle.Radians) : ((CylindricalSurface)surface).Radius;
+        return away.Magnitude > Near ? round.Origin + axis * z + away * (Math.Abs(radius) / away.Magnitude) : null;
+    }
+
+    // The solid with what the faces swept added or taken away, and merged with the faces it carries on; checked
+    private static Outcome Made(Shape solid, List<Swept> swept, List<(IReadOnlyList<Face> Faces, Surface To)> moved, Expects expected)
+    {
+        Shape made = solid;
+        var history = new History();
+        double volume = MeasureOperations.IntegrateVolumeOrThrow(solid, Precise);
+        foreach (Swept part in swept)
+        {
+            Cancellation.ThrowIfRequested();
+            Result<ShapeWithHistory<Shape>> joined = part.Adds ? BooleanOperations.Fuse([made], part.Solids, Apart) : BooleanOperations.Cut([made], part.Solids, Apart);
+            if (!joined.TryGetValue(out ShapeWithHistory<Shape>? next))
+            {
+                return $"what a moved face passes through couldn't be {(part.Adds ? "added" : "taken away")}";
+            }
+            double after = MeasureOperations.IntegrateVolumeOrThrow(next.Shape, Precise);
+            if (part.Adds)
+            {
+                double added = part.Solids.Sum(static s => MeasureOperations.IntegrateVolumeOrThrow(s, Precise));
+                if (!(Math.Abs(after - volume - added) <= 1e-8 * (volume + added)))
+                {
+                    return "a moved face runs into another part of the solid";
+                }
+            }
+            volume = after;
+            made = next.Shape;
+            history.Merge(next.History.ToEngine(), keepsMakers: true);
+        }
+        if (made.AllSolids().Length != 1)
+        {
+            return "the moved faces leave no solid, or more than one";
+        }
+
+        // Merged only where something was added or taken away: any other edge or corner between faces that run into each other was the solid's own
+        var unify = new UnifySameDomain(made);
+        var together = new FilletLimits.Neighbours(made);
+        (Face Face, BoundingBox Box)[] walls = [.. swept.SelectMany(static s => s.Solids).SelectMany(static s => s.AllFaces()).Select(static f => (f, f.BoundsOrThrow(optimal: false).Enlarged(2 * Tolerances.Linear)))];
+        foreach (Shape part in made.AllEdges().Select(static e => (Shape)e).Concat(made.AllVertices().Select(static v => (Shape)v)))
+        {
+            // (a seam is no edge between faces, and a face kept from losing its seam can't be merged)
+            if (!(part.Type == ShapeKind.Edge && together.Faces(ShapeCasts.Edge(part)).Count == 1) && !(Middle(part) is { } at && walls.Any(w => w.Box.Contains(at) && LooseFaces.IsOn(w.Face, at, 2 * Tolerances.Linear) != false)))
+            {
+                unify.KeepShape(part);
+            }
+        }
+        unify.Build();
+        if (unify.Shape().AllSolids() is not { Length: 1 } solids || unify.History() is not { } merged
+            || !(Math.Abs(MeasureOperations.IntegrateVolumeOrThrow(solids[0], Precise) - volume) <= 1e-9 * volume))
+        {
+            return "the faces the moved ones carry on couldn't be made one with them";
+        }
+        history.Merge(merged, keepsMakers: true);
+
+        // Every face the solid hadn't is a moved one where it now is, or carries on one beside it
+        HashSet<Shape> known = new(ShapeHasher.Instance);
+        HashSet<Shape> before = new(moved.SelectMany(static m => m.Faces).Select(static f => (Shape)f), ShapeHasher.Instance);
+        HashSet<Shape> now = new(solids[0].AllFaces().Select(static f => (Shape)f), ShapeHasher.Instance);
+        foreach (Face face in solid.AllFaces())
+        {
+            Shape[] images = [face, .. history.Modified(face)];
+            if (!before.Contains(face))
+            {
+                known.UnionWith(images);
+            }
+            else if (images.Any(i => now.Contains(i) && !(MovedLevel.PointOf(ShapeCasts.Face(i)) is { } p && moved.Any(m => Distance(m.To, p) <= Near))))
+            {
+                return "part of a moved face stays where it was";
+            }
+        }
+        var there = new List<Shape>[moved.Count];
+        for (int i = 0; i < moved.Count; i++)
+        {
+            there[i] = [];
+        }
+        // (or a face the solid had, past an edge that couldn't be merged away)
+        var carried = new FilletLimits.Neighbours(solids[0]);
+        foreach (Face face in solids[0].AllFaces())
+        {
+            if (known.Contains(face))
+            {
+                continue;
+            }
+            if (MovedLevel.PointOf(face) is not { } at || Outward(face, at) is not { } outward)
+            {
+                return "a face of the result couldn't be told";
+            }
+            int of = moved.FindIndex(m => Distance(m.To, at) <= Near);
+            if (of >= 0)
+            {
+                there[of].Add(face);
+            }
+            else if (!expected(at, outward) && !carried.Edges(face).SelectMany(carried.Faces).Any(f => known.Contains(f) && Basis(Tool.Surface(f)) is { } own && Distance(own, at) <= Near
+                                                                                                      && Outward(f, at) is { } its && its.Dot(outward) > 0.5))
+            {
+                return $"a moved face goes past the end of one beside it, by ({at.X:G6}, {at.Y:G6}, {at.Z:G6})";
+            }
+        }
+        for (int i = 0; i < moved.Count; i++)
+        {
+            if (there[i].Count == 0)
+            {
+                return "a moved face closes up, or comes level with another";
+            }
+            foreach (Face face in moved[i].Faces)
+            {
+                history.ReplaceModified(face, there[i][0]);
+                foreach (Shape more in there[i].Skip(1))
+                {
+                    history.AddModified(face, more);
+                }
+            }
+        }
+        return new Outcome(solids[0], history, null);
+    }
+
+    // Two moved faces with a corner in common: where they go, each is beside the other, and neither stays to be carried on
+    private static string? Together(IReadOnlyList<Face> faces, IReadOnlyList<Face>? others = null)
+    {
+        for (int i = 0; i < faces.Count; i++)
+        {
+            if ((others ?? faces.Skip(i + 1)).Any(o => MovedFacesMeet.SharesVertex(faces[i], o)))
+            {
+                return "two moved faces meet at a corner";
+            }
+        }
+        return null;
+    }
+
+    // Whether the face beside a flat one runs along its normal at their edge, so that a prism carries it on
+    private static bool RunsAlong(Edge edge, Face beside, Vector3D normal)
+    {
+        switch (Basis(Tool.Surface(beside)))
+        {
+            case PlaneSurface plane:
+                return Math.Abs(normal.Dot(new Vector3D(plane.Axis.Direction))) < 1e-9;
+            case CylindricalSurface cylinder:
+                return normal.Cross(new Vector3D(cylinder.Axis.Direction)).Magnitude < 1e-9;
+            case ExtrusionSurface extrusion:
+                return normal.Cross(new Vector3D(extrusion.Direction)).Magnitude < 1e-9;
+            case BSplineSurface spline:
+                return Ruled(spline, normal);
+            default:
+                return edge.IsDegenerate;
+        }
+    }
+
+    // Whether a spline surface is a curve swept straight along the direction: one way of degree 1 between two rows of poles, each pair as far
+    // apart along it as the next
+    private static bool Ruled(BSplineSurface spline, Vector3D along)
+    {
+        (Grid<Point3D> poles, Grid<double> weights) = (spline.ControlPoints, spline.Weights);
+        return Rows(poles.RowCount, poles.ColumnCount, spline.VDegree, (i, j) => (poles[i, j], weights[i, j]))
+               || Rows(poles.ColumnCount, poles.RowCount, spline.UDegree, (i, j) => (poles[j, i], weights[j, i]));
+
+        bool Rows(int count, int across, int degree, Func<int, int, (Point3D Pole, double Weight)> at)
+        {
+            if (across != 2 || degree != 1)
+            {
+                return false;
+            }
+            Vector3D first = at(0, 1).Pole - at(0, 0).Pole;
+            if (!(first.Cross(along).Magnitude <= 1e-9 * first.Magnitude))
+            {
+                return false;
+            }
+            for (int i = 0; i < count; i++)
+            {
+                ((Point3D p, double w), (Point3D q, double x)) = (at(i, 0), at(i, 1));
+                if (((q - p) - first).Magnitude > 1e-9 * first.Magnitude || Math.Abs(w - x) > 1e-12 * w)
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+    }
+
+    // The solids between a face's surface and the one it goes to, wider than the solid, and whether the face adds each or takes it away: one, or
+    // two either side of where the surfaces cross. Null for surfaces that have none so
+    private static List<(Shape Layer, bool Adds)>? Layers(Face face, Surface from, Surface to, Point3D middle, double size, Shape? solid)
+    {
+        var layers = new List<(Shape, bool)>();
+        if (from is PlaneSurface flat && to is PlaneSurface onto)
+        {
+            Vector3D normal = MovedFacesMeet.FlatNormal(face)!.Value, turned = new(onto.Axis.Direction);
+            turned = turned.Dot(normal) < 0 ? -turned : turned;
+            Point3D centre = middle - normal * new Vector3D(flat.Origin, middle).Dot(normal);
+            Vector3D along = normal.Cross(turned);
+            if (!(turned.Dot(normal) > 1e-3))
+            {
+                return null;
+            }
+            if (along.Magnitude < 1e-12)
+            {
+                Vector3D side = new(flat.CoordinateSystem.XDirection), other = normal.Cross(side);
+                double by = new Vector3D(flat.Origin, onto.Origin).Dot(normal), wide = 2 * size + 2 * Math.Abs(by);
+                return Outline([centre + side * wide + other * wide, centre - side * wide + other * wide, centre - side * wide - other * wide, centre + side * wide - other * wide]) is { } square
+                       && square.Extrude(normal * by).TryGetValue(out ShapeWithHistory<Shape>? slab)
+                    ? [(slab.Shape, by > 0)] : null;
+            }
+            along = along.Normalized();
+            Vector3D across = along.Cross(normal);
+            double slope = -turned.Dot(across) / turned.Dot(normal), half = 2 * size;
+            double t = new Vector3D(centre, onto.Origin).Dot(turned) / across.Dot(turned);
+            // From the line the two planes meet in
+            Point3D line = centre + across * t;
+            foreach ((double low, double high) in new[] { (Math.Max(0, -t - half), -t + half), (-t - half, Math.Min(0, -t + half)) })
+            {
+                if (high - low <= Near)
+                {
+                    continue;
+                }
+                Point3D start = line - along * half;
+                Point3D[] outline = low == 0 ? [start, start + across * high, start + across * high + normal * (slope * high)]
+                    : high == 0 ? [start, start + across * low, start + across * low + normal * (slope * low)]
+                    : [start + across * low, start + across * high, start + across * high + normal * (slope * high), start + across * low + normal * (slope * low)];
+                if (Outline(outline) is not { } section || !section.Extrude(along * (2 * half)).TryGetValue(out ShapeWithHistory<Shape>? wedge))
+                {
+                    return null;
+                }
+                layers.Add((wedge.Shape, slope * (low + high) > 0));
+            }
+            return layers;
+        }
+
+        // About one axis: the area between two lines, turned
+        if (from is not (CylindricalSurface or ConicalSurface) || to is not (CylindricalSurface or ConicalSurface) || MovedLevel.PointOf(face) is not { } on)
+        {
+            return null;
+        }
+        var its = (ElementarySurface)from;
+        Point3D origin = its.Origin;
+        Vector3D axis = new(its.Axis.Direction), radial = solid is { } all ? Clear(all, its) : new(its.CoordinateSystem.XDirection);
+        double height = new Vector3D(origin, on).Dot(axis);
+        if (Outward(face, on) is not { } outward || Line(from) is not { } a || Line(to) is not { } b)
+        {
+            return null;
+        }
+        Vector3D away = new Vector3D(origin, on) - axis * height;
+        double way = Math.Sign(outward.Dot(away)), mid = new Vector3D(origin, middle).Dot(axis);
+        double bottom = mid - size, top = mid + size;
+        // Not past either's point
+        foreach ((double at0, double grow) in new[] { a, b })
+        {
+            if (grow != 0)
+            {
+                double tip = -at0 / grow;
+                (bottom, top) = grow > 0 ? (Math.Max(bottom, tip), top) : (bottom, Math.Min(top, tip));
+            }
+        }
+        if (!(top - bottom > Near))
+        {
+            return null;
+        }
+        double cross = a.Grow == b.Grow ? double.NaN : (b.At - a.At) / (a.Grow - b.Grow);
+        (double, double)[] spans = cross > bottom + Near && cross < top - Near ? [(bottom, cross), (cross, top)] : [(bottom, top)];
+        foreach ((double low, double high) in spans)
+        {
+            Point3D P((double At, double Grow) l, double z) => origin + axis * z + radial * Math.Max(0, l.At + l.Grow * z);
+            var outline = new List<Point3D>();
+            foreach (Point3D p in new[] { P(a, low), P(b, low), P(b, high), P(a, high) })
+            {
+                if (outline.Count == 0 || outline[^1].DistanceTo(p) > Near && outline[0].DistanceTo(p) > Near)
+                {
+                    outline.Add(p);
+                }
+            }
+            if (outline.Count < 3)
+            {
+                continue;
+            }
+            double half = (low + high) / 2, gap = b.At + b.Grow * half - a.At - a.Grow * half;
+            if (Outline(outline) is not { } section || !section.Revolve(new Axis3D(origin, new Direction3D(axis))).TryGetValue(out ShapeWithHistory<Shape>? ring))
+            {
+                return null;
+            }
+            layers.Add((ring.Shape, gap * way > 0));
+        }
+        return layers;
+
+        // A cylinder's or cone's radius by the height along the axis, positive where the face is; null for one about another axis
+        (double At, double Grow)? Line(Surface surface)
+        {
+            var round = (ElementarySurface)surface;
+            Vector3D own = new(round.Axis.Direction), off = new(origin, round.Origin);
+            if (own.Cross(axis).Magnitude > 1e-9 || off.Cross(axis).Magnitude > Tolerances.Linear)
+            {
+                return null;
+            }
+            if (surface is CylindricalSurface cylinder)
+            {
+                return (cylinder.Radius, 0);
+            }
+            var cone = (ConicalSurface)surface;
+            double grow = Math.Tan(cone.SemiAngle.Radians) * Math.Sign(own.Dot(axis));
+            double at0 = cone.ReferenceRadius - grow * off.Dot(axis);
+            return at0 + grow * height < 0 ? (-at0, -grow) : (at0, grow);
+        }
+    }
+
+    private static Face? Outline(IReadOnlyList<Point3D> corners) =>
+        Wire.Polygon([.. corners], closed: true).TryGetValue(out Wire wire) && Face.FromWire(wire, planarOnly: true).TryGetValue(out Face face) ? face : null;
+
+    // The direction from a round surface's axis furthest from the solid's corners and the middles of its edges, all round
+    private static Vector3D Clear(Shape solid, ElementarySurface round)
+    {
+        Vector3D x = new(round.CoordinateSystem.XDirection), axis = new(round.Axis.Direction), y = axis.Cross(x);
+        double[] angles = [.. solid.AllVertices().Select(static v => v.Point).Concat(solid.AllEdges().Select(static e => Middle(e)).OfType<Point3D>())
+                                   .Select(p => new Vector3D(round.Origin, p)).Where(d => d.Cross(axis).Magnitude > Near)
+                                   .Select(d => Math.Atan2(d.Dot(y), d.Dot(x))).Order()];
+        if (angles.Length == 0)
+        {
+            return x;
+        }
+        (double best, double at) = (angles[0] + 2 * Math.PI - angles[^1], (angles[0] + 2 * Math.PI + angles[^1]) / 2);
+        for (int i = 1; i < angles.Length; i++)
+        {
+            if (angles[i] - angles[i - 1] > best)
+            {
+                (best, at) = (angles[i] - angles[i - 1], (angles[i] + angles[i - 1]) / 2);
+            }
+        }
+        return x * Math.Cos(at) + y * Math.Sin(at);
+    }
+
+    // A face's surface as one wide face, further out than anything looked at; null for a surface that isn't known beyond the face
+    private static Shape? CarriedOn(Face face, Surface surface, Point3D middle, double wide, Shape? solid)
+    {
+        Result<Face> made;
+        switch (surface)
+        {
+            case PlaneSurface plane:
+                Vector3D normal = new(plane.Axis.Direction);
+                made = Face.FromSurface(new PlaneSurface(middle - normal * new Vector3D(plane.Origin, middle).Dot(normal), plane.Axis.Direction),
+                                        (new Interval(-wide, wide), new Interval(-wide, wide)));
+                break;
+            case CylindricalSurface or ConicalSurface:
+                var round = (ElementarySurface)surface;
+                double at = new Vector3D(round.Origin, middle).Dot(new Vector3D(round.Axis.Direction)), low = at - wide, high = at + wide;
+                if (surface is ConicalSurface cone)
+                {
+                    BrepTools.UVBounds(face, out _, out _, out double v0, out double v1);
+                    double sin = Math.Sin(cone.SemiAngle.Radians), tip = -cone.ReferenceRadius / sin;
+                    (low, high) = (v0 + v1) / 2 > tip ? (tip, Math.Max(high, tip + wide)) : (Math.Min(low, tip - wide), tip);
+                }
+                if (solid is { } all)
+                {
+                    // Its seam clear of the solid's corners: some crossings with one near a seam come out wrong
+                    var frame = new CoordinateSystem(round.Origin, round.Axis.Direction, new Direction3D(Clear(all, round)));
+                    surface = surface is ConicalSurface own ? new ConicalSurface(frame, own.SemiAngle, own.ReferenceRadius) : new CylindricalSurface(frame, ((CylindricalSurface)surface).Radius);
+                }
+                made = Face.FromSurface(surface, (new Interval(0, 2 * Math.PI), new Interval(low, high)));
+                break;
+            case SphericalSurface or ToroidalSurface:
+                made = Face.FromSurface(surface);
+                break;
+            case ExtrusionSurface { IsUClosed: true } extrusion:
+                extrusion.ParameterBounds(out double u0, out double u1, out _, out _);
+                double from = new Vector3D(extrusion.Value(u0, 0), middle).Dot(new Vector3D(extrusion.Direction));
+                made = Face.FromSurface(surface, (new Interval(u0, u1), new Interval(from - wide, from + wide)));
+                break;
+            default:
+                return null;
+        }
+        return made.TryGetValue(out Face built) ? (Shape)built : null;
+    }
+
+    // Whether a piece's face lies on the moved faces, by points of it
+    private static bool StandsOn(Face piece, Surface from, List<Face> faces, Shape solid)
+    {
+        if (MovedLevel.PointOf(piece) is not { } one || Distance(from, one) > Near)
+        {
+            return false;
+        }
+        if (On(one))
+        {
+            return true;
+        }
+        BrepTools.UVBounds(piece, out double u0, out double u1, out double v0, out double v1);
+        Surface surface = Tool.Surface(piece)!;
+        const int parts = 15;
+        for (int i = 0; i < parts * parts; i++)
+        {
+            Point3D p = surface.Value(u0 + (u1 - u0) * (i % parts + 0.47) / parts, v0 + (v1 - v0) * (i / parts + 0.53) / parts);
+            if (LooseFaces.IsOn(piece, p, Tolerances.Linear) == true && On(p))
+            {
+                return true;
+            }
+        }
+        return false;
+
+        // (within an edge's tolerance of a face isn't on it: two pins that overlap by a hair, with the solid all round there)
+        bool On(Point3D p) => faces.Any(f => LooseFaces.IsOn(f, p, Tolerances.Linear) == true) && KeptClassifiers.Decided(solid, p, Tolerances.Linear) == Containment.On;
+    }
+
+    private static Point3D? Middle(Shape part)
+    {
+        if (part.Type == ShapeKind.Vertex)
+        {
+            return ShapeCasts.Vertex(part).Point;
+        }
+        Edge edge = ShapeCasts.Edge(part);
+        if (edge.IsDegenerate)
+        {
+            return null;
+        }
+        var curve = new EdgeCurveAdaptor(edge);
+        return curve.Value((curve.FirstParameter() + curve.LastParameter()) / 2);
+    }
+
+    private static bool SameSurface(Surface a, Surface b)
+    {
+        if (ReferenceEquals(a, b))
+        {
+            return true;
+        }
+        if (a.GetType() != b.GetType() || a is not ElementarySurface || b is not ElementarySurface second)
+        {
+            return false;
+        }
+        // By points of one on the other, over a turn and well along
+        double r = 1 + second switch
+        {
+            CylindricalSurface c => c.Radius,
+            ConicalSurface c => c.ReferenceRadius,
+            SphericalSurface s => s.Radius,
+            ToroidalSurface t => t.MajorRadius,
+            _ => 0,
+        };
+        for (int i = 0; i < 12; i++)
+        {
+            double u = 0.3 + i * 0.5, v = second is SphericalSurface or ToroidalSurface ? -1.2 + 0.2 * i : (i % 4 - 1.5) * r;
+            if (second is PlaneSurface)
+            {
+                u = (i / 4 - 1) * 10;
+                v = (i % 4 - 1.5) * 10;
+            }
+            if (Distance(a, second.Value(u, v)) > Tolerances.Linear)
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static double Distance(Surface surface, Point3D at)
+    {
+        if (surface is ElementarySurface round)
+        {
+            var from = new Vector3D(round.Origin, at);
+            Vector3D axis = new(round.Axis.Direction);
+            double z = from.Dot(axis), r = (from - axis * z).Magnitude;
+            switch (surface)
+            {
+                case PlaneSurface:
+                    return Math.Abs(z);
+                case CylindricalSurface cylinder:
+                    return Math.Abs(r - cylinder.Radius);
+                case ConicalSurface cone:
+                    (double sin, double cos) = Math.SinCos(cone.SemiAngle.Radians);
+                    return Math.Min(Math.Abs((r - cone.ReferenceRadius) * cos - z * sin), Math.Abs((-r - cone.ReferenceRadius) * cos - z * sin));
+                case SphericalSurface sphere:
+                    return Math.Abs(from.Magnitude - sphere.Radius);
+                case ToroidalSurface torus:
+                    return Math.Abs(Math.Sqrt((r - torus.MajorRadius) * (r - torus.MajorRadius) + z * z) - torus.MinorRadius);
+            }
+        }
+        var project = new ProjectPointOnSurface(at, surface);
+        return project.IsDone && project.NbPoints() > 0 ? project.LowerDistance() : double.PositiveInfinity;
+    }
+
+    // A face's normal out of the solid at the place on its surface nearest a point
+    private static Vector3D? Outward(Face face, Point3D at)
+    {
+        if (Basis(Tool.Surface(face)) is not { } surface)
+        {
+            return null;
+        }
+        var project = new ProjectPointOnSurface(at, surface);
+        if (!project.IsDone || project.NbPoints() == 0)
+        {
+            return null;
+        }
+        project.LowerDistanceParameters(out double u, out double v);
+        surface.D1(u, v, out _, out Vector3D du, out Vector3D dv);
+        Vector3D normal = du.Cross(dv);
+        return normal.Magnitude > 1e-12 ? normal * ((face.Orientation == Orientation.Reversed ? -1 : 1) / normal.Magnitude) : null;
+    }
+
+    private static Surface? Basis(Surface? surface)
+    {
+        while (surface is TrimmedSurface trimmed)
+        {
+            surface = trimmed.BasisSurface;
+        }
+        return surface;
+    }
+}

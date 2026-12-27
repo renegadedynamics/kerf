@@ -89,6 +89,21 @@ internal sealed class MovedInPlace : History.IAlgorithm
         }
     }
 
+    /// <summary>The surface a face is on once moved by <paramref name="distance"/> out of the solid; null where that closes up.</summary>
+    internal static Surface? SurfaceAt(Face face, double distance)
+    {
+        try
+        {
+            var sheet = new Sheet(face, moves: true);
+            sheet.MoveTo(distance);
+            return sheet.Now;
+        }
+        catch (NotInPlace)
+        {
+            return null;
+        }
+    }
+
     /// <summary>The solid with its faces moved, or null where it can't be made with the faces, edges and corners it has.</summary>
     public Solid? Solid { get; private set; }
 

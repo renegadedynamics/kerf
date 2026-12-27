@@ -1,0 +1,6 @@
+### Fixed: face moves and drafts that were refused (lane LFO)
+
+- **Fixed: `OffsetFaces` and `Draft` refused moves in which the part gains or loses a face, an edge or a corner**: past a notch or a
+  hole, off a corner shared with a face in the same plane, or one piece of a split face (kernel decisions 88301 and 88302).
+- **`Draft` takes a free-form side** where the faces given are the whole of an outline extruded along the pull: a boss, a pocket or a
+  whole part (decision 88303). Give it every face of the outline; a part of one is refused as before.
