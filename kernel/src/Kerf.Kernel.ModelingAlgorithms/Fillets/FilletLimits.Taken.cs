@@ -9,13 +9,16 @@ using Kerf.Topology;
 
 namespace Kerf.Fillets;
 
-// What a blend may take (lane VRF; decision 81116): asked of what the result lost, and not of how a thing stood on the part, so no kind of
-// thing can be missed. Between an edge's two faces and the face the blend made is a wedge, which ends where that face does. A blend takes the
+// What a blend may take (decisions 81116 and 88401): asked of what the result lost, and not of how a thing stood on the part, so no kind of
+// thing can be missed. Between an edge's two faces and the face the blend made is a wedge, which ends where that face does, and at the edge's own ends. A blend takes the
 // material in it at a convex edge, and fills it at a concave one; nothing else.
 internal static partial class FilletLimits
 {
     // An edge blended, its two faces and which way it turns
     private sealed record Wedge(Edge Edge, int Turn, (Face Face, FaceSurfaceAdaptor Surface)[] Sides);
+
+    // A face's surface to find feet on, without the face's bounds, whose working out projects all its edges
+    private static FaceSurfaceAdaptor SurfaceOf(Face face) => new(face, false);
 
     // A face the blend made: the wedges it closes, and the faces of the part or of the blend it ends on
     private sealed class Closer(Face face, Wedge[] wedges, double tolerance)
@@ -26,10 +29,15 @@ internal static partial class FilletLimits
 
         public double Tolerance => tolerance;
 
-        public FaceSurfaceAdaptor Surface { get; } = new(face);
+        public FaceSurfaceAdaptor Surface { get; } = SurfaceOf(face);
 
         // An edge on the inner wires is a hole's through the face, where the face would be if the hole weren't
         public List<(Edge Edge, bool Hole, bool Contact, Face? Old, FaceSurfaceAdaptor? OldSurface, Closer? Next)> Ends { get; } = [];
+
+        // The ends' curves, asked at every point
+        public EdgeCurveAdaptor[] Curves => _curves ??= [.. Ends.Select(static e => new EdgeCurveAdaptor(e.Edge))];
+
+        private EdgeCurveAdaptor[]? _curves;
 
         public Lazy<FClass2d> Inside { get; } = new(() => new FClass2d(ShapeCasts.Face(face.Oriented(Orientation.Forward)), 1e-9), LazyThreadSafetyMode.None);
     }
@@ -49,19 +57,17 @@ internal static partial class FilletLimits
     /// A failure where the result lost something that isn't a blend's to take, whole or in part (decision 81116): a point of a face of the part that
     /// isn't on the result any more, or a point inside such a face where the result's own piece of it now ends, that is in none of the wedges between
     /// two faces beside an edge blended and the face the blend made of that edge. Null where only the faces beside the edges and those at their ends
-    /// changed, at the cost of a lookup a face. For radii that vary only: by a law it's refused, by a radius to an end radius said in
-    /// <paramref name="over"/>.
+    /// changed, at the cost of a lookup a face. By two radii it isn't refused but said in <paramref name="over"/>, as is what any blend takes past
+    /// an edge's end of what is level there with a face beside it.
     /// </summary>
-    private static Diagnostic? NotTheBlends(Shape shape, ShapeWithHistory<Shape> result, Asked blend, HashSet<Shape> proved, out Diagnostic? over)
+    private static Diagnostic? NotTheBlends(Shape shape, ShapeWithHistory<Shape> result, Made made, Neighbours neighbours, Asked blend, HashSet<Shape> proved, out Diagnostic? over)
     {
         over = null;
-        var made = new Made(result.Shape);
         Face[] changed = [.. shape.AllFaces().Where(f => !made.Has(f) && !proved.Contains(f))];
-        if (changed.Length == 0 || (blend.By == Judged.Constant && Adjoins(shape, result.History, made, changed)))
+        if (changed.Length == 0 || (blend.By == Judged.Constant && Adjoins(neighbours, result.History, made, changed)))
         {
             return null;
         }
-        var neighbours = new Neighbours(shape);
         Wedge[] wedges = [.. blend.Reaches.Select(r => WedgeOf(neighbours, r.Edge))];
         var beside = new HashSet<Shape>(wedges.SelectMany(static w => w.Sides).Select(static s => (Shape)s.Face), ShapeHasher.Instance);
         var corners = new HashSet<Shape>(wedges.SelectMany(static w => w.Edge.AllVertices()).Select(static v => (Shape)v), ShapeHasher.Instance);
@@ -84,6 +90,7 @@ internal static partial class FilletLimits
         bool adjoining = changed.All(f => beside.Contains(f) || (f.AllVertices().Any(v => corners.Contains(v)) && made.Left(f).Any()));
         var stops = new Dictionary<Wedge, Stop[]>(ReferenceEqualityComparer.Instance);
         var runsOn = new Dictionary<(Shape Side, Shape Face), bool>();
+        var asked = new Dictionary<(Shape Face, Point3D At, double Tolerance, int Way), (Taken Best, bool Within)>();
         if (adjoining && ends.Length == 0)
         {
             return null;
@@ -189,7 +196,7 @@ internal static partial class FilletLimits
                         Face[] at = [.. shape.AllFaces().Where(f => !beside.Contains(f) && f.AllVertices().Any(v => v.IsSame(end)))];
                         if (at.Length > 0)
                         {
-                            yield return (wedge, end, [.. at.Select(static f => new FaceSurfaceAdaptor(f))]);
+                            yield return (wedge, end, [.. at.Select(SurfaceOf)]);
                         }
                     }
                 }
@@ -227,6 +234,12 @@ internal static partial class FilletLimits
         // The best any wedge says, and whether that was over the blend's own face
         Taken Best(Spot spot, int way, out bool within)
         {
+            var key = (spot.Face, spot.At, spot.Tolerance, way);
+            if (asked.TryGetValue(key, out (Taken Best, bool Within) known))
+            {
+                within = known.Within;
+                return known.Best;
+            }
             Taken best = Taken.No;
             within = false;
             foreach (Closer closer in closers)
@@ -240,6 +253,7 @@ internal static partial class FilletLimits
                     break;
                 }
             }
+            asked[key] = (best, within);
             return best;
         }
 
@@ -318,7 +332,7 @@ internal static partial class FilletLimits
         bool Beyond(Closer closer, Shape on, in Point3D at, in Point3D from, double near, int way)
         {
             Point3D there = from, here = at;
-            (double Off, int I)[] off = [.. closer.Ends.Select((e, i) => (Off(e.Edge, there), i))];
+            (double Off, int I)[] off = [.. closer.Ends.Select((e, i) => (Off(e.Edge, closer.Curves[i], there), i))];
             double least = off.Length == 0 ? 0 : off.Min(static o => o.Off);
             foreach ((double distance, int i) in off.Where(o => o.Off <= least + near))
             {
@@ -374,6 +388,7 @@ internal static partial class FilletLimits
         private const double Leaves = 0.1;
 
         private readonly FaceSurfaceAdaptor?[] _surfaces = new FaceSurfaceAdaptor?[faces.Length];
+        private readonly (Edge Edge, EdgeCurveAdaptor Curve)[]?[] _edges = new (Edge, EdgeCurveAdaptor)[]?[faces.Length];
         private readonly FClass2d?[] _insides = new FClass2d?[faces.Length];
         private readonly Dictionary<(int Face, Shape Edge), bool> _goesOn = [];
 
@@ -385,7 +400,7 @@ internal static partial class FilletLimits
             {
                 (Face face, bool here, bool blended) = faces[i];
                 double slack = near + Tool.Tolerance(face);
-                FaceSurfaceAdaptor surface = _surfaces[i] ??= new FaceSurfaceAdaptor(face);
+                FaceSurfaceAdaptor surface = _surfaces[i] ??= SurfaceOf(face);
                 double side = Side(at);
                 if (Math.Abs(side) <= slack || side * Side(inner) >= 0 || (blended && side * wedge.Turn > 0))
                 {
@@ -415,6 +430,12 @@ internal static partial class FilletLimits
                             {
                                 continue;
                             }
+                            // Straight to it where the face is flat, as most are
+                            double before = Side(way[leg - 1] + low * step);
+                            if (before * was > 0 && low + (high - low) * before / (before - reached) is var flat && Math.Abs(Side(way[leg - 1] + flat * step)) <= slack / 16)
+                            {
+                                return way[leg - 1] + flat * step;
+                            }
                             for (int halve = 0; halve < 40; halve++)
                             {
                                 double middle = (low + high) / 2, there = Side(way[leg - 1] + middle * step);
@@ -433,7 +454,8 @@ internal static partial class FilletLimits
         {
             (Face face, bool here, _) = faces[i];
             Point3D from = at;
-            (double Off, Edge Edge)[] off = [.. neighbours.Edges(face).Where(static e => !Tool.Degenerated(e)).Select(e => (Off(e, from), e))];
+            (double Off, Edge Edge)[] off = [.. (_edges[i] ??= [.. neighbours.Edges(face).Where(static e => !Tool.Degenerated(e)).Select(static e => (e, new EdgeCurveAdaptor(e)))])
+                .Select(e => (Off(e.Edge, e.Curve, from), e.Edge))];
             double least = off.Length == 0 ? double.PositiveInfinity : off.Min(static o => o.Off);
             if (least > slack && Foot(surface, at, out Point2D uv, out _, out _)
                 && (_insides[i] ??= new FClass2d(ShapeCasts.Face(face.Oriented(Orientation.Forward)), 1e-9)).Perform(uv) == Containment.In)
@@ -506,8 +528,8 @@ internal static partial class FilletLimits
     }
 
     // How far a point is off an edge: by search on a curve, as here only the nearest of a few is wanted, and the engine's distance costs far more
-    private static double Off(Edge edge, in Point3D at) =>
-        new EdgeCurveAdaptor(edge).GetType() is CurveKind.Line or CurveKind.Circle ? Distance(at, edge) : (Nearest(edge, at) - at).Magnitude;
+    private static double Off(Edge edge, EdgeCurveAdaptor curve, in Point3D at) =>
+        curve.GetType() is CurveKind.Line or CurveKind.Circle ? Distance(at, edge) : (Nearest(edge, at) - at).Magnitude;
 
     // The point of an edge nearest another
     private static Point3D Nearest(Edge edge, in Point3D at)
@@ -563,7 +585,7 @@ internal static partial class FilletLimits
 
     // Whether only the faces beside the edges blended and those at their ends changed, those still there, and no face beside an inside edge goes on past its
     // end, so that there is nothing to ask. By what the history says was blended, as finding the chains again takes as long as a small fillet does
-    private static bool Adjoins(Shape shape, ShapeHistory history, Made made, Face[] changed)
+    private static bool Adjoins(Neighbours neighbours, ShapeHistory history, Made made, Face[] changed)
     {
         var blended = new HashSet<Shape>(changed.SelectMany(static f => f.AllEdges()).Select(static e => (Shape)e).Where(e => history.Generated(e).Any(static g => g.Type == ShapeKind.Face)), ShapeHasher.Instance);
         var ends = new HashSet<Shape>(blended.SelectMany(static e => e.AllVertices()).Select(static v => (Shape)v), ShapeHasher.Instance);
@@ -579,7 +601,6 @@ internal static partial class FilletLimits
                 return false;
             }
         }
-        var neighbours = new Neighbours(shape);
         Edge[] fills = [.. blended.Select(static e => ShapeCasts.Edge(e)).Where(e => Turn(neighbours, e) == 1)];
         foreach (Edge edge in fills)
         {
@@ -607,7 +628,7 @@ internal static partial class FilletLimits
         }
     }
 
-    private static Wedge WedgeOf(Neighbours neighbours, Edge edge) => new(edge, Turn(neighbours, edge), [.. neighbours.Faces(edge).Select(static f => (f, new FaceSurfaceAdaptor(f)))]);
+    private static Wedge WedgeOf(Neighbours neighbours, Edge edge) => new(edge, Turn(neighbours, edge), [.. neighbours.Faces(edge).Select(static f => (f, SurfaceOf(f)))]);
 
     // The faces the blend made, each with the wedges it closes
     private static List<Closer> Closers(Shape shape, Neighbours neighbours, ShapeWithHistory<Shape> result, Asked blend, Wedge[] wedges)
@@ -634,7 +655,7 @@ internal static partial class FilletLimits
         var closers = new Dictionary<Shape, Closer>(ShapeHasher.Instance);
         foreach (Face face in result.Shape.AllFaces().Where(f => !before.Contains(Tool.Surface(f, out _))))
         {
-            bool exact = new FaceSurfaceAdaptor(face).GetType() is SurfaceKind.Plane or SurfaceKind.Cylinder or SurfaceKind.Cone or SurfaceKind.Sphere or SurfaceKind.Torus;
+            bool exact = SurfaceOf(face).GetType() is SurfaceKind.Plane or SurfaceKind.Cylinder or SurfaceKind.Cone or SurfaceKind.Sphere or SurfaceKind.Torus;
             closers[face] = new Closer(face, of.TryGetValue(face, out List<Wedge>? own) ? [.. own] : wedges, exact ? Tool.Tolerance(face) : Math.Max(fit, Tool.Tolerance(face)));
         }
         var after = new Neighbours(result.Shape);
@@ -649,7 +670,7 @@ internal static partial class FilletLimits
                 {
                     Closer? next = closers.GetValueOrDefault(other);
                     closer.Ends.Add((edge, !outside.Contains(edge), next is null && (sides.Contains(Tool.Surface(other, out _)) || Tangent(closer.Face, other, edge)),
-                                     next is null ? other : null, next is null ? new FaceSurfaceAdaptor(other) : null, next));
+                                     next is null ? other : null, next is null ? SurfaceOf(other) : null, next));
                 }
             }
         }
@@ -671,7 +692,7 @@ internal static partial class FilletLimits
         {
             Tool.Range(edge, out double first, out double last);
             Point3D middle = new EdgeCurveAdaptor(edge).Value((first + last) / 2);
-            return Foot(new FaceSurfaceAdaptor(one), middle, out _, out _, out Vector3D a) && Foot(new FaceSurfaceAdaptor(other), middle, out _, out _, out Vector3D b)
+            return Foot(SurfaceOf(one), middle, out _, out _, out Vector3D a) && Foot(SurfaceOf(other), middle, out _, out _, out Vector3D b)
                 && a.Cross(b).Magnitude < 1e-3;
         }
     }
@@ -681,7 +702,7 @@ internal static partial class FilletLimits
 
     private static IEnumerable<Spot> Closely(Face face)
     {
-        var surface = new FaceSurfaceAdaptor(face);
+        var surface = SurfaceOf(face);
         double tolerance = Math.Max(Tolerance, Tool.Tolerance(face));
         foreach (Point2D uv in Across(face, Close))
         {

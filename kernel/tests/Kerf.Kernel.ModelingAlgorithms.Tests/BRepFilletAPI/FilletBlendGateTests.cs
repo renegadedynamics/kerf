@@ -123,4 +123,43 @@ public class FilletBlendGateTests(ITestOutputHelper output)
         Assert.True(whole.IsSuccess, whole.Error?.Message);
         Assert.Equal(Volume(deep.Value.Shape), Volume(whole.Value.Shape), 1e-5);
     }
+
+    /// <summary>A hole slanting out through the edge's end, most of whose wall the blend takes: what is left of it isn't filled in without a word.</summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(-1)]
+    public void A_slanted_hole_by_the_end_isnt_filled_in(int lean)
+    {
+        Shape plain = Face.FromWire(Wire.Polygon([new Point3D(0, 0, 0), new Point3D(80, 0, 0), new Point3D(80 + lean * 28.11, 60, 0), new Point3D(0, 60, 0)], closed: true).Value).Value.Extrude(new Vector3D(0, 0, 40)).Value.Shape;
+        var way = new Vector3D(0.46, -0.07, -0.34);
+        Shape tool = Rod(new Point3D(76.95, 0, 40) - 4 * way, way, 1.23, 100), part = plain.Cut(tool).Value.Shape;
+        foreach (string how in Ways)
+        {
+            Result<ShapeWithHistory<Shape>> made = Blended(part, new Point3D(40, 0, 40), 3.98, how), alone = Blended(plain, new Point3D(40, 0, 40), 3.98, how);
+            output.WriteLine($"{how}: {(made.IsFailure ? made.Error!.Message : $"{Volume(made.Value.Shape):F5}, plain {Volume(alone.Value.Shape):F5}")}");
+            if (made.IsSuccess)
+            {
+                Assert.Equal(Volume(alone.Value.Shape.Cut(tool).Value.Shape), Volume(made.Value.Shape), 1e-5);
+            }
+            else
+            {
+                Assert.Equal(FilletDiagnostics.ReachesFeature, made.Error!.Code);
+            }
+        }
+    }
+
+    /// <summary>One run of an edge that a nick cuts in two: the nick is no reason to refuse it.</summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(4)]
+    public void A_nick_in_the_edge_is_no_reason_to_refuse_it(double deep)
+    {
+        Shape plain = Ended("square"), tool = Block(50, -1, 40 - deep, 56, deep, 41), part = plain.Cut(tool).Value.Shape;
+        foreach (string how in Ways)
+        {
+            Result<ShapeWithHistory<Shape>> made = Blended(part, new Point3D(20, 0, 40), 2, how);
+            Assert.True(made.IsSuccess, $"{how}: {made.Error?.Message}");
+            output.WriteLine($"{how} {deep}: {Volume(part) - Volume(made.Value.Shape):F5} taken; {string.Join(", ", made.Diagnostics.Select(static d => d.Code))}");
+        }
+    }
 }

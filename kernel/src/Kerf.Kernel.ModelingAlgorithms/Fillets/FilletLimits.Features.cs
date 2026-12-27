@@ -52,10 +52,10 @@ internal static partial class FilletLimits
         public IReadOnlyList<(Edge Edge, double Reach)> Reaches => _reaches ??= ReachesOf.Reaches();
     }
 
-    /// <summary>How strictly what a blend lost is judged (decision 81116).</summary>
+    /// <summary>How strictly what a blend lost is judged (decisions 81116 and 88401).</summary>
     internal enum Judged
     {
-        /// <summary>A constant radius, or a chamfer: by what stood on the part and is gone.</summary>
+        /// <summary>A constant radius, or a chamfer: refused where it took what isn't a blend's, or the whole of a thing past its edge's end.</summary>
         Constant,
 
         /// <summary>A radius to an end radius, which was built before the laws: as a constant one, and what else seems lost is said.</summary>
@@ -117,6 +117,7 @@ internal static partial class FilletLimits
         public bool Has(Shape face) => _faces.Contains(face);
 
         private readonly Dictionary<(Point3D At, double Tolerance), Containment> _known = [];
+        private readonly Dictionary<Shape, FaceSurfaceAdaptor> _surfaces = new(ShapeHasher.Instance);
 
         // Asked for the same point more than once, it's looked for once
         public Containment State(in Spot spot)
@@ -148,7 +149,10 @@ internal static partial class FilletLimits
         // classifier takes 10 ms a point on a part of many spline faces. False says nothing
         private bool OnOwnSurface(Face face, in Point3D at)
         {
-            var surface = new FaceSurfaceAdaptor(face);
+            if (!_surfaces.TryGetValue(face, out FaceSurfaceAdaptor? surface))
+            {
+                _surfaces[face] = surface = SurfaceOf(face);
+            }
             return IsElementary(surface) && Foot(surface, at, out Point2D uv, out _, out _) && OnSurface(face, uv);
         }
 
@@ -272,7 +276,9 @@ internal static partial class FilletLimits
     private static Diagnostic? Wrong(Shape shape, ShapeWithHistory<Shape> made, Asked blend, bool region, bool rebuilt, HashSet<Shape> proved, out Diagnostic? over)
     {
         over = null;
-        return StoodAndGone(shape, made, blend, rebuilt) ?? NotTheBlends(shape, made, blend, proved, out over)
+        var there = new Made(made.Shape);
+        var neighbours = new Neighbours(shape);
+        return StoodAndGone(shape, made, there, neighbours, blend, rebuilt) ?? NotTheBlends(shape, made, there, neighbours, blend, proved, out over)
             ?? (region ? null : Climbed(shape, made.Shape, blend)) ?? OpenAtFoot(shape, made.Shape, blend);
     }
 
@@ -455,15 +461,13 @@ internal static partial class FilletLimits
     /// round takes from under that face; or on any other face, as the end of a chain, with a part of it outside the corner each edge blended takes
     /// (<see cref="StandsOut"/>, decision 81116). Null where nothing was removed, at the cost of a lookup a face.
     /// </summary>
-    private static Diagnostic? StoodAndGone(Shape shape, ShapeWithHistory<Shape> result, Asked blend, bool rebuilt)
+    private static Diagnostic? StoodAndGone(Shape shape, ShapeWithHistory<Shape> result, Made made, Neighbours neighbours, Asked blend, bool rebuilt)
     {
-        var made = new Made(result.Shape);
         var gone = new HashSet<Shape>(shape.AllFaces().Where(f => !made.Has(f) && (result.History.IsRemoved(f) || (rebuilt && result.History.Modified(f).Count == 0))).Select(static f => (Shape)f), ShapeHasher.Instance);
         if (gone.Count == 0)
         {
             return null;
         }
-        var neighbours = new Neighbours(shape);
         var beside = new HashSet<Shape>(blend.Reaches.SelectMany(r => neighbours.Faces(r.Edge)).Select(static f => (Shape)f), ShapeHasher.Instance);
         (Edge Edge, double Reach, int Turn)[]? turns = null;
         foreach (Face face in shape.AllFaces().Where(f => gone.Contains(f) && !beside.Contains(f)))
@@ -892,7 +896,7 @@ internal static partial class FilletLimits
         Face face = ShapeCasts.Face(given.Oriented(Orientation.Forward));
         var spots = new List<Spot>();
         double tolerance = Math.Max(Tolerance, Tool.Tolerance(face));
-        var surface = new FaceSurfaceAdaptor(face);
+        var surface = SurfaceOf(face);
         BrepTools.UVBounds(face, out double u1, out double u2, out double v1, out double v2);
         var inside = new Kerf.Engine.Topology.Adaptors.FClass2d(face, 1e-9);
         for (int i = 0; i < SpotsAcross; i++)

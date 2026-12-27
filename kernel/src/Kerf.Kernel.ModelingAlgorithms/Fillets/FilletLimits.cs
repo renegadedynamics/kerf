@@ -51,6 +51,7 @@ internal static partial class FilletLimits
         private readonly Dictionary<Shape, List<Face>> _facesOfEdge = new(ShapeHasher.Instance);
         private readonly Dictionary<Shape, Dictionary<Shape, Edge>> _edgesOfFace = new(ShapeHasher.Instance);
         private readonly Dictionary<Shape, Direction3D?> _normals = new(ShapeHasher.Instance);
+        private readonly Dictionary<Shape, int> _turns = new(ShapeHasher.Instance);
         private Dictionary<Shape, List<Face>>? _facesOfVertex;
         private Dictionary<Shape, List<Edge>>? _edgesOfVertex;
 
@@ -118,6 +119,16 @@ internal static partial class FilletLimits
 
         /// <summary>The edge as the face holds it, with its orientation there.</summary>
         public Edge Oriented(Face face, Edge edge) => OwnEdges(face)[edge];
+
+        /// <summary>Which way the edge bends (<see cref="FilletLimits.Turn"/>), worked out once.</summary>
+        public int Turn(Edge edge)
+        {
+            if (!_turns.TryGetValue(edge, out int turn))
+            {
+                _turns[edge] = turn = TurnOf(this, edge);
+            }
+            return turn;
+        }
 
         public IReadOnlyList<Face> Faces(Edge edge) => _facesOfEdge.TryGetValue(edge, out List<Face>? faces) ? faces : [];
 
