@@ -14,6 +14,15 @@ using static Kerf.Engine.Fillets.Builder_0;
 
 namespace Kerf.Engine.Fillets;
 
+/// <summary>A corner filled with a patch that isn't what the ball leaves there (Kerf, decisions 86505 and 87301).</summary>
+/// <param name="Corner">The corner, a vertex of the shape filleted.</param>
+/// <param name="SharpEdges">How many sharp edges meet there.</param>
+/// <param name="Rounds">How many of them are rounded.</param>
+/// <param name="Off">How far the balls that touch the patch are from resting on the faces round the corner: the most.</param>
+/// <param name="Radius">The smallest radius there.</param>
+/// <param name="Refused">Whether the fillet was refused for it.</param>
+internal readonly record struct PatchedCorner(Vertex Corner, int SharpEdges, int Rounds, double Off, double Radius, bool Refused);
+
 // Kerf (decision 86505): the corners of two rounds that were filled with a patch, checked against the ball. Not a port.
 internal partial class FilletBuilderBase
 {
@@ -23,21 +32,77 @@ internal partial class FilletBuilderBase
     /// </summary>
     private const double PatchOffBall = 0.05;
 
+    /// <summary>
+    /// The same at a corner of more than three edges, where the fillet is built and the corner warned of (decision 87301).
+    /// </summary>
+    private const double ManyEdgePatchOffBall = 0.01;
+
+    private readonly List<PatchedCorner> _patchesOff = [];
+
+    // Corners where two rounds meet round an edge that turns the other way and the mitre OCCT wants there wasn't found (decision 87311)
+    private readonly List<Vertex> _patchedPivots = [];
+
+    /// <summary>The corners where two rounds meet round an edge that turns the other way, filled with a patch: the ball turns on that edge
+    /// from one round to the other, and the patch has been checked against it (decision 87311).</summary>
+    internal IReadOnlyList<Vertex> PatchedPivots => _patchedPivots;
+
+    // A mitre that couldn't be found is refused (decision 86502), as a patch in its place stands off both rounds. But not round an edge that
+    // turns the other way: there the ball turns on that edge, the mitre isn't its skin and the patch can be, which is checked at the end
+    private protected bool RefuseMissedMitre(int index)
+    {
+        if (!_miterFailed)
+        {
+            return false;
+        }
+        Vertex corner = _vDataMap.FindKey(index);
+        if (ChFi3d_NumberOfSharpEdges(corner, _veMap, _efMap) != 3 || EdgesAlike(corner))
+        {
+            return true;
+        }
+        _miterFailed = false;
+        _patchedPivots.Add(corner);
+        return false;
+    }
+
+    /// <summary>Whether a corner that OCCT fills with a plate fails instead, which costs next to nothing (decision 87302).</summary>
+    internal bool StopAtPlates { get; set; }
+
+    /// <summary>The corners the last <see cref="Compute"/> filled with a patch that is off the ball.</summary>
+    internal IReadOnlyList<PatchedCorner> PatchesOffTheBall => _patchesOff;
+
     // A patch where one round ends, or two meet, at a corner whose edges are all convex or all concave stands for the skin the
     // rolling ball leaves there, so a ball of a round's radius that touches it rests on two of the faces round the corner. Where a
     // patch isn't so, the corner is one that couldn't be built, and is refused as such. Where the edges differ the patch joins a
     // convex round to a concave one, or goes round an edge, and where three rounds or more meet it can be a blend between them:
     // those aren't checked. Where more than three edges meet OCCT blends the rounds too, and nearly every such patch is off the
-    // ball; those are checked only where two rounds meet and a mitre was mended, without which the fillet wasn't built (decision 86508)
+    // ball: those fillets are built, and each such corner noted for a warning (decision 87301); but where two rounds meet and a mitre
+    // was mended, without which the fillet wasn't built, it is refused (decision 86508)
     private void RefusePatchesOffTheBall()
     {
         bool mended = _miterMended;
         _miterMended = false;
+        _patchesOff.Clear();
         for (int j = 1; j <= _vDataMap.Extent(); j++)
         {
             Vertex corner = _vDataMap.FindKey(j);
-            if (!_eviMap.ContainsKey(corner) || _vDataMap[j].Extent() > 2 || !EdgesAlike(corner)
-                || (ChFi3d_NumberOfSharpEdges(corner, _veMap, _efMap) != 3 && !(mended && _vDataMap[j].Extent() == 2)))
+            if (!_eviMap.ContainsKey(corner))
+            {
+                continue;
+            }
+            int sharp = ChFi3d_NumberOfSharpEdges(corner, _veMap, _efMap);
+            if (sharp > 3)
+            {
+                if (NoteManyEdgePatch(corner, _vDataMap[j], sharp) is { } off && mended && _vDataMap[j].Extent() == 2
+                    && off.Off > PatchOffBall * off.Radius && EdgesAlike(corner))
+                {
+                    _patchesOff[^1] = off with { Refused = true };
+                    _badvertices.Append(corner);
+                    _hasresult = false;
+                    _done = false;
+                }
+                continue;
+            }
+            if (sharp != 3 || _vDataMap[j].Extent() > 2 || !(EdgesAlike(corner) || _patchedPivots.Exists(p => p.IsSame(corner))))
             {
                 continue;
             }
@@ -73,9 +138,179 @@ internal partial class FilletBuilderBase
             // the ends of both faces is proved and warned of there, or refused as too large
             if (worst > PatchOffBall && (_vDataMap[j].Extent() == 2 || new Analyzer(_shapeResult).IsValid()))
             {
+                _patchesOff.Add(new PatchedCorner(corner, sharp, _vDataMap[j].Extent(), worst * radii.Min(), radii.Min(), true));
                 _badvertices.Append(corner);
                 _hasresult = false;
                 _done = false;
+            }
+        }
+
+        // Four edges or more, of which some are nearly smooth and not counted as sharp: what passed above is noted by the finer measure
+        for (int j = 1; _done && j <= _vDataMap.Extent(); j++)
+        {
+            Vertex corner = _vDataMap.FindKey(j);
+            if (_eviMap.ContainsKey(corner) && _vDataMap[j].Extent() <= 2
+                && Distinct<Edge>(_veMap[corner], static s => ShapeCasts.Edge(s)).FindAll(e => Distinct<Face>(_efMap[e], static s => ShapeCasts.Face(s)).Count == 2) is { Count: > 3 } edges
+                && ChFi3d_NumberOfSharpEdges(corner, _veMap, _efMap) <= 3 && EdgesAlike(corner))
+            {
+                NoteManyEdgePatch(corner, _vDataMap[j], edges.Count);
+            }
+        }
+    }
+
+    // A patch at a corner of more than three edges, measured: noted where it's off the ball by more than a hundredth of the radius
+    // (decision 87301). Every surface made for a corner is asked, so that what was built exactly passes
+    private PatchedCorner? NoteManyEdgePatch(Vertex corner, NCollection_List<Stripe> stripes, int sharp)
+    {
+        List<double> radii = [];
+        List<(Face One, Face Two, List<double> Radii)> rests = [];
+        List<Edge> rounded = [];
+        foreach (Stripe stripe in stripes)
+        {
+            List<double> own = [];
+            if (stripe.Spine() is not FilSpine spine || !AddRadiiNear(corner, stripe, own))
+            {
+                return null; // a chamfer, or a law that isn't known
+            }
+            // A closed round can start and end here, and is in the list twice
+            foreach (int k in new[] { 1, spine.EdgeCount })
+            {
+                Edge edge = spine.Edges(k);
+                if (Distinct<Vertex>(VerticesOf(edge), static s => ShapeCasts.Vertex(s)).Exists(v => v.IsSame(corner)) && !rounded.Exists(e => e.IsSame(edge)))
+                {
+                    rounded.Add(edge);
+                    if (Distinct<Face>(_efMap[edge], static s => ShapeCasts.Face(s)) is [var one, var two])
+                    {
+                        rests.Add((one, two, own));
+                    }
+                }
+            }
+            radii.AddRange(own);
+        }
+        List<Face> around = Distinct<Face>(_vfMap[corner], static s => ShapeCasts.Face(s));
+
+        // The ball of each round rests on the two faces beside its own edge. Where every edge is rounded by one radius a ball may also roll
+        // from one round to the next, on two faces that don't meet in an edge, but not on the two beside an edge left sharp. Otherwise the
+        // corner should be the mitre, which a patch never is, so that one in its place is said to be there however near it measures: between
+        // faces that turn little, a patch 0.05 of the radius off measured under 0.01 (decision 87309)
+        bool ball = rounded.Count >= sharp && radii.Max() - radii.Min() < Tolerances.Linear;
+        double passed = ball || rounded.Count < 2 ? ManyEdgePatchOffBall : 1e-4;
+        if (rounded.Count > 2 && ball)
+        {
+            List<Edge> sharps = Distinct<Edge>(_veMap[corner], static s => ShapeCasts.Edge(s)).FindAll(e => !rounded.Exists(r => r.IsSame(e)));
+            rests.Clear();
+            for (int a = 0; a < around.Count; a++)
+            {
+                for (int b = a + 1; b < around.Count; b++)
+                {
+                    if (!sharps.Exists(e => Distinct<Face>(_efMap[e], static s => ShapeCasts.Face(s)) is [var one, var two]
+                                            && ((one.IsSame(around[a]) && two.IsSame(around[b])) || (one.IsSame(around[b]) && two.IsSame(around[a])))))
+                    {
+                        rests.Add((around[a], around[b], radii));
+                    }
+                }
+            }
+        }
+        if (rests.Count == 0)
+        {
+            return null;
+        }
+        double worst = 0.0, least = radii.Min();
+        foreach (int surface in _eviMap[corner])
+        {
+            foreach (Shape made in _coup.NewFaces(surface))
+            {
+                worst = Math.Max(worst, OffTheRests(ShapeCasts.Face(made), corner, rests, ManyEdgePatchOffBall * least));
+            }
+        }
+        if (!(worst > passed * least))
+        {
+            return null;
+        }
+        PatchedCorner noted = new(corner, sharp, rounded.Count, worst, least, false);
+        _patchesOff.Add(noted);
+        return noted;
+    }
+
+    private static NCollection_List<Shape> VerticesOf(Edge edge)
+    {
+        NCollection_List<Shape> vertices = new();
+        for (Explorer explorer = new(edge, ShapeKind.Vertex); explorer.More(); explorer.Next())
+        {
+            vertices.Append(explorer.Current());
+        }
+        return vertices;
+    }
+
+    // How far the balls that touch the patch, at its middle and at quarters of the way from there to each edge's own quarters, are from
+    // resting on two faces that a round there rolls on: the most, a length. The feet are found by stepping from the corner. On a curved
+    // face they can be another branch's, or not be found, so where that says more than small the kernel's distance to the face itself is
+    // asked too, and the nearer taken
+    private static double OffTheRests(Face patch, Vertex corner, List<(Face One, Face Two, List<double> Radii)> rests, double small)
+    {
+        bool curved = rests.Exists(static r => Tool.Surface(r.One) is not PlaneSurface || Tool.Surface(r.Two) is not PlaneSurface);
+        List<Point2D> edge = [];
+        for (Explorer edges = new(patch, ShapeKind.Edge); edges.More(); edges.Next())
+        {
+            if (Tool.CurveOnSurface(ShapeCasts.Edge(edges.Current()), patch, out double first, out double last) is { } curve)
+            {
+                for (int k = 1; k <= 3; k++)
+                {
+                    edge.Add(curve.Value(first + (last - first) * k / 4));
+                }
+            }
+        }
+        if (edge.Count == 0)
+        {
+            return 0.0;
+        }
+        Point2D middle = new(edge.Average(p => p.X), edge.Average(p => p.Y));
+        var surface = Tool.Surface(patch);
+        int side = 0; // the balls' side of the patch, found at its middle
+        double worst = Off(middle, 0.0);
+        foreach (Point2D p in edge)
+        {
+            for (int k = 1; k <= 3; k++)
+            {
+                worst = Math.Max(worst, Off(new(middle.X + (p.X - middle.X) * k / 4, middle.Y + (p.Y - middle.Y) * k / 4), worst));
+            }
+        }
+        return worst;
+
+        double Off(Point2D uv, double worst)
+        {
+            surface.D1(uv.X, uv.Y, out Point3D p, out Vector3D du, out Vector3D dv);
+            Vector3D normal = du.Cross(dv);
+            if (normal.Magnitude < 1e-12)
+            {
+                return 0.0;
+            }
+            normal /= normal.Magnitude;
+            double least = Least(false);
+            return curved && least > Math.Max(small, worst) ? Math.Min(least, Least(true)) : least;
+
+            double Least(bool exact)
+            {
+                double least = double.PositiveInfinity;
+                int[] ways = side == 0 ? [-1, 1] : [side];
+                foreach ((Face one, Face two, List<double> radii) in rests)
+                {
+                    foreach (double radius in radii.Distinct())
+                    {
+                        foreach (int way in ways)
+                        {
+                            Point3D centre = p + way * radius * normal;
+                            double From(Face face) => Math.Abs((exact ? Distance(centre, face) : DistanceNear(centre, face, corner)) - radius);
+                            double off = From(one);
+                            off = off < least ? Math.Max(off, From(two)) : off;
+                            if (off < least)
+                            {
+                                (least, side) = (off, way);
+                            }
+                        }
+                    }
+                }
+                return least;
             }
         }
     }
@@ -107,8 +342,52 @@ internal partial class FilletBuilderBase
         return true;
     }
 
+    /// <summary>
+    /// The corners where contours end, before anything is built: how many sharp edges meet at each, and the contours' ends there, each with
+    /// the edge it ends by, whether that is convex, concave or neither, and its radius, not a number where it changes (a contour that starts and
+    /// ends at a corner is there twice). None at all where no corner of more than three edges has two contours ending there or more, unless <paramref name="all"/> are asked for.
+    /// </summary>
+    internal List<(Vertex Corner, int SharpEdges, List<(int Contour, Edge Edge, TypeOfConcavity Kind, double Radius)> Ends)> ContourCorners(bool all)
+    {
+        List<(Vertex Corner, int SharpEdges, List<(int Contour, Edge Edge, TypeOfConcavity Kind, double Radius)> Ends)> corners = [];
+        int contour = 0;
+        for (NCollection_List<Stripe>.Iterator it = new(_listStripe); it.More(); it.Next())
+        {
+            contour++;
+            if (it.Value().Spine() is not { IsPeriodic: false } spine)
+            {
+                continue;
+            }
+            foreach ((Vertex vertex, Edge edge) in new[] { (spine.FirstVertex(), spine.Edges(1)), (spine.LastVertex(), spine.Edges(spine.EdgeCount)) })
+            {
+                int at = corners.FindIndex(c => c.Corner.IsSame(vertex));
+                if (at < 0)
+                {
+                    at = corners.Count;
+                    corners.Add((vertex, _veMap.Contains(vertex) ? ChFi3d_NumberOfSharpEdges(vertex, _veMap, _efMap) : 0, []));
+                }
+                corners[at].Ends.Add((contour, edge, TypeOfConcavity.Other, spine is FilSpine round && round.IsConstant() ? round.Radius() : double.NaN));
+            }
+        }
+        if (!all && !corners.Exists(static c => c.SharpEdges > 3 && c.Ends.Count > 1))
+        {
+            return [];
+        }
+        foreach (var (_, _, ends) in corners)
+        {
+            for (int i = 0; i < ends.Count; i++)
+            {
+                if (Distinct<Face>(_efMap[ends[i].Edge], static s => ShapeCasts.Face(s)) is [var one, var two])
+                {
+                    ends[i] = ends[i] with { Kind = ChFi3d.DefineConnectType(ends[i].Edge, one, two, 1e-4, true) };
+                }
+            }
+        }
+        return corners;
+    }
+
     // Whether the sharp edges at a corner are all convex, or all concave
-    private bool EdgesAlike(Vertex corner)
+    internal bool EdgesAlike(Vertex corner)
     {
         TypeOfConcavity? all = null;
         foreach (Edge edge in Distinct<Edge>(_veMap[corner], s => ShapeCasts.Edge(s)))

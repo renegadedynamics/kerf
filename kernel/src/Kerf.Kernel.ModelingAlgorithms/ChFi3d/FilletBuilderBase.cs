@@ -809,6 +809,13 @@ internal abstract partial class FilletBuilderBase
             nba=nba/2;*/
         int nba = ChFi3d_NumberOfSharpEdges(vtx, _veMap, _efMap);
 
+        // Kerf (decision 87303): every edge of a corner of planes rounded alike, built as the ball leaves it
+        // (an edge nearly smooth, which nba leaves out, among them: the corner itself counts its edges)
+        if (nondegenere && i > 3 && PerformBallCorner(index))
+        {
+            return;
+        }
+
         if (nondegenere)
         { // Normal processing
             switch (i)
@@ -887,6 +894,7 @@ internal abstract partial class FilletBuilderBase
         _eviMap.Clear();
         _badstripes.Clear();
         _badvertices.Clear();
+        _patchesOff.Clear();
 
         NCollection_List<Stripe>.Iterator itel = new();
         for (itel.Initialize(_listStripe); itel.More();)
