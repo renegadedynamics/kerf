@@ -26,31 +26,34 @@ namespace Kerf.Modeling;
 internal static class InFrame
 {
     internal static TMade Run<TA, TMade>(Func<TA, TMade> work, TA a) =>
-        FrameFor(a) is { } f ? Within(f, () => work(In(a, f))) : work(a);
+        FrameFor(work, a) is { } f ? Within(f, () => work(In(a, f))) : work(a);
 
     internal static TMade Run<TA, TB, TMade>(Func<TA, TB, TMade> work, TA a, TB b) =>
-        FrameFor(a, b) is { } f ? Within(f, () => work(In(a, f), In(b, f))) : work(a, b);
+        FrameFor(work, a, b) is { } f ? Within(f, () => work(In(a, f), In(b, f))) : work(a, b);
 
     internal static TMade Run<TA, TB, TC, TMade>(Func<TA, TB, TC, TMade> work, TA a, TB b, TC c) =>
-        FrameFor(a, b, c) is { } f ? Within(f, () => work(In(a, f), In(b, f), In(c, f))) : work(a, b, c);
+        FrameFor(work, a, b, c) is { } f ? Within(f, () => work(In(a, f), In(b, f), In(c, f))) : work(a, b, c);
 
     internal static TMade Run<TA, TB, TC, TD, TMade>(Func<TA, TB, TC, TD, TMade> work, TA a, TB b, TC c, TD d) =>
-        FrameFor(a, b, c, d) is { } f ? Within(f, () => work(In(a, f), In(b, f), In(c, f), In(d, f))) : work(a, b, c, d);
+        FrameFor(work, a, b, c, d) is { } f ? Within(f, () => work(In(a, f), In(b, f), In(c, f), In(d, f))) : work(a, b, c, d);
 
     internal static TMade Run<TA, TB, TC, TD, TE, TMade>(Func<TA, TB, TC, TD, TE, TMade> work, TA a, TB b, TC c, TD d, TE e) =>
-        FrameFor(a, b, c, d, e) is { } f ? Within(f, () => work(In(a, f), In(b, f), In(c, f), In(d, f), In(e, f))) : work(a, b, c, d, e);
+        FrameFor(work, a, b, c, d, e) is { } f ? Within(f, () => work(In(a, f), In(b, f), In(c, f), In(d, f), In(e, f))) : work(a, b, c, d, e);
 
     internal static TMade Run<TA, TB, TC, TD, TE, TF, TMade>(Func<TA, TB, TC, TD, TE, TF, TMade> work, TA a, TB b, TC c, TD d, TE e, TF g) =>
-        FrameFor(a, b, c, d, e, g) is { } f ? Within(f, () => work(In(a, f), In(b, f), In(c, f), In(d, f), In(e, f), In(g, f)))
+        FrameFor(work, a, b, c, d, e, g) is { } f ? Within(f, () => work(In(a, f), In(b, f), In(c, f), In(d, f), In(e, f), In(g, f)))
                                             : work(a, b, c, d, e, g);
 
     internal static TMade Run<TA, TB, TC, TD, TE, TF, TG, TMade>(Func<TA, TB, TC, TD, TE, TF, TG, TMade> work, TA a, TB b, TC c, TD d, TE e, TF g, TG h) =>
-        FrameFor(a, b, c, d, e, g, h) is { } f ? Within(f, () => work(In(a, f), In(b, f), In(c, f), In(d, f), In(e, f), In(g, f), In(h, f)))
+        FrameFor(work, a, b, c, d, e, g, h) is { } f ? Within(f, () => work(In(a, f), In(b, f), In(c, f), In(d, f), In(e, f), In(g, f), In(h, f)))
                                                : work(a, b, c, d, e, g, h);
 
     // The frame for the shapes among the arguments, all of them together; null to work where they are
-    private static LocalFrame? FrameFor(params ReadOnlySpan<object?> arguments)
+    private static LocalFrame? FrameFor(Delegate work, params ReadOnlySpan<object?> arguments)
     {
+        // A lambda's delegate has a target, where a place it captured would stay behind; a static method's has none
+        if (work.Target is not null)
+            throw new LayerFaultException("The work of an operation that runs near the origin has to be a static method, which can hold on to no place but those it is given (InFrame.Run).");
         var shapes = new List<Shape>();
         foreach (var argument in arguments)
             AddShapes(argument, shapes);

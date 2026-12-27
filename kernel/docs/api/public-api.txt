@@ -1915,6 +1915,15 @@ public sealed record Kerf.Construction.HelixOptions : IEquatable<HelixOptions>
   public double? EndRadius { get; init; }
   public int MaxDegree { get; init; }
   public static HelixOptions Default { get; }
+public sealed class Kerf.Construction.LocalFrame
+  public Placement Back { get; }
+  public Placement Into { get; }
+  public LocalFrame.Scope Use()
+  public static LocalFrame? For(IEnumerable<Shape> shapes)
+  public static Placement InWorld(Placement placement)
+  public static Point3D InWorld(Point3D point)
+public readonly struct Kerf.Construction.LocalFrame.Scope : IDisposable
+  public void Dispose()
 public sealed record Kerf.Construction.LoftOptions : IEquatable<LoftOptions>
   public LoftOptions()
   public Continuity Continuity { get; init; }

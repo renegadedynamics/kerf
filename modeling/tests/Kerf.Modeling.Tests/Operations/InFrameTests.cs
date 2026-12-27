@@ -59,6 +59,24 @@ public class InFrameTests
         ], said);
     }
 
+    [Fact]
+    public void Every_operation_run_there_is_marked()
+    {
+        var run = Directory.EnumerateFiles(Path.Combine(Root(), "modeling/src/Kerf.Modeling"), "*.cs", SearchOption.AllDirectories)
+            .Where(f => !Regex.IsMatch(f, @"[\\/](obj|bin)[\\/]")).SelectMany(f => Regex.Matches(File.ReadAllText(f), @"InFrame\.Run\((\w+)").Select(m => m.Groups[1].Value))
+            .Distinct().Order(StringComparer.Ordinal);
+        var marked = typeof(Part).Assembly.GetTypes().SelectMany(t => t.GetMethods(BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.DeclaredOnly))
+            .Where(m => m.GetCustomAttribute<NearOriginAttribute>() is not null).Select(m => m.Name).Order(StringComparer.Ordinal);
+        Assert.Equal(marked, run);
+    }
+
+    [Fact]
+    public void Work_that_could_hold_on_to_a_place_is_refused()
+    {
+        var outside = ((Part)new Box(1, 1, 1)).Shape;
+        Assert.Throws<LayerFaultException>(() => InFrame.Run(given => outside, outside));
+    }
+
     /// <summary>
     /// The options given to those operations, by property: only those named here hold a place, and InFrame moves them. A property
     /// added is written here after asking whether it holds one.
@@ -391,8 +409,8 @@ public class InFrameTests
             .Where(l => byHand.IsMatch(l.line) && !direction.IsMatch(l.line) && !l.line.TrimStart().StartsWith("//", StringComparison.Ordinal))
             .Select(l => $"{Path.GetFileName(l.f)}:{l.i + 1}").ToList();
         Assert.Empty(found);
-
-        static string Root([System.Runtime.CompilerServices.CallerFilePath] string here = "") =>
-            Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", "..", "..", ".."));
     }
+
+    private static string Root([System.Runtime.CompilerServices.CallerFilePath] string here = "") =>
+        Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", "..", "..", ".."));
 }
