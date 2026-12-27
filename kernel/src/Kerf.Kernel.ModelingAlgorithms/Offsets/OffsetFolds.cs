@@ -281,22 +281,15 @@ internal static class OffsetFolds
         double[] us = Samples(surface, true, u0, u1, alikeU);
         double[] vs = Samples(surface, false, v0, v1, alikeV);
         var values = new double[us.Length, vs.Length];
-        double sharpest = 0;
         for (int i = 0; i < us.Length; i++)
         {
             for (int j = 0; j < vs.Length; j++)
             {
                 values[i, j] = Curvature(surface, us[i], vs[j], way, out _, out _);
-                sharpest = Math.Max(sharpest, values[i, j]);
             }
         }
         if (!all)
         {
-            // A surface whose bends can't be bounded, all of whose samples are far from the distance's, is let be
-            if (places.Count == 0 && sharpest * asked < 1.0 / 3)
-            {
-                return null;
-            }
             unsure.Add(face);
         }
         var found = new List<(double Bend, double U, double V)>();
@@ -493,7 +486,7 @@ internal static class OffsetFolds
         }
         if (found.Count == 0)
         {
-            if (along is null && sharpest * asked > 1.0 / 3)
+            if (along is null && at.Any(Joined))
             {
                 unsure.Add(edge);
             }
@@ -501,6 +494,18 @@ internal static class OffsetFolds
         }
         found.Sort(static (a, b) => a.Radius.CompareTo(b.Radius));
         return found;
+
+        // Whether the faces meet at an angle there: those that meet smoothly have no join, and those that turn right back have no way
+        // across it
+        bool Joined(double t) => Normals(t) is var (n1, n2) && n1.Dot(n2) <= 1 - 1e-9 && n1.Dot(n2) >= -1 + 1e-6;
+
+        (Vector3D One, Vector3D Other) Normals(double t)
+        {
+            Point2D uv1 = onOne.Value(t), uv2 = onOther.Value(t);
+            Curvature(surfaceOne, uv1.X, uv1.Y, wayOne, out _, out Vector3D n1);
+            Curvature(surfaceOther, uv2.X, uv2.Y, wayOther, out _, out Vector3D n2);
+            return (n1, n2);
+        }
 
         void At(double t, List<Bend> bends)
         {
@@ -515,10 +520,7 @@ internal static class OffsetFolds
             {
                 return;
             }
-            Point2D uv1 = onOne.Value(t), uv2 = onOther.Value(t);
-            Curvature(surfaceOne, uv1.X, uv1.Y, wayOne, out _, out Vector3D n1);
-            Curvature(surfaceOther, uv2.X, uv2.Y, wayOther, out _, out Vector3D n2);
-            // Faces that meet smoothly have no join, and those that turn right back have no way across it
+            var (n1, n2) = Normals(t);
             if (n1.Dot(n2) > 1 - 1e-9 || n1.Dot(n2) < -1 + 1e-6)
             {
                 return;
@@ -647,7 +649,13 @@ internal static class OffsetFolds
         return !box.IsEmpty && box.Enlarged(tolerance).Contains(point) && Away(face, point) <= tolerance;
     }
 
-    private static string Place(Point3D p) => $"({Number(p.X)}, {Number(p.Y)}, {Number(p.Z)})";
+    private static string Place(Point3D p)
+    {
+        // A coordinate that is only rounding error is nought
+        double least = 1e-12 * (Math.Abs(p.X) + Math.Abs(p.Y) + Math.Abs(p.Z));
+        string Of(double x) => Number(Math.Abs(x) <= least ? 0 : x);
+        return $"({Of(p.X)}, {Of(p.Y)}, {Of(p.Z)})";
+    }
 
     private static string Number(double value) => OffsetLimits.Number(value);
 }

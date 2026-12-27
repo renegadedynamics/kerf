@@ -232,18 +232,100 @@ public class OffsetHollowBendTests
         Assert.True(Offset(part, 1.5).IsSuccess);
     }
 
-    [Fact]
-    public void A_face_offset_past_its_bend_warns()
+    // A block 8 thick under a Bézier curve from (-10, 10) to (10, 10), its top flat on both sides out to 40
+    private static Part Under(params Point3D[] poles)
     {
-        Face dip = Dip().Faces().Single(f => f.GeometryKind is not GeometryKind.Plane);
-        double way = dip.NormalAt(dip.Center()).Y > 0 ? 1 : -1;
-        using (var before = WarningLog.Open())
+        var curve = new Bezier(poles);
+        double low = Enumerable.Range(0, 2001).Min(i => curve.PositionAt(i / 2000.0).Y);
+        var rest = new Polyline([new(10, 10, 0), new(40, 10, 0), new(40, low - 5, 0), new(-40, low - 5, 0), new(-40, 10, 0), new(-10, 10, 0)]);
+        return Extrude(FindRegions(new IShape[] { curve, rest }).Value, 8).Value;
+    }
+
+    // Tips so narrow that points spread evenly over the face stepped over them: each was folded without a word
+    [Theory]
+    [InlineData("quartic", 0.14)]
+    [InlineData("sextic", 0.4536)]
+    [InlineData("slot", 0.1)]
+    public void A_tip_far_narrower_than_its_face_is_not_missed(string shape, double amount)
+    {
+        Part part = shape switch
         {
-            _ = dip.Offset(1 * way);
-            Assert.DoesNotContain(before.Raised, d => d.Code == OffsetDiagnostics.TooLarge);
+            "quartic" => Under(new(-10, 10, 0), new(7.187, 6.624, 0), new(3.616, -23.499, 0), new(0.649, 13.563, 0), new(10, 10, 0)),
+            "sextic" => Under(new(-10, 10, 0), new(-7.292, -0.055, 0), new(-6.81, 16.307, 0), new(3.224, 30.737, 0), new(3.358, 7.335, 0), new(3.727, -25.172, 0), new(10, 10, 0)),
+            _ => Slot(),
+        };
+        Result<Part> made = Offset(part, amount);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.True(made.Value.IsValid);
+        var (least, most) = Distances(part, made.Value);
+        Assert.InRange(least, amount - 1e-5, amount + 1e-5);
+        Assert.InRange(most, amount - 1e-5, amount + 1e-5);
+    }
+
+    // A slot 20 deep and 2 wide, half an ellipse, its tip's radius 0.05
+    private static Part Slot()
+    {
+        var arc = new EllipticalCenterArc(new Point3D(0, 0, 0), 1, 20, Angle.FromDegrees(192), Angle.FromDegrees(168));
+        Edge edge = arc.Edges()[0];
+        Point3D from = edge.PositionAt(0), to = edge.PositionAt(1);
+        (from, to) = from.X > to.X ? (to, from) : (from, to);
+        var rest = new Polyline([to, new(20, to.Y, 0), new(20, -26, 0), new(-20, -26, 0), new(-20, from.Y, 0), from]);
+        return Extrude(FindRegions(new IShape[] { arc, rest }).Value, 8).Value;
+    }
+
+    [Theory]
+    [InlineData(-1.13)]
+    [InlineData(-1.3)]
+    public void An_opened_wall_past_a_bend_that_cannot_be_made_says_why_and_what_works(double thickness)
+    {
+        // Half an ellipse, 3 by 8, over a block 12 thick, hollowed into its nose, of radius 1.125, and open at one end
+        var nose = new EllipticalCenterArc(new Point3D(0, 0, 0), 3, 8, Angle.FromDegrees(0), Angle.FromDegrees(180));
+        var rest = new Polyline([new(-3, 0, 0), new(-3, -6, 0), new(3, -6, 0), new(3, 0, 0)]);
+        Part part = Extrude(FindRegions(new IShape[] { nose, rest }).Value, 12).Value;
+        var open = new ModelOffsetOptions { Openings = [part.Faces().MaxBy(f => f.Center().Z)!] };
+        Result<Part> made = Hollow(part, thickness, open);
+        Assert.False(made.IsSuccess);
+        Assert.Contains("a hollow bend of radius 1.125, at (0, 8, ", made.Error!.Message, StringComparison.Ordinal);
+        Assert.Contains("Up to that radius it doesn't.", made.Error.Message, StringComparison.Ordinal);
+        Assert.True(Hollow(part, -1.12, open).IsSuccess);
+    }
+
+    [Fact]
+    public void The_area_of_a_trimmed_offset_is_confirmed()
+    {
+        // y = 0.1 x² over x from -6 to 6, 8 thick: at 7.5 a finer integration of two joins missed its precision by 2% and the area
+        // was refused, though those at 7.45 and 7.6 weren't
+        var curve = new Bezier(new Point3D(-6, 3.6, 0), new Point3D(0, -3.6, 0), new Point3D(6, 3.6, 0));
+        var rest = new Polyline([new(6, 3.6, 0), new(20, 3.6, 0), new(20, -6, 0), new(-20, -6, 0), new(-20, 3.6, 0), new(-6, 3.6, 0)]);
+        Part part = Extrude(FindRegions(new IShape[] { curve, rest }).Value, 8).Value;
+        double Volume(double amount) => Offset(part, amount).Value.Volume;
+        // The volume grows by the area
+        double grown = (Volume(7.51) - Volume(7.49)) / 0.02;
+        Assert.Equal(grown, Offset(part, 7.5).Value.Area, 1e-4 * grown);
+    }
+
+    [Fact]
+    public void A_face_offset_past_its_bend_is_never_given_folded()
+    {
+        Part part = Dip();
+        Face dip = part.Faces().Single(f => f.GeometryKind is not GeometryKind.Plane);
+        double way = dip.NormalAt(dip.Center()).Y > 0 ? 1 : -1;
+        Assert.True(dip.Offset(1 * way).IsValid);
+        // The crease parts it in two, which one Face can't be: the failure names the operation that gives them
+        var refused = Assert.Throws<ModelingException>(() => dip.Offset(3 * way));
+        Assert.Contains("is 2 faces", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("Kerf.Offsets", refused.Message, StringComparison.Ordinal);
+
+        var given = dip.AsShape().Offset(3 * way);
+        Assert.True(given.IsSuccess, given.Error?.Message);
+        Assert.Equal(2, given.Value.Shape.AllFaces().Count());
+        Assert.DoesNotContain(given.Diagnostics, d => d.Code == OffsetDiagnostics.TooLarge);
+        // Its middle is at the crease, 3 from the dip on both sides
+        double least = double.PositiveInfinity;
+        foreach (var face in Kerf.Meshing.Mesher.Mesh(given.Value.Shape, new Kerf.Meshing.MeshOptions { LinearDeflection = 0.02 }).Value.Faces)
+        {
+            least = Math.Min(least, face.ToNodeArray().Min(part.DistanceTo));
         }
-        using var after = WarningLog.Open();
-        _ = dip.Offset(3 * way);
-        Assert.Contains(after.Raised, d => d.Code == OffsetDiagnostics.TooLarge);
+        Assert.InRange(least, 3 - 1e-4, 3 + 1e-4);
     }
 }
