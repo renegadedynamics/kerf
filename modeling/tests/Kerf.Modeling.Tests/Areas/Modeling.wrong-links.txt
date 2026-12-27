@@ -194,4 +194,3 @@ TaperHollow -> CornerRound
 
 # Operations -> Fillets and shells
 Operations -> FullRoundCircle
-Operations -> ThickenCorners
