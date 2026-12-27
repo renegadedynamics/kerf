@@ -207,7 +207,7 @@ internal class MeshCurveTessellator : CurveTessellator
             {
                 PCurveModel pCurve = _dEdge.GetPCurve(pCurveIt);
                 Face face = pCurve.GetFace().GetFace();
-                Surface surface = Tool.Surface(face, out Placement _)!;
+                Surface surface = Tool.Surface(face, out Placement placement)!;
                 if (surface.IsInstance(typeof(PlaneSurface)))
                 {
                     continue;
@@ -226,7 +226,7 @@ internal class MeshCurveTessellator : CurveTessellator
 
                 for (int i = 1; i < nodesNb; ++i)
                 {
-                    SplitSegment(surface, curve2d, paramArray[i], paramArray[i + 1], 1);
+                    SplitSegment(surface, placement.Transform, curve2d, paramArray[i], paramArray[i + 1], 1);
                 }
             }
         }
@@ -321,6 +321,7 @@ internal class MeshCurveTessellator : CurveTessellator
     }
 
     private void SplitSegment(Surface surf,
+                              in Transform3D placement,
                               Curve2D curve2d,
                               double first,
                               double last,
@@ -386,8 +387,10 @@ internal class MeshCurveTessellator : CurveTessellator
         // Kerf: the edge is SameParameter, so the surface at its pcurve is where the edge is, to its tolerance. A surface
         // damaged to 1e300 beside an edge that isn't is nowhere near it, and splitting can't close the gap: each segment
         // went 10 levels down, 44,000 points on an edge of a loft, which its other face then had to mesh for minutes. The
-        // face is marked, to be refused when it's meshed, and the edge keeps the points it has (decision 2060)
-        if (midP3dFromSurf.DistanceSquaredTo(midP3d) > _squareReach)
+        // face is marked, to be refused when it's meshed, and the edge keeps the points it has (decision 2060). The surface is
+        // read in the face's own frame, so its point goes through the face's placement first: without it every curved face
+        // placed further off than the reach was refused, a part of 30 mm from about 100 m (decision 83011)
+        if (midP3dFromSurf.Transformed(placement).DistanceSquaredTo(midP3d) > _squareReach)
         {
             _splitFace!.MarkEdgesOffSurface();
             return;
@@ -400,7 +403,7 @@ internal class MeshCurveTessellator : CurveTessellator
             Cancellation.ThrowIfRequested();
         }
 
-        SplitSegment(surf, curve2d, first, midpar, nbIter + 1);
-        SplitSegment(surf, curve2d, midpar, last, nbIter + 1);
+        SplitSegment(surf, placement, curve2d, first, midpar, nbIter + 1);
+        SplitSegment(surf, placement, curve2d, midpar, last, nbIter + 1);
     }
 }

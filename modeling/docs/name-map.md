@@ -159,6 +159,11 @@ Members are PascalCase: `Align.MIN` → `Align.Minimum`, `Unit.MM` → `LengthUn
 | `extrude(face, 5)`, `fillet(edges, 1)`, … | `Operations.Extrude(face, 5)`, `Operations.Fillet(edges, 1)`, …; with `using static Kerf.Modeling.Operations;` just `Extrude(face, 5)` |
 | `extrude(…, dir=, both=, taper=, clean=)` | `Extrude(face, amount, new ExtrudeOptions { Direction = …, Both = …, Taper = …, Clean = … })` |
 | `extrude(…, until=Until.NEXT, target=t)` | `Extrude(face, Until.Next, t, options)` |
+| `extrude` of a wire then `offset`, by hand (a Kerf addition) | `Extrude(curves, amount, new ModelExtrudeOptions { Thin = ThinWall.Centered(2) })`; also `SecondAmount`, `SecondTaper`, `StartOffset`, `EndOffset` and `ExtendTarget` |
+| (none: a Kerf addition) | `Revolve(profile, axis, Until.Next, target)`, and `ModelRevolveOptions { SecondAngle, BothDirections }` |
+| (none: a Kerf addition) | `Rib(part, line, direction, thickness)`, `Web(part, lines, direction, thickness)`, `Pipe(path, radius, wall)`, `BoundingBox(shape, margin)`, `Chamfer(part, vertices, distance)` for a solid's corners |
+| `Locations` along `edge.locations(…)` | `CurvePlacements.ByCount(curve, n)` and `BySpacing(curve, d)`, spaced by length, a closed curve's first not repeated |
+| (none: a Kerf addition) | `ModelHoleOptions { DrillPoint, FarSide }` on the `Cut…Hole` operations; `Frame3D.TangentTo(face, point)`, `Frame3D.Between(face, face)` |
 | `sweep(…, multisection=, is_frenet=, transition=, normal=, binormal=, clean=)` | `Sweep(sections, path, new SweepOptions { … })` |
 | `offset(…, openings=, kind=, side=, closed=, min_edge_length=)` | `Offset(obj, amount, new OffsetOptions { Openings = [..], Kind = …, … })`; `Kind.Arc` or `Kind.Intersection`: `Kind.TANGENT` has no counterpart (it gave the mitre's result or nothing in 2D, and 3D offsets refused it; kernel decision 1982) |
 | `thicken(…, normal_override=, both=, clean=)` | `Thicken(faces, amount, new ModelThickenOptions { … })` |

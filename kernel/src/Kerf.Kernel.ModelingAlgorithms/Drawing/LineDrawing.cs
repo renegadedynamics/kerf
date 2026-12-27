@@ -50,6 +50,13 @@ public sealed record DrawingOptions
     /// <summary>Whether the hidden lines are in the drawing as well as the visible ones.</summary>
     public bool IncludeHidden { get; init; } = true;
 
+    /// <summary>
+    /// Whether the lines of <see cref="LineKind.Seam"/> are in the drawing: the joins of a surface with itself or of two
+    /// that run on with the same curvature, such as the line up a cylinder's side, which a drafted view leaves out. True by
+    /// default.
+    /// </summary>
+    public bool IncludeSeams { get; init; } = true;
+
     /// <summary>The number of isolines drawn in each direction of each face (exact algorithm only); zero for none.</summary>
     public int IsoLineCount
     {
@@ -76,7 +83,8 @@ public sealed record DrawingOptions
     /// Whether the exact algorithm's drawing is checked by sight lines (unit 19K): from the middle of each line towards
     /// the eye, against the exact shapes. A line drawn visible that the shapes' faces cover, or hidden that none covers,
     /// on its sight line and on the two beside it two tolerances either side, makes the drawing a failure that carries
-    /// it (<see cref="DrawingDiagnostics.VisibilityWrong"/>; <c>TryGetInvalid</c>). False by default: it adds a fifth to
+    /// it (<see cref="DrawingDiagnostics.VisibilityWrong"/>; <c>TryGetInvalid</c>), but for a covered line that lies on
+    /// one rightly visible, which draws the same. False by default: it adds a fifth to
     /// a drawing's time and two fifths to its allocations. The polygonal algorithm isn't checked.
     /// </summary>
     public bool CheckVisibility { get; init; }

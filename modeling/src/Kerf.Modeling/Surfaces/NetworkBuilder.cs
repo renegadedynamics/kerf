@@ -140,49 +140,8 @@ internal static partial class NetworkBuilder
                             MT = measured, MP = [.. measured.Select(curve.Evaluate)], Knots = knots, Each = each };
     }
 
-    /// <summary>
-    /// Where a curve given is to be measured (decision 3546): the parameters inside its range that part it into stretches
-    /// each smooth and of one piece, and the points to take on each. A B-spline's are its knots, at its degree plus one
-    /// points a span (four at least); a trimmed curve's and an offset curve's are their basis curve's, which they share
-    /// their parameter with (an offset's spans each in three, since it bends more sharply than its basis); a Bézier curve,
-    /// a line and a conic are one stretch. A curve of any other kind (there is none today) is parted evenly into 64.
-    /// </summary>
-    internal static (double[] Knots, int Each) Stretches(Curve3D curve, Interval range)
-    {
-        double[] Inside(IEnumerable<double> at) => [.. at.Where(x => x > range.Minimum && x < range.Maximum).Distinct().Order()];
-        // A periodic basis repeats its knots every period: those of every turn the range reaches
-        IEnumerable<double> Turns(BSplineCurve3D b)
-        {
-            if (!b.IsPeriodic)
-                return b.Knots;
-            double period = b.LastParameter - b.FirstParameter;
-            int from = (int)Math.Floor((range.Minimum - b.FirstParameter) / period), to = (int)Math.Ceiling((range.Maximum - b.FirstParameter) / period);
-            return Enumerable.Range(from, Math.Max(1, to - from + 1)).SelectMany(turn => b.Knots.Select(k => k + turn * period));
-        }
-        switch (curve)
-        {
-            case BSplineCurve3D b:
-                return (Inside(Turns(b)), (b.IsRational ? 2 : 1) * Math.Max(4, b.Degree + 1));
-            case BezierCurve3D z:
-                return ([], Math.Max(4, z.Degree + 1));
-            case TrimmedCurve3D trimmed:
-                return Stretches(trimmed.BasisCurve, range);
-            case OffsetCurve3D offset:
-                {
-                    var (basis, each) = Stretches(offset.BasisCurve, range);
-                    double[] ends = [range.Minimum, .. basis, range.Maximum];
-                    var thirds = new List<double>();
-                    for (int k = 0; k + 1 < ends.Length; k++)
-                        for (int g = 0; g < 3; g++)
-                            thirds.Add(ends[k] + (ends[k + 1] - ends[k]) * g / 3);
-                    return (Inside(thirds), each);
-                }
-            case LineCurve3D or ConicCurve3D:
-                return ([], 4);
-            default:
-                return (Inside(Enumerable.Range(1, 63).Select(k => range.Minimum + (range.Maximum - range.Minimum) * k / 64)), 4);
-        }
-    }
+    /// <summary>Where a curve given is to be measured: <see cref="CurveSites.Spans"/>.</summary>
+    internal static (double[] Knots, int Each) Stretches(Curve3D curve, Interval range) => CurveSites.Spans(curve, range);
 
     private static Point3D Mid(Point3D a, Point3D b) => new(0.5 * (a.X + b.X), 0.5 * (a.Y + b.Y), 0.5 * (a.Z + b.Z));
 
