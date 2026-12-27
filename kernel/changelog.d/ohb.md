@@ -14,5 +14,5 @@
 - **Fixed: some faces cut at a crease had no area** (`measurement` said it couldn't be confirmed), where one finer integration
   missed its precision by a few parts in a hundred (decision 87503).
 - **An offset that fails outright** where a face bends tighter than the distance says so, as a note after the failure.
-- **Cost:** an offset with no fold takes 0.99 to 1.22 times as long on splined blocks. One whose fold is cut away takes 1.6 to 9 times: 0.6 to
-  3.1 s, where the folded result took 0.1 to 1.8 s.
+- **Cost:** an offset with no fold takes as long as before (0.98 times at the median of 270, 1.22 at the 95th percentile). One whose
+  fold is cut away takes 1.8 times at the median of 74 and 9 at the 95th percentile: mostly 0.3 to 1.5 s, the longest 4.7 s from 1.4 s.
