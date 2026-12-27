@@ -69,7 +69,7 @@ internal class MeshContext : ToolContext
         }
 
         ToolParameters parameters = GetParameters();
-        MeshWork firstWork = parameters.Work = new MeshWork(long.MaxValue, long.MaxValue);
+        MeshWork firstWork = parameters.Work = new MeshWork();
         using ProgressScope scope = new(range, null, 5);
         if (!mesher.Perform(first, parameters, crossed, scope.Next()))
         {
@@ -81,8 +81,9 @@ internal class MeshContext : ToolContext
         ModelModel? second = null;
         if (Faces(first, f => f.Open) is { Count: > 0 } open && parameters.Budget is not { RefusedFaces: > 0 })
         {
-            long limit = firstWork.Done;
-            second = Remade(first, open, crossed, limit, secondRange, out bool isOverBeside);
+            var work = new MeshWork(Math.Max(WorkFloors.All, firstWork.Done), Math.Max(WorkFloors.Vain, firstWork.Done));
+            SecondWork = work;
+            second = Remade(first, open, crossed, work, secondRange, out bool isOverBeside);
             if (isOverBeside)
             {
                 // The faces beside the mended ones took it over the limit, as they may do with no new points either. How much
@@ -93,9 +94,9 @@ internal class MeshContext : ToolContext
                 }
 
                 rest = new ProgressRange();
-                if (firstWork.Done > Math.Max(limit, SecondWork!.Done > WorkFloors.All ? WorkFloors.All : WorkFloors.Vain))
+                if (work.Raise(firstWork.Done))
                 {
-                    second = Remade(first, open, crossed, firstWork.Done, scope.Next(), out _);
+                    second = Remade(first, open, crossed, work, scope.Next(), out _);
                 }
             }
         }
@@ -135,16 +136,16 @@ internal class MeshContext : ToolContext
 
     // The shape's model made again, no crossing let by on the open faces, and meshed. Null where that leaves as many of the
     // faces that crossed open or unmeshed, loses one of them, turns triangles of one over against its surface (as an outline
-    // that truly crosses itself does), or takes more triangles than are allowed, or more work than the first mesh did (limit)
-    // and the least allowed, or the user breaks it off. A face given up is left as the first model has it. isOverBeside:
-    // whether all was well but for the work, which passed the limit in the faces beside those that crossed
-    private ModelModel? Remade(ModelModel first, List<int> open, List<int> crossed, long limit, ProgressRange range, out bool isOverBeside)
+    // that truly crosses itself does), or takes more triangles than are allowed, or more work, or
+    // the user breaks it off. A face given up is left as the first model has it. isOverBeside: whether all was well but for the
+    // work, which passed the limit in the faces beside those that crossed
+    private ModelModel? Remade(ModelModel first, List<int> open, List<int> crossed, MeshWork work, ProgressRange range, out bool isOverBeside)
     {
         isOverBeside = false;
         int faults = crossed.Count(i => IsFaulty(first.GetFace(i)));
         ToolParameters parameters = GetParameters();
         parameters.Budget = parameters.Budget?.Another();
-        MeshWork work = parameters.Work = SecondWork = new MeshWork(Math.Max(WorkFloors.All, limit), Math.Max(WorkFloors.Vain, limit));
+        parameters.Work = work;
         using ProgressScope scope = new(range, null, 2);
         bool isBeside = false;
         try
@@ -166,6 +167,7 @@ internal class MeshContext : ToolContext
             }
 
             isBeside = true;
+            work.FreeVain();
             return Mesh(Faces(model, _ => true), scope.Next()) ? model : null;
 
             // Of the faces whose outlines were divided, those not given up (a flat crossing the healer lets by meshes whole as a rule)

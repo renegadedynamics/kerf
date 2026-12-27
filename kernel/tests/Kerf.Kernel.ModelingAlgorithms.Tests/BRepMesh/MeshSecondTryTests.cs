@@ -141,6 +141,26 @@ public class MeshSecondTryTests
         }
     }
 
+    // An attempt made again goes on with the count of the one before: nothing is allowed twice
+    [Fact]
+    public void A_raised_limit_covers_both_attempts_and_isnt_raised_where_the_second_would_reach_it_again()
+    {
+        var work = new MeshWork(1000, 100);
+        Assert.Throws<MeshAttemptOverException>(() => work.Count(1200, 0));
+        Assert.False(work.Raise(2001));
+        Assert.True(work.Raise(3000));
+        Assert.Equal((1000, 0, false), (work.Done, work.Vain, work.IsOver));
+        work.Count(2000, 100);
+        Assert.Throws<MeshAttemptOverException>(() => work.Count(1, 0));
+
+        var other = new MeshWork(1000, 100);
+        other.Count(100, 100);
+        other.FreeVain();
+        other.Count(900, 900);
+        Assert.False(other.IsOver);
+        Assert.Throws<MeshAttemptOverException>(() => other.Count(1, 1));
+    }
+
     [Fact]
     public void A_face_given_up_keeps_its_first_mesh_and_the_others_are_mended()
     {
