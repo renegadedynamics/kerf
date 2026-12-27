@@ -87,43 +87,34 @@ internal abstract partial class FilletBuilderBase
             return null;
         }
 
-        // Where a wall's surface meets both contacts where they end, OCCT's end is that wall's already
-        var stops = new bool[2];
-        var atEnd = new bool[2];
+        // Between two walls the chamfer stops at the one its surface has to go on least far to end it: the one it meets nearest the
+        // vertex. A slab's front that leans back a little under an upright's would else take the end from the slab's top, and leave the
+        // upright's edge sharp for many times the chamfer's width
+        Point3D tip = Tool.Pnt(vtx);
+        double[] far = [double.PositiveInfinity, double.PositiveInfinity];
         for (int i = 0; i < 2; i++)
         {
-            stops[i] = walls[i] && Stops(i, out atEnd[i]);
-        }
-        if (!(stops[0] || stops[1]) || atEnd[0] || atEnd[1])
-        {
-            return null;
-        }
-        int on = stops[0] ? 0 : 1;
-        if (stops[0] && stops[1])
-        {
-            // Between two walls the chamfer stops at the first it meets, going out along its edge
-            var course = new EdgeCurveAdaptor(ending);
-            course.D1(Tool.Parameter(vtx, ending), out Point3D _, out Vector3D way);
-            if (Exploration.FirstVertex(ending).IsSame(vtx))
+            if (walls[i] && !Stops(i, out far[i]))
             {
-                way = way.Reversed();
+                return null; // that wall's surface meets both contacts where they end: OCCT's end is on it already
             }
-            double further = way.Dot(new Vector3D(fd.Vertex(isfirst, 1).Point(), fd.Vertex(isfirst, 2).Point()));
-            on = further >= 0 ? 0 : 1;
         }
-        return OtherEdge(across[on], vtx, OtherEdge(beside[on], vtx, ending)!.Value) is { } next ? new WallEnd(on + 1, across[on], next) : null;
+        int on = far[0] <= far[1] ? 0 : 1;
+        return !double.IsPositiveInfinity(far[on]) && OtherEdge(across[on], vtx, OtherEdge(beside[on], vtx, ending)!.Value) is { } next
+            ? new WallEnd(on + 1, across[on], next) : null;
 
-        // True if the surface of the wall on face i meets the contact on the other face before that contact's end; there: at its end
-        bool Stops(int i, out bool there)
+        // False if the contact on the other face ends on the surface of the wall on face i. Else how far from the vertex it meets that
+        // surface before its end, infinite if it doesn't
+        bool Stops(int i, out double away)
         {
-            there = false;
+            away = double.PositiveInfinity;
             FaceInterference contact = fd.Interference(2 - i);
             CommonPoint end = fd.Vertex(isfirst, 2 - i);
 
             // Where the contact doesn't leave its face by the edge at the vertex, OCCT ends the chamfer at the wall already
             if (contact.LineIndex() == 0 || !end.IsOnArc || !end.Arc().IsSame(OtherEdge(beside[1 - i], vtx, ending)!.Value))
             {
-                return false;
+                return true;
             }
             Curve3D line = dStr.Curve(contact.LineIndex()).Curve();
             var surface = new FaceSurfaceAdaptor();
@@ -131,10 +122,17 @@ internal abstract partial class FilletBuilderBase
             CurveAdaptor along = line.IsPeriodic ? new CurveAdaptor(line) : new CurveAdaptor(line, contact.FirstParameter(), contact.LastParameter());
             var nearest = new ExtPS(end.Point(), surface, _tolapp3d, _tolapp3d, ExtFlag_MIN);
             int index = nearest.NearestIndex();
-            there = index != 0 && nearest.SquareDistance(index) <= _tolapp3d * _tolapp3d;
+            if (index != 0 && nearest.SquareDistance(index) <= _tolapp3d * _tolapp3d)
+            {
+                return false;
+            }
             Point2D onWall = new();
             double at = fd.Interference(i + 1).Parameter(isfirst);
-            return !there && Update(surface, along, ref contact, ref end, ref onWall, isfirst, ref at);
+            if (Update(surface, along, ref contact, ref end, ref onWall, isfirst, ref at))
+            {
+                away = end.Point().DistanceTo(tip);
+            }
+            return true;
         }
 
         bool Beside(Edge edge, Face face)

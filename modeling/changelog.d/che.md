@@ -1,0 +1,8 @@
+### Fixed: a chamfer cut past the end of its edge into the wall the edge ends at (lane CHE)
+
+- **Fixed: `Chamfer` stops at its picked edge's end** (kernel decision 87801). Where the edge ran out from an upright at a
+  slope, or the upright leaned out over it, the chamfer went on into the upright, valid and without a warning; a concave
+  edge's fill ran on in the same way. It now ends in the plane of the upright's side.
+- **Upgrade note: chamfers whose edge ends at a wall can come out smaller** (a slab with cut corners under an upright:
+  32607.95 before, 32608.370 now). Chamfers that don't end at a wall are the same, and some that were refused now build.
+  Fillets are not changed.
