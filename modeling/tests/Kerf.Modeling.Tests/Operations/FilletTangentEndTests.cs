@@ -1,0 +1,141 @@
+using Kerf.Fillets;
+using Kerf.Geometry;
+using Kerf.Modeling;
+using static Kerf.Modeling.Operations;
+
+namespace Kerf.Modeling.Tests.Operations;
+
+/// <summary>
+/// Lane RCF: a bar with a round boss as wide as the bar, whose sides run tangent into the boss (cause F1 of the rig: 32 fillets SolidCore builds and
+/// Kerf refused). Kernel decisions 88701 to 88705. Every volume is worked out by slices of the round, apart from the kernel.
+/// </summary>
+public class FilletTangentEndTests
+{
+    private static readonly Alignment Min3 = new(Align.Minimum, Align.Minimum, Align.Minimum);
+    private static readonly Alignment CenterCenterMin = new(Align.Center, Align.Center, Align.Minimum);
+
+    // A bar 40 or 80 x 16 x 10 along x, and a boss of 8 to z = 20 at x = 40, its cylinder's seam at an angle from the x axis
+    private static Part Peg(double seam = 0, double length = 40) =>
+        new Box(length, 16, 10, align: Min3) + (Placement.Translation(40, 8, 0) * (Placement.Rotation(z: Angle.FromDegrees(seam)) * new Cylinder(8, 20, align: CenterCenterMin)));
+
+    private static Edge TopEdge(Part peg, double y) =>
+        peg.Edges().Single(e => e.GeometryKind == GeometryKind.Line && Math.Abs(e.PositionAt(0.5).Y - y) < 1e-6 && Math.Abs(e.PositionAt(0.5).Z - 10) < 1e-6 && e.Length > 20);
+
+    // The boss's foot on the bar's top: every arc of it at z = 10 that isn't inside the bar's end
+    private static Edge[] Foot(Part peg, double length = 40) =>
+        [.. peg.Edges().Where(e => e.GeometryKind == GeometryKind.Circle && Math.Abs(e.PositionAt(0.5).Z - 10) < 1e-6 && e.PositionAt(0.5).X < length - 1e-6
+                                   && Math.Abs(e.PositionAt(0.5).DistanceTo(new Point3D(40, 8, 10)) - 8) < 1e-6)];
+
+    // How far a round, or a chamfer, of size d is above its face at x from its contact
+    private static double Section(double d, double x, bool chamfer) => chamfer ? d - x : d - Math.Sqrt(Math.Max(0, d * d - (d - x) * (d - x)));
+
+    // By slices, their widths squared at the edge where the section is steep
+    private static double Slices(double d, Func<double, double> across, bool chamfer)
+    {
+        const int n = 20000;
+        double sum = 0;
+        for (int i = 0; i < n; i++)
+        {
+            double u = (i + 0.5) / n, x = d * u * u;
+            sum += Section(d, x, chamfer) * across(x) * 2 * d * u / n;
+        }
+        return sum;
+    }
+
+    // Off a top edge: at y from the side, the bar runs from x = 0 to the boss
+    private static double Taken(double d, bool chamfer) => Slices(d, y => 40 - Math.Sqrt(64 - (8 - y) * (8 - y)), chamfer);
+
+    // On half the foot: at x from the boss, the arc of 8 + x within the bar's sides
+    private static double Added(double d, bool chamfer) => Slices(d, x => 2 * (8 + x) * Math.Asin(8 / (8 + x)), chamfer);
+
+    private static void Is(Result<Part> made, double volume)
+    {
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.True(made.Value.IsValid);
+        Assert.Equal(volume, made.Value.Volume, 1e-6 * volume);
+    }
+
+    [Theory]
+    [InlineData(2.0, 0.0, false)]
+    [InlineData(0.3, 0.0, false)]
+    [InlineData(4.5, 180.0, false)]
+    [InlineData(2.0, 90.0, false)]
+    [InlineData(2.0, 270.0, false)]
+    [InlineData(2.0, 0.0, true)]
+    [InlineData(1.0, 270.0, true)] // the seam on the tangent line itself
+    [InlineData(1.0, 90.0, true)]
+    [InlineData(4.5, 180.0, true)]
+    public void A_top_edge_ends_at_the_boss_its_face_runs_tangent_into(double size, double seam, bool chamfer)
+    {
+        Part peg = Peg(seam);
+        double one = Taken(size, chamfer);
+        foreach (double y in (double[])[0, 16])
+        {
+            Is(Made(peg, [TopEdge(peg, y)], size, chamfer), peg.Volume - one);
+        }
+        Is(Made(peg, [TopEdge(peg, 0), TopEdge(peg, 16)], size, chamfer), peg.Volume - 2 * one);
+    }
+
+    [Theory]
+    [InlineData(2.0, 0.0, false)]
+    [InlineData(0.3, 0.0, false)]
+    [InlineData(4.5, 180.0, false)]
+    [InlineData(2.0, 90.0, false)] // 9433.315 for 9434.384, valid and silent, with one end settled and the other guessed
+    [InlineData(2.0, 100.0, false)] // the round's contact leaves the bar on the second edge of the foot
+    [InlineData(2.0, 0.0, true)]
+    [InlineData(1.0, 90.0, true)]
+    [InlineData(4.5, 100.0, true)]
+    public void The_foot_of_the_boss_ends_on_the_bars_sides(double size, double seam, bool chamfer)
+    {
+        Part peg = Peg(seam);
+        Is(Made(peg, Foot(peg), size, chamfer), peg.Volume + Added(size, chamfer));
+    }
+
+    [Theory]
+    [InlineData(2.0, 0.0, false)]
+    [InlineData(4.5, 90.0, false)]
+    [InlineData(2.0, 45.0, true)]
+    public void The_foot_of_a_boss_in_the_middle_of_the_bar_is_built_on_both_sides(double size, double seam, bool chamfer)
+    {
+        Part peg = Peg(seam, 80);
+        Edge[] foot = Foot(peg, 80);
+        Is(Made(peg, foot, size, chamfer), peg.Volume + 2 * Added(size, chamfer));
+        Is(Made(peg, foot.Where(e => e.PositionAt(0.5).X < 40), size, chamfer), peg.Volume + Added(size, chamfer));
+    }
+
+    // Together, the ball at the foot rolls over the top edge's round: what the two give one after the other. SolidCore gives 9399.383293 at 2 and
+    // 9305.429 at 5; ending one edge right and guessing at the other gave 9402.436 and 9332.014, valid
+    [Theory]
+    [InlineData(1.0, 0.0, 9412.006916)]
+    [InlineData(2.0, 0.0, 9399.383264)]
+    [InlineData(2.0, 90.0, 9399.383264)]
+    [InlineData(2.0, 180.0, 9399.383264)]
+    [InlineData(2.0, 270.0, 9399.383264)]
+    [InlineData(5.0, 0.0, 9305.429624)]
+    public void A_top_edge_and_the_foot_together_are_what_they_are_one_after_the_other(double radius, double seam, double volume)
+    {
+        Part peg = Peg(seam);
+        Is(Fillet(peg, [TopEdge(peg, 0), .. Foot(peg)], radius), volume);
+        Part first = Fillet(peg, [TopEdge(peg, 0)], radius).Value;
+        Is(Fillet(first, Foot(first), radius), volume);
+        if (radius < 5)
+        {
+            // Both top edges with it: as much again off the other side, the two corners apart from one another
+            Is(Fillet(peg, [TopEdge(peg, 0), TopEdge(peg, 16), .. Foot(peg)], radius), 2 * volume - peg.Volume - Added(radius, false));
+        }
+    }
+
+    // Two chamfers that meet there aren't told apart from one after the other: refused, saying to do so
+    [Fact]
+    public void A_top_edges_chamfer_and_the_foots_together_are_refused_and_build_one_after_the_other()
+    {
+        Part peg = Peg();
+        var together = Chamfer(peg, [TopEdge(peg, 0), .. Foot(peg)], 2);
+        Assert.True(together.IsFailure);
+        Assert.Contains("the convex ones first", together.Error?.Message, StringComparison.Ordinal);
+        Part first = Chamfer(peg, [TopEdge(peg, 0)], 1).Value;
+        Is(Chamfer(first, Foot(first), 2), 9432.066057);
+    }
+
+    private static Result<Part> Made(Part part, IEnumerable<Edge> edges, double size, bool chamfer) => chamfer ? Chamfer(part, edges, size) : Fillet(part, edges, size);
+}

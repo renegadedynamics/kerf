@@ -29,7 +29,7 @@ internal static partial class FilletLimits
             return null;
         }
         double radius = specs[0].Radius;
-        if (specs.Any(s => s.Radius != radius) || Reseam(shape, specs) is not { } reseamed)
+        if (specs.Any(s => s.Radius != radius) || Reseam(shape, [.. specs.Select(static s => s.Edge)]) is not { } reseamed)
         {
             return null;
         }
@@ -169,13 +169,13 @@ internal static partial class FilletLimits
 
     /// <summary>Whether an edge asked for ends on a face's seam, where the face's surface closes on itself: where ChFi3d fails (OCCT
     /// #26655), and what the failure says if the seam couldn't be moved.</summary>
-    public static bool EndsOnSeam(Shape shape, EdgeFillet[] specs)
+    public static bool EndsOnSeam(Shape shape, IReadOnlyList<Edge> asked)
     {
         var ends = new HashSet<Shape>(ShapeHasher.Instance);
-        foreach (EdgeFillet spec in specs)
+        foreach (Edge one in asked)
         {
             // A whole circle's one vertex is always its face's seam's, and ChFi3d builds those
-            Vertex[] own = [.. spec.Edge.AllVertices()];
+            Vertex[] own = [.. one.AllVertices()];
             if (own.Length < 2)
             {
                 continue;
@@ -200,18 +200,18 @@ internal static partial class FilletLimits
     }
 
     // For the tests: the shape with its seams moved, as the stage would ask ChFi3d of it
-    internal static Shape? ReseamedForTests(Shape shape, EdgeFillet[] specs) => Reseam(shape, specs)?.Remade;
+    internal static Shape? ReseamedForTests(Shape shape, EdgeFillet[] specs) => Reseam(shape, [.. specs.Select(static s => s.Edge)])?.Remade;
 
     // The shape with each cylinder's, cone's or sphere's seam that ends at a vertex of an edge asked for moved away; the same solid
-    private static (Shape Remade, ReShape Reshape, History History)? Reseam(Shape shape, EdgeFillet[] specs)
+    private static (Shape Remade, ReShape Reshape, History History)? Reseam(Shape shape, IReadOnlyList<Edge> edges)
     {
         // The faces whose seam ends at a vertex of an edge asked for
         var ends = new HashSet<Shape>(ShapeHasher.Instance);
         var asked = new HashSet<Shape>(ShapeHasher.Instance);
-        foreach (EdgeFillet spec in specs)
+        foreach (Edge edge in edges)
         {
-            asked.Add(spec.Edge);
-            foreach (Vertex vertex in spec.Edge.AllVertices())
+            asked.Add(edge);
+            foreach (Vertex vertex in edge.AllVertices())
             {
                 ends.Add(vertex);
             }
