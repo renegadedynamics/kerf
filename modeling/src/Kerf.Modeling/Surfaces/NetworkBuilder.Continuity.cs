@@ -14,7 +14,7 @@ internal static partial class NetworkBuilder
     private const int ThroughPoints = 512;
 
     private static (Face Face, NetworkSurfaceReport Report) Continuous(Request request, List<Strand> sections, List<Strand> rails, AppliedTolerance applied,
-                                                                       double cornerGap, Shape[] shapes, CancellationToken token,
+                                                                       double cornerGap, Shape[] shapes, CancellationToken token, Form form,
                                                                        (GordonSurface Surface, Measured Measure)? compact = null)
     {
         double tolerance = applied.Value;
@@ -38,22 +38,21 @@ internal static partial class NetworkBuilder
         // approximate either way), which places every curve on the fill's domain
         GordonSurface? gordon = compact?.Surface;
         Measured? measure = compact?.Measure;
-        Result<GordonSurface> made = compact is null ? Surfaces.Gordon([.. sections.Select(c => c.Curve)], [.. rails.Select(c => c.Curve)], tolerance) : compact.Value.Surface;
+        var (made, taken) = compact is null ? Gordon([.. sections.Select(c => c.Curve)], [.. rails.Select(c => c.Curve)], sections, rails, tolerance, false, form, shapes, token)
+            : (compact.Value.Surface, null);
         if (compact is not null)
         {
         }
         else if (made.TryGetValue(out var exact))
         {
-            CheckPoles(exact.Surface, shapes);
-            var measured = Measure(exact.Surface, sections, rails, exact, tolerance, token);
-            if (measured.Stated <= tolerance)
-                (gordon, measure) = (exact, measured);
+            if (taken!.Stated <= tolerance)
+                (gordon, measure) = (exact, taken);
         }
         else if (!(made.Error!.TryGetValue("approximate", out var a) && a == 1))
             throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.NetworkFailed, string.Create(CultureInfo.InvariantCulture,
                     $"The kernel couldn't build the network surface through curves that cross once each, which places them for the variational fill: {made.Error!.Message}"))
                 .WithShapes(shapes), made.Error!]);
-        if (gordon is null && Fitted(sections, rails, tolerance, token) is { } fitted && fitted.Measure.Stated <= tolerance)
+        if (gordon is null && Fitted(sections, rails, tolerance, form, token) is { } fitted && fitted.Measure.Stated <= tolerance)
             (gordon, measure) = (fitted.Surface, fitted.Measure);
         if (gordon is null || measure is null)
             throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.NetworkInexact, string.Create(CultureInfo.InvariantCulture,
@@ -91,7 +90,8 @@ internal static partial class NetworkBuilder
 
         // The inner curves, each sampled and placed on the reference by its nearest point, marching along it
         var inner = all.Where(c => !boundary.Contains(c)).ToList();
-        var seeds = SeedGrid(reference);
+        var sheet = new NetworkSheet(reference);
+        var seeds = SeedGrid(sheet);
         var curves = new List<PatchBuilder.ThroughCurve>();
         foreach (var strand in inner)
         {
@@ -103,8 +103,8 @@ internal static partial class NetworkBuilder
             {
                 t[k] = strand.Range.Minimum + (strand.Range.Maximum - strand.Range.Minimum) * k / ThroughPoints;
                 var p = strand.Curve.Evaluate(t[k]);
-                var near = NearestOn(reference, p, u, v);
-                if (near.At.DistanceTo(p) > tolerance && Seed(seeds, p) is var again && NearestOn(reference, p, again.U, again.V) is var other
+                var near = NearestOn(sheet, p, u, v);
+                if (near.At.DistanceTo(p) > tolerance && Seed(seeds, p) is var again && NearestOn(sheet, p, again.U, again.V) is var other
                     && other.At.DistanceTo(p) < near.At.DistanceTo(p))
                     near = other;
                 (u, v) = (near.U, near.V);

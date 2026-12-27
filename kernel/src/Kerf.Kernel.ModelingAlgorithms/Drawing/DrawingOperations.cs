@@ -82,8 +82,9 @@ public static class DrawingOperations
             {
                 double tolerance = options.Tolerance ?? size / 2000;
                 List<SightSample>? samples = options.CheckVisibility ? [] : null;
-                var drawing = new LineDrawing(camera, Exact(inputs, projector, options, tolerance, samples, cancellationToken));
-                if (samples is not null && SightLines.Wrong(inputs, camera, samples, size, 2 * tolerance, cancellationToken) is { } wrong)
+                List<DrawnEdge> drawn = Exact(inputs, projector, options, tolerance, samples, cancellationToken);
+                var drawing = new LineDrawing(camera, drawn);
+                if (samples is not null && SightLines.Wrong(inputs, camera, samples, drawn, size, 2 * tolerance, cancellationToken) is { } wrong)
                 {
                     return Result<LineDrawing>.Invalid(drawing, wrong);
                 }
@@ -155,6 +156,11 @@ public static class DrawingOperations
         {
             foreach ((LineKind kind, int type) in Kinds)
             {
+                if (kind == LineKind.Seam && !options.IncludeSeams)
+                {
+                    continue;
+                }
+
                 collector.Collect(kind, type, visible: true);
                 if (options.IncludeHidden)
                 {
@@ -426,6 +432,11 @@ public static class DrawingOperations
                 : regn && !outl ? LineKind.Seam
                 : reg1 && !outl ? LineKind.Smooth
                 : LineKind.Sharp;
+            if (kind == LineKind.Seam && !options.IncludeSeams)
+            {
+                continue;
+            }
+
             if (targetMap is not null && targetMap.IndexOf(s) is int index and >= 0)
             {
                 s = inputMap![index];

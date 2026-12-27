@@ -46,6 +46,7 @@ public static class Kerf.Exchange.ExchangeDiagnostics
   public static DiagnosticCode NothingDone { get; }
   public static DiagnosticCode OutOfRange { get; }
   public static DiagnosticCode PartNotWritten { get; }
+  public static DiagnosticCode PrecisionLost { get; }
   public static DiagnosticCode PrimitiveSkipped { get; }
   public static DiagnosticCode RootScaled { get; }
   public static DiagnosticCode SolidNotClosed { get; }
@@ -1744,6 +1745,7 @@ public static class Kerf.Booleans.BooleanChecks
 public readonly struct Kerf.Booleans.BooleanChecks.Scope : IDisposable
   public void Dispose()
 public static class Kerf.Booleans.BooleanDiagnostics
+  public static DiagnosticCode CurveRanAway { get; }
   public static DiagnosticCode EmptyResult { get; }
   public static DiagnosticCode Failed { get; }
   public static DiagnosticCode LooseInput { get; }
@@ -1831,6 +1833,7 @@ public static class Kerf.Construction.ConstructionDiagnostics
   public static DiagnosticCode FillSlopeKink { get; }
   public static DiagnosticCode FillUndetermined { get; }
   public static DiagnosticCode FillUnmeasured { get; }
+  public static DiagnosticCode GordonCreased { get; }
   public static DiagnosticCode GordonFailed { get; }
   public static DiagnosticCode HelixFailed { get; }
   public static DiagnosticCode HelixToleranceExceeded { get; }
@@ -1904,6 +1907,7 @@ public sealed record Kerf.Construction.GordonSurface : IEquatable<GordonSurface>
   public ImmutableArray<double> ProfileParameters { get; init; }
   public bool IsApproximate { get; init; }
   public double ContactGap { get; init; }
+  public Result<GordonSurface>? Creased()
 public sealed record Kerf.Construction.HelixOptions : IEquatable<HelixOptions>
   public HelixOptions()
   public Continuity Continuity { get; init; }
@@ -2188,6 +2192,7 @@ public sealed record Kerf.Drawing.DrawingOptions : IEquatable<DrawingOptions>
   public MeshOptions? Mesh { get; init; }
   public bool CheckVisibility { get; init; }
   public bool IncludeHidden { get; init; }
+  public bool IncludeSeams { get; init; }
   public double? Tolerance { get; init; }
   public int IsoLineCount { get; init; }
   public static DrawingOptions Default { get; }

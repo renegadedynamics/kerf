@@ -6,6 +6,7 @@ using Kerf.Engine.Healing.Analysis;
 using Kerf.Healing;
 using Kerf.Engine.Measurement;
 using Kerf.Engine.Topology;
+using Kerf.Engine.Topology.Adaptors;
 using Kerf.Measurement;
 using Kerf.Meshing;
 using Kerf.Topology;
@@ -96,7 +97,9 @@ public static partial class BooleanOperations
     /// of volumes and is valid with no edge's tolerance grown so, and no vertex's past twice the given result's; null otherwise
     /// (decision 2820). Where a fit was kept past its tolerance on the way (deciding whether to make it again bounds the
     /// faces again) and no retried result is given, a failure carrying that warning
-    /// (<see cref="Kerf.Geometry.GeometryDiagnostics.ConversionInexact"/>) instead of null, so the warning is never dropped. Its spherical faces have new seams and poles, so edges and vertices on them differ from the inputs': an
+    /// (<see cref="Kerf.Geometry.GeometryDiagnostics.ConversionInexact"/>) instead of null, so the warning is never dropped. Where the retry met a curve that runs
+    /// round a surface many times over and <paramref name="result"/> couldn't be proved right, an invalid result holding it
+    /// (<see cref="DiagnosticCode.InvalidResult"/>), which the caller refuses. Its spherical faces have new seams and poles, so edges and vertices on them differ from the inputs': an
     /// edge may come back split where a new seam crosses it. The kernel's checked Booleans do this themselves; this is for a
     /// caller that makes its own result of them, as Kerf.Modeling does.
     /// </summary>
@@ -113,11 +116,13 @@ public static partial class BooleanOperations
         {
             return NoneMade(fits, null, null);
         }
-        using ParallelVolumes.Scope parallel = ParallelVolumes.Enter(options?.ParallelVolumes);
-        using Cancellation.Scope cancel = Cancellation.Enter(Cancellation.Effective(cancellationToken));
-        // Its checks share their faces' work (decision 3124)
-        using BooleanChecks.Scope checks = BooleanChecks.Use();
-        Result<ShapeWithHistory<Shape>> made = InexactFits.Watched(() => WithSpheresTurned(kind, arguments, tools, options, cancellationToken, why ? result : null, result) ?? Result<ShapeWithHistory<Shape>>.Failure(Failure));
+        // Where none is made the caller keeps the result it gave, which is judged in its place
+        Result<ShapeWithHistory<Shape>> made = InexactFits.Watched(() => Judged(kind, arguments, tools, options, cancellationToken,
+            () => WithSpheresTurned(kind, arguments, tools, options, cancellationToken, why ? result : null, result) ?? Result<ShapeWithHistory<Shape>>.Failure(Failure), kept: result));
+        if (made.TryGetInvalid(out _))
+        {
+            return made;
+        }
         if (made.IsFailure)
         {
             return NoneMade(fits, made.Error, made.Diagnostics.FirstOrDefault(TurnedSeams.IsFault));
@@ -604,7 +609,8 @@ public static partial class BooleanOperations
         // check of the tolerance's growth, which bounds the result's faces (A1b-K review 1, decision 3010)
         Result<ShapeWithHistory<Shape>> made = InexactFits.Watched(() =>
         {
-            Result<ShapeWithHistory<Shape>> solids = RunSolids(operation, arguments, tools, options, progress, cancellationToken);
+            Result<ShapeWithHistory<Shape>> solids = Judged(RuleOf(operation), arguments, tools, options, cancellationToken,
+                () => RunSolids(operation, arguments, tools, options, progress, cancellationToken));
             // An input loose beside the solids, which the check can't see past, says so, checked or not (decision 3147)
             if (BooleanVolumes.LooseInput(arguments, tools) is { } loose)
             {
@@ -624,11 +630,6 @@ public static partial class BooleanOperations
     private static Result<ShapeWithHistory<Shape>> RunSolids(BooleanOperation operation, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools,
                                                   BooleanOptions? options, IProgress<double>? progress, CancellationToken cancellationToken)
     {
-        using ParallelVolumes.Scope parallel = ParallelVolumes.Enter(options?.ParallelVolumes);
-        // The check and the attempts made again obey the operation's token, as the Boolean itself does (decision 1855)
-        using Cancellation.Scope cancel = Cancellation.Enter(Cancellation.Effective(cancellationToken));
-        // The check and those of the attempts made again share their faces' work (decision 3124)
-        using BooleanChecks.Scope checks = BooleanChecks.Use();
         // A periodic face's seam that runs within a few tolerances along a plane face of the other inputs is moved away from it
         // first, as a split's is: the sliver between them is narrower than a tolerance, and a cut, common or fuse by a box
         // whose face is 1e-4 rad from a torus's seam lost it, wrong by the sliver and within the check's band. Only along
@@ -781,7 +782,8 @@ public static partial class BooleanOperations
                 continue;
             }
             if ((options is { CheckResult: false } && !closed.Shape.Validate().IsValid)
-                || BooleanVolumes.CheckAgain(rule, arguments, tools, closed.Shape, options?.FuzzyTolerance ?? 0) is not null)
+                || BooleanVolumes.CheckAgain(rule, arguments, tools, closed.Shape, options?.FuzzyTolerance ?? 0) is not null
+                || Unproved(rule, arguments, tools, closed.Shape))
             {
                 refused = true;
                 continue;
@@ -930,22 +932,86 @@ public static partial class BooleanOperations
     {
         KernelArgumentNullException.ThrowIfNull(arguments);
         KernelArgumentNullException.ThrowIfNull(tools);
-        using ParallelVolumes.Scope parallel = ParallelVolumes.Enter(options?.ParallelVolumes);
-        using Cancellation.Scope cancel = Cancellation.Enter(Cancellation.Effective(cancellationToken));
-        // Its checks share their faces' work (decision 3124)
-        using BooleanChecks.Scope checks = BooleanChecks.Use();
-        return InexactFits.Watched(() => Again(kind, arguments, tools, options, cancellationToken) is { } again
-            ? ClosedAtTheSource(kind, arguments, tools, options, again, cancellationToken)
-            : Result<ShapeWithHistory<Shape>>.Failure(Diagnostic.Error(BooleanDiagnostics.Failed,
-                                                            "This Boolean was wrong, and wrong again made the other way round and with fuzzy values.")));
+        return InexactFits.Watched(() => Judged(kind, arguments, tools, options, cancellationToken,
+            () => Again(kind, arguments, tools, options, cancellationToken) is { } again
+                ? ClosedAtTheSource(kind, arguments, tools, options, again, cancellationToken)
+                : Result<ShapeWithHistory<Shape>>.Failure(Diagnostic.Error(BooleanDiagnostics.Failed,
+                                                                "This Boolean was wrong, and wrong again made the other way round and with fuzzy values."))));
     }
+
+    // The one way out of every common, cut and fuse, made once and again, and of the retries a caller asks for by themselves
+    // (decision 86705). Where any attempt on the way was stopped or refused for a curve that ran away, or poles that only came
+    // near were turned, the result is one that Booleans of these shapes never came to before, so it is given only if it's
+    // proved: with no tolerance grown so far that it could hide a part of it, and right at points. One that isn't is made again,
+    // and is invalid if that fails. Every scope a Boolean's attempts and checks share is opened here, so that no way misses it.
+    // kept: what the caller keeps where nothing is made, judged in its place
+    private static Result<ShapeWithHistory<Shape>> Judged(BooleanKind? rule, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools,
+                                                          BooleanOptions? options, CancellationToken cancellationToken,
+                                                          Func<Result<ShapeWithHistory<Shape>>> make, Shape? kept = null)
+    {
+        using ParallelVolumes.Scope parallel = ParallelVolumes.Enter(options?.ParallelVolumes);
+        // The checks and the attempts made again obey the operation's token, as the Boolean itself does (decision 1855)
+        using Cancellation.Scope cancel = Cancellation.Enter(Cancellation.Effective(cancellationToken));
+        // The checks of all the attempts share their faces' work (decision 3124)
+        using BooleanChecks.Scope checks = BooleanChecks.Use();
+        using RunawayCurves.Scope runaways = RunawayCurves.Use();
+        Result<ShapeWithHistory<Shape>> result = make();
+        // A split, a section or a partition has no such proof: an attempt at one that met such a curve failed (see Run)
+        if (!RunawayCurves.Doubted || rule is not { } asked)
+        {
+            return result;
+        }
+        if (!result.TryGetValue(out ShapeWithHistory<Shape>? built))
+        {
+            return kept is { } first && !result.TryGetInvalid(out _) && !result.Diagnostics.Any(TurnedSeams.IsFault) && Unproved(asked, arguments, tools, first)
+                ? Result<ShapeWithHistory<Shape>>.Invalid(new ShapeWithHistory<Shape>(first, ShapeHistory.Empty), ProvedByNothing)
+                : result;
+        }
+        if (Unproved(asked, arguments, tools, built.Shape))
+        {
+            Result<ShapeWithHistory<Shape>>? again = Again(asked, arguments, tools, (options ?? BooleanOptions.Default) with { CheckResult = true }, cancellationToken);
+            if (again is not { } mended || !mended.TryGetValue(out ShapeWithHistory<Shape>? remade) || Unproved(asked, arguments, tools, remade.Shape))
+            {
+                return Result<ShapeWithHistory<Shape>>.Invalid(built, ProvedByNothing, result.Diagnostics);
+            }
+            result = mended;
+        }
+        return RunawayCurves.Met
+            ? result.WithWarning(Diagnostic.Warning(BooleanDiagnostics.CurveRanAway,
+                  "An attempt at this Boolean met a curve that runs round a surface many times over, and was stopped. The result was made without it, and is right at every point asked."))
+            : result;
+    }
+
+    // Whether a result needs the proof (see Judged) and doesn't pass it. Asked of each way of making a Boolean again too, so that
+    // the next is tried
+    private static bool Unproved(BooleanKind rule, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape result) =>
+        RunawayCurves.Doubted && !RunawayCurves.IsProved(result, () => !TooLoose(arguments, tools, result) && PointProof.Holds(rule, arguments, tools, result));
+
+    // Whether a result has an edge or a vertex too loose to be proved by points: past 300 times its inputs' tolerance and a
+    // thousandth of the smallest shape's size. What lies in a tolerance is on the boundary to every point asked, so they say
+    // nothing of it: a rod's union had an edge of 0.32, lost a hundredth of the rod's ball there, and passed them. Asked before
+    // the points, as it costs nothing
+    private static bool TooLoose(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape result)
+    {
+        double largest = Math.Max(EdgesTolerance(result), Vertices(result));
+        return largest > Approximated * Math.Max(Kerf.Geometry.Tolerances.Linear, BooleanVolumes.LargestTolerance(arguments, tools, null))
+               && largest > LooseOfSize * arguments.Concat(tools).Append(result).Min(static s =>
+                   s.BoundsOrThrow(optimal: false) is { IsEmpty: false } box ? box.Minimum.DistanceTo(box.Maximum) : 0);
+    }
+
+    // How large a part of the smallest shape's size a tolerance may be in a result proved by points
+    private const double LooseOfSize = 1e-3;
+
+    private static Diagnostic ProvedByNothing => Diagnostic.Error(DiagnosticCode.InvalidResult,
+        "An attempt at this Boolean met a curve that runs round a surface many times over, and the result made without it couldn't be proved right: it differs from the inputs at a point, or a tolerance of it has grown enough to hide a part of them.");
 
     // The ways of making again a Boolean proved wrong, in turn: the first that passes, or null
     private static Result<ShapeWithHistory<Shape>>? Again(BooleanKind rule, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools,
                                                BooleanOptions? options, CancellationToken cancellationToken, Shape? first = null) =>
         WithSpheresTurned(rule, arguments, tools, options, cancellationToken, first: first)
         ?? OtherWayRound(rule, arguments, tools, options, cancellationToken) ?? WithFuzzyValue(rule, arguments, tools, options, cancellationToken)
-        ?? WithCrossingsApart(rule, arguments, tools, options, cancellationToken);
+        ?? WithCrossingsApart(rule, arguments, tools, options, cancellationToken)
+        ?? WithSpheresTurned(rule, arguments, tools, options, cancellationToken, first: first, reach: TurnedSpheres.Nearby);
 
     // A Boolean made with the inputs' spheres turned, where a pole of one lies on the other inputs within ten times their
     // tolerances (decision 2820), kept if it's valid, passes the same check against the inputs as given, no edge's or vertex's
@@ -953,11 +1019,18 @@ public static partial class BooleanOperations
     // so had a section approximated to 1.75e-3, where the fuzzy way keeps 5e-6), and, standing in for a result right only to its grown tolerance, its
     // volume is that one's to within what that tolerance over its faces holds; its history from the inputs as given, through the
     // turning. It costs a look at the poles of the inputs' spheres, and a Boolean only where one lies on the other inputs
+    // The last of the ways turns poles that only come near the other inputs too, within a reach (decision 86703). No first result
+    // vouches for its vertices, which may be as loose as its edges, whose own bounds stand, and it is asked for at points too, as the Boolean it is compared with would lose the same crossing
     private static Result<ShapeWithHistory<Shape>>? WithSpheresTurned(BooleanKind rule, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools,
-                                                           BooleanOptions? options, CancellationToken cancellationToken, Shape? grown = null, Shape? first = null)
+                                                           BooleanOptions? options, CancellationToken cancellationToken, Shape? grown = null, Shape? first = null, double reach = 0)
     {
+        // The last way is only kept where it's proved for these very inputs, so it isn't tried where it can't be (decision 86703)
+        if (reach > 0 && !PointProof.Covers(arguments, tools))
+        {
+            return null;
+        }
         // A bug met in the turning fails the Boolean, as the seams' turning does (review 4's S1)
-        var spheresTurned = TurnedSpheres.Turn(arguments, tools, options?.FuzzyTolerance ?? 0, out Diagnostic? fault);
+        var spheresTurned = TurnedSpheres.Turn(arguments, tools, options?.FuzzyTolerance ?? 0, out Diagnostic? fault, reach);
         if (fault is not null)
         {
             return Result<ShapeWithHistory<Shape>>.Failure(fault);
@@ -977,12 +1050,18 @@ public static partial class BooleanOperations
         // again the ways a result made as given is
         Result<ShapeWithHistory<Shape>> result = ClosedAtTheSource(rule, turned.Arguments, turned.Tools, options,
                                                         Run((BuilderAlgo)again, turned.Arguments, options, null, cancellationToken), cancellationToken);
+        // The last way's stands in for a wrong result where none did before, so it's one to be proved (decision 86703)
+        if (reach > 0)
+        {
+            RunawayCurves.Doubt();
+        }
         if (!result.TryGetValue(out ShapeWithHistory<Shape>? built) || built is null || !built.Shape.Children.Any()
             || (options is { CheckResult: false } && !built.Shape.Validate().IsValid)
-            || Grown(arguments, tools, built.Shape, Vertices(grown ?? first))
+            || Grown(arguments, tools, built.Shape, reach > 0 ? EdgesTolerance(built.Shape) : Vertices(grown ?? first))
             || (grown is { } grownFirst && !WithinTolerance(grownFirst, built.Shape))
-            || !Consistent(rule, turned.Arguments, turned.Tools, built.Shape, options, cancellationToken)
-            || BooleanVolumes.CheckAgain(rule, arguments, tools, built.Shape, options?.FuzzyTolerance ?? 0) is not null)
+            || !Consistent(rule, turned.Arguments, turned.Tools, built.Shape, options, cancellationToken, always: reach > 0)
+            || BooleanVolumes.CheckAgain(rule, arguments, tools, built.Shape, options?.FuzzyTolerance ?? 0) is not null
+            || Unproved(rule, arguments, tools, built.Shape))
         {
             return null;
         }
@@ -995,11 +1074,13 @@ public static partial class BooleanOperations
     // their faces holds (decision 2820): the two share their intersections, and right they agree far closer (spheres 1e-5 apart
     // to 1e-11). A ball in a torus's tube 1e-5 off its circle, turned, was cut right and fused 60% of the difference out. One
     // more Boolean, only where a turned result is about to be kept; one of several on a side isn't asked
+    // The last way's (always) is asked with several on a side too, no two of which meet (PointProof.Covers), so their volumes are
+    // summed (decision 86703)
     // Made the other way round (swapped), the other Boolean is too, as its intersections are what the result's were (decision 3477)
     private static bool Consistent(BooleanKind rule, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape result,
-                                   BooleanOptions? options, CancellationToken cancellationToken, bool swapped = false)
+                                   BooleanOptions? options, CancellationToken cancellationToken, bool swapped = false, bool always = false)
     {
-        if (arguments.Count != 1 || tools.Count != 1)
+        if (!always && (arguments.Count != 1 || tools.Count != 1))
         {
             return true;
         }
@@ -1014,14 +1095,14 @@ public static partial class BooleanOperations
         {
             return false;
         }
-        double a = BooleanVolumes.VolumeOf(arguments[0]), b = BooleanVolumes.VolumeOf(tools[0]);
+        double a = arguments.Sum(BooleanVolumes.VolumeOf), b = tools.Sum(BooleanVolumes.VolumeOf);
         double r = MeasureOperations.VolumeOrNaN(result, SameVolumeMeasured);
         double o = built.Shape.Children.Any() ? MeasureOperations.VolumeOrNaN(built.Shape, SameVolumeMeasured) : 0;
         double expected = rule == BooleanKind.Fuse ? a + b - o : a - o;
         // Made with a fuzzy value, the two agree to what it moves over their faces (decision 3477: bug25983_1's fuse and common
         // at 6.9e-4, its faces stating 1e-7, agree to 4e-4 of 268 of area)
         double band = Math.Max(Math.Max(BooleanVolumes.LargestTolerance(arguments, tools, null), options?.FuzzyTolerance ?? 0), Kerf.Geometry.Tolerances.Linear)
-                      * (MeasureOperations.AreaOrNaN(arguments[0], SameVolumeMeasured) + MeasureOperations.AreaOrNaN(tools[0], SameVolumeMeasured));
+                      * arguments.Concat(tools).Sum(static s => MeasureOperations.AreaOrNaN(s, SameVolumeMeasured));
         return Math.Abs(r - expected) <= 0.1 * band + SameVolumeMeasured.Tolerance * (a + b);
     }
 
@@ -1079,7 +1160,8 @@ public static partial class BooleanOperations
             Result<ShapeWithHistory<Shape>> result = MadeApart(rule, arguments, tools, options, way, false, cancellationToken);
             if (!result.TryGetValue(out ShapeWithHistory<Shape>? built) || built is null || !built.Shape.Children.Any()
                 || (options is { CheckResult: false } && !built.Shape.Validate().IsValid)
-                || BooleanVolumes.CheckAgain(rule, arguments, tools, built.Shape, options?.FuzzyTolerance ?? 0) is not null)
+                || BooleanVolumes.CheckAgain(rule, arguments, tools, built.Shape, options?.FuzzyTolerance ?? 0) is not null
+                || Unproved(rule, arguments, tools, built.Shape))
             {
                 continue;
             }
@@ -1128,7 +1210,8 @@ public static partial class BooleanOperations
         // stating its fit's error, fused with its mirror, came out empty, and the other way round 54.0208, 0.017 short of the
         // union (54.04, measured along lines through both), its crossing's region built from faces that don't close
         if (!again.TryGetValue(out ShapeWithHistory<Shape>? built) || BooleanVolumes.CheckAgain(rule, arguments, tools, built.Shape, options?.FuzzyTolerance ?? 0) is not null
-            || !Consistent(rule, arguments, tools, built.Shape, options, cancellationToken, swapped: true))
+            || !Consistent(rule, arguments, tools, built.Shape, options, cancellationToken, swapped: true)
+            || Unproved(rule, arguments, tools, built.Shape))
         {
             return null;
         }
@@ -1199,7 +1282,8 @@ public static partial class BooleanOperations
             if (!result.TryGetValue(out ShapeWithHistory<Shape>? built) || BooleanVolumes.CheckAgain(rule, arguments, tools, built.Shape, options.FuzzyTolerance) is not null
                 || BooleanVolumes.ClaimsInside(rule, arguments, tools, built.Shape, fuzzy)
                 || EdgesTolerance(built.Shape) > TurnedSpheres.Band * (fuzzy + tolerance)
-                || !Consistent(rule, arguments, tools, built.Shape, options with { FuzzyTolerance = fuzzy }, cancellationToken))
+                || !Consistent(rule, arguments, tools, built.Shape, options with { FuzzyTolerance = fuzzy }, cancellationToken)
+                || Unproved(rule, arguments, tools, built.Shape))
             {
                 continue;
             }
@@ -1241,6 +1325,7 @@ public static partial class BooleanOperations
 
         bool unsimplified = false, suspect = false;
         Diagnostic? lost = null;
+        using RunawayCurves.Scope runaways = RunawayCurves.UseForAttempt();
         Result<ShapeWithHistory<Shape>> result = EngineOperation.Run<Shape>(range =>
         {
             operation.Build(range);
@@ -1292,6 +1377,11 @@ public static partial class BooleanOperations
             }
             return new EngineOutcome(done, operation.Shape, done ? operation.History() : null, operation.GetReport());
         }, Failure, progress, cancellationToken, options.CheckResult ? "The Boolean's result" : null);
+        // One that went on without the face or curve it was refused for lacks a part (decision 86705)
+        if (RunawayCurves.Met && !result.IsFailure)
+        {
+            return Result<ShapeWithHistory<Shape>>.Failure(Failure, result.Diagnostics);
+        }
 
         if (unsimplified)
         {

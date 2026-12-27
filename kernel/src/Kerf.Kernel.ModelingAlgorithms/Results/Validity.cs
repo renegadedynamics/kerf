@@ -3,6 +3,7 @@
 using Kerf.Engine.Healing.Checks;
 using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Brep;
+using Kerf.Geometry;
 using Kerf.Healing;
 using Kerf.Topology;
 
@@ -14,6 +15,20 @@ namespace Kerf.Engine.Foundation;
 /// </summary>
 internal static class Validity
 {
+    /// <summary>
+    /// Kerf (decision 83014): <paramref name="shape"/> as it was drawn, without its own placement, which is what is checked:
+    /// moving a part doesn't make it invalid, but the check compares coordinates against tolerances near 1e-7, and 100 km
+    /// from the origin a coordinate is only known to 1.5e-8. A mirrored or scaled placement is kept, as it isn't a move.
+    /// </summary>
+    internal static Shape Drawn(in Shape shape) =>
+        shape.IsDefault || shape.Placement.IsIdentity || !IsMove(shape.Placement.Transform) ? shape : shape.Located(new Placement());
+
+    /// <summary>A sub-shape of <see cref="Drawn"/>(<paramref name="shape"/>) where it is in <paramref name="shape"/> itself.</summary>
+    internal static Shape Back(in Shape sub, in Shape shape) =>
+        sub.IsDefault || shape.Placement.IsIdentity || !IsMove(shape.Placement.Transform) ? sub : sub.MovedAsPlacement(shape.Placement);
+
+    private static bool IsMove(in Transform3D t) => !t.IsNegative && Math.Abs(t.ScaleFactor - 1.0) <= Placement.ScalePrec();
+
     /// <summary>The error for <paramref name="shape"/> if it isn't valid (what it's called in <paramref name="what"/>), or null.</summary>
     public static Diagnostic? Problem(Shape shape, string what)
     {
@@ -25,7 +40,8 @@ internal static class Validity
         {
             // The report is only worth building for a fault. A check that finds none anywhere may skip the faces a whole check
             // found so before; one that finds something and skipped faces is made again in full (unit 13K)
-            var analyzer = Analyzer.Remembering(shape, true);
+            Shape drawn = Drawn(shape);
+            var analyzer = Analyzer.Remembering(drawn, true);
             if (analyzer.IsClean)
             {
                 return null;
@@ -33,7 +49,7 @@ internal static class Validity
 
             if (analyzer.SkippedFaces > 0)
             {
-                analyzer = new Analyzer(shape, true, true);
+                analyzer = new Analyzer(drawn, true, true);
             }
 
             return analyzer.IsValid() ? null : shape.Validate().ToDiagnostic(what);

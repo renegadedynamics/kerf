@@ -22,7 +22,7 @@ internal readonly record struct SightSample(int Index, Point3D At, Vector2D Alon
 internal static class SightLines
 {
     /// <summary>The error for the lines the check finds wrong, or null when it finds none.</summary>
-    public static Diagnostic? Wrong(List<Shape> shapes, Camera camera, List<SightSample> samples, double size, double beside,
+    public static Diagnostic? Wrong(List<Shape> shapes, Camera camera, List<SightSample> samples, List<DrawnEdge> edges, double size, double beside,
                                     CancellationToken cancellationToken)
     {
         if (samples.Count == 0)
@@ -105,7 +105,7 @@ internal static class SightLines
             return false;
         }
 
-        int wrong = 0, first = -1;
+        var found = new List<SightSample>();
         foreach (SightSample s in samples)
         {
             Cancellation.ThrowIfRequested(cancellationToken);
@@ -123,19 +123,74 @@ internal static class SightLines
                 continue;
             }
 
-            wrong++;
-            if (first < 0)
-            {
-                first = s.Index;
-            }
+            found.Add(s);
         }
 
-        if (wrong == 0)
+        if (found.Count == 0)
         {
             return null;
         }
 
+        // A covered line that lies on one rightly visible changes nothing drawn: where two pipes cross, the far half of the
+        // curve they meet in and the far rim lie on the near rim (decision 87614)
+        var suspect = new HashSet<int>();
+        foreach (SightSample s in found)
+        {
+            suspect.Add(s.Index);
+        }
+
+        found.RemoveAll(s => s.Visible && OnAnother(edges, s.Index, suspect, touching));
+        if (found.Count == 0)
+        {
+            return null;
+        }
+
+        int wrong = found.Count, first = found[0].Index;
+
         return Diagnostic.Error(DrawingDiagnostics.VisibilityWrong,
             $"{wrong} of the drawing's {samples.Count} lines are drawn visible where the shapes cover them, or hidden where nothing does, by their sight lines (the first is line {first}).");
+    }
+
+    // Whether a line lies, all along it, on others drawn visible that weren't found wrong. One point wouldn't do: another may
+    // only cross it there
+    private static bool OnAnother(List<DrawnEdge> edges, int index, HashSet<int> suspect, double within)
+    {
+        const int points = 9;
+        Curve2D line = edges[index].Curve;
+        double from = line.FirstParameter, over = line.LastParameter - line.FirstParameter;
+        for (int p = 0; p < points; p++)
+        {
+            Point2D at = line.Evaluate(from + over * (p + 0.5) / points);
+            bool on = false;
+            for (int i = 0; i < edges.Count && !on; i++)
+            {
+                on = i != index && edges[i].IsVisible && !suspect.Contains(i) && Holds(edges[i].Curve, at, within);
+            }
+
+            if (!on)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool Holds(Curve2D curve, Point2D at, double within)
+    {
+        if (curve.Evaluate(curve.FirstParameter).DistanceTo(at) <= within || curve.Evaluate(curve.LastParameter).DistanceTo(at) <= within)
+        {
+            return true;
+        }
+
+        foreach (var foot in curve.Project(at))
+        {
+            if (foot.Point.DistanceTo(at) <= within)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

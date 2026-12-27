@@ -80,7 +80,8 @@ public class TopologyReferenceTests
             ["spline_tangents"] = () => new Spline([new SplinePoint(new Point3D(0, 0, 0)) { Tangents = [new SplineTangent.Along(new Vector3D(0, 1, 0))] }, new Point3D(2, 1, 0), new SplinePoint(new Point3D(4, 0, 0)) { Tangents = [new SplineTangent.Along(new Vector3D(0, -1, 0))] }]).Edge,
             ["bezier"] = () => new Bezier(new Point3D(0, 0, 0), new Point3D(1, 2, 0), new Point3D(3, 2, 0), new Point3D(4, 0, 0)).Edge,
             ["helix"] = () => new Helix(1, 4, 2).Edge,
-            ["conical_helix"] = () => new Helix(1, 4, 2, coneAngle: Angle.FromDegrees(15)).Edge,
+            // build123d measures the pitch along the cone's slope, Kerf along the axis (issue 261, decision 87602): the same helix
+            ["conical_helix"] = () => new Helix(Math.Cos(Math.PI / 12), 4, 2, coneAngle: Angle.FromDegrees(15)).Edge,
             ["three_point_arc"] = () => new ThreePointArc(new Point3D(0, 0, 0), new Point3D(1, 1, 0), new Point3D(2, 0, 0)).Edge,
             ["tangent_arc"] = () => new TangentArc(new Point3D(0, 0, 0), new Point3D(2, 2, 0), new Vector3D(1, 0, 0)).Edge,
             ["trimmed_spline"] = () => new Spline(splinePoints).Edge.Trim(0.2, 0.7),

@@ -38,6 +38,9 @@ runs are quick.
 - The namespaces: `Kerf` (`Result<T>`, `Diagnostic`), `Kerf.Geometry` (`Point3D`, `Vector3D`, `Direction3D`),
   `Kerf.Topology` (the kernel's `Shape`, `Face`, `Edge`…), `Kerf.Modeling` (everything in this guide), and
   `using static Kerf.Modeling.Operations;` so that `Extrude(…)`, `Fillet(…)` and the rest read as in build123d.
+- The kernel's own ways to make an edge, a wire, a face or a vertex (`Wire.FromEdges(…)`, `Edge.Line(…)`,
+  `Face.FromSurface(…)`, `ShapeFactory.VertexAt(…)`) need `using Kerf.Construction;` as well: without it the compiler
+  says that `Wire` has no `FromEdges`. The examples here use the usings above, and show any other they need.
 
 ## 2. The model in five rules
 
@@ -278,13 +281,15 @@ points, is an `ArgumentException`; a ring, a `Tangent` end or a connector at a p
 `modeling.loft-options-conflict`; a seam given for a point that isn't the point warns, `modeling.loft-seam-ignored`.
 
 ```csharp
+using Kerf.Construction;   // ShapeFactory
 var cone = Loft([circle, ShapeFactory.VertexAt(new Point3D(0, 0, 10))]);
 var dome = Loft([circle, ShapeFactory.VertexAt(new Point3D(0, 0, 10))],
     new ModelLoftOptions { End = new SectionCondition.Perpendicular(1) });
 ```
 
-**A lofted surface: `SurfaceLoft`.** Takes the same options and wires that may be open (an arc, a polyline),
-or closed for a tube with no caps, and points at either end, and returns `Result<LoftedSurface>`: one shell, as a
+**A lofted surface: `SurfaceLoft`.** Takes the same options and wires that may be open (a polyline),
+or closed for a tube with no caps, single edges and curves of one (an arc, a line, a spline, each taken as the wire of
+its edge), and points at either end, and returns `Result<LoftedSurface>`: one shell, as a
 `Sketch`, and the report. Open and closed together fail with `construction.loft-sections-differ` (value `open`). An
 open section runs from start to end or end to start, whichever pairs nearer with the one before; where neither is
 nearer by twice, the loft fails with `modeling.loft-direction-ambiguous`, and a seam at the end it should start from
@@ -504,7 +509,7 @@ inside the part, or on no face's surface (in the air off it, saying how far); in
 the part or lies along the face (or along a wall beside the start, in a corner); it would remove nothing; its head has
 no seat (the message says why: how thick the material at the start is, or that a hole as wide as the head is already
 there); it would remove all of the part; or a size is wrong (a counterbore or countersink no wider than the hole, a
-blind hole no deeper than its counterbore or than its countersink's cone). Starting where the mouth runs off a curved
+blind hole no deeper than its counterbore; a countersink deeper than its hole is cut off at the hole's floor). Starting where the mouth runs off a curved
 face, on a torus or a free-form face with some of the part behind the start plane meeting it, or from inside a bore
 too narrow for the hole at its angle, fails too, as above. A start level with a face but over a pocket or an opening
 wider than the hole's outline is on no face, and fails, as a hole placed from the stock's top before the pocket was cut
@@ -529,9 +534,63 @@ Result<Part> above = CutHole(plate, [Placement.Translation(0, 0, 20)], 2);      
 Result<Part> deep = CutCounterBoreHole(plate, [top], 2, 4, 11, depth: 15);  // modeling.hole-failed: only 10 thick
 ```
 
+**A drill's point, and heads on the far side.** The last argument of all three is a `ModelHoleOptions`. `DrillPoint` gives
+a blind hole the point its drill leaves, an included angle (`ModelHoleOptions.UsualDrillPoint` is 118°); the depth is to
+the end of the full width, as drawings give it, and the point goes on past it. Where only the point comes out of the part, or into
+a hole in it, the result carries the warning `modeling.hole-point-breaks-through`, its `limit` the depth that keeps the point in, where there is one along the axis.
+`FarSide` puts a counterbore or countersink where the hole's axis last leaves the part, for holes right through:
+
+```csharp
+var drill = new ModelHoleOptions { DrillPoint = ModelHoleOptions.UsualDrillPoint };
+Result<Part> pointed = CutHole(plate, [top], 2, 4, drill);          // the point 1.2 longer than the 4
+Result<Part> below = CutCounterBoreHole(plate, [top], 2, 4, 3, options: new ModelHoleOptions { FarSide = true });
+```
+
+**Ribs: `Rib` and `Web`.** A rib is a wall along an open line, filled out from it to the part's faces. The direction says how
+it stands: in the line's plane (a gusset, its line drawn across the corner), the line is the rib's edge and the thickness is across
+the plane, half each side; square to that plane (a divider in a tray, its line drawn at the rim), the wall stands on the line. `Web`
+makes several at once, which may cross.
+
+```csharp
+Part bracket = Placement.Translation(22.5, 0, -2.5) * new Box(55, 40, 5) + Placement.Translation(-2.5, 0, 25) * new Box(5, 40, 50);
+var edge = new Line(new Point3D(0, 0, 30), new Point3D(20, 0, 0));
+Result<Part> gusset = Rib(bracket, edge, new Vector3D(-1, 0, -1), thickness: 4);          // 1200 more
+```
+
+Every part of a rib must meet the part. One that hangs past an edge, or over a hole right through, fails with
+`modeling.rib-not-reached` rather than stop short; a blind hole in its way is filled to its floor. The rib ends square where its line does.
+Where the wall it runs into is round or slanting, or the line stops short, `ModelRibOptions.ExtendEnds` runs the ends on to the
+part's faces; an end that stops within the rib's own thickness of the part is warned of (`modeling.rib-end-short`).
+`BothDirections` fills both ways. `Depth` ends the rib at a distance: it may then hang past an edge, but each rib has to touch the part,
+or one of a web's that does.
+A rib fills straight along its direction, so it goes down a slot's neck and not into an undercut beside it.
+
+**Pipes and boxes.** `Pipe(path, radius, wall)` sweeps a tube along a path (a rod with no wall), with the sweep's own refusals
+at bends and corners. `BoundingBox(shape, margin)` is the shape's box moved out on every side: stock to cut it from.
+
+**Placements along a curve.** `CurvePlacements.ByCount(curve, 6)` and `BySpacing(curve, 12.5)` place along a curve by length, each
+turned to follow it (`rotate: false` leaves them unturned). An open curve's go from end to end; a closed one's don't repeat the
+first. A pattern is its placements and one Boolean:
+
+```csharp
+var bolts = CurvePlacements.ByCount(new CenterArc(new Point3D(0, 0, 0), 12, Angle.Zero, Angle.FromDegrees(360)), 6).Value;
+Part flange = new Cylinder(20, 5) - bolts * new Cylinder(2, 10);
+```
+
+**Datum planes.** `Frame3D.TangentTo(face, point)` is the plane that touches a face at a point on it, and `Frame3D.Between(a, b)` the one
+midway between two flat faces, parallel or not. Both return a `Result`: a point off the face is refused
+(`modeling.datum-failed`), not moved to it.
+
 Sketch objects: `Rectangle`, `RectangleRounded`, `Circle`, `Ellipse`, `Polygon`, `RegularPolygon`, `Trapezoid`,
 `Triangle`, the `Slot…` family, `Superellipse`. Curves: `Line`, `Polyline`, `CenterArc`, `ThreePointArc`,
 `TangentArc`, `RadiusArc`, `Spline`, `Bezier`, `Helix`, `FilletPolyline` and others, as in build123d.
+
+**Arguments at their limits.** One rule for every angle that is swept (`Cylinder`, `Revolve`, `CenterArc` and the other
+arcs, a `Circle`'s sector): 0° and more than a full turn are refused, and a full turn with a hair of rounding on it is
+the full turn. A shape at its limit is made: `RectangleRounded(20, 10, 5)` has round ends, and a square of 10 extruded 5
+at a taper of 45° is a pyramid. Past the limit the refusal names the argument and the most that would do. A `Helix`'s
+pitch is measured along its axis, on a cone too: it turns height / pitch times. `SlotCurve` round a closed curve is a
+ring.
 
 **`FillOutline` makes one face from one closed loop of curves,** and every curve given must be part of it. A line across
 the loop, a tail or a second loop is a failure with `modeling.curves-left-out`, saying how many edges were left out and
@@ -574,6 +633,43 @@ Edge path = new Line(new Point3D(0, 0, 0), new Point3D(0, 0, 20)).Edges().First(
 // The path runs along z, so up is x: an up direction along the path fails (modeling.sweep-up-along-path).
 Sweep([section], path, new ModelSweepOptions { Frame = ModelSweepFrame.Up(new Vector3D(1, 0, 0)), Corners = SweepCorners.Mitered });
 ```
+
+**An extrusion's sides.** `SecondAmount` also runs it the other way, with `SecondTaper` its own taper; `StartOffset` starts it
+off the face, along the normal; up to a target, `EndOffset` ends it past the face reached, or short of it if negative.
+A revolution takes a `SecondAngle` or `BothDirections`, and stops at a target as an extrusion does:
+
+```csharp
+Extrude(face, 10, new ModelExtrudeOptions { SecondAmount = 4, SecondTaper = Angle.FromDegrees(3), StartOffset = 1 });
+Extrude(face, Until.Next, target, new ModelExtrudeOptions { EndOffset = -2 });      // 2 short of it
+Revolve(face, axis, Angle.FromDegrees(30), new ModelRevolveOptions { SecondAngle = Angle.FromDegrees(50) });
+Revolve(face, axis, Until.Next, target);
+```
+
+Each part of the profile stops at the first face it meets (`Until.Last`: the last). A target that covers only part of the
+profile, or has a hole over it, fails with `modeling.extent-not-reached`, for `Extrude` and `Revolve` alike. For an extrusion,
+`ExtendTarget` ends it on the face reached carried on past its edges instead, where that is a plane, cylinder, cone or sphere
+(of a round one, the side that is met); a target that covers the profile gives the same with or without it. A side that ends at a target takes
+no taper. Where something rests on the profile's plane along a line, the parts either side of it are two solids. A free-form target that may have an
+undercut adds the warning `modeling.extent-sampled`: it was looked for by samples, so a very narrow one could be missed.
+
+```csharp
+Extrude(face, Until.Next, narrowStep, new ModelExtrudeOptions { ExtendTarget = true });      // on the step's plane, all over
+```
+
+**Thin walls.** `Thin` extrudes a wall along the profile's curves instead of filling them. The profile is open or closed curves in
+a plane, or a face, whose outlines are walled:
+
+```csharp
+var line = new Polyline([new Point3D(0, 0, 0), new Point3D(40, 0, 0), new Point3D(40, 30, 0)]);
+Extrude(line, 5, new ModelExtrudeOptions { Thin = ThinWall.Centered(2) });                    // 70 long, 2 thick, 5 high: 700
+Extrude(new Rectangle(40, 30), 5, new ModelExtrudeOptions { Thin = ThinWall.Inside(2) });     // a frame, 1320
+```
+
+Inside is the side a closed curve encloses; for an open one, the left of someone walking it with the plane's normal (or `Direction`, where one is
+given) pointing up, whichever way the amount's sign runs; for a face, its own side of its outlines, holes too. Corners are sharp (a free-form curve carried on along its tangent), or rounded on their open side with `Join = JoinKind.Arc`, and an
+open wall ends square. A corner's arc or a short edge smaller than the wall closes up on its inner side, and the wall builds. One that would meet itself fails with `modeling.thin-wall-failed`, its `limit` the
+thickest of the same proportions that builds. Curves that stand upright, with no placement to say which way they face, need a
+`Direction`.
 
 A sweep returns its shape with a report (`Sweep(…).Value.Shape`, `.Value.Report`), measured before it is built: the
 largest twist of the frame, the closing twist round a closed path, the tightest bend against the section's reach, and
@@ -733,6 +829,9 @@ Sketch arc = new Text("ROUND THE ARC", 6, new ModelTextOptions { Font = "Liberat
 - The settings are a `ModelTextOptions`: `Font`, `FontPath`, `FontStyle`, `HorizontalAlignment`, `VerticalAlignment`,
   `Align`, `Path`, `PositionOnPath`, `SingleLineWidth` and `Rotation`. `text.Options` holds them as used (the family
   found, its file, the strokes' width), so `new Text(t.Content, t.FontSize, t.Options)` makes the same text.
+- `PositionOnPath`, 0 to 1, is where on the path the text's insertion point goes: its start with
+  `HorizontalAlignment = TextAlign.Left`, its middle with `Center`, the default. Letters past an end of an open path run on
+  straight there, with a warning, `modeling.text-failed`.
 - Fonts are found by family among those installed for everyone and for you, on Windows, macOS and Linux, or read
   from `FontPath`. Kerf's default is Liberation Sans, which it carries, so text that names no font is the same on every
   machine (build123d's is Arial, which most Linux machines haven't). Where a family asked for isn't installed,
@@ -1091,14 +1190,14 @@ G2, its `endPoints` are the ends' fractions 0 or 1 (by default it took the close
 along a curve from curve0's start or curve1's end (a cusp), and weights other than 1 broke its C2; both are fixed, so
 those answers change.
 
-**A bridge surface** between two faces' edges is a `SurfaceLoft` of the two edges, each as a wire (`Wire.FromEdges([edge])`),
-with a `Curvature` (or `Tangent`) end on each face: G2 across both edges, measured and proved as every loft's ends are (above).
+**A bridge surface** between two faces' edges is a `SurfaceLoft` of the two edges (for a run of several, the wire of
+them, `Wire.FromEdges(edges)`, which is in `Kerf.Construction`), with a `Curvature` (or `Tangent`) end on each face: G2 across both edges, measured and proved as every loft's ends are (above).
 Ask `Curvature` for G2; `Tangent` gives G1 only, its curvature across the gap free (between a cylinder r = 2 and a plane,
 measured from the surface itself: with `Curvature` ends, normals within 1e-16 rad and curvature within 1e-15 of the
 faces' at both edges; with `Tangent` ends, the same normals but curvature 17% off the cylinder's).
 
 ```csharp
-var bridgeSurface = SurfaceLoft([wireA, wireB], new ModelLoftOptions
+var bridgeSurface = SurfaceLoft([edgeA, edgeB], new ModelLoftOptions
 {
     Start = new SectionCondition.Curvature([faceA]),
     End = new SectionCondition.Curvature([faceB]),
@@ -1223,6 +1322,54 @@ What you get, and what is refused:
   refused `modeling.network-not-proved` with the proof's reason, never built unproved. A cell bulging from the Coons patch of its own four curves by more than a quarter of its
   diagonal is a warning (`modeling.network-ripples`): the surface waves between its curves while meeting them, which
   a deliberately wavy network may want. `Report.Ripple` gives the largest figure.
+- The surface is smooth between its curves where they are, so most can be thickened, hollowed and offset. Not all: see the
+  creases left and the arcs, below; and curves that cross the others at almost the same fractions leave a crease of under
+  0.003°, too slight to smooth or to warn of, that `Thicken` still refuses. Fit such a network (below): all 26 met in one trial
+  thicken so. Curves that cross
+  the others at different fractions of their lengths (a body whose sections' widths don't grow alike) need twice their
+  degree for that: 6 for splines, still exactly through every curve, with about one and a half to four times the poles.
+- Some networks are left with a crease, and a warning says so (`modeling.network-creased`, provisional in 0.14), with the
+  angle, the curve, the point and the reason (value `reason`):
+  1. the smooth surface would take over four times the poles. That is every unevenly crossed network of about 8 x 8 curves
+     or more, and any whose splines each go through points of their own between the crossings;
+  2. it would bend more than twice as sharply as the creased one does near there, or fold: the crossings are spaced very
+     unevenly;
+  3. it couldn't be made, or failed a check that the creased one passes;
+  4. arcs of 150° or more, which are made in pieces, cross arcs (half a torus: 11° along the joins);
+  5. a curve given turns a corner (a polyline), and away from that curve the surface turns there by more than the corner
+     does, or on beyond the curves next to it;
+  6. a family is closed: a closed network isn't smoothed.
+  Thicken, Hollow and Offset will fail on the face, and a fillet beside it may be held to a smaller radius. Without the
+  warning, no crease of 0.003° or more was left but a corner of a curve given, and a turn of up to half as much
+  again as far as the curves either side of that one: a surface with one can't be thickened either.
+  What to do about it, by the reason:
+  - 1: fit the network (below), or, with up to seven curves a family, make each family's curves through as many points,
+    spaced alike: that took the crease out of 24 of 26 networks tried. With eight or nine a family it left 78 of 136 as
+    they were.
+  - 2: space the crossings more alike along every curve. Of 195 such networks tried, moving each crossing half way to where
+    every curve crosses at the same fractions made 119 smooth, and all of those thicken. Moving them all the way left 158
+    without a warning, but 26 of those can't be thickened: see the slight creases above.
+  - 4: fit the network, or end the curves at the join.
+  - 5: end the curves at the corner and build a surface each side of it. That works where the crossings are
+    fairly even: every part thickened in 23 of 23 networks with even crossings, 19 of 20 at 5% uneven, and 10 of 18 at 15%. A
+    part that can't be thickened has a crease of its own, and its warning says why.
+    Rounding the corner with a line, a blend and a line takes the warning away and not the trouble: the pieces' joins are
+    left in the surface, and Thicken refused all 8 tried.
+
+  A fit has no crease, but look at it before using it: through unevenly spaced crossings it can bend many times more sharply
+  between the curves, and nothing warns of that. For reason 2 most do.
+- Smooth, a surface can bend more sharply near a ridge or a lip than the creased one would, without a warning: up to 5.8
+  times as sharply in the worst panel found (100 x 60 mm, a 2 mm ridge, a bend of about 14 mm radius beside it). Look at the
+  reflections where that matters.
+- The crease warning also marks a switch between two surfaces. A small edit, as one more point on one spline or a crossing moved
+  slightly, can turn a smooth network into a creased one or back, and it then moves between its curves: by up to
+  1.46 mm on a car-like body of 200 mm, 0.87 mm on a nose-like shape of 120 mm, and 1.6% of the size of a strongly curved
+  patch, the largest found. At the very limit rounding decides, so
+  such a network can come out smooth on one kind of computer and creased on another. Few are that near: 4 of 747 uneven
+  networks tried were within 1% of a limit.
+- Arcs of 150° or more, and circles, can't be thickened, hollowed or offset in an exact network even without a crease (half
+  a cylinder), because of the joins between their pieces. Fit the network, or use arcs under 150°. A closed one can't be
+  fitted: build it in parts.
 - Curves of one family that meet at a tip (rails on to a nose) aren't built: the exact construction fails there and a
   fit folds at the tip, so it is refused as the kernel's failure at the tip (`modeling.network-failed`, value `tip` 1,
   the point and two of the curves). End them short of the tip on a curve across, and close the end another way.
@@ -1266,8 +1413,11 @@ if (made.TryGetValue(out var network))
 ```
 
 - Each curve is refitted as a cubic on knots its family shares, through the points where the curves meet, and the
-  surface is built on those knots: it has only the fitted curves' poles (six 11-point splines each way: 27 x 15 poles of degree 3 in
-  about 50 ms, against 48 x 48 of degree 3 in about 0.15 s built exactly).
+  surface is built on those knots: it has only the fitted curves' poles (six 11-point splines each way: 17 x 15 poles of degree 3 in
+  about 0.17 s, against 60 x 60 of degree 6 in about 0.23 s built exactly).
+- Where the fit still takes more poles than the surface built exactly at its curves' own degree, the warning says so with
+  both counts (values `poles` and `exact`; smoothed, the exact one takes up to four times `exact`): a looser `Tolerance`
+  takes fewer.
 - It is **measured** against the curves you gave: `Report.Deviation` (and each curve's) is the largest distance found (`Measured`: on every span of every curve and of the surface, every peak refined, its rounding included),
   `Report.Exact` is false, and `modeling.network-approximate` is always raised (value `fit` 1).
 - Past the tolerance it is refused (`modeling.network-inexact`, value `fit` 1, naming the curve, the figure and the
@@ -1285,8 +1435,8 @@ if (made.TryGetValue(out var network))
 - With `TangentTo` or `CurvatureTo`, the fitted surface places the curves for the fill in place of the exact one.
 
 Speed: a 6 x 6 network of lines takes about 45 ms. Polynomial curves (lines, splines) give a surface of their own
-degree; splines each with knots of their own make a larger one (six 11-point splines each way: 48 x 48 poles of degree
-3, about 0.15 s with its checks, 0.04 s of it the fold proof), and curves sharing their knots stay small. A rational
+degree, or twice it where that takes out a crease (above); splines each with knots of their own make a larger one (six
+11-point splines each way: 60 x 60 poles of degree 6, about 0.23 s with its checks), and curves sharing their knots stay small. A rational
 curve (an arc, a circle) makes the surface rational. Where the arcs are of one kind, so their weights agree where they
 cross (a cylinder of arcs and lines, torus or sphere patches of arcs), it keeps the curves' degree too, or the skins' (up to 3) where that is higher (a
 torus patch of quarter arcs is 4 x 4 poles of degree 3; kernel decision 3549). Curves of mixed weights (above) raise
@@ -1294,7 +1444,7 @@ the lifted family's degree by up to 3; and in the rare network whose sum can't b
 times the curves' degree, with about nine times the poles.
 
 ```csharp
-// Six splines each way over a gently curved hull: 2,304 poles of degree 3, exact through every curve
+// Six splines each way over a gently curved hull: 3,600 poles of degree 6, smooth and exact through every curve
 static Point3D H(double x, double y) => new(x, y, 2 * Math.Sin(x / 3) * Math.Cos(y / 4));
 double[] at = [0, 2, 4, 6, 8, 10];
 var sections = at.Select(y => (IShape)new Spline([.. Enumerable.Range(0, 11).Select(k => H(k, y))]).Edges()[0]).ToList();
@@ -1349,8 +1499,10 @@ What each operation records:
 - **The objects** (`Box`, `Rectangle`, `Line`…): everything in them is new.
 - **Booleans** (`+ - &`, `Add`, `Subtract`, `Intersect`): a cut makes new only the edges where the tool met the part; the
   tool's faces it brought in are last.
-- **`Extrude`** (one way, both ways, or up to a face): the sides and the far end are new, the profile isn't.
-- **`Revolve`**: the sides and, short of a whole turn, the end; the start is a copy of the profile, so isn't new.
+- **`Extrude`** (one way, both ways, or up to a target): the sides and the far end are new, the profile isn't. A thin wall has no record.
+- **`Revolve`** (by an angle or up to a target): the sides and, short of a whole turn, the end; the start is a copy of the profile, so isn't new.
+- **`Rib`, `Web`**: the edges where a rib meets the part are new, and on a web those where ribs cross; their own faces and edges are last.
+  All the new edges of a rib that stands free on a plate can't be filleted at once, only its two long ones.
 - **`Fillet`, `Chamfer`, `Draft`**: the rounds, flats and drafted faces.
 - **`Loft`**: its sides and the edges along it; its ends are its first and last sections' faces, so aren't new. A loft of
   faces with holes, or one recovered, has a record that starts from nothing, and is all new.
@@ -1723,6 +1875,7 @@ the volume between the arcs and the chords, integrated. Where the fillet's faces
 corner) and the closed form doesn't take them, it fails, saying so:
 
 ```csharp
+using Kerf.Fillets;   // ChamferOptions, ChamferMode
 // The knife edge where a wall of radius 21 meets the back face y = 0 tangentially at x = 62.1667, chamfered by a ball of 2
 Result<Part> knife = Chamfer(part, [edge], 2, new ChamferOptions { Mode = ChamferMode.RollingBall });   // takes off 159.236 over 10 mm
 // The same as its two contacts, the chamfer by distances on a straight edge between a plane and a cylinder along it
@@ -1929,6 +2082,8 @@ lost face does, and is tried once more on its copy before it is refused. Where t
 stands, the info after it saying the retry failed too:
 
 ```csharp
+using Kerf.Construction;   // Transformed
+
 // A box 1e-3 across, its top open, hollowed by 1e-4: failed at its own size, built on a copy scaled by 2^18
 var box = new Part(new Box(10, 10, 10).Shape.Transformed(Transform3D.Scale(new Point3D(0, 0, 0), 1e-4), copyGeometry: true).Value.Shape);
 var top = box.Faces().MaxBy(f => f.Center().Z)!;
@@ -1986,6 +2141,7 @@ tight arc beside a concave arc, a curve the corner swallows only in part, and si
 refused, saying why:
 
 ```csharp
+using Kerf.Fillets;   // ChamferOptions, TightCorners
 Part block = new Box(40, 30, 30);
 Part body = Fillet(block, block.Edges().ParallelTo(Axis3D.ZAxis), 1.7).Value;
 var end = body.Edges().GroupBy(Axis3D.ZAxis).Last();
@@ -2014,6 +2170,7 @@ failure. `ChamferOptions.WorkLimitScale` (1 by default) multiplies the budget. T
 token, `Cancellation.Use` or `Cancellation.Within` stops it, as a cancellation.
 
 ```csharp
+using Kerf.Fillets;   // ChamferOptions
 Sketch square = new Rectangle(10, 10);
 Sketch circle = Placement.Translation(0, 0, 10) * new Circle(4);
 Part loft = Loft([square, circle]).Value.Part;
@@ -2070,6 +2227,7 @@ Part p = Fillet(box, topEdges, 2).Value;    // throws InvalidOperationException,
   code carries.
 
 ```csharp
+using Kerf.Fillets;   // FilletDiagnostics
 var tooLarge = tooBig.Diagnostics.First(d => d.Code == FilletDiagnostics.TooLarge);
 if (tooLarge.TryGetValue(DiagnosticValue.Limit, out double most))
     Console.WriteLine($"At most {most} mm, on {tooLarge.Shapes.Length} edges");   // At most 10 mm, on 4 edges
@@ -2428,6 +2586,7 @@ var m = result.Value;                                            // NodePosition
   `Tessellate` on its result (section 6); the kernel's `Mesh` in its `Diagnostics`, with the faces in `Shapes`.
 
 ```csharp
+using Kerf.Meshing;   // Mesh, MeshOptions
 Part rod = new Cylinder(10, 40);
 Part pin = Fillet(rod, rod.Edges().GroupBy(Axis3D.ZAxis).Last(), 0.3).Value;
 var meshed = pin.Shape.Mesh(new MeshOptions { LinearDeflection = 0.005, AngularDeflection = Angle.FromRadians(0.5), IsRelative = true });
@@ -2437,6 +2596,7 @@ foreach (var d in meshed.Diagnostics) Console.WriteLine(d);               // war
 ## 8. Import and export
 
 ```csharp
+using Kerf.Exchange;   // the write options, ReadLimits, LengthUnit
 Exporters3D.ExportStep(part, "part.step");
 Exporters3D.ExportStl(part, "part.stl", new StlWriteOptions { LinearDeflection = 0.01 });     // millimetres
 Exporters3D.ExportGltf(part, "part.glb", new GltfWriteOptions { Binary = true });
@@ -2469,6 +2629,14 @@ An open surface has no inside to print: `ExportStl` and `ExportThreeMf` write it
 `exchange.surface-not-closed`, naming the part and how many of its faces enclose nothing. `ExportGltf` gives such faces a
 material drawn from both sides (`doubleSided`), as a viewer otherwise shows them from in front only.
 
+STL and 3MF hold a mesh's points in single precision, about seven digits: a kilometre from the origin a point is moved by
+up to 0.05 mm. Where that is more than the deflection asked, `ExportStl` and `ExportThreeMf` warn,
+`exchange.precision-lost`, saying how far the points were moved: write the part near the origin, or as STEP, which keeps
+every digit. The same goes for one part of two pieces a kilometre apart: write each to a file of its own. STL has nowhere to
+keep a placement, so it warns of a part placed far off too; 3MF writes a part's own placement apart. `ExportGltf` writes a
+part far from its origin about a point near it, its node holding the way back, and gives solids far apart a node each; it
+warns only of a solid too long for its deflection.
+
 A closed part's mesh is written closed, wherever it is placed: in 3MF the faces share their edges' vertices, so a
 slicer reads it as one watertight mesh; in glTF and STL a vertex shared by faces has the same coordinates in each (since
 0.5.1, and for parts placed after a Boolean of moved parts since 0.10). `ExportStep` and `ExportThreeMf` in inches write
@@ -2495,6 +2663,7 @@ read. To refuse such a model, test for the code (the kernel's `ExchangeDiagnosti
 about a fifth of a read, read the shape's `IsValid`:
 
 ```csharp
+using Kerf.Exchange;   // ExchangeDiagnostics
 Result<ModelShape> step = Importers.ImportStep("part.step");
 if (step.Diagnostics.Any(d => d.Code == ExchangeDiagnostics.InvalidFace))
     throw new InvalidDataException(step.Diagnostics.First(d => d.Code == ExchangeDiagnostics.InvalidFace).Message);
@@ -2517,6 +2686,7 @@ span of its curves and says what it found, in its `Diagnostics`:
   files that give only 3D curves, read by `Step.Read` with `Heal = false`. The shape checks invalid.
 
 ```csharp
+using Kerf.Exchange;   // ExchangeDiagnostics
 Result<ModelShape> read = Importers.ImportStep("part.step");
 foreach (Diagnostic d in read.Diagnostics.Where(d => d.Code == ExchangeDiagnostics.ToleranceRaised))
     if (d.TryGetValue("largest", out double largest) && largest > 0.01)
@@ -2565,10 +2735,12 @@ string front = Svg.WriteToString(part.Shape.ProjectLines(Camera.Front).Value,
 - The page is full size in millimetres with a 5 mm margin unless `SvgOptions` says otherwise (`PageWidth`,
   `PageHeight`, `Scale`, `Unit`, `VisibleStyle`, `HiddenStyle`, `Background`).
 - `DrawingOptions` chooses the method (exact, or the faster polygonal one) and whether hidden lines are computed at all.
+- `new DrawingOptions { IncludeSeams = false }` leaves out the seams, such as the line up a cylinder's side.
 - `DrawingOperations.ProjectLines(shapes, camera)` draws several shapes together, each hiding the others' lines.
 - OCCT's exact hiding occasionally draws a line visible behind the part or hidden with nothing in front.
   `new DrawingOptions { CheckVisibility = true }` checks each line by its sight line to the eye; a drawing it finds
-  wrong is a failure, `drawing.visibility-wrong`, and `TryGetInvalid` still gives you the drawing. It is off by
+  wrong is a failure, `drawing.visibility-wrong`, and `TryGetInvalid` still gives you the drawing. A covered line that
+  lies on one rightly visible draws the same, so it passes. The check is off by
   default because it adds about a fifth to a drawing's time.
 
 ### DXF: for other CAD programs and laser cutters
@@ -2576,6 +2748,8 @@ string front = Svg.WriteToString(part.Shape.ProjectLines(Camera.Front).Value,
 `ExportDxf` is build123d's `ExportDXF`: layers with colours, line types and weights, then shapes or drawings on them.
 
 ```csharp
+using Kerf.Exchange;   // LengthUnit
+using Kerf.Drawing;    // ProjectLines, Camera
 // A sketch's outline to cut, and a hole's to engrave, in millimetres
 Result written = new ExportDxf(new DxfWriteOptions { Unit = LengthUnit.Millimeter })
     .WithLayer("cut", ColorIndex.Red)
@@ -2718,13 +2892,15 @@ check its result (section 6) as well as `Volume` and the mass properties, can in
 where a shape has 16 faces or more that aren't flat. The figures are the same to the bit either way. It's off by default:
 
 ```csharp
+using Kerf.Booleans;   // BooleanOperations, BooleanOptions
+
 // Everything inside: operators, Volume, and the tasks and loops started in it
 using (ParallelVolumes.Use())
 {
     Part enclosure = BuildEnclosure();
 }
 
-// Or one kernel Boolean (using Kerf.Booleans)
+// Or one kernel Boolean
 Shape plate = BooleanOperations.Cut([block], holes, new BooleanOptions { ParallelVolumes = true }).Value.Shape;
 ```
 
@@ -3386,6 +3562,12 @@ Shape whole = Kerf.Booleans.BooleanOperations.Fuse([plate], [Extrude([ring, tab]
   Part rounded = Fillet(box, box.Edges(), 1).Value;           // near the origin
   Part placed = Placement.Translation(1e8, 0, 0) * rounded;   // then moved
   ```
+- **`placement * frame` moves a frame along the frame's own axes,** not the world's: `Placement.Translation(0, 0, 5) *
+  Frame3D.XZ` is 5 along the XZ plane's normal, which is -Y. To move a frame as a part is moved, so that it stays with the
+  part, write `frame.Transformed(placement.Transform)`.
+- **A viewer's buffers are single precision.** `ViewerMesh`'s `NodePositions` (and the kernel's `ShapeMesh`'s) hold global
+  coordinates in seven digits, so a part a kilometre away shakes by 0.05 mm on the screen. Triangulate the part without
+  its placement (`part.Shape.Located(new Placement())`), and give the renderer `part.Placement` as the model's matrix.
 - **Input that builds, but likely not what was meant,** is a warning with the result, new in 0.13.0: a `Sweep`'s section
   that starts off square to its path (`modeling.sweep-tilted`; draw it on `path.PlacementAt(0)`), a `Polyline` that
   crosses itself or doubles back (`modeling.polyline-crosses-itself`), `ConnectEdges` given a branch or an edge twice

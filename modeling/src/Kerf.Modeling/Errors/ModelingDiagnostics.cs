@@ -29,6 +29,60 @@ public static class ModelingDiagnostics
     /// </summary>
     public static DiagnosticCode FilletInterrupted { get; } = new("modeling.fillet-interrupted");
 
+    /// <summary>
+    /// A revolution up to a target whose second side turns on past where the first stopped, so that the two overlap:
+    /// <c>modeling.revolve-failed</c>, with the target.
+    /// </summary>
+    public static DiagnosticCode RevolveFailed { get; } = new("modeling.revolve-failed");
+
+    /// <summary>
+    /// A rib (<see cref="Operations.Rib"/>, <see cref="Operations.Web"/>) some of which meets nothing of the part: it hangs past an edge, runs
+    /// through a hole, or with a depth stops before it joins: <c>modeling.rib-not-reached</c>, with its line.
+    /// </summary>
+    public static DiagnosticCode RibNotReached { get; } = new("modeling.rib-not-reached");
+
+    /// <summary>
+    /// A warning: an extrusion or revolution up to a target, or a rib, met a free-form face that may have an undercut, looked for at samples of the face with no
+    /// bound proved on what they miss: <c>modeling.extent-sampled</c>, with the target.
+    /// </summary>
+    public static DiagnosticCode ExtentSampled { get; } = new("modeling.extent-sampled");
+
+    /// <summary>
+    /// A rib that can't be made of its line and direction: a closed line or several, one that turns back across the direction, a direction
+    /// along the line or neither in its plane nor square to it, or a line inside the part: <c>modeling.rib-failed</c>, with the line.
+    /// </summary>
+    public static DiagnosticCode RibFailed { get; } = new("modeling.rib-failed");
+
+    /// <summary>
+    /// A warning: a rib's line ends short of the part by less than the rib's thickness, how far as its <see cref="DiagnosticValue.Bound"/>, so
+    /// a gap that wasn't meant may be left there: <c>modeling.rib-end-short</c>. <see cref="ModelRibOptions.ExtendEnds"/> closes it.
+    /// </summary>
+    public static DiagnosticCode RibEndShort { get; } = new("modeling.rib-end-short");
+
+    /// <summary>
+    /// Placements along a curve (<see cref="CurvePlacements"/>) that don't fit it at their spacing, with the largest spacing that does as the
+    /// <see cref="DiagnosticValue.Limit"/>; or whose turning isn't told, for a curve in no plane or an up direction along it:
+    /// <c>modeling.pattern-failed</c>, with the curve.
+    /// </summary>
+    public static DiagnosticCode PatternFailed { get; } = new("modeling.pattern-failed");
+
+    /// <summary>A pipe (<c>Operations.Pipe</c>) whose wall leaves no bore, with its radius as the <see cref="DiagnosticValue.Limit"/>:
+    /// <c>modeling.pipe-failed</c>.</summary>
+    public static DiagnosticCode PipeFailed { get; } = new("modeling.pipe-failed");
+
+    /// <summary>
+    /// A datum plane (<see cref="DatumFrames"/>) its faces don't settle: a point off the face it should touch, or at its tip; two faces with
+    /// one's center on the line their planes cross in: <c>modeling.datum-failed</c>, with the faces.
+    /// </summary>
+    public static DiagnosticCode DatumFailed { get; } = new("modeling.datum-failed");
+
+    /// <summary>
+    /// A thin wall (<see cref="ModelExtrudeOptions.Thin"/>) couldn't be made along its profile: too thick for it, so that it would
+    /// meet itself or lose a stretch, with the thickest of its proportions that builds as its <see cref="DiagnosticValue.Limit"/>; or
+    /// along curves that branch, or whose plane or direction isn't told: <c>modeling.thin-wall-failed</c>, with the profile.
+    /// </summary>
+    public static DiagnosticCode ThinWallFailed { get; } = new("modeling.thin-wall-failed");
+
     /// <summary>A chamfer couldn't be built, or was invalid: <c>modeling.chamfer-failed</c>.</summary>
     public static DiagnosticCode ChamferFailed { get; } = new("modeling.chamfer-failed");
 
@@ -618,7 +672,7 @@ public static class ModelingDiagnostics
 
     /// <summary>
     /// A single-stroke font's text couldn't be outlined: its strokes' width makes faces that aren't valid:
-    /// <c>modeling.text-failed</c>. The kernel's own failures keep their codes (<c>font.missing-glyph</c>, <c>font.malformed</c>).
+    /// <c>modeling.text-failed</c>. As a warning, letters of a text on a path lie past the path's ends. The kernel's own failures keep their codes (<c>font.missing-glyph</c>, <c>font.malformed</c>).
     /// </summary>
     public static DiagnosticCode TextFailed { get; } = new("modeling.text-failed");
 
@@ -675,6 +729,13 @@ public static class ModelingDiagnostics
     /// <c>modeling.hole-failed</c>.
     /// </summary>
     public static DiagnosticCode HoleFailed { get; } = new("modeling.hole-failed");
+
+    /// <summary>
+    /// A warning: a blind hole's drill point (<see cref="ModelHoleOptions.DrillPoint"/>) comes out of the part, or into a hole in it, where
+    /// its full width doesn't, with the depth that keeps the point in along its axis, where there is one, as its
+    /// <see cref="DiagnosticValue.Limit"/>: <c>modeling.hole-point-breaks-through</c>.
+    /// </summary>
+    public static DiagnosticCode HolePointBreaksThrough { get; } = new("modeling.hole-point-breaks-through");
 
     /// <summary>
     /// A warning from <see cref="Operations.CutHole"/>, <see cref="Operations.CutCounterBoreHole"/> or
@@ -1358,7 +1419,8 @@ public static class ModelingDiagnostics
     /// A warning: the <see cref="NetworkSurface"/> was fitted approximately (<see cref="NetworkFit.ExactElseApproximate"/>),
     /// or within its tolerance as asked (<see cref="NetworkFit.WithinTolerance"/>, value <c>fit</c> 1, else 0), not built
     /// exactly through its curves; it is within its tolerance of them, measured. Values <c>deviation</c>, <c>tolerance</c>
-    /// and <c>fit</c>: <c>modeling.network-approximate</c>.
+    /// and <c>fit</c>; and where the fit has more poles than the surface built exactly, <c>poles</c> and <c>exact</c>, the
+    /// two counts, which the message gives too: <c>modeling.network-approximate</c>.
     /// </summary>
     public static DiagnosticCode NetworkApproximate { get; } = new("modeling.network-approximate");
 
@@ -1370,6 +1432,24 @@ public static class ModelingDiagnostics
     /// <c>bulge</c> (mm), <c>x</c>, <c>y</c>, <c>z</c>: <c>modeling.network-ripples</c>.
     /// </summary>
     public static DiagnosticCode NetworkRipples { get; } = new("modeling.network-ripples");
+
+    /// <summary>
+    /// A warning: a <see cref="NetworkSurface"/> built exactly was left with a crease of 0.003° or more between its curves,
+    /// along one of them, where the curves across it cross it at different fractions of their lengths (decision 84103).
+    /// Without it the surface is smooth there, or creased by less. A crease is left only where the smooth form can't be had:
+    /// the message says why, and the value <c>reason</c> is one of these: 1, it would take over four times the poles; 2, it would
+    /// bend much more sharply than the creased surface, or fold; 3, it couldn't be made (nor is
+    /// one tried for an approximate surface), or failed a check that this one passes; 4, the
+    /// crease is where arcs of 150° or more are made in pieces, which it can't take out; 5, a curve given turns a corner
+    /// there, and the surface turns there by more than the corner does; 6, a family is closed. A corner that a curve given turns
+    /// itself isn't one, nor a turn of up to half as much again as far as the curves either side. Other values: <c>angle</c> (degrees, the largest turn of its normal), <c>x</c>, <c>y</c>, <c>z</c>
+    /// where, and <c>rail</c> or <c>section</c> the curve it runs along (from 0): <c>modeling.network-creased</c>. A creased
+    /// face can't be thickened, hollowed or offset, and a fillet beside it can fail or be held to a smaller radius. The
+    /// message says what may help for its reason. A fit (<see cref="NetworkFit.WithinTolerance"/>) leaves no crease, but through
+    /// unevenly spaced crossings it can bend much more sharply between the curves. Provisional in 0.14: the code and its reasons
+    /// may change.
+    /// </summary>
+    public static DiagnosticCode NetworkCreased { get; } = new("modeling.network-creased");
 
     /// <summary>
     /// A <see cref="NetworkSurface"/> folds (its normal turning back or vanishing) or crosses itself. Values <c>x</c>,

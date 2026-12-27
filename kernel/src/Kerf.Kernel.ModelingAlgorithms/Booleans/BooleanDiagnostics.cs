@@ -89,6 +89,12 @@ public static class BooleanDiagnostics
     /// <c>boolean.retried-with-spheres-turned</c>.</summary>
     public static DiagnosticCode RetriedWithSpheresTurned { get; } = new("boolean.retried-with-spheres-turned");
 
+    /// <summary>A warning: an attempt at this Boolean met a curve that runs round a surface many times over and was stopped, and
+    /// the result, made without it, was found right at points of the inputs, with no tolerance grown enough to hide a part of
+    /// them; one that can't be shown so fails instead (decision 86705):
+    /// <c>boolean.curve-ran-away</c>.</summary>
+    public static DiagnosticCode CurveRanAway { get; } = new("boolean.curve-ran-away");
+
     /// <summary>A warning: the result's edges' tolerance grew far past its inputs' (decision 2955), so its faces meet, and its volume
     /// and area are sure, only to within that tolerance; the message names both: <c>boolean.tolerance-grown</c>. Inputs nearly
     /// coincident, as spheres 1e-3 apart (OCCT #1766), make such results.</summary>

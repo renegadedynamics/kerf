@@ -164,6 +164,9 @@ public static partial class Shape3DExtensions
 
         private Shape DPrismCore(Face? basis, IEnumerable<Face> faces, double? depth, double taper, Face? upToFace, bool thruAll, bool additive)
         {
+            // Its tangent has a period of half a turn: 365° was made as 5° (decision 87615)
+            if (!(Math.Abs(taper) < 90))
+                throw new LayerArgumentOutOfRangeException(nameof(taper), taper, $"A draft prism's taper must be between -90° and 90°; it was {Formatting.Number(taper)}°.");
             var shape = self.AsShape();
             var noBasis = new Face();
             // BRepFeat_MakeDPrism, its sketch face not modified
@@ -191,7 +194,10 @@ public static partial class Shape3DExtensions
                     throw foreign;
                 var moved = self.AsShape().OffsetFaces(faceItems, distance);
                 if (!moved.TryKeep(out var built))
-                    throw Failures.Failed(moved.Diagnostics);
+                    // Two faces that meet say which and where already
+                    throw moved.Error!.Code != OffsetDiagnostics.FacesMeet && Reasons.NothingUnder(self.AsShape(), faceItems, distance) is { } why
+                        ? Failures.Expected(ModelingDiagnostics.OffsetFailed, why, moved.Diagnostics)
+                        : Failures.Failed(moved.Diagnostics);
                 var result = Shape3DExtensions.Make3DResult(built.Shape);
                 return result.MadeBy(ModelHistory.FromReplacing(built!.History, [self.AsShape()], result));
             });
@@ -440,6 +446,17 @@ public static partial class Shape3DExtensions
             if (faceList.Count > 0 && self.AsShape().TryAs(out Solid tapered) && TaperHollow.Shell(tapered, faceList, thickness, join) is { } exact)
                 return exact;
             var made = ThickSolid(self.AsShape(), faceList, thickness, options, "The offset's result");
+            // Offset inwards by half of what it is across or more, no point of it is deep enough to be left, with any join: two
+            // faces that meet say so with where, and anything else, a shape made too, is refused as this
+            if (faceList.Count == 0 && thickness < 0 && !(made.IsFailure && made.Error!.Code == OffsetDiagnostics.FacesMeet))
+            {
+                var size = self.AsShape().BoxWithWarnings().Size;
+                var across = Math.Min(size.X, Math.Min(size.Y, size.Z));
+                if (-2 * thickness >= across - Tolerances.Linear)
+                    throw Failures.Expected(ModelingDiagnostics.OffsetFailed,
+                        $"The offset by {Formatting.Number(thickness)} leaves nothing: the solid is {Formatting.Number(across)} across at its narrowest, so inwards it must be less than half that.",
+                        made.IsFailure ? made.Diagnostics : default);
+            }
             // The kernel's account of faces that met, or of a face past its centre, is the failure as it stands
             if (!made.TryKeep(out var thick))
                 throw PassedACentre(made) && !made.TryGetInvalid(out _)

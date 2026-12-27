@@ -2815,8 +2815,10 @@ internal partial class WireFixer : RootFixer
         SurfaceAdaptor AS = new SurfaceAdaptor(s!);
 
         CurveOnSurface acs = new CurveOnSurface(ac, AS);
-        Point3D                   p1  = acs.Value(t1);
-        Point3D                   p2  = acs.Value(t2);
+        // Kerf (decision 83012): the surface is in the face's own frame and the edge's curve isn't, so the points go through
+        // the face's placement; OCCT compares them as they are, and on a placed face takes one kind of loop for the other
+        Point3D                   p1  = acs.Value(t1).Transformed(L.Transform);
+        Point3D                   p2  = acs.Value(t2).Transformed(L.Transform);
         Point3D pcurPnt = new Point3D((p1.X + p2.X) / 2, (p1.Y + p2.Y) / 2, (p1.Z + p2.Z) / 2);
 
         TransferParametersProjAnalysis sftp  = new TransferParametersProjAnalysis(e, face);
@@ -2949,8 +2951,10 @@ internal partial class WireFixer : RootFixer
         SurfaceAdaptor AS = new SurfaceAdaptor(s!);
 
         CurveOnSurface acs = new CurveOnSurface(ac, AS);
-        Point3D                   p1  = acs.Value(t1);
-        Point3D                   p2  = acs.Value(t2);
+        // Kerf (decision 83012): the surface is in the face's own frame and the edge's curve isn't, so the points go through
+        // the face's placement; OCCT compares them as they are, and on a placed face takes one kind of loop for the other
+        Point3D                   p1  = acs.Value(t1).Transformed(L.Transform);
+        Point3D                   p2  = acs.Value(t2).Transformed(L.Transform);
         Point3D pcurPnt = new Point3D((p1.X + p2.X) / 2, (p1.Y + p2.Y) / 2, (p1.Z + p2.Z) / 2);
 
         // transfer parameters from pcurve to 3d curve
