@@ -424,7 +424,7 @@ internal class IncrementalMesh : DiscretRoot
         {
             if (_exceeded.TryGetValue(targetFaces[i].TShape()!, out MeshMeasure measure))
             {
-                found.Add(new ExceededFace(i, inputFaces[i], measure.Limit, measure.Bound, measure.Footed, measure.Unfooted, measure.Proven, measure.Kind));
+                found.Add(new ExceededFace(i, inputFaces[i], measure.Limit, measure.Bound, measure.Footed, measure.Unfooted, measure.Proven, measure.Kind, measure.Edges, measure.Raised));
             }
         }
 
@@ -466,7 +466,8 @@ internal class IncrementalMesh : DiscretRoot
                 {
                     _unproven++;
                 }
-                _kept = Math.Max(_kept, measure.Limit > 0 ? measure.Limit : double.PositiveInfinity);
+                // (by its bound where that's more than was asked, decision 84401)
+                _kept = Math.Max(_kept, measure.Limit > 0 ? Math.Max(measure.Limit, measure.Bound) : double.PositiveInfinity);
                 if (measure.Limit > 0 ? measure.Bound > measure.Limit : dFace.ExceededLimit > 0)
                 {
                     (_exceeded ??= new(ReferenceEqualityComparer.Instance))[dFace.GetFace().TShape()!] = measure.Limit > 0

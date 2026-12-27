@@ -159,4 +159,7 @@ internal class ToolContext : ShapeModel
 
     /// <summary>The discrete model of the shape.</summary>
     public ModelModel? GetModel() => _model;
+
+    /// <summary>Kerf: puts another discrete model of the shape in the place of this one.</summary>
+    protected void SetModel(ModelModel model) => _model = model;
 }

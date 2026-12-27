@@ -20,6 +20,9 @@ internal struct CircleInspector : ICellFilterInspector<int, Xy>
     private readonly MeshWorkList<MeshCircle> _circles;
     private Xy _point;
 
+    /// <summary>Kerf: the circles, not deleted, looked at since the point was set.</summary>
+    public int Alive { get; private set; }
+
     public static int Dimension => 2;
 
     /// <summary>The i-th coordinate (from 0) of the point.</summary>
@@ -55,6 +58,7 @@ internal struct CircleInspector : ICellFilterInspector<int, Xy>
     {
         _resIndices.Clear();
         _point = point;
+        Alive = 0;
     }
 
     /// <summary>The indices of the circles found to contain the point (the inspector's own list).</summary>
@@ -70,6 +74,7 @@ internal struct CircleInspector : ICellFilterInspector<int, Xy>
             return CellFilter_Purge;
         }
 
+        Alive++;
         Xy loc = circle.Location();
 
         double dx = _point.Coord(1) - loc.Coord(1);
