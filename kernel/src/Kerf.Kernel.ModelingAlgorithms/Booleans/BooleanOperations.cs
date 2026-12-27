@@ -100,7 +100,9 @@ public static partial class BooleanOperations
     /// (<see cref="Kerf.Geometry.GeometryDiagnostics.ConversionInexact"/>) instead of null, so the warning is never dropped. Where the retry met a curve that runs
     /// round a surface many times over and <paramref name="result"/> couldn't be proved right, an invalid result holding it
     /// (<see cref="DiagnosticCode.InvalidResult"/>), which the caller refuses; so too where an edge's or a vertex's tolerance grew
-    /// past a thousandth of its size, nothing better was made and points say it is wrong (decision 87403). Its spherical faces have new seams and poles, so edges and vertices on them differ from the inputs': an
+    /// past a thousandth of the size of the smallest input or of a face beside it, points say the result is wrong and nothing better was made (decision 87403);
+    /// where they say it is wrong by little beside what the operation changes, a failure carrying the warning
+    /// <see cref="BooleanDiagnostics.ToleranceGrown"/>, and <paramref name="result"/> stands (decision 87407). Its spherical faces have new seams and poles, so edges and vertices on them differ from the inputs': an
     /// edge may come back split where a new seam crosses it. The kernel's checked Booleans do this themselves; this is for a
     /// caller that makes its own result of them, as Kerf.Modeling does.
     /// </summary>
@@ -127,6 +129,10 @@ public static partial class BooleanOperations
         using RunawayCurves.Scope runaways = RunawayCurves.Use();
         Result<ShapeWithHistory<Shape>> made = InexactFits.Watched(() => (overPole is { } why ? WithSpheresTurned(kind, arguments, tools, options, cancellationToken, why ? result : null, result) : null)
             ?? (loose ? Tighter(kind, arguments, tools, result, options, cancellationToken) : null) ?? Result<ShapeWithHistory<Shape>>.Failure(Failure));
+        if (KeptSaying(made) is { } little)
+        {
+            return Result<ShapeWithHistory<Shape>>.Failure(made.Error!, fits.Recorded.Warning() is { } unfitted ? [little, unfitted] : [little]);
+        }
         if (made.IsFailure)
         {
             // The result given stays only if it's proved, where the way was refused for a curve that ran away (decision 86705)
@@ -720,7 +726,11 @@ public static partial class BooleanOperations
         if (options is not { CheckResult: false } && RuleOf(operation) is { } unseen && result.TryGetValue(out built)
             && Tighter(unseen, arguments, tools, built.Shape, options, cancellationToken) is { } tight)
         {
-            return tight;
+            if (KeptSaying(tight) is not { } said)
+            {
+                return tight;
+            }
+            result = result.WithWarning(said);
         }
         return RuleOf(operation) is { } made ? ClosedAndProved(made, arguments, tools, options, result, cancellationToken) : result;
     }
@@ -1010,6 +1020,10 @@ public static partial class BooleanOperations
             || Tighter(rule, arguments, tools, loose.Shape, options, cancellationToken) is not { } tight)
         {
             return again;
+        }
+        if (KeptSaying(tight) is { } said)
+        {
+            return passed.WithWarning(said);
         }
         // One that points say is wrong is none at all: the first attempt's failure stands
         return tight.TryGetInvalid(out _) ? (Result<ShapeWithHistory<Shape>>?)null : tight;

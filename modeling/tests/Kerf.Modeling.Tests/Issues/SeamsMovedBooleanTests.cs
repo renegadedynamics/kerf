@@ -9,7 +9,7 @@ namespace Kerf.Modeling.Tests.Issues;
 
 /// <summary>
 /// Booleans of curved parts whose crossing ran by a seam or a pole, or whose tools lost a crossing given together: refused, or
-/// wrong with nothing said, and right made again with the seams moved, or the tools in turn (decisions 87401 to 87403). What two
+/// wrong with nothing said, and right made again with the seams moved, or the tools in turn (decisions 87401 to 87403 and 87407). What two
 /// parts share is worked out from the shapes' formulas, with no Kerf in it.
 /// </summary>
 public class SeamsMovedBooleanTests
@@ -147,6 +147,47 @@ public class SeamsMovedBooleanTests
                        new Direction3D(0.7759048097823875, -0.6308500028981193, 0));
         Assert.False(ring.Subtract(cone).IsSuccess);
         Assert.False(ring.Add(cone).IsSuccess);
+    }
+
+    /// <summary>
+    /// The same ball cut from bodies 20 to 600 times its size, where the edge that hid up to 60% of what it takes was under a
+    /// thousandth of the body's size, and so not looked at (decision 87407).
+    /// </summary>
+    [Theory]
+    [InlineData(27, 0)]
+    [InlineData(450, 0)]
+    [InlineData(1000, 0)]
+    [InlineData(13.614578413597577, 600)]
+    public void A_small_ball_on_a_large_body(double height, double plate)
+    {
+        Part body = Extrude(new Ellipse(5.755858454273948, 5.755858454273948), height).Value;
+        if (plate > 0)
+            body = ((Part)(Placement.Translation(0, 0, -2) * new Box(plate, plate, 4))).Add(body).Value;
+        AllRight(body, At(new Sphere(0.45728539673576973), new Point3D(5.755904182813622, 0.45728539673576973, 6.19479245769985), new Direction3D(0, -1, 0),
+                          new Direction3D(0.009999500037496877, 0, 0.9999500037496877)), 0.18537, 0.0005);
+    }
+
+    /// <summary>And the cone's tip on the side of a ring that stands on a plate of 1500, refused as on the ring alone (decision 87407).</summary>
+    [Fact]
+    public void A_cone_s_tip_on_a_ring_on_a_large_plate_is_refused()
+    {
+        Part post = (Part)(Placement.Translation(-9.3733, 0, 10) * new Cylinder(1.5, 20)), plate = (Part)(Placement.Translation(0, 0, 21) * new Box(1500, 1500, 4));
+        Part body = new Torus(9.373300361620867, 3.13015549124991).Add([post, plate]).Value;
+        Part cone = At(new Cone(2.844807222027303, 0, 8.53442166608191), new Point3D(12.503458697678, 0, -4.267210833040955), new Direction3D(0, 0, 1),
+                       new Direction3D(0.7759048097823875, -0.6308500028981193, 0));
+        Assert.False(body.Subtract(cone).IsSuccess);
+        Assert.False(body.Add(cone).IsSuccess);
+    }
+
+    /// <summary>A result that is loose and right is given as made: the points are asked before anything is made again (decision 87407).</summary>
+    [Fact]
+    public void A_loose_result_that_is_right_is_kept_as_made()
+    {
+        Part ring = new Torus(11.250176187982674, 5.368588886395371);
+        Result<Part> cut = ring.Subtract(At(new Sphere(1.0504510132365166), new Point3D(16.618765074378047, 0.00020763916045923454, 0), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0)));
+        Right(ring.Volume - 2.3098, 0.0005, cut);
+        Assert.Contains(cut.Value.Vertices().Select(v => v.Tolerance).Concat(cut.Value.Edges().Select(e => e.Tolerance)), t => t > 0.01);
+        Assert.Empty(cut.Diagnostics);
     }
 
     /// <summary>The seams moved are the old ones' images, and the faces the inputs' own, in the history.</summary>

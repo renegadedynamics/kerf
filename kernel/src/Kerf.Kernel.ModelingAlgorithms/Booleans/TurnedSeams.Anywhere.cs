@@ -28,6 +28,13 @@ internal static partial class TurnedSeams
         [(0, true, true, false), (1, true, true, false), (2, true, true, false), (0, true, false, false), (0, false, true, false),
          (1, false, true, false), (0, true, true, true), (1, true, true, true), (2, true, true, true)];
 
+    /// <summary>
+    /// How many of the ways are tried where a cone's tip lies on the other side (<see cref="TipOnOther"/>). The crossing runs
+    /// through the tip, which stays where it is; of 13 such Booleans that a way makes right 12 are at the first and one at the
+    /// fifth, and the sixth took most of the time of issue 233, which none does (decision 87407).
+    /// </summary>
+    internal const int WaysAtATip = 5;
+
     // Where between the lines of the grid the places tried are: never half round from the old seam, nor any other even part of
     // the turn from it. A part is usually placed evenly about its seams, so half round puts a contact on the middle of the
     // surface's range, where the intersections' own samples lie: a cone's tip on a ring's side was lost there as at the seam
@@ -103,6 +110,45 @@ internal static partial class TurnedSeams
         return history is null ? null : (a, t, history);
     }
 
+    /// <summary>
+    /// Whether the tip of a cone of either side lies on a curved face of the other, within ten times their tolerances. The
+    /// crossing then runs through the tip, a point of the solid that no seam's place moves.
+    /// </summary>
+    internal static bool TipOnOther(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, double fuzzyValue)
+    {
+        foreach ((IReadOnlyList<Shape> side, IReadOnlyList<Shape> other) in new[] { (arguments, tools), (tools, arguments) })
+        {
+            List<(Point3D Point, double Tolerance)> tips = [.. side.SelectMany(Tips)];
+            if (tips.Count > 0)
+            {
+                var others = new Others(other, fuzzyValue);
+                if (tips.Any(tip => others.CurvedDistance(tip.Point) <= others.BandOf(tip.Tolerance)))
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
+
+        static IEnumerable<(Point3D, double)> Tips(Shape shape)
+        {
+            foreach (Face face in shape.SubShapes<Face>())
+            {
+                if (new Kerf.Engine.Topology.Adaptors.FaceSurfaceAdaptor(face, false).GetType() != SurfaceKind.Cone)
+                {
+                    continue;
+                }
+                foreach (Edge edge in face.SubShapes<Edge>())
+                {
+                    if (Tool.Degenerated(edge) && edge.SubShapes<Vertex>().FirstOrDefault() is { IsDefault: false } tip)
+                    {
+                        yield return (Tool.Pnt(tip), Tool.Tolerance(tip));
+                    }
+                }
+            }
+        }
+    }
+
     // The shape with one face's seam moved, or null where it can't be
     private static (Shape Shape, ShapeHistory History)? Moved(Shape shape, Face face, bool inU, Others others, int way)
     {
@@ -174,6 +220,20 @@ internal static partial class TurnedSeams
 
     private sealed partial class Others
     {
+        /// <summary>How near a point comes to those of these faces that aren't plane; infinity where there are none.</summary>
+        public double CurvedDistance(in Point3D point)
+        {
+            double nearest = double.PositiveInfinity;
+            for (int i = 0; i < _faces.Count; i++)
+            {
+                if (!_faces[i].IsPlane && Outside(_faces[i].Box, point) < nearest)
+                {
+                    nearest = Math.Min(nearest, Distance(i, point, Vector3D.Zero, out _));
+                }
+            }
+            return nearest;
+        }
+
         /// <summary>Whether a face's box meets one of these faces'.</summary>
         public bool Reach(Face face)
         {

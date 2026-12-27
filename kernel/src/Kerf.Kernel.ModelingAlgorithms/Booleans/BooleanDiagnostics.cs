@@ -101,7 +101,8 @@ public static class BooleanDiagnostics
 
     /// <summary>A warning: the result's edges' tolerance grew far past its inputs' (decision 2955), so its faces meet, and its volume
     /// and area are sure, only to within that tolerance; the message names both: <c>boolean.tolerance-grown</c>. Inputs nearly
-    /// coincident, as spheres 1e-3 apart (OCCT #1766), make such results.</summary>
+    /// coincident, as spheres 1e-3 apart (OCCT #1766), make such results. Or points beside such an edge or vertex say the result is
+    /// wrong, by too little beside what the operation changes to refuse it, and the message says by about what volume (decision 87407).</summary>
     public static DiagnosticCode ToleranceGrown { get; } = new("boolean.tolerance-grown");
 
     /// <summary>

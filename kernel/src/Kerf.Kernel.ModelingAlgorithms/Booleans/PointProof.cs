@@ -101,49 +101,170 @@ internal static class PointProof
     // How many points must say a result is wrong before it is refused for them, so that no one point misjudged does it
     private const int Against = 2;
 
+    // The points asked for the boxes two solids share, and the most for a result's loose places: a bound on what asking costs,
+    // whatever the inputs' faces and solids
+    private const int InBoxes = 64, AtSpots = 2048;
+
+    // The points for the loose places: enough that a part of the least volume that counts holds this many, and the fewest and the
+    // most about one place. A tolerance barely loose hides little, and few points tell what they need to
+    private const int OnLeast = 4, FewestAtSpots = 96, FewestInSpot = 16, MostInSpot = 2048;
+
+    // How far from a loose place, of its tolerance, the points about it lie
+    private const double Reach = 1.5;
+
     /// <summary>
-    /// Whether points say <paramref name="result"/> is wrong: <see cref="Against"/> or more that lie further than
-    /// <paramref name="slack"/> from the inputs' faces, where the result holds what the operation says it shouldn't or lacks what it
-    /// should (decision 87403). Not the opposite of being proved: a result neither proved nor contradicted stands.
+    /// A place of a result where an edge's or a vertex's tolerance may hide a part: a point of it, the tolerance, how far from the
+    /// inputs' faces a point must lie to say anything there, and the volume within the tolerance.
     /// </summary>
-    internal static bool Contradicted(BooleanKind rule, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape result, double slack)
+    internal readonly record struct Spot(Point3D Center, double Tolerance, double Slack, double Volume);
+
+    /// <summary>
+    /// The volume by which points say <paramref name="result"/> is wrong about its loose places, where it holds what the operation
+    /// says it shouldn't or lacks what it should, clear of the inputs' faces (decisions 87403 and 87407): measured by the points'
+    /// shares, so good to a factor of two or so, 0 where it is under <paramref name="least"/>, and no more than is needed to pass
+    /// <paramref name="enough"/>. Infinity where <see cref="Against"/> points of the boxes its solids share, further than
+    /// <paramref name="slack"/> from the inputs' faces, say so. 0 isn't a proof: the points may not reach what is wrong.
+    /// </summary>
+    internal static double WrongVolume(BooleanKind rule, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape result, double slack, IReadOnlyList<Spot> spots,
+                                       double least, double enough)
     {
         if (SolidsOf(arguments) is not { } first || SolidsOf(tools) is not { } second || SolidsOf([result]) is not { } made)
         {
-            return false;
+            return 0;
         }
         var asked = new Asked(rule, Of(first), Of(second), Of(made));
         try
         {
-            int against = 0;
             // A union's tools are asked about against each other too
             List<Classified> ones = rule == BooleanKind.Fuse ? [.. asked.Arguments, .. asked.Tools] : asked.Arguments;
+            var pairs = new List<(Classified One, Classified Other)>();
             for (int i = 0; i < ones.Count; i++)
             {
                 Classified one = ones[i];
-                foreach (Classified other in (rule == BooleanKind.Fuse ? ones.Skip(i + 1) : asked.Tools).Where(t => one.Box.Intersects(t.Box)))
+                pairs.AddRange((rule == BooleanKind.Fuse ? ones.Skip(i + 1) : asked.Tools).Where(t => one.Box.Intersects(t.Box)).Select(t => (one, t)));
+            }
+            double about = WrongAbout(asked, spots, [.. first, .. second], [.. pairs.Select(static p => Shared(p.One.Box, p.Other.Box))], least, enough);
+            if (about >= enough)
+            {
+                return about;
+            }
+            int against = 0, each = Math.Max(1, InBoxes / Math.Max(1, pairs.Count));
+            foreach ((Classified one, Classified other) in pairs.Take(InBoxes))
+            {
+                for (int i = 1; i <= each; i++)
                 {
-                    foreach (Point3D point in Enumerable.Range(1, Most).Select(k => At(k, one.Box, other.Box))
-                                 .Concat(Under(one.Solid, Coarse, [2 * slack, 8 * slack])).Concat(Under(other.Solid, Coarse, [2 * slack, 8 * slack])))
+                    if (asked.Wrong(At(i, one.Box, other.Box), slack) && ++against >= Against)
                     {
-                        if (asked.Wrong(point, slack) && ++against >= Against)
-                        {
-                            return true;
-                        }
+                        return double.PositiveInfinity;
                     }
                 }
             }
-            return false;
+            return about;
         }
         catch (Exception e) when (Engine.Foundation.Refusal.IsFailure(e))
         {
-            return false;
+            return 0;
         }
         finally
         {
             foreach (Classified solid in asked.Arguments.Concat(asked.Tools).Concat(asked.Result))
             {
                 solid.Classifier.Destroy();
+            }
+        }
+    }
+
+    // The box two boxes that meet share
+    private static BoundingBox Shared(in BoundingBox a, in BoundingBox b) =>
+        new(new(Math.Max(a.Minimum.X, b.Minimum.X), Math.Max(a.Minimum.Y, b.Minimum.Y), Math.Max(a.Minimum.Z, b.Minimum.Z)),
+            new(Math.Min(a.Maximum.X, b.Maximum.X), Math.Min(a.Maximum.Y, b.Maximum.Y), Math.Min(a.Maximum.Z, b.Maximum.Z)));
+
+    // The volume wrong about the loose places. Each place is asked at points of the box round it, of
+    // what that shares with the boxes two solids share, where a crossing lost under a tolerance as large as the tool lies, and, where those
+    // find nothing, of the thin layers under the part of each input's face that passes through it, where a thin part it hides lies.
+    // A wrong point stands for its share of the volume asked; one in several places' boxes is the nearest's
+    private static double WrongAbout(Asked asked, IReadOnlyList<Spot> spots, List<Solid> inputs, List<BoundingBox> crossings, double least, double enough)
+    {
+        var context = new Engine.Intersection.Tools.IntersectionContext();
+        (Face Face, BoundingBox Box)[] faces = [.. inputs.SelectMany(static s => s.SubShapes<Face>()).Select(static f => (f, f.BoundsOrThrow(optimal: false)))];
+        // What all the tolerances together could hide doesn't count
+        if (spots.Sum(static s => s.Volume) < least)
+        {
+            return 0;
+        }
+        // Where there are more places than the points go round, every so many is asked, the loosest first, and stands for the rest
+        double all = spots.Sum(BoxOf), total = Math.Clamp(OnLeast * all / least, FewestAtSpots, AtSpots), wrong = 0;
+        int every = Math.Max(1, (int)Math.Ceiling(spots.Count * FewestInSpot / total)), against = 0, k = 0;
+        List<Spot> chosen = [.. spots.Where((_, i) => i % every == 0)];
+        double chosenVolume = chosen.Sum(BoxOf), scale = all / chosenVolume;
+        foreach (Spot spot in chosen)
+        {
+            double reach = Reach * spot.Tolerance, volume = BoxOf(spot);
+            int points = (int)Math.Clamp(total * volume / chosenVolume, FewestInSpot, MostInSpot) / 2;
+            BoundingBox box = new BoundingBox(spot.Center, spot.Center).Enlarged(reach);
+            double about = WrongIn(spot, box, points / 2);
+            List<BoundingBox> through = [.. crossings.Where(c => c.Intersects(box)).Select(c => Shared(c, box))];
+            about = Math.Max(about, through.Sum(shared => WrongIn(spot, shared, Math.Max(1, points / 2 / through.Count))));
+            (Face Face, double U, double V)[] near = about > 0 ? [] : [.. Near(spot, box, reach)];
+            int grid = Math.Clamp((int)Math.Sqrt(points / (4.0 * Math.Max(1, near.Length))), 1, Coarse);
+            double[] depths = [Math.Max(2 * spot.Slack, spot.Tolerance / 32), Math.Max(4 * spot.Slack, spot.Tolerance / 8)];
+            foreach ((Face face, double u, double v) in near)
+            {
+                foreach ((Point3D point, double depth) in Under(face, grid, depths, (u, v, reach)))
+                {
+                    if (IsNearest(spot, point) && asked.Wrong(point, spot.Slack))
+                    {
+                        against++;
+                        about += depth * 4 * reach * reach / (grid * grid);
+                    }
+                }
+            }
+            wrong += scale * about;
+            if (against >= Against && wrong >= enough)
+            {
+                return wrong;
+            }
+        }
+        return against >= Against && wrong >= least ? wrong : 0;
+
+        bool IsNearest(Spot spot, Point3D point)
+        {
+            double near = From(spot, point);
+            return chosen.All(other => From(other, point) >= near);
+        }
+
+        static double From(Spot spot, Point3D point) =>
+            Math.Max(Math.Abs(point.X - spot.Center.X), Math.Max(Math.Abs(point.Y - spot.Center.Y), Math.Abs(point.Z - spot.Center.Z))) / spot.Tolerance;
+
+        double WrongIn(Spot spot, BoundingBox box, int points)
+        {
+            int hits = 0;
+            for (int i = 1; i <= points; i++)
+            {
+                Point3D point = At(++k, box, box);
+                hits += IsNearest(spot, point) && asked.Wrong(point, spot.Slack) ? 1 : 0;
+            }
+            against += hits;
+            return hits * box.Size.X * box.Size.Y * box.Size.Z / points;
+        }
+
+        static double BoxOf(Spot spot) => Math.Pow(2 * Reach * spot.Tolerance, 3);
+
+        IEnumerable<(Face, double, double)> Near(Spot spot, BoundingBox box, double reach)
+        {
+            foreach ((Face face, BoundingBox bounds) in faces)
+            {
+                if (!bounds.Intersects(box))
+                {
+                    continue;
+                }
+                var projection = context.ProjPS(face);
+                projection.Perform(spot.Center);
+                if (projection.IsDone && projection.NbPoints() > 0 && projection.LowerDistance() <= reach)
+                {
+                    projection.LowerDistanceParameters(out double u, out double v);
+                    yield return (face, u, v);
+                }
             }
         }
     }
@@ -192,30 +313,44 @@ internal static class PointProof
     private static readonly double[] Depths = [1e-3, 1e-4, 1e-5];
 
     // The points at each depth on both sides of a grid on each of a solid's faces
-    internal static IEnumerable<Point3D> Under(Shape solid, int grid, double[] depths)
+    internal static IEnumerable<Point3D> Under(Shape solid, int grid, double[] depths) =>
+        solid.SubShapes<Face>().Take(FacePairs).SelectMany(face => Under(face, grid, depths)).Select(static p => p.Point);
+
+    // The same for one face, or for the part of it within a distance of a place on it, each with its depth
+    private static IEnumerable<(Point3D Point, double Depth)> Under(Face face, int grid, double[] depths, (double U, double V, double Reach)? about = null)
     {
-        foreach (Face face in solid.SubShapes<Face>().Take(FacePairs))
+        var surface = new Engine.Topology.Adaptors.FaceSurfaceAdaptor(face, true);
+        double u0 = surface.FirstUParameter(), u1 = surface.LastUParameter(), v0 = surface.FirstVParameter(), v1 = surface.LastVParameter();
+        if (about is { } place)
         {
-            var surface = new Engine.Topology.Adaptors.FaceSurfaceAdaptor(face, true);
-            double u0 = surface.FirstUParameter(), u1 = surface.LastUParameter(), v0 = surface.FirstVParameter(), v1 = surface.LastVParameter();
-            if (!(double.Abs(u0) < 1e10 && double.Abs(u1) < 1e10 && double.Abs(v0) < 1e10 && double.Abs(v1) < 1e10))
+            surface.D1(place.U, place.V, out _, out Vector3D alongU, out Vector3D alongV);
+            // Round a pole or a tip the whole of the range is near
+            if (alongU.Magnitude > 0)
+            {
+                (u0, u1) = (Math.Max(u0, place.U - place.Reach / alongU.Magnitude), Math.Min(u1, place.U + place.Reach / alongU.Magnitude));
+            }
+            if (alongV.Magnitude > 0)
+            {
+                (v0, v1) = (Math.Max(v0, place.V - place.Reach / alongV.Magnitude), Math.Min(v1, place.V + place.Reach / alongV.Magnitude));
+            }
+        }
+        if (!(double.Abs(u0) < 1e10 && double.Abs(u1) < 1e10 && double.Abs(v0) < 1e10 && double.Abs(v1) < 1e10 && u0 < u1 && v0 < v1))
+        {
+            yield break;
+        }
+        for (int n = 0; n < grid * grid; n++)
+        {
+            int k = (int)((long)n * Step % (grid * grid));
+            surface.D1(u0 + (u1 - u0) * (k / grid + 0.5) / grid, v0 + (v1 - v0) * (k % grid + 0.5) / grid, out Point3D on, out Vector3D du, out Vector3D dv);
+            Vector3D normal = du.Cross(dv);
+            if (!(normal.Magnitude > 0))
             {
                 continue;
             }
-            for (int n = 0; n < grid * grid; n++)
+            foreach (double depth in depths)
             {
-                int k = (int)((long)n * Step % (grid * grid));
-                surface.D1(u0 + (u1 - u0) * (k / grid + 0.5) / grid, v0 + (v1 - v0) * (k % grid + 0.5) / grid, out Point3D on, out Vector3D du, out Vector3D dv);
-                Vector3D normal = du.Cross(dv);
-                if (!(normal.Magnitude > 0))
-                {
-                    continue;
-                }
-                foreach (double depth in depths)
-                {
-                    yield return on.Translated(normal * (depth / normal.Magnitude));
-                    yield return on.Translated(normal * (-depth / normal.Magnitude));
-                }
+                yield return (on.Translated(normal * (depth / normal.Magnitude)), depth);
+                yield return (on.Translated(normal * (-depth / normal.Magnitude)), depth);
             }
         }
     }
@@ -296,13 +431,35 @@ internal static class PointProof
         private bool Twice(Point3D point) =>
             Rule == BooleanKind.Fuse && Result.Count > 1 && Result.Count(solid => StateOf(solid, point) == Containment.In) > 1;
 
-        // Whether a point clear of the inputs' faces is in the result where it shouldn't be, or isn't where it should
+        // Whether a point clear of the inputs' faces is in the result where it shouldn't be, or isn't where it should. The inputs
+        // are asked first, as most points not clear cost no more
         public bool Wrong(in Point3D point, double slack)
         {
             Cancellation.ThrowIfRequested();
-            return !Right(point) && StateOf(Arguments, point, slack) is Containment.In or Containment.Out && StateOf(Tools, point, slack) is Containment.In or Containment.Out
-                   && StateOf(Result, point) is Containment.In or Containment.Out;
+            Containment one = StateOf(Arguments, point, slack);
+            if (one is not (Containment.In or Containment.Out))
+            {
+                return false;
+            }
+            Containment other = StateOf(Tools, point, slack);
+            if (other is not (Containment.In or Containment.Out))
+            {
+                return false;
+            }
+            return StateOf(Result, point) switch
+            {
+                Containment.In => !Expected(one, other) || Twice(point),
+                Containment.Out => Expected(one, other),
+                _ => false,
+            };
         }
+
+        private bool Expected(Containment one, Containment other) => Rule switch
+        {
+            BooleanKind.Intersect => one == Containment.In && other == Containment.In,
+            BooleanKind.Fuse => one == Containment.In || other == Containment.In,
+            _ => one == Containment.In && other != Containment.In,
+        };
 
         // Points just inside a solid under a grid on each of its faces, at each depth: how many are in the other too, and how many
         // aren't; false where the result is wrong at one
@@ -359,12 +516,7 @@ internal static class PointProof
             {
                 return true;
             }
-            bool expected = Rule switch
-            {
-                BooleanKind.Intersect => one == Containment.In && other == Containment.In,
-                BooleanKind.Fuse => one == Containment.In || other == Containment.In,
-                _ => one == Containment.In && other != Containment.In,
-            };
+            bool expected = Expected(one, other);
             _asked++;
             switch (StateOf(Result, point))
             {
