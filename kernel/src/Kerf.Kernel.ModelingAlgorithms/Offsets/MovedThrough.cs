@@ -4,6 +4,7 @@ using Kerf.Booleans;
 using Kerf.Construction;
 using Kerf.Engine.Classification;
 using Kerf.Engine.Construction.Api;
+using Kerf.Engine.Foundation;
 using Kerf.Engine.Geometry.Api;
 using Kerf.Engine.Healing.Upgrade;
 using Kerf.Engine.Intersection.CurveSurface;
@@ -43,6 +44,50 @@ internal static class MovedThrough
     internal readonly record struct Outcome(Solid? Solid, History? History, string? Why, Shape Divided = default)
     {
         public static implicit operator Outcome(string why) => new(null, null, why);
+    }
+
+    /// <summary>
+    /// The time these ways may take in one operation, all their tries together: the most for one that was right was 21 s, for a cone's side past a
+    /// hole, where most take a fifth of a second. Past it they are given up, for the reason the ways before them had.
+    /// </summary>
+    internal sealed class Budget
+    {
+        private readonly System.Diagnostics.Stopwatch _spent = new();
+
+        internal static readonly TimeSpan Most = TimeSpan.FromSeconds(20);
+
+        /// <summary>What <paramref name="make"/> gives, or that nothing was made in the time.</summary>
+        public Outcome Within(Func<Outcome> make)
+        {
+            const string over = "what the moved faces pass through couldn't be worked out in 20 seconds";
+            TimeSpan left = Most - _spent.Elapsed;
+            if (left <= TimeSpan.Zero)
+            {
+                return over;
+            }
+            _spent.Start();
+            try
+            {
+                using (Cancellation.Within(left))
+                {
+                    return make();
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                // (a caller's own cancel, or limit, goes on)
+                Cancellation.ThrowIfRequested();
+                return over;
+            }
+            catch (Exception e) when (ExpectedFailures.Is(e) || Refusal.IsFailure(e))
+            {
+                return "something looked for in a surface, a curve or the solid isn't there";
+            }
+            finally
+            {
+                _spent.Stop();
+            }
+        }
     }
 
     // What some faces of one surface pass through: solids to add or to take away
@@ -131,12 +176,16 @@ internal static class MovedThrough
     /// under it.</param>
     /// <remarks>Where a face beside a moved one ends on the way (a notch that closes), the moved one meets the next face along: the layer is
     /// then divided by those too, which may be carried on as they are but not begin again apart.</remarks>
-    internal static Outcome ByCells(Shape solid, IReadOnlyList<(Face Face, Surface To)> moved, bool undercuts) =>
-        ByCells(solid, moved, undercuts, next: false) is var near && near.Solid is not null || ByCells(solid, moved, undercuts, next: true) is not { Solid: not null } far
-            ? near : far;
-
-    private static Outcome ByCells(Shape solid, IReadOnlyList<(Face Face, Surface To)> moved, bool undercuts, bool next)
+    internal static Outcome ByCells(Shape solid, IReadOnlyList<(Face Face, Surface To)> moved, bool undercuts)
     {
+        Outcome near = ByCells(solid, moved, undercuts, next: false, out bool final);
+        return near.Solid is null && !final && ByCells(solid, moved, undercuts, next: true, out _) is { Solid: not null } far ? far : near;
+    }
+
+    private static Outcome ByCells(Shape solid, IReadOnlyList<(Face Face, Surface To)> moved, bool undercuts, bool next, out bool final)
+    {
+        // (whether the next faces along can make no difference)
+        final = true;
         BoundingBox box = solid.BoundsOrThrow(optimal: false);
         Point3D middle = box.Center;
         double size = box.Size.Magnitude;
@@ -166,6 +215,7 @@ internal static class MovedThrough
             }
         }
 
+        final = false;
         var swept = new List<Swept>();
         var beside = new List<(Face Face, Surface Surface)>();
         var passages = new List<Passage>();
@@ -219,11 +269,17 @@ internal static class MovedThrough
                     {
                         break;
                     }
-                    if (!BooleanOperations.Split([.. cells.Select(static c => (Shape)c)], by).TryGetValue(out ShapeWithHistory<Shape>? split))
+                    // (a piece a flat one passes clear of stays as it is)
+                    Solid[] clear = by is [var only] && Basis(Tool.Surface(ShapeCasts.Face(only))) is PlaneSurface flat ? [.. cells.Where(c => Clear(c, flat))] : [];
+                    if (clear.Length == cells.Length)
+                    {
+                        continue;
+                    }
+                    if (!BooleanOperations.Split([.. cells.Where(c => !clear.Any(k => k.IsSame(c))).Select(static c => (Shape)c)], by).TryGetValue(out ShapeWithHistory<Shape>? split))
                     {
                         return "the layer a moved face goes through couldn't be divided by the faces beside it";
                     }
-                    cells = [.. split.Shape.AllSolids().Where(c => next || c.AllFaces().Any(f => StandsOn(f, from, faces, solid)))];
+                    cells = [.. clear, .. split.Shape.AllSolids().Where(c => next || c.AllFaces().Any(f => StandsOn(f, from, faces, solid)))];
                 }
                 List<Solid> taken = next ? [.. cells.Where(c => c.AllFaces().Any(f => StandsOn(f, from, faces, solid)))] : [.. cells];
                 if (next && taken.Count > 0 && Spread(solid, cells, taken, from, faces, adds, neighbours, moved, undercuts ? beside : []) is { } ledge)
@@ -250,7 +306,12 @@ internal static class MovedThrough
         }
         if (swept.Count == 0)
         {
+            final = true;
             return "a moved face passes through nothing";
+        }
+        if (Hopeless(solid, moved, passages, [.. groups.Select(static g => g.To)], undercuts ? beside : []) is { } hopeless)
+        {
+            return hopeless;
         }
         Outcome made = Made(solid, swept, [.. groups.Select(static g => ((IReadOnlyList<Face>)g.Faces, g.From, g.To))], (at, outward) =>
                 beside.Any(b => Distance(b.Surface, at) <= Near && Outward(b.Face, at) is { } own
@@ -435,6 +496,66 @@ internal static class MovedThrough
             }
             return null;
         }
+    }
+
+    // Whether a solid's box lies to one side of a plane
+    private static bool Clear(Solid piece, PlaneSurface plane)
+    {
+        BoundingBox box = piece.BoundsOrThrow(optimal: false);
+        Vector3D normal = new(plane.Axis.Direction), half = box.Size / 2;
+        return Math.Abs(new Vector3D(plane.Origin, box.Center).Dot(normal))
+               > Math.Abs(half.X * normal.X) + Math.Abs(half.Y * normal.Y) + Math.Abs(half.Z * normal.Z) + Near;
+    }
+
+    // Why the pieces taken can't make what is asked, told by points of them before they are added or taken away, which takes the time: each shows
+    // that one of the checks after would fail
+    private static string? Hopeless(Shape solid, IReadOnlyList<(Face Face, Surface To)> moved, List<Passage> passages, Surface[] to, List<(Face Face, Surface Surface)> stands)
+    {
+        const double off = 5 * Near;
+        Face[] own = [.. solid.AllFaces()];
+        foreach ((Face face, Surface _) in moved)
+        {
+            foreach (Point3D p in PointsOf(face))
+            {
+                if (to.All(t => Distance(t, p) > 2 * off) && LooseFaces.IsOn(face, p, Tolerances.Linear) == true && KeptClassifiers.Decided(solid, p, Tolerances.Linear) == Containment.On
+                    && !passages.Any(w => w.Taken.Any(c => KeptClassifiers.Decided(c, p, 2 * Near) == Containment.On)))
+                {
+                    return "part of a moved face stays where it was";
+                }
+            }
+        }
+        foreach ((Surface from, Solid[] taken, bool adds) in passages)
+        {
+            Containment through = adds ? Containment.Out : Containment.In;
+            foreach (Face wall in taken.SelectMany(static c => c.AllFaces()))
+            {
+                foreach (Point3D p in PointsOf(wall).Take(4))
+                {
+                    if (Distance(from, p) <= 2 * off || to.Any(t => Distance(t, p) <= 2 * off) || Outward(wall, p) is not { } side)
+                    {
+                        continue;
+                    }
+                    Containment within = KeptClassifiers.Decided(solid, p - side * off, Tolerances.Linear);
+                    if (adds && within == Containment.In)
+                    {
+                        return "a moved face runs into another part of the solid";
+                    }
+                    if (within != through || KeptClassifiers.Decided(solid, p + side * off, Tolerances.Linear) != through
+                        || taken.Any(c => KeptClassifiers.Decided(c, p + side * off, Tolerances.Linear) != Containment.Out))
+                    {
+                        continue;
+                    }
+                    // A wall will be there, which must carry on a face the solid has
+                    Vector3D outward = adds ? side : -side;
+                    if (!own.Any(f => Basis(Tool.Surface(f)) is { } surface && Distance(surface, p) <= Near && Outward(f, p) is { } its
+                                      && (its.Dot(outward) > 0.5 || !adds && surface is PlaneSurface && stands.Any(b => b.Face.IsSame(f)))))
+                    {
+                        return $"a moved face goes past the end of one beside it, by {LocalFrame.Said(p, "G6")}";
+                    }
+                }
+            }
+        }
+        return null;
     }
 
     // Whether something is left that should have gone, told from the result alone, and not by the pieces of the layer (the rule's check, decision

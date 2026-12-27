@@ -257,6 +257,94 @@ public class FacesThroughTests(ITestOutputHelper output)
         Right(part.OffsetFaces([Round(part, SurfaceKind.Cylinder, 16)], r - 16), Math.PI * r * r * 10 - 6 * Lens(r, 4.5, 10), 5, 1e-8);
     }
 
+    // Both halves of a wall drafted in past the flat back of the notch between them: the back stayed standing in front of the wall, and nothing said
+    // (review 1's fin). The notch open at both ends, or with a floor
+    [Theory]
+    [InlineData(1, 5, 0)]
+    [InlineData(2, 15, 0)]
+    [InlineData(2, -15, 0)]
+    [InlineData(2, 10, 12)]
+    [InlineData(3, 10, 0)]
+    [InlineData(5, 15, 12)]
+    [InlineData(5, -20, 0)]
+    public void A_wall_drafted_in_past_a_notch_s_back_takes_it_along(double deep, double degrees, double floor)
+    {
+        Shape part = Cut(Box(0, 0, 0, 40, 30, 20), Box(40 - deep, 11, floor == 0 ? -1 : floor, 41, 19, 21));
+        Face[] wall = [.. part.AllFaces().Where(static f => f.AllVertices().All(static v => Is(v.Point.X, 40)))];
+        double slope = Math.Tan(Math.Abs(degrees) * Math.PI / 180);
+        double In(double z) => slope * (degrees > 0 ? z : 20 - z);
+        ShapeWithHistory<Shape> made = Drafted(part, wall, degrees, degrees > 0 ? 0 : 20).Value;
+        Assert.True(made.Shape.Validate().IsValid);
+        Assert.Equal(Integral(z => 30 * (40 - In(z)) - (z > floor ? 8 * Math.Max(0, deep - In(z)) : 0), 0, 20), Volume(made.Shape), 1e-4);
+        // The wall now looks one way all over
+        Assert.DoesNotContain(made.Shape.AllFaces(), f => f.AllVertices().All(v => Is(v.Point.X, 40 - deep)) && !part.AllFaces().Any(o => o.AllVertices().All(v => Is(v.Point.X, 40 - deep))));
+    }
+
+    // A top moved down beside a pocket whose far wall comes up in a chamfer: a rib was left under the chamfer, and nothing said (review 1's rib)
+    [Theory]
+    [InlineData(18, -3)]
+    [InlineData(17, -1.5)]
+    [InlineData(17, -4)]
+    [InlineData(17, -7)]
+    public void A_top_moved_down_beside_a_pocket_leaves_nothing_under_the_chamfer(double far, double by)
+    {
+        Shape wedge = Face.FromWire(Wire.Polygon([new Point3D(16, -30, 10), new Point3D(30, -30, 10), new Point3D(30, -30, -4)], closed: true).Value).Value.Extrude(new Vector3D(0, 60, 0)).Value.Shape;
+        Shape part = Cut(Box(-20, -20, 0, 20, 20, 10), wedge, Box(8, -5, -1, far, 5, 11));
+        double height = 10 + by;
+        double volume = Integral(z => 40 * (40 - Math.Max(0, z - 6)) - 10 * (Math.Min(far, 20 - Math.Max(0, z - 6)) - 8), 0, height);
+        Shape made = part.OffsetFaces([On(part, static p => Is(p.Z, 10))], by).Value.Shape;
+        Assert.True(made.Validate().IsValid);
+        Assert.Equal(volume, Volume(made), 1e-4);
+    }
+
+    // The two halves of a wall drafted together are each the face made of it, not both of both
+    [Fact]
+    public void Walls_moved_together_keep_their_own_faces()
+    {
+        Shape part = Cut(Box(0, 0, 0, 40, 40, 20), Box(36, 17, -1, 41, 23, 21));
+        Face low = On(part, static p => Is(p.X, 40) && p.Y < 20), high = On(part, static p => Is(p.X, 40) && p.Y > 20);
+        ShapeWithHistory<Shape> made = Drafted(part, [low, high], 8, 0).Value;
+        Assert.All(Assert.Single(made.History.Modified(low)).AllVertices(), static v => Assert.True(v.Point.Y < 20));
+        Assert.All(Assert.Single(made.History.Modified(high)).AllVertices(), static v => Assert.True(v.Point.Y > 20));
+    }
+
+    // A pin's foot moved down past the underside of a plate it hangs out of: the plate's underside isn't the pin's, and isn't moved with it
+    [Fact]
+    public void A_foot_beside_a_round_underside_doesn_t_take_it_along()
+    {
+        Shape part = Fuse(Upright(0, 0, 0, 10, 12), Upright(12, 0, 0.5, 14, 2.3));
+        Result<ShapeWithHistory<Shape>> made = part.OffsetFaces([On(part, static p => Is(p.Z, 0.5))], 1.5);
+        Assert.True(made.IsFailure || Volume(made.Value.Shape) < Volume(part) + 1.5 * Math.PI * 2.3 * 2.3 + 1e-6);
+    }
+
+    // A compound's draft is checked solid by solid; a shell's isn't, and says so where its faces come together
+    [Fact]
+    public void A_compound_s_draft_through_itself_is_refused_and_a_shell_s_is_said()
+    {
+        Shape part = Cut(Box(-20, -20, 0, 20, 20, 20), Upright(16, 0, 5, 40, 2));
+        Face side = On(part, static p => Is(p.X, 20));
+        Assert.Equal(FeatureDiagnostics.DraftFaceFailed, Drafted(Compound.Create([part, Box(100, 0, 0, 110, 10, 10)]).AsShape(), [side], -20, 20).Error!.Code);
+        Assert.Empty(Drafted(Compound.Create([part]).AsShape(), [side], -1, 20).Diagnostics);
+        Shape shell = part.AllShells().Single();
+        Assert.Contains(Drafted(shell, [side], -20, 20).Diagnostics, static d => d.Code == FeatureDiagnostics.Unverified);
+        Assert.Empty(Drafted(shell, [side], -1, 20).Diagnostics);
+    }
+
+    // The time for the new ways, once spent, gives no more; a caller's own cancel goes on
+    [Fact]
+    public void A_budget_spent_is_a_reason_and_a_cancel_isn_t()
+    {
+        var budget = new MovedThrough.Budget();
+        Assert.Null(budget.Within(static () => default).Why);
+        Assert.Contains("20 seconds", budget.Within(static () => throw new OperationCanceledException()).Why, StringComparison.Ordinal);
+        using var source = new CancellationTokenSource();
+        source.Cancel();
+        using (Cancellation.Use(source.Token))
+        {
+            Assert.ThrowsAny<OperationCanceledException>(() => budget.Within(static () => { Cancellation.ThrowIfRequested(); return default; }));
+        }
+    }
+
     // A boss's top moved down past the plate would leave a pit, and a wall out past its neighbour's end a fin: neither is made
     [Fact]
     public void A_move_past_the_end_of_a_face_beside_it_is_refused()
