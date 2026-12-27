@@ -52,7 +52,20 @@ internal static class KeptDeviations
     /// <summary>One open scope; the default for one opened inside another, which ends nothing.</summary>
     internal readonly struct Scope(AmbientScope<Table>? scope) : IDisposable
     {
-        public void Dispose() => scope?.End(Innermost);
+        /// <summary>
+        /// Ends the scope and empties its table: an ended scope keeps its value (<c>AmbientScope</c>), so an execution context
+        /// captured inside it and kept would otherwise hold every curve and surface measured. Nothing reads an ended scope's
+        /// table, so no figure changes.
+        /// </summary>
+        public void Dispose()
+        {
+            if (scope is null)
+            {
+                return;
+            }
+            scope.End(Innermost);
+            scope.Value.Clear();
+        }
     }
 
     /// <summary>
@@ -110,6 +123,9 @@ internal static class KeptDeviations
             }
             return isKept;
         }
+
+        /// <summary>Lets go of the geometry, once the scope has ended.</summary>
+        internal void Clear() => _figures.Clear();
 
         internal void Add(in Key key, double value, bool flag)
         {
