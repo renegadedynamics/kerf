@@ -1,5 +1,6 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
+using Kerf.Booleans;
 using Kerf.Construction;
 using Kerf.Engine.Classification;
 using Kerf.Engine.Foundation;
@@ -50,6 +51,7 @@ internal static class OffsetOpenings
         SolidClassifier[] solids = distance < 0 ? [] : [.. made.AllSolids().Select(static s => new SolidClassifier(s))];
         double slack = 10 * Tolerances.Linear + 2 * openings.Max(static o => Tool.Tolerance(o));
         BoundingBox[] around = [.. faces.Select(f => f.BoundsOrThrow(optimal: false).Enlarged(Tool.Tolerance(f) + slack))];
+        bool? shown = null;
         foreach (Face opening in openings)
         {
             if (OutOfReach(ends, faces, around, insides, solids, input, openings, opening, distance, join) is { } at)
@@ -65,7 +67,7 @@ internal static class OffsetOpenings
                         $"{what} couldn't be built: its edges miss one another by {faces.Max(f => Missed(f, gap)):G3} where the wall ends at an opening, at ({gap.Point.X:G6}, {gap.Point.Y:G6}, {gap.Point.Z:G6})."))
                     .WithShapes([opening]);
             }
-            if (distance > 0 && RunsPast(ends, input, openings, opening, distance, join) is { } past)
+            if (distance > 0 && RunsPast(ends, input, openings, opening, distance, join) is { } past && !(shown ??= Shown(made, input, openings, distance, join)))
             {
                 return Diagnostic.Error(OffsetDiagnostics.Failed, FormattableString.Invariant(
                         $"{what} couldn't be built: the wall runs on past an opening, at ({past.X:G6}, {past.Y:G6}, {past.Z:G6}), where it must end at the opening's surface."))
@@ -200,6 +202,67 @@ internal static class OffsetOpenings
             return false;
         }
     }
+
+    // Whether a wall made outwards holds just what it is to, which settles what only looks like running past (RunsPast). A wall runs
+    // past an opening if it has any of the piece of the whole offset beyond the opening's plane that touches the opening: the rest
+    // beyond the plane is the walls of other places. So it is to hold the whole offset less those pieces and the solid. False too
+    // where the whole offset fails, or a piece can't be cut off
+    private static bool Shown(Shape made, Shape input, IReadOnlyCollection<Face> openings, double distance, JoinKind join)
+    {
+        var options = new OffsetOptions { Tolerance = Exact, Join = join, CheckResult = true, IntersectAllFaces = true, RemoveInternalEdges = true };
+        if (!OffsetOperations.OffsetOnce(input, distance, options, false, default).TryGetValue(out ShapeWithHistory<Shape>? whole)
+            || !Volume(made, out double held) || !Volume(input, out double solid))
+        {
+            return false;
+        }
+        Shape left = whole.Shape;
+        BoundingBox box = left.BoundsOrThrow(optimal: false);
+        double size = 2 * box.Minimum.DistanceTo(box.Maximum);
+        BooleanOptions asMade = new() { CheckResult = false };
+        foreach (Face opening in openings)
+        {
+            FaceSurfaceAdaptor own = new(opening, false);
+            if (own.GetType() != SurfaceKind.Plane || Way(own, 0, 0, opening.Orientation) is not { } up || opening.AllVertices() is not [var corner, ..])
+            {
+                return false;
+            }
+            var flat = new Frame3D(corner.Point, new Direction3D(up));
+            var from = new Frame3D(corner.Point - (new Vector3D(flat.XDirection) + new Vector3D(flat.YDirection)) * size, flat.ZDirection, flat.XDirection);
+            if (!Solid.Box(2 * size, 2 * size, size, from).TryGetValue(out ShapeWithHistory<Solid>? beyond)
+                || !BooleanOperations.Intersect([left], [beyond.Shape], asMade).TryGetValue(out ShapeWithHistory<Shape>? pieces)
+                || !BooleanOperations.Cut([pieces.Shape], [input], asMade).TryGetValue(out ShapeWithHistory<Shape>? walls))
+            {
+                return false;
+            }
+            // The space straight above the opening is all in one piece, so a point just over it tells which that is
+            Point3D inside = default;
+            if (!SolidExplorer.FindAPointInTheFace(opening, ref inside))
+            {
+                return false;
+            }
+            Point3D above = inside + new Vector3D(flat.ZDirection) * (distance / 100);
+            Shape[] over = [.. walls.Shape.AllSolids().Where(s => Holds(s, above))];
+            if (over.Length == 0 || !BooleanOperations.Cut([left], over, asMade).TryGetValue(out ShapeWithHistory<Shape>? rest))
+            {
+                return false;
+            }
+            left = rest.Shape;
+        }
+        return Volume(left, out double all) && Math.Abs(all - solid - held) <= Same * held;
+
+        static bool Holds(Solid piece, in Point3D p)
+        {
+            var solid = new SolidClassifier(piece);
+            solid.Perform(p, Tolerances.Linear);
+            return solid.State() == Containment.In;
+        }
+
+        static bool Volume(Shape of, out double volume) => of.IntegrateVolume(new MassOptions { Tolerance = 1e-7 }).TryGetValue(out volume);
+    }
+
+    // The tolerance of the whole offset a wall is held to, and how near their volumes must be, as a part of the wall
+    private const double Exact = 3e-6;
+    private const double Same = 5e-6;
 
     // A place where a wall made outwards goes on past a flat opening: beyond its plane, where none can reach but those of the faces
     // that meet the opening and lie all behind it, which are to end there. The place must be beside the opening: a groove's far side is

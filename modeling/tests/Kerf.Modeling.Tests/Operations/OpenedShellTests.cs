@@ -413,6 +413,23 @@ public class OpenedShellTests
         Assert.True(clock.ElapsedMilliseconds < 2000, $"{clock.ElapsedMilliseconds} ms");
     }
 
+    // The round is one face on both sides of a slanting groove, so it meets the opening, but its wall beyond the groove isn't the
+    // opening's and rises past the opening's plane: these were refused as walls that ran on past it (kernel decision 75004). The
+    // volumes are the whole offset's, cut off over the opening as far as the groove's line
+    [Theory]
+    [InlineData(25, 2.5, 25, 5, 2, 8907.0653)]
+    [InlineData(23.5, 1.5, 15, 6, 1.2, 5110.5655)]
+    [InlineData(22, 2, 25, 6, 1.2, 5244.2773)]
+    public void A_wall_beyond_a_slanting_groove_may_rise_past_the_openings_plane(double y, double groove, double degrees, double radius, double wall, double volume)
+    {
+        Part part = Rounded(new Box(39, 30, 19), radius, p => Near(p.Y, 15) && Near(p.Z, 9.5))
+            - Placement.Translation(0, y - 15, 9.5) * Placement.Rotation(z: Angle.FromDegrees(degrees)) * Placement.Rotation(y: Angle.FromDegrees(90)) * new Cylinder(groove, 160);
+        Face top = part.Faces().Where(f => f.GeometryKind == GeometryKind.Plane && Near(f.Center().Z, 9.5)).MinBy(f => f.Center().Y)!;
+        Part shell = Ops.Hollow(part, wall, new ModelOffsetOptions { Openings = [top], Join = JoinKind.Arc }).Value;
+        Assert.True(shell.IsValid);
+        Assert.Equal(volume, shell.Volume, 1e-2);
+    }
+
     // The way round the changelog gives, as printed there
     [Fact]
     public void The_changelogs_way_round_a_rounded_top_is_exact()
