@@ -10,3 +10,5 @@
   (kernel decision 87406).
 - **Fixed: `Intersect` could give a part with a negative volume** (issue 234; kernel decision 87404): an oval bar and a ring
   through its side came out at -2.07 for 96.62, spoilt by a second clean of a right result.
+- **Fixed: distances to the wall of a hole drilled from a bore could be wrong with nothing said** (kernel decisions 87408
+  and 87409): a point on the wall read as up to 0.56 off it, and points in the open hole as inside the part.

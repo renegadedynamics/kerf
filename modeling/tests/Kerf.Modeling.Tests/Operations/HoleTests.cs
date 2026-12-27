@@ -1,5 +1,6 @@
 using System.Reflection;
 using Kerf.Booleans;
+using Kerf.Construction;
 using Kerf.Measurement;
 using static Kerf.Modeling.Operations;
 
@@ -255,6 +256,55 @@ public class HoleTests
         var tube = new Cylinder(10, 20, align: new(Align.Center, Align.Center, Align.Minimum)) - new Cylinder(5, 20, align: new(Align.Center, Align.Center, Align.Minimum));
         var removed = Integrate(y => 2 * Math.Sqrt(1 - y * y) * (Math.Sqrt(100 - y * y) - Math.Sqrt(25 - y * y)), -1, 1);
         Cut(CutHole(tube, [At(5, 0, 10, zx: -1, zz: 0)], 1), 1500 * Math.PI - removed, 1e-6);
+    }
+
+    [Fact]
+    public void A_hole_from_a_bore_is_cleaned_without_a_warning_whichever_way_it_points()
+    {
+        // The clean joins the hole's wall into one face whose seam steps round it; points on such a face were read as off it, so
+        // the check took a right result for a wrong one (kernel decision 87408), only where the hole pointed along x
+        var tube = new Cylinder(10, 20, align: new(Align.Center, Align.Center, Align.Minimum)) - new Cylinder(5, 20, align: new(Align.Center, Align.Center, Align.Minimum));
+        var removed = Integrate(y => 2 * Math.Sqrt(1 - y * y) * (Math.Sqrt(100 - y * y) - Math.Sqrt(25 - y * y)), -1, 1);
+        for (var i = 0; i < 12; i++)
+        {
+            double x = Math.Cos(i * Math.PI / 6), y = Math.Sin(i * Math.PI / 6);
+            var made = Cut(CutHole(tube, [At(5 * x, 5 * y, 10, zx: -x, zy: -y, zz: 0)], 1), 1500 * Math.PI - removed, 1e-6, BooleanDiagnostics.LooseInput);
+            Assert.Equal(5, made.Faces().Count);
+            // Points of the wall by the bore, each side of the hole, are on it
+            foreach (var side in new[] { -0.8, 0.8 })
+                foreach (var up in new[] { -0.6, 0.6 })
+                    Assert.InRange(made.Shape.DistanceTo(Vertex.VertexAt(new Point3D(4.96 * x - side * y, 4.96 * y + side * x, 10 + up)).AsShape()), 0, 1e-9);
+        }
+    }
+
+    [Theory]
+    [InlineData(14.5, 4, 16, 6, 3)]
+    [InlineData(16, 7.5, 17, 9.5, 3.5)]
+    [InlineData(12.5, 3.5, 18, 5.5, 2.5)]
+    public void A_cleaned_hole_from_a_bore_is_empty_where_it_should_be(double outer, double inner, double height, double z, double radius)
+    {
+        // In a hole along x the wall's face is wider than one turn and its wire passes a point three times: the walk of it stopped
+        // short, and points in the open hole were told to be in the part (kernel decision 87409)
+        var up = new Alignment(Align.Center, Align.Center, Align.Minimum);
+        var tube = new Cylinder(outer, height, align: up) - new Cylinder(inner, height, align: up);
+        double Volume(double r) => (outer * outer - inner * inner) * Math.PI * height
+            - Integrate(s => 2 * r * r * Math.Sqrt(1 - s * s) * (Math.Sqrt(outer * outer - r * r * s * s) - Math.Sqrt(inner * inner - r * r * s * s)), -1, 1);
+        var made = Cut(CutHole(tube, [At(inner, 0, z, zx: -1, zz: 0)], radius), Volume(radius), 1e-5);
+        var solid = made.Shape.SubShapes<Solid>().Single();
+        for (var i = 1; i < 20; i++)
+            for (var j = 1; j < 20; j++)
+                for (var k = 1; k < 20; k++)
+                {
+                    double x = inner / 2 + (outer - inner / 2) * i / 20, y = 1.3 * radius * (j - 9.7) / 10, up1 = 1.3 * radius * (k - 9.7) / 10;
+                    double from = Math.Sqrt(x * x + y * y), off = Math.Sqrt(y * y + up1 * up1);
+                    if (Math.Abs(from - inner) < 1e-3 || Math.Abs(from - outer) < 1e-3 || Math.Abs(off - radius) < 1e-3 || Math.Abs(z + up1) < 1e-3 || Math.Abs(z + up1 - height) < 1e-3)
+                        continue;
+                    var inside = from > inner && from < outer && off > radius && z + up1 > 0 && z + up1 < height;
+                    Assert.Equal(inside ? Containment.In : Containment.Out, solid.Classify(new Point3D(x, y, z + up1)).Value);
+                }
+
+        // Widened from the same place, it is cleaned too; the edges left unused were said before that decision, of a right result
+        Cut(CutHole(made, [At(inner, 0, z, zx: -1, zz: 0)], 1.25 * radius), Volume(1.25 * radius), 1e-5, new DiagnosticCode("boolean.face-builder-unused-edges"));
     }
 
     [Fact]

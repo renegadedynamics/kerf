@@ -24,3 +24,8 @@
   (decision 87405), called from Kerf.Modeling too.
 - **A Boolean that is refused after all takes longer to say so**, since more is tried first. One that is right as made
   costs what it did.
+- **Fixed: `Distance` could say a point or an edge was off a round face it lies on**, by up to 0.56 on a hole's wall
+  (decision 87408): where a face joined by a clean is more than one turn wide in its surface's parameters, as a hole from
+  a tube's bore has.
+- **Fixed: `Solid.Classify` could say a point in an open hole was inside the part** (decision 87409): up to 2.9% of the points about
+  a hole's mouth, where the hole ran from a tube's bore along its x axis and the wall had been joined by a clean.
