@@ -3,6 +3,7 @@
 using System.Collections.Immutable;
 using Kerf.Engine.Booleans.Tools;
 using Kerf.Engine.Foundation;
+using Kerf.Engine.Geometry;
 using Kerf.Engine.Intersection.Tools;
 using Kerf.Engine.Measurement.Distance;
 using Kerf.Engine.Meshing.Tools;
@@ -258,6 +259,10 @@ internal static partial class FilletLimits
         // ball can roll on up the other round instead, for a while, and what it makes is less off the union than the checks here allow where
         // they only just overlap, so there it has to be the union to the tolerance (decision 87103)
         int way = Ways(neighbours, blend);
+        if (SaysScale(done) && way != 0 && features.TrueForAll(f => f.Volume > 0 != way > 0))
+        {
+            return null; // none of them could be put back
+        }
         bool rounds = blend.What == "fillet" && way != 0 && features.Any(f => f.Leaning.Count > 0 && f.Volume > 0 == way > 0);
         bool stands = done.IsSuccess && !(rounds && Roughly([shape], done.Value.Shape, blend.Largest));
         if (stands && Rolled(shape, done.Value.Shape, features, neighbours, blend, rounds ? 10 * Tolerance : null))
@@ -376,8 +381,8 @@ internal static partial class FilletLimits
             return null;
         }
 
-        // A radius that varies has no one size to keep under: its own refusal says where it doesn't fit and at what scale it does (lane VRF)
-        if (done.IsFailure && blend.Size is null && done.Diagnostics.Any(static d => d.Code == FilletDiagnostics.TooLarge && d.TryGetValue("scale", out double _)))
+        // A radius that varies has no one size to keep under: its own refusal says where it doesn't fit and at what scale it does
+        if (SaysScale(done))
         {
             return null;
         }
@@ -392,6 +397,10 @@ internal static partial class FilletLimits
 
         bool AllButUnion() => stands && Rolled(shape, done.Value.Shape, features, neighbours, blend, Math.Min(1e-5, 1e-4 * blend.Largest));
     }
+
+    /// <summary>Whether a fillet was refused as a radius law too large, which says the scale at which it isn't.</summary>
+    internal static bool SaysScale(Result<ShapeWithHistory<Shape>> done) =>
+        done.IsFailure && done.Diagnostics.Any(static d => d.Code == FilletDiagnostics.TooLarge && d.TryGetValue("scale", out double _));
 
     // Whether the features are on the result's boundary, or for a hollow outside the result, taken away
     private static bool LeftOrTaken(List<Feature> features, Shape made)
@@ -569,6 +578,19 @@ internal static partial class FilletLimits
 
     private static double Distance(in Point3D at, in Shape edge)
     {
+        // Asked at every spot of every face gone: a line and an arc in closed form
+        if (edge.Type == ShapeKind.Edge && !Tool.Degenerated(ShapeCasts.Edge(edge)) && new EdgeCurveAdaptor(ShapeCasts.Edge(edge)) is var curve && curve.GetType() is CurveKind.Line or CurveKind.Circle)
+        {
+            double first = curve.FirstParameter(), last = curve.LastParameter(), t;
+            if (curve.GetType() == CurveKind.Line)
+            {
+                t = Math.Clamp(ElCLib.Parameter(curve.Line(), at), first, last);
+                return curve.Value(t).DistanceTo(at);
+            }
+            t = ElCLib.InPeriod(ElCLib.Parameter(curve.Circle(), at), first, first + 2 * Math.PI);
+            double ends = Math.Min(curve.Value(first).DistanceTo(at), curve.Value(last).DistanceTo(at));
+            return t <= last ? Math.Min(ends, curve.Value(t).DistanceTo(at)) : ends;
+        }
         Vertex vertex = default;
         new BrepBuilder().MakeVertex(ref vertex, at, Tolerance);
         var distance = new DistanceShapeShape(vertex, edge);

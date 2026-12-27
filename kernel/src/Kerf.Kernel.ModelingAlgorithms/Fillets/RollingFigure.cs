@@ -44,9 +44,10 @@ internal sealed class RollingFigure
 
     // The edges of the chain whose balls the face being measured is held against; all of them where null
     private bool[]? _held;
+    private readonly bool[] _heldAt; // the same for each ball of the table
     private readonly Dictionary<RollingChain.Link, int> _place = new(ReferenceEqualityComparer.Instance);
 
-    private bool Held(int i) => _held is null || _held[_place[_table[i].Part.Link]];
+    private bool Held(int i) => _heldAt[i];
 
     // Where the last point's nearest ball was found: between the table's places Index and Index + 1
     private (bool Known, int Index, Node At) _last;
@@ -89,6 +90,7 @@ internal sealed class RollingFigure
                 from = to;
             }
         }
+        _heldAt = new bool[_table.Count];
         for (int first = 0; first < _table.Count; first += 8)
         {
             int last = Math.Min(first + 8, _table.Count - 1);
@@ -167,6 +169,10 @@ internal sealed class RollingFigure
                         }
                     }
                 }
+            }
+            for (int i = 0; i < _heldAt.Length; i++)
+            {
+                _heldAt[i] = _held is null || _held[_place[_table[i].Part.Link]];
             }
             var surface = new FaceSurfaceAdaptor(face);
             BrepTools.UVBounds(face, out double u1, out double u2, out double v1, out double v2);

@@ -478,15 +478,20 @@ public static class FilletOperations
                 bool cut = false;
                 var laws = new FilletLimits.Settled();
                 using Kerf.Engine.Construction.Surfaces.ConstrainedFilling.Remembering corners = Kerf.Engine.Construction.Surfaces.ConstrainedFilling.Remember();
-                Result<ShapeWithHistory<Shape>> done = OnShape(solid, given, laws, ref cut, asking: asking);
+                Result<ShapeWithHistory<Shape>> done = OnShape(solid, given, laws, ref cut, asking: true);
 
-                // A law that comes to one radius all along is that radius, for the features too
-                EdgeFillet[] asked = laws.Laws is { Chains.Count: 0, Specs.Length: > 0 } settled ? settled.Specs : given;
+                // The radii as they were settled, for the features too: one tapered beside a hole is held to the same round without the hole, and a law
+                // that comes to one radius all along to that radius. A width is sized anew, as its law starts where the chain does
+                EdgeFillet[] asked = laws.Laws.Specs is { Length: > 0 } settled ? settled : given;
+                EdgeFillet[] again = [.. asked.Select((s, i) => given[i].Law is { Kind: RadiusLawKind.ChordWidth } ? given[i] : s)];
 
                 // The checks measure and combine outside any operation's own run, so the caller's token is put in force for them
                 using Cancellation.Scope heeded = Cancellation.Enter(Cancellation.Effective(cancellationToken));
-                return !options.CheckResult ? done
-                    : FilletLimits.WithFeatures(solid, done, new FilletLimits.Asked(
+                if (!options.CheckResult)
+                {
+                    return done;
+                }
+                Result<ShapeWithHistory<Shape>> held = FilletLimits.WithFeatures(solid, done, new FilletLimits.Asked(
                         [.. given.Select(static s => s.Edge)],
                         new FilletLimits.RoundKind(solid, asked, options),
                         asked.All(s => !s.Varies && s.Radius == asked[0].Radius) ? asked[0].Radius : null,
@@ -494,10 +499,13 @@ public static class FilletOperations
                         (plain, _, volume) =>
                         {
                             bool plainCut = false;
-                            return OnShape(plain, given, new FilletLimits.Settled(), ref plainCut, volume, asking: true);
+                            return OnShape(plain, again, new FilletLimits.Settled(), ref plainCut, volume, asking: true);
                         },
                         outcome => EngineOperation.Run<Shape>(_ => outcome, Failure, progress, cancellationToken, "The fillet's result",
                                                               made => FilletChecks(solid, given, made))), cut);
+
+                // A law that doesn't fit, and not for a hole that is cut through its round: said again with a scale that has been built (decision 81118)
+                return !asking && FilletLimits.SaysScale(held) ? OnShape(solid, given, new FilletLimits.Settled(), ref cut) : held;
             }
 
             Diagnostic? FilletChecks(Shape solid, EdgeFillet[] given, Shape made) =>
@@ -541,7 +549,7 @@ public static class FilletOperations
                 Result<ShapeWithHistory<Shape>> done = EngineOperation.Run<Shape>(range =>
                 {
                     // Each radius that varies, on the chain it runs along: a spline law, or one radius (lane VRF)
-                    laws.Laws = FilletLimits.ResolveLaws(solid, given, options, Contours, asking || !options.CheckResult ? null : scaled => Here(solid, scaled, asking: true) is { IsSuccess: false } failed ? failed.Error ?? Diagnostic.Error(DiagnosticCode.InvalidResult, "The law scaled to fit wasn't built.") : null);
+                    laws.Laws = FilletLimits.ResolveLaws(solid, given, options, Contours, asking ? null : scaled => Here(solid, scaled, asking: true) is { IsSuccess: false } failed ? failed.Error ?? Diagnostic.Error(DiagnosticCode.InvalidResult, "The law scaled to fit wasn't built.") : null);
                     if (laws.Laws.Refused is { } unfit)
                     {
                         return new EngineOutcome(false, static () => default, Failure: unfit, MoreFailures: [unfit]);

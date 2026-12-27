@@ -504,7 +504,10 @@ public partial class VariableFilletTests(ITestOutputHelper output)
         // A disc with a hole near its rim: the round narrows beside the hole, and closes on itself
         Shape disc = Solid.Cylinder(20, 10).Value.Shape.Cut(Solid.Cylinder(3, 10, new Frame3D(new Point3D(15, 0, 0), Direction3D.UnitZ, Direction3D.UnitX)).Value.Shape).Value.Shape;
         Edge rim = disc.AllEdges().Single(static e => new EdgeCurveAdaptor(e) is var c && c.GetType() == CurveKind.Circle && c.Circle().Radius > 19 && c.Value(0).Z > 9);
-        double room = Value(Refused(disc, FilletDiagnostics.TooLarge, EdgeFillet.Along(rim, RadiusLaw.Spline(1, [0, 0, 0.5, 1, 1], [2.5, 3, 2.5]))), "room");
+        // The room read beside a boss of the same foot: a law that passes a hole has it cut through its round
+        Shape bossed = Solid.Cylinder(20, 10).Value.Shape.Fuse(Solid.Cylinder(3, 4, new Frame3D(new Point3D(15, 0, 9), Direction3D.UnitZ, Direction3D.UnitX)).Value.Shape).Value.Shape;
+        Edge beside = bossed.AllEdges().Single(static e => new EdgeCurveAdaptor(e) is var c && c.GetType() == CurveKind.Circle && c.Circle().Radius > 19 && c.Value(0).Z > 9);
+        double room = Value(Refused(bossed, FilletDiagnostics.TooLarge, EdgeFillet.Along(beside, RadiusLaw.Spline(1, [0, 0, 0.5, 1, 1], [2.5, 3, 2.5]))), "room");
         // The room s along the rim from the hole is 2 + 0.1125 s^2, the law 2.5 + s / (40 pi): the law passes it most at s = 0.0283, not at 0
         Assert.Equal(2.00009005, room, 1e-7);
         (Shape made, Result<ShapeWithHistory<Shape>> result) = Built(disc, EdgeFillet.Along(rim, RadiusLaw.TaperToFit(3)));

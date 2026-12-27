@@ -78,11 +78,11 @@ public partial class VariableFilletTests
         Result<ShapeWithHistory<Shape>> made = part.Fillet([Asked(part, how)]);
         output.WriteLine(made.IsSuccess ? $"built, volume {Volume(made.Value.Shape):R}" : $"{made.Error!.Code}: {made.Error.Message}");
         Assert.True(made.IsFailure, "built");
-        Assert.Equal(FilletDiagnostics.OffRound, made.Error!.Code);
+        Assert.Equal(how == "constant" && feature == "boss on the end face, in the cut" ? FilletDiagnostics.OffRound : FilletDiagnostics.ReachesFeature, made.Error!.Code);
         if (how != "constant")
         {
             // Said as what it is, and not as a hole or a pocket
-            Assert.Contains("stands", made.Error.Message);
+            Assert.Contains("standing on", made.Error.Message);
             Assert.DoesNotContain("pocket", made.Error.Message);
         }
     }
@@ -168,7 +168,7 @@ public partial class VariableFilletTests
         Result<ShapeWithHistory<Shape>> made = part.Fillet([from == to ? new EdgeFillet(pick(part), from) : new EdgeFillet(pick(part), from, to)]);
         output.WriteLine(made.IsSuccess ? $"built, volume {Volume(made.Value.Shape):R}" : $"{made.Error!.Code}: {made.Error.Message}");
         Assert.True(made.IsFailure, "built");
-        Assert.Contains(made.Error!.Code, new[] { FilletDiagnostics.OffRound, FilletDiagnostics.TooLarge });
+        Assert.Contains(made.Error!.Code, new[] { FilletDiagnostics.ReachesFeature, FilletDiagnostics.TooLarge });
     }
 
     [Theory]
@@ -221,7 +221,7 @@ public partial class VariableFilletTests
         Result<ShapeWithHistory<Shape>> made = part.Fillet([twoRadii ? new EdgeFillet(edge, 2, 3) : new EdgeFillet(edge, 2)]);
         output.WriteLine(made.IsSuccess ? $"built, volume {Volume(made.Value.Shape):R}" : $"{made.Error!.Code}: {made.Error.Message}");
         Assert.True(made.IsFailure, "built");
-        Assert.Contains(made.Error!.Code, new[] { FilletDiagnostics.OffRound, FilletDiagnostics.TooLarge });
+        Assert.Contains(made.Error!.Code, new[] { FilletDiagnostics.ReachesFeature, FilletDiagnostics.TooLarge });
         // And a dimple in the corner that the round takes whole goes with it
         Shape dimpled = plain.Cut(Cylinder(0.1, 2, 14 - 4.4 * c, 14 - 4.4 * c, 9.8)).Value.Shape;
         EdgeFillet Spec(Shape s) => twoRadii ? new EdgeFillet(EdgeAt(s, new Point3D(20, 10, 10), new Vector3D(1, 0, 0)), 2, 3) : new EdgeFillet(EdgeAt(s, new Point3D(20, 10, 10), new Vector3D(1, 0, 0)), 2);
@@ -369,16 +369,13 @@ public partial class VariableFilletTests
     // M1: the scale said to fit didn't build beside a round wall (38 of the review's 38, each refused as crossing itself), where
     // it did beside a straight one. What is said to fit is now built before it is said (decision 81118)
     [Theory]
-    [InlineData(true, 20, 4, 1, 3.9, 7.1)]
-    [InlineData(true, 12, 5, 1.5, 3, 8)]
-    [InlineData(true, 30, 3.5, 0.6, 6, 4)]
-    [InlineData(false, 20, 5, 1, 3.9, 7.1)]
-    [InlineData(false, 20, 7, 3, 3.9, 7.1)]
-    [InlineData(false, 16.836, 5.96272, 1, 6.20365, 5.34278)]
-    public void The_scale_said_to_fit_builds_beside_a_round_wall(bool boss, double x, double y, double r, double from, double to)
+    [InlineData(20, 4, 1, 3.9, 7.1)]
+    [InlineData(12, 5, 1.5, 3, 8)]
+    [InlineData(30, 3.5, 0.6, 6, 4)]
+    public void The_scale_said_to_fit_builds_beside_a_round_wall(double x, double y, double r, double from, double to)
     {
         Shape box = Box(40, 30, 20), tool = Cylinder(r, 6, x, y, 17);
-        Shape part = boss ? box.Fuse(tool).Value.Shape : box.Cut(tool).Value.Shape;
+        Shape part = box.Fuse(tool).Value.Shape;
         Edge edge = EdgeAt(part, new Point3D(15, 0, 20), new Vector3D(1, 0, 0));
         RadiusLaw law = RadiusLaw.Linear(from, to);
         Diagnostic refused = Refused(part, FilletDiagnostics.TooLarge, EdgeFillet.Along(edge, law));
@@ -389,9 +386,9 @@ public partial class VariableFilletTests
         Assert.Equal(limit, scale * Math.Max(from, to), 2e-9);
         (Shape made, _) = Built(part, EdgeFillet.Along(edge, RadiusLaw.Linear(from * scale, to * scale)));
         Assert.True(made.Validate().IsValid);
-        // The feature is as it was: a boss whole, a hole not filled
+        // The boss is whole. (A hole there is cut through the round now, and refuses no law: A_hole_a_law_reaches_is_cut_through_its_round)
         Assert.Equal(Volume(Built(box, EdgeFillet.Along(EdgeAt(box, new Point3D(15, 0, 20), new Vector3D(1, 0, 0)), RadiusLaw.Linear(from * scale, to * scale))).Shape)
-                     + (boss ? 1 : -1) * Volume(boss ? tool.Cut(box).Value.Shape : tool.Intersect(box).Value.Shape), Volume(made), 1e-5);
+                     + Volume(tool.Cut(box).Value.Shape), Volume(made), 1e-5);
     }
 
     // The balls along a chain of lines and arcs round the top of a prism about the z axis, from the chain's edges in order and

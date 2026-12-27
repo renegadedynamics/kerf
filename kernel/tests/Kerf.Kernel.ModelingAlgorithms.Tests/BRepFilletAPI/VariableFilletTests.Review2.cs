@@ -88,7 +88,7 @@ public partial class VariableFilletTests
         Result<ShapeWithHistory<Shape>> made = pinned.Fillet([Asked(pinned)]);
         output.WriteLine(made.IsSuccess ? $"built, volume {Volume(made.Value.Shape):R} against the plain round's {plain:R}" : $"{made.Error!.Code}: {made.Error.Message}");
         Assert.True(made.IsFailure, "built");
-        Assert.Contains(made.Error!.Code, new[] { FilletDiagnostics.OffRound, FilletDiagnostics.TooLarge });
+        Assert.Contains(made.Error!.Code, new[] { FilletDiagnostics.ReachesFeature, FilletDiagnostics.TooLarge });
     }
 
     // How far a point is from the boundary of the balls' union, by nothing of the kernel's: the least over the stations within 6

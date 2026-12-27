@@ -41,13 +41,10 @@
 
 ### Fixed: a fillet or chamfer takes away only what lies in its way (lane VRF)
 
-- **A boss, a rib or a lug standing on the face at the end of a chain of tangent edges was deleted without a word** by a fillet
-  along the chain, of one radius or two, and so was one on a face reached further along the chain than the edge picked. Now
-  refused (`fillet.off-round`, the message saying that the round reaches something that stands on the part). One rule for every
-  fillet and chamfer whose cut isn't known in closed form: a face may vanish only if all of it lies in the round's region, the
-  space between each edge's two faces and the ball's sweep, ended by the faces at an open chain's ends (decision 81116).
-  Dimples, holes and voids the round takes whole are built as before.
-- **A dimple or a hole at the end of a straight edge, part in the round and part beyond it, was filled in** by a constant
-  radius (what vanishes was read at too few points). It is now built with the part of it the round leaves.
+- **A boss or a lug that stands across an edge of the face at a chain's end, or on a ledge beside the edge, was deleted without a
+  word** by a fillet or chamfer. Now refused (`fillet.reaches-feature`): what is gone has to lie in the corner behind both
+  faces of an edge that is blended (decision 81116). With a foot wholly inside a face it was put right by lane PIN.
+- **A fillet by a law, or with an end radius, that reaches a pocket or a hole is cut through by it,** as one of a constant radius is
+  (decision 81119). Beside a boss it is refused with the scale at which it fits.
 - `fillet.radius-changes-at-a-corner` says that it is also the answer for a law of many steep spans or a long chain with no
   corner of its own.

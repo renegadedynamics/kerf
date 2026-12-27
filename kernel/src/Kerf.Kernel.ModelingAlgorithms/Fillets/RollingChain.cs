@@ -75,6 +75,7 @@ internal sealed class RollingChain
         private readonly EdgeCurveAdaptor _curve;
         private readonly double[] _breaks;
         private readonly double[] _upTo;
+        private readonly double[] _speed; // at each break
 
         public Lengths(EdgeCurveAdaptor curve)
         {
@@ -103,6 +104,7 @@ internal sealed class RollingChain
             }
             _breaks[^1] = b;
             _upTo = new double[_breaks.Length];
+            _speed = [.. _breaks.Select(Speed)];
             for (int i = 1; i < _breaks.Length; i++)
             {
                 _upTo[i] = _upTo[i - 1] + Piece(_breaks[i - 1], _breaks[i]);
@@ -147,7 +149,13 @@ internal sealed class RollingChain
                 }
             }
             double from = _breaks[low], to = _breaks[low + 1], rest = length - _upTo[low], whole = _upTo[low + 1] - _upTo[low];
-            double t = from + (to - from) * (whole > 0 ? rest / whole : 0);
+            double part = whole > 0 ? rest / whole : 0, t = from + (to - from) * part;
+            if (whole > 0 && _speed[low] > 0 && _speed[low + 1] > 0)
+            {
+                // From the cubic with the parameter's own slopes over the length at both ends, which is mostly a step from it
+                double back = 1 - part, near = from + part * whole / _speed[low], far = to - back * whole / _speed[low + 1];
+                t = Math.Clamp(back * back * (1 + 2 * part) * from + part * part * (1 + 2 * back) * to + back * back * (near - from) - part * part * (to - far), from, to);
+            }
             for (int i = 0; i < 20; i++)
             {
                 double speed = Speed(t);
@@ -156,7 +164,8 @@ internal sealed class RollingChain
                     break;
                 }
                 double step = (rest - Piece(from, t)) / speed, next = Math.Clamp(t + step, from, to);
-                bool settled = Math.Abs(next - t) <= 4e-16 * (Math.Abs(from) + Math.Abs(to));
+                // What is left after a step goes with its square
+                bool settled = Math.Abs(next - t) <= Math.Max(4e-16 * (Math.Abs(from) + Math.Abs(to)), 1e-9 * (to - from));
                 t = next;
                 if (settled)
                 {
