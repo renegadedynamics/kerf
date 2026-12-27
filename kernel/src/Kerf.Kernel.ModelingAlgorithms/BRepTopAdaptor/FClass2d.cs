@@ -315,6 +315,14 @@ internal sealed class FClass2d
             if (nbEdges != 0)
             {
                 //-- on compte ++ with a normal explorer and with the Wire Explorer
+                // Kerf (decision 87409): the walk left edges out, and no wire after this is read: the bounds are the face's, as
+                // FaceClassifier2D takes them from every edge
+                if (surf.IsUPeriodic || surf.IsVPeriodic)
+                {
+                    BrepTools.UVBounds(_face, out double u0, out double u1, out double v0, out double v1);
+                    (_umin, _umax) = (Math.Min(_umin, u0), Math.Max(_umax, u1));
+                    (_vmin, _vmax) = (Math.Min(_vmin, v0), Math.Max(_vmax, v1));
+                }
                 var pClass = new NCollection_Array1<Point2D>(1, 2);
                 //// modified by jgv, 28.04.2009 ////
                 pClass.Init(new Point2D(0.0, 0.0));

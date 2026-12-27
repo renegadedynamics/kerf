@@ -102,6 +102,12 @@ internal sealed class CircleTool
         _faceMax = max;
     }
 
+    /// <summary>Kerf: how many cells the circles bound so far were entered in, whether deleted since or not.</summary>
+    internal long CellsFilled => _cellFilter.AddedCount;
+
+    /// <summary>Kerf: how many circles, not deleted, the last <see cref="Select"/> found in the point's cell.</summary>
+    internal int LastInspected { get; private set; }
+
     /// <summary>Whether no circle is bound.</summary>
     public bool IsEmpty => _selector.Circles().Count == 0;
 
@@ -220,6 +226,7 @@ internal sealed class CircleTool
     {
         _selector.SetPoint(point);
         _cellFilter.Inspect(point, ref _selector);
+        LastInspected = _selector.Alive;
         return _selector.GetShotCircles();
     }
 

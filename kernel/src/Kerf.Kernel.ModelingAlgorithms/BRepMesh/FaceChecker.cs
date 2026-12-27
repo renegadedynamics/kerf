@@ -42,9 +42,13 @@ internal class FaceChecker : Transient
         /// <summary>The second point.</summary>
         public Point2D Point2;
 
+        /// <summary>Kerf: which of the edge's segments it is, by the number of its first point, from 0.</summary>
+        public int Index;
+
         /// <summary>A segment of the edge between the points.</summary>
-        public Segment(EdgeModel edgePtr, in Point2D point1, in Point2D point2)
+        public Segment(EdgeModel edgePtr, in Point2D point1, in Point2D point2, int index)
         {
+            Index = index;
             EdgePtr = edgePtr;
             Point1 = point1;
             Point2 = point2;
@@ -55,15 +59,24 @@ internal class FaceChecker : Transient
 
     private readonly FaceModel _dFace;
     private readonly ToolParameters _parameters; // OCCT holds a reference; the caller's doesn't change meanwhile
+    private readonly bool _strict, _touching; // Kerf
+    private int _letBy; // Kerf
+    private long _boxes, _pairs; // Kerf
+    private readonly HashSet<(EdgeModel Edge, int Index)> _crossings = []; // Kerf
 
     private NCollection_Array1<List<Segment>?>? _wiresSegments;
     private NCollection_Array1<SpatialTree<int, Box2d>?>? _wiresBndBoxTree;
     private NCollection_Array1<HashSet<EdgeModel>?>? _wiresIntersectingEdges;
     private HashSet<EdgeModel>? _intersectingEdges;
 
-    /// <summary>A checker of the face.</summary>
-    public FaceChecker(FaceModel face, in ToolParameters parameters)
+    /// <summary>
+    /// A checker of the face. Kerf: <paramref name="strict"/>, one that lets no crossing by, however small its loop or flat its
+    /// angle, as OCCT's does; <paramref name="touching"/>, one that takes a node on another segment for a crossing too (decision 84406).
+    /// </summary>
+    public FaceChecker(FaceModel face, in ToolParameters parameters, bool strict = false, bool touching = false)
     {
+        _strict = strict;
+        _touching = touching;
         _dFace = face;
         _parameters = parameters;
     }
@@ -82,6 +95,15 @@ internal class FaceChecker : Transient
         _wiresIntersectingEdges = null;
         return _intersectingEdges.Count == 0;
     }
+
+    /// <summary>Kerf: the work it took.</summary>
+    public long Steps => MeshWork.Box * _boxes + MeshWork.Pair * _pairs;
+
+    /// <summary>Kerf: whether <see cref="Perform"/> let a crossing by, flat or of a small loop (never if strict).</summary>
+    public bool LetBy => Volatile.Read(ref _letBy) != 0;
+
+    /// <summary>Kerf: the segments that cross, each by its edge and its place on it, where the checker is strict; empty otherwise.</summary>
+    public IReadOnlyCollection<(EdgeModel Edge, int Index)> Crossings => _crossings;
 
     /// <summary>The intersecting edges found by <see cref="Perform"/>.</summary>
     public HashSet<EdgeModel>? GetIntersectingEdges() => _intersectingEdges;
@@ -105,7 +127,7 @@ internal class FaceChecker : Transient
         ref HashSet<EdgeModel>? intersections = ref _wiresIntersectingEdges![wireIndex];
 
         // TODO: Tolerance is set to twice value of face deflection in order to fit regressions.
-        BndBox2dTreeSelector selector = new(2 * _dFace.GetDeflection());
+        BndBox2dTreeSelector selector = new(2 * _dFace.GetDeflection(), _strict, _touching);
         for (int wireIt = wireIndex; wireIt < _dFace.WiresNb(); ++wireIt)
         {
             SpatialTree<int, Box2d> bndBoxTree2 = _wiresBndBoxTree!.Value(wireIt)!;
@@ -127,9 +149,24 @@ internal class FaceChecker : Transient
                     {
                         Segment segment2 = segments2[segments[selIt]];
                         intersections.Add(segment2.EdgePtr!);
+                        if (_strict)
+                        {
+                            lock (_crossings)
+                            {
+                                _crossings.Add((segment1.EdgePtr!, segment1.Index));
+                                _crossings.Add((segment2.EdgePtr!, segment2.Index));
+                            }
+                        }
                     }
                 }
             }
+        }
+
+        Interlocked.Add(ref _boxes, selector.Boxes + segments1.Count);
+        Interlocked.Add(ref _pairs, selector.Pairs);
+        if (selector.LetBy)
+        {
+            Volatile.Write(ref _letBy, 1);
         }
     }
 
@@ -204,7 +241,7 @@ internal class FaceChecker : Transient
                     box.Enlarge(global::Kerf.Engine.Foundation.Precision.Confusion());
 
                     bndBoxTreeFiller.Add(segments.Count, box);
-                    segments.Add(new Segment(dEdge, pnt1, pnt2));
+                    segments.Add(new Segment(dEdge, pnt1, pnt2, pointIt - 1));
                 }
             }
 
@@ -216,14 +253,17 @@ internal class FaceChecker : Transient
     private sealed class BndBox2dTreeSelector : SpatialTree<int, Box2d>.Selector
     {
         private readonly double _maxLoopSize;
+        private readonly bool _strict, _touching;
         private int _selfSegmentIndex;
         private List<Segment>? _segments;
         private Segment _segment;
         private Box2d _box = new();
         private readonly List<int> _indices;
 
-        public BndBox2dTreeSelector(double tolerance)
+        public BndBox2dTreeSelector(double tolerance, bool strict, bool touching)
         {
+            _strict = strict;
+            _touching = touching;
             _maxLoopSize = M_PI * tolerance * tolerance;
             _selfSegmentIndex = -1;
             _indices = new List<int>();
@@ -249,13 +289,26 @@ internal class FaceChecker : Transient
             _box.Enlarge(global::Kerf.Engine.Foundation.Precision.Confusion());
         }
 
+        // Kerf: whether a crossing was let by
+        public bool LetBy { get; private set; }
+
         // Indicates should the given box be rejected or not.
-        public override bool Reject(in Box2d box) => _box.IsOut(box);
+        public override bool Reject(in Box2d box)
+        {
+            Boxes++;
+            return _box.IsOut(box);
+        }
+
+        // Kerf: the boxes and segments looked at
+        public long Boxes { get; private set; }
+
+        public long Pairs { get; private set; }
 
         // Accepts segment with the given index in case if it fits conditions.
         public override bool Accept(in int segmentIndex)
         {
             Segment segment = _segments![segmentIndex];
+            Pairs++;
 
             Point2D intPnt = new();
             GeomTool.IntFlag intStatus =
@@ -269,11 +322,18 @@ internal class FaceChecker : Transient
 
             if (intStatus == Cross)
             {
+                if (_strict)
+                {
+                    _indices.Add(segmentIndex);
+                    return true;
+                }
+
                 double angle = new Vector2D(new Point2D(_segment.Point1.XY()), new Point2D(_segment.Point2.XY()))
                                     .AngleTo(new Vector2D(new Point2D(segment.Point1.XY()), new Point2D(segment.Point2.XY()))).Radians;
 
                 if (Math.Abs(angle) < MaxTangentAngle)
                 {
+                    LetBy = true;
                     return false;
                 }
 
@@ -304,6 +364,7 @@ internal class FaceChecker : Transient
 
                     if (Math.Abs(sumS / 2.0) < _maxLoopSize)
                     {
+                        LetBy = true;
                         return false;
                     }
                 }
@@ -312,7 +373,29 @@ internal class FaceChecker : Transient
                 return true;
             }
 
+            if (_touching && (IsOn(_segment.Point1, segment) || IsOn(_segment.Point2, segment) || IsOn(segment.Point1, _segment) || IsOn(segment.Point2, _segment)))
+            {
+                _indices.Add(segmentIndex);
+                return true;
+            }
+
             return false;
+        }
+
+        // Kerf: whether the point is on the segment between its ends, within the confusion distance. The triangulator then can't
+        // tell which side of the link the node is on, and mostly leaves the face open, as where links cross
+        private static bool IsOn(in Point2D point, in Segment segment)
+        {
+            double tolerance = global::Kerf.Engine.Foundation.Precision.Confusion();
+            Xy along = segment.Point2.XY() - segment.Point1.XY(), to = point.XY() - segment.Point1.XY();
+            double length = along.Modulus();
+            if (length <= 2 * tolerance)
+            {
+                return false;
+            }
+
+            double at = (to * along) / length;
+            return at > tolerance && at < length - tolerance && Math.Abs(along ^ to) <= tolerance * length;
         }
 
         // Returns indices of intersecting segments.

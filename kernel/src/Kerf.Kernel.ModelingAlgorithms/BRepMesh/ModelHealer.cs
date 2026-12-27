@@ -44,10 +44,23 @@ internal class ModelHealer : ModelAlgo
     private ToolParameters _parameters = new();
     private Dictionary<FaceModel, HashSet<EdgeModel>?>? _faceIntersectingEdges;
 
+    // Kerf: the faces, by their places in the model, whose outlines may not cross at all
+    private readonly HashSet<int>? _strict;
+
+    // Kerf: whether their outlines have been divided. The work from there on is a second attempt's own, and is counted: the first
+    // model took what comes before
+    private bool _isDivided;
+
     /// <summary>A healer.</summary>
     public ModelHealer()
     {
     }
+
+    /// <summary>
+    /// Kerf: a healer that lets no crossing by on the outlines of <paramref name="strict"/>, the faces at these places in the
+    /// model: the chords that still cross are halved until none is left (<see cref="CrossedOutlines"/>).
+    /// </summary>
+    internal ModelHealer(HashSet<int> strict) => _strict = strict;
 
     /// <summary>Heals the model; false without a model.</summary>
     protected override bool PerformInternal(ModelModel? model,
@@ -79,6 +92,14 @@ internal class ModelHealer : ModelAlgo
         // TODO: Here we can process edges in order to remove close discrete points.
         OsdParallel.For(0, _model.FacesNb(), Process, !IsParallel());
         AmplifyEdges();
+        if (_strict is not null)
+        {
+            _isDivided = true;
+            foreach (FaceModel dFace in CrossedOutlines.Divide(_strict.Select(_model.GetFace), _parameters))
+            {
+                Process(dFace);
+            }
+        }
 
         foreach (KeyValuePair<FaceModel, HashSet<EdgeModel>?> faceIt in _faceIntersectingEdges)
         {
@@ -175,7 +196,14 @@ internal class ModelHealer : ModelAlgo
             if (!dFace.IsSet(StatusModel.Failure))
             {
                 FaceChecker checker = new(dFace, _parameters);
-                if (!checker.Perform())
+                bool isClear = checker.Perform();
+                if (_isDivided)
+                {
+                    _parameters.Work?.Count(checker.Steps, checker.Steps);
+                }
+
+                dFace.Crossed = checker.LetBy || !isClear;
+                if (!isClear)
                 {
                     intersections = checker.GetIntersectingEdges();
                 }

@@ -66,19 +66,37 @@ internal class FaceDiscret : ModelAlgo
         return true;
     }
 
+    /// <summary>
+    /// Kerf: meshes these faces of the model alone, by their places; false on a user break. The model's own run then leaves them
+    /// as they are.
+    /// </summary>
+    internal bool Perform(ModelModel model, in ToolParameters parameters, List<int> faces, ProgressRange range)
+    {
+        _model = model;
+        _parameters = parameters;
+        FaceListFunctor functor = new(this, range, faces);
+        OsdParallel.For(0, faces.Count, functor.Process, !parameters.InParallel || faces.Count <= 1);
+        functor.Close();
+        _model = null;
+        return range.More();
+    }
+
     // Auxiliary functor for parallel processing of Faces.
     private sealed class FaceListFunctor
     {
         private readonly FaceDiscret _algo;
         private readonly ProgressScope _scope;
         private readonly ProgressRange[] _ranges;
+        private readonly List<int>? _faces; // Kerf: those to mesh, or null for all
 
-        public FaceListFunctor(FaceDiscret algo, ProgressRange range)
+        public FaceListFunctor(FaceDiscret algo, ProgressRange range, List<int>? faces = null)
         {
+            _faces = faces;
+            int count = faces?.Count ?? algo._model!.FacesNb();
             _algo = algo;
-            _scope = new ProgressScope(range, "Face Discret", algo._model!.FacesNb());
-            _ranges = new ProgressRange[algo._model.FacesNb()];
-            for (int faceIter = 0; faceIter < algo._model.FacesNb(); ++faceIter)
+            _scope = new ProgressScope(range, "Face Discret", count);
+            _ranges = new ProgressRange[count];
+            for (int faceIter = 0; faceIter < count; ++faceIter)
             {
                 _ranges[faceIter] = _scope.Next();
             }
@@ -91,7 +109,7 @@ internal class FaceDiscret : ModelAlgo
                 return;
             }
             using ProgressScope faceScope = new(_ranges[faceIndex], null, 1);
-            _algo.Process(faceIndex, faceScope.Next());
+            _algo.Process(_faces is null ? faceIndex : _faces[faceIndex], faceScope.Next());
         }
 
         public void Close() => _scope.Close();
@@ -101,10 +119,12 @@ internal class FaceDiscret : ModelAlgo
     private void Process(int faceIndex, ProgressRange range)
     {
         FaceModel dFace = _model!.GetFace(faceIndex);
-        if (dFace.IsSet(StatusModel.Failure) || dFace.IsSet(StatusModel.Reused))
+        if (dFace.IsSet(StatusModel.Failure) || dFace.IsSet(StatusModel.Reused) || dFace.Meshed)
         {
             return;
         }
+
+        dFace.Meshed = true;
 
         try
         {
@@ -127,6 +147,7 @@ internal class FaceDiscret : ModelAlgo
             meshingAlgo.Perform(dFace, _parameters, range);
 
             Retry(dFace, deflection, range);
+            dFace.Open = dFace.MadeTriangulation is not null && !IsWholeByNodes(dFace) && !IsWhole(dFace, strict: true);
         }
         catch (Exception exception) when (IsCaughtFailure(exception))
         {
@@ -139,6 +160,7 @@ internal class FaceDiscret : ModelAlgo
     /// ends of those edges joined to its outline where they share a vertex with it. The first mesh stays, bit for bit, until
     /// another has proved better: closed along the face's edges, and its area no further from the face's own than the first's
     /// was, or than the deflection allows. A face left with a hole, or with an area the deflection doesn't allow, is said to be.
+    /// A mesh that closes by folding over itself never gets here as whole: the algorithm makes it again or gives none (84405).
     /// </summary>
     private void Retry(FaceModel dFace, double deflection, ProgressRange range)
     {
@@ -154,7 +176,6 @@ internal class FaceDiscret : ModelAlgo
             return;
         }
 
-        double limit = Limit();
         var first = new Made(dFace);
         if (OwnArea(dFace) is { } area)
         {
@@ -206,8 +227,7 @@ internal class FaceDiscret : ModelAlgo
                     return false;
                 }
 
-                // Measured against the deflection asked, not the one it was made with
-                dFace.SetMeasured(MeshDeviation.Of(dFace.GetSurface(), dFace.MadeTriangulation!, limit));
+                // (measured by the algorithm, whatever it was made with, against the deflection asked: decision 84401)
                 _parameters.Budget?.Commit(dFace.MadeTriangulation!.TriangleCount - (first.Mesh?.TriangleCount ?? 0));
                 dFace.Holed = !(error <= allowed);
                 return true;
@@ -236,10 +256,79 @@ internal class FaceDiscret : ModelAlgo
         }
     }
 
+    /// <summary>
+    /// Kerf: gives a face the mesh made of the same one in another model of the shape, where neither has points the other doesn't,
+    /// so that it isn't made twice; whether it did (decision 84406). Where the models differ in the face's edges it doesn't, and
+    /// the face is meshed.
+    /// </summary>
+    internal static bool Take(FaceModel dFace, FaceModel from, MeshBudget? budget)
+    {
+        // (ends of internal edges may have been moved for the mesh)
+        if (dFace.Meshed || !from.Meshed || from.IsSet(StatusModel.UserBreak) || HasInternalEdge(from) || !HasSameOutline(dFace, from))
+        {
+            return false;
+        }
+
+        new Made(from).Restore(dFace);
+        (dFace.Open, dFace.Holed, dFace.Meshed) = (from.Open, from.Holed, true);
+        budget?.Commit(dFace.MadeTriangulation?.TriangleCount ?? 0);
+        return true;
+    }
+
+    // Whether the face has the same edges in the same places in both models, each with its pcurves there and the same points on them,
+    // as many as the edge has for the face beside: only so do the nodes of a mesh of the one join the other to its neighbours
+    private static bool HasSameOutline(FaceModel dFace, FaceModel from)
+    {
+        using IEnumerator<(EdgeModel Edge, PCurveModel PCurve)> others = Edges(from).GetEnumerator();
+        foreach ((EdgeModel dEdge, _) in Edges(dFace))
+        {
+            if (!others.MoveNext() || !others.Current.Edge.GetEdge().IsSame(dEdge.GetEdge()))
+            {
+                return false;
+            }
+
+            EdgeModel other = others.Current.Edge;
+            NCollection_List<int> here = dEdge.GetPCurves(dFace), there = other.GetPCurves(from);
+            if (here.Size() != there.Size())
+            {
+                return false;
+            }
+
+            NCollection_List<int>.Iterator it = new(here), otherIt = new(there);
+            for (; it.More(); it.Next(), otherIt.Next())
+            {
+                if (!HasSamePoints(dEdge.GetPCurve(it.Value()), other.GetPCurve(otherIt.Value()), dEdge.GetCurve().ParametersNb()))
+                {
+                    return false;
+                }
+            }
+        }
+
+        return !others.MoveNext();
+    }
+
+    private static bool HasSamePoints(PCurveModel pCurve, PCurveModel other, int count)
+    {
+        if (pCurve.GetOrientation() != other.GetOrientation() || pCurve.ParametersNb() != count || other.ParametersNb() != count)
+        {
+            return false;
+        }
+
+        for (int i = 0; i < count; ++i)
+        {
+            if (pCurve.GetParameter(i) != other.GetParameter(i))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     // What an algorithm leaves on a face it meshes
     private sealed class Made
     {
-        private readonly List<(PCurveModel PCurve, int[] Indices)> _indices = [];
+        private readonly List<int[]> _indices;
         private readonly int _status;
         private readonly double _exceeded;
         private readonly MeshMeasure _measured;
@@ -249,26 +338,24 @@ internal class FaceDiscret : ModelAlgo
             Mesh = dFace.MadeTriangulation;
             Deflection = dFace.GetDeflection();
             (_status, _exceeded, _measured) = (dFace.GetStatusMask(), dFace.ExceededLimit, dFace.Measured);
-            foreach ((EdgeModel dEdge, _) in Edges(dFace))
+            _indices = PCurves(dFace).ConvertAll(static pCurve =>
             {
-                for (NCollection_List<int>.Iterator it = new(dEdge.GetPCurves(dFace)); it.More(); it.Next())
+                var indices = new int[pCurve.ParametersNb()];
+                for (int i = 0; i < indices.Length; ++i)
                 {
-                    PCurveModel pCurve = dEdge.GetPCurve(it.Value());
-                    var indices = new int[pCurve.ParametersNb()];
-                    for (int i = 0; i < indices.Length; ++i)
-                    {
-                        indices[i] = pCurve.GetIndex(i);
-                    }
-
-                    _indices.Add((pCurve, indices));
+                    indices[i] = pCurve.GetIndex(i);
                 }
-            }
+
+                return indices;
+            });
         }
 
         public Triangulation? Mesh { get; }
 
         public double Deflection { get; }
 
+        // Onto the face it was read from, or the same one in another model: the indices go to that face's own pcurves, by which
+        // its mesh is joined to its neighbours'
         public void Restore(FaceModel dFace)
         {
             dFace.MadeTriangulation = Mesh;
@@ -277,13 +364,29 @@ internal class FaceDiscret : ModelAlgo
             dFace.SetStatus((StatusModel)_status);
             dFace.MarkDeflectionExceeded(_exceeded);
             dFace.SetMeasured(_measured);
-            foreach ((PCurveModel pCurve, int[] indices) in _indices)
+            List<PCurveModel> pCurves = PCurves(dFace);
+            for (int c = 0; c < pCurves.Count; ++c)
             {
-                for (int i = 0; i < indices.Length; ++i)
+                for (int i = 0; i < _indices[c].Length; ++i)
                 {
-                    pCurve.GetIndex(i) = indices[i];
+                    pCurves[c].GetIndex(i) = _indices[c][i];
                 }
             }
+        }
+
+        // The face's pcurves, in the order of its wires' edges: the same in every model of the shape
+        private static List<PCurveModel> PCurves(FaceModel dFace)
+        {
+            var pCurves = new List<PCurveModel>();
+            foreach ((EdgeModel dEdge, _) in Edges(dFace))
+            {
+                for (NCollection_List<int>.Iterator it = new(dEdge.GetPCurves(dFace)); it.More(); it.Next())
+                {
+                    pCurves.Add(dEdge.GetPCurve(it.Value()));
+                }
+            }
+
+            return pCurves;
         }
     }
 
@@ -331,6 +434,31 @@ internal class FaceDiscret : ModelAlgo
     }
 
     private static bool HasInternalEdge(FaceModel dFace) => Edges(dFace).Any(e => e.PCurve.IsInternal);
+
+    // Whether every side of the face's mesh and of its outline is there an even number of times, by its nodes: a sum that is zero
+    // only so, but for one chance in 2 to the 64th. Quick, as it is asked of every face; a pole's nodes fail it on a sound one
+    private static bool IsWholeByNodes(FaceModel dFace)
+    {
+        Triangulation mesh = dFace.MadeTriangulation!;
+        ulong sum = 0;
+        for (int i = 1; i <= mesh.TriangleCount; ++i)
+        {
+            mesh.Triangle(i).Get(out int a, out int b, out int c);
+            sum ^= Mixed(a, b) ^ Mixed(b, c) ^ Mixed(c, a);
+        }
+
+        foreach ((_, PCurveModel pCurve) in Edges(dFace))
+        {
+            for (int i = 1; !pCurve.IsInternal && i < pCurve.ParametersNb(); ++i)
+            {
+                sum ^= Mixed(pCurve.GetIndex(i - 1), pCurve.GetIndex(i));
+            }
+        }
+
+        return sum == 0;
+
+        static ulong Mixed(int a, int b) => Meshing.Mixed.Of((ulong)(uint)Math.Min(a, b) << 32 | (uint)Math.Max(a, b));
+    }
 
     // Whether the face has a mesh whose every side is another triangle's too or the outline's. By the nodes' points, as a seam
     // has two nodes at each of its points and a pole many. Strictly, every side of the outline is a triangle's too

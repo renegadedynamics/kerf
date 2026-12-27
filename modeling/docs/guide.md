@@ -1843,6 +1843,12 @@ no warning unless the round cuts into the notch's floor (`fillet.through-wall`),
 proud of the faces there. A pocket whose near wall runs along the edge counts as the face's end: `fillet.past-face-end`,
 its limit the wall's distance from the edge.
 
+**A chamfer stops where its edge ends.** Where that is at a wall, the wall's surface ends it; between two walls, the one
+the edge runs into most squarely. Beside some walls it can't be stopped yet, as one that reaches less far down beside the
+edge than the chamfer does: it runs on past, with the warning `fillet.past-edge-end`. Fillets of varying radius
+give the same warning where they go on over something level with a face beside the edge; fillets of one radius are not
+checked for this.
+
 **A fillet or chamfer that reaches something on a face beside its edges**: a pocket or a hole is cut through it, as if
 drilled after it. A pin or a boss has no such answer, and fails, the message naming it and, where the faces are flat or
 square to one another, the size under which the blend keeps clear of it (the `limit` of the kernel's
@@ -2276,8 +2282,10 @@ if (tooLarge.TryGetValue(DiagnosticValue.Limit, out double most))
   if one was made, to look at.
 - **A Boolean whose volume proves it wrong, or whose result isn't valid, is made again before it fails:** with its
   inputs the other way round, then with a fuzzy value of ten times their largest tolerance, then a thousand times, then
-  with each crossing near a vertex given a vertex of its own. A retry that passes is the result, with the warning
-  `boolean.retried-with-inputs-swapped`, `boolean.retried-with-fuzzy-tolerance` (which names the value) or `boolean.retried-with-separate-crossing-vertices`: in
+  with each crossing near a vertex given a vertex of its own, then with several tools taken in turn, then with the seams of
+  its curved faces moved away from where they cross. A retry that passes is the result, with the warning
+  `boolean.retried-with-inputs-swapped`, `boolean.retried-with-fuzzy-tolerance` (which names the value),
+  `boolean.retried-with-separate-crossing-vertices`, `boolean.retried-one-after-another` or `boolean.retried-with-seams-turned`: in
   `Diagnostics` from `Add`, `Subtract` and `Intersect`, and on the object made by them and by the operators
   (`Warnings`).
   A retry is checked as the first attempt was, at the fuzzy value you asked for (none by default), so a fuzzy value

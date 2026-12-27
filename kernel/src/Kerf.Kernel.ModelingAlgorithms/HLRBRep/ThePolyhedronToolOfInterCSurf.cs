@@ -26,6 +26,14 @@ internal readonly struct ThePolyhedronToolOfInterCSurf
     public static NCollection_HArray1<Box> ComponentsBounding(in ThePolyhedronOfInterCSurf polyh) =>
         polyh.ComponentsBounding();
 
+    /// <summary>The boxes of the triangles, sorted again for each call.</summary>
+    public static BoundSortBox SortedBoxes(in ThePolyhedronOfInterCSurf polyh)
+    {
+        BoundSortBox sorted = new();
+        sorted.Initialize(polyh.Bounding(), polyh.ComponentsBounding());
+        return sorted;
+    }
+
     public static double DeflectionOverEstimation(in ThePolyhedronOfInterCSurf polyh) =>
         polyh.DeflectionOverEstimation();
 

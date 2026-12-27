@@ -813,7 +813,7 @@ internal sealed class Sweep
     // Fonction : Filling
     // Objet : Construct the faces of filling
     //=======================================================================
-    private static bool Filling(in Shape ef,
+    private bool Filling(in Shape ef,
                                 in Shape F1,
                                 in Shape el,
                                 in Shape F2,
@@ -903,7 +903,9 @@ internal sealed class Sweep
         Point3D p2 = prof2.Value(prm2[bSameCurveDomain ? maxIdx : 2 - maxIdx]).Transformed(tf);
         Vector2D v1 = new(p1[maxIdx].Z, p1[maxIdx].X);
         Vector2D v2 = new(p2.Z, p2.X);
-        if (v1.MagnitudeSquared <= Constants.Resolution() || v2.MagnitudeSquared <= Constants.Resolution())
+        // Kerf (decision 84608): an edge along the corner's axis turns into nothing. OCCT asked for that to the square root
+        // of the smallest double, so one a last digit off the axis was turned into a face of no width and failed there
+        if (v1.MagnitudeSquared <= global::Kerf.Engine.Foundation.Precision.SquareConfusion() || v2.MagnitudeSquared <= global::Kerf.Engine.Foundation.Precision.SquareConfusion())
         {
             return false;
         }
@@ -927,19 +929,46 @@ internal sealed class Sweep
         Vector3D d1u;
         d1u = surf.DN(0, prm[maxIdx], 1, 0);
         if (d1u.AngleRadiansTo(tangentOnPart1) > M_PI / 2)
-        { // Invert everything
+        {
+            // Kerf (decision 84609): the second leg's edge lies behind the first's: the inside of the corner, where the legs run
+            // through each other and must have been cut, not filled between. OCCT filled it with the face turned inside
+            // out, and a gutter's sweep passed every check with 3 % too much volume. Only a sliver left at the axis, where
+            // the cut stops a last digit short of it, is filled so: it holds nothing. At a slight turn the sliver may
+            // reach further, as far as the legs lie within the cut's own allowance of each other (1.4e-5 at 0.6 degrees), or
+            // within what the vertex the legs' long edges were merged into states: an ellipse's with its seam on the inside
+            // (4e-3 at 1 degree). The sweep is right within that; the vertex is made to state the whole of it, and it is said
+            double reach = Sqrt(v1.MagnitudeSquared), wide = reach * angle;
+            double stated = Max(Tool.Tolerance(V1), Tool.Tolerance(V2));
+            if (reach > TrimShellCorner.EndReach && wide > TrimShellCorner.Fuzzy && wide <= 2 * stated)
+            {
+                b.UpdateVertex(Tool.Tolerance(V1) >= Tool.Tolerance(V2) ? V1 : V2, wide);
+                InsideLoose = Max(InsideLoose, wide);
+            }
+            else if (reach > TrimShellCorner.EndReach && wide > TrimShellCorner.Fuzzy)
+            {
+                InsideFilled ??= FormattableString.Invariant(
+                    $"At the corner near {Place(Axe.Origin)} the legs' sides weren't cut where they meet on the inside of the turn, so the corner can't be rounded; make the path smooth there, or change the turn a little.");
+            }
             toReverseResult = true;
         }
+
+        // Kerf (decision 84604): a closed section's edge may run past its curve's period (a torus's sections run from
+        // half a turn to one and a half), and the trimmed surface's bounds are taken back into it. The curves on the
+        // surface are laid within those bounds, not a turn beyond them, where Oriente took the surface's first border
+        // for its last and turned over an edge collapsed on the corner's axis: the face's wire didn't close
+        surf.ParameterBounds(out _, out _, out double surfaceFirst, out _);
+        double turnBack = surfaceFirst - f1;
+        double Back(double at) => turnBack == 0 ? at : at + turnBack; // Adding nothing would still make -0 into 0
 
         Curve2D c1, c2, c4;
         Curve2D? c3 = null;
         LineCurve2D l;
-        Point2D p2d = new(0.0, 0.0);
+        Point2D p2d = new(0.0, turnBack);
 
         l = new LineCurve2D(p2d, Constants.DY2d());
         c1 = new TrimmedCurve2D(l, f1, l1);
 
-        p2d = p2d.WithCoord(angle, 0.0);
+        p2d = p2d.WithCoord(angle, turnBack);
         l = new LineCurve2D(p2d, Constants.DY2d());
         c2 = new TrimmedCurve2D(l, f1, l1);
 
@@ -967,11 +996,11 @@ internal sealed class Sweep
                           ref c3);
         c2 = c3!;
 
-        p2d = p2d.WithCoord(0.0, f1);
+        p2d = p2d.WithCoord(0.0, Back(f1));
         l = new LineCurve2D(p2d, Constants.DX2d());
         c3 = new TrimmedCurve2D(l, 0, angle);
 
-        p2d = p2d.WithCoord(0.0, l1);
+        p2d = p2d.WithCoord(0.0, Back(l1));
         l = new LineCurve2D(p2d, Constants.DX2d());
         c4 = new TrimmedCurve2D(l, 0, angle);
         // (OCCT's commented-out deformation by GeomPlate and its unused points are left out.)
@@ -1196,6 +1225,84 @@ internal sealed class Sweep
     /// <see cref="PipeShell.StatesAsOcct"/>; no library state outside the call.
     /// </summary>
     internal bool StatesAsOcct { get; set; }
+
+    /// <summary>
+    /// Kerf (decision 84607): a corner whose legs were cut along a sliver only, in words; null for none. The sweep is built all
+    /// the same, for its caller to refuse and to keep to look at, but isn't to be searched for where it crosses itself.
+    /// </summary>
+    internal string? CutLost { get; private set; }
+
+    /// <summary>Kerf (decision 84609): a corner filled on the inside of its turn, in words; null for none. The sweep is wrong
+    /// there, even where every check passes.</summary>
+    internal string? InsideFilled { get; private set; }
+
+    /// <summary>Kerf (decision 84609): the widest sliver left on the inside of a rounded corner and filled there, within what
+    /// its vertex states; 0 for none.</summary>
+    internal double InsideLoose { get; private set; }
+
+    /// <summary>Kerf (decision 84610): a corner of the path, between the laws <see cref="Before"/> and <see cref="After"/>, rounded
+    /// or mitred.</summary>
+    internal readonly record struct Corner(int Before, int After, bool Rounded, double Turn, Point3D Point);
+
+    /// <summary>Kerf (decision 84610): the corners rounded or mitred, and the faces that round them, each with its corner's index.</summary>
+    internal List<Corner> Corners { get; } = [];
+
+    internal List<(Face Face, int Corner)> CornerFaces { get; } = [];
+
+    private static string Place(in Point3D at) => FormattableString.Invariant($"({at.X:G6}, {at.Y:G6}, {at.Z:G6})");
+
+    // Kerf (decision 84604): puts the second leg's pieces of a section edge in the order of the first's, each beside the
+    // one it is when turned round the corner. OCCT paired them as each face's wire listed them, and a wire runs the other
+    // way round a face whose parameters are exchanged (a torus beside a cylinder), so a circle in two pieces, one on
+    // each side of its seam, had each filled to the other's end
+    private static void PairAcrossCorner(NCollection_List<Shape> list1, NCollection_List<Shape> list2, Point3D corner, Vector3D before, Vector3D after)
+    {
+        if (list1.Extent() < 2)
+        {
+            return;
+        }
+        // A join without a turn (only the frame turns there) has no axis: its pieces are compared where they are
+        Vector3D across = before.Cross(after);
+        Axis3D? axis = across.Magnitude > Constants.Resolution() ? new Axis3D(corner, new Direction3D(across)) : null;
+        double turn = before.AngleRadiansTo(after);
+        List<(Shape Piece, Point3D[] At)> left = [];
+        foreach (Shape piece in list2)
+        {
+            left.Add((piece, EndsAndMiddle(piece)));
+        }
+        list2.Clear();
+        foreach (Shape piece in list1)
+        {
+            Point3D[] at = EndsAndMiddle(piece);
+            for (int i = 0; i < at.Length && axis is { } about; i++)
+            {
+                at[i] = at[i].Rotated(about, turn);
+            }
+            int best = 0;
+            double least = double.PositiveInfinity;
+            for (int i = 0; i < left.Count; i++)
+            {
+                Point3D[] other = left[i].At;
+                double apart = at[1].DistanceTo(other[1])
+                               + Math.Min(at[0].DistanceTo(other[0]) + at[2].DistanceTo(other[2]),
+                                          at[0].DistanceTo(other[2]) + at[2].DistanceTo(other[0]));
+                if (apart < least)
+                {
+                    least = apart;
+                    best = i;
+                }
+            }
+            list2.Append(left[best].Piece);
+            left.RemoveAt(best);
+        }
+
+        static Point3D[] EndsAndMiddle(in Shape piece)
+        {
+            EdgeCurveAdaptor curve = new(ShapeCasts.Edge(piece));
+            double first = curve.FirstParameter(), last = curve.LastParameter();
+            return [curve.Value(first), curve.Value((first + last) / 2), curve.Value(last)];
+        }
+    }
 
     private static void KeepEdge(in Shape face, in Shape edge, NCollection_List<Shape> list)
     {
@@ -2309,10 +2416,15 @@ internal sealed class Sweep
 
         if (!_lastShape.IsDefault && (iLast == _loc.LawCount + 1))
         {
+            // Kerf (decision 84602): where the path closes without a corner, its last stretch ends on the section its first
+            // began on: the edges the first took, in the order it took them. OCCT read them again from the wire, whose
+            // edges the first stretch had moved to its end where it turned them (ReverseEdgeInFirstOrLastWire), so the
+            // wire could start at another edge and each side of the last stretch was closed on another side's edge
+            bool sharesStart = iFirst > 1 && global_vclose && _lastShape.IsSame(_firstShape);
             _sec.Init(_lastShape);
             for (isec = 1; isec <= nbLaw; isec++)
             {
-                e = _sec.CurrentEdge();
+                e = sharesStart ? ShapeCasts.Edge(_vEdges!.Value(isec, 1)) : _sec.CurrentEdge();
                 if (vEdge[isec, nbPath + 1].IsDefault)
                 {
                     vEdge[isec, nbPath + 1] = e;
@@ -3382,6 +3494,7 @@ internal sealed class Sweep
         }
 
         p1 = p1.WeightedAverage(0.5, p2, 0.5);
+        Corners.Add(new Corner(i1, i2, theTransition == TransitionStyle.Round, T1.AngleRadiansTo(T2), p1));
         Direction3D n = new(sortant);
         Direction3D dx = new(tang);
 
@@ -3444,6 +3557,11 @@ internal sealed class Sweep
                 }
                 else
                 {
+                    CutRunsAcross(ii, i1, i2, listmodif.First(), bounds, trim, p1);
+                    if (miterIsPlanar)
+                    {
+                        MiterIsWhole(listmodif.First(), bounds.Value(ii, 1), p1, T1, (T1 + T2).Normalized());
+                    }
                     _vEdges.SetValue(ii, index, listmodif.First());
                     if (miterIsPlanar && IsExactFace(_faces.Value(ii, i1)) && IsExactFace(_faces.Value(ii, i2)))
                     {
@@ -3507,6 +3625,7 @@ internal sealed class Sweep
                 KeepEdge(_faces.Value(ii, i2), bounds.Value(ii, 2), list2);
                 if (list1.Extent() == list2.Extent())
                 {
+                    PairAcrossCorner(list1, list2, p1, T1, T2);
                     NCollection_List<Shape>.Iterator it1 = new(list1);
                     NCollection_List<Shape>.Iterator it2 = new(list2);
                     bool b;
@@ -3573,6 +3692,7 @@ internal sealed class Sweep
                         if (b)
                         {
                             _auxShape.Append(ff);
+                            CornerFaces.Add((ff, Corners.Count - 1));
                             BrepBuilder bb = new();
                             Shape vshape = _vEdges!.Value(ii, i2);
                             Compound compound = new();
@@ -3596,6 +3716,82 @@ internal sealed class Sweep
             }
         }
         return true;
+    }
+
+    // Kerf (decision 84607): the line the two legs' faces are cut along runs across the face, so it is about as long as the
+    // section's edge, the part of that edge kept with it. Between fitted legs that turn little the intersection may find
+    // a sliver at a vertex and lose the rest (5e-6 for a circle's 0.63, two arcs of radius 40 turning by 1 degree): the legs
+    // stayed whole, each extended through the other, and the search for where they cross ran on without end. Refused for it (Sweeps)
+    private void CutRunsAcross(int section, int before, int after, in Shape cut, NCollection_HArray2<Shape> bounds, TrimShellCorner trim, in Point3D corner)
+    {
+        const double Sliver = 0.01; // A right cut is never near this short; the slivers found are some 1e-5 of the edge
+        double whole = Length(bounds.Value(section, 1)), left = Length(cut);
+        if (left >= Sliver * whole)
+        {
+            return;
+        }
+        NCollection_List<Shape> faces = new(), kept = new();
+        for (int side = 1; side <= 2; side++)
+        {
+            trim.Modified(_faces!.Value(section, side == 1 ? before : after), faces);
+            foreach (Shape face in faces)
+            {
+                KeepEdge(face, bounds.Value(section, side), kept);
+                foreach (Shape edge in kept)
+                {
+                    left = Max(left, Length(edge) + Length(cut));
+                }
+            }
+        }
+        if (left < Sliver * whole)
+        {
+            CutLost ??= FormattableString.Invariant(
+                $"At the corner near {Place(corner)} the two legs' sides couldn't be cut where they meet: only {left:G3} of the cut was found, for a section's edge {whole:G3} long, as where curved legs turn too little to meet clearly. Make the path smooth there, or change the turn.");
+        }
+
+        static double Length(in Shape shape) => Measured(shape, 24, at => at).Length;
+    }
+
+    // Kerf (decision 84607): between two straight legs sweeping one section the mitre is known without cutting: the section's
+    // edge carried along the leg onto the bisecting plane. The cut found is as long as that and lies in the plane; one that
+    // isn't has lost a part or run astray along the faces (an ellipse's, 1.12 times too long at a turn of 64 degrees), and
+    // the tolerance StateMiterOffset would give it for its distance from the plane would pass the wrong solid as valid
+    private void MiterIsWhole(in Shape cut, in Shape section, Point3D corner, Vector3D along, Vector3D normal)
+    {
+        const double Share = 0.01; // Whole cuts are within 3e-4 of the length and 1.1e-4 of the plane; those astray 0.14 off it
+        double rate = along.Dot(normal);
+        double whole = Measured(section, 96, at => at + along * (new Vector3D(at, corner).Dot(normal) / rate)).Length;
+        (double found, double off) = Measured(cut, 96, at => at, at => Abs(new Vector3D(corner, at).Dot(normal)));
+        if (Abs(found - whole) > Share * whole || off > Share * whole)
+        {
+            CutLost ??= FormattableString.Invariant(
+                $"At the corner near {Place(corner)} the two legs' sides couldn't be cut where they meet: the cut found is {found:G3} long and up to {off:G3} off the mitre's plane, where it should be {whole:G3} long and in it. Turned otherwise about the path, the section may be cut whole.");
+        }
+    }
+
+    // A shape's edges' length by chords, each point taken where carried says, and the farthest any lies by the measure given
+    private static (double Length, double Farthest) Measured(in Shape shape, int chords, Func<Point3D, Point3D> carried, Func<Point3D, double>? measure = null)
+    {
+        double length = 0, farthest = 0;
+        for (Explorer edges = new(shape, ShapeKind.Edge); edges.More(); edges.Next())
+        {
+            Edge edge = ShapeCasts.Edge(edges.Current());
+            if (Tool.Degenerated(edge))
+            {
+                continue;
+            }
+            EdgeCurveAdaptor curve = new(edge);
+            double first = curve.FirstParameter(), last = curve.LastParameter();
+            Point3D from = carried(curve.Value(first));
+            for (int i = 1; i <= chords; i++)
+            {
+                Point3D to = carried(curve.Value(first + (last - first) * i / chords));
+                length += from.DistanceTo(to);
+                farthest = Max(farthest, measure?.Invoke(to) ?? 0);
+                from = to;
+            }
+        }
+        return (length, farthest);
     }
 
     /// <summary>

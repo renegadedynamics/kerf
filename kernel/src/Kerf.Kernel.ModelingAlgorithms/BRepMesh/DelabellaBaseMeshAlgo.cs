@@ -138,7 +138,7 @@ internal class DelabellaBaseMeshAlgo : CustomBaseMeshAlgo
         // as a failure, the face was left without triangles and the mesh carried on
         catch (Exception exception) when (exception is not ImmutableObjectException and not OutOfMemoryException
                                               and not OperationCanceledException and not Tools.MeshTooLargeException
-                                              and not Tools.MeshFaceRefusedException)
+                                              and not Tools.MeshFaceRefusedException and not Tools.MeshAttemptOverException)
         {
             if (triangulator is not null)
             {

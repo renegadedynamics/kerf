@@ -833,7 +833,11 @@ internal abstract partial class FilletBuilderBase
                     {
                         return;
                     }
-                    if (nba > 3)
+                    if (_stopsAtWalls && WallAtEnd(vtx, stripe) is { } wall)
+                    {
+                        PerformOneCorner(index, false, wall); // Kerf (decision 87801)
+                    }
+                    else if (nba > 3)
                     {
                         PerformIntersectionAtEnd(index);
                     }
