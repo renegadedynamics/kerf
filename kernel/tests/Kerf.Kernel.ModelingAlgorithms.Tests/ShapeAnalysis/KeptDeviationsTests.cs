@@ -124,6 +124,36 @@ public class KeptDeviationsTests(ITestOutputHelper output)
         AssertFresh(edge, face, other, "another surface");
     }
 
+    // An assembly's part placed thousands of times (OCCT's corpus has such BREP files): one measure for them all, scaled as
+    // each placement scales; and keys that differ by their placements alone, the sampled figure's, spread by their hash
+    [Fact]
+    public void An_edge_placed_many_times_is_measured_once()
+    {
+        (Edge edge, Face face, Face other) = Humps();
+        using KeptDeviations.Scope scope = KeptDeviations.Keep();
+        KeptDeviations.Table table = KeptDeviations.Current!;
+        double measured = EdgeAnalysis.MeasuredSameParameterDeviation(edge, face);
+        Assert.Equal(1, table.Count);
+        var hashes = new HashSet<int>();
+        Curve3D line = Tool.Curve(edge, out _, out _)!;
+        for (int i = 1; i <= 2000; i++)
+        {
+            var away = new Placement(new Transform3D().WithTranslation(new Vector3D(i, 0, 0)));
+            Assert.Equal(Bits(measured), Bits(EdgeAnalysis.MeasuredSameParameterDeviation(ShapeCasts.Edge(edge.Located(away)), ShapeCasts.Face(face.Located(away)))));
+            hashes.Add(new KeptDeviations.Key(0, line, away, 0, 2, null, 0, 2, Tool.Surface(face)!, away).GetHashCode());
+        }
+        Assert.Equal(1, table.Count);
+        Assert.Equal(2000, table.Read);
+        Assert.True(hashes.Count > 1990);
+
+        var twice = new Placement(new Transform3D().WithScale(new Point3D(0, 0, 0), 2));
+        Shape scaledEdge = edge, scaledFace = face;
+        scaledEdge.Location(twice, false);
+        scaledFace.Location(twice, false);
+        Assert.Equal(Bits(2 * measured), Bits(EdgeAnalysis.MeasuredSameParameterDeviation(ShapeCasts.Edge(scaledEdge), ShapeCasts.Face(scaledFace))));
+        AssertFresh(ShapeCasts.Edge(scaledEdge), ShapeCasts.Face(scaledFace), other, "scaled");
+    }
+
     [Fact]
     public void Nothing_is_kept_of_geometry_that_can_change()
     {

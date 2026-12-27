@@ -18,7 +18,8 @@ namespace Kerf.Engine.Healing.Analysis;
 /// A healing edits its edges and faces in place, so nothing is kept by edge or face. A figure is a function of what
 /// <see cref="Key"/> holds and nothing else: the 3D curve, the curve on the surface (null for the 3D curve's projection on a
 /// plane, itself a function of the rest) and the surface, each by the object and only where it is frozen, so that it can never
-/// change again; both placements by their chains of datums; both ranges to the bit; and which figure it is (the measure, or the
+/// change again; both placements by their chains of datums (none where a measure's two are the same: it is then made where the
+/// geometry is defined, and scaled by its asker); both ranges to the bit; and which figure it is (the measure, or the
 /// sampled one with its number of points and the edge's SameParameter flag). An edge given another curve, range, placement or
 /// flag asks by another key, so no figure can be stale. The edge's and the face's tolerances aren't read by either figure.
 /// </para>
@@ -76,10 +77,11 @@ internal static class KeptDeviations
                && Same(First, other.First) && Same(Last, other.Last) && Same(OnFirst, other.OnFirst) && Same(OnLast, other.OnLast)
                && CurvePlaced.IsEqual(other.CurvePlaced) && SurfacePlaced.IsEqual(other.SurfacePlaced);
 
-        // Not of the placements, which rarely tell two apart
+        // Of everything Equals compares: a model can place one edge thousands of times, or cut one curve into as many ranges
         public override int GetHashCode()
-            => HashCode.Combine(Kind, RuntimeHelpers.GetHashCode(Curve), RuntimeHelpers.GetHashCode(OnSurface), RuntimeHelpers.GetHashCode(Surface),
-                                BitConverter.DoubleToInt64Bits(First), BitConverter.DoubleToInt64Bits(Last));
+            => HashCode.Combine(HashCode.Combine(Kind, RuntimeHelpers.GetHashCode(Curve), RuntimeHelpers.GetHashCode(OnSurface), RuntimeHelpers.GetHashCode(Surface)),
+                                CurvePlaced.HashCode(), SurfacePlaced.HashCode(), BitConverter.DoubleToInt64Bits(First), BitConverter.DoubleToInt64Bits(Last),
+                                BitConverter.DoubleToInt64Bits(OnFirst), BitConverter.DoubleToInt64Bits(OnLast));
 
         private static bool Same(double a, double b) => BitConverter.DoubleToInt64Bits(a) == BitConverter.DoubleToInt64Bits(b);
     }

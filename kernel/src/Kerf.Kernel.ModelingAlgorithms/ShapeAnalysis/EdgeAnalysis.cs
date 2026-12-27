@@ -819,27 +819,32 @@ internal sealed class EdgeAnalysis
                 continue;
             }
             isPCurveFound = true;
-            var key = new KeptDeviations.Key(KeptDeviations.Key.Measure, c3D, curveLoc, first, last, pc, f, l, s!, loc);
-            if (kept is not null && kept.TryGet(key, out double d, out pastBound))
+            // Both in the same place: measured where they are defined, the distance scaled as the placement scales it. So it is
+            // kept unscaled and by no placement, the one figure for the edge wherever an assembly places it (decision 88501)
+            bool isTogether = loc.IsEqual(curveLoc);
+            var key = new KeptDeviations.Key(KeptDeviations.Key.Measure, c3D, isTogether ? default : curveLoc, first, last, pc, f, l, s!, isTogether ? default : loc);
+            if (kept is null || !kept.TryGet(key, out double d, out pastBound))
             {
+                if (isTogether)
+                {
+                    gac ??= new CurveAdaptor(c3D, first, last);
+                    d = Kerf.Engine.Approximation.SameParameterDeviation.Of(gac, new CurveAdaptor2D(pc, f, l), new SurfaceAdaptor(s!), first, last, out _, out pastBound);
+                }
+                else
+                {
+                    // Each placed point by point, as BRepAdaptor reads them, at the edge's own parameter: a placed copy of a line,
+                    // a parabola or a plane runs at another parameter under a placement that scales (lane KMU)
+                    gacMoved ??= Placed(c3D, first, last, curveLoc);
+                    d = Kerf.Engine.Approximation.SameParameterDeviation.Of(gacMoved, new CurveAdaptor2D(pc, f, l), Placed(s!, loc), first, last, out _, out pastBound);
+                }
+                if (d < global::Kerf.Engine.Foundation.Precision.Infinite() || pastBound)
+                {
+                    kept?.Add(key, d, pastBound);
+                }
             }
-            else if (loc.IsEqual(curveLoc))
+            if (isTogether && !curveLoc.IsIdentity)
             {
-                // Both in the same place: measured where they are defined, the distance scaled as the placement scales it
-                gac ??= new CurveAdaptor(c3D, first, last);
-                double scale = curveLoc.IsIdentity ? 1.0 : Math.Abs(curveLoc.Transform.ScaleFactor);
-                d = scale * Kerf.Engine.Approximation.SameParameterDeviation.Of(gac, new CurveAdaptor2D(pc, f, l), new SurfaceAdaptor(s!), first, last, out _, out pastBound);
-            }
-            else
-            {
-                // Each placed point by point, as BRepAdaptor reads them, at the edge's own parameter: a placed copy of a line,
-                // a parabola or a plane runs at another parameter under a placement that scales (lane KMU)
-                gacMoved ??= Placed(c3D, first, last, curveLoc);
-                d = Kerf.Engine.Approximation.SameParameterDeviation.Of(gacMoved, new CurveAdaptor2D(pc, f, l), Placed(s!, loc), first, last, out _, out pastBound);
-            }
-            if (d < global::Kerf.Engine.Foundation.Precision.Infinite() || pastBound)
-            {
-                kept?.Add(key, d, pastBound);
+                d = Math.Abs(curveLoc.Transform.ScaleFactor) * d;
             }
             if (!(d < global::Kerf.Engine.Foundation.Precision.Infinite()))
             {
