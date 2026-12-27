@@ -1744,6 +1744,7 @@ public static class Kerf.Booleans.BooleanChecks
 public readonly struct Kerf.Booleans.BooleanChecks.Scope : IDisposable
   public void Dispose()
 public static class Kerf.Booleans.BooleanDiagnostics
+  public static DiagnosticCode CurveRanAway { get; }
   public static DiagnosticCode EmptyResult { get; }
   public static DiagnosticCode Failed { get; }
   public static DiagnosticCode LooseInput { get; }

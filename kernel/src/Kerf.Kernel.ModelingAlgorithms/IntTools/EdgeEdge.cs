@@ -653,9 +653,16 @@ internal class EdgeEdge
             distP = 0.0;
             bRet = false;
             double k = 1;
+            int steps = 0;
             // looking for the point on the edge which is in the box;
             while (c * (t - tb) >= 0)
             {
+                // Kerf: a long edge beside a small box takes as many steps as its length over the tolerance (decision 86704)
+                if ((++steps & 255) == 0)
+                {
+                    Cancellation.ThrowIfRequested();
+                }
+
                 bac.D0(tb, out p);
                 dist = PointBoxDistance(cBox, p);
                 if (dist > tol)
