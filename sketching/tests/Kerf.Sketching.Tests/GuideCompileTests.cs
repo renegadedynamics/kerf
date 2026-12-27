@@ -30,6 +30,8 @@ public class GuideCompileTests
         ["flange"] = "Part flange = null!;",
         ["loft"] = "Part loft = null!;",
         ["target"] = "Part target = null!;",
+        ["narrowStep"] = "Part narrowStep = null!;",
+        ["axis"] = "Axis3D axis = default;",
         ["hole"] = "Part hole = null!;",
         ["circle"] = "Sketch circle = null!;",
         ["square"] = "Sketch square = null!;",
@@ -82,6 +84,7 @@ public class GuideCompileTests
     private static readonly (string In, string Name, string Declared)[] GivenIn =
     [
         ("A square hole in a smooth body", "hole", "Edge[] hole = [];"),
+        ("UsualDrillPoint", "top", "Placement top = default;"),
     ];
 
     /// <summary>The guide's examples: the chapter, heading and line each is under, and its text.</summary>
