@@ -1,1 +1,0 @@
-Kerf.Modeling.Tests/Kerf.Modeling.Tests.RevolvedShellTests.A_shell_too_thick_for_the_bowl_is_refused 2+0:75e37d6788fb 2+0:ea6d586cbc82 Lane OHB: the waisted bowl is still refused, before its offset folds, naming the bend and its radius (offset.too-large, not modeling.offset-failed)
