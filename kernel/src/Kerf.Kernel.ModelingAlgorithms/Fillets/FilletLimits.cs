@@ -1,6 +1,7 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using System.Globalization;
+using Kerf.Construction;
 using Kerf.Engine;
 using Kerf.Engine.Booleans.Api;
 using Kerf.Engine.Construction.Api;
@@ -356,6 +357,9 @@ internal static partial class FilletLimits
         return null;
     }
 
+    // A coordinate in a message, its noise left out
+    private static string Tidy(double c) => Math.Round(c, 6).ToString("G6", CultureInfo.InvariantCulture);
+
     private static string Edges(Edge[] edges)
     {
         if (edges.Length != 1)
@@ -369,12 +373,12 @@ internal static partial class FilletLimits
             if (curve.GetType() == CurveKind.Circle)
             {
                 Circle3D circle = curve.Circle();
-                return $"the circular edge of radius {circle.Radius:G6} at ({Math.Round(circle.Origin.X, 6):G6}, {Math.Round(circle.Origin.Y, 6):G6}, {Math.Round(circle.Origin.Z, 6):G6})";
+                return $"the circular edge of radius {circle.Radius:G6} at {LocalFrame.Said(circle.Origin, Tidy)}";
             }
             return "this edge";
         }
         Point3D a = Tool.Pnt(ends[0]), b = Tool.Pnt(ends[1]);
-        return $"the edge at ({Math.Round((a.X + b.X) / 2, 6):G6}, {Math.Round((a.Y + b.Y) / 2, 6):G6}, {Math.Round((a.Z + b.Z) / 2, 6):G6})";
+        return $"the edge at {LocalFrame.Said(new Point3D((a.X + b.X) / 2, (a.Y + b.Y) / 2, (a.Z + b.Z) / 2), Tidy)}";
     }
 
     /// <summary>The fillet, if each edge is a straight one between planes, the edges share no vertex, and a face just disappears.</summary>

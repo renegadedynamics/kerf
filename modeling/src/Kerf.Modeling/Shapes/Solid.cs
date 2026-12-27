@@ -233,7 +233,7 @@ public static partial class SolidExtensions
             var point = vertex.Point;
             if (!faces.Any(f => f.Vertices().Any(v => v.Point.DistanceTo(point) <= Constants.Tolerance)))
                 throw new LayerArgumentException(string.Create(CultureInfo.InvariantCulture,
-                    $"The vertex at ({point.X:G6}, {point.Y:G6}, {point.Z:G6}) to round isn't a vertex of the profile extruded."), nameof(at));
+                    $"The vertex at {Formatting.Point(point, "G6")} to round isn't a vertex of the profile extruded."), nameof(at));
             points.Add(point);
         }
         return new TaperOutline.Rounding(points);

@@ -1,6 +1,7 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using System.Collections.Immutable;
+using Kerf.Construction;
 using Kerf.Engine.Booleans.Tools;
 using Kerf.Engine.Foundation;
 using Kerf.Engine.Intersection.Tools;
@@ -570,7 +571,7 @@ internal static partial class FilletLimits
         $"The {blend.What} with a {SizeName(blend)} of {blend.Largest:G6} on {Edges(blend.Edges)} reaches a feature on a face beside {(blend.Edges.Length == 1 ? "the edge" : "them")}";
 
     // To six places, as the edges' own points are: a circle's start is often a rounding off nought
-    private static string At(in Point3D p) => $"({Math.Round(p.X, 6) + 0.0:G6}, {Math.Round(p.Y, 6) + 0.0:G6}, {Math.Round(p.Z, 6) + 0.0:G6})";
+    private static string At(in Point3D p) => LocalFrame.Said(p, static c => $"{Math.Round(c, 6) + 0.0:G6}");
 
     // The part's blend with the features put back: null where one stands or is sunk where no answer is known (blocked), with the blend
     // and the features that go with it whatever their place (partly)

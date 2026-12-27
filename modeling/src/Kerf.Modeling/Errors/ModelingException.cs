@@ -50,6 +50,25 @@ public sealed class ModelingException : ResultFailureException
     // operation round it says it in its own words, as it said the kernel's exception before 0.11
     internal bool Unsaid { get; init; }
 
+    /// <summary>Whether it names or carries a shape.</summary>
+    internal bool HoldsShapes => Invalid is not null || Diagnostics.Any(d => !d.Shapes.IsEmpty) || Cause is { } cause && cause.Any(d => !d.Shapes.IsEmpty);
+
+    /// <summary>This failure of work done in <paramref name="frame"/> (<c>InFrame</c>), its shapes where they are outside it.</summary>
+    internal ModelingException MovedBack(Kerf.Construction.LocalFrame frame)
+    {
+        // The diagnostics of the cause are often its own: each is moved once, so the two hold the same still
+        var moved = new Dictionary<Diagnostic, Diagnostic>(ReferenceEqualityComparer.Instance);
+        ImmutableArray<Diagnostic> Moved(ImmutableArray<Diagnostic> all) =>
+            [.. all.Select(d => moved.TryGetValue(d, out var known) ? known : moved[d] = d.Relocated(new Passage(frame, Out: true)))];
+        return new ModelingException(Message, Moved(Diagnostics), InnerException)
+        {
+            Invalid = Invalid is { } invalid ? Relocation.Of(invalid, new Passage(frame, Out: true)) : null,
+            Operation = Operation,
+            Cause = Cause is { } cause ? Moved(cause) : null,
+            Unsaid = Unsaid,
+        };
+    }
+
     /// <summary>
     /// This failure with <paramref name="warnings"/>, raised before it in the step that failed, among its diagnostics
     /// (<paramref name="merged"/> puts them in order), so they aren't lost with the value they would have been on.

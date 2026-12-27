@@ -1,6 +1,7 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using System.Collections.Immutable;
+using Kerf.Construction;
 using Kerf.Engine.Foundation;
 using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Adaptors;
@@ -97,7 +98,7 @@ internal static partial class FilletLimits
                 continue;
             }
             warnings.Add(Diagnostic.Warning(FilletDiagnostics.CornerPatched, FormattableString.Invariant(
-                    $"The fillet's corner at ({Math.Round(p.X, 6):G6}, {Math.Round(p.Y, 6):G6}, {Math.Round(p.Z, 6):G6}), where two of its edges meet round a re-entrant corner, isn't held to the radius: ")
+                    $"The fillet's corner at {LocalFrame.Said(p, Tidy)}, where two of its edges meet round a re-entrant corner, isn't held to the radius: ")
                     + "the rounds are mitred there, where a ball rolling along the edges would turn on the corner and take off a little less. The rounds along the edges are right.")
                 .WithShapes([shared[0], one, other]).WithValue("radius", specs.First(s => s.Edge.IsSame(one)).Radius));
         }
@@ -108,7 +109,7 @@ internal static partial class FilletLimits
     {
         (Point3D p, Edge one, Edge other) = pivot;
         return Diagnostic.Error(FilletDiagnostics.Failed, FormattableString.Invariant(
-                          $"The fillet couldn't be built: two of its edges meet round a re-entrant corner at ({Math.Round(p.X, 6):G6}, {Math.Round(p.Y, 6):G6}, {Math.Round(p.Z, 6):G6}), ")
+                          $"The fillet couldn't be built: two of its edges meet round a re-entrant corner at {LocalFrame.Said(p, Tidy)}, ")
                           + "where the ball has to pivot, and OCCT's fillet mitres them there instead, taking off too much, while Kerf's construction "
                           + "can't build these edges together. It builds with only one edge there rounded, or with one radius on both where their faces meet at the same angle.")
                       .WithShapes([one, other]).WithValue("radius", specs.First(s => s.Edge.IsSame(one)).Radius);

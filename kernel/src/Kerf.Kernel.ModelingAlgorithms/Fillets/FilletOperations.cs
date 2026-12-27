@@ -2,6 +2,7 @@
 
 using System.Collections.Immutable;
 using System.Globalization;
+using Kerf.Construction;
 using Kerf.Engine.Fillets.Api;
 using Kerf.Engine.Fillets.Data;
 using Kerf.Engine.Fillets.Planar;
@@ -306,7 +307,7 @@ public static class FilletOperations
         Point3D p = vertices[0];
         string more = vertices.Length > 1 ? FormattableString.Invariant($" and {vertices.Length - 1} more") : "";
         return Diagnostic.Error(FilletDiagnostics.TangentEnd, FormattableString.Invariant(
-                                    $"The chamfer on {edges.Length} edge(s) runs on, along the edges tangent to them, to where the faces beside it meet smoothly at ({p.X:G6}, {p.Y:G6}, {p.Z:G6}){more}; ")
+                                    $"The chamfer on {edges.Length} edge(s) runs on, along the edges tangent to them, to where the faces beside it meet smoothly at {LocalFrame.Said(p, "G6")}{more}; ")
                                 + "a chamfer can't be ended at such a vertex, so another length is unlikely to help (one may build by chance). "
                                 + "Chamfer those edges before filleting the edges they run into, or fillet them instead.")
                          .WithShapes(edges.Select(static e => (Shape)e));
@@ -333,7 +334,7 @@ public static class FilletOperations
         Point3D p = curve.Value((curve.FirstParameter() + curve.LastParameter()) / 2);
         string more = passed.Count > 1 ? FormattableString.Invariant($" and {passed.Count - 1} more") : "";
         return Diagnostic.Error(FilletDiagnostics.NotRounded, FormattableString.Invariant(
-                                    $"The {what} couldn't be built: the edge at ({p.X:G6}, {p.Y:G6}, {p.Z:G6}){more} would be left as it is, as the {what}'s algorithm makes nothing of it: ")
+                                    $"The {what} couldn't be built: the edge at {LocalFrame.Said(p, "G6")}{more} would be left as it is, as the {what}'s algorithm makes nothing of it: ")
                                 + $"it doesn't lie between two faces of the shape (it bounds one face only). Leave it out of the {what}.")
                          .WithShapes(passed.Select(static e => (Shape)e));
     }
@@ -2300,7 +2301,7 @@ public static class FilletOperations
     private static string Capital(string text) => char.ToUpperInvariant(text[0]) + text[1..];
 
     private static string Where(Point3D p) =>
-        string.Create(CultureInfo.InvariantCulture, $"({Shown(p.X):G6}, {Shown(p.Y):G6}, {Shown(p.Z):G6})");
+        LocalFrame.Said(p, static c => Shown(c).ToString("G6", CultureInfo.InvariantCulture));
 
     // A coordinate as a person reads it: rounded to a millionth, and never "-0"
     private static double Shown(double value) => Math.Round(value, 6) + 0.0;

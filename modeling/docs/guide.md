@@ -3560,18 +3560,20 @@ Shape whole = Kerf.Booleans.BooleanOperations.Fuse([plate], [Extrude([ring, tab]
 - **Angles are `Angle`s** in objects, operations and mesh options alike (`Rotation`, `Revolve`, `Taper`,
   `AngularDeflection`): `Angle.FromDegrees(…)` or `Angle.FromRadians(…)`, never a bare number.
 - **Parts far from the origin.** A coordinate is rounded to about 2.2e-16 of its size: 1e8 mm away that is 2.2e-8 mm,
-  a fifth of the kernel's 1e-7. Fillets and sweeps of a part further from the origin than 1024 times its size are
+  a fifth of the kernel's 1e-7. A part drawn near the origin and placed further from it than 1,024 times its size keeps
+  its digits: Booleans, `Split`, `Clean`, `Offset`, `Hollow`, `Extrude`, `Revolve`, `Rib`, `Chamfer` and `Fillet` work on it near the
+  origin and move the result back; its `Placement` is what it would have been anyway. Of one of its edges, apply the
+  placement `TryGetLocalCurve` gives with the curve; `TryGetCurve` and `TryGetSurface` give the world's coordinates. A part whose geometry was drawn far off has lost them. Fillets and sweeps of such a part are
   worked out near the origin and moved back (the history and the diagnostics' shapes are the part's own; a message
   says the shift and what to add to a point in it); where the result moved back isn't valid with the tolerances it
   had near the origin, they are raised to the numeric floor there (50 times the double precision of its largest
-  coordinate) with the warning `construction.tolerance-grown`, or it is given as not valid. A section there is
-  measured no finer than that floor and refuses a tolerance below it. Modelling near the origin and placing the
-  finished part keeps the digits:
+  coordinate) with the warning `construction.tolerance-grown`, or it is given as not valid. A section far off is
+  measured no finer than that floor and refuses a tolerance below it. So draw near the origin, and place the part:
 
   ```csharp
   var box = new Box(10, 10, 10);
   Part rounded = Fillet(box, box.Edges(), 1).Value;           // near the origin
-  Part placed = Placement.Translation(1e8, 0, 0) * rounded;   // then moved
+  Part placed = Placement.Translation(1e8, 0, 0) * rounded;   // then moved; what is done to it now keeps its digits too
   ```
 - **`placement * frame` moves a frame along the frame's own axes,** not the world's: `Placement.Translation(0, 0, 5) *
   Frame3D.XZ` is 5 along the XZ plane's normal, which is -Y. To move a frame as a part is moved, so that it stays with the

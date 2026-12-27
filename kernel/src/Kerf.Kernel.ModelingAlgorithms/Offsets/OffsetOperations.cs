@@ -692,7 +692,7 @@ public static partial class OffsetOperations
     private static Result<ShapeWithHistory<Solid>> ConeApexFailure(ShapeWithHistory<Solid> built, Face face, Point3D apex, double thickness,
                                                         ImmutableArray<Diagnostic> diagnostics)
     {
-        string where = $"({OffsetLimits.Number(apex.X)}, {OffsetLimits.Number(apex.Y)}, {OffsetLimits.Number(apex.Z)})";
+        string where = LocalFrame.Said(apex, OffsetLimits.Number);
         var error = Diagnostic.Error(OffsetDiagnostics.ConeApex,
                                      $"The thickened solid is wrong: a conical face comes to a point at {where}, its apex, and the offset "
                                      + "couldn't be built across it, whole or split in two halves along the cone; it came out reaching "
@@ -805,7 +805,7 @@ public static partial class OffsetOperations
             if (!box.IsEmpty)
             {
                 Point3D p = new(0.5 * (box.Minimum.X + box.Maximum.X), 0.5 * (box.Minimum.Y + box.Maximum.Y), 0.5 * (box.Minimum.Z + box.Maximum.Z));
-                near = FormattableString.Invariant($", the first near ({p.X:G6}, {p.Y:G6}, {p.Z:G6})");
+                near = FormattableString.Invariant($", the first near {LocalFrame.Said(p, "G6")}");
             }
         }
         catch (Exception e) when (e is not OutOfMemoryException and not OperationCanceledException)
@@ -826,7 +826,7 @@ public static partial class OffsetOperations
         if (open[0].TryGetCurve(out Curve3D? curve, out Interval range) && curve is not null)
         {
             Point3D p = curve.Value(0.5 * (range.Minimum + range.Maximum));
-            near = FormattableString.Invariant($", one near ({p.X:G6}, {p.Y:G6}, {p.Z:G6})");
+            near = FormattableString.Invariant($", one near {LocalFrame.Said(p, "G6")}");
         }
         return Diagnostic.Error(OffsetDiagnostics.ShellOpen, FormattableString.Invariant(
             $"{what} couldn't be built: the shell its offset walls and kept faces were glued into is open along {open.Count} edge{(open.Count == 1 ? "" : "s")} met by one face{near}, so it doesn't enclose a solid.{WithoutLoops(offset)}"))

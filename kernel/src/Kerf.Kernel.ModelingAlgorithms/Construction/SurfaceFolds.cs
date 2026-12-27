@@ -624,7 +624,7 @@ internal static partial class SurfaceFolds
                 .WithValue(full ? "pairs" : "steps", done).WithValue(full ? "pairs-limit" : "work-limit", most);
         }
 
-        string where = string.Create(CultureInfo.InvariantCulture, $"({found.At.X:G6}, {found.At.Y:G6}, {found.At.Z:G6})");
+        string where = LocalFrame.Said(found.At, "G6");
         string which = found.Face > 0 ? $"face {found.Face} {found.What}" : found.What;
         return Diagnostic.Error(code,
             $"The {what}'s surface folds back on itself or crosses itself: {which} near {where}, so the {what} crosses itself and "

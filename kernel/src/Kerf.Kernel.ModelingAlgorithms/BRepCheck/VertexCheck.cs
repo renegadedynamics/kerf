@@ -91,7 +91,7 @@ internal class VertexCheck : ResultCheck
         }
 
         var tv = (BrepTVertex)_shape.TShape()!;
-        Point3D prep = tv.Pnt();
+        Point3D prep = tv.Drawn();
         Point3D controlp;
 
         ShapeKind styp = s.Type;
@@ -167,7 +167,7 @@ internal class VertexCheck : ResultCheck
                                 if (pr.IsPointOnCurve(c, l))
                                 {
                                     controlp = c.Value(pr.Parameter());
-                                    controlp = controlp.Transformed(l.Transform);
+                                    controlp = controlp.Transformed(tv.FromDrawn(l).Transform);
                                     if (prep.DistanceSquaredTo(controlp) > tol)
                                     {
                                         BRepCheckCheck.Add(lst, StatusCheck.InvalidPointOnCurve);
@@ -181,7 +181,7 @@ internal class VertexCheck : ResultCheck
                                 if (orv == Forward || multiple)
                                 {
                                     controlp = c.Value(gc.First());
-                                    controlp = controlp.Transformed(l.Transform);
+                                    controlp = controlp.Transformed(tv.FromDrawn(l).Transform);
                                     if (prep.DistanceSquaredTo(controlp) > tol)
                                     {
                                         BRepCheckCheck.Add(lst, StatusCheck.InvalidPointOnCurve);
@@ -191,7 +191,7 @@ internal class VertexCheck : ResultCheck
                                 if (orv == Reversed || multiple)
                                 {
                                     controlp = c.Value(gc.Last());
-                                    controlp = controlp.Transformed(l.Transform);
+                                    controlp = controlp.Transformed(tv.FromDrawn(l).Transform);
                                     if (prep.DistanceSquaredTo(controlp) > tol)
                                     {
                                         BRepCheckCheck.Add(lst, StatusCheck.InvalidPointOnCurve);
@@ -218,7 +218,7 @@ internal class VertexCheck : ResultCheck
                             {
                                 Point2D p2d = pc.Value(pr.Parameter());
                                 controlp = su.Value(p2d.X, p2d.Y);
-                                controlp = controlp.Transformed(l.Transform);
+                                controlp = controlp.Transformed(tv.FromDrawn(l).Transform);
                                 if (prep.DistanceSquaredTo(controlp) > tol)
                                 {
                                     BRepCheckCheck.Add(lst, StatusCheck.InvalidPointOnCurveOnSurface);
@@ -229,7 +229,7 @@ internal class VertexCheck : ResultCheck
                             {
                                 Point2D p2d = pc2.Value(pr.Parameter());
                                 controlp = su.Value(p2d.X, p2d.Y);
-                                controlp = controlp.Transformed(l.Transform);
+                                controlp = controlp.Transformed(tv.FromDrawn(l).Transform);
                                 if (prep.DistanceSquaredTo(controlp) > tol)
                                 {
                                     BRepCheckCheck.Add(lst, StatusCheck.InvalidPointOnCurveOnSurface);
@@ -265,7 +265,7 @@ internal class VertexCheck : ResultCheck
                     if (pr.IsPointOnSurface(su, l))
                     {
                         controlp = su!.Value(pr.Parameter(), pr.Parameter2());
-                        controlp = controlp.Transformed(l.Transform);
+                        controlp = controlp.Transformed(tv.FromDrawn(l).Transform);
                         if (prep.DistanceSquaredTo(controlp) > tol)
                         {
                             BRepCheckCheck.Add(lst, StatusCheck.InvalidPointOnSurface);
@@ -306,7 +306,7 @@ internal class VertexCheck : ResultCheck
     {
         // Check all the representations  of the vertex. (i-e checks the TVertex
         var tv = (BrepTVertex)_shape.TShape()!;
-        Point3D prep = tv.Pnt();
+        Point3D prep = tv.Drawn();
         double tol = Tool.Tolerance(ShapeCasts.Vertex(_shape));
         tol *= tol;
 
@@ -335,7 +335,7 @@ internal class VertexCheck : ResultCheck
                 controlp = pr.Surface()!.Value(pr.Parameter(), pr.Parameter2());
             }
 
-            controlp = controlp.Transformed(loc.Transform);
+            controlp = controlp.Transformed(tv.FromDrawn(loc).Transform);
             if (prep.DistanceSquaredTo(controlp) > tol)
             {
                 tol = prep.DistanceSquaredTo(controlp);

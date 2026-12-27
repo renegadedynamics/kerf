@@ -1,6 +1,5 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
-using System.Globalization;
 using Kerf.Engine.Classification;
 using Kerf.Engine.Construction.Api;
 using Kerf.Engine.Construction.Filling;
@@ -83,7 +82,7 @@ internal static class SweepCrossing
 
                     if (found.At is { } at)
                     {
-                        string where = string.Create(CultureInfo.InvariantCulture, $"({at.X:G6}, {at.Y:G6}, {at.Z:G6})");
+                        string where = LocalFrame.Said(at, "G6");
                         return Diagnostic.Error(ConstructionDiagnostics.SweepFolds,
                             $"The sweep's surface folds back on itself or crosses itself: its path comes back within twice the "
                             + $"profile's reach of itself, and the surface swept along one stretch crosses the surface swept along "

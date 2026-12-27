@@ -441,6 +441,23 @@ internal sealed class AssuranceStatements
         Tolerances.AddRange(more.Tolerances);
     }
 
+    /// <summary>These, their faces moved by <paramref name="by"/>.</summary>
+    internal AssuranceStatements Moved(Passage by)
+    {
+        var moved = Copy();
+        for (int i = 0; i < moved.Faces.Count; i++)
+        {
+            var f = moved.Faces[i];
+            moved.Faces[i] = f with
+            {
+                Face = Relocation.Of(f.Face, by),
+                Pairs = f.Pairs.IsDefault ? default : [.. f.Pairs.Select(p => (Relocation.Of(p.Given, by), Relocation.Of(p.Own, by)))],
+                Curves = f.Curves.IsDefault ? default : [.. f.Curves.Select(c => Relocation.Of(c, by))],
+            };
+        }
+        return moved;
+    }
+
     internal AssuranceStatements Copy()
     {
         var copy = new AssuranceStatements { Floor = Floor, Reason = Reason, Keeps = Keeps, SettledByEdges = SettledByEdges, _figures = _figures };

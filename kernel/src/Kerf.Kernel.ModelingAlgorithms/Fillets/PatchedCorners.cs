@@ -2,9 +2,9 @@
 
 using System.Collections.Immutable;
 using System.Globalization;
+using Kerf.Construction;
 using Kerf.Engine.Fillets;
 using Kerf.Engine.Fillets.Api;
-using Kerf.Geometry;
 using Kerf.Topology;
 
 namespace Kerf.Fillets;
@@ -57,11 +57,7 @@ internal static class PatchedCorners
     private static string Off(PatchedCorner corner) =>
         double.IsFinite(corner.Off) ? $"{Number(corner.Off, 2)} ({Number(corner.Off / corner.Radius, 2)} of the radius)" : "an unknown distance";
 
-    private static string At(PatchedCorner corner)
-    {
-        Point3D p = corner.Corner.Point;
-        return $"({Number(p.X)}, {Number(p.Y)}, {Number(p.Z)})";
-    }
+    private static string At(PatchedCorner corner) => LocalFrame.Said(corner.Corner.Point, static c => Number(c));
 
     private static string Number(double value, int digits = 6) => value.ToString("G" + digits, CultureInfo.InvariantCulture);
 }

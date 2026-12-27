@@ -107,7 +107,7 @@ internal static class StatusDiagnostics
     public static Diagnostic? FilletCreased(double angle, double angularTolerance, in Kerf.Geometry.Point3D at) =>
         angle > angularTolerance
             ? Diagnostic.Warning(FilletDiagnostics.Creased, string.Create(System.Globalization.CultureInfo.InvariantCulture,
-                $"The fillet's surface has a crease of {angle * 180.0 / Math.PI:0.##} degrees at ({at.X:0.###}, {at.Y:0.###}, {at.Z:0.###}): its radius is changing where the path of the rolling ball's center has a corner, and the surface the ball sweeps isn't smooth there."))
+                $"The fillet's surface has a crease of {angle * 180.0 / Math.PI:0.##} degrees at {LocalFrame.Said(at, "0.###")}: its radius is changing where the path of the rolling ball's center has a corner, and the surface the ball sweeps isn't smooth there."))
             : null;
 
     /// <summary>The error a 3D offset's status reports, or null if it built the offset.</summary>

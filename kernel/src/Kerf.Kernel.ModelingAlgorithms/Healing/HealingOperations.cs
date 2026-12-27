@@ -29,7 +29,8 @@ public static class HealingOperations
     // The sub-shapes BRepCheck still finds invalid in a fixed shape, or null if it is valid
     private static Diagnostic? NotFixedError(Shape result)
     {
-        var analyzer = new Analyzer(Validity.Drawn(result));
+        Validity.DrawnShape drawn = Validity.Drawn(result);
+        var analyzer = new Analyzer(drawn.Shape);
         if (analyzer.IsValid())
         {
             return null;
@@ -51,7 +52,7 @@ public static class HealingOperations
 
             if (bad)
             {
-                invalid.Add(Validity.Back(sub, result));
+                invalid.Add(drawn.Back(sub));
             }
         }
 
@@ -69,20 +70,21 @@ public static class HealingOperations
         {
             options ??= ValidationOptions.Default;
             // Checked without its own placement (decision 83014), the sub-shapes named being those of the shape given
-            Shape given = NotNull(shape.AsShape()), drawn = Validity.Drawn(given);
+            Validity.DrawnShape drawn = Validity.Drawn(NotNull(shape.AsShape()));
+            using var inUse = drawn.Frame?.Use();
             // A check that finds nothing wrong anywhere has nothing to report, so it may skip the faces a whole check found so
             // before; one that finds something and skipped faces is made again in full for its report (unit 13K)
             Analyzer? remembering = null;
             if (options.CheckGeometry && !options.Exact)
             {
-                remembering = Analyzer.Remembering(drawn, options.Parallel);
+                remembering = Analyzer.Remembering(drawn.Shape, options.Parallel);
                 if (remembering.IsClean)
                 {
                     return new ValidationReport { IsValid = true, Problems = [] };
                 }
             }
 
-            Analyzer analyzer = remembering is { SkippedFaces: 0 } ? remembering : new Analyzer(drawn, options.CheckGeometry, options.Parallel, options.Exact);
+            Analyzer analyzer = remembering is { SkippedFaces: 0 } ? remembering : new Analyzer(drawn.Shape, options.CheckGeometry, options.Parallel, options.Exact);
             var problems = ImmutableArray.CreateBuilder<ShapeProblem>();
             var seen = new HashSet<ShapeProblem>();
             foreach ((Shape sub, ResultCheck? check) in analyzer.Results())
@@ -92,11 +94,11 @@ public static class HealingOperations
                     continue;
                 }
 
-                Shape named = Validity.Back(sub, given);
-                AddProblems(problems, seen, named, new Shape(), check.Status(), check, moved: drawn.Placement != given.Placement);
+                Shape named = drawn.Back(sub);
+                AddProblems(problems, seen, named, new Shape(), check.Status(), check, moved: drawn.WithoutOwn);
                 for (check.InitContextIterator(); check.MoreShapeInContext(); check.NextShapeInContext())
                 {
-                    AddProblems(problems, seen, named, Validity.Back(check.ContextualShape(), given), check.StatusOnShape(), check, moved: drawn.Placement != given.Placement);
+                    AddProblems(problems, seen, named, drawn.Back(check.ContextualShape()), check.StatusOnShape(), check, moved: drawn.WithoutOwn);
                 }
             }
 

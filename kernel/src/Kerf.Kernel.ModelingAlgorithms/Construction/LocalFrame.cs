@@ -10,27 +10,7 @@ using Kerf.Topology;
 
 namespace Kerf.Construction;
 
-/// <summary>
-/// Kerf (decision 3602): an operation run on a copy of its input moved near the origin, its result moved back. The
-/// algorithms' tolerances are absolute (OCCT's 1e-7 above all), and the coordinates far from the origin are rounded to
-/// about 2.2e-16 of their size: 1e8 away that is 2.2e-8, a fifth of 1e-7, and a fillet of radius 0.5 failed there that
-/// built at the origin. Near the origin the input is used as it is; further than <see cref="FarFactor"/> times its size
-/// it is translated by a vector rounded to a power of two no smaller than its size. A coordinate within a factor of two
-/// of the vector's (every coordinate of the part in an axis where it is far from the origin) differs from it exactly
-/// (Sterbenz's lemma), and adding the vector back restores what the operation left as it was bit for bit. Not every
-/// coordinate is: one nearer zero in an axis whose shift isn't zero (a part straddling a coordinate plane in that axis,
-/// far in another) and an analytic surface's or curve's placement far from the part (a plane's origin anywhere on it) are
-/// rounded, there and back, by up to an ulp of the shift, the rounding the coordinates there have anyway (a translation
-/// adds to points only: weights, knots, directions and parameters unchanged). Where the copy's operation fails for a
-/// reason of accuracy and the shape's own succeeds, the shape's own is taken; a result valid near the origin is checked
-/// again where the shape is.
-/// </summary>
-/// <remarks>
-/// The history runs from the given shape's sub-shapes to the result's; the diagnostics name the given shape's sub-shapes
-/// and the result's, and their messages, written where the operation ran, say that their coordinates are relative to the
-/// translation (lengths, radii and tolerances are the same in both places).
-/// </remarks>
-internal static class LocalFrame
+public sealed partial class LocalFrame
 {
     /// <summary>How many times its size a shape's furthest coordinate may be before it is moved to the origin to be worked on.</summary>
     internal const double FarFactor = 1024;
@@ -77,8 +57,7 @@ internal static class LocalFrame
             return null;
         }
         Point3D lo = box.Minimum, hi = box.Maximum;
-        double reach = Math.Max(Math.Max(Math.Max(Math.Abs(lo.X), Math.Abs(hi.X)), Math.Max(Math.Abs(lo.Y), Math.Abs(hi.Y))),
-                                Math.Max(Math.Abs(lo.Z), Math.Abs(hi.Z)));
+        double reach = Reach(box);
         double size = lo.DistanceTo(hi);
         if (!double.IsFinite(reach) || !(size > 0) || !(reach > FarFactor * size))
         {
@@ -91,6 +70,22 @@ internal static class LocalFrame
         return centre * -1;
     }
 
+    // The frame that copies, for shapes drawn far off (decision 3602): an operation run on a copy of its input moved near the origin, its result moved back. The
+    // algorithms' tolerances are absolute (OCCT's 1e-7 above all), and the coordinates far from the origin are rounded to
+    // about 2.2e-16 of their size: 1e8 away that is 2.2e-8, a fifth of 1e-7, and a fillet of radius 0.5 failed there that
+    // built at the origin. Near the origin the input is used as it is; further than FarFactor times its size
+    // it is translated by a vector rounded to a power of two no smaller than its size. A coordinate within a factor of two
+    // of the vector's (every coordinate of the part in an axis where it is far from the origin) differs from it exactly
+    // (Sterbenz's lemma), and adding the vector back restores what the operation left as it was bit for bit. Not every
+    // coordinate is: one nearer zero in an axis whose shift isn't zero (a part straddling a coordinate plane in that axis,
+    // far in another) and an analytic surface's or curve's placement far from the part (a plane's origin anywhere on it) are
+    // rounded, there and back, by up to an ulp of the shift, the rounding the coordinates there have anyway (a translation
+    // adds to points only: weights, knots, directions and parameters unchanged). Where the copy's operation fails for a
+    // reason of accuracy and the shape's own succeeds, the shape's own is taken; a result valid near the origin is checked
+    // again where the shape is.
+    // The history runs from the given shape's sub-shapes to the result's; the diagnostics name the given shape's sub-shapes
+    // and the result's, and their messages, written where the operation ran, say that their coordinates are relative to the
+    // translation (lengths, radii and tolerances are the same in both places).
     /// <summary>
     /// <paramref name="operation"/> run on <paramref name="input"/> moved by <paramref name="shift"/>, given a map from the
     /// input's sub-shapes to the copy's, and its result moved back; <paramref name="inPlace"/> (the operation where the
@@ -313,10 +308,7 @@ internal static class LocalFrame
     private static double RoundingFloor(Shape shape)
     {
         BoundingBox box = shape.BoundsOrThrow(optimal: false);
-        Point3D lo = box.Minimum, hi = box.Maximum;
-        double reach = Math.Max(Math.Max(Math.Max(Math.Abs(lo.X), Math.Abs(hi.X)), Math.Max(Math.Abs(lo.Y), Math.Abs(hi.Y))),
-                                Math.Max(Math.Abs(lo.Z), Math.Abs(hi.Z)));
-        return 50 * DoubleEpsilon * reach;
+        return 50 * DoubleEpsilon * Reach(box);
     }
 
     // The worst fit an isolated attempt recorded, to be said if its result is taken
