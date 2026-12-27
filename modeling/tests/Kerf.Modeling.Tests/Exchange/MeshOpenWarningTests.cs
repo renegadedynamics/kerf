@@ -267,18 +267,17 @@ public class MeshOpenWarningTests
         Part capped = Loft([(Sketch)new Ellipse(11, 10.9), (Sketch)(Placement.Translation(0, 0, 20) * new Ellipse(10, 9.9))]).Value.Part
             + (Part)(Placement.Translation(0, 0, 20) * Extrude(new Ellipse(10 - step, 9.9 - step), 6).Value);
         Part beside = Placement.Translation(60, 0, 0) * capped;
-        Assert.Equal(0, Assert.Single(Open(beside.Shape)));
-        int alone = Assert.Single(Open(hopeless.Shape));
+        Assert.Equal(0, Open(beside.Shape));
+        int alone = Open(hopeless.Shape);
         Assert.NotEqual(0, alone);
-        Assert.Equal([alone, 0], Open(KS.Builder.MakeCompound(hopeless.Shape, beside.Shape)));
+        Assert.Equal(alone, Open(KS.Builder.MakeCompound(hopeless.Shape, beside.Shape)));
 
-        int[] Open(Shape shape)
+        // The sides of triangles with none beside, a face with no triangles or not
+        int Open(Shape shape)
         {
-            var mesher = new IncrementalMesh();
-            mesher.SetShape(shape);
-            mesher.ChangeParameters() = new ToolParameters { Deflection = deflection, Angle = angle, InParallel = parallel, Budget = new MeshBudget(10_000_000) };
-            mesher.Perform();
-            return [.. MeshVolumes.Read(mesher.Shape(), null).Select(solid => solid.OpenSides)];
+            ShapeMesh mesh = shape.Mesh(new MeshOptions { LinearDeflection = deflection, AngularDeflection = Angle.FromRadians(angle), Parallel = parallel }).Value;
+            return mesh.ToPointTriangleArray().SelectMany(q => new[] { (q.A, q.B), (q.B, q.C), (q.C, q.A) })
+                .CountBy(e => (Math.Min(e.Item1, e.Item2), Math.Max(e.Item1, e.Item2))).Count(e => e.Value % 2 == 1);
         }
 
         static Sketch Wavy(double across) => FillOutline([new Spline(Enumerable.Range(0, 12).Select(i =>

@@ -291,9 +291,9 @@ internal class MeshContext : ToolContext
             return null;
         }
 
-        foreach (int i in shares is null ? [] : faces)
+        for (int k = 0; shares is not null && k < faces.Count; k++)
         {
-            again.GetModel()!.GetFace(i).Share = shares![i];
+            again.GetModel()!.GetFace(faces[k]).Share = shares[faces[k]];
         }
 
         bool made = again.DiscretizeEdges() && again.HealModel() && again.PreProcessModel();
