@@ -12,7 +12,7 @@
   - A curve's or line's points projected onto a B-spline or Bézier surface, one after another (issue 168; decision
     84202), and lines crossed with one shape, one after another (issue 169; decision 84203). The last few surfaces' and
     shapes' tools are kept between calls, at most 8 of each and 32 MiB, and only for shapes that can't change.
-  - Points of surfaces of degree 16 and up, or of degree 6 and up with widely spread weights (issue 196; decision 84207):
+  - Points of surfaces of degree 15 and up, or of degree 6 and up with widely spread weights (issue 196; decision 84207):
     about half the time at degree 25.
   - Their area and volume, which run along one parameter with the other fixed (issue 196; decision 84208): a sixth of the
     time a point there at degree 25.
