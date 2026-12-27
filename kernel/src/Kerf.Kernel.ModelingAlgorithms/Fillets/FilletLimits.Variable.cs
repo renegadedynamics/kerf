@@ -15,6 +15,14 @@ namespace Kerf.Fillets;
 // which is then the same fillet as a radius given
 internal static partial class FilletLimits
 {
+    /// <summary>A shape with its placements taken into its geometry; null where that can't be done (decision 81110).</summary>
+    internal static Shape? WithoutPlacements(Shape shape)
+    {
+        var remover = new Kerf.Engine.Healing.Upgrade.RemoveLocations();
+        remover.SetRemoveLevel(ShapeKind.Compound);
+        return remover.Remove(shape) ? remover.GetResult() : null;
+    }
+
     // The share of the room a tapering radius takes where the radius asked doesn't fit
     private const double TaperShare = 0.9;
 

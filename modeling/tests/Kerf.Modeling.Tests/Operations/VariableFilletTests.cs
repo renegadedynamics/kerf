@@ -132,4 +132,78 @@ public class VariableFilletTests
         // Every law is measured, one that comes to a single radius too
         Assert.Equal(AssuranceClass.Measured, Fillet(block, [front], RadiusLaw.TaperToFit(2)).Value.Assurance.Class);
     }
+
+    // ---- tags and records (NAM's rules), as through a fillet of one radius ----
+
+    public static TheoryData<string> Laws => ["one radius", "linear", "to nothing", "smooth", "spline", "taper", "width"];
+
+    private static Result<Part> Rounded(Part part, Edge edge, string law) => law switch
+    {
+        "one radius" => Fillet(part, [edge], 2),
+        "linear" => Fillet(part, [new EdgeFillet(edge, 1, 3)]),
+        "to nothing" => Fillet(part, [edge], RadiusLaw.Linear(3, 0)),
+        "smooth" => Fillet(part, [edge], RadiusLaw.Smooth(1, 3)),
+        "spline" => Fillet(part, [edge], RadiusLaw.Spline(3, [0, 0, 0, 0, 0.5, 1, 1, 1, 1], [1, 2, 3, 2, 1])),
+        "taper" => Fillet(part, [edge], RadiusLaw.TaperToFit(2)),
+        _ => Fillet(part, [edge], RadiusLaw.ChordWidth(3)),
+    };
+
+    [Theory]
+    [MemberData(nameof(Laws))]
+    public void Tags_go_through_it_as_through_one_radius(string law)
+    {
+        Part block = Block();
+        var front = Front(block);
+        block = block.WithTag("front-edge", front).WithTag("top", block.Faces().MaxBy(f => f.Center().Z)!).WithTag("wall", block.Faces().MinBy(f => f.Center().Y)!)
+            .WithTag("back-edge", block.Edges().Single(e => e.Center().IsNear(new Point3D(0, 15, 10), 1e-6)));
+        var made = Rounded(block, Front(block), law).Value;
+        Assert.DoesNotContain(made.WarningHistory.All(), w => w.Code == ModelingDiagnostics.TagLost || w.Code == ModelingDiagnostics.TagUnknown);
+        // The round has its edge's tag, the faces beside it and the edge left alone their own
+        var round = Assert.Single(made.Faces().Tagged("front-edge"));
+        Assert.Equal(new Point3D(0, -15, 10).X, round.Center().X, 8.0);
+        Assert.True(round.Center().Y < -11 && round.Center().Z > 6, $"{round.Center()}");
+        Assert.Equal(10, made.TaggedFace("top").Value.Center().Z, 9);
+        Assert.Equal(-15, made.TaggedFace("wall").Value.Center().Y, 9);
+        Assert.True(made.TaggedEdge("back-edge").Value.Center().IsNear(new Point3D(0, 15, 10), 1e-6));
+    }
+
+    [Theory]
+    [MemberData(nameof(Laws))]
+    public void Along_a_chain_each_edges_tag_goes_to_its_own_round(string law)
+    {
+        Part block = Block();
+        Part bent = Fillet(block, [block.Edges().Single(e => e.Center().IsNear(new Point3D(-20, -15, 0), 1e-6))], 5).Value;
+        static Edge At(Part p, double x, double y) => p.Edges().Where(e => Math.Abs(e.Center().Z - 10) < 1e-6).MinBy(e => (e.Center() - new Point3D(x, y, 10)).Magnitude)!;
+        Edge line = At(bent, 2.5, -15), arc = At(bent, -18.5, -13.5), side = At(bent, -20, 2.5);
+        bent = bent.WithTag("line", line).WithTag("arc", arc).WithTag("side", side);
+        // One edge picked: the chain's other two are rounded with it
+        var made = Rounded(bent, At(bent, 2.5, -15), law).Value;
+        // The small faces at the joints of a round of varying radius are one or the other edge's beside them
+        foreach ((string tag, Func<Point3D, bool> by) in new (string, Func<Point3D, bool>)[]
+            { ("line", static c => c.X > -16 && c.Y < -11), ("arc", static c => c.X < -14 && c.Y < -9), ("side", static c => c.X < -16 && c.Y > -11) })
+        {
+            var faces = made.Faces().Tagged(tag);
+            Assert.NotEmpty(faces);
+            Assert.All(faces, f => Assert.True(by(f.Center()) && f.Center().Z > 6, $"{tag} at {f.Center()}"));
+        }
+        Assert.DoesNotContain(made.WarningHistory.All(), w => w.Code == ModelingDiagnostics.TagLost || w.Code == ModelingDiagnostics.TagUnknown);
+        // Every face of the part was there before, or is said to come from something that was
+        var now = made.Faces();
+        Assert.All(new[] { line, arc, side }, e => Assert.NotEmpty(made.History!.Generated(e)));
+        Assert.All(bent.Faces(), f => Assert.True(now.Any(n => n.IsSame(f)) || made.History!.Modified(f).Any(), $"{f.Center()}"));
+    }
+
+    [Theory]
+    [MemberData(nameof(Laws))]
+    public void A_hole_its_round_reaches_keeps_its_tag(string law)
+    {
+        Part drilled = (Part)Block() - Placement.Translation(0, -13, 0) * new Cylinder(0.8, 60);
+        drilled = drilled.WithTag("bore", drilled.Faces().Single(f => f.GeometryKind == GeometryKind.Cylinder));
+        var made = Rounded(drilled, Front(drilled), law);
+        // What gives way to a hole has room, so the taper has none here: narrowed, as beside any end of the face
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        var bore = Assert.Single(made.Value.Faces().Tagged("bore"));
+        Assert.Equal(-13, bore.Center().Y, 0.05);
+        Assert.Equal(GeometryKind.Cylinder, bore.GeometryKind);
+    }
 }

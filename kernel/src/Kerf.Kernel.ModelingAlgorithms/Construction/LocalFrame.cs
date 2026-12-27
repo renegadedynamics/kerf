@@ -74,15 +74,16 @@ internal static class LocalFrame
     /// copy's fails for a reason of accuracy (<paramref name="accuracyFailure"/>) and that succeeds, or where the result
     /// moved back isn't valid and that is. With <paramref name="check"/> the result moved back is checked again: moving
     /// rounds every coordinate to the grid where the shape is, and a result valid near the origin can be past its stored
-    /// tolerances there.
+    /// tolerances there. Where <paramref name="unplaced"/> is given, which takes a shape's placements into its geometry, the copy
+    /// of a shape that has any is made so (<see cref="Unlocated"/>).
     /// </summary>
     internal static Result<ShapeWithHistory<Shape>> Run(Shape input, Vector3D shift,
                                                        Func<Shape, Func<Shape, Shape>, Result<ShapeWithHistory<Shape>>> operation,
                                                        Func<Result<ShapeWithHistory<Shape>>> inPlace,
-                                                       Func<Diagnostic, bool> accuracyFailure, bool check, bool unlocated = false)
+                                                       Func<Diagnostic, bool> accuracyFailure, bool check, Func<Shape, Shape?>? unplaced = null)
     {
         Shape near = input;
-        Dictionary<Shape, Shape>? copyOf = unlocated ? Unlocated(input, shift, out near) : null;
+        Dictionary<Shape, Shape>? copyOf = unplaced is not null ? Unlocated(input, shift, unplaced, out near) : null;
         if (copyOf is null)
         {
             if (!input.Transformed(Transform3D.Translation(shift), copyGeometry: true).TryGetValue(out ShapeWithHistory<Shape>? there))
@@ -273,9 +274,9 @@ internal static class LocalFrame
     /// shift and leaves the placement, so that the geometry is as far off the other way and every point of it, read through
     /// the placement, is rounded as it was far away. Near the origin in name only: a varying fillet 1e6 away was refused as
     /// off its round (lane VRF, review 2). Here the shift goes into the placements first, where a move far and a move back
-    /// cancel exactly, and the placements are then taken into the geometry (ShapeUpgrade's RemoveLocations).
+    /// cancel exactly, and the placements are then taken into the geometry (<paramref name="unplaced"/>, the caller's, as healing isn't Core's to use).
     /// </summary>
-    private static Dictionary<Shape, Shape>? Unlocated(Shape input, Vector3D shift, out Shape near)
+    private static Dictionary<Shape, Shape>? Unlocated(Shape input, Vector3D shift, Func<Shape, Shape?> unplaced, out Shape near)
     {
         near = input;
         if (SubShapes(input).All(static s => s.Placement.IsIdentity))
@@ -285,13 +286,11 @@ internal static class LocalFrame
         Shape there;
         try
         {
-            var remover = new Kerf.Engine.Healing.Upgrade.RemoveLocations();
-            remover.SetRemoveLevel(ShapeKind.Compound);
-            if (!remover.Remove(input.Moved(Transform3D.Translation(shift))))
+            if (unplaced(input.Moved(Transform3D.Translation(shift))) is not { } taken)
             {
                 return null;
             }
-            there = remover.GetResult();
+            there = taken;
         }
         catch (Exception e) when (e is not OutOfMemoryException and not OperationCanceledException)
         {

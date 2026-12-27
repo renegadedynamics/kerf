@@ -467,7 +467,7 @@ public static class FilletOperations
                     options.CheckResult,
                     // A radius that varies is built on the envelope of its balls, whose derivatives want the digits a shape
                     // under a placement doesn't have, copied as before (review 2): its copy's geometry is near the origin itself
-                    unlocated: given.Any(static s => s.Varies)));
+                    unplaced: given.Any(static s => s.Varies) ? FilletLimits.WithoutPlacements : null));
             }
             return Here(solid, given);
 

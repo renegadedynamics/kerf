@@ -436,6 +436,7 @@ internal static partial class FilletLimits
             {
                 return Unchecked(blend);
             }
+            bool asked = false; // of the face as a whole, whichever of its spots is outside
             foreach (Spot spot in spots)
             {
                 Containment state = made.State(spot);
@@ -449,11 +450,16 @@ internal static partial class FilletLimits
                 {
                     return Gone(face, spot.At, buried ? "the hollow in it" : "the one on it");
                 }
-                if (!buried && StoodOn(face) is { } foot)
+                if (buried || asked)
+                {
+                    continue;
+                }
+                asked = true;
+                if (StoodOn(face) is { } foot)
                 {
                     return Gone(face, foot, "the one standing on it");
                 }
-                if (!buried && StandsOut(neighbours, beside, gone, face, blend) is { } on)
+                if (StandsOut(neighbours, beside, gone, face, blend) is { } on)
                 {
                     return Gone(face, on, "the one standing on a face by them");
                 }

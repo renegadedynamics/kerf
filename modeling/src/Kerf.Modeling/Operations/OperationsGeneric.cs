@@ -559,7 +559,7 @@ public static partial class Operations
         // Measured where a radius varies or the edges' radii differ; edges all given one constant radius are the plain overload's
         // fillet, and stated as that is: the same solid isn't measured by one overload and unverified by the other
         bool measured = specs.Any(static s => s.Law is not null || s.EndRadius is not null) || specs.Any(s => s.Radius != specs[0].Radius);
-        var newPart = TopoUtil.As3D(shape).FilletedByOrThrow(specs, (options ?? ModelFilletOptions.Default).KernelFor(shape, smallest) with { MeasureRounds = measured });
+        var newPart = TopoUtil.As3D(shape).FilletedByOrThrow(specs, (options ?? ModelFilletOptions.Default).KernelFor(shape, smallest) with { MeasureRounds = measured }, Assured.Rounds);
         return (Part)new Part([newPart]).MadeBy(ModelHistory.Of([newPart]), CreditRule.Carry, "Fillet");
     }
 

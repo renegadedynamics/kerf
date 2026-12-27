@@ -208,12 +208,17 @@ public static partial class Shape3DExtensions
         internal Shape FilletedOrThrow(double radius, IEnumerable<Edge> edges, Kerf.Fillets.FilletOptions? options = null) =>
             self.FilletedWithOrThrow([.. edges], $"a radius of {Formatting.Number(radius)}", items => self.AsShape().Fillet(items, radius, options));
 
-        /// <summary>As <see cref="FilletedOrThrow"/>, each edge as its spec says; the rounds' figures the kernel measured are stated.</summary>
-        internal Shape FilletedByOrThrow(IReadOnlyList<Kerf.Fillets.EdgeFillet> specs, Kerf.Fillets.FilletOptions options) =>
+        /// <summary>As <see cref="FilletedOrThrow"/>, each edge as its spec says; the rounds' figures the kernel measured are handed on to be stated.</summary>
+        /// <param name="specs">Each edge with its radius or law.</param>
+        /// <param name="options">The kernel's options.</param>
+        /// <param name="stated">States the figures: given this shape, what was made and the kernel's diagnostics.</param>
+        internal Shape FilletedByOrThrow(IReadOnlyList<Kerf.Fillets.EdgeFillet> specs, Kerf.Fillets.FilletOptions options,
+                                         Action<Shape, ShapeWithHistory<Shape>, ImmutableArray<Diagnostic>> stated) =>
             self.FilletedWithOrThrow([.. specs.Select(s => s.Edge)], specs.Any(s => s.Law is not null || s.EndRadius is not null) ? "a varying radius" : "these radii",
-                                _ => self.AsShape().Fillet(specs, options));
+                                _ => self.AsShape().Fillet(specs, options), stated);
 
-        private Shape FilletedWithOrThrow(List<Edge> edgeItems, string sized, Func<List<Edge>, Result<ShapeWithHistory<Shape>>> fillet) =>
+        private Shape FilletedWithOrThrow(List<Edge> edgeItems, string sized, Func<List<Edge>, Result<ShapeWithHistory<Shape>>> fillet,
+                                          Action<Shape, ShapeWithHistory<Shape>, ImmutableArray<Diagnostic>>? stated = null) =>
             Failures.Uncarried(() =>
             {
                 // As a chamfer's: said as the selection's fault, not as an argument the kernel refused
@@ -260,7 +265,7 @@ public static partial class Shape3DExtensions
                                             Shape3DExtensions.EdgesAtFault(filleted.Diagnostics));
                 }
                 var result = Shape3DExtensions.Make3DResult(built.Shape);
-                Assured.Rounds(self.AsShape(), built, filleted.Diagnostics);
+                stated?.Invoke(self.AsShape(), built, filleted.Diagnostics);
                 return result.MadeBy(ModelHistory.FromAlgorithm(built!.History, [self.AsShape()], result).KeepingMakers());
             });
 
