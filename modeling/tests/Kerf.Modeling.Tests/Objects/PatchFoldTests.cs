@@ -122,17 +122,8 @@ public class PatchFoldTests
     [InlineData(60, 60)]
     public void A_slit_bowls_patch_goes_on_smoothly_as_its_slit_widens(double slit, double hole)
     {
-        // The exact patch of arcs, off until its change of shape is agreed (decision 84301)
-        PatchBuilder.ExactCoons.Value = true;
-        try
-        {
-            double before = Patch.Make(SlitBowl(slit, hole)).Value.Area, after = Patch.Make(SlitBowl(slit + 0.001, hole)).Value.Area;
-            Assert.InRange(Math.Abs(after - before), 0, 1e-4 * before);
-        }
-        finally
-        {
-            PatchBuilder.ExactCoons.Value = false;
-        }
+        double before = Patch.Make(SlitBowl(slit, hole)).Value.Area, after = Patch.Make(SlitBowl(slit + 0.001, hole)).Value.Area;
+        Assert.InRange(Math.Abs(after - before), 0, 1e-4 * before);
     }
 
     // A half cylinder's side of radius 8 and its upper rim
@@ -210,57 +201,123 @@ public class PatchFoldTests
         return (around, [whole, right, back, half]);
     }
 
+    // The part of the L below the notch's whole edge, as a face of its own: a loop asked tangent to it has no edge along part
+    // of one of its edges
+    private static Face Below() => Patch.Make([Line(P(0, -10, 0), P(10, -10, 0)), Line(P(10, -10, 0), P(10, 0, 0)), Line(P(10, 0, 0), P(0, 0, 0)), Line(P(0, 0, 0), P(0, -10, 0))]).Value.Faces()[0];
+
     [Fact]
-    public void An_edge_along_part_of_an_edge_is_passed_over_beside_a_whole_one_until_that_is_agreed()
+    public void An_edge_along_part_of_an_edge_is_held_beside_a_whole_one()
     {
         var (around, loop) = Notch();
-        var options = new PatchOptions { TangentTo = [around] };
-        var today = Patch.Make(loop, options).Value;
-        Assert.Equal(1, today.Report.Edges.Count(e => e.TangentTo is not null));
-        PatchBuilder.PartsBeside.Value = true;
-        try
-        {
-            var both = Patch.Make(loop, options).Value;
-            Assert.Equal(2, both.Report.Edges.Count(e => e.TangentTo is not null));
-            Assert.InRange(both.Report.TangentAngle!.Value.Degrees, 0, 0.01);
-        }
-        finally
-        {
-            PatchBuilder.PartsBeside.Value = false;
-        }
+        var both = Patch.Make(loop, new PatchOptions { TangentTo = [around] }).Value;
+        Assert.Equal(2, both.Report.Edges.Count(e => e.TangentTo is not null));
+        Assert.InRange(both.Report.TangentAngle!.Value.Degrees, 0, 0.01);
+        // Asked tangent along the whole edge alone, the patch is another
+        var one = Patch.Make(loop, new PatchOptions { TangentTo = [Below()] }).Value;
+        Assert.Equal(1, one.Report.Edges.Count(e => e.TangentTo is not null));
+        Assert.NotEqual(one.Area, both.Area, 1e-4);
     }
 
-    // Where the loop leaves the face at the end of the partial edge, no surface can be held there: with the switch on the
-    // patch is made as without it, and that is said, never refused
+    // A network surface's fill passes such an edge over, as before, and is the same surface as one asked tangent along the
+    // whole edge alone: only patches' change was agreed (decision 84303)
+    [Fact]
+    public void A_network_holds_only_the_whole_edge_as_before()
+    {
+        var (around, loop) = Notch();
+        Result<NetworkSurface> Net(Face to) => NetworkSurface.Make([loop[0], loop[2]], [loop[3], loop[1]], new NetworkSurfaceOptions { TangentTo = [to] });
+        Result<NetworkSurface> made = Net(around), whole = Net(Below());
+        Assert.True(made.IsSuccess && whole.IsSuccess);
+        Assert.Equal(1, made.Value.Report.Sections.Concat(made.Value.Report.Rails).Count(c => c.TangentAngle is not null));
+        var (a, b) = (made.Value.Faces()[0].ToSurface().Value, whole.Value.Faces()[0].ToSurface().Value);
+        var (u, v) = a.Bounds;
+        for (int i = 0; i <= 8; i++)
+            for (int j = 0; j <= 8; j++)
+            {
+                double s = u.Minimum + (u.Maximum - u.Minimum) * i / 8, t = v.Minimum + (v.Maximum - v.Minimum) * j / 8;
+                Assert.InRange(a.Evaluate(s, t).DistanceTo(b.Evaluate(s, t)), 0, 1e-9);
+            }
+    }
+
+    // Where the loop leaves the face at the end of the partial edge, no surface can be held there: the patch is made as if
+    // the whole edge alone were asked tangent, and that is said, never refused
     [Theory]
     [InlineData(0.1)]
     [InlineData(2)]
     public void An_edge_along_part_of_an_edge_that_cannot_be_held_is_passed_over_and_said(double rise)
     {
         var (around, loop) = Notch();
-        var options = new PatchOptions { TangentTo = [around], Tolerance = 0.005, AngularTolerance = Angle.FromDegrees(0.05) };
+        var options = new PatchOptions { Tolerance = 0.005, AngularTolerance = Angle.FromDegrees(0.05) };
         Edge right = new Spline([new SplinePoint(P(10, 0, 0)).With(new SplineTangent.Along(new Vector3D(0, 1, 0))), P(10, 10, rise)]).Edges()[0];
         IShape[] leaving = [loop[0], right, Line(P(10, 10, rise), P(0, 10, 0)), loop[3]];
-        var today = Patch.Make(leaving, options).Value;
-        PatchBuilder.PartsBeside.Value = true;
-        try
-        {
-            var made = Patch.Make(leaving, options);
-            Assert.True(made.IsSuccess, made.Error?.Message);
-            Assert.Equal(today.Area, made.Value.Area);
-            Assert.Equal(1, made.Value.Report.Edges.Count(e => e.TangentTo is not null));
-            var said = Assert.Single(made.Diagnostics, d => d.Code == ModelingDiagnostics.PatchTangentFace);
-            Assert.False(said.IsError);
-            Assert.Equal(4, Value(said, "edge"));
-        }
-        finally
-        {
-            PatchBuilder.PartsBeside.Value = false;
-        }
+        var one = Patch.Make(leaving, options with { TangentTo = [Below()] });
+        Assert.True(one.IsSuccess, one.Error?.Message);
+        var made = Patch.Make(leaving, options with { TangentTo = [around] });
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Equal(one.Value.Area, made.Value.Area, 1e-9);
+        Assert.Equal(1, made.Value.Report.Edges.Count(e => e.TangentTo is not null));
+        var said = Assert.Single(made.Diagnostics, d => d.Code == ModelingDiagnostics.PatchTangentFace);
+        Assert.False(said.IsError);
+        Assert.Equal(4, Value(said, "edge"));
+        // How far it leaves, to compare with the angular tolerance
+        Assert.Equal(Math.Atan(rise / 10) * 180 / Math.PI, Value(said, "angle"), 1e-6);
+        Assert.Contains("the loop's next edge, 3, leaves the face", said.Message);
+    }
+
+    // A flat U and a loop between its walls: its floor whole, a part of each wall, and an edge raised between them
+    private static (Face Around, IShape[] Loop) RaisedU()
+    {
+        const double W = 11.53, Right = 5.88, Left = 3.61, Top = 15.56;
+        Point3D[] corners = [P(-9, -9, 0), P(W + 9, -9, 0), P(W + 9, Top, 0), P(W, Top, 0), P(W, 0, 0), P(0, 0, 0), P(0, Top, 0), P(-9, Top, 0)];
+        Face around = Patch.Make(corners.Select((p, i) => (IShape)new Line(p, corners[(i + 1) % 8]).Edges()[0])).Value.Faces()[0];
+        Edge floor = around.Edges().Single(e => e.PositionAt(0.5).DistanceTo(P(W / 2, 0, 0)) < 1e-9);
+        Edge over = ShapeFactory.FromCurve(new BSplineCurve3D([P(W, Right, 0), P(0.8 * W, 6.33, 0), P(W / 2, (Right + Left) / 2, -10.8), P(0.2 * W, 3.55, 0), P(0, Left, 0)], [0, 1], [5, 5], 4)).Value;
+        return (around, [floor, Line(P(W, 0, 0), P(W, Right, 0)), over, Line(P(0, Left, 0), P(0, 0, 0))]);
+    }
+
+    // Two walls of a U in part beside its whole floor, the loop's far edge raised so that no patch is made with both held:
+    // both are passed over, and each warning says that they couldn't be held together, not that either couldn't be alone (the
+    // left one could), with the crease left
+    [Fact]
+    public void Two_edges_along_parts_of_edges_that_cannot_both_be_held_are_said_together()
+    {
+        var (around, loop) = RaisedU();
+        var made = Patch.Make(loop, new PatchOptions { TangentTo = [around], Tolerance = 0.005, AngularTolerance = Angle.FromDegrees(0.05) });
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Equal(1, made.Value.Report.Edges.Count(e => e.TangentTo is not null));
+        var said = made.Diagnostics.Where(d => d.Code == ModelingDiagnostics.PatchTangentFace).ToDictionary(d => (int)Value(d, "edge"));
+        Assert.Equal([2, 4], said.Keys.Order());
+        Assert.Contains("with it and edge 4 held together the patch couldn't be made", said[2].Message);
+        Assert.Contains("with it and edge 2 held together the patch couldn't be made", said[4].Message);
+        Assert.InRange(Value(said[2], "angle"), 25, 32);
+        Assert.InRange(Value(said[4], "angle"), 18, 25);
+    }
+
+    // Asked curvature continuous, an edge is passed over where the next only bends otherwise than the face at the corner:
+    // it doesn't leave the face, and is held asked tangent, as the warning says
+    [Fact]
+    public void An_edge_passed_over_for_the_next_edges_bend_says_so_and_is_held_asked_tangent()
+    {
+        var (around, loop) = Notch();
+        // The far edge leaves along x in the L's plane, bending up at once; the right one leaves straight, bending only later
+        loop[1] = ShapeFactory.FromCurve(new BSplineCurve3D([P(10, 0, 0), P(10, 2.5, 0), P(10, 5, 0), P(10, 7.5, 2), P(10, 10, 2)], [0, 1], [5, 5], 4)).Value;
+        loop[2] = ShapeFactory.FromCurve(new BSplineCurve3D([P(0, 10, 0), P(3, 10, 0), P(7, 10, 2), P(10, 10, 2)], [0, 1], [4, 4], 3)).Value;
+        var options = new PatchOptions { Tolerance = 0.005, AngularTolerance = Angle.FromDegrees(0.05), CurvatureTolerance = 0.05 };
+        var curved = Patch.Make(loop, options with { CurvatureTo = [around] });
+        Assert.True(curved.IsSuccess, curved.Error?.Message);
+        Assert.Null(curved.Value.Report.Edges[3].TangentTo);
+        var said = Assert.Single(curved.Diagnostics, d => d.Code == ModelingDiagnostics.PatchTangentFace);
+        Assert.Contains("the loop's next edge, 3, bends differently from the face", said.Message);
+        Assert.Contains("TangentTo in place of CurvatureTo", said.Message);
+        Assert.DoesNotContain("leaves", said.Message);
+        Assert.True(Value(said, "error") > 0.05);
+        var tangent = Patch.Make(loop, options with { TangentTo = [around] });
+        Assert.True(tangent.IsSuccess, tangent.Error?.Message);
+        Assert.InRange(tangent.Value.Report.Edges[3].TangentAngle!.Value.Degrees, 0, 0.05);
+        Assert.DoesNotContain(tangent.Diagnostics, d => d.Code == ModelingDiagnostics.PatchTangentFace);
     }
 
     // A notch in a tube's wall, its arc whole and part of the upright beside it, asked as a plate, which can't be made with
-    // both held: it is made as without the switch, and that is said
+    // both held: it is made with the arc alone held, as beside the tube below the notch, and that is said
     [Fact]
     public void A_plate_that_cannot_hold_an_edge_along_part_of_an_edge_is_made_without_it_and_says_so()
     {
@@ -274,21 +331,14 @@ public class PatchFoldTests
             return P(r * Math.Cos(x * Math.PI / 2), r * Math.Sin(x * Math.PI / 2), Up);
         }, 1);
         IShape[] loop = [arc, Line(P(Radius, 0, 0), P(Radius, 0, Up)), over, Line(P(0, Radius, Up), P(0, Radius, 0))];
-        var options = new PatchOptions { TangentTo = [side], Tolerance = 0.005, AngularTolerance = Angle.FromDegrees(0.05), VariationalFirst = false };
-        var today = Patch.Make(loop, options);
-        Assert.True(today.IsSuccess, today.Error?.Message);
-        PatchBuilder.PartsBeside.Value = true;
-        try
-        {
-            var made = Patch.Make(loop, options);
-            Assert.True(made.IsSuccess, made.Error?.Message);
-            Assert.Equal(today.Value.Area, made.Value.Area);
-            Assert.Contains(made.Diagnostics, d => d.Code == ModelingDiagnostics.PatchTangentFace && !d.IsError && d.Message.Contains("with it held the patch couldn't be made"));
-        }
-        finally
-        {
-            PatchBuilder.PartsBeside.Value = false;
-        }
+        Face below = new Cylinder(Radius, 20).Intersect([(IShape)(Placement.Translation(50, 50, -50) * new Box(100, 100, 100))]).Value.Faces().Single(f => f.GeometryKind == GeometryKind.Cylinder);
+        var options = new PatchOptions { Tolerance = 0.005, AngularTolerance = Angle.FromDegrees(0.05), VariationalFirst = false };
+        var one = Patch.Make(loop, options with { TangentTo = [below] });
+        Assert.True(one.IsSuccess, one.Error?.Message);
+        var made = Patch.Make(loop, options with { TangentTo = [side] });
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Equal(one.Value.Area, made.Value.Area, 1e-3);
+        Assert.Contains(made.Diagnostics, d => d.Code == ModelingDiagnostics.PatchTangentFace && !d.IsError && d.Message.Contains("with it held the patch couldn't be made"));
     }
 
     // A wall like Ribbon's, its two ends bent out in the middle by 3 mm, which makes six sides: a fill
@@ -436,25 +486,17 @@ public class PatchFoldTests
             new Interval(0.3, 0.3 + degrees * Math.PI / 180)).Value;
         Edge End(Point3D a, Point3D b) => new ThreePointArc(a, P(0.55 * (a.X + b.X), 0.55 * (a.Y + b.Y), (a.Z + b.Z) / 2), b).Edges()[0];
         Edge low = Rim(15, 7, 0), high = Rim(12, 5, 9);
-        PatchBuilder.ExactCoons.Value = true;
-        try
-        {
-            var s = ShapeFactory.FromSurface(RationalCoons.Make([low, End(low.PositionAt(1), high.PositionAt(1)), high, End(high.PositionAt(0), low.PositionAt(0))])!, checkResult: true).Value.ToSurface().Value;
-            var (bu, bv) = s.Bounds;
-            Vector3D At(double x, double y) => s.Evaluate(bu.Minimum + (bu.Maximum - bu.Minimum) * x, bv.Minimum + (bv.Maximum - bv.Minimum) * y) - P(0, 0, 0);
-            for (int i = 0; i <= 20; i++)
-                for (int j = 0; j <= 20; j++)
-                {
-                    double x = i / 20.0, y = j / 20.0;
-                    var formula = At(x, 0) * (1 - y) + At(x, 1) * y + At(0, y) * (1 - x) + At(1, y) * x
-                        - (At(0, 0) * ((1 - x) * (1 - y)) + At(1, 0) * (x * (1 - y)) + At(1, 1) * (x * y) + At(0, 1) * ((1 - x) * y));
-                    Assert.InRange((formula - At(x, y)).Magnitude, 0, 1e-11);
-                }
-        }
-        finally
-        {
-            PatchBuilder.ExactCoons.Value = false;
-        }
+        var s = ShapeFactory.FromSurface(RationalCoons.Make([low, End(low.PositionAt(1), high.PositionAt(1)), high, End(high.PositionAt(0), low.PositionAt(0))])!, checkResult: true).Value.ToSurface().Value;
+        var (bu, bv) = s.Bounds;
+        Vector3D At(double x, double y) => s.Evaluate(bu.Minimum + (bu.Maximum - bu.Minimum) * x, bv.Minimum + (bv.Maximum - bv.Minimum) * y) - P(0, 0, 0);
+        for (int i = 0; i <= 20; i++)
+            for (int j = 0; j <= 20; j++)
+            {
+                double x = i / 20.0, y = j / 20.0;
+                var formula = At(x, 0) * (1 - y) + At(x, 1) * y + At(0, y) * (1 - x) + At(1, y) * x
+                    - (At(0, 0) * ((1 - x) * (1 - y)) + At(1, 0) * (x * (1 - y)) + At(1, 1) * (x * y) + At(0, 1) * ((1 - x) * y));
+                Assert.InRange((formula - At(x, y)).Magnitude, 0, 1e-11);
+            }
     }
 
     // Loops of four strongly curved arcs, and of lines, arcs and splines, their corners and bows random
@@ -497,26 +539,18 @@ public class PatchFoldTests
     [InlineData(true)]
     public void The_quick_proof_agrees_with_the_kernels(bool exact)
     {
-        PatchBuilder.ExactCoons.Value = exact;
-        try
+        int proved = 0, quick = 0, crossing = 0;
+        foreach (var loop in Enumerable.Range(0, 24).Select(Arcs).Concat(Enumerable.Range(1000, 24).Select(Mixed))
+            .Concat(Enumerable.Range(0, 12).Select(k => Ribbon(300 + 12 * k).Cast<Edge>().ToArray())))
         {
-            int proved = 0, quick = 0, crossing = 0;
-            foreach (var loop in Enumerable.Range(0, 24).Select(Arcs).Concat(Enumerable.Range(1000, 24).Select(Mixed))
-                .Concat(Enumerable.Range(0, 12).Select(k => Ribbon(300 + 12 * k).Cast<Edge>().ToArray())))
-            {
-                var face = exact && RationalCoons.Make(loop) is { } made ? ShapeFactory.FromSurface(made, checkResult: true).Value : Surfaces.Coons(loop).Value.Shape;
-                var outcome = Surfaces.Folds(face).Value.Outcome;
-                bool spread = PatchBuilder.Spread(face);
-                Assert.False(spread && outcome is SurfaceFoldOutcome.CrossesItself or SurfaceFoldOutcome.Folds);
-                (proved, quick, crossing) = (proved + (outcome == SurfaceFoldOutcome.Proved ? 1 : 0), quick + (spread ? 1 : 0), crossing + (outcome == SurfaceFoldOutcome.CrossesItself ? 1 : 0));
-            }
-            Assert.InRange(crossing, 5, 60);
-            Assert.InRange(quick, proved * 9 / 10, 60);
+            var face = exact && RationalCoons.Make(loop) is { } made ? ShapeFactory.FromSurface(made, checkResult: true).Value : Surfaces.Coons(loop).Value.Shape;
+            var outcome = Surfaces.Folds(face).Value.Outcome;
+            bool spread = PatchBuilder.Spread(face);
+            Assert.False(spread && outcome is SurfaceFoldOutcome.CrossesItself or SurfaceFoldOutcome.Folds);
+            (proved, quick, crossing) = (proved + (outcome == SurfaceFoldOutcome.Proved ? 1 : 0), quick + (spread ? 1 : 0), crossing + (outcome == SurfaceFoldOutcome.CrossesItself ? 1 : 0));
         }
-        finally
-        {
-            PatchBuilder.ExactCoons.Value = false;
-        }
+        Assert.InRange(crossing, 5, 60);
+        Assert.InRange(quick, proved * 9 / 10, 60);
     }
 
     // The quick proof works from the patch's own middle: moved a metre, a hundred metres or ten kilometres out, where the kernel's can't tell for
@@ -559,25 +593,17 @@ public class PatchFoldTests
         Assert.Equal(ModelingDiagnostics.PatchFolds, Patch.Make(Moved(390).Cast<IShape>()).Error!.Code);
     }
 
-    // Sound exact patches that the grid of normals takes for folded and the kernel's proof can't decide on are made, as
-    // today's patches of the same loops are (decision 84302)
+    // Sound exact patches that the grid of normals takes for folded and the kernel's proof can't decide on are made, as the
+    // older blends of the same loops were (decision 84302)
     [Fact]
     public void An_exact_patch_no_check_finds_a_fault_in_is_made()
     {
         foreach (Edge[] loop in new[] { Mixed(1071), Arcs(30) })
         {
-            Assert.True(Patch.Make(loop.Cast<IShape>()).IsSuccess);
-            PatchBuilder.ExactCoons.Value = true;
-            try
-            {
-                var made = Patch.Make(loop.Cast<IShape>());
-                Assert.True(made.IsSuccess, made.Error?.Message);
-                Assert.Equal(PatchConstruction.Coons, made.Value.Report.Construction);
-            }
-            finally
-            {
-                PatchBuilder.ExactCoons.Value = false;
-            }
+            var made = Patch.Make(loop.Cast<IShape>());
+            Assert.True(made.IsSuccess, made.Error?.Message);
+            Assert.Equal(PatchConstruction.Coons, made.Value.Report.Construction);
+            Assert.False(IsBlend(made));
         }
     }
 
@@ -586,7 +612,7 @@ public class PatchFoldTests
     [Fact]
     public void An_exact_patch_the_proof_cannot_decide_on_is_looked_at_more_finely()
     {
-        var made = Exactly(Square(243));
+        var made = Patch.Make(Square(243).Cast<IShape>());
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.Equal(PatchConstruction.Coons, made.Value.Report.Construction);
         Assert.False(IsBlend(made));
@@ -615,23 +641,21 @@ public class PatchFoldTests
         return new ThreePointArc(a, m + (e.PositionAt(0.5) - m) * by, b).Edges()[0];
     })];
 
-    private static Result<Patch> Exactly(Edge[] loop)
+    // The two faces are one surface, whichever of its sides each starts from
+    private static void AssertSame(Face expected, Face made)
     {
-        PatchBuilder.ExactCoons.Value = true;
-        try
-        {
-            return Patch.Make(loop.Cast<IShape>());
-        }
-        finally
-        {
-            PatchBuilder.ExactCoons.Value = false;
-        }
+        var surface = made.ToSurface().Value;
+        var (u, v) = surface.Bounds;
+        for (int i = 0; i <= 8; i++)
+            for (int j = 0; j <= 8; j++)
+                Assert.InRange(expected.DistanceTo(surface.Evaluate(u.Minimum + (u.Maximum - u.Minimum) * i / 8, v.Minimum + (v.Maximum - v.Minimum) * j / 8)), 0, 1e-9);
     }
 
     private static bool IsBlend(Result<Patch> made) => made.IsSuccess && made.Diagnostics.Any(d => d.Code == ModelingDiagnostics.PatchFolds
         && d.Message.Contains("the older blend of the sides' control points was used"));
 
-    // The seven of 864 random loops whose exact patch passes through itself where today's doesn't: made as today, and said
+    // The seven of 864 random loops whose exact patch passes through itself where the older blend doesn't: made by that, the
+    // kernel's own surface, and said
     [Theory]
     [InlineData(false, 5)]
     [InlineData(false, 61)]
@@ -643,13 +667,12 @@ public class PatchFoldTests
     public void A_loop_whose_exact_patch_crosses_is_made_by_the_older_blend_and_said(bool square, int seed)
     {
         var loop = square ? Square(seed) : Arcs(seed);
-        var today = Patch.Make(loop.Cast<IShape>()).Value;
         Assert.NotEqual(SurfaceFoldOutcome.Proved, Surfaces.Folds(ShapeFactory.FromSurface(RationalCoons.Make(loop)!, checkResult: true).Value).Value.Outcome);
-        var made = Exactly(loop);
+        var made = Patch.Make(loop.Cast<IShape>());
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.True(IsBlend(made));
         Assert.Equal(PatchConstruction.Coons, made.Value.Report.Construction);
-        Assert.Equal(today.Area, made.Value.Area);
+        AssertSame(Surfaces.Coons(loop).Value.Shape, made.Value.Faces()[0]);
         Assert.NotEqual(SurfaceFoldOutcome.CrossesItself, Surfaces.Folds(made.Value.Faces()[0]).Value.Outcome);
     }
 
@@ -659,12 +682,12 @@ public class PatchFoldTests
     public void The_shape_jumps_where_the_exact_patch_comes_to_cross()
     {
         var loop = Arcs(5);
-        Result<Patch> before = Exactly(Bowed(loop, 0.9361)), after = Exactly(Bowed(loop, 0.9363));
+        Result<Patch> before = Patch.Make(Bowed(loop, 0.9361).Cast<IShape>()), after = Patch.Make(Bowed(loop, 0.9363).Cast<IShape>());
         Assert.True(before.IsSuccess && after.IsSuccess);
         Assert.False(IsBlend(before));
         Assert.True(IsBlend(after));
         Assert.InRange(after.Value.Area - before.Value.Area, 3.3, 3.8);
-        Assert.Equal(Patch.Make(Bowed(loop, 0.9363).Cast<IShape>()).Value.Area, after.Value.Area);
+        AssertSame(Surfaces.Coons(Bowed(loop, 0.9363)).Value.Shape, after.Value.Faces()[0]);
     }
 
     [Fact]
@@ -673,15 +696,10 @@ public class PatchFoldTests
         var loop = Bowed(Arcs(5), 1.25);
         foreach (var face in new[] { ShapeFactory.FromSurface(RationalCoons.Make(loop)!, checkResult: true).Value, Surfaces.Coons(loop).Value.Shape })
             Assert.Contains(Surfaces.Folds(face).Value.Outcome, new[] { SurfaceFoldOutcome.CrossesItself, SurfaceFoldOutcome.Folds });
-        Assert.False(Patch.Make(loop.Cast<IShape>()).IsSuccess);
-        var made = Exactly(loop);
+        var made = Patch.Make(loop.Cast<IShape>());
         Assert.False(made.IsSuccess);
         Assert.Equal(ModelingDiagnostics.PatchFolds, made.Error!.Code);
     }
-
-    // Off until its change of shape is agreed (decision 84301)
-    [Fact]
-    public void The_exact_Coons_patch_is_off() => Assert.False(PatchBuilder.ExactCoons.Value);
 
     // A curve smooth in space whose speed jumps threefold a third of the way along its parameter, as a network's exact
     // edge's does at its knots
@@ -724,13 +742,15 @@ public class PatchFoldTests
         Assert.InRange(made.Value.Report.Deviation!.Value, 0, tolerance);
     }
 
-    // Three times how far this loop's plate is off is over a hundredth of the loop's size: no tolerance to try
+    // Three times how far this loop's plate is off is over a hundredth of the loop's size: no tolerance to try. Asked through
+    // a point it is a plate; without one it is its exact Coons patch
     [Fact]
     public void A_plate_refused_for_lying_far_off_names_no_tolerance_out_of_all_measure()
     {
         var loop = Bowed(Arcs(9), 0.8252);
         const double Tolerance = 0.01;
-        var refused = Patch.Make(loop.Cast<IShape>(), new PatchOptions { Tolerance = Tolerance });
+        Assert.Equal(PatchConstruction.Coons, Patch.Make(loop.Cast<IShape>()).Value.Report.Construction);
+        var refused = Patch.Make(loop.Cast<IShape>(), new PatchOptions { Tolerance = Tolerance, Points = [P(9.84, 11.88, -0.42)] });
         Assert.Equal(ModelingDiagnostics.PatchInexact, refused.Error!.Code);
         var said = System.Text.RegularExpressions.Regex.Match(refused.Error.Message, @"surface is (\S+) mm off");
         Assert.True(said.Success, refused.Error.Message);

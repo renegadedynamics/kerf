@@ -324,7 +324,7 @@ internal static class SweepCrossing
     }
 
     // The least distance between the segments [p0, p1] and [q0, q1]
-    private static double Apart(Point3D p0, Point3D p1, Point3D q0, Point3D q1)
+    internal static double Apart(Point3D p0, Point3D p1, Point3D q0, Point3D q1)
     {
         Vector3D d1 = new(p0, p1), d2 = new(q0, q1), r = new(q0, p0);
         double a = d1.Dot(d1), e = d2.Dot(d2), f = d2.Dot(r);
@@ -516,7 +516,7 @@ internal static class SweepCrossing
     }
 
     // The plane of the section at w of the law: through the path's point, square to the frame's third axis
-    private static (Point3D At, Vector3D Normal) SectionPlane(SurfaceLocationLaw law, double w)
+    internal static (Point3D At, Vector3D Normal) SectionPlane(SurfaceLocationLaw law, double w)
     {
         Matrix3x3 m = new();
         Vector3D v = new();

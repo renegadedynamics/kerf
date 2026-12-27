@@ -741,7 +741,7 @@ public class InFrameTests
     public void Points_in_messages_are_written_by_one_member()
     {
         // Lofts, sweeps and holes don't run in one of these frames, and drawings are 2D
-        string[] elsewhere = ["ControlledLoft", "Sweep", "QuietChecks", "OperationsHoles", "Selector", "Sheet", "PatchPoint", "LocalFrame", "Relocation.cs", "BoundingBoxExtensions", "Shape.Transforms.cs"];
+        string[] elsewhere = ["ControlledLoft", "Sweep", "PathCorners", "QuietChecks", "OperationsHoles", "Selector", "Sheet", "PatchPoint", "LocalFrame", "Relocation.cs", "BoundingBoxExtensions", "Shape.Transforms.cs"];
         var byHand = new Regex(@"\{[^{}]*\.X\b[^{}]*\}\s*,\s*\{[^{}]*\.Y\b[^{}]*\}\s*,\s*\{[^{}]*\.Z\b");
         var direction = new Regex(@"\bdirection\.X");
         var root = Root();

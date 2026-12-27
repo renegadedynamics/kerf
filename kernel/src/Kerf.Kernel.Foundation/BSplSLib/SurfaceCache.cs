@@ -62,6 +62,24 @@ internal class SurfaceCache : Transient
     // exact one, in units of s (along the larger degree, then across), added to s before the Bernstein parameter
     private double _maxShift, _minShift;
     private bool _bezier;
+    // Kerf (decision 84208): the rows along the larger degree at one parameter there, kept once a second evaluation in a row
+    // asks at it (an integration runs along the smaller one with the larger fixed). A row depends on the patch, the
+    // parameter and the block alone
+    private KeptRows? _keptRows;
+    private double _rowsLastAt = double.NaN;
+
+    // The rows at one parameter, block (k, l)'s at 3 k + l row lengths; Held says which are filled, set after they are, so an
+    // evaluation on another thread reads a whole row or none
+    private sealed class KeptRows(double at, int blocks, int width)
+    {
+        public readonly double At = at;
+        public readonly int Blocks = blocks;
+        public readonly double[] Rows = new double[blocks * width];
+        public int Held;
+    }
+
+    // Kerf: how many rows this thread has evaluated (for the tests)
+    [ThreadStatic] internal static int s_rowsEvaluated;
 
     /// <summary>
     /// Prepares the cache of a surface of the given degrees, periodicity and flat knots (knots with repetitions)
@@ -161,6 +179,7 @@ internal class SurfaceCache : Transient
         double spanStartV = _paramsV.SpanStart + spanLengthV;
 
         // Calculate new cache data
+        (_keptRows, _rowsLastAt) = (null, double.NaN);
         _bezier = SurfaceBSplSLib.BuildCache(spanStartU,
                             spanStartV,
                             spanLengthU,
@@ -616,6 +635,16 @@ internal class SurfaceCache : Transient
         double maxT = 0.5 + 0.5 * maxParam, maxQ = 0.5 - 0.5 * maxParam;
         double minT = 0.5 + 0.5 * minParam, minQ = 0.5 - 0.5 * minParam;
         Span<double> row = stackalloc double[cacheCols];
+        KeptRows? kept = _keptRows;
+        if (kept is null || kept.At != maxParam)
+        {
+            kept = null;
+            if (maxParam == _rowsLastAt)
+            {
+                _keptRows = kept = new KeptRows(maxParam, order > 1 ? 7 : 4, cacheCols);
+            }
+            _rowsLastAt = maxParam;
+        }
         int rowStride = (minDeriv + 1) * dimension;
         for (int k = 0; k <= maxDeriv; k++)
         {
@@ -640,7 +669,7 @@ internal class SurfaceCache : Transient
                     if (l == 0)
                     {
                         ReadOnlySpan<double> source = k == 0 ? _polesWeights.AsSpan() : _blocks.AsSpan(_blockAt![3 * k]);
-                        global::Kerf.Engine.Geometry.Splines.BernsteinForm.Evaluate(maxT, maxQ, m, source, cacheCols, row);
+                        Row(kept, 3 * k, maxT, maxQ, m, source, row);
                     }
                     else
                     {
@@ -653,11 +682,32 @@ internal class SurfaceCache : Transient
                 {
                     count = minDegree + 1 - l;
                     ReadOnlySpan<double> source = k + l == 0 ? _polesWeights.AsSpan() : _blocks.AsSpan(_blockAt![3 * k + l]);
-                    global::Kerf.Engine.Geometry.Splines.BernsteinForm.Evaluate(maxT, maxQ, m, source, count * dimension, row);
+                    Row(kept, 3 * k + l, maxT, maxQ, m, source, row[..(count * dimension)]);
                 }
                 // Kerf (decision 3164): Horner in t / (1 - t) across, the binomials taken on the fly
                 global::Kerf.Engine.Geometry.Splines.BernsteinForm.EvaluateWithBinomials(minT, minQ, count - 1, row, dimension, 1.0, point);
             }
+        }
+    }
+
+    //=================================================================================================
+
+    // Kerf (decision 84208): the row of a block at the parameter along the larger degree, from the rows kept there if it is
+    // among them
+    private void Row(KeptRows? kept, int block, double t, double q, int degree, ReadOnlySpan<double> source, Span<double> row)
+    {
+        int at = block * _polesWeights.RowLength();
+        if (kept is not null && (Volatile.Read(ref kept.Held) >> block & 1) != 0)
+        {
+            kept.Rows.AsSpan(at, row.Length).CopyTo(row);
+            return;
+        }
+        s_rowsEvaluated++;
+        global::Kerf.Engine.Geometry.Splines.BernsteinForm.Evaluate(t, q, degree, source, row.Length, row);
+        if (kept is not null && block < kept.Blocks)
+        {
+            row.CopyTo(kept.Rows.AsSpan(at));
+            Interlocked.Or(ref kept.Held, 1 << block);
         }
     }
 

@@ -5,6 +5,7 @@ using System.Globalization;
 using Kerf.Engine.Collections;
 using Kerf.Engine.Foundation;
 using Kerf.Engine.Measurement;
+using Kerf.Engine.Meshing;
 using Kerf.Engine.Meshing.Tools;
 using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Brep;
@@ -34,8 +35,9 @@ internal static class MeshVolumes
     internal const double Threshold = 0.05;
 
     /// <summary>A closed solid's mesh, read while the meshes are on the faces: its place among the shape's solids, its
-    /// signed volume and its area, and the sum of each face's area times the deflection it was meshed to.</summary>
-    internal readonly record struct SolidMesh(int Index, double Volume, double Area, double AreaTimesDeflection);
+    /// signed volume and its area, the sum of each face's area times the deflection it was meshed to, and how many
+    /// sides of its triangles have no other beside them (0 for a closed mesh: decision 84406).</summary>
+    internal readonly record struct SolidMesh(int Index, double Volume, double Area, double AreaTimesDeflection, int OpenSides = 0);
 
     /// <summary>
     /// The closed solids of <paramref name="meshed"/> and their meshes' volumes, read from its faces' triangulations (in the
@@ -109,6 +111,8 @@ internal static class MeshVolumes
         // Each face's triangles, wound as the mesher's readers wind them (outward: flipped for a reversed face, and again
         // by a mirroring location), about a point of the solid's own, so a part far from the origin loses no digits
         double volume = 0, area = 0, areaTimesDeflection = 0;
+        // Zero where each side, by its two points, is there an even number of times: the mesh is then closed
+        ulong sides = 0;
         bool hasOrigin = false;
         Point3D origin = default;
         foreach (Shape face in bounding)
@@ -133,6 +137,8 @@ internal static class MeshVolumes
                 Vector3D pa = tri.Node(a).Transformed(trsf) - origin, pb = tri.Node(b).Transformed(trsf) - origin,
                          pc = tri.Node(c).Transformed(trsf) - origin;
                 faceVolume += pa.Dot(pb.Cross(pc));
+                ulong ha = Mixed.Of(pa), hb = Mixed.Of(pb), hc = Mixed.Of(pc);
+                sides ^= (ha == hb ? 0 : Mixed.Of(ha + hb)) ^ (hb == hc ? 0 : Mixed.Of(hb + hc)) ^ (hc == ha ? 0 : Mixed.Of(hc + ha));
                 faceArea += (pb - pa).Cross(pc - pa).Magnitude;
             }
 
@@ -142,13 +148,58 @@ internal static class MeshVolumes
             areaTimesDeflection += faceArea / 2 * faceDeflection;
         }
 
-        return new SolidMesh(0, volume / 6, area, areaTimesDeflection);
+        return new SolidMesh(0, volume / 6, area, areaTimesDeflection, sides == 0 ? 0 : OpenSides(bounding));
+    }
+
+    // How many sides are there an odd number of times, by the points the faces share through the shape's topology, as the mesh
+    // given and the files have them: two faces placed apart in the solid can give one point in different last digits
+    private static int OpenSides(List<Shape> faces)
+    {
+        var points = new SharedPoints(null);
+        var odd = new HashSet<(int, int)>();
+        foreach (Shape shape in faces)
+        {
+            Face face = ShapeCasts.Face(shape);
+            Triangulation tri = Tool.Triangulation(face, out Placement location)!;
+            int[] ids = points.Of(face, tri, location);
+            for (int i = 1; i <= tri.TriangleCount; i++)
+            {
+                tri.Triangle(i).Get(out int a, out int b, out int c);
+                Toggle(ids[a], ids[b]);
+                Toggle(ids[b], ids[c]);
+                Toggle(ids[c], ids[a]);
+            }
+        }
+
+        return odd.Count;
+
+        void Toggle(int a, int b)
+        {
+            (int, int) side = a < b ? (a, b) : (b, a);
+            if (a != b && !odd.Remove(side))
+            {
+                odd.Add(side);
+            }
+        }
+    }
+
+    /// <summary>
+    /// The warning (<see cref="MeshDiagnostics.Open"/>) for a closed solid whose mesh is open: its faces, though all have
+    /// triangles, leave a gap between them or a hole in one (decision 84406). A solid that is itself open was left out by <see cref="Read"/>.
+    /// </summary>
+    private static Diagnostic OpenWarning(in Shape solid, in SolidMesh mesh, int count, string? part)
+    {
+        string of = part is null ? "" : $" of {part}";
+        string which = count == 1 ? $"the solid{of}" : string.Create(CultureInfo.InvariantCulture, $"solid {mesh.Index}{of}");
+        return Diagnostic.Warning(MeshDiagnostics.Open, string.Create(CultureInfo.InvariantCulture,
+                $"The mesh of {which} is open, though the solid is closed: {mesh.OpenSides} {(mesh.OpenSides == 1 ? "side" : "sides")} of its triangles {(mesh.OpenSides == 1 ? "has" : "have")} no other triangle beside. Another deflection may close it."))
+            .WithShapes([solid]).WithValue("count", mesh.OpenSides).WithValue("solid", mesh.Index);
     }
 
     /// <summary>
     /// The warnings (<see cref="MeshDiagnostics.VolumeShort"/>) for the solids of <paramref name="input"/> whose meshes
     /// (<paramref name="meshes"/>, read by <see cref="Read"/>) hold less than the solid by more than <see cref="Threshold"/>
-    /// of its volume, of the part named <paramref name="part"/> if given. The solid's volume is the one kept for it where it
+    /// of its volume, and (<see cref="MeshDiagnostics.Open"/>) for those whose meshes are open, of the part named <paramref name="part"/> if given. The solid's volume is the one kept for it where it
     /// is (decision 3020), at its home placement, so a mirrored instance reads it too; where none is, it is measured coarsely
     /// (<see cref="CoarseTolerance"/>) and not kept, and again to the default, that figure kept, only where the coarse one's error could move the verdict
     /// (<see cref="SolidVolume"/>). A solid whose volume can't be measured, or has none, is passed over, as there is nothing
@@ -177,6 +228,11 @@ internal static class MeshVolumes
             }
 
             Shape solid = solids[mesh.Index];
+            if (mesh.OpenSides > 0)
+            {
+                warnings.Add(OpenWarning(solid, mesh, solids.Count, part));
+            }
+
             double meshVolume = Math.Abs(mesh.Volume);
             CoarseFigure? measured = coarse is not null && mesh.Index < coarse.Length ? coarse[mesh.Index] : null;
             if (!double.IsFinite(meshVolume) || SolidVolume(solid, meshVolume, measured) is not { } solidVolume)

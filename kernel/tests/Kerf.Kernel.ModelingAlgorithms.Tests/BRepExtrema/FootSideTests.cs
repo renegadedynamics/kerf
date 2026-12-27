@@ -934,4 +934,38 @@ public class FootSideTests
         Solid cylinder = Primitives.Cylinder(15, 40).Value.Shape;
         Assert.Equal(2, cylinder.Distance(Vertex.VertexAt(new Point3D(15, y, 40))).Value.Solutions.Length);
     }
+
+    // Decision 87408: a face whose seam steps half way round it, as a clean leaves a hole's wall joined from two pieces, is a turn
+    // and a half wide in its parameters. Its points half a turn past the first were read as off it, by a vertex and an edge
+    [Theory]
+    [InlineData("cylinder")]
+    [InlineData("cone")]
+    public void AFaceWiderThanATurnHoldsItsPointsATurnOn(string kind)
+    {
+        Surface surface = OnKind(kind, 10);
+        const double Pi = Math.PI;
+        Face face = Polygon(surface, [(0, 0), (2 * Pi, 0), (2 * Pi, 1), (3 * Pi, 1), (3 * Pi, 2), (Pi, 2), (Pi, 1), (0, 1)], 1e-7);
+        Assert.True(FootSide.Turns.Of(face).Any);
+        for (int i = 0; i < 24; i++)
+        {
+            double u = (i + 0.5) * Pi / 12;
+            foreach (double v in new[] { 0.25, 0.75, 1.25, 1.75 })
+            {
+                Point3D at = surface.Evaluate(u, v);
+                Vector3D du = surface.Derivative(u, v, 1, 0), dv = surface.Derivative(u, v, 0, 1);
+                Vector3D normal = du.Cross(dv) / du.Cross(dv).Magnitude;
+                DistanceResult on = face.Distance(Vertex.VertexAt(at)).Value;
+                Assert.InRange(on.Value, 0, 1e-9);
+                Point3D off = at + 0.05 * normal;
+                Assert.Equal(0.05, face.Distance(Vertex.VertexAt(off)).Value.Value, 1e-9);
+                // An edge across the axis, nearest at its middle
+                Vector3D along = 0.5 * (du / du.Magnitude);
+                Assert.Equal(0.05, face.Distance(Edge.Line(off - along, off + along).Value).Value.Value, 1e-6);
+            }
+        }
+
+        // Nothing else is let in: above and below the face it's as far as its rims
+        Assert.False(FootSide.Turns.Of(Polygon(surface, [(0, 0), (2 * Pi, 0), (2 * Pi, 1), (0, 1)], 1e-7)).Any);
+        Assert.Equal(1, face.Distance(Vertex.VertexAt(surface.Evaluate(0.5, 3))).Value.Value, 1e-6);
+    }
 }

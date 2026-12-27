@@ -119,6 +119,32 @@ public class CurvesLeftOutTests
         LeftOut([Frame, CornerTail, new Line(P(50, 30), P(40, 20))], 2, 6, "the first from (40, 20, 0) to (50, 30, 0)");
     }
 
+    // Issue 185: every edge given was compared with every edge of the face, both edges' ends found along their lengths again
+    // each time, so the time grew with the square of the edges
+    [Theory]
+    [InlineData(6)]
+    [InlineData(17)]
+    public void AnEdgesEndsAreWorkedOutOnceHoweverManyEdgesTheOutlineHas(int teeth)
+    {
+        static Point3D Polar(double r, double turn) => P(r * Math.Cos(2 * Math.PI * turn), r * Math.Sin(2 * Math.PI * turn));
+        var curves = new List<Shape>();
+        for (int i = 0; i < teeth; i++)
+        {
+            Point3D At(double r, double share) => Polar(r, (i + share) / teeth);
+            curves.AddRange(new Spline(At(20, 0), At(21.1, 0.06), At(22, 0.2)).Edges().Select(e => (Shape)e));
+            curves.AddRange(new Line(At(22, 0.2), At(22, 0.55)).Edges().Select(e => (Shape)e));
+            curves.AddRange(new Spline(At(22, 0.55), At(21.1, 0.69), At(20, 0.75)).Edges().Select(e => (Shape)e));
+            curves.AddRange(new Line(At(20, 0.75), At(20, 1)).Edges().Select(e => (Shape)e));
+        }
+
+        Kerf.Modeling.Operations.EdgeEnds.s_workedOut = 0;
+        var made = FillOutline(curves).Value;
+
+        Assert.Equal(4 * teeth, made.Edges().Count);
+        // The edges given and the face's own, each at most once
+        Assert.InRange(Kerf.Modeling.Operations.EdgeEnds.s_workedOut, 1, 8 * teeth);
+    }
+
     [Fact]
     public void AnEdgeGivenTwiceIsntLeftOut()
     {

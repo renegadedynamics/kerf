@@ -645,6 +645,17 @@ public static class Sweeps
             {
                 InexactFits.Report(pipe.ErrorOnSurface(), options.Tolerance, "the swept surface");
             }
+            // Kerf (decision 84606): a corner inside one of the path's edges is swept through, and smoothed over
+            if (SweepKinks.Worst(pipe, sections.Length == 1) is { } kink && kink.Off > options.Tolerance)
+            {
+                InexactFits.Report(kink.Off, options.Tolerance, FormattableString.Invariant(
+                    $"the corner inside an edge of the sweep's path near ({kink.Point.X:G6}, {kink.Point.Y:G6}, {kink.Point.Z:G6}), where it turns by {kink.Turn * 180 / Math.PI:G3}° and was swept through, so smoothed over there and along the stretches beside it,"));
+            }
+            // Kerf (decision 84609): a sliver left on the inside of a rounded corner, within what its vertex states
+            if (pipe.InsideLoose > options.Tolerance)
+            {
+                InexactFits.Report(pipe.InsideLoose, options.Tolerance, "the inside of a rounded corner, where the legs' sides end that far apart,");
+            }
             // Kerf (tolerance census, decision 3388): the corners' fillings (Sweep.BuildEdge, Sweep.BuildFace) stored edge
             // and face tolerances of 0.3 to 0.85 where 1e-4 was asked, silently: a tolerance grown past ten times the one
             // asked (and than the least tolerance a shape stores, Precision.Confusion), the surface's own error and the inputs'
@@ -670,13 +681,19 @@ public static class Sweeps
             Diagnostic? misses = sections.Length > 1 ? MissedSection(pipe, options.Tolerance) : null;
             Diagnostic? transformed = options.Transition == TransitionMode.Transformed ? TransformedCorners(pipe, options) : null;
             cornersTransformed = transformed is not null;
-            Diagnostic[] warnings = [.. new[] { misses, transformed }.OfType<Diagnostic>()];
+            // Kerf (decisions 84607, 84609): a corner the sweep couldn't make is an error of the checks below; unchecked, it is said
+            Diagnostic? corner = !options.CheckResult && (pipe.CutLost ?? pipe.InsideFilled) is { } uncut
+                ? Diagnostic.Warning(ConstructionDiagnostics.SweepFailed, uncut
+                    + " The sweep wasn't to be checked, so what was made is given, but its shape and its volume are wrong at that corner, even if it is found valid.") : null;
+            Diagnostic[] warnings = [.. new[] { misses, transformed, corner }.OfType<Diagnostic>()];
             // Checked below, a fold first: a folded sweep can be valid, and the fold is what went wrong (decision 2866)
             EngineOutcome outcome = new(true, pipe.Shape, MakerOutcome.HistoryOf(new PipeHistory(pipe, sections), inputs),
                                         Warnings: warnings.Length == 0 ? default : [.. warnings]);
             return options.CheckResult ? outcome with { Valid = true } : outcome;
         }, Failure, progress, cancellationToken, options.CheckResult ? "The sweep's result" : null,
-           made => SurfaceFolds.Problem(made, ConstructionDiagnostics.SweepFolds, "sweep", SweepAdvice)
+           // Kerf (decision 84607): first, as the search for folds may not end on legs that weren't cut
+           made => CornerProblem(built?.CutLost)
+                   ?? SurfaceFolds.Problem(made, ConstructionDiagnostics.SweepFolds, "sweep", SweepAdvice)
                    // Kerf (decision 3386): the path coming back on itself, proved clear or the surfaces intersected
                    // (a single straight edge can't come back on itself: review 2)
                    ?? (built is null || built.Location is { LawCount: 1 } one && SweepMeasures.Straight(one)
@@ -687,10 +704,19 @@ public static class Sweeps
                    // last so the checks above keep their reason; not where corners were transformed, whose inner side
                    // pinches at the corner by design and is warned of (SweepTransformedCorner, decision 3385)
                    ?? (cornersTransformed ? null : SurfaceFolds.PinchProblem(made, ConstructionDiagnostics.SweepFolds, "sweep", SweepAdvice))
-                   ?? (cornersTransformed ? null : SurfaceFolds.CapProblem(made, ConstructionDiagnostics.SweepFolds, "sweep", SweepAdvice)));
+                   ?? (cornersTransformed ? null : SurfaceFolds.CapProblem(made, ConstructionDiagnostics.SweepFolds, "sweep", SweepAdvice))
+                   // Kerf (decision 84610): a corner, rounded or mitred, through another part of the sweep, its ends among them
+                   ?? (built is null ? null : SweepParts.Problem(built, made, options.Tolerance, SweepAdvice))
+                   // Kerf (decision 84610): two legs that lie on each other, whose faces cross nowhere
+                   ?? (built is null || made.Type != ShapeKind.Solid ? null : SweepOverlaid.Problem(built, sections.Length == 1, options.Tolerance, SweepAdvice))
+                   // Kerf (decision 84609): last, so that a fault the checks above find is said as before
+                   ?? CornerProblem(built?.InsideFilled));
         turned = built is { CirclesTurned: true };
         return result;
     }
+
+    private static Diagnostic? CornerProblem(string? said) =>
+        said is null ? null : Diagnostic.Error(ConstructionDiagnostics.SweepFailed, said);
 
     /// <summary>
     /// Kerf (decision 3385): the warning for a sweep made with <see cref="TransitionMode.Transformed"/> whose spine has a

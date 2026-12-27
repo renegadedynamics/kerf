@@ -1752,8 +1752,10 @@ public static class Kerf.Booleans.BooleanDiagnostics
   public static DiagnosticCode MadeAgainClosed { get; }
   public static DiagnosticCode NotSimplified { get; }
   public static DiagnosticCode Passed { get; }
+  public static DiagnosticCode RetriedOneAfterAnother { get; }
   public static DiagnosticCode RetriedWithFuzzyTolerance { get; }
   public static DiagnosticCode RetriedWithInputsSwapped { get; }
+  public static DiagnosticCode RetriedWithSeamsTurned { get; }
   public static DiagnosticCode RetriedWithSeparateCrossingVertices { get; }
   public static DiagnosticCode RetriedWithSpheresTurned { get; }
   public static DiagnosticCode SectionContactMissed { get; }
@@ -2453,6 +2455,7 @@ public readonly record struct Kerf.Fillets.EdgeFillet : IEquatable<EdgeFillet>
   public double? EndRadius { get; init; }
 public static class Kerf.Fillets.FilletDiagnostics
   public static DiagnosticCode ConnectionError { get; }
+  public static DiagnosticCode CornerPatched { get; }
   public static DiagnosticCode Creased { get; }
   public static DiagnosticCode Failed { get; }
   public static DiagnosticCode InterruptedByFault { get; }
@@ -2463,6 +2466,7 @@ public static class Kerf.Fillets.FilletDiagnostics
   public static DiagnosticCode NotRounded { get; }
   public static DiagnosticCode OffDistance { get; }
   public static DiagnosticCode OffRound { get; }
+  public static DiagnosticCode PastEdgeEnd { get; }
   public static DiagnosticCode PastFaceEnd { get; }
   public static DiagnosticCode RadiusChangesAtACorner { get; }
   public static DiagnosticCode ReachesFeature { get; }

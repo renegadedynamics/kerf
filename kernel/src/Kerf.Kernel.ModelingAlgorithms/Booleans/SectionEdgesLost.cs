@@ -211,11 +211,13 @@ internal static class SectionEdgesLost
         private List<Shape>? _unboxed;
         private List<(double Extent, Shape Solid)>? _thinness;
 
-        // An object's face and a tool's, or faces of two shapes of a partition, each of one closed solid, neither internal
+        // An object's face and a tool's, or faces of any two shapes of a partition or a fuse, each of one closed solid, neither
+        // internal: a union's tools cross each other too, and a ball touching a plate, fused with it and a rod through the ball at
+        // once, was lost whole where only the plate's crossings were asked about (decision 87406)
         internal bool Crossable(int nF1, int nF2)
         {
             int r1 = ds.Rank(nF1), r2 = ds.Rank(nF2);
-            if (r1 < 0 || r2 < 0 || (_tools.IsEmpty() ? r1 == r2 : (r1 < _objects) == (r2 < _objects)))
+            if (r1 < 0 || r2 < 0 || (_tools.IsEmpty() || operation is Engine.Booleans.Api.Fuse ? r1 == r2 : (r1 < _objects) == (r2 < _objects)))
             {
                 return false;
             }

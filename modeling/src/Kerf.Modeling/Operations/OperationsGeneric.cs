@@ -679,34 +679,49 @@ public static partial class Operations
         if (!report.IsValid)
             throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.EncloseInvalid, "The solid the faces enclose isn't valid; the kernel's check follows.")
                 .WithShapes([solid]), report.ToDiagnostic("The solid the faces enclose")]);
-        CheckCrossings(solid);
+        var boxes = CheckCrossings(solid);
         var volume = Failures.Get(solid.IntegrateVolume(), () => "enclose");
         if (volume < 0)
         {
             solid = solid.Reversed();
             volume = -volume;
         }
-        var box = Failures.Get(solid.Bounds(), () => "enclose");
-        double boxVolume = (box.Maximum.X - box.Minimum.X) * (box.Maximum.Y - box.Minimum.Y) * (box.Maximum.Z - box.Minimum.Z);
-        if (!(volume > 1e-6 * boxVolume))
-            throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.EncloseNoVolume, string.Create(CultureInfo.InvariantCulture,
-                $"The faces close but enclose no volume to speak of: {volume:G3} mm³, under a millionth of their box's {boxVolume:G3}."))
-                .WithValue("volume", volume).WithShapes([solid])]);
+        // The solid's own box is worked out only for a volume its faces' boxes don't settle (decision 84204)
+        if (!(volume > 1e-6 * LargestBox(boxes)))
+        {
+            var box = Failures.Get(solid.Bounds(), () => "enclose");
+            double boxVolume = (box.Maximum.X - box.Minimum.X) * (box.Maximum.Y - box.Minimum.Y) * (box.Maximum.Z - box.Minimum.Z);
+            if (!(volume > 1e-6 * boxVolume))
+                throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.EncloseNoVolume, string.Create(CultureInfo.InvariantCulture,
+                    $"The faces close but enclose no volume to speak of: {volume:G3} mm³, under a millionth of their box's {boxVolume:G3}."))
+                    .WithValue("volume", volume).WithShapes([solid])]);
+        }
         var part = new Part((Shape)solid);
         return (Part)part.MadeBy(ModelHistory.FromAlgorithm(sewing.History, faces.Select(f => (Shape)f), solid), CreditRule.Carry, "Enclose");
     }
 
+    // More than the volume of the box of a solid whose faces have these boxes: that box and their union hold the same faces,
+    // each to the kernel's tolerance, so no side of it is three times the union's diagonal. Infinite where a face's box
+    // isn't known, and the solid's may not be either
+    private static double LargestBox(List<(BoundingBox? Box, bool Known)> boxes)
+    {
+        if (boxes.Count == 0 || boxes.Any(b => !b.Known || b.Box is null))
+            return double.PositiveInfinity;
+        double side = 3 * boxes.Select(b => b.Box!.Value).Aggregate((a, b) => a.Union(b)).Size.Magnitude;
+        return side * side * side;
+    }
+
     // The solid's faces checked for crossing one another (decision 3317): the kernel's validity check doesn't look, and a
     // solid whose faces cross has the wrong volume. Each pair of faces whose boxes meet is sectioned; what the section finds
-    // away from the edges and vertices the two share is a crossing
-    private static void CheckCrossings(Solid solid)
+    // away from the edges and vertices the two share is a crossing. The faces' boxes are returned
+    private static List<(BoundingBox? Box, bool Known)> CheckCrossings(Solid solid)
     {
         var faces = solid.SubShapes<Face>().ToList();
-        var boxes = faces.Select(f => f.Bounds().TryGetValue(out var b) ? b : (BoundingBox?)null).ToList();
+        var boxes = faces.Select(f => (Box: f.Bounds().TryGetValue(out var b) ? b : (BoundingBox?)null, Known: f.CheckedBounds().IsKnown)).ToList();
         for (int i = 0; i < faces.Count; i++)
             for (int j = i + 1; j < faces.Count; j++)
             {
-                if (boxes[i] is not { } a || boxes[j] is not { } b)
+                if (boxes[i].Box is not { } a || boxes[j].Box is not { } b)
                     continue;
                 double gap = 1e-6;
                 if (a.Minimum.X > b.Maximum.X + gap || b.Minimum.X > a.Maximum.X + gap || a.Minimum.Y > b.Maximum.Y + gap || b.Minimum.Y > a.Maximum.Y + gap
@@ -762,6 +777,7 @@ public static partial class Operations
                         $"The faces cross one another: two of them meet at {Formatting.Point(at)}, away from the edges they share, so the solid would pass through itself (the validity check passes it, but its volume is wrong). Patch or trim the faces so that they meet only at their edges."))
                         .WithShapes([faces[i], faces[j]])]);
             }
+        return boxes;
     }
 
     // A sheet of faces sewn into one shell, each face's record kept (before D3, the public Shell.MakeSheet)
@@ -1977,7 +1993,57 @@ public static partial class Operations
         return null;
     }
 
+    // Along the path as given, or cut at the corners inside its edges (kernel decision 84606): what is said then names the
+    // edges given. A corner is sharp or slight (PathCorners.Smoothed, or Overlooked where corners are to be refused). A sharp one is
+    // always cut. The slight ones of a path are all cut or all swept through, as a path without corners is, whichever is tried
+    // first, and the other way where that fails: so a sweep that comes out with them swept through is never refused.
+    //  - Cut first: where all lie between straight legs, cutting is quick and smoothing them over would show (PathCorners.CutFirst)
+    //  - Swept through first: any other, and all where corners are to be refused, when the second try only says which. Where the path
+    //    has a sharp corner too there is no second try: it is mostly the sharp one that failed, and with the slight ones cut as well
+    //    none of 8 came out, for 4 times the time. Rarely one would: a mitred tube along arc, line, arc, line turning by 0.372, 43.8
+    //    and 1.76 degrees
+    // Some cut and some swept through is not tried: the legs beside a corner swept through are fitted, and cutting those takes 10
+    // times as long and often fails. The kernel says how far a corner swept through is smoothed
     private static Swept<ModelShape> SweepCore(IEnumerable<Shape> sections, Wire pathWire, ModelSweepOptions options, IEnumerable<IShape>? given = null)
+    {
+        var inside = PathCorners.Of(pathWire);
+        if (inside.IsEmpty)
+            return SweepAlong(sections, pathWire, options, given);
+        List<Shape> own = [.. sections];
+        bool refuse = options.Corners == SweepCorners.Refuse;
+        var slight = refuse ? PathCorners.Overlooked : PathCorners.Smoothed;
+        bool cutFirst = !refuse && inside.All(c => c.Straight || c.Turn > slight) && PathCorners.CutFirst(own, pathWire, [.. inside.Select(c => c.Turn)], options.Corners, options.Tolerance);
+        Func<(Angle Turn, bool Straight), bool> through = c => c.Turn > slight, every = _ => true;
+        Func<(Angle Turn, bool Straight), bool>[] tries = cutFirst ? [every, through]
+            : !refuse && inside.Any(through) ? [through] : [through, every];
+        ModelingException? failed = null;
+        var tried = new HashSet<int>();
+        foreach (var asked in tries)
+        {
+            // As many corners cut is the same corners cut
+            int cuts = inside.Count(asked);
+            if (!tried.Add(cuts))
+                continue;
+            var cut = PathCorners.Split(pathWire, asked);
+            using var attempt = WarningLog.Trying();
+            try
+            {
+                var swept = SweepAlong(own, cut?.Path ?? pathWire, options, given);
+                attempt.Stands();
+                return cut is null ? swept : swept with { Report = cut.Named(swept.Report) };
+            }
+            catch (ModelingException e)
+            {
+                // The path cut at every corner says best what is wrong
+                if (cuts == inside.Length || failed is null && cut is not null)
+                    failed = cut!.Named(e);
+            }
+        }
+
+        throw failed!;
+    }
+
+    private static Swept<ModelShape> SweepAlong(IEnumerable<Shape> sections, Wire pathWire, ModelSweepOptions options, IEnumerable<IShape>? given)
     {
         using var log = HistoryLog.Open();
         if (given is not null)

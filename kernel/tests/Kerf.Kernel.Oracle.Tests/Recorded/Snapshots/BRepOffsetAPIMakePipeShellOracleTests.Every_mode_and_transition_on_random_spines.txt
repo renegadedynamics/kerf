@@ -1,0 +1,12 @@
+# The port's own values in the known items of this test's replay (decision 2994), compared exactly in place of native's.
+# Written by KERF_TAPE_SNAPSHOT=1, never by hand: review the diff of every refresh in its commit.
+item	case 27 square periodic bspline Discrete RightCorner solid
+	case 27 square periodic bspline Discrete RightCorner solid status: port PipeDone/True/True
+	case 27 square periodic bspline Discrete RightCorner solid ErrorOnSurface: port 0
+	case 27 square periodic bspline Discrete RightCorner solid MakeSolid: port True
+	case 27 square periodic bspline Discrete RightCorner solid result: port 333 lines, SHA-256 E6E01160A787BD30; native 281 lines, SHA-256 9E77A8698F51CFF0
+	tape: diverges at step 2671, native call TopoDS_Shape.IsNull() where the recording has BRepTools.Write(TopoDS_Shape,string,bool,bool,TopTools_FormatVersion); the arguments' running check 1970FA1C
+	case 27 square periodic bspline Discrete RightCorner solid FirstShape: port null
+	case 27 square periodic bspline Discrete RightCorner solid LastShape: port null
+	case 27 square periodic bspline Discrete RightCorner solid Generated: port 0.1: 0.2:3 0.3:8,10,12 0.4:13,15,17 0.5:18 0.6:22,24 0.7:25 0.8:34 0.9:30 2.1: 2.2:3,18,25,30 2.3:5,20,27,32
+	tape: its body ends after 60 calls past its divergence; the arguments' running check 5F437427

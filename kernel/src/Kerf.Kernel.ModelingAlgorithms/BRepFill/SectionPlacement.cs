@@ -75,10 +75,16 @@ internal sealed class SectionPlacement
     {
         _law = law;
         _section = section;
+        _toSquarerSide = true;
         Perform(withContact, withCorrection, vertex);
     }
 
     //=================================================================================================
+
+    // Kerf (decision 84601): whether a section where two sides of the path meet goes to the one it is squarer to, for sweeps
+    // that treat corners (PipeShell). A pipe carries its section round rigidly and comes out the same from either side, to
+    // the last digits, in which it stays as OCCT has it
+    private readonly bool _toSquarerSide;
 
     private void Perform(bool withContact, bool withCorrection, in Shape vertex)
     {
@@ -199,6 +205,19 @@ internal sealed class SectionPlacement
             throw new ConstructionErrorException("Interval is not found");
         }
 
+        // Kerf (decision 84601): the point where a closed path begins is where it ends too, so a section there lies on
+        // the first edge and on the last, as one at any other corner lies on two. OCCT took whichever end the
+        // round-off of the search left nearer: the last edge, along which a section square to the first lies flat. Its choice
+        // is measured first and stands unless the section is square to the other or lies along the one found, so that what was right
+        // stays the same to the last bit
+        double closingEnd = _law.LawCount;
+        bool onClosingJoin = _toSquarerSide && _law.LawCount > 1 && _law.IsClosed()
+                             && (Math.Abs(sectionParam) < paramConfusion || Math.Abs(sectionParam - closingEnd) < paramConfusion);
+        if (onClosingJoin)
+        {
+            lawIndex2 = lawIndex1 == 1 ? _law.LawCount : 1;
+        }
+
         // Search of the <Ind1> by vertex <TheV>
         bool isVertexOnLaw = false;
         Vertex aVertex = ShapeCasts.Vertex(vertex);
@@ -239,7 +258,12 @@ internal sealed class SectionPlacement
         if (lawIndex2 != 0)
         {
             sectionPlacement.SetLocation(_law.Law(lawIndex2));
-            if (!isVertexOnLaw)
+            if (onClosingJoin)
+            {
+                var other = _law.Law(lawIndex2).GetCurve()!;
+                sectionPlacement.Perform(lawIndex2 == 1 ? other.FirstParameter() : other.LastParameter(), global::Kerf.Engine.Foundation.Precision.Confusion());
+            }
+            else if (!isVertexOnLaw)
             {
                 sectionPlacement.Perform(global::Kerf.Engine.Foundation.Precision.Confusion());
             }
@@ -251,7 +275,17 @@ internal sealed class SectionPlacement
                 }
                 sectionPlacement.Perform(SearchParam(_law, lawIndex2, aVertex), global::Kerf.Engine.Foundation.Precision.Confusion());
             }
-            if (sectionPlacement.Angle() > angle)
+            // Kerf (decision 84601): squarer to the second edge by more than round-off, or a section as square to both
+            // (in the plane that halves the corner) went to either by where the part stood. The least angle that counts
+            // is the one that moves the section's farthest point by the confusion tolerance
+            double least = _toSquarerSide ? global::Kerf.Engine.Foundation.Precision.Confusion() / sectionPlacement.HalfDiagonal : 0;
+            double otherAngle = sectionPlacement.Angle();
+            // Where a closed path begins, OCCT's choice stands for a section square to neither side: it is swept from the one
+            // found, as drawn. It goes to the other only where it is square to that one, or lies along the one found. Square
+            // means as drawn, from directions given to a few figures: half of what the nearest section meant otherwise is off (OCC1477, 0.10)
+            const double Flat = 0.1, Square = 0.05; // Radians
+            bool belongs = !onClosingJoin || otherAngle >= Math.PI / 2 - Square || angle < Flat;
+            if (otherAngle > angle + least && belongs)
             {
                 _trsf = sectionPlacement.Transformation(withContact, withCorrection);
                 _index = lawIndex2;

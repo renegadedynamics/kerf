@@ -110,7 +110,7 @@ internal partial class FilletBuilderBase
     //           (eap, Arp 9 2002, occ266)
     //=======================================================================
 
-    private void PerformOneCorner(int index, bool prepareOnSame = false)
+    private void PerformOneCorner(int index, bool prepareOnSame = false, WallEnd? wall = null)
     {
         DsDataStructure dStr = _ds.ChangeDS();
 
@@ -168,7 +168,7 @@ internal partial class FilletBuilderBase
         {
             stat = spine.LastStatus();
         }
-        bool onsame = (stat == State.OnSame);
+        bool onsame = (stat == State.OnSame) || wall is not null;
         Face fv = new(), fad = new(), fop = new();
         Edge arcpiv = new(), arcprol = new(), arcspine = new();
         if (isfirst)
@@ -201,7 +201,11 @@ internal partial class FilletBuilderBase
 
         if (onsame)
         {
-            if (!cv1.IsOnArc && !cv2.IsOnArc)
+            if (wall is { } ends)
+            {
+                iFadArc = ends.Side;
+            }
+            else if (!cv1.IsOnArc && !cv2.IsOnArc)
             {
                 throw new ConstructionErrorException("Corner OnSame : no point on arc");
             }
@@ -259,6 +263,7 @@ internal partial class FilletBuilderBase
                     break;
                 }
             }
+            Orientation inSolid = fv.Orientation; // Kerf: for a wall's end
 
             // Does the face at bout contain the Vertex ?
             bool isinface = false;
@@ -327,6 +332,13 @@ internal partial class FilletBuilderBase
                     break;
                 }
             }
+            if (wall is not null)
+            {
+                // Kerf (decision 87801): the wall's next edge isn't on the face opposite, on which the wall's surface cuts a new
+                // edge from the vertex. That edge runs on the face opposite the other way from on the wall, as in any solid
+                oArcprolop = global::Kerf.Engine.Topology.TopAbs.Compose(
+                    global::Kerf.Engine.Topology.TopAbs.Reverse(global::Kerf.Engine.Topology.TopAbs.Compose(oArcprolv, inSolid)), FaceOrientation(arcspine, fop));
+            }
             Face fFv = new();
             double tol = 0.0;
             int prol = 0;
@@ -374,7 +386,7 @@ internal partial class FilletBuilderBase
             inters = IntersUpdateOnSame(hGs, hBs, c3df, fop, fv, arcprol, vtx, isfirst,
                                                                     10 * _tolapp3d, // in
                                                                     ref fiopArc, ref cPopArc, ref p2dbout,
-                                                                    ref wop); // out
+                                                                    ref wop, within: wall is not null); // out
 
             EdgeCurve2DAdaptor? pced = new EdgeCurve2DAdaptor();
             pced.Initialize(cPadArc.Arc(), fv);
@@ -916,12 +928,12 @@ internal partial class FilletBuilderBase
             parVtx = Tool.Parameter(vtx, arcprol); // VARIANT1
             FaceInterference fiop = Fd.Interference(iFopArc);
             Point2D pop1 = new(), pop2 = new(), pv1 = new(), pv2 = new();
-            hc = Tool.CurveOnSurface(arcprol, fop, out ubid, out ubid);
+            hc = Tool.CurveOnSurface(wall is null ? arcprol : arcspine, fop, out ubid, out ubid);
             if (hc is null)
             {
                 throw new ConstructionErrorException("Failed to get p-curve of edge");
             }
-            pop1 = hc.Value(parVtx);
+            pop1 = hc.Value(wall is null ? parVtx : Tool.Parameter(vtx, arcspine));
             pop2 = fiop.PCurveOnFace().Value(fiop.Parameter(isfirst));
             hc = Tool.CurveOnSurface(arcprol, fv, out ubid, out ubid);
             if (hc is null)
@@ -4757,7 +4769,7 @@ internal static class Builder_C1
         return false;
     }
 
-    internal static bool IntersUpdateOnSame(SurfaceAdaptor? hGs, FaceSurfaceAdaptor? hBs, Curve3D? c3dFI, in Face fop, in Face fprol, in Edge eprol, in Vertex vtx, bool isFirst, double tol, ref FaceInterference fIop, ref CommonPoint cPop, ref Point2D fprolUV, ref double c3dU)
+    internal static bool IntersUpdateOnSame(SurfaceAdaptor? hGs, FaceSurfaceAdaptor? hBs, Curve3D? c3dFI, in Face fop, in Face fprol, in Edge eprol, in Vertex vtx, bool isFirst, double tol, ref FaceInterference fIop, ref CommonPoint cPop, ref Point2D fprolUV, ref double c3dU, bool within = false)
     {
         // add more or less restrictive criterions to
         // decide if the intersection is done with the face at
@@ -4765,7 +4777,7 @@ internal static class Builder_C1
         double uf = fIop.FirstParameter();
         double ul = fIop.LastParameter();
         CurveAdaptor? hc3df = null;
-        if (c3dFI.IsPeriodic)
+        if (c3dFI.IsPeriodic && !within) // Kerf: only on the contact for a wall's end (decision 87801)
         {
             hc3df = new CurveAdaptor(c3dFI);
         }

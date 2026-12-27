@@ -51,7 +51,7 @@ public static partial class ShapeExtensions
         // sub-shape came through untouched, which is what the shortcuts above produce
         var history = new ModelHistory(arg, tool);
         // Whether the kernel gave the result only because it proved it, after an attempt met a curve that ran away: another made
-        // in its place wouldn't be asked for that proof, so none is (kernel decision 86705)
+        // in its place is kept only if the kernel says the same of it (kernel decisions 86705 and 87407)
         bool proved = false;
         if (topoResult is not { } result)
         {
@@ -82,8 +82,6 @@ public static partial class ShapeExtensions
             // An invalid result is made again as a wrong one is, and fails as it did if that doesn't mend it (decision 2366)
             invalid = failure;
         }
-        if (proved && (wrong is not null || invalid is not null))
-            throw invalid ?? Failures.Wrong(result, wrong!);
         if (wrong is not null || invalid is not null)
         {
             // Made again as the kernel's checked Booleans are, the other way round, then with a fuzzy value, then with its
@@ -95,6 +93,8 @@ public static partial class ShapeExtensions
             if (!retried.TryGetValue(out var again))
                 throw Failures.Faulted(retried, () => $"{TopoUtil.BooleanName(operation)} of {Names(argList)} with {Names(toolList)}")
                       ?? invalid ?? Failures.Wrong(result, wrong!);
+            if (proved && !retried.Diagnostics.Any(static d => d.Code == BooleanDiagnostics.CurveRanAway))
+                throw invalid ?? Failures.Wrong(result, wrong!);
             foreach (var diagnostic in retried.Diagnostics)
                 if (!diagnostic.IsError)
                     WarningLog.Raise(diagnostic);

@@ -449,6 +449,7 @@ internal static partial class ChamferMeet
         ChBuilder builder = nearer.InternalBuilder();
         builder._guideTolerance = guide;
         builder._guidePerLength = perLength;
+        builder._stopsAtWalls = chamfer.InternalBuilder()._stopsAtWalls;
         for (int i = 0; i < specs.Length; i++)
         {
             EdgeChamfer spec = specs[i];

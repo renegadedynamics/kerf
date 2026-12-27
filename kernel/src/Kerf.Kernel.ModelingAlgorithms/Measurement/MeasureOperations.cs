@@ -4,11 +4,13 @@ using System.Collections.Immutable;
 using Kerf.Construction;
 using Kerf.Engine.Classification;
 using Kerf.Engine.Foundation;
+using Kerf.Engine.Geometry.Adaptors;
 using Kerf.Engine.Geometry.Bounds;
 using Kerf.Engine.Intersection.CurveSurface;
 using Kerf.Engine.Measurement;
 using Kerf.Engine.Measurement.Distance;
 using Kerf.Engine.Topology;
+using Kerf.Engine.Topology.Tools;
 using Kerf.Geometry;
 using Kerf.Meshing;
 using Kerf.Topology;
@@ -456,16 +458,36 @@ public static class MeasureOperations
         Shape s = MeshSolids.OrThrow(given, "A line's crossings");
 
         var hits = ImmutableArray.CreateBuilder<LineHit>();
-        var intersector = new CurveShapeIntersector();
-        for (intersector.Init(s, line, tolerance); intersector.More(); intersector.Next())
+        // A frozen shape's intersector is kept for the next line (decision 84203), as a curve projected point by point asks
+        // for hundreds: its faces' boxes and polyhedra don't depend on the line
+        TShape? key = s.TShape() is { IsFrozen: true } frozen && WorkingOverlay.Current is null ? frozen : null;
+        LineTool? tool = key is null ? null : LineTools.Take(key);
+        if (tool is null || !tool.Shape.IsSameAndOriented(s) || !tool.Tolerance.Equals(tolerance))
+        {
+            tool = new LineTool(s, tolerance, new CurveShapeIntersector { KeepsPolyhedra = key is not null });
+            tool.Intersector.Load(s, tolerance);
+        }
+
+        CurveShapeIntersector intersector = tool.Intersector;
+        for (intersector.Init(new CurveAdaptor(new LineCurve3D(line))); intersector.More(); intersector.Next())
         {
             hits.Add(new LineHit(intersector.Pnt(), intersector.W(), intersector.Face(), intersector.U(), intersector.V(),
                                  intersector.State()));
         }
 
+        if (key is not null)
+        {
+            LineTools.Give(key, tool, intersector.BytesKept);
+        }
+
         // Stable, so hits at one parameter keep the order OCCT found them in
         return [.. hits.OrderBy(static h => h.LineParameter)];
     }
+
+    private sealed record LineTool(Shape Shape, double Tolerance, CurveShapeIntersector Intersector);
+
+    // The last 8 shapes met by lines, in 32 MiB together (decision 84203)
+    private static readonly LentTools<TShape, LineTool> LineTools = new(8, 32L << 20);
 
     extension<TShape>(TShape shape) where TShape : struct, IShape<TShape>
     {

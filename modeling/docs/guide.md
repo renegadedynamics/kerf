@@ -907,15 +907,19 @@ Result<Patch> dome = Patch.Make([rim2], new PatchOptions { TangentTo = [side] })
   fails `modeling.patch-inexact`; one that lies outside the loop altogether fails `modeling.patch-point-outside`,
   naming the point and its distance.
 - **Tangency.** `TangentTo` makes the patch tangent (G1) to each face along the loop's edges lying on it: the face's own
-  edges, or edges lying along one. An edge along part of one, such as `edge.Trim(0, 0.5)`, is taken too where no edge of
-  the loop is matched to that face whole; beside one that is, it is passed over, so look at the report's `Edges` for
-  which were held. The angle is
-  measured with a side, from 0° (the patch carries on smoothly from the face) to 180° (it folds back over it), so a
-  patch turned the wrong way is caught too. A patch that meets a face at more than `AngularTolerance` (0.01°) fails,
-  `modeling.patch-not-tangent`, with the angle: a cylinder's top asked tangent to its side would have to turn straight
-  down, which a plate can't, and a box's top asked tangent to itself along its rim would have to fold back. A corner
-  where two such edges' faces meet at an angle (a box's top asked tangent to its walls) can't be tangent to both, and
-  fails `modeling.patch-corner-overconstrained`, naming the corners.
+  edges, or edges lying along one. An edge along part of one, such as `edge.Trim(0, 0.5)`, is taken too.
+  Beside an edge that is one of that face's edges whole, such a part is held (since 0.14.0) where the patch can be made so.
+  Where it can't, as where the loop's next edge leaves the face at its end, or most often where the patch is a plate, it is
+  passed over and the crease there stays, with the warning `modeling.patch-tangent-face` naming the edge and giving how far
+  the next edge leaves the face, to compare with `AngularTolerance`, or the crease left. Several that can't be held
+  together are all passed over, though one alone might be held. Asked `CurvatureTo`, such an edge is passed over too
+  where the next edge only bends differently from the face; `TangentTo` can still hold it. The report's `Edges` say
+  which were held. The angle is measured with a side, from 0° (the patch carries on smoothly from the face) to 180°
+  (it folds back over it), so a patch turned the wrong way is caught too. A patch that meets a face at more than
+  `AngularTolerance` (0.01°) fails, `modeling.patch-not-tangent`, with the angle: a cylinder's top asked tangent to
+  its side would have to turn straight down, which a plate can't, and a box's top asked tangent to itself along its
+  rim would have to fold back. A corner where two such edges' faces meet at an angle (a box's top asked tangent to its
+  walls) can't be tangent to both, and fails `modeling.patch-corner-overconstrained`, naming the corners.
 - **Curvature (G2).** `CurvatureTo` makes the patch tangent to each face along its edges and bending as the face bends
   there: the same normal curvature in every direction, which is the same curvature across the edge (Class-A style
   transitions, a hole closed so its highlights run on unbroken). It's measured densely along every such edge, over
@@ -967,12 +971,13 @@ Result<Patch> dome = Patch.Make([rim2], new PatchOptions { TangentTo = [side] })
   doesn't matter. One that comes within its tolerance of itself without touching is made, with the warning. The crossing is
   looked for on a grid of 96 by 96 cells over the fill, so one smaller than a cell can be missed, and a fill the check
   can't decide on is made without a word.
-- **Sides that are arcs** are blended by their control points, so a patch's shape can jump where a wide arc passes 150° or
-  300°. An exact Coons patch of arcs, mostly without the jump, is written but not in use yet. Once it is, a loop whose exact patch
-  folds or passes through itself will still be made by today's blend, where that is sound, with `modeling.patch-folds` as a
-  warning; the shape will jump there from that of a loop a little
-  different (by 0.18 to 4.8 mm on random loops 30 to 40 across, up to 12.7 % of the size). Two straight sides opposite each
-  other, joined to arcs of unlike angles, will still jump at 150° and 300°, by up to 0.13 mm.
+- **Sides that are arcs** give the exact Coons patch of them (since 0.14.0), whose shape changes smoothly as an arc widens.
+  Where that patch folds or passes through itself, about 1 random loop in 100, the older blend of the sides' control points
+  is made instead, if it is sound, with `modeling.patch-folds` as a warning. The shape jumps there from that of a loop a
+  little different (by 0.18 to 4.8 mm on random loops 30 to 40 across, up to 12.7 % of the size). Near where the blend
+  comes to cross itself too, a loop can be made or refused by turns as its bows change by a ten-thousandth; what is made is
+  sound. If the shape must be steady, patch such a loop in parts. Two straight sides opposite each other, joined to arcs of
+  unlike angles, still jump where a wide arc passes 150° or 300°, by up to 0.13 mm.
 - **When the fill is refused for its accuracy,** the message ends with the settings its finest grids would have met (`Tolerance`, `AngularTolerance`,
   `CurvatureTolerance`): give those, if they will do, or patch the loop in parts.
 - **Loops on a sphere or another quadric.** Where every edge is asked tangent to faces lying on one sphere, cylinder,
@@ -1806,6 +1811,10 @@ no warning unless the round cuts into the notch's floor (`fillet.through-wall`),
 proud of the faces there. A pocket whose near wall runs along the edge counts as the face's end: `fillet.past-face-end`,
 its limit the wall's distance from the edge.
 
+**A chamfer stops where its edge ends.** Where that is at a wall, the wall's surface ends it; between two walls, the one
+the edge runs into most squarely. Beside some walls it can't be stopped yet, as one that reaches less far down beside the
+edge than the chamfer does: it runs on past, with the warning `fillet.past-edge-end`. Fillets are not checked for this.
+
 **A fillet or chamfer that reaches something on a face beside its edges**: a pocket or a hole is cut through it, as if
 drilled after it. A pin or a boss has no such answer, and fails, the message naming it and, where the faces are flat or
 square to one another, the size under which the blend keeps clear of it (the `limit` of the kernel's
@@ -1922,7 +1931,16 @@ limit is where they leave nothing of the face. On angled prisms the fillets at t
 prism's every edge to a capsule at its inradius, one top edge whose fillet ends on two faces at each end, three edges at a
 corner. Two fillets or chamfers meeting at a corner whose faces meet at different angles (an upright and a top edge of a
 hexagonal prism) are checked against each edge's own: where OCCT's corner comes out wrong, from 4.33 on a prism of radius
-5, the chamfer is built from its planes instead and the fillet fails, saying so.
+5, the chamfer is built from its planes instead, and the fillet as what its two rounds leave in common. A fillet whose
+corner can't be built so fails, saying which corner and how far off it would be.
+
+**Where four edges or more meet at a corner,** as at a pyramid's tip, every edge rounded by one radius leaves the ball's
+skin; anything else leaves the mitre. The ball's skin is what a ball of that radius touches as it rolls in the corner,
+and the mitre is what each round would leave alone, in common: some of the edges, or all of them with radii that differ.
+A corner of three edges keeps the same rule, but for three rounds whose radii differ, which are blended into one
+another. What can't be built so (a convex edge with a concave one, every edge among curved faces) is filled with a
+smooth patch that is only near the round, with the warning `fillet.corner-patched`: it names the corner, and its values
+`off` and `radius` say how far off the patch is. Radii less than 1e-7 apart count as one.
 
 **Chamfers at their limit where faces close to a point or a line** are built on a box, a prism or any convex solid of
 flat faces, for one length on both faces: a 10 mm cube with every edge chamfered 5 is the octahedron of its faces'
@@ -2230,8 +2248,10 @@ if (tooLarge.TryGetValue(DiagnosticValue.Limit, out double most))
   if one was made, to look at.
 - **A Boolean whose volume proves it wrong, or whose result isn't valid, is made again before it fails:** with its
   inputs the other way round, then with a fuzzy value of ten times their largest tolerance, then a thousand times, then
-  with each crossing near a vertex given a vertex of its own. A retry that passes is the result, with the warning
-  `boolean.retried-with-inputs-swapped`, `boolean.retried-with-fuzzy-tolerance` (which names the value) or `boolean.retried-with-separate-crossing-vertices`: in
+  with each crossing near a vertex given a vertex of its own, then with several tools taken in turn, then with the seams of
+  its curved faces moved away from where they cross. A retry that passes is the result, with the warning
+  `boolean.retried-with-inputs-swapped`, `boolean.retried-with-fuzzy-tolerance` (which names the value),
+  `boolean.retried-with-separate-crossing-vertices`, `boolean.retried-one-after-another` or `boolean.retried-with-seams-turned`: in
   `Diagnostics` from `Add`, `Subtract` and `Intersect`, and on the object made by them and by the operators
   (`Warnings`).
   A retry is checked as the first attempt was, at the fuzzy value you asked for (none by default), so a fuzzy value
