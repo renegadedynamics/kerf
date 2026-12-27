@@ -47,8 +47,9 @@
     ten-thousandth of the bow wide. What is made there is sound. If yours is one, patch it in parts.
   - Some loops refused as folded, with or without arcs, whose normal only turns sharply (corrugated roofs), are now made:
     the proof decides, not the grid of normals (decision 84302).
-  - Such patches take about half as long to make as in the release before at the median, 1.8 times at worst. `Hollow` of a
-    solid with one takes 2.1 to 2.7 times as long where all four sides are arcs, 1.0 to 1.6 with fewer.
+  - Such patches take about half as long to make as in the release before at the median, 1.9 times at worst. `Hollow` of a
+    solid with one takes 2.1 to 2.7 times as long in total where all four sides are arcs (3.8 for one solid), 1.0 to 1.6
+    with fewer (2.5).
   - `Hollow` can refuse a solid it took before: 1 of 309 tried, and none of the 147 ordinary ones.
   - Splines whose opposite sides have unlike knots are blended by control points as before, up to 1.9 mm off the Coons
     formula.
