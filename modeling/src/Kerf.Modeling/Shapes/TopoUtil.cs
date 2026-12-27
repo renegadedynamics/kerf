@@ -401,9 +401,9 @@ internal static partial class TopoUtil
     /// tolerance, OCCT works on a copy rather than changing it), and not simplified (the modelling layer's own clean does that).
     /// </summary>
     /// <remarks>A section is OCCT's plain one unless <paramref name="options"/> say otherwise: not approximated, its edges
-    /// without curves on the faces.</remarks>
+    /// without curves on the faces. <paramref name="retry"/> false leaves one that lost an edge as it is, for a caller with a quicker way to tell what of it is right.</remarks>
     internal static Result<ShapeWithHistory<Shape>> Boolean(BooleanKind operation, IReadOnlyList<Shape> args,
-                                                                      IReadOnlyList<Shape> tools, BooleanOptions? options = null)
+                                                                      IReadOnlyList<Shape> tools, BooleanOptions? options = null, bool retry = true)
     {
         // BoolOp checks what comes out of the clean, once
         var o = options is null ? Unsimplified : options with { Simplify = false, CheckResult = false };
@@ -420,7 +420,7 @@ internal static partial class TopoUtil
         // attempt's warnings carried with the retry's, and fails with that error if none of those ways keeps it: every
         // unchecked common, cut and fuse of the layer, not only BoolOp's (kernel decision 3343). So is one whose solids couldn't be
         // built, or that met a point it couldn't place, which the kernel makes again only when it checks (kernel decision 87405)
-        if (result.Error?.Code is { } code && (code == BooleanDiagnostics.SectionEdgeLost || code == SolidBuilderFailed || code == MeasurementDiagnostics.ClassificationUnknown)
+        if (retry && result.Error?.Code is { } code && (code == BooleanDiagnostics.SectionEdgeLost || code == SolidBuilderFailed || code == MeasurementDiagnostics.ClassificationUnknown)
             && operation is BooleanKind.Fuse or BooleanKind.Cut or BooleanKind.Common)
         {
             var again = BooleanOperations.RetryWithVolumeCheck(operation switch

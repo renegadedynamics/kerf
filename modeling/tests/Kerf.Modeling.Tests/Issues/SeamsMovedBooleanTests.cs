@@ -212,6 +212,23 @@ public class SeamsMovedBooleanTests
         AllRight(bar, At(new Sphere(3.193091370881007), new Point3D(9.404069316347863, 3.193091370881007, 1.7276444079029138), new Direction3D(0, -1, 0), new Direction3D(1, 0, 0)), 41.64964, 0.0005);
     }
 
+    /// <summary>
+    /// Four balls that share 0.0019 each with a cone's tip, a curve running away on the way: refused where the proof asked only at
+    /// points spread over the boxes, as none of 512 hit what they share, and proved by points under the faces (decision 87401).
+    /// </summary>
+    [Fact]
+    public void Four_balls_that_share_a_sliver_with_a_cone_s_tip()
+    {
+        Part cone = new Cone(12.502765118844232, 0, 14.86871671437692, align: Up);
+        Part ball = At(new Sphere(0.9334064210658126), new Point3D(-0.5055214229643058, -0.6970515314559538, 15.234615363148578),
+                       new Direction3D(0.541587685230486, 0.7467824473073836, -0.38600356941390945), new Direction3D(0.22661831379960257, 0.3124786319908989, 0.9224972869335286));
+        Part[] balls = [.. Enumerable.Range(0, 4).Select(i => (Part)(Placement.Rotation(Axis3D.ZAxis, Angle.FromDegrees(90 * i)) * ball))];
+        Result<Part> cut = cone.Subtract(balls), fuse = cone.Add(balls);
+        Assert.Equal(2433.95699497, cut.Value.Volume, 1e-6);
+        Assert.Equal(2445.40621851, fuse.Value.Volume, 1e-6);
+        Assert.True(cut.Value.IsValid && fuse.Value.IsValid);
+    }
+
     /// <summary>The seams moved are the old ones' images, and the faces the inputs' own, in the history.</summary>
     [Fact]
     public void The_history_runs_through_the_seams_moved()

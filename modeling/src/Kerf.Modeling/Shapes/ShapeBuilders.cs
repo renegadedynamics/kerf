@@ -33,6 +33,7 @@ internal static class ShapeBuilders
     internal static Edge CircularEdge(double radius, Frame3D? plane = null, Angle? startAngle = null, Angle? endAngle = null,
                                   AngularDirection angularDirection = AngularDirection.Counterclockwise)
     {
+        Checks.Size(radius, "A circle's radius");
         Frame3D planeFrame = plane ?? Frame3D.XY;
         var ax2 = planeFrame;
         var circle = new Circle3D(ax2, radius);
@@ -50,6 +51,8 @@ internal static class ShapeBuilders
     internal static Edge EllipticalEdge(double xRadius, double yRadius, Frame3D? plane = null, Angle? startAngle = null, Angle? endAngle = null,
                                    AngularDirection angularDirection = AngularDirection.Counterclockwise)
     {
+        Checks.Size(xRadius, "An ellipse's X radius");
+        Checks.Size(yRadius, "An ellipse's Y radius");
         Frame3D planeFrame = plane ?? Frame3D.XY;
         var origin = planeFrame.Origin;
         var zDir = planeFrame.ZDirection.ToDirection();
@@ -102,7 +105,12 @@ internal static class ShapeBuilders
     /// <param name="scale">Scale the tangents to the derivative of the Lagrange interpolation, using only their direction.</param>
     /// <param name="tolerance">How close points and how short tangents may be.</param>
     internal static Edge SplineEdge(IReadOnlyList<Point3D> points, IReadOnlyList<Vector3D?>? tangents = null, bool periodic = false,
-                                  IReadOnlyList<double>? parameters = null, bool scale = true, double tolerance = 1e-6)
+                                  IReadOnlyList<double>? parameters = null, bool scale = true, double tolerance = 1e-6) =>
+        EdgeExtensions.FromCurve(SplineCurve(points, tangents, periodic, parameters, scale, tolerance));
+
+    /// <summary>The curve of <see cref="SplineEdge"/>.</summary>
+    internal static BSplineCurve3D SplineCurve(IReadOnlyList<Point3D> points, IReadOnlyList<Vector3D?>? tangents = null, bool periodic = false,
+                                               IReadOnlyList<double>? parameters = null, bool scale = true, double tolerance = 1e-6)
     {
         var pnts = points.Select(p => p).ToArray();
         if (parameters is not null && parameters.Count != points.Count + (periodic ? 1 : 0))
@@ -136,7 +144,7 @@ internal static class ShapeBuilders
         var interpolated = BSplineCurve3D.Interpolate(pnts, options);
         if (!interpolated.TryKeep(out var curve))
             throw Failures.Expected(ModelingDiagnostics.SplineFailed, "No B-spline passes through the points.", interpolated.Diagnostics);
-        return EdgeExtensions.FromCurve(curve);
+        return curve;
     }
 
     // Before D3, the public Edge.MakeThreePointArc
@@ -161,7 +169,8 @@ internal static class ShapeBuilders
 
     // Before D3, the public Edge.MakeHelix
     /// <summary>
-    /// A helix of a given pitch, height and radius, on a cylinder or, with a cone <paramref name="coneAngle"/> (degrees), on a cone.
+    /// A helix of a given pitch, height and radius, on a cylinder or, with a <paramref name="coneAngle"/>, on a cone. The pitch
+    /// is measured along the axis, as the height is, on a cone too (decision 87602).
     /// </summary>
     internal static Edge HelixEdge(double pitch, double height, double radius, Point3D? center = null, Vector3D? normal = null,
                                  Angle coneAngle = default, bool leftHanded = false)
@@ -173,9 +182,11 @@ internal static class ShapeBuilders
         Surface surface = coneAngle.Degrees == 0.0
             ? new CylindricalSurface(ax3, radius)
             : new ConicalSurface(ax3, coneAngle, radius);
-        // A segment in the surface's (u, v) domain
-        var lineDir = new Vector3D((leftHanded ? -1 : 1) * 2 * Math.PI, pitch, 0).Normalized();
-        var lineLength = height / lineDir.Y / Math.Cos(coneAngle.Degrees * Constants.DegToRad);
+        // A segment in the surface's (u, v) domain. A cone's v runs along its slope, so both the pitch and the height, which
+        // are along the axis, are longer there
+        var cos = Math.Cos(coneAngle.Degrees * Constants.DegToRad);
+        var lineDir = new Vector3D((leftHanded ? -1 : 1) * 2 * Math.PI, pitch / cos, 0).Normalized();
+        var lineLength = height / lineDir.Y / cos;
         var origin2d = new Point2D(0, 0);
         var dir2d = new Direction2D(lineDir.X, lineDir.Y);
         var line = new LineCurve2D(origin2d, dir2d);
@@ -262,7 +273,7 @@ internal static class ShapeBuilders
         return (Shell)CleanKeepingValid(built.Shape);
     }
 
-    // A sweep's result cleaned, unless cleaning would make it invalid (ACT review 2: a closed path whose closing join turns
+    // A sweep's result, or an extrusion's or a revolution's up to a target, cleaned, unless cleaning would make it invalid (ACT review 2: a closed path whose closing join turns
     // below the join tolerance came back unorientable, a solid, or as one face, a shell, once its near-coplanar faces there
     // were unified); then as swept, saying it wasn't cleaned. Never an invalid shape as made: one that comes from the kernel
     // invalid is refused (kerf.invalid-result), solid or shell (review 3: the shell's own clean went unchecked)
@@ -273,9 +284,9 @@ internal static class ShapeBuilders
             return cleaned;
         var report = swept.Validate();
         if (!report.IsValid)
-            throw Failures.Invalid(swept, report, "the sweep");
+            throw Failures.Invalid(swept, report, "the result");
         WarningLog.Raise(Diagnostic.Warning(ModelingDiagnostics.NotCleaned,
-            $"Unable to clean {swept.Describe()}: cleaning it made it invalid, so it is kept as swept, with its extra faces").WithShapes(swept));
+            $"Unable to clean {swept.Describe()}: cleaning it made it invalid, so it is kept as it was made, with its extra faces").WithShapes(swept));
         return swept;
     }
 

@@ -180,6 +180,9 @@ public sealed class ShapeMesh
     public MeshOptions Options { get; }
 
     /// <summary>Every face's nodes, x, y, z each.</summary>
+    /// <remarks>Global coordinates in single precision, about seven digits: a kilometre (1e6 mm) from the origin they are
+    /// rounded by up to 0.03 mm. For a viewer of a part far from the origin, mesh it without its placement
+    /// (<c>shape.Located(new Placement())</c>) and draw the mesh at it; <see cref="PointPositions"/> are in double precision.</remarks>
     public ReadOnlyMemory<float> NodePositions { get; }
 
     /// <summary>The unit normal at each node, x, y, z each, facing out of the face as oriented in the shape.</summary>
