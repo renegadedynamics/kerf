@@ -2,7 +2,7 @@
 
 - **Parts drawn near the origin and placed far from it are now worked on near it** (kernel decisions 87701 to 87706):
   `Add`, `Subtract`, `Intersect`, `Split`, `Clean`, `Offset`, `Hollow`, `OffsetFaces`, `Extrude`, `Revolve`, `Rib`, `Web`,
-  `Chamfer` and `Fillet`, where the parts together are further than 1,024 times their size from the origin. Of
+  `Chamfer` and `Fillet` (each edge's own radius and radius laws included), where the parts together are further than 1,024 times their size from the origin. Of
   980 operations tried on parts placed 100 m to 100 km off, 9 were refused and 160 gave another count of edges or faces, or a
   vertex elsewhere, than the same operation near the origin, nearly all of them edges left in two (their volumes were
   right); now none of the 980 is refused and 2 differ, by vertices on an edge. What is refused near the origin is refused far off too,

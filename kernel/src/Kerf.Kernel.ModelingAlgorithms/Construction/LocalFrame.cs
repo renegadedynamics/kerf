@@ -93,18 +93,25 @@ public sealed partial class LocalFrame
     /// copy's fails for a reason of accuracy (<paramref name="accuracyFailure"/>) and that succeeds, or where the result
     /// moved back isn't valid and that is. With <paramref name="check"/> the result moved back is checked again: moving
     /// rounds every coordinate to the grid where the shape is, and a result valid near the origin can be past its stored
-    /// tolerances there.
+    /// tolerances there. Where <paramref name="unplaced"/> is given, which takes a shape's placements into its geometry, the copy
+    /// of a shape that has any is made so (<see cref="Unlocated"/>).
     /// </summary>
     internal static Result<ShapeWithHistory<Shape>> Run(Shape input, Vector3D shift,
                                                        Func<Shape, Func<Shape, Shape>, Result<ShapeWithHistory<Shape>>> operation,
                                                        Func<Result<ShapeWithHistory<Shape>>> inPlace,
-                                                       Func<Diagnostic, bool> accuracyFailure, bool check)
+                                                       Func<Diagnostic, bool> accuracyFailure, bool check, Func<Shape, Shape?>? unplaced = null)
     {
-        if (!input.Transformed(Transform3D.Translation(shift), copyGeometry: true).TryGetValue(out ShapeWithHistory<Shape>? there))
+        Shape near = input;
+        Dictionary<Shape, Shape>? copyOf = unplaced is not null ? Unlocated(input, shift, unplaced, out near) : null;
+        if (copyOf is null)
         {
-            return inPlace();
+            if (!input.Transformed(Transform3D.Translation(shift), copyGeometry: true).TryGetValue(out ShapeWithHistory<Shape>? there))
+            {
+                return inPlace();
+            }
+            copyOf = Copies(input, there);
+            near = there.Shape;
         }
-        Dictionary<Shape, Shape> copyOf = Copies(input, there);
         var givenOf = new Dictionary<Shape, Shape>(ShapeComparer.Same);
         foreach (var (given, copy) in copyOf)
         {
@@ -121,7 +128,7 @@ public sealed partial class LocalFrame
         Fits? fits;
         try
         {
-            (made, fits) = Isolated(() => operation(there.Shape, ToCopy));
+            (made, fits) = Isolated(() => operation(near, ToCopy));
         }
         catch (UnmappedException)
         {
@@ -277,6 +284,129 @@ public sealed partial class LocalFrame
         return built is not null
             ? Result<ShapeWithHistory<Shape>>.Invalid(built, diagnostics)
             : Result<ShapeWithHistory<Shape>>.Failure(diagnostics);
+    }
+
+    /// <summary>
+    /// The copy near the origin of a shape that has placements in it, and the input's sub-shapes with their copies; null where
+    /// it has none, or the copy can't be made or proved (the caller then copies as before). A shape moved far away the usual
+    /// way keeps its geometry where it was made, under a placement: the copy by transformation moves that geometry by the
+    /// shift and leaves the placement, so that the geometry is as far off the other way and every point of it, read through
+    /// the placement, is rounded as it was far away. Near the origin in name only: a varying fillet 1e6 away was refused as
+    /// off its round (lane VRF, review 2). Here the shift goes into the placements first, where a move far and a move back
+    /// cancel exactly, and the placements are then taken into the geometry (<paramref name="unplaced"/>, the caller's, as healing isn't Core's to use).
+    /// </summary>
+    private static Dictionary<Shape, Shape>? Unlocated(Shape input, Vector3D shift, Func<Shape, Shape?> unplaced, out Shape near)
+    {
+        near = input;
+        if (SubShapes(input).All(static s => s.Placement.IsIdentity))
+        {
+            return null;
+        }
+        Shape there;
+        try
+        {
+            if (unplaced(input.Moved(Transform3D.Translation(shift))) is not { } taken)
+            {
+                return null;
+            }
+            there = taken;
+        }
+        catch (Exception e) when (e is not OutOfMemoryException and not OperationCanceledException)
+        {
+            return null;
+        }
+        if (SubShapes(there).Any(static s => !s.Placement.IsIdentity))
+        {
+            return null;
+        }
+        // Paired in the order an explorer meets them, each pair proved: a vertex by where it is, the others by their children
+        var copyOf = new Dictionary<Shape, Shape>(ShapeComparer.Same);
+        bool Proved(Shape given, Shape copy)
+        {
+            if (given.Type != copy.Type || given.Orientation != copy.Orientation)
+            {
+                return false;
+            }
+            if (given.Type == ShapeKind.Vertex)
+            {
+                Point3D a = Kerf.Engine.Topology.Brep.Tool.Pnt(ShapeCasts.Vertex(given)), b = Kerf.Engine.Topology.Brep.Tool.Pnt(ShapeCasts.Vertex(copy));
+                double reach = Math.Max(Math.Abs(a.X), Math.Max(Math.Abs(a.Y), Math.Abs(a.Z)));
+                return a.Translated(shift).DistanceTo(b) <= Kerf.Engine.Topology.Brep.Tool.Tolerance(ShapeCasts.Vertex(given)) + 64 * DoubleEpsilon * reach;
+            }
+            var x = new Iterator(given);
+            var y = new Iterator(copy);
+            for (; x.More() && y.More(); x.Next(), y.Next())
+            {
+                if (!copyOf.TryGetValue(x.Value(), out Shape mapped) || !mapped.IsSame(y.Value()) || x.Value().Orientation != y.Value().Orientation)
+                {
+                    return false;
+                }
+            }
+            return !x.More() && !y.More();
+        }
+        foreach (ShapeKind kind in Kinds.Reverse())
+        {
+            List<Shape> given = OfKind(input, kind), copies = OfKind(there, kind);
+            if (given.Count != copies.Count)
+            {
+                return null;
+            }
+            for (int i = 0; i < given.Count; i++)
+            {
+                if (!Proved(given[i], copies[i]))
+                {
+                    return null;
+                }
+                copyOf[given[i]] = copies[i];
+            }
+        }
+        // Compounds are none of the kinds above, and an explorer doesn't look for one inside another: they are paired from
+        // the given shape down, child by child, each child a compound paired the same way or a shape proved above. Two
+        // instances of a part in a compound are a compound in a compound, which had no copy, so that the whole had none
+        // and was copied as before: a law on one of two instances 1e6 away was refused as off its round (review 3)
+        bool Nested(Shape given, Shape copy)
+        {
+            if (given.Type != ShapeKind.Compound)
+            {
+                return Proved(given, copy);
+            }
+            if (copy.Type != ShapeKind.Compound || given.Orientation != copy.Orientation)
+            {
+                return false;
+            }
+            var x = new Iterator(given);
+            var y = new Iterator(copy);
+            for (; x.More() && y.More(); x.Next(), y.Next())
+            {
+                if (copyOf.TryGetValue(x.Value(), out Shape mapped))
+                {
+                    if (!mapped.IsSame(y.Value()) || x.Value().Orientation != y.Value().Orientation)
+                    {
+                        return false;
+                    }
+                }
+                else if (x.Value().Type != ShapeKind.Compound || !Nested(x.Value(), y.Value()))
+                {
+                    return false;
+                }
+            }
+            if (x.More() || y.More())
+            {
+                return false;
+            }
+            copyOf[given] = copy;
+            return true;
+        }
+        if (!copyOf.ContainsKey(input))
+        {
+            if (!Nested(input, there))
+            {
+                return null;
+            }
+            copyOf[input] = there;
+        }
+        near = there;
+        return copyOf;
     }
 
     /// <summary>

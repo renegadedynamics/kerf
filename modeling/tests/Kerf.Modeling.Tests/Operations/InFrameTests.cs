@@ -4,6 +4,7 @@ using System.Reflection;
 using System.Text.RegularExpressions;
 using Kerf.Booleans;
 using Kerf.Construction;
+using Kerf.Fillets;
 using Kerf.Layers;
 using Kerf.Measurement;
 
@@ -49,6 +50,7 @@ public class InFrameTests
             "ExtrudeNear: faces moved, walled moved, amount -, until -, target moved, options moved",
             "FacesOffsetNear: target moved, faces moved, distance -",
             "FilletNear: target moved, objects moved, radius -, options -",
+            "FilletsNear: shape moved, specs moved, options -",
             "HollowNear: target moved, thickness -, options moved",
             "IntersectNear: shape moved, others moved, tolerance -, includeTouched -",
             "OffsetNear: objects moved, amount -, options moved",
@@ -77,7 +79,7 @@ public class InFrameTests
     private static readonly Dictionary<string, string> PublicOperations = new()
     {
         ["Add"] = "BoolOpNear", ["Subtract"] = "BoolOpNear", ["Intersect"] = "BoolOpNear", ["Chamfer"] = "ChamferNear, CornerToolsNear", ["Clean"] = "CleanNear",
-        ["Extrude"] = "ExtrudeNear", ["Fillet"] = "FilletNear", ["Hollow"] = "HollowNear", ["Offset"] = "OffsetNear", ["OffsetFaces"] = "FacesOffsetNear",
+        ["Extrude"] = "ExtrudeNear", ["Fillet"] = "FilletNear, FilletsNear", ["Hollow"] = "HollowNear", ["Offset"] = "OffsetNear", ["OffsetFaces"] = "FacesOffsetNear",
         ["Revolve"] = "RevolveNear, RevolveUntilNear", ["Rib"] = "RibsNear", ["Web"] = "RibsNear", ["Split"] = "BoolOpNear, SplitSortedNear",
         ["CutHole"] = "BoolOpNear", ["CutCounterBoreHole"] = "BoolOpNear", ["CutCounterSinkHole"] = "BoolOpNear",
         ["Draft"] = Later, ["FullRound"] = Later, ["Loft"] = Later, ["SurfaceLoft"] = Later, ["Pipe"] = Later, ["Sweep"] = Later, ["Section"] = Later, ["Thicken"] = Later,
@@ -288,9 +290,75 @@ public class InFrameTests
         ["chamfer corners"] = w => { var p = Plate(w); return Get(Chamfer(p, p.Vertices().Take(2), 2)); },
         ["chamfer a sketch"] = w => { var k = K(w, new Rectangle(30, 20)); return Get(Chamfer(k, k.Vertices().Take(2), 2)); },
         ["fillet"] = w => { var p = Plate(w); return Get(Fillet(p, p.Edges(), 2)); },
+        ["fillet, from one radius to another"] = w => { var (one, other) = LongTopEdges(P(w, new Box(30, 20, 10)), w, out var p); return Get(Fillet(p, [new EdgeFillet(one, 1, 2.5), new EdgeFillet(other, 2)])); },
+        ["fillet, a law along a chain"] = w => { var p = Rounded(w); return Get(Fillet(p, [ChainEdge(w, p)], RadiusLaw.Smooth(1, 2))); },
+        ["fillet, a radius for each edge at the corners"] = w => EachItsOwn(w),
         ["fillet a sketch"] = w => { var k = K(w, new Rectangle(30, 20)); return Get(Fillet(k, k.Vertices(), 2)); },
         ["fillet a curve"] = w => { var c = C(w, new Polyline([new(0, 0, 0), new(20, 0, 0), new(20, 10, 0)])); return Get(Fillet(c, c.Vertices(), 2)); },
     };
+
+    // The two long edges of the top, the one along y = -10 first
+    private static (Edge One, Edge Other) LongTopEdges(Part made, Placement w, out Part part)
+    {
+        part = made;
+        Edge Near(Point3D p) => made.Edges().MinBy(e => e.Center().DistanceTo(w.Transform * p));
+        return (Near(new(0, -10, 5)), Near(new(0, 10, 5)));
+    }
+
+    // Two uprights of one side rounded, so that its top edges are a tangent chain; drawn near and placed
+    private static Part Rounded(Placement w)
+    {
+        Part box = new Box(30, 20, 10);
+        return P(w, Get(Fillet(box, box.Edges().Where(e => Math.Abs(e.Center().Z) < 0.1 && e.Center().Y < 0), 3)));
+    }
+
+    private static Edge ChainEdge(Placement w, Part p) => p.Edges().MinBy(e => e.Center().DistanceTo(w.Transform * new Point3D(0, -10, 5)));
+
+    // Three edges at a corner, each with a radius of its own: what fills it doesn't quite reach the rounds, which is warned of
+    private static Part EachItsOwn(Placement w)
+    {
+        var p = P(w, new Box(60, 40, 20));
+        var corner = w.Transform * new Point3D(-30, -20, 10);
+        EdgeFillet On(double x, double y, double z, double radius, double end)
+        {
+            var edge = p.Edges().MinBy(e => e.Center().DistanceTo(w.Transform * new Point3D(x, y, z)));
+            return edge.PositionAt(0).DistanceTo(corner) < 1 ? new(edge, radius, end) : new(edge, end, radius);
+        }
+        return Get(Fillet(p, [On(0, -20, 10, 3, 5), On(-30, 0, 10, 4, 4.5), On(-30, -20, 0, 1, 5)]));
+    }
+
+    /// <summary>A fillet's radii by edge or law: its warnings and refusals name the places the caller knows, and its positions along a
+    /// chain, radii and limits are what they are near the origin.</summary>
+    [Fact]
+    public void A_varying_fillet_says_far_off_what_it_says_near()
+    {
+        var by = At(40000, -20000, 60000);
+        Assert.NotNull(LocalFrame.For([P(by, new Box(30, 20, 10)).Shape]));
+        static string Shifted(string message) => Regex.Replace(message, @"\((-?[\d.]+), (-?[\d.]+), (-?[\d.]+)\)", m =>
+        {
+            double Of(int i, double d) => double.Parse(m.Groups[i].Value, System.Globalization.CultureInfo.InvariantCulture) + d;
+            return string.Create(System.Globalization.CultureInfo.InvariantCulture, $"({Of(1, 40000):G6}, {Of(2, -20000):G6}, {Of(3, 60000):G6})");
+        });
+        // How near a round is to its ball's surface is a figure of rounding
+        static string Told(string message) => Regex.Replace(message, @"within [\d.E+-]+", "within");
+
+        var (near, far) = (EachItsOwn(Placement.Identity).Warnings, EachItsOwn(by).Warnings);
+        Assert.Contains(near, d => d.Code == FilletDiagnostics.CornerPatched && Shifted(d.Message) != d.Message);
+        Assert.Equal(near.Select(d => $"{d.Code} {Told(Shifted(d.Message))}"), far.Select(d => $"{d.Code} {Told(d.Message)}"));
+        Assert.All(far.SelectMany(d => d.Shapes).Where(s => s.IsVertex()), v => Assert.True(v.BoundsOrThrow().Center.X > 39000));
+
+        Result<Part> Refused(Placement w) { var p = Rounded(w); return Fillet(p, [ChainEdge(w, p)], RadiusLaw.Linear(1, 25)); }
+        var (no, noFar) = (Refused(Placement.Identity), Refused(by));
+        Assert.True(no.IsFailure && noFar.IsFailure);
+        Assert.NotEqual(no.Error!.Message, Shifted(no.Error.Message));
+        Assert.Equal(Shifted(no.Error.Message), noFar.Error!.Message);
+        foreach (var (a, b) in no.Diagnostics.Zip(noFar.Diagnostics))
+        {
+            Assert.Equal((a.Code, Shifted(a.Message)), (b.Code, b.Message));
+            Assert.Equal(a.TryGetValue(DiagnosticValue.Limit, out double one), b.TryGetValue(DiagnosticValue.Limit, out double other));
+            Assert.Equal(one, other, 1e-9);
+        }
+    }
 
     public static TheoryData<string, double> FarCases
     {
@@ -406,7 +474,35 @@ public class InFrameTests
         return work();
     }
 
-    public static TheoryData<string> CaseNames => [.. Cases.Keys];
+    // The kernel copies a part far off for a radius that varies, and so far off, without the frame, its placements are all lost: those
+    // of these are compared with the near result's below
+    private static readonly string[] Varying = [.. Cases.Keys.Where(k => k.StartsWith("fillet, ", StringComparison.Ordinal))];
+
+    public static TheoryData<string> CaseNames => [.. Cases.Keys.Except(Varying)];
+
+    public static TheoryData<string> VaryingNames => [.. Varying];
+
+    /// <summary>What a fillet of varying radii gives far off is placed as near the origin: what was the part's by the part's placement, and
+    /// what was made by none.</summary>
+    [Theory]
+    [MemberData(nameof(VaryingNames))]
+    public void A_varying_fillet_is_placed_as_near_the_origin(string name)
+    {
+        Placement home = At(5, 6, 7), far = World(2.5e5), there = far * home.Inverted();
+        var (near, made) = (Cases[name](home).Shape, Cases[name](far).Shape);
+        Assert.NotNull(LocalFrame.For([made]));
+        static List<Shape> All(Shape s) => [s, .. s.Solids().Select(x => (Shape)x), .. s.Shells().Select(x => (Shape)x), .. s.Faces().Select(x => (Shape)x),
+            .. s.Wires().Select(x => (Shape)x), .. s.Edges().Select(x => (Shape)x), .. s.Vertices().Select(x => (Shape)x)];
+        var (ones, others) = (All(near), All(made));
+        Assert.Equal(ones.Count, others.Count);
+        foreach (var (one, other) in ones.Zip(others))
+        {
+            Assert.True((there.Transform * one.BoundsOrThrow().Center).DistanceTo(other.BoundsOrThrow().Center) < 20, "another order");
+            var expected = one.Placement.IsIdentity ? Placement.Identity : there * one.Placement;
+            Assert.Equal(one.Placement.IsIdentity, other.Placement.IsIdentity);
+            Assert.True(expected.Origin.IsNear(other.Placement.Origin, 1e-6), $"{name}, {one.Type}: {other.Placement.Origin}, not {expected.Origin}");
+        }
+    }
 
     [Theory]
     [MemberData(nameof(CaseNames))]

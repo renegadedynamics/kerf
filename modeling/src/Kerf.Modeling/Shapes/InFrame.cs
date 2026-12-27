@@ -97,7 +97,7 @@ internal static class InFrame
         if (typeof(IShape).IsAssignableFrom(type) && type.IsValueType)
             return true;
         if (type == typeof(Point3D) || type == typeof(Frame3D) || type == typeof(Axis3D) || type == typeof(Placement)
-            || type == typeof(PlaceOrShape) || typeof(IHoldsPlaces).IsAssignableFrom(type))
+            || type == typeof(PlaceOrShape) || type == typeof(Kerf.Fillets.EdgeFillet) || typeof(IHoldsPlaces).IsAssignableFrom(type))
             return true;
         // A vector is a direction or a distance along one. A point given as a vector would be wrong here: give the point
         if (type.IsPrimitive || type.IsEnum || type == typeof(string) || type == typeof(Angle) || type == typeof(Vector3D) || type == typeof(Direction3D)
@@ -126,6 +126,11 @@ internal static class InFrame
                 return new PlaceOrShape(Moved(other.Held, by)!);
             case IReadOnlyList<PlaceOrShape> others:
                 return others.Select(o => (PlaceOrShape)Moved(o, by)!).ToList();
+            case Kerf.Fillets.EdgeFillet fillet:
+                // Its radius, or its law's, is by lengths along the chain, which don't move
+                return fillet with { Edge = Relocation.Of(fillet.Edge, by) };
+            case IReadOnlyList<Kerf.Fillets.EdgeFillet> fillets:
+                return fillets.Select(f => (Kerf.Fillets.EdgeFillet)Moved(f, by)!).ToList();
             case IHoldsPlaces options:
                 return options.Moved(by);
         }

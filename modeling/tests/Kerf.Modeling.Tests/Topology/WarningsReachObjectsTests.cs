@@ -193,6 +193,9 @@ public class WarningsReachObjectsTests(ITestOutputHelper output)
             _ when type == typeof(Face) && shape.Faces().Count > 0 => shape.Faces()[0],
             _ when type == typeof(Vertex) && shape.Vertices().Count > 0 => shape.Vertices()[0],
             _ when type == typeof(IEnumerable<Edge>) => shape.Edges().ToList(),
+            _ when type == typeof(Kerf.Fillets.RadiusLaw) => Kerf.Fillets.RadiusLaw.ChordWidth(1),
+            _ when type == typeof(IEnumerable<Kerf.Fillets.EdgeFillet>) && shape.Edges().Count > 0 =>
+                new List<Kerf.Fillets.EdgeFillet> { new(shape.Edges()[0], 1, 0.5) },
             _ when type == typeof(IEnumerable<Face>) => shape.Faces().ToList(),
             _ when type == typeof(IEnumerable<Vertex>) => shape.Vertices().ToList(),
             _ when type.IsEnum => Enum.GetValues(type).GetValue(0),

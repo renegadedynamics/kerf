@@ -571,6 +571,51 @@ public static partial class Operations
         return (Part)FilletCore(Given(target), list, radius, target as ModelShape, options);
     }
 
+    // The edges filleted each as its spec says, or along their chains by laws: the body of Fillet's overloads for them and of the
+    // objects' shorthands
+    internal static Part EdgeFilletsOrThrow(IShape target, IEnumerable<Kerf.Fillets.EdgeFillet> edges, ModelFilletOptions? options = null)
+    {
+        LayerArgumentNullException.ThrowIfNull(target);
+        LayerArgumentNullException.ThrowIfNull(edges);
+        Kerf.Fillets.EdgeFillet[] specs = [.. edges];
+        if (specs.Length == 0)
+            throw new LayerArgumentOutOfRangeException(nameof(edges), "No edge is given to fillet.");
+        foreach (var spec in specs)
+        {
+            // Zero only at one end of a radius that varies, where the round closes to the corner
+            bool varies = spec.EndRadius is { } end && double.IsFinite(end) && end >= 0 && spec.Radius >= 0 && spec.Radius + end > 0;
+            if (!double.IsFinite(spec.Radius) || (spec.EndRadius is null ? !(spec.Radius > 0) : !varies))
+                throw new LayerArgumentOutOfRangeException(nameof(edges), spec, "A fillet's radius must be finite and more than zero (or zero at one end of the two where it varies).");
+            // A law is the whole of the radius: `with` can set Radius and EndRadius on what Along made, and neither means anything there
+            if (spec.Law is { } law && (spec.EndRadius is not null || spec.Radius != law.Size))
+                throw new LayerArgumentException($"A fillet made by EdgeFillet.Along has its radius from its law, {law}: Radius and EndRadius can't be set on it. Make another by Along, or one with a radius and an end radius.", nameof(edges));
+        }
+        var shape = Given(target);
+        using var log = HistoryLog.Open();
+        log.Bring(target as ModelShape);
+        if (shape.Dim != 3 || shape.IsShell())
+            throw new LayerArgumentException("A fillet by edges takes a 3D object.", nameof(target));
+        return (Part)InFrame.Run(FilletsNear, WarningLog.OpenIn, shape, (IReadOnlyList<Kerf.Fillets.EdgeFillet>)specs, options).Object();
+    }
+
+    [NearOrigin]
+    private static Made FilletsNear(Shape shape, IReadOnlyList<Kerf.Fillets.EdgeFillet> specs, ModelFilletOptions? options)
+    {
+        double smallest = specs.Min(static s => Math.Max(s.Radius, s.EndRadius ?? 0));
+        // Measured where a radius varies or the edges' radii differ; edges all given one constant radius are the plain overload's
+        // fillet, and stated as that is: the same solid isn't measured by one overload and unverified by the other
+        bool measured = specs.Any(static s => s.Law is not null || s.EndRadius is not null) || specs.Any(s => s.Radius != specs[0].Radius);
+        var newPart = TopoUtil.As3D(shape).FilletedByOrThrow(specs, (options ?? ModelFilletOptions.Default).KernelFor(shape, smallest) with { MeasureRounds = measured }, Assured.Rounds);
+        return new Made([newPart], static s => new Part(s), ModelHistory.Of([newPart]), CreditRule.Carry, "Fillet");
+    }
+
+    internal static Part LawFilletOrThrow(IShape target, IEnumerable<Edge> edges, Kerf.Fillets.RadiusLaw law, ModelFilletOptions? options = null)
+    {
+        LayerArgumentNullException.ThrowIfNull(edges);
+        LayerArgumentNullException.ThrowIfNull(law);
+        return EdgeFilletsOrThrow(target, edges.Select(e => Kerf.Fillets.EdgeFillet.Along(e, law)), options);
+    }
+
     internal static ModelShape VertexFilletOrThrow(IShape target, IEnumerable<Vertex> vertices, double radius)
     {
         LayerArgumentNullException.ThrowIfNull(target);
@@ -891,6 +936,52 @@ public static partial class Operations
     /// </returns>
     public static Result<Part> Fillet(IShape target, IEnumerable<Edge> edges, double radius, ModelFilletOptions? options = null) =>
         Failures.Try(() => EdgeFilletOrThrow(target, edges, radius, options));
+
+    /// <summary>
+    /// <paramref name="target"/>, a 3D object, with the edges filleted by a radius that varies along them: from one radius to another
+    /// (<see cref="Kerf.Fillets.RadiusLaw.Linear"/>, <see cref="Kerf.Fillets.RadiusLaw.Smooth"/>), by a spline
+    /// (<see cref="Kerf.Fillets.RadiusLaw.Spline"/>), one radius made smaller only where it wouldn't fit
+    /// (<see cref="Kerf.Fillets.RadiusLaw.TaperToFit"/>), or the round one width across (<see cref="Kerf.Fillets.RadiusLaw.ChordWidth"/>).
+    /// </summary>
+    /// <remarks>
+    /// The law runs along the whole chain of tangent edges each edge belongs to, by length, in the direction of the first edge given on
+    /// the chain (from its <c>PositionAt(0)</c> to its <c>PositionAt(1)</c>); on a closed chain it starts where that edge does and must end at the
+    /// radius it starts at. A radius of zero at an end closes the round to the corner there. How far each round is from the surface
+    /// its ball sweeps is measured, and stated in the part's <see cref="ModelShape.Assurance"/>: of every law, one that comes to a
+    /// single radius all along too (<see cref="Kerf.Fillets.RadiusLaw.TaperToFit"/> where the radius fits), which the fillet by that
+    /// radius builds the same and doesn't measure.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="target"/>, <paramref name="edges"/> or <paramref name="law"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">No edges are given.</exception>
+    /// <exception cref="ArgumentException">The target isn't a 3D object.</exception>
+    /// <returns>
+    /// The part, or a failure: <see cref="ModelingDiagnostics.FilletFailed"/> when the fillet can't be built, the kernel's reason among
+    /// its diagnostics: a radius that doesn't fit is <see cref="Kerf.Fillets.FilletDiagnostics.TooLarge"/>, saying where and how much
+    /// of the law does; <see cref="ModelingDiagnostics.ForeignSelection"/> when an edge isn't the target's own.
+    /// </returns>
+    public static Result<Part> Fillet(IShape target, IEnumerable<Edge> edges, Kerf.Fillets.RadiusLaw law, ModelFilletOptions? options = null) =>
+        Failures.Try(() => LawFilletOrThrow(target, edges, law, options));
+
+    /// <summary>
+    /// <paramref name="target"/>, a 3D object, with each edge filleted as its own spec says: a radius for each edge in one call
+    /// (<c>new EdgeFillet(edge, 2)</c>), or one that varies (<c>new EdgeFillet(edge, 2, 5)</c>, <c>EdgeFillet.Along(edge, law)</c>).
+    /// </summary>
+    /// <remarks>
+    /// A constant radius is its edge's own; edges tangent to it that are given none take it too. A radius that varies runs along the
+    /// whole chain of tangent edges, as <see cref="Fillet(IShape, IEnumerable{Edge}, Kerf.Fillets.RadiusLaw, ModelFilletOptions?)"/>'s does;
+    /// all the edges of one chain take one law, or each its own constant radius, not both, and round a closed chain a radius can't
+    /// vary from one value to another (<c>new EdgeFillet(edge, 2, 5)</c> is refused there). Where a radius varies or the edges'
+    /// radii differ, how far each round is from the surface its ball sweeps is measured, and stated in the part's
+    /// <see cref="ModelShape.Assurance"/>. Edges all given the one constant radius are the fillet
+    /// <see cref="Fillet(IShape, IEnumerable{Edge}, double, ModelFilletOptions?)"/> makes of them, the same part stated the same way.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="target"/> or <paramref name="edges"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">No edges are given, or a radius isn't finite and more than zero (zero at one end
+    /// of a radius that varies is).</exception>
+    /// <exception cref="ArgumentException">The target isn't a 3D object.</exception>
+    /// <returns>As <see cref="Fillet(IShape, IEnumerable{Edge}, Kerf.Fillets.RadiusLaw, ModelFilletOptions?)"/>.</returns>
+    public static Result<Part> Fillet(IShape target, IEnumerable<Kerf.Fillets.EdgeFillet> edges, ModelFilletOptions? options = null) =>
+        Failures.Try(() => EdgeFilletsOrThrow(target, edges, options));
 
     /// <summary>
     /// <paramref name="target"/>, a sketch (its faces, or a sheet), with the corners at the vertices filleted.

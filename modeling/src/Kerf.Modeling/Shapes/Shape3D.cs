@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Kerf.Construction;
 using Kerf.Features;
 using Kerf.Fillets;
@@ -212,13 +213,25 @@ public static partial class Shape3DExtensions
         /// when an edge isn't this shape's own.
         /// </exception>
         internal Shape FilletedOrThrow(double radius, IEnumerable<Edge> edges, Kerf.Fillets.FilletOptions? options = null) =>
+            self.FilletedWithOrThrow([.. edges], $"a radius of {Formatting.Number(radius)}", items => self.AsShape().Fillet(items, radius, options));
+
+        /// <summary>As <see cref="FilletedOrThrow"/>, each edge as its spec says; the rounds' figures the kernel measured are handed on to be stated.</summary>
+        /// <param name="specs">Each edge with its radius or law.</param>
+        /// <param name="options">The kernel's options.</param>
+        /// <param name="stated">States the figures: given this shape, what was made and the kernel's diagnostics.</param>
+        internal Shape FilletedByOrThrow(IReadOnlyList<Kerf.Fillets.EdgeFillet> specs, Kerf.Fillets.FilletOptions options,
+                                         Action<Shape, ShapeWithHistory<Shape>, ImmutableArray<Diagnostic>> stated) =>
+            self.FilletedWithOrThrow([.. specs.Select(s => s.Edge)], specs.Any(s => s.Law is not null || s.EndRadius is not null) ? "a varying radius" : "these radii",
+                                _ => self.AsShape().Fillet(specs, options), stated);
+
+        private Shape FilletedWithOrThrow(List<Edge> edgeItems, string sized, Func<List<Edge>, Result<ShapeWithHistory<Shape>>> fillet,
+                                          Action<Shape, ShapeWithHistory<Shape>, ImmutableArray<Diagnostic>>? stated = null) =>
             Failures.Uncarried(() =>
             {
-                var edgeItems = edges.Select(e => e).ToList();
                 // As a chamfer's: said as the selection's fault, not as an argument the kernel refused
                 if (Failures.Foreign(self.Edges().Select(e => (Shape)e), edgeItems, "edge", "to fillet") is { } foreign)
                     throw foreign;
-                var filleted = self.AsShape().Fillet(edgeItems, radius, options);
+                var filleted = fillet(edgeItems);
                 if (!filleted.TryKeep(out var built))
                 {
                     string details = "";
@@ -240,16 +253,19 @@ public static partial class Shape3DExtensions
                         // Its surface off the edge's round, or a feature beside it removed, and the round couldn't be cut in its place:
                         // the kernel's reason is the headline, as a crossing's is (lane FF round 2, review 1's S3; decision 2123)
                         : filleted.Diagnostics.FirstOrDefault(d => d.Code == FilletDiagnostics.OffRound)?.Message is { } offRound ? offRound
+                        // A radius law's own reasons (lane VRF)
+                        : filleted.Diagnostics.FirstOrDefault(d => d.Code == FilletDiagnostics.ConflictingRadii || d.Code == FilletDiagnostics.LawNotClosed
+                                                                   || d.Code == FilletDiagnostics.RadiusChangesAtACorner)?.Message is { } law ? law
                         // A corner it could only fill wrongly: which, how far off and what to try (kernel decision 87301)
                         : filleted.Diagnostics.FirstOrDefault(d => d.IsError && d.Code == FilletDiagnostics.Failed && d.TryGetValue("radius", out _))?.Message is { } corner ? corner
-                        : $"The fillet with a radius of {Formatting.Number(radius)}{details} failed; try a smaller radius, "
+                        : $"The fillet with {sized}{details} failed; try a smaller radius, "
                           + "or FindMaximumFilletRadius to find the largest that works.";
                     const string advice = "Try a smaller radius, or FindMaximumFilletRadius to find the largest that works.";
                     if (filleted.TryGetInvalid(out var invalid))
                         // A result that isn't valid is described from its own report; one the kernel failed for a reason of its own (its
                         // edgeItems cross, fillet.self-intersecting) keeps that error and its edgeItems, carrying the shape (decision 2123)
                         throw filleted.Error!.Code == DiagnosticCode.InvalidResult
-                            ? Failures.Invalid(invalid.Shape, invalid.Shape.Validate(), $"The fillet with a radius of {Formatting.Number(radius)}", advice)
+                            ? Failures.Invalid(invalid.Shape, invalid.Shape.Validate(), $"The fillet with {sized}", advice)
                             : Failures.Expected(ModelingDiagnostics.FilletFailed, advice, filleted);
                     // The edgeItems at fault, for a program to show: those of the contours the kernel says failed. Where it names none
                     // ("there are no suitable edgeItems"), none: that the fillet concerns every edge given doesn't make each at fault, and a
@@ -258,6 +274,7 @@ public static partial class Shape3DExtensions
                                             Shape3DExtensions.EdgesAtFault(filleted.Diagnostics));
                 }
                 var result = Shape3DExtensions.Make3DResult(built.Shape);
+                stated?.Invoke(self.AsShape(), built, filleted.Diagnostics);
                 return result.MadeBy(ModelHistory.FromAlgorithm(built!.History, [self.AsShape()], result).KeepingMakers());
             });
 

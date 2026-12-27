@@ -418,7 +418,9 @@ public partial class SectionContactMissedTests
             return Math.Abs(m.Y - 10) < 1e-9 && Math.Abs(m.Z - 10) < 1e-9;
         });
         var options = new FilletOptions { Tolerances = new FilletTolerances { Approximation3D = approximation } };
-        Shape part = box.Fillet([new EdgeFillet(top, 1, 2)], options).Value.Shape
+        // The round these cases were found on: 1 to 2 by the S-shaped law two radii had before lane VRF made them linear, which
+        // is this cubic (the kernel's changelog). On the linear round the close fit's section is refused too, loudly
+        Shape part = box.Fillet([EdgeFillet.Along(top, RadiusLaw.Spline(3, [0, 0, 0, 0, 1, 1, 1, 1], [1, 8.0 / 7, 13.0 / 7, 2]))], options).Value.Shape
                         .Transformed(new Transform3D().WithScaleFactor(1e3), copyGeometry: true).Value.Shape;
         var bounds = part.Bounds().Value;
         var middle = new Point3D(0.5 * (bounds.Minimum.X + bounds.Maximum.X), 0.5 * (bounds.Minimum.Y + bounds.Maximum.Y),
