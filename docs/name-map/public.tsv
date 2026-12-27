@@ -4670,6 +4670,7 @@ Kerf.Modeling.ModelingDiagnostics.TaperInexact		taper_inexact	diagnostic	code mo
 Kerf.Modeling.ModelingDiagnostics.TaperNotOffset		taper_not_offset	diagnostic	code modeling.taper-not-offset; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.TextFailed		text_failed	diagnostic	code modeling.text-failed; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.ThickenCornerNotJoined			diagnostic	code modeling.thicken-corner-not-joined; new in 0.13.0
+Kerf.Modeling.ModelingDiagnostics.ThickenCornerRounded			diagnostic	code modeling.thicken-corner-rounded; new in 0.14.0
 Kerf.Modeling.ModelingDiagnostics.ThickenFailed		thicken_failed	diagnostic	code modeling.thicken-failed; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.ThickenSideUnclear			diagnostic	code modeling.thicken-side-unclear; new in 0.13.0 (decision 3678)
 Kerf.Modeling.ModelingDiagnostics.ThinWallFailed			diagnostic	code modeling.thin-wall-failed; new in 0.14.0 (decision 81201)

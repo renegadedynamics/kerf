@@ -2057,17 +2057,22 @@ joins) the offset is refused with `offset.too-large`, which names the face, the 
 `Offset` of a shell by itself cuts the fold away too. `Offset` of a single `Face` throws there, as the crease parts it into
 two faces: the kernel's `face.AsShape().Offset(distance)`, in `Kerf.Offsets`, returns both, as a `Result`.
 
-**Faces thickened together aren't joined at a corner.** `Thicken` makes a slab of each face, square to it at its edges, and
-fuses them. Outside a corner that leaves a gap between two slabs, and inside one sharper than 90° their ends stick out
-through each other's face; either is warned of, `modeling.thicken-corner-not-joined`, with the edges, a point and how far.
-Faces that run on smoothly (a rounded edge and its flats) come out whole, as does the inside of a corner of 90° or more.
-For a wall that turns the corner, `Offset` or `Hollow` the solid the faces bound.
+**Faces thickened together are one sheet.** `Thicken` joins faces that meet at bends: outside a bend the two far sides run on straight
+to where they meet (a mitre, which on a bend of φ adds thickness² × tan(φ/2) for each mm of it), and at a corner of three
+faces to their common point. The sheet's free edges get walls square to their own face. Faces needn't share the edge they
+meet at: lying edge to edge, within the sewing tolerance, is enough. Give faces whose normals disagree a `NormalOverride`,
+as faces thickened to opposite sides of their edge aren't joined.
 
 ```csharp
 var box = new Box(20, 20, 20);
-var corner = Thicken(box.Faces().Where(f => f.Center().Z > 9 || f.Center().X > 9), 2);   // two slabs, a gap 2.83 wide between their ends
-bool said = corner.Diagnostics.Any(d => d.Code == ModelingDiagnostics.ThickenCornerNotJoined);   // true
+var corner = Thicken(box.Faces().Where(f => f.Center().Z > 9 || f.Center().X > 9), 2).Value;   // one L, its outside corner sharp
+double volume = corner.Volume;   // 1680: two slabs of 800, and 20 × 2 × 2 at the corner
 ```
+
+Two warnings say where that wasn't so. Where curved faces bend askew to their own lines (two crossing pipes) no exact mitre can be
+built, and the bend is round outside: `modeling.thicken-corner-rounded`. Where the sheet couldn't be built as one, or more than
+two of the faces meet at an edge, each face is a slab of its own and a wedge may be missing between them:
+`modeling.thicken-corner-not-joined`, with the edges, a point, how wide the gap is, and why.
 
 **A pointed cone's side thickened outwards.** Thickening the side of a cone that comes to a point outwards gives a thick
 cone whose outer side runs on to its own tip, the thickness divided by the sine of its half-angle beyond the first

@@ -748,7 +748,9 @@ public static partial class Operations
     /// <summary>
     /// Solids made from the faces of a face, sketch or shell, which may be non-planar, by thickening them along their
     /// normals by <paramref name="amount"/> (its sign giving the direction). <see cref="ModelThickenOptions.NormalOverride"/>
-    /// says which way is up.
+    /// says which way is up. Faces that meet at bends are thickened as one sheet, mitred there (decision 88801); where one can't
+    /// be, a warning says so (<see cref="ModelingDiagnostics.ThickenCornerNotJoined"/>,
+    /// <see cref="ModelingDiagnostics.ThickenCornerRounded"/>).
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="sheet"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="amount"/> is zero or not a number.</exception>
@@ -822,7 +824,7 @@ public static partial class Operations
 
     // The pieces of an operation fused, with their records and the fuse's. Theirs are read first: pieces that don't meet are
     // the same solids in the result, which the fuse's record is then noted of (decision 77010)
-    private static Shape FusedAfterSteps(Shape first, IEnumerable<Shape> rest, IReadOnlyList<Shape> pieces)
+    internal static Shape FusedAfterSteps(Shape first, IEnumerable<Shape> rest, IReadOnlyList<Shape> pieces)
     {
         List<(Shape, ModelHistory?)> records = [.. pieces.Select(p => (p, p.History))];
         var fused = first.Fuse(rest);
@@ -839,18 +841,25 @@ public static partial class Operations
         double tolerance = ToleranceSizes.OffsetTolerance(options.Tolerance, [.. faces], amount, "thickening");
         // The way Solid.ThickenCore turns the thickness, by the normal at the face's middle
         double[] way = faces.Count < 2 ? [] : [.. faces.Select(f => f.NormalAt(f.Center()).Dot(normalOverride ?? f.NormalAt()) < 0 ? -amount : amount)];
-        var corners = ThickenCorners.Of(faces, [.. way.Select(w => both ? new[] { w, -w } : [w])], tolerance);
-        var sheets = faces.Count < 2 ? [] : ThickenSheets.Of(faces, way, corners);
+        double[][] ways = [.. way.Select(w => both ? new[] { w, -w } : [w])];
+        // Faces that lie edge to edge at a corner without sharing the edge are sewn, to be one sheet
+        double reach = faces.Count < 2 ? tolerance : Math.Min(tolerance, Sewing.Tolerance(null, [.. faces], state: false));
+        var touching = ThickenCorners.Touching(faces, ways, tolerance, reach);
+        var sewn = ThickenSheets.Sewn(faces, touching, reach);
+        var joinable = sewn?.Faces ?? faces;
+        var corners = ThickenCorners.Of(joinable, ways, tolerance);
+        var sheets = faces.Count < 2 ? [] : ThickenSheets.Of(joinable, way, corners);
+        corners.AddRange(touching.Where(t => !corners.Exists(c => (c.First, c.Second) == (t.First, t.Second) || (c.Second, c.First) == (t.First, t.Second))));
         // What each face is thickened to: its slab, or one each way; or, at a sheet's first face, the whole sheet, and nothing
         // at its others (decision 88801)
         var pieces = new List<Shape>?[faces.Count];
-        void Put(ThickenSheets.Sheet sheet, List<Shape> joined)
+        void Put(ThickenSheets.Sheet sheet, Shape joined)
         {
             foreach (var i in sheet.Faces)
-                pieces[i] = i == sheet.Faces[0] ? joined : [];
+                pieces[i] = i == sheet.Faces[0] ? [joined] : [];
         }
-        List<Shape>? JoinedOf(ThickenSheets.Sheet sheet) =>
-            Failures.Doing(() => "thicken", () => ThickenSheets.Joined(sheet, faces, way, amount, both, tolerance));
+        Shape? JoinedOf(ThickenSheets.Sheet sheet) =>
+            Failures.Doing(() => "thicken", () => ThickenSheets.Joined(sheet, joinable, way, amount, both, tolerance, faces, sewn?.Record));
         if (normalOverride is { } up)
             foreach (var face in faces)
                 QuietChecks.ThickenSide(face, up);
@@ -870,7 +879,7 @@ public static partial class Operations
             // A trial, so that a fuse not kept warns of nothing, and one kept isn't made twice
             using var trial = WarningLog.Trying();
             var slabs = FusedOf([.. sheet.Faces.SelectMany(i => pieces[i]!)]);
-            if (!ThickenSheets.Agree(sheet, slabs[0], joined[0], amount, tolerance))
+            if (!ThickenSheets.Agree(sheet, slabs[0], joined, amount, tolerance))
                 Put(sheet, joined);
             else if (sheet.Faces.Count == faces.Count)
             {
@@ -889,7 +898,8 @@ public static partial class Operations
         }
         var unjoined = sheets.Where(s => s.Why is not null).SelectMany(s => s.Corners).ToHashSet();
         ThickenCorners.Warn([.. corners.Where(c => unjoined.Contains(c) || !sheets.Exists(s => s.Corners.Contains(c)))],
-                            (sheets.Find(s => s.Why is not null && s.SlabsWrong) ?? sheets.Find(s => s.Why is not null))?.Why);
+                            (sheets.Find(s => s.Why is not null && s.SlabsWrong) ?? sheets.Find(s => s.Why is not null))?.Why
+                            ?? (touching.Exists(corners.Contains) ? "they lie edge to edge there but share no edge" : "more than two of them share an edge"));
         if (clean)
             newSolids = [.. newSolids.Select(s => s.Clean())];
         // Each face is kept as one side of its solid, the far side generated from it and the walls from its edges: a record

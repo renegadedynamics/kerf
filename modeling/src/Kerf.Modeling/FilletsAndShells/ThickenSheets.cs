@@ -1,4 +1,6 @@
 using System.Globalization;
+using Kerf.Construction;
+using Kerf.Healing;
 using Kerf.Offsets;
 
 namespace Kerf.Modeling;
@@ -51,19 +53,53 @@ internal static class ThickenSheets
         (a.As.Orientation == b.As.Orientation) != (way[a.Face] < 0 == way[b.Face] < 0);
 
     /// <summary>
-    /// The sheet thickened as one by <paramref name="amount"/>, to the side its faces' <paramref name="way"/> says and, where
-    /// <paramref name="both"/>, the other too: the solids, or null, with <see cref="Sheet.Why"/>. Mitred where it bends; where that
-    /// can't be built, round, and said (decision 88803).
+    /// The faces, those of them that lie edge to edge at a corner but don't share the edge sewn, each turned as it was given, with
+    /// the sewing's record; null where that joins none of <paramref name="touching"/> or loses a face (decision 88804).
     /// </summary>
-    internal static List<Shape>? Joined(Sheet sheet, IReadOnlyList<Face> faces, IReadOnlyList<double> way, double amount, bool both, double tolerance)
+    internal static (IReadOnlyList<Face> Faces, ModelHistory Record)? Sewn(IReadOnlyList<Face> faces, IReadOnlyList<ThickenCorners.Corner> touching, double reach)
+    {
+        if (touching.Count == 0)
+            return null;
+        List<Face> given = [.. faces];
+        // Its warnings are of gaps no wider than the thickening's own tolerance, which counts them as one place
+        using var trial = WarningLog.Trying();
+        if (HealingOperations.Sew(given.Select(f => (Shape)f), new SewOptions { Tolerance = reach, CheckResult = true })
+                is not { IsSuccess: true, Value: var sewing })
+            return null;
+        var present = new HashSet<Shape>(sewing.Shape.SubShapes<Face>().Select(f => (Shape)f), ShapeComparer.Same);
+        var images = new List<Face>();
+        foreach (var face in given)
+        {
+            List<Shape> now = [.. sewing.History.Modified(face).Append(face).Where(present.Contains).Distinct(ShapeComparer.Same)];
+            if (now is not [var image])
+                return null;
+            var turned = (Face)image;
+            images.Add(turned.NormalAt().Dot(face.NormalAt()) < 0 ? (Face)turned.Reversed() : turned);
+        }
+        var shared = ThickenCorners.Meeting(images);
+        return touching.Any(c => shared.Any(m => m.At.Any(x => x.Face == c.First) && m.At.Any(x => x.Face == c.Second)))
+            ? (images, ModelHistory.FromHistory(sewing.History, given.Select(f => (Shape)f)))
+            : null;
+    }
+
+    /// <summary>
+    /// The sheet thickened as one by <paramref name="amount"/>, to the side its faces' <paramref name="way"/> says and, where
+    /// <paramref name="both"/>, the other too: the solid, or null, with <see cref="Sheet.Why"/>. Mitred where it bends; where that
+    /// can't be built, round, and said (decision 88803). <paramref name="given"/> are the faces before any were sewn, by
+    /// <paramref name="sewn"/>.
+    /// </summary>
+    internal static Shape? Joined(Sheet sheet, IReadOnlyList<Face> faces, IReadOnlyList<double> way, double amount, bool both, double tolerance,
+                                       IReadOnlyList<Face> given, ModelHistory? sewn)
     {
         var turned = sheet.Faces.Select(i => way[i] < 0 ? (Face)faces[i].Reversed() : faces[i]).ToList();
         if (ThickenCorners.Meeting(turned).Any(m => m.At.Count > 2))
         {
-            sheet.Why = "more than two of them meet at one edge";
+            sheet.Why = "more than two of them share an edge";
             return null;
         }
         var shell = Shell.Create(turned);
+        if (sewn is not null)
+            shell.MadeBy(sewn);
         if (Built(JoinKind.Intersection, out var why) is { } mitred)
             return mitred;
         if (Built(JoinKind.Arc, out _) is not { } round)
@@ -79,7 +115,7 @@ internal static class ThickenSheets
                 .WithShapes([.. open.Select(c => (Shape)c.Edge).Distinct(ShapeComparer.Same)]));
         return round;
 
-        List<Shape>? Built(JoinKind join, out string? refused)
+        Shape? Built(JoinKind join, out string? refused)
         {
             // A trial until it holds: what it warns of is the step's only where it is kept
             using var trial = WarningLog.Trying();
@@ -95,14 +131,55 @@ internal static class ThickenSheets
                 foreach (var warning in thickened.Diagnostics)
                     if (!warning.IsError)
                         WarningLog.Raise(warning);
-                var slab = solid.Shape.MadeFrom(solid.History, [shell]);
+                // By its faces, which are what was given, unless the sewing's record tells the shell's from them
+                var slab = solid.Shape.MadeFrom(solid.History, sewn is null ? [.. sheet.Faces.Select(i => (Shape)faces[i])] : [shell]);
                 // As a slab's of one face; a bend's edge has no wall
-                made.Add(slab.History is { } kernels ? slab.MadeBy(kernels.NamingWalls(turned, slab)) : slab);
+                made.Add(slab.History is { } kernels ? slab.MadeBy(kernels.NamingWalls(sheet.Faces.Select(i => given[i]), slab)) : slab);
             }
-            trial.Stands();
-            refused = null;
-            return made;
+            var whole = both ? OfBothSides(made[0], made[1], [.. sheet.Faces.Select(i => given[i])], tolerance) : made[0];
+            refused = whole is null ? "its two sides couldn't be made one solid" : null;
+            if (whole is not null)
+                trial.Stands();
+            return whole;
         }
+    }
+
+    /// <summary>
+    /// A sheet thickened to one side and to the other, made one solid: they share the sheet and nothing else, so together they hold
+    /// what each holds. Fused; where the fuse doesn't hold that (a turned sheet of four arcs lost 0.05% of it, valid and with
+    /// nothing said), their faces but the sheet's sewn; null where that doesn't either (decision 88805).
+    /// </summary>
+    private static Shape? OfBothSides(Shape one, Shape other, List<Face> sheet, double tolerance)
+    {
+        double volume = one.Volume + other.Volume;
+        bool Holds(Shape made) => Math.Abs(made.Volume - volume) <= 1e-7 * volume && made.Solids().Count == 1;
+        using (var trial = WarningLog.Trying())
+        {
+            var fused = Operations.FusedAfterSteps(one, [other], [one, other]);
+            if (Holds(fused))
+            {
+                trial.Stands();
+                return fused;
+            }
+        }
+        List<Face> skin = [.. new[] { one, other }.SelectMany(side =>
+        {
+            var inside = new HashSet<Shape>(sheet.SelectMany(f => (side.History?.Modified(f) ?? []).Append(f)), ShapeComparer.Same);
+            return side.SubShapes<Face>().Where(f => !inside.Contains(f));
+        })];
+        if (HealingOperations.Sew(skin.Select(f => (Shape)f), new SewOptions { Tolerance = tolerance, CheckResult = true }) is not { IsSuccess: true, Value: var sewing })
+            return null;
+        // A sheet closed on itself has a shell outside and one inside
+        List<Shell> shells = [.. sewing.Shape.SubShapes<Shell>()];
+        if (shells.Count is not (1 or 2) || shells.Sum(s => s.SubShapes<Face>().Count()) != skin.Count
+            || shells.Any(s => !ThickenCorners.Closed(s)) || !Solid.FromShells(shells, checkResult: true).TryGetValue(out var solid))
+            return null;
+        var made = (Shape)solid;
+        if (made.Volume < 0)
+            made = made.Reversed();
+        if (!Holds(made))
+            return null;
+        return made.MadeBy(ModelHistory.AfterSteps([one, other], ModelHistory.FromHistory(sewing.History, [one, other])));
     }
 
     // The first sentence of what the kernel said, as a clause

@@ -47,6 +47,14 @@ internal static class ThickenCorners
         return corners;
     }
 
+    /// <summary>Whether each edge of <paramref name="shell"/> is on two of its faces, or twice on one.</summary>
+    internal static bool Closed(Shell shell)
+    {
+        List<Face> faces = [.. shell.SubShapes<Face>()];
+        var paired = Meeting(faces).Where(m => m.At.Count == 2).Select(m => m.Edge).ToHashSet(ShapeComparer<Edge>.Same);
+        return faces.SelectMany(f => f.SubShapes<Edge>()).All(e => e.IsDegenerate || paired.Contains(e));
+    }
+
     /// <summary>Each edge more than one of the faces has, or one has twice, with the faces and the edge as each has it, in the
     /// order met; degenerate edges left out.</summary>
     internal static List<(Edge Edge, List<(int Face, Edge As)> At)> Meeting(IReadOnlyList<Face> faces)
@@ -66,19 +74,80 @@ internal static class ThickenCorners
         return [.. order.Where(e => meeting[e].Count > 1 && !e.IsDegenerate).Select(e => (e, meeting[e]))];
     }
 
-    // The corner of two faces at an edge of both, or null where there is none
+    /// <summary>
+    /// The corners between faces that lie edge to edge, within <paramref name="reach"/>, but share no edge there: found where an
+    /// edge that only one face has lies along another such, at two or more of the places tried along it (decision 88804).
+    /// </summary>
+    public static List<Corner> Touching(IReadOnlyList<Face> faces, IReadOnlyList<double[]> ways, double tolerance, double reach)
+    {
+        var corners = new List<Corner>();
+        if (faces.Count < 2 || AllOneWay(faces, ways, tolerance))
+            return corners;
+        static BoundingBox Box(Shape shape) => Kerf.Measurement.MeasureOperations.Bounds(shape, optimal: false).ValueOrFailure();
+        var boxes = faces.Select(f => Box(f).Enlarged(reach)).ToList();
+        HashSet<Edge>? shared = null;
+        var own = new List<(Edge Edge, BoundingBox Box)>?[faces.Count];
+        List<(Edge Edge, BoundingBox Box)> Own(int i) => own[i] ??= [.. faces[i].SubShapes<Edge>()
+            .Where(e => !e.IsDegenerate && !(shared ??= new(Meeting(faces).Select(m => m.Edge), ShapeComparer<Edge>.Same)).Contains(e))
+            .Select(e => (e, Box(e).Enlarged(reach)))];
+        for (int i = 0; i < faces.Count; i++)
+            for (int j = i + 1; j < faces.Count; j++)
+            {
+                if (!boxes[i].Intersects(boxes[j]) || AllOneWay([faces[i], faces[j]], [ways[i], ways[j]], tolerance))
+                    continue;
+                foreach (var (one, box) in Own(i))
+                    foreach (var (other, near) in Own(j))
+                        if (box.Intersects(near) && (Between(one, faces, ways, (i, one), (j, other), tolerance, reach)
+                                                     ?? Between(other, faces, ways, (j, other), (i, one), tolerance, reach)) is { } corner)
+                            corners.Add(corner);
+            }
+        return corners;
+    }
+
+    // Whether the faces are all flat and moved the same way, so that none can meet another at a corner
+    private static bool AllOneWay(IReadOnlyList<Face> faces, IReadOnlyList<double[]> ways, double tolerance)
+    {
+        Vector3D? first = null;
+        for (int i = 0; i < faces.Count; i++)
+        {
+            if (faces[i].GeometryKind != GeometryKind.Plane)
+                return false;
+            var moved = ways[i][0] * faces[i].NormalAt();
+            if (!((moved - (first ??= moved)).Magnitude <= tolerance))
+                return false;
+        }
+        return true;
+    }
+
+    // The corner of two faces at an edge of both, or, given a reach, where an edge of one lies that near one of the other; null
+    // where there is none
     private static Corner? Between(Edge edge, IReadOnlyList<Face> faces, IReadOnlyList<double[]> ways, (int Face, Edge As) a, (int Face, Edge As) b,
-                                   double tolerance)
+                                   double tolerance, double? reach = null)
     {
         var (first, second) = (faces[a.Face], faces[b.Face]);
-        var flat = first.GeometryKind == GeometryKind.Plane && second.GeometryKind == GeometryKind.Plane;
+        var flat = reach is null && first.GeometryKind == GeometryKind.Plane && second.GeometryKind == GeometryKind.Plane;
+        int along = 0;
         (double Size, Point3D At) gap = default, out_ = default;
         Point3D? inward = null;
         for (int s = 1; s <= (flat ? 1 : Samples); s++)
         {
             var share = flat ? 0.5 : s / (Samples + 1.0);
-            if (Across(first, a.As, share) is not { } here || Across(second, b.As, share) is not { } there)
+            if (Across(first, a.As, share) is not { } here)
                 continue;
+            var there = here;
+            if (reach is not { } near)
+            {
+                if (Across(second, b.As, share) is not { } same)
+                    continue;
+                there = same;
+            }
+            else
+            {
+                if (Across(second, b.As, here.At, near) is not { } beside)
+                    continue;
+                there = beside;
+                along++;
+            }
             for (int w = 0; w < ways[a.Face].Length; w++)
             {
                 var (d1, d2) = (ways[a.Face][w] * here.Normal, ways[b.Face][w] * there.Normal);
@@ -101,6 +170,9 @@ internal static class ThickenCorners
                 }
             }
         }
+        // Crossing at one place, they don't lie along each other
+        if (reach is not null && along < 2)
+            return null;
         return gap.Size > 0 || inward is not null ? new(edge, a.Face, b.Face, gap.Size, gap.At, out_.Size, out_.At, inward) : null;
     }
 
@@ -151,7 +223,21 @@ internal static class ThickenCorners
     private static (Point3D At, Vector3D Normal, Vector3D Into)? Across(Face face, Edge edge, double share)
     {
         var curve = edge.ToCurve();
-        var d = curve.Derivatives(curve.Range.Minimum + share * (curve.Range.Maximum - curve.Range.Minimum), 1);
+        return AcrossAt(face, edge, curve, curve.Range.Minimum + share * (curve.Range.Maximum - curve.Range.Minimum));
+    }
+
+    // The same at the point of the edge nearest one given, or null where that is out of reach
+    private static (Point3D At, Vector3D Normal, Vector3D Into)? Across(Face face, Edge edge, Point3D near, double reach)
+    {
+        // By the edge first: the curve runs on past its ends
+        if (edge.DistanceTo(near) > reach || !edge.TryGetCurve(out var placed, out _) || !placed.TryProjectNearest(near, out var nearest))
+            return null;
+        return AcrossAt(face, edge, edge.ToCurve(), nearest.Parameter);
+    }
+
+    private static (Point3D At, Vector3D Normal, Vector3D Into)? AcrossAt(Face face, Edge edge, EdgeCurve curve, double parameter)
+    {
+        var d = curve.Derivatives(parameter, 1);
         var tangent = edge.Orientation == Orientation.Reversed ? d.FirstDerivative.Reversed() : d.FirstDerivative;
         if (!(tangent.Magnitude > 0))
             return null;
