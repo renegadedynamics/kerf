@@ -149,13 +149,15 @@ public class WorkKeptBetweenPointsTests
     }
 
     [Theory]
+    [InlineData(0.9, 0.3)]
+    [InlineData(0.9, 0.7)]
     [InlineData(1.5, 1.25)]
     [InlineData(3, 1.7)]
     [InlineData(3, 2.4)]
-    public void A_crossing_past_a_faces_first_turn_is_never_proved_away(double turns, double at)
+    public void A_crossing_inside_both_faces_is_never_proved_away(double turns, double at)
     {
-        // Decision 84205: the rod dips 0.3 into the band's middle at a turn after the first, and each one's boundary is more
-        // than 0.3 from the other. Distance itself finds the crossing later, by a section, so the search is asked here
+        // Decision 84205: the rod dips 0.3 into the band's middle, in its first turn or a later one, and each one's boundary is
+        // more than 0.3 from the other. Distance itself finds the crossing later, by a section, so the search is asked here
         double angle = 2 * Math.PI * at;
         var across = new Direction3D(-Math.Sin(angle), Math.Cos(angle), 0);
         var middle = new Point3D(5.7 * Math.Cos(angle), 5.7 * Math.Sin(angle), 4 * at + 1.25);
