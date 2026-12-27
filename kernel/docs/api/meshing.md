@@ -219,8 +219,8 @@ succeeds with these warnings:
   proven, which the warning says. Spheres and tori are also measured as they're meshed and refined until they keep to
   it. Triangles that stray once a face is made are split until they don't, to four times as many at most, and
   only where that turns none over against the surface (decision
-  84402). A face is made only to twice its edges' largest tolerance, but measured against the deflection asked (decision
-  84401).
+  84402). A face is made to twice its edges' largest tolerance where that is more than the deflection asked, and made again to the
+  deflection asked where its mesh is past that. The nearer mesh is kept (decision 84401).
   What is left is named by the warning: `Shapes` holds the faces, the
   message gives how many, their indices in `ShapeMesh.Faces` (the first ten), the furthest one's bound in model units and
   as a share of its deflection (at a relative deflection, the one relative mode works out for that face) and the furthest
@@ -230,8 +230,7 @@ succeeds with these warnings:
   "at most". A face is said to be further only where a point is proven past its deflection; otherwise it "may be". The
   value `proven` says which without the words: 1 where a point is proven past the deflection (the mesh is off), 0 where
   only the bound couldn't confirm it within (it may be). Where the furthest face's edges are loose the message says
-  "Its edges' tolerances raise the deflection it is made to, to X. The largest is Y": a hollowed loft's inner wall is 0.11 off at any
-  deflection. Where the edges themselves are off the surface by more than the deflection, no mesh that meets the face
+  "Its edges' tolerances raise the deflection it is made to, to X. The largest is Y". Where the edges themselves are off the surface by more than the deflection, no mesh that meets the face
   beside can be nearer: the message says "Its edges are up to X from its surface, and the mesh follows them", and the value
   `edges` holds X. Where the furthest point is further off than its edges account for, the message adds "That doesn't account
   for all of it: the mesher couldn't refine it further", or "It couldn't be confirmed within that either" where only the bound is.

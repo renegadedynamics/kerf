@@ -311,13 +311,32 @@ public sealed class BRepOffsetAPIMakePipeShellOracleTests(ITestOutputHelper outp
 
     private static N.gp_Dir ToN(in Direction3D theD) => Oracle.ToNative(theD);
 
+    // The known items whose result is invalid from native and from the port alike, each in its own way: the raw pipe gives
+    // it, and the public Sweep refuses it (construction.sweep-failed or kerf.invalid-result), so there is no sound result
+    // to check against its inputs, only its snapshot
+    private static readonly HashSet<string> s_invalidOnBoth =
+    [
+        "case 27 square periodic bspline Discrete RightCorner solid",
+        "darboux case 10 TopAbs_SOLID rectangle",
+        "darboux case 17 TopAbs_SOLID ellipse",
+    ];
+
     // In a known item (decision 2917's sweeps through several sections blend by length, native's by the path's parameter,
     // so the two differ wherever the path isn't parametrised by length: decision 2994) the result is compared with its
     // snapshot, and checked against its own inputs too, which native's recording can't do: valid, through each of its
     // sections, and within the sections' reach of the spine. A result that fails that is a difference of its own
+    // (but for s_invalidOnBoth's).
     private void ThroughItsSections(string theWhat, in Shape theResult, Case theCase)
     {
         bool isValid = new global::Kerf.Engine.Healing.Checks.Analyzer(theResult).IsValid();
+        if (s_invalidOnBoth.Contains(theCase.Name))
+        {
+            if (isValid)
+            {
+                myDifferences.Add($"{theWhat}: the port's result is valid now: take it off s_invalidOnBoth, so that it's checked");
+            }
+            return;
+        }
         var aDistances = new List<double>();
         foreach (Section aS in theCase.Sections)
         {
@@ -846,6 +865,9 @@ public sealed class BRepOffsetAPIMakePipeShellOracleTests(ITestOutputHelper outp
     public void Every_mode_and_transition_on_random_spines()
     {
         var anOracle = new Oracle(output, 20261031);
+        // Known items (decision 2994): see Several_sections_punctual_sections_contact_and_correction; here native's own results
+        // are invalid
+        Tape.KnownItem("case 27 square periodic bspline Discrete RightCorner solid", new Tape.TapePoint(2746, 1030402, 3448179601, 1317, 465), KnownCauses.SweepCorners);
         Mode[] aModes = [Mode.Default, Mode.CorrectedFrenet, Mode.Frenet, Mode.Discrete, Mode.Fixed, Mode.BiNormal];
         int aCase = 0;
         foreach (int aRound in Tape.Budget(7))
@@ -870,7 +892,7 @@ public sealed class BRepOffsetAPIMakePipeShellOracleTests(ITestOutputHelper outp
                         Simulate = anOracle.Int(0, 3) == 0 ? anOracle.Int(2, 6) : 0,
                     };
                     c.Name += $" {c.Transition}{(c.Solid ? " solid" : "")}";
-                    Run(c);
+                    Tape.Item(c.Name, () => Run(c), anOracle);
                 }
             }
         }
@@ -882,6 +904,10 @@ public sealed class BRepOffsetAPIMakePipeShellOracleTests(ITestOutputHelper outp
     public void Transitions_at_sharp_corners()
     {
         var anOracle = new Oracle(output, 20261101);
+        // Known items (decision 2994): see Several_sections_punctual_sections_contact_and_correction; here native's own results
+        // are invalid
+        Tape.KnownItem("corner case 8 3 segments ellipse RoundCorner", new Tape.TapePoint(1248, 205646, 3758086547, 730, 137), KnownCauses.SweepCorners);
+        Tape.KnownItem("corner case 17 3 segments ellipse RoundCorner", new Tape.TapePoint(2335, 379644, 330671034, 1332, 245), KnownCauses.SweepCorners);
         // A known item (decision 2994): this corner is trimmed in the port, and not natively
         Tape.KnownItem("corner case 28 2 segments ellipse RightCorner", new Tape.TapePoint(3856, 613859, 2669514862, 2224, 379), KnownCauses.CrossingsOverSeams);
         int aCase = 0;
@@ -906,7 +932,7 @@ public sealed class BRepOffsetAPIMakePipeShellOracleTests(ITestOutputHelper outp
             {
                 (Shape aProfile, string aProfKind) = RandomProfile(anOracle, aFrame, anOracle.Real(0.5, 2), true);
                 string aName = $"corner case {aCase++} {aNb} segments {aProfKind} {aTransition}";
-                var aShellCase = new Case
+                Case c = new()
                 {
                     Name = aName,
                     Spine = aSpine,
@@ -915,7 +941,7 @@ public sealed class BRepOffsetAPIMakePipeShellOracleTests(ITestOutputHelper outp
                     Transition = aTransition,
                     Solid = anOracle.Bool(),
                 };
-                Tape.Item(aName, () => Run(aShellCase), anOracle);
+                Tape.Item(aName, () => Run(c), anOracle);
             }
         }
         Report("corners");
@@ -966,6 +992,11 @@ public sealed class BRepOffsetAPIMakePipeShellOracleTests(ITestOutputHelper outp
     public void Darboux_on_supports()
     {
         var anOracle = new Oracle(output, 20261103);
+        // Known items (decision 2994): see Several_sections_punctual_sections_contact_and_correction; here native's own results
+        // are invalid
+        Tape.KnownItem("darboux case 10 TopAbs_SOLID rectangle", new Tape.TapePoint(1076, 190782, 636229294, 578, 134), KnownCauses.SweepCorners);
+        Tape.KnownItem("darboux case 17 TopAbs_SOLID ellipse", new Tape.TapePoint(1665, 345201, 1293106260, 862, 218), KnownCauses.SweepCorners);
+        Tape.KnownItem("darboux case 19 TopAbs_FACE circle", new Tape.TapePoint(1792, 351558, 3190064637, 924, 240), KnownCauses.SweepCorners);
         int aCase = 0;
         for (int i = 0; i < 20; i++)
         {
@@ -1003,7 +1034,7 @@ public sealed class BRepOffsetAPIMakePipeShellOracleTests(ITestOutputHelper outp
             }
             Frame3D aFrame = StartFrame(aSpine);
             (Shape aProfile, string aProfKind) = RandomProfile(anOracle, aFrame, anOracle.Real(0.3, 1.0), true);
-            Run(new Case
+            Case c = new()
             {
                 Name = $"darboux case {aCase++} {Kerf.Engine.Foundation.OcctTypeNames.Of(aSupport.Type)} {aProfKind}",
                 Spine = aSpine,
@@ -1012,7 +1043,8 @@ public sealed class BRepOffsetAPIMakePipeShellOracleTests(ITestOutputHelper outp
                 Aux = aSupport,
                 Transition = RandomTransition(anOracle),
                 Solid = anOracle.Bool(),
-            });
+            };
+            Tape.Item(c.Name, () => Run(c), anOracle);
         }
         Report("darboux");
         Assert.Empty(myDifferences);

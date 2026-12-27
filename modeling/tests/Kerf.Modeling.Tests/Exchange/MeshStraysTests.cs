@@ -7,6 +7,7 @@ using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Adaptors;
 using Kerf.Engine.Topology.Brep;
 using Kerf.Engine.Topology.Tools;
+using Kerf.Exchange;
 using Kerf.Meshing;
 using static Kerf.Modeling.Operations;
 
@@ -19,7 +20,7 @@ public class MeshStraysTests
 {
     private const string Code = "mesh.deflection-exceeded";
 
-    // looseToAsked: a face with loose edges made again to the deflection asked, an internal switch, off (decision 84401)
+    // looseToAsked: a face with loose edges made again to the deflection asked, as by default; most tests here turn it off, to look at the coarser mesh and its warning (decision 84401)
     private static Result<ShapeMesh> Meshed(Shape shape, double deflection, double degrees = 15, bool looseToAsked = false) =>
         shape.Mesh(new MeshOptions { LinearDeflection = deflection, AngularDeflection = Angle.FromDegrees(degrees), LooseFacesToAsked = looseToAsked });
 
@@ -218,6 +219,14 @@ public class MeshStraysTests
         Assert.InRange(InnerWall(loft, meshed.Value, out int walls), 0, deflection * 1.05);
         Assert.Equal(2, walls);
         AssertClosed(meshed.Value);
+
+        // And it is what a user gets who only says the deflection, from the mesher and from a writer
+        var asked = hollow.Shape.Mesh(new MeshOptions { LinearDeflection = deflection, AngularDeflection = Angle.FromDegrees(15) });
+        Assert.Empty(asked.Diagnostics);
+        Assert.Equal(meshed.Value.ToPointArray(), asked.Value.ToPointArray());
+        var written = Exporters3D.ExportStl(hollow, new MemoryStream(), new StlWriteOptions { LinearDeflection = deflection, AngularDeflection = Angle.FromDegrees(15) });
+        Assert.True(written.IsSuccess);
+        Assert.Empty(written.Diagnostics);
     }
 
     [Fact]
@@ -916,7 +925,7 @@ public class MeshStraysTests
             (new(2.090309869617712, -0.01840990239776019), 4.8522579191323856E-05), (new(1.2536158433097915, 0.21795201042613233), 0.00013972140675511235),
             (new(2.6545399069822637, 0.5897566968242662), 0.0001917853257885034), (new(5.498682587673387, 0.138703197239207), 7.701809074882862E-05),
             (new(2.6139598889444464, -0.2506670929638686), 5.8656750409534826E-05));
-        var options = new MeshOptions { LinearDeflection = 0.05, AngularDeflection = Angle.FromRadians(0.3) };
+        var options = new MeshOptions { LinearDeflection = 0.05, AngularDeflection = Angle.FromRadians(0.3), LooseFacesToAsked = false };
 
         var meshed = Lofted(0.03).Mesh(options);
         AssertClosed(meshed.Value);

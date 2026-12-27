@@ -35,6 +35,12 @@ internal static class TurnedSpheres
     /// </summary>
     internal const double Nearby = 0.01;
 
+    /// <summary>A reach for every sphere, wherever its poles are: for a Boolean whose seams are moved too (decision 87401).</summary>
+    internal const double Anywhere = double.PositiveInfinity;
+
+    // How far, of the radius, the poles of a sphere turned wherever they were must lie from the other inputs
+    private const double FarPole = 0.2;
+
     // How far, of the sphere's radius, a new pole must lie from the face's own edges and vertices
     private const double ClearOfEdges = 0.05;
 
@@ -460,7 +466,7 @@ internal static class TurnedSpheres
                     worst = Math.Min(worst, others.Distance(pole));
                 }
             }
-            if (clear && worst > before * Better)
+            if (clear && worst > (double.IsPositiveInfinity(reach) ? Math.Min(before * Better, FarPole * radius) : before * Better))
             {
                 scored.Add((axis, worst, shared));
             }

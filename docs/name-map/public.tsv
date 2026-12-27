@@ -16,8 +16,10 @@ Kerf.Booleans.BooleanDiagnostics.LooseInput			diagnostic	code boolean.loose-inpu
 Kerf.Booleans.BooleanDiagnostics.MadeAgainClosed			diagnostic	code boolean.made-again-closed; decision 3022
 Kerf.Booleans.BooleanDiagnostics.NotSimplified			diagnostic	code boolean.not-simplified; was Kerf.Booleans.BooleanOperations.NotSimplified
 Kerf.Booleans.BooleanDiagnostics.Passed			diagnostic	R1: new property for the inline code boolean.passed
+Kerf.Booleans.BooleanDiagnostics.RetriedOneAfterAnother			diagnostic	code boolean.retried-one-after-another
 Kerf.Booleans.BooleanDiagnostics.RetriedWithFuzzyTolerance			diagnostic	code boolean.retried-with-fuzzy-tolerance; was Kerf.Booleans.BooleanOperations.BuiltWithFuzzyValue
 Kerf.Booleans.BooleanDiagnostics.RetriedWithInputsSwapped			diagnostic	code boolean.retried-with-inputs-swapped; was Kerf.Booleans.BooleanOperations.BuiltOtherWayRound
+Kerf.Booleans.BooleanDiagnostics.RetriedWithSeamsTurned			diagnostic	code boolean.retried-with-seams-turned
 Kerf.Booleans.BooleanDiagnostics.RetriedWithSeparateCrossingVertices			diagnostic	code boolean.retried-with-separate-crossing-vertices; was Kerf.Booleans.BooleanOperations.BuiltWithCrossingsApart
 Kerf.Booleans.BooleanDiagnostics.RetriedWithSpheresTurned			diagnostic	code boolean.retried-with-spheres-turned; was Kerf.Booleans.BooleanOperations.BuiltWithSpheresTurned
 Kerf.Booleans.BooleanDiagnostics.SectionContactMissed			diagnostic	code boolean.section-contact-missed; new in 0.12.0
@@ -1071,6 +1073,7 @@ Kerf.Fillets.EdgeFillet.Radius			member	was Kerf.Fillets.FilletSpec.Radius
 Kerf.Fillets.EdgeFillet.ToString			member	to fill
 Kerf.Fillets.FilletDiagnostics			type	
 Kerf.Fillets.FilletDiagnostics.ConnectionError			diagnostic	code fillet.connection-error; R1: new property for the inline code fillet.connexion-error
+Kerf.Fillets.FilletDiagnostics.CornerPatched			diagnostic	code fillet.corner-patched; new in 0.14.0 (decision 87301)
 Kerf.Fillets.FilletDiagnostics.Creased			diagnostic	R1: new property for the inline code fillet.creased
 Kerf.Fillets.FilletDiagnostics.Failed			diagnostic	code fillet.failed; was Kerf.Fillets.FilletOperations.Failed
 Kerf.Fillets.FilletDiagnostics.InterruptedByFault			diagnostic	code fillet.interrupted-by-fault; was Kerf.Fillets.FilletOperations.FaultInterrupted
@@ -1081,6 +1084,7 @@ Kerf.Fillets.FilletDiagnostics.NotPlanar	ChFi2d_NotPlanar		diagnostic	code fille
 Kerf.Fillets.FilletDiagnostics.NotRounded			diagnostic	code fillet.not-rounded; was Kerf.Fillets.FilletOperations.NotRounded
 Kerf.Fillets.FilletDiagnostics.OffDistance			diagnostic	code fillet.off-distance; new in 0.13.0 (decision 3456)
 Kerf.Fillets.FilletDiagnostics.OffRound			diagnostic	code fillet.off-round; new in 0.12.0 (decision 3180)
+Kerf.Fillets.FilletDiagnostics.PastEdgeEnd			diagnostic	code fillet.past-edge-end; new in 0.14.0 (lane CHE, decision 87802)
 Kerf.Fillets.FilletDiagnostics.PastFaceEnd			diagnostic	code fillet.past-face-end; new in 0.12.0 (lane FF round 2, decision 3187)
 Kerf.Fillets.FilletDiagnostics.RadiusChangesAtACorner			diagnostic	R1: new property for the inline code fillet.radius-changes-at-a-corner
 Kerf.Fillets.FilletDiagnostics.ReachesFeature			diagnostic	code fillet.reaches-feature; new in 0.14.0 (decision 86101)

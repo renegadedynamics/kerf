@@ -120,7 +120,7 @@ internal static partial class PatchBuilder
         public bool Curved { get; set; }                 // asked curvature continuous to it (G2), not only tangent
         public Edge SupportEdge { get; set; }            // that face's edge along it
         public bool Part { get; set; }                   // it lies along a part of that edge only
-        public bool Beside { get; set; }                 // and another edge is matched to that face whole (PartsBeside)
+        public bool Beside { get; set; }                 // and another edge is matched to that face whole
         public PatchTangentMatch? Match { get; set; }
         private Curve3D? _curve;
         private Interval _range;
@@ -587,13 +587,10 @@ internal static partial class PatchBuilder
 
     // ---- Tangency asked ----
 
-    // Whether an edge along part of a face's edge is held to the face though another edge of the loop is matched to one of the
-    // face's edges whole. Off until agreed: without it such an edge is passed over, as before decision 84303, and patches
-    // made so today would change shape
-    internal static readonly AsyncLocal<bool> PartsBeside = new();
-
     // Each face asked tangent or curvature continuous to, matched to the loop's edges lying on it. A face in both lists is
-    // one face, asked curvature continuous (which is tangent too)
+    // one face, asked curvature continuous (which is tangent too). `beside`: an edge along part of a face's edge is held to
+    // the face though another of the loop's edges is one of the face's whole; else, as for a network surface's fill, it is
+    // passed over (decision 84303)
     private static void MatchTangents(List<Run> loop, PatchOptions options, double match, bool beside)
     {
         var faces = new List<(Face Face, bool Curved)>();
@@ -866,7 +863,7 @@ internal static partial class PatchBuilder
     private static (Face Face, PatchReport Report) Built(Request request)
     {
         var (applied, join, diagonal) = Tolerances(request.Edges, request.Options);
-        return ToleranceSizes.Judging(applied, "patch", diagonal, double.PositiveInfinity, () => Built(request, applied, join, diagonal, PartsBeside.Value), made => made.Report.Deviation);
+        return ToleranceSizes.Judging(applied, "patch", diagonal, double.PositiveInfinity, () => Built(request, applied, join, diagonal, beside: request.Through is null), made => made.Report.Deviation);
     }
 
     private static (Face Face, PatchReport Report) Built(Request request, AppliedTolerance applied, double join, double diagonal, bool beside)
@@ -877,57 +874,83 @@ internal static partial class PatchBuilder
         if (runs.Any(r => r.Beside))
             PassOver(runs, options, diagonal);
         var held = runs.Where(r => r.Beside).ToList();
-        if (held.Count > 0)
+        if (held.Count == 0)
+            return Built(request, applied, join, diagonal, runs);
+        // Such edges are held where the patch can be made with all of them held; where it can't, it is made with none, and
+        // that is said, with the crease each keeps. One of several might be held alone, but trying that took over
+        // twice as long (decision 84303)
+        try
         {
-            // Such an edge is held where the patch can be made so; where it can't, the patch is made without, as it is with
-            // PartsBeside off, and that is said
+            return Built(request, applied, join, diagonal, runs);
+        }
+        catch (ModelingException failure)
+        {
+            (Face Face, PatchReport Report) without;
             try
             {
-                return Built(request, applied, join, diagonal, runs);
+                without = Built(request, applied, join, diagonal, beside: false);
             }
-            catch (ModelingException failure)
+            catch (ModelingException)
             {
-                (Face, PatchReport) without;
-                try
-                {
-                    without = Built(request, applied, join, diagonal, beside: false);
-                }
-                catch (ModelingException)
-                {
-                    throw failure;
-                }
-                foreach (var run in held)
-                    PassedOver(run, run.Support!.Value, $"with it held the patch couldn't be made ({failure.Error.Code})");
-                return without;
+                throw failure;
             }
+            foreach (var run in held)
+            {
+                string others = string.Join(", ", held.Where(r => r != run).Select(r => (r.Index + 1).ToString(CultureInfo.InvariantCulture)));
+                string with = held.Count == 1 ? "it held" : $"it and edge{(held.Count == 2 ? "" : "s")} {others} held together";
+                double crease = Crease(without.Face, run);
+                PassedOver(run, run.Support!.Value, run.Curved, string.Create(CultureInfo.InvariantCulture,
+                    $"with {with} the patch couldn't be made ({failure.Error.Code}), and a crease of about {crease:G3}° is left there"), ("angle", crease));
+            }
+            return without;
         }
-        return Built(request, applied, join, diagonal, runs);
     }
 
-    // The edges along part of a face's edge, beside one matched to that face whole, that no surface can be tangent along as
-    // the loop meets at their corners: left as they are with PartsBeside off, not tangent, and said
+    // The largest angle between the patch and the face the run lies on, as planes, 0 to 90°, at 17 points along it
+    private static double Crease(Face face, Run run)
+    {
+        if (!face.ToSurface().TryGetValue(out var surface))
+            return 0;
+        double most = 0;
+        for (int k = 0; k <= 16; k++)
+        {
+            var p = run.At(k / 16.0);
+            var (uv, _) = face.ParametersOf(p);
+            var d = surface.Derivatives(uv.X, uv.Y, 1);
+            var normal = d.DerivativeU.Cross(d.DerivativeV);
+            if (normal.Magnitude > 0 && NormalNear(run.Support!.Value, run.SupportEdge, p) is { } theirs)
+                most = Math.Max(most, LineAngle(normal, theirs));
+        }
+        return most;
+    }
+
+    // The edges along part of a face's edge, beside one matched to that face whole, that no surface can be held along as the
+    // loop meets at their corners: passed over, and said, with what is amiss there
     private static void PassOver(List<Run> runs, PatchOptions options, double size)
     {
+        string At(Run a) => Formatting.Point(a.End);
         while (true)
         {
-            var over = OverCorners(runs, options.AngularTolerance).Select(o => (o.A, o.B, Corner: o.A.End))
-                .Concat(CurvatureCorners(runs, size, options.CurvatureTolerance).Select(o => (o.A, o.B, Corner: o.A.End))).ToList();
-            var passed = over.SelectMany(o => new[] { (Run: o.A, o.Corner), (Run: o.B, o.Corner) }).Where(x => x.Run.Beside).DistinctBy(x => x.Run).ToList();
+            var over = OverCorners(runs, options.AngularTolerance).Select(o => (o.A, o.B, Value: ("angle", o.Angle), Why: (Func<Run, string>)(next => string.Create(CultureInfo.InvariantCulture,
+                    $"{(o.Reason == 1 ? $"the face edge {next.Index + 1} is asked tangent to leaves this one" : $"the loop's next edge, {next.Index + 1}, leaves the face")} by {o.Angle:G3}° at the corner {At(o.A)}, over the angular tolerance of {options.AngularTolerance.Degrees:G3}°, and no surface can follow both"))))
+                .Concat(CurvatureCorners(runs, size, options.CurvatureTolerance).Select(o => (o.A, o.B, Value: ("error", o.Error), Why: (Func<Run, string>)(next => string.Create(CultureInfo.InvariantCulture,
+                    $"{(o.Reason == 3 ? $"the face edge {next.Index + 1} is asked curvature continuous to bends" : o.Twist ? "the faces twist" : $"the loop's next edge, {next.Index + 1}, bends")} differently from the face at the corner {At(o.A)}, by {o.Error:G3} of the larger curvature, over the curvature tolerance of {options.CurvatureTolerance:G3}, and no surface can bend as both. Tangent to the face (TangentTo in place of CurvatureTo), it can be held at that corner"))))).ToList();
+            var passed = over.SelectMany(o => new[] { (Run: o.A, Next: o.B, o.Value, o.Why), (Run: o.B, Next: o.A, o.Value, o.Why) }).Where(x => x.Run.Beside).DistinctBy(x => x.Run).ToList();
             if (passed.Count == 0)
                 return;
-            foreach (var (run, corner) in passed)
+            foreach (var (run, next, value, why) in passed)
             {
-                var face = run.Support!.Value;
+                var (face, curved) = (run.Support!.Value, run.Curved);
                 (run.Support, run.SupportEdge, run.Match, run.Curved, run.Part, run.Beside) = (null, default, null, false, false, false);
-                PassedOver(run, face, $"the loop's next edge leaves the face at the corner {Formatting.Point(corner)}, where no surface can follow both");
+                PassedOver(run, face, curved, why(next), value);
             }
         }
     }
 
-    private static void PassedOver(Run run, Face face, string why) =>
+    private static void PassedOver(Run run, Face face, bool curved, string why, (string Name, double Value) figure) =>
         WarningLog.Raise(Diagnostic.Warning(ModelingDiagnostics.PatchTangentFace, string.Create(CultureInfo.InvariantCulture,
-                $"The patch isn't held tangent along edge {run.Index + 1} of its boundary, which lies along part of an edge of a face it is asked tangent to: {why}. Another edge of the boundary is held to that face."))
-            .WithValue("edge", run.Index + 1).WithShapes(run.Given, face));
+                $"The patch isn't held {(curved ? "curvature continuous" : "tangent")} along edge {run.Index + 1} of its boundary, which lies along part of an edge of a face it is asked {(curved ? "curvature continuous" : "tangent")} to: {why}. Another edge of the boundary is held to that face."))
+            .WithValue("edge", run.Index + 1).WithValue(figure.Name, figure.Value).WithShapes(run.Given, face));
 
     private static (Face Face, PatchReport Report) Built(Request request, AppliedTolerance applied, double join, double diagonal, List<Run> runs)
     {
@@ -979,9 +1002,9 @@ internal static partial class PatchBuilder
         if (!tangent && options.Points.IsEmpty && CoonsFor(sides.Count))
         {
             var edges = SidesAsEdges(sides);
-            // Of arcs, the exact Coons patch first, where that is on (decision 84301); where it folds or passes through
-            // itself, the kernel's blend of the control points, if that is sound, so that no loop is refused for it
-            var exact = ExactCoons.Value && edges is not null ? ExactlyCoons(edges) : null;
+            // Of arcs, the exact Coons patch first (decision 84301); where it folds or passes through itself, the kernel's
+            // blend of the control points, if that is sound, so that no loop is refused for it
+            var exact = edges is not null ? ExactlyCoons(edges) : null;
             Diagnostic? crosses = null, blendCrosses = null;
             if (exact is { } first && CoonsOf(first, loop, null, out crosses) is { } best)
                 return best;
@@ -1107,20 +1130,15 @@ internal static partial class PatchBuilder
     private static Face? ExactlyCoons(List<Edge> sides) =>
         RationalCoons.Make(sides) is { } surface && ShapeFactory.FromSurface(surface, checkResult: true).TryKeep(out var face) ? face : null;
 
-    // Whether the Coons patch of sides that are arcs is made exactly, the kernel's blend of their control points only where
-    // the exact one folds or passes through itself; and whether the kernel's proof, not the grid of normals, says if a Coons
-    // patch folds: one the grid takes for folded is made where the proof shows it isn't, and where the proof can't tell and
-    // a finer look finds nothing, with a warning. The two go together, as an exact patch's normal can turn sharply at an
-    // edge. Off until its change of shape is agreed (decisions 84301, 84302); set for the calling flow by the tests
-    internal static readonly AsyncLocal<bool> ExactCoons = new();
-
     // The patch of a Coons face that meets its loop and isn't found to fold or pass through itself, warned of with `said`
-    // first; null if it isn't one, `crosses` then the error where the proof shows why
+    // first; null if it isn't one, `crosses` then the error where the proof shows why. The proof, not the grid of normals,
+    // says if it folds: one the grid takes for folded, as where the normal turns sharply at an edge, is made where the proof
+    // shows it isn't, and where the proof can't tell and a finer look finds nothing, with a warning (decision 84302)
     private static (Face, PatchReport)? CoonsOf(Face face, Loop loop, Diagnostic? said, out Diagnostic? crosses)
     {
         crosses = null;
         var proof = new Unfolding(face);
-        if (Folds(face, FoldGrid) && !(ExactCoons.Value && proof.OverGrid) || Measured(PatchConstruction.Coons, face, loop) is not { } measure
+        if (Folds(face, FoldGrid) && !proof.OverGrid || Measured(PatchConstruction.Coons, face, loop) is not { } measure
             || !(measure.Report.Deviation.Value <= loop.Tolerance))
             return null;
         crosses = Crosses(proof, loop, out var unproved);

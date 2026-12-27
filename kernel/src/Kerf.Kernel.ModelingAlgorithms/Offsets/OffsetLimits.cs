@@ -281,16 +281,76 @@ internal static class OffsetLimits
             if (images(face).Any(image => image.Type == ShapeKind.Face && !image.IsSame(face) && !KeptAsItWas((Face)image, face)
                                           && result.AllFaces().Any(f => f.IsSame(image))))
             {
-                string most = bend.Radius.ToString("G12", CultureInfo.CurrentCulture);
-                return Diagnostic.Error(OffsetDiagnostics.TooLarge,
-                    $"{what} is wrong: {bend.Face} was moved {asked.ToString("G6", CultureInfo.CurrentCulture)} towards its centre of curvature, past it, "
-                    + $"and is still there, turned inside out; the most that fits is {most}, where {bend.Where}.").WithShapes([face]);
-                // No size as a value: the face can rightly go, as a rounded box's edges do offset past their radius, so its
-                // radius isn't where the operation stops working, only where this face turns inside out
+                return Turned(face, bend, asked, what);
             }
         }
         return null;
     }
+
+    // Points a side of a face's parameters tried for its being turned inside out
+    private const int TurnedSteps = 5;
+
+    /// <summary>
+    /// As <see cref="Remains"/>, of a result with no history, as one repaired is: the error if <paramref name="result"/>, the right
+    /// way out, still holds a face of <paramref name="input"/> moved past the centre it closes up on, or null (decision 75006).
+    /// </summary>
+    /// <remarks>
+    /// A point of such a face, moved, lies past the centre, nearer to the rest of the face it came from than the distance, so no
+    /// face the offset makes rightly passes there square to the way the point moved. Which way that face faces doesn't matter, as a
+    /// repair can turn it over. Points on the input's own faces, which a wall keeps, are passed over: moved by twice the radius, a
+    /// face comes to lie on its own surface again. Moved so, a face can also be put back where it came from, so of a wall
+    /// only the one it keeps may pass through a point of the face itself. (An offset that leaves a face where it was lacks material
+    /// there, which <see cref="OffsetReach"/> says.)
+    /// </remarks>
+    internal static Diagnostic? TurnedOver(Shape input, IReadOnlyCollection<Face> openings, double distance, Shape result, string what)
+    {
+        double asked = Math.Abs(distance);
+        Face[] faces = [.. input.AllFaces()];
+        Face[]? made = null;
+        BoundingBox[] boxes = [];
+        foreach (Face face in faces)
+        {
+            if (openings.Any(o => o.IsSame(face)) || Of(face, distance, sample: false) is not { Whole: true } bend
+                || asked <= bend.Radius + Math.Max(Tolerances.Linear, Tool.Tolerance(face)))
+            {
+                continue;
+            }
+            made ??= [.. result.AllFaces()];
+            boxes = boxes.Length > 0 ? boxes : [.. made.Select(static f => f.BoundsOrThrow(optimal: false).Enlarged(Tool.Tolerance(f) + Tolerances.Linear))];
+            BrepTools.UVBounds(face, out double u0, out double u1, out double v0, out double v1);
+            var within = new FClass2d(face, Tolerances.Linear);
+            FaceSurfaceAdaptor on = new(face, false);
+            for (int i = 0; i < TurnedSteps * TurnedSteps; i++)
+            {
+                var at = new Point2D(u0 + (i % TurnedSteps + 0.5) * (u1 - u0) / TurnedSteps, v0 + (i / TurnedSteps + 0.5) * (v1 - v0) / TurnedSteps);
+                if (within.Perform(at) != Containment.In || Normal(face, at) is not { } normal)
+                {
+                    continue;
+                }
+                Point3D point = on.Value(at.X, at.Y), moved = point + normal * distance;
+                if (openings.Count > 0 && made.Where((f, k) => Passes(f, boxes[k], point, normal)).Count() > 1
+                    || made.Where((f, k) => Passes(f, boxes[k], moved, normal)).Any() && !Array.Exists(faces, f => Passes(f, null, moved, null)))
+                {
+                    return Turned(face, bend, asked, what);
+                }
+            }
+        }
+        return null;
+
+        // Whether a face passes through a point, square to a given way if one is given
+        static bool Passes(Face face, BoundingBox? box, Point3D p, Vector3D? along) =>
+            (box is not { } b || p.X >= b.Minimum.X && p.X <= b.Maximum.X && p.Y >= b.Minimum.Y && p.Y <= b.Maximum.Y && p.Z >= b.Minimum.Z && p.Z <= b.Maximum.Z)
+            && Tool.Surface(face)!.TryProjectNearest(p, out var foot) && foot.Point.DistanceTo(p) <= Tool.Tolerance(face) + 10 * Tolerances.Linear
+            && (along is not { } way || Normal(face, new Point2D(foot.U, foot.V)) is { } normal && Math.Abs(normal.Dot(way)) > 0.99)
+            && new FClass2d(face, Tolerances.Linear).Perform(new Point2D(foot.U, foot.V)) is var state && (state == Containment.In || along is null && state == Containment.On);
+    }
+
+    // No size as a value: the face can rightly go, as a rounded box's edges do offset past their radius, so its radius isn't where
+    // the operation stops working, only where this face turns inside out
+    private static Diagnostic Turned(Face face, Bend bend, double asked, string what) =>
+        Diagnostic.Error(OffsetDiagnostics.TooLarge,
+            $"{what} is wrong: {bend.Face} was moved {asked.ToString("G6", CultureInfo.CurrentCulture)} towards its centre of curvature, past it, "
+            + $"and is still there, turned inside out; the most that fits is {bend.Radius.ToString("G12", CultureInfo.CurrentCulture)}, where {bend.Where}.").WithShapes([face]);
 
     // Where a mitre's reach can't be worked out from the faces' normals (four faces or more at a vertex, or three whose
     // normals don't fix a point), the reach a mitre is allowed: an apex of half-angle 0.06 degrees, as an offset's (decision 1918)

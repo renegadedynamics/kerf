@@ -4,6 +4,7 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using Kerf.Engine.Extrema;
+using Kerf.Engine.Measurement.Distance;
 using Kerf.Engine.Topology.Adaptors;
 using Kerf.Engine.Topology.Tools;
 using Kerf.Geometry;
@@ -62,6 +63,13 @@ internal class FaceClassifier : FClassifier
 
     private Face _last; // Kerf: the face last classified in and its explorer, whose corners the next point in it uses
     private FaceExplorer? _lastExplorer;
+    private FootSide.Turns? _turns;
+
+    /// <summary>
+    /// Kerf (decision 87408): the parameters the point was last told at, by <see cref="AvoidCorners"/>'s Perform: those it was
+    /// given, or a turn or more from them on a face wider than one.
+    /// </summary>
+    internal Point2D At { get; private set; }
 
     /// <summary>
     /// Classifies the 2D point <paramref name="p"/> with the tolerance <paramref name="tol"/> in the face
@@ -82,12 +90,32 @@ internal class FaceClassifier : FClassifier
             {
                 fex.ShareCorners(last);
             }
+            else
+            {
+                _turns = null;
+            }
 
             _last = f;
             _lastExplorer = fex;
         }
 
         Perform(fex, p, tol);
+        At = p;
+        if (!AvoidCorners || State() != Containment.Out)
+        {
+            return;
+        }
+
+        // Kerf (decision 87408): the same point of the surface, where the face lies a turn away from the parameters given
+        foreach (Point2D other in (_turns ??= FootSide.Turns.Of(f)).From(p))
+        {
+            Perform(fex, other, tol);
+            if (State() != Containment.Out)
+            {
+                At = other;
+                return;
+            }
+        }
     }
 
     /// <summary>
