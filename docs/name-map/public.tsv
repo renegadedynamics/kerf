@@ -219,6 +219,8 @@ Kerf.Construction.LocalFrame.Back			member	to fill
 Kerf.Construction.LocalFrame.For			member	to fill
 Kerf.Construction.LocalFrame.InWorld			member	to fill
 Kerf.Construction.LocalFrame.Into			member	to fill
+Kerf.Construction.LocalFrame.MovedBack			member	to fill
+Kerf.Construction.LocalFrame.PlacedAt			member	to fill
 Kerf.Construction.LocalFrame.Scope			type	to fill
 Kerf.Construction.LocalFrame.Scope.Dispose			member	to fill
 Kerf.Construction.LocalFrame.Use			member	to fill

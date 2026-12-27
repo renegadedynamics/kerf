@@ -1919,8 +1919,10 @@ public sealed class Kerf.Construction.LocalFrame
   public Placement Back { get; }
   public Placement Into { get; }
   public LocalFrame.Scope Use()
+  public Shape MovedBack(Shape shape)
   public static LocalFrame? For(IEnumerable<Shape> shapes)
   public static Placement InWorld(Placement placement)
+  public static Placement PlacedAt(Placement at)
   public static Point3D InWorld(Point3D point)
 public readonly struct Kerf.Construction.LocalFrame.Scope : IDisposable
   public void Dispose()

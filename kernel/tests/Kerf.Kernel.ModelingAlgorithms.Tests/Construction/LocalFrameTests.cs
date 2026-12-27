@@ -60,7 +60,7 @@ public class LocalFrameTests
         Shape block = At(Box(10), far), tool = At(Solid.Cylinder(2, 30).Value.Shape.AsShape(), far);
         LocalFrame frame = LocalFrame.For([block, tool])!;
         Shape inside = BooleanOperations.Cut(block.Moved(frame.Into), tool.Moved(frame.Into)).Value.Shape;
-        _ = new Kerf.Engine.Meshing.IncrementalMesh(inside, 0.05);
+        inside = new Kerf.Engine.Meshing.IncrementalMesh(inside, 0.05).Shape();
         Shape cut = frame.MovedBack(inside);
 
         Assert.True(cut.Placement.IsIdentity);

@@ -104,11 +104,57 @@ public class InFrameTests
             .Select(m => m.Name).Distinct().Order(StringComparer.Ordinal).ToList();
         string[] unsaid = [.. names.Except(PublicOperations.Keys)], gone = [.. PublicOperations.Keys.Except(names)];
         Assert.True(unsaid.Length == 0 && gone.Length == 0, $"not said: {string.Join(", ", unsaid)}; not there: {string.Join(", ", gone)}");
-        var works = typeof(Part).Assembly.GetTypes().SelectMany(t => t.GetMethods(BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.DeclaredOnly))
-            .Where(m => m.GetCustomAttribute<NearOriginAttribute>() is not null).Select(m => m.Name).ToHashSet(StringComparer.Ordinal);
-        foreach (var (name, how) in PublicOperations.Where(o => o.Value is not (Later or Measures or Moves)))
-            Assert.All(how.Split(", "), w => Assert.Contains(w, works));
+        // Every overload, by what its code calls: a new one of a listed name that goes round the gate is found here
+        var round = new List<string>();
+        foreach (var overload in typeof(Kerf.Modeling.Operations).GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly))
+        {
+            if (PublicOperations[overload.Name] is not (Later or Measures or Moves) and var works && !works.Split(", ").Any(Reached(overload).Contains))
+                round.Add($"{overload.Name}({string.Join(", ", overload.GetParameters().Select(p => p.ParameterType.Name))})");
+        }
+        Assert.True(round.Count == 0, $"these don't run {nameof(InFrame)}: {string.Join("; ", round)}");
     }
+
+    // The works marked NearOrigin that a method's code can come to, through the layer's own methods and the lambdas they make
+    private static HashSet<string> Reached(MethodBase from)
+    {
+        var (found, met, open) = (new HashSet<string>(StringComparer.Ordinal), new HashSet<(Module, int)>(), new Stack<MethodBase>([from]));
+        while (open.TryPop(out var method))
+        {
+            if (method.Module != typeof(Part).Module || !met.Add((method.Module, method.MetadataToken)))
+                continue;
+            if (method.GetCustomAttribute<NearOriginAttribute>() is not null)
+            {
+                found.Add(method.Name);
+                continue;
+            }
+            if (method.GetMethodBody()?.GetILAsByteArray() is not { } code)
+                continue;
+            for (int at = 0; at < code.Length;)
+            {
+                var op = code[at] == 0xFE ? OpCodesByValue[(short)(0xFE00 | code[at + 1])] : OpCodesByValue[code[at]];
+                at += op.Size;
+                if (op.OperandType == System.Reflection.Emit.OperandType.InlineMethod)
+                {
+                    var type = method.DeclaringType is { IsGenericType: true } g ? g.GetGenericArguments() : null;
+                    if (method.Module.ResolveMethod(BitConverter.ToInt32(code, at), type, method.IsGenericMethod ? method.GetGenericArguments() : null) is { } called)
+                        open.Push(called);
+                }
+                at += op.OperandType switch
+                {
+                    System.Reflection.Emit.OperandType.InlineNone => 0,
+                    System.Reflection.Emit.OperandType.ShortInlineBrTarget or System.Reflection.Emit.OperandType.ShortInlineI or System.Reflection.Emit.OperandType.ShortInlineVar => 1,
+                    System.Reflection.Emit.OperandType.InlineVar => 2,
+                    System.Reflection.Emit.OperandType.InlineI8 or System.Reflection.Emit.OperandType.InlineR => 8,
+                    System.Reflection.Emit.OperandType.InlineSwitch => 4 + 4 * BitConverter.ToInt32(code, at),
+                    _ => 4,
+                };
+            }
+        }
+        return found;
+    }
+
+    private static readonly Dictionary<short, System.Reflection.Emit.OpCode> OpCodesByValue = typeof(System.Reflection.Emit.OpCodes)
+        .GetFields(BindingFlags.Public | BindingFlags.Static).Select(f => (System.Reflection.Emit.OpCode)f.GetValue(null)!).ToDictionary(o => o.Value);
 
     [Fact]
     public void Work_that_could_hold_on_to_a_place_is_refused()
