@@ -386,7 +386,7 @@ internal partial class FilletBuilderBase
             inters = IntersUpdateOnSame(hGs, hBs, c3df, fop, fv, arcprol, vtx, isfirst,
                                                                     10 * _tolapp3d, // in
                                                                     ref fiopArc, ref cPopArc, ref p2dbout,
-                                                                    ref wop); // out
+                                                                    ref wop, within: wall is not null); // out
 
             EdgeCurve2DAdaptor? pced = new EdgeCurve2DAdaptor();
             pced.Initialize(cPadArc.Arc(), fv);
@@ -4769,7 +4769,7 @@ internal static class Builder_C1
         return false;
     }
 
-    internal static bool IntersUpdateOnSame(SurfaceAdaptor? hGs, FaceSurfaceAdaptor? hBs, Curve3D? c3dFI, in Face fop, in Face fprol, in Edge eprol, in Vertex vtx, bool isFirst, double tol, ref FaceInterference fIop, ref CommonPoint cPop, ref Point2D fprolUV, ref double c3dU)
+    internal static bool IntersUpdateOnSame(SurfaceAdaptor? hGs, FaceSurfaceAdaptor? hBs, Curve3D? c3dFI, in Face fop, in Face fprol, in Edge eprol, in Vertex vtx, bool isFirst, double tol, ref FaceInterference fIop, ref CommonPoint cPop, ref Point2D fprolUV, ref double c3dU, bool within = false)
     {
         // add more or less restrictive criterions to
         // decide if the intersection is done with the face at
@@ -4777,7 +4777,7 @@ internal static class Builder_C1
         double uf = fIop.FirstParameter();
         double ul = fIop.LastParameter();
         CurveAdaptor? hc3df = null;
-        if (c3dFI.IsPeriodic)
+        if (c3dFI.IsPeriodic && !within) // Kerf: only on the contact for a wall's end (decision 87801)
         {
             hc3df = new CurveAdaptor(c3dFI);
         }

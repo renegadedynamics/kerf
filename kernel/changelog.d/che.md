@@ -9,7 +9,14 @@
   under an upright: 32607.95 before, 32608.370 now. In the worst case measured the chamfer took 9.255 where 4.023 is
   right. Edges that end square to a wall with a level edge are the same to the last bit, and so is every chamfer that
   doesn't end at a wall.
-- **Some that were refused now build:** 17 of 206 refused single edges in 80 random bodies. None that built is refused.
+- **Between two walls, one on each face, the chamfer stops at the facing one**, which the edge runs into most squarely,
+  whatever the chamfer's lengths. There is no setting for it.
+- **Some that were refused now build:** 11 of 206 refused single edges in 80 random bodies. None that built is refused.
+- **New warning, `fillet.past-edge-end`** (`FilletDiagnostics.PastEdgeEnd`; decision 87802): the chamfer still runs on past a
+  wall its edge ends at, where Kerf can't stop it yet, as at a wall that reaches less far down beside the edge than the
+  chamfer does (7 for 4). It was silent. It looks only at edges that end at a wall.
 - **Fillets are not changed**, nor `Kerf.Engine`'s own chamfer builder, which stays as OCCT's.
-- **Known misses, not new:** an edge whose side face runs on smoothly into a round below a wall that steps back still cuts
-  0.012 too much on 5; half the rim of a cylinder that ends at two walls is still refused.
+- **Known misses, not new, and silent:** a nook, a wall on each face of the edge square to it (3.972 for 4), and a round upright
+  that overhangs the slab with its underside level with the edge's end (4.791 for 4.349), and an edge that turns inwards from
+  the slab's front below a leaning upright (1.920 for 1.885). Half the rim of a cylinder that
+  ends at two walls is still refused.

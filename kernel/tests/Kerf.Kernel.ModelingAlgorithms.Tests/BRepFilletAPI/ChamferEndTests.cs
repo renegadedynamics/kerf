@@ -112,9 +112,8 @@ public class ChamferEndTests
                      (EdgeChamfer.DistanceAngle(edge, 1, Angle.FromRadians(angle), onTop), 1, Math.Sin(angle) / Math.Sin(corner + angle)),
                  })
         {
-            // Between two walls, the one met nearest the edge's end: here the upright's overhanging front, once, else its side
-            Vector3D wall = slope == -1 && uprightFront < 0 && side < 0 && d2 > d1 ? new Vector3D(0, -1, uprightFront) : new Vector3D(1, 0, -side);
-            double expected = Prism(at, end, top, out_, d1, d2, wall, new Vector3D(1, 0, 0));
+            // Always the upright's side, which the edge runs into more squarely than its overhanging front, whatever the lengths
+            double expected = Prism(at, end, top, out_, d1, d2, new Vector3D(1, 0, -side), new Vector3D(1, 0, 0));
             Assert.Equal(pocket ? expected : -expected, Changed(body, body.Chamfer([spec])), 1e-6);
         }
     }
@@ -129,6 +128,100 @@ public class ChamferEndTests
         Point3D at = new(-10, 0, 10), end = new(-10, 0, 20);
         double expected = -Prism(at, end, new(-1, 0, 0), new(0, -1, 0), 0.6, 0.6, new Vector3D(-0.05, 0, 1), new Vector3D(0, 0, 1));
         Assert.Equal(expected, Changed(body, body.Chamfer([EdgeAt(body, at, end)], 0.6)), 1e-6);
+    }
+
+    [Fact]
+    public void Where_two_walls_overhang_the_facing_one_ends_the_chamfer_even_where_the_end_was_on_the_other()
+    {
+        // The foot of an upright's side on a level block, a concave edge: its fill ends at the block's upright front, square to it, not
+        // at the upright's front, which leans out over it by 0.3 (7.55 before)
+        Shape body = Fused(Solid.Box(20, 15, 10).Value.Shape, AlongX(0, 10, (0, 10), (15, 10), (15, 20), (-3, 20)));
+        Assert.Equal(7.5, Changed(body, body.Chamfer([EdgeAt(body, new(10, 0, 10), new(10, 15, 10))], 1)), 1e-6);
+    }
+
+    [Fact]
+    public void A_tie_between_two_walls_is_settled_by_the_shape_alone()
+    {
+        // A nook: a wall on each of the edge's faces, both leaning back from it by 0.3, so that the edge runs into both equally squarely.
+        // The same end however the body is built, turned or mirrored, in whichever order its faces come
+        double? first = null;
+        foreach (bool swapped in new[] { false, true })
+        {
+            Shape block = Solid.Box(20, 20, 10).Value.Shape;
+            Shape top = AlongY(0, 25, (0, 10), (10, 10), (7, 20), (0, 20)), front = Along(new Vector3D(0, 0, 10), new(0, 0, 0), new(10, 0, 0), new(7, -10, 0), new(0, -10, 0));
+            Shape body = swapped ? Fused(Fused(front, block), top) : Fused(Fused(block, top), front);
+            foreach (Transform3D way in new[]
+                     {
+                         new Transform3D(), new Transform3D().WithRotation(new Axis3D(new Point3D(3, -7, 11), new Direction3D(1, 2, 3)), 0.7),
+                         new Transform3D().WithMirror(new Frame3D(new Point3D(0, 0, 0), new Direction3D(1, 0, 0))),
+                     })
+            {
+                Shape placed = new Transform(body, way, true).Shape();
+                double changed = Changed(placed, placed.Chamfer([EdgeAt(placed, new Point3D(10, 0, 10).Transformed(way), new Point3D(20, 0, 10).Transformed(way))], 1));
+                Assert.Equal(first ??= changed, changed, 1e-6);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(-0.21, -0.15)] // the upright's front leans back more than the slab's plane: that plane passes the fill's end, which stands
+    [InlineData(0.28, 0.19)] // it leans out: the slab's front plane, the facing one, ends the fill
+    public void A_curved_foot_ends_at_the_facing_wall_or_as_it_did(double uprightLean, double frontLean)
+    {
+        // A drum on a slab, cut by the two fronts; the fill of the drum's foot, round to its back, is the same from its mirror image
+        Shape slab = AlongX(-15, 15, (-10 * frontLean, 0), (15, 0), (15, 10), (0, 10));
+        Shape drum = Shared(Solid.Cylinder(Math.Sqrt(136), 12, new Frame3D(new Point3D(0, 6, 8), Direction3D.UnitZ)).Value.Shape,
+                            AlongX(-20, 20, (0, 10), (15, 10), (15, 20), (-10 * uprightLean, 20)));
+        Shape body = Fused(slab, drum);
+        double[] made = [.. new[] { -1, 1 }.Select(side => Changed(body, body.Chamfer([EdgeAt(body, new(10 * side, 0, 10), new(Math.Sqrt(55) * side, 15, 10))], 1)))];
+        Assert.InRange(made[0], 7.5, 9);
+        Assert.Equal(made[0], made[1], 1e-6);
+    }
+
+    // Where the chamfer can't be stopped at the wall yet it says so (decision 87802): the volumes are what it takes now, too much
+    [Theory]
+    [InlineData(-0.5, true)] // a wall that reaches 0.5 down beside the edge, the chamfer 1
+    [InlineData(-0.9, true)]
+    [InlineData(-1.0, false)]
+    [InlineData(-3.0, false)]
+    public void A_chamfer_that_runs_on_past_a_wall_warns(double foot, bool past)
+    {
+        Shape body = Fused(Solid.Box(new Point3D(-12, 0, -10), new Point3D(8, 15, 0)).Value.Shape, Solid.Box(new Point3D(-8, -1, foot), new Point3D(0, 9, 8)).Value.Shape);
+        Result<ShapeWithHistory<Shape>> made = body.Chamfer([EdgeAt(body, new(0, 0, 0), new(8, 0, 0))], 1);
+        Diagnostic[] warned = [.. made.Diagnostics.Where(static d => d.Code == FilletDiagnostics.PastEdgeEnd)];
+        if (past)
+        {
+            Assert.True(Changed(body, made) < -4.5);
+            Assert.Single(warned);
+        }
+        else
+        {
+            Assert.Equal(-4, Changed(body, made), 1e-6);
+            Assert.Empty(warned);
+        }
+    }
+
+    [Theory]
+    [InlineData(0.4)] // the chamfer stops at the wall, and the patch filled in beyond it bites into the upright
+    [InlineData(-0.3)] // it runs on
+    public void Over_a_corner_of_the_slab_under_a_leaning_upright_it_warns(double frontLean)
+    {
+        Shape slab = Along(new Vector3D(0, 0, 10), new Point3D(-10, 0, -10), new(0, 0, -10), new(5, 2, -10), new(5, 15, -10), new(-10, 15, -10));
+        Shape body = Fused(slab, AlongX(-8, 0, (0, 0), (9, 0), (9, 8), (8 * frontLean, 8)));
+        Result<ShapeWithHistory<Shape>> made = body.Chamfer([EdgeAt(body, new(0, 0, 0), new(5, 2, 0))], 1);
+        Assert.True(Changed(body, made) < -2.7); // 2.692582 is right
+        Assert.Single(made.Diagnostics, static d => d.Code == FilletDiagnostics.PastEdgeEnd);
+    }
+
+    [Fact]
+    public void A_flat_overhang_with_a_level_underside_ends_the_chamfer()
+    {
+        // It ran on under the overhang, 4.791465
+        Shape slab = Fused(Solid.Box(new Point3D(-12, 0, -10), new Point3D(0, 15, 0)).Value.Shape, AlongY(0, 15, (0, -10), (8, -10), (8, -3.2), (0, 0)));
+        Shape body = Fused(slab, Solid.Box(new Point3D(-8, -1, 0), new Point3D(0, 9, 8)).Value.Shape);
+        Result<ShapeWithHistory<Shape>> made = body.Chamfer([EdgeAt(body, new(0, 0, 0), new(8, 0, -3.2))], 1);
+        Assert.Equal(-Math.Sqrt(1.16) * 4, Changed(body, made), 1e-6);
+        Assert.DoesNotContain(made.Diagnostics, static d => d.Code == FilletDiagnostics.PastEdgeEnd);
     }
 
     [Fact]

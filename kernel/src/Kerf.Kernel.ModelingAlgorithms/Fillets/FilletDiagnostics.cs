@@ -76,6 +76,13 @@ public static class FilletDiagnostics
     /// </summary>
     public static DiagnosticCode PastFaceEnd { get; } = new("fillet.past-face-end");
 
+    /// <summary>
+    /// A warning: the chamfer runs on past the end of its edge, into (or, on a concave edge, out past) a wall the edge ends at,
+    /// where it should stop and can't be stopped yet (decision 87802): <c>fillet.past-edge-end</c>. The message gives the point
+    /// the edge ends at and how far past the wall the chamfer goes, and the diagnostic's shapes are the edge and the walls.
+    /// </summary>
+    public static DiagnosticCode PastEdgeEnd { get; } = new("fillet.past-edge-end");
+
     /// <summary>An error: the size of a 2D fillet or chamfer at a corner couldn't be computed (no arc or line of that size
     /// touches both edges there): <c>fillet.size-not-computed</c>.</summary>
     public static DiagnosticCode SizeNotComputed { get; } = new("fillet.size-not-computed");

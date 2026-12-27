@@ -1161,6 +1161,12 @@ public static class FilletOperations
                             };
                         }
 
+                        // Run on past a wall its edge ends at, where that couldn't be stopped: said (decision 87802)
+                        if (options.CheckResult && FilletLimits.PastEdgeEnds(chamfer).ToArray() is { Length: > 0 } runsOn)
+                        {
+                            outcome = outcome with { Warnings = [.. outcome.Warnings.IsDefault ? [] : outcome.Warnings, .. runsOn] };
+                        }
+
                         // A corner's filling further from its edges than their tolerance, kept as OCCT keeps it: said (decision 2797)
                         return chamfer.CornerStrays is { } strays
                             ? outcome with { Warnings = [.. outcome.Warnings.IsDefault ? [] : outcome.Warnings, CornerWarning(strays)] }

@@ -36,6 +36,12 @@ internal abstract partial class FilletBuilderBase
     // Side: the face (1 or 2) the wall stands on. Next: the wall's other edge at the vertex
     private readonly record struct WallEnd(int Side, Face Wall, Edge Next);
 
+    /// <summary>The ends of chamfered edges at walls, each with the faces its chamfer shouldn't pass all of: for the check after.</summary>
+    internal readonly List<WalledEnd> _walledEnds = [];
+
+    /// <summary>An end of a chamfered edge at one wall or two.</summary>
+    internal readonly record struct WalledEnd(Edge Edge, Vertex End, Face[] Walls, bool Convex);
+
     private WallEnd? WallAtEnd(Vertex vtx, Stripe stripe)
     {
         DsDataStructure dStr = _ds.ChangeDS();
@@ -48,14 +54,14 @@ internal abstract partial class FilletBuilderBase
         bool isfirst = sens == 1;
         SurfData fd = stripe.SetOfSurfData().Value(num);
         Edge ending = spine.Edges(isfirst ? 1 : spine.EdgeCount);
-        if (fd.IndexOfS1() <= 0 || fd.IndexOfS2() <= 0)
+        Face[] beside = [.. _efMap[ending].Select(static f => ShapeCasts.Face(f))];
+        if (beside.Length != 2 || beside[0].IsSame(beside[1]))
         {
             return null;
         }
-        Face[] beside = [ShapeCasts.Face(dStr.Shape(fd.IndexOfS1())), ShapeCasts.Face(dStr.Shape(fd.IndexOfS2()))];
-        if (beside[0].IsSame(beside[1]) || !Beside(ending, beside[0]) || !Beside(ending, beside[1]))
+        if (fd.IndexOfS2() > 0 && dStr.Shape(fd.IndexOfS2()).IsSame(beside[0]))
         {
-            return null; // the chamfer has already run on to another face
+            Array.Reverse(beside);
         }
 
         TypeOfConcavity own = ChFi3d.DefineConnectType(ending, beside[0], beside[1], 1.0e-5, true);
@@ -65,6 +71,7 @@ internal abstract partial class FilletBuilderBase
         }
         TypeOfConcavity turned = own == TypeOfConcavity.Convex ? TypeOfConcavity.Concave : TypeOfConcavity.Convex;
         var across = new Face[2];
+        var sides = new Edge[2];
         var walls = new bool[2];
         for (int i = 0; i < 2; i++)
         {
@@ -72,79 +79,121 @@ internal abstract partial class FilletBuilderBase
             {
                 return null;
             }
-            across[i] = face;
+            (sides[i], across[i]) = (side, face);
             walls[i] = ChFi3d.DefineConnectType(side, beside[i], face, 1.0e-5, true) == turned;
+        }
+        if (!(walls[0] || walls[1]))
+        {
+            return null;
+        }
+        _walledEnds.Add(new WalledEnd(ending, vtx, [.. across.Where((_, i) => walls[i])], own == TypeOfConcavity.Convex));
+
+        if (fd.IndexOfS1() <= 0 || fd.IndexOfS2() <= 0 || !dStr.Shape(fd.IndexOfS1()).IsSame(beside[0]) || !dStr.Shape(fd.IndexOfS2()).IsSame(beside[1]))
+        {
+            return null; // the chamfer has already run on to another face
+        }
+        for (int i = 0; i < 2; i++)
+        {
             CommonPoint contact = fd.Vertex(isfirst, i + 1);
-            if (walls[i] && !(contact.IsOnArc && contact.Arc().IsSame(side)))
+            if (walls[i] && !(contact.IsOnArc && contact.Arc().IsSame(sides[i])))
             {
                 return null;
             }
         }
 
         // One face at the end is OCCT's own case
-        if (across[0].IsSame(across[1]) || !(walls[0] || walls[1]))
+        if (across[0].IsSame(across[1]))
         {
             return null;
         }
 
-        // Between two walls the chamfer stops at the one its surface has to go on least far to end it: the one it meets nearest the
-        // vertex. A slab's front that leans back a little under an upright's would else take the end from the slab's top, and leave the
-        // upright's edge sharp for many times the chamfer's width
-        Point3D tip = Tool.Pnt(vtx);
-        double[] far = [double.PositiveInfinity, double.PositiveInfinity];
-        for (int i = 0; i < 2; i++)
+        // Between two walls the chamfer stops at the facing one, which the edge runs into most squarely (the owner's ruling),
+        // whatever the chamfer's lengths
+        int facing = walls[0] && walls[1] ? Facing() : walls[0] ? 0 : 1;
+
+        // Where its surface doesn't cut the contact on the other face short, each contact ends at the foot of its own wall already, and
+        // OCCT's end between them stands. Never the other wall: at a slant to the edge, it can end the chamfer many times its width short
+        return ShortensContact(facing) && OtherEdge(across[facing], vtx, sides[facing]) is { } next
+            ? new WallEnd(facing + 1, across[facing], next) : null;
+
+        // The wall whose normal at the vertex is nearest the edge's direction there. Where the two are equally so (two walls of a nook
+        // leaning 0.3, one towards the edge and one away), the one the contact on the other face comes to first; where they're that equally
+        // too (the end is its own mirror image), the one on the first of the edge's faces going round it clockwise, seen along the
+        // edge out of its end. All of them the shape's own: not the chamfer's lengths, nor the order of faces or edges
+        int Facing()
         {
-            if (walls[i] && !Stops(i, out far[i]))
+            const double Equal = 1e-6;
+            new EdgeCurveAdaptor(ending).D1(Tool.Parameter(vtx, ending), out Point3D _, out Vector3D along);
+            along = along.Multiplied((Exploration.FirstVertex(ending).IsSame(vtx) ? -1 : 1) / along.Magnitude);
+            Vector3D[] outward = [Normal(beside[0]), Normal(beside[1])], wall = [Normal(across[0]), Normal(across[1])];
+            double squarely = Math.Abs(along.Dot(wall[0])) - Math.Abs(along.Dot(wall[1]));
+            if (Math.Abs(squarely) > Equal)
             {
-                return null; // that wall's surface meets both contacts where they end: OCCT's end is on it already
+                return squarely > 0 ? 0 : 1;
+            }
+            double further = Meets(1) - Meets(0);
+            if (Math.Abs(further) > Equal)
+            {
+                return further > 0 ? 0 : 1;
+            }
+            return along.Dot(outward[0].Cross(outward[1])) > 0 ? 0 : 1;
+
+            // How far out along the edge from its end a line beside it on the other face meets the plane of the wall on face i, for each
+            // unit it is from the edge
+            double Meets(int i)
+            {
+                Vector3D into = along.Cross(outward[1 - i]);
+                if (into.Dot(outward[i]) > 0 == (own == TypeOfConcavity.Convex))
+                {
+                    into = into.Reversed();
+                }
+                return -into.Dot(wall[i]) / along.Dot(wall[i]);
             }
         }
-        int on = far[0] <= far[1] ? 0 : 1;
-        return !double.IsPositiveInfinity(far[on]) && OtherEdge(across[on], vtx, OtherEdge(beside[on], vtx, ending)!.Value) is { } next
-            ? new WallEnd(on + 1, across[on], next) : null;
 
-        // False if the contact on the other face ends on the surface of the wall on face i. Else how far from the vertex it meets that
-        // surface before its end, infinite if it doesn't
-        bool Stops(int i, out double away)
+        // A face's outward normal at the vertex; none (zero) where its surface has none there
+        Vector3D Normal(Face face)
         {
-            away = double.PositiveInfinity;
+            var surface = new FaceSurfaceAdaptor();
+            surface.Initialize(ShapeCasts.Face(face.Oriented(Forward)), false);
+            Point2D at = Tool.Parameters(vtx, face);
+            surface.D1(at.X, at.Y, out Point3D _, out Vector3D u, out Vector3D v);
+            Vector3D normal = u.Cross(v);
+            double size = normal.Magnitude;
+            if (!(size > 0))
+            {
+                return new Vector3D(0, 0, 0);
+            }
+            return normal.Multiplied((FaceOrientation(OtherEdge(face, vtx, ending) ?? ending, face) == Reversed ? -1 : 1) / size);
+        }
+
+        // Whether the contact on the other face meets the surface of the wall on face i before that contact's end
+        bool ShortensContact(int i)
+        {
             FaceInterference contact = fd.Interference(2 - i);
             CommonPoint end = fd.Vertex(isfirst, 2 - i);
 
             // Where the contact doesn't leave its face by the edge at the vertex, OCCT ends the chamfer at the wall already
-            if (contact.LineIndex() == 0 || !end.IsOnArc || !end.Arc().IsSame(OtherEdge(beside[1 - i], vtx, ending)!.Value))
+            if (contact.LineIndex() == 0 || !end.IsOnArc || !end.Arc().IsSame(sides[1 - i]))
             {
-                return true;
+                return false;
             }
             Curve3D line = dStr.Curve(contact.LineIndex()).Curve();
             var surface = new FaceSurfaceAdaptor();
             surface.Initialize(across[i].Oriented(Forward), false);
-            CurveAdaptor along = line.IsPeriodic ? new CurveAdaptor(line) : new CurveAdaptor(line, contact.FirstParameter(), contact.LastParameter());
+            var along = new CurveAdaptor(line, contact.FirstParameter(), contact.LastParameter()); // a circle's too: past its end isn't short of it
             var nearest = new ExtPS(end.Point(), surface, _tolapp3d, _tolapp3d, ExtFlag_MIN);
             int index = nearest.NearestIndex();
             if (index != 0 && nearest.SquareDistance(index) <= _tolapp3d * _tolapp3d)
             {
+                // It ends on it already. OCCT's end is right where the wall's next edge at the vertex is the one its two end faces share;
+                // with another face between them it runs on through that one, and ending it here is refused as invalid in some shapes: it
+                // stands, and the check after says so
                 return false;
             }
             Point2D onWall = new();
             double at = fd.Interference(i + 1).Parameter(isfirst);
-            if (Update(surface, along, ref contact, ref end, ref onWall, isfirst, ref at))
-            {
-                away = end.Point().DistanceTo(tip);
-            }
-            return true;
-        }
-
-        bool Beside(Edge edge, Face face)
-        {
-            for (var it = new NCollection_List<Shape>.Iterator(_efMap[edge]); it.More(); it.Next())
-            {
-                if (it.Value().IsSame(face))
-                {
-                    return true;
-                }
-            }
-            return false;
+            return Update(surface, along, ref contact, ref end, ref onWall, isfirst, ref at);
         }
     }
 
