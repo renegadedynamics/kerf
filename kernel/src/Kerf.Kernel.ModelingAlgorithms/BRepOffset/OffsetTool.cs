@@ -1196,7 +1196,8 @@ internal static class OffsetTool
 
     //=================================================================================================
 
-    private static void CheckIntersFF(DS pDS, in Edge refEdge, IndexedSet<Shape> trueEdges, Face cap)
+    // Whether the faces meet in several places apart, of which the nearest the edge is kept
+    private static bool CheckIntersFF(DS pDS, in Edge refEdge, IndexedSet<Shape> trueEdges, Face cap)
     {
         List<InterfFF> fFs = pDS.InterfFF();
         int nb = fFs.Count;
@@ -1233,7 +1234,7 @@ internal static class OffsetTool
 
         if (nbe == 0)
         {
-            return;
+            return false;
         }
 
         NCollection_List<Shape> compList = new();
@@ -1279,6 +1280,7 @@ internal static class OffsetTool
         }
 
         Exploration.MapShapes(nearestCompound, ShapeKind.Edge, trueEdges);
+        return compList.Extent() > 1;
     }
 
     //=================================================================================================
@@ -1386,7 +1388,7 @@ internal static class OffsetTool
     /// edges nearest to it are kept and glued where they can be.
     /// Kerf (decision 75005): of two as near, those off <paramref name="cap"/>, the opening of a wall made outwards, are kept.
     /// </summary>
-    public static void Inter3D(in Face f1, in Face f2, NCollection_List<Shape> lInt1,
+    public static bool Inter3D(in Face f1, in Face f2, NCollection_List<Shape> lInt1,
                                NCollection_List<Shape> lInt2, Containment side, in Edge refEdge,
                                in Face refFace1, in Face refFace2, bool straight = false, Face cap = default)
     {
@@ -1406,7 +1408,7 @@ internal static class OffsetTool
                 {
                     // Intersect the planes without pave filler
                     PerformPlanes(f1, f2, side, l1, l2);
-                    return;
+                    return false;
                 }
             }
         }
@@ -1426,9 +1428,10 @@ internal static class OffsetTool
         pf.Perform();
 
         IndexedSet<Shape> trueEdges = new(ShapeHasher.Instance);
+        bool apart = false;
         if (!refEdge.IsDefault)
         {
-            CheckIntersFF(pf.PDS()!, refEdge, trueEdges, cap);
+            apart = CheckIntersFF(pf.PDS()!, refEdge, trueEdges, cap);
         }
 
         bool addPCurve1 = true;
@@ -1877,6 +1880,7 @@ internal static class OffsetTool
                 BrepLibrary.SameParameter(edge, sameParTol, true);
             }
         }
+        return apart;
     }
 
     //=================================================================================================

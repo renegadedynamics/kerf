@@ -397,11 +397,11 @@ public static partial class Shape3DExtensions
                 var shellShape = thick.Shape;
                 if (faceList.Count > 0)
                     return Refereed(target, shellShape, thickness, join, faceList, check);
-                // With no faces removed, make a watertight solid of the two shells
-                var shell1 = (shellShape).Shells()[0];
-                var shell2 = target.Shells()[0];
-                // The first can be the outer or inner shell depending on the thickness's sign
-                var solid = Failures.Get(Solid.FromShells(thickness > 0 ? [shell1, shell2] : [shell2, shell1], checkResult: false), () => "solid");
+                // With no faces removed, make a watertight solid of the solid's shells and its offset's, the outer first. A room that a
+                // neck narrower than two walls parts in two is a shell each (kernel decision 87903)
+                var made1 = shellShape.Shells();
+                var own = target.Shells();
+                var solid = Failures.Get(Solid.FromShells(thickness > 0 ? [.. made1, .. own] : [.. own, .. made1], checkResult: false), () => "solid");
                 return Refereed(target, Failures.Valid(solid.Fix(), "The hollow solid", OtherJoin(target, faceList.Count > 0, join, "An alternative kind may resolve this error.")), thickness, join, faceList, check);
             });
 

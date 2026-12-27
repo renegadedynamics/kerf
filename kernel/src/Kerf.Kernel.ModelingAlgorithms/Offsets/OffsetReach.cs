@@ -1,6 +1,7 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using System.Globalization;
+using Kerf.Construction;
 using Kerf.Engine.Fillets;
 using Kerf.Engine.Fillets.Data;
 using Kerf.Engine.Intersection.CurveSurface;
@@ -181,10 +182,11 @@ internal static class OffsetReach
             return (missed, $"the distance of {Number(asked)} is too small beside the faces' tolerance of {Number(tolerance)}", []);
         }
         var edges = kind == Kind.Offset ? EdgesBetweenFaces(input) : [];
-        // Inwards the material the distance from every face must be kept: with round joins always, with mitred joins where no
-        // edge is concave (a mitre takes more away only at a concave edge)
-        bool keeps = kind == Kind.Offset && distance < 0 && (join == JoinKind.Arc || !AnyConcave(edges));
-        var judge = new Judge(kind, distance, start, length, margin, tolerance, result, input, keeps);
+        // Inwards the material the distance from every face must be kept, but with mitred joins near a concave edge, where the
+        // mitre takes more away (decision 87905)
+        bool keeps = kind == Kind.Offset && distance < 0;
+        var judge = new Judge(kind, distance, start, length, margin, tolerance, result, input, keeps,
+                              keeps && join != JoinKind.Arc ? [.. edges.Where(static e => Concave(e))] : []);
         // Outwards a wall stops at its openings, where the offset faces are cut by each opening's surface, extended (OCCT
         // intersects them with the faces removed, kept in place): a segment that crosses that surface proves nothing. A planar
         // opening's surface is its whole plane, so a segment clear of the plane is tried however near the opening; any other
@@ -374,24 +376,11 @@ internal static class OffsetReach
 
     // Whether an edge between two faces is concave, or can't be shown convex or smooth: faces whose normals are nearly opposed
     // (a slit or a knife's edge, which the concavity's test calls convex either way) count as concave
-    private static bool AnyConcave(List<EdgeOfFaces> edges)
-    {
-        foreach (var edge in edges)
-        {
-            for (int k = 0; k < EdgePoints; k++)
-            {
-                if (edge.Sum[k].Magnitude <= 0.1)
-                {
-                    return true;
-                }
-            }
-            if (ChFi3d.DefineConnectType(edge.Edge, edge.First, edge.Second, 1e-6, false) is not (TypeOfConcavity.Convex or TypeOfConcavity.Tangential))
-            {
-                return true;
-            }
-        }
-        return false;
-    }
+    internal static bool AnyConcave(Shape input) => EdgesBetweenFaces(input).Exists(static e => Concave(e));
+
+    private static bool Concave(EdgeOfFaces edge) =>
+        Array.Exists(edge.Sum, static s => s.Magnitude <= 0.1)
+        || ChFi3d.DefineConnectType(edge.Edge, edge.First, edge.Second, 1e-6, false) is not (TypeOfConcavity.Convex or TypeOfConcavity.Tangential);
 
     // Whether the result is right at the points of a face, or wrong, with the depth along a segment from it at which that was
     // found; unjudged where no point could be tried
@@ -543,9 +532,11 @@ internal static class OffsetReach
         private readonly Shape _input;
         private Crossings? _inputFaces;
         private readonly FaceReach[]? _reach;
+        private readonly EdgeOfFaces[] _mitred;
 
-        public Judge(Kind kind, double distance, double start, double length, double margin, double tolerance, Shape result, Shape input, bool keeps)
+        public Judge(Kind kind, double distance, double start, double length, double margin, double tolerance, Shape result, Shape input, bool keeps, EdgeOfFaces[] mitred)
         {
+            _mitred = mitred;
             (_kind, _distance, _start, _length, _margin, _tolerance, _result, _input) = (kind, distance, start, length, margin, tolerance, result, input);
             _keptAt = Math.Abs(distance) + 2 * margin;
             _resultFaces = new Crossings(result, tolerance);
@@ -635,7 +626,7 @@ internal static class OffsetReach
                 fault = Fault.WrongSide;
                 return Verdict.Wrong;
             }
-            if (atKept == Side.Out && Confirmed(line.Origin.Translated(new Vector3D(line.Direction) * _keptAt), Side.Out))
+            if (atKept == Side.Out && line.Origin.Translated(new Vector3D(line.Direction) * _keptAt) is var missing && !Mitred(missing) && Confirmed(missing, Side.Out))
             {
                 depth = _keptAt;
                 fault = Fault.Missing;
@@ -643,6 +634,15 @@ internal static class OffsetReach
             }
             return Verdict.Right;
         }
+
+        // Whether a mitre at a concave edge may reach the point: twice as far from the edge as the two faces' offsets meet, for
+        // the corners, where three meet further off
+        private bool Mitred(Point3D p) => Array.Exists(_mitred, edge =>
+        {
+            // The sum of two normals an angle apart is twice the cosine of half of it
+            double least = edge.Sum.Min(static s => s.Magnitude);
+            return least <= 0.1 || !(edge.Edge.Distance(ShapeFactory.VertexAt(p)).TryGetValue(out DistanceResult? away) && away.Value > 4 * Math.Abs(_distance) / least);
+        });
 
         // A depth along the segment, or 0 where it's behind the start and too small to measure
         private static double Measurable(double w, double start) => w > start ? w : 0;
