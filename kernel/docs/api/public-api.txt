@@ -1832,6 +1832,7 @@ public static class Kerf.Construction.ConstructionDiagnostics
   public static DiagnosticCode FillSlopeKink { get; }
   public static DiagnosticCode FillUndetermined { get; }
   public static DiagnosticCode FillUnmeasured { get; }
+  public static DiagnosticCode GordonCreased { get; }
   public static DiagnosticCode GordonFailed { get; }
   public static DiagnosticCode HelixFailed { get; }
   public static DiagnosticCode HelixToleranceExceeded { get; }
@@ -1905,6 +1906,7 @@ public sealed record Kerf.Construction.GordonSurface : IEquatable<GordonSurface>
   public ImmutableArray<double> ProfileParameters { get; init; }
   public bool IsApproximate { get; init; }
   public double ContactGap { get; init; }
+  public Result<GordonSurface>? Creased()
 public sealed record Kerf.Construction.HelixOptions : IEquatable<HelixOptions>
   public HelixOptions()
   public Continuity Continuity { get; init; }

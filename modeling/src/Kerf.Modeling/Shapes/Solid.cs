@@ -1056,7 +1056,10 @@ public static partial class SolidExtensions
                               ? thickened.TryGetInvalid(out _) ? "" : thickened.Error.Message
                               : thickened.Error?.Code == OffsetDiagnostics.ConeApex
                                   ? ""
-                                  : "The surface can't be thickened.",
+                                  : thickened.Diagnostics.Any(d => d.Code == OffsetDiagnostics.C0Geometry)
+                                      ? "One of its faces can't be offset: its surface has a crease or a corner across it, or is made of pieces that join there, however smoothly. "
+                                        + "A NetworkSurface can be such a face, with a warning of its crease (modeling.network-creased) or, where the crease is under 0.003° or its curves are made in pieces (arcs of 150° or more), without one. Fitting it (NetworkFit.WithinTolerance) leaves no crease and is worth trying, but look at it first: a fit can bend much more sharply between unevenly spaced curves."
+                                      : "The surface can't be thickened.",
                           thickened);
 
     internal static Solid ThickenCore(IShape2D surface, double depth, Vector3D? normalOverride, double? tolerance = null)
