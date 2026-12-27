@@ -316,6 +316,8 @@ public class Airfoil : BaseWireObject
     private static (Wire, List<Point3D>) BuildShape(string code, int n, bool finiteTE)
     {
         var (m, p, t) = ParseNaca4(code);
+        if (n < 3)
+            throw new LayerArgumentOutOfRangeException("pointCount", n, $"An airfoil needs at least 3 points a side, its ends and one between; it was given {n}.");
         return Failures.Building(() => "airfoil", () => Build(m, p, t, n, finiteTE));
     }
 
@@ -381,6 +383,8 @@ public class Bezier : BaseEdgeObject
             throw new LayerArgumentException("The maximum number of control points is 25");
         if (weights is { Count: > 0 } && weights.Count != controlPoints.Count)
             throw new LayerArgumentException("Give a weight for each control point.");
+        for (int i = 0; i < controlPoints.Count; i++)
+            Checks.Finite(controlPoints[i], $"A Bézier curve's control point {i} (from 0)");
         var poles = EdgeExtensions.PointArray(controlPoints);
         BezierCurve3D curve;
         if (weights is { Count: > 0 })
@@ -451,6 +455,17 @@ public class BSpline : BaseEdgeObject
         var knotList = knots.ToList();
         if (knotList.Count == 0)
             throw new LayerArgumentException("B-spline requires at least one knot");
+        // Down by no more than two may be apart and still be one knot, below, it is a repeated one with rounding on it
+        for (int i = 0; i < knotList.Count; i++)
+            if (!double.IsFinite(knotList[i]) || (i > 0 && knotList[i] < knotList[i - 1] - Constants.Tolerance))
+                throw Failures.Expected(ModelingDiagnostics.ConstructionFailed, $"A B-spline's knots must be finite numbers that never go down: knot {i} (from 0) is {Formatting.Number(knotList[i])}{(i > 0 ? $", after {Formatting.Number(knotList[i - 1])}" : "")}.");
+        var poleList = controlPoints.ToList();
+        for (int i = 0; i < poleList.Count; i++)
+            Checks.Finite(poleList[i], $"A B-spline's control point {i} (from 0)");
+        // One that isn't periodic has as many knots, each counted as often as it is repeated, as this; said before the
+        // kernel says its poles and degree don't match
+        if (!periodic && degree >= 1 && knotList.Count != poleList.Count + degree + 1)
+            throw Failures.Expected(ModelingDiagnostics.ConstructionFailed, $"A B-spline of {poleList.Count} control points and degree {degree} needs {poleList.Count + degree + 1} knots (points + degree + 1, a repeated one counted each time); it was given {knotList.Count}.");
         var uniqueKnots = new List<double> { knotList[0] };
         var multiplicities = new List<int> { 1 };
         foreach (var knot in knotList.Skip(1))
@@ -463,7 +478,7 @@ public class BSpline : BaseEdgeObject
                 multiplicities.Add(1);
             }
         }
-        var poles = EdgeExtensions.PointArray(controlPoints.ToList());
+        var poles = EdgeExtensions.PointArray(poleList);
         var weightList = weights?.ToList() ?? [];
         var curve = new BSplineCurve3D(poles, [.. uniqueKnots], [.. multiplicities], degree, periodic,
                                        weightList.ToArray());
@@ -512,9 +527,17 @@ public class CenterArc : BaseEdgeObject
     public static Result<CenterArc> Make(Point3D center, double radius, Angle startAngle, Angle sweepAngle) =>
         Failures.Try(() => new CenterArc(center, radius, startAngle, sweepAngle));
 
-    /// <summary>An arc from <paramref name="startAngle"/> (from the X axis) over <paramref name="sweepAngle"/> (negative for clockwise).</summary>
+    /// <summary>
+    /// An arc from <paramref name="startAngle"/> (from the X axis) over <paramref name="sweepAngle"/> (negative for clockwise):
+    /// a whole circle for a full turn, or one past it by no more than rounding.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="sweepAngle"/> is 0, or more than a full turn.</exception>
     public CenterArc(Point3D center, double radius, Angle startAngle, Angle sweepAngle)
-        : base(() => Failures.Building(() => "arc", () => BuildShape(center, radius, startAngle.Degrees, sweepAngle.Degrees)))
+        : base(() =>
+        {
+            var sweep = SweptAngle.Degrees(sweepAngle, nameof(sweepAngle), "An arc");
+            return Failures.Building(() => "arc", () => BuildShape(center, radius, startAngle.Degrees, sweep));
+        })
     {
     }
 
@@ -543,6 +566,7 @@ public class CenterArc : BaseEdgeObject
 
     private static Edge BuildShape(Point3D center, double radius, double startAngle, double arcSize)
     {
+        Checks.Finite(center, "An arc's center");
         var direction = arcSize > 0 ? AngularDirection.Counterclockwise : AngularDirection.Clockwise;
         var normalized = Numerics.FloorMod(arcSize + 360.0, 360.0);
         var endAngle = startAngle + normalized;
@@ -553,6 +577,7 @@ public class CenterArc : BaseEdgeObject
 
     private static Edge BuildShape(Point3D center, double radius, double startAngle, CurveExtent limit)
     {
+        Checks.Finite(center, "An arc's center");
         var startRadius = new Vector3D(1, 0, 0).Rotated(Axis3D.ZAxis, Angle.FromDegrees(startAngle)) * radius;
         var arc = ShapeBuilders.CircularEdge(radius, Frame3D.At(center, startRadius, new Vector3D(0, 0, 1)));
         return CurveObjects.ShortestTrimmed(limit, arc, arc.Reversed(reconstruct: true))
@@ -740,7 +765,11 @@ public class ConstrainedLines : BaseCurveObject
     public static Result<ConstrainedLines> Make(Tangent first, Tangent second, Func<ShapeList<Edge>, IEnumerable<Edge>>? selector = null) =>
         Failures.Try(() => new ConstrainedLines(first, second, selector));
 
-    /// <summary>The lines tangent to two curves, or to a curve and through a point.</summary>
+    /// <summary>
+    /// The lines tangent to two curves, or to a curve and through a point, each from the one contact to the other. Where the
+    /// two touch each other the contacts are one point, and the tangent there is centred on it, as long as the smaller of
+    /// the two is across (a circle's diameter).
+    /// </summary>
     /// <exception cref="ArgumentException">Both are points: there is no curve to be tangent to.</exception>
     public ConstrainedLines(Tangent first, Tangent second, Func<ShapeList<Edge>, IEnumerable<Edge>>? selector = null)
         : base(() => ConstrainedArcs.Select(CurveObjects.Solved("lines", () => Lines(first, second)), selector))
@@ -799,6 +828,11 @@ public class DoubleTangentArc : BaseEdgeObject
         Failures.Try(() => new DoubleTangentArc(point, tangent, other, keep));
 
     /// <summary>An arc from <paramref name="point"/> along <paramref name="tangent"/>, tangent to <paramref name="other"/>.</summary>
+    /// <remarks>
+    /// It looks to each side of the tangent for the arc that <paramref name="other"/> lies outside the circle of;
+    /// <paramref name="keep"/> chooses between the two. Where only one side has one, Top and Bottom both give it: an arc that
+    /// goes round <paramref name="other"/>, touching it from outside it, isn't looked for.
+    /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="other"/> is null.</exception>
     /// <exception cref="ArgumentException">The keep isn't Top or Bottom.</exception>
     /// <exception cref="ModelingException">
@@ -834,6 +868,8 @@ public class DoubleTangentArc : BaseEdgeObject
             var bisector = arcTangent.Rotated(rotationAxis, Angle.FromDegrees(angle));
             var radius = Numerics.MinimizeNelderMead(r => Math.Abs(other.DistanceTo(arcPoint + bisector * r) - r), 0.0, 0.0, maxSize,
                                                    Constants.Tolerance);
+            if (!(radius > 0))
+                continue;   // no circle this side
             var center = arcPoint + bisector * radius;
 
             // Check for matching tangents
@@ -872,12 +908,17 @@ public class EllipticalCenterArc : BaseEdgeObject
         Failures.Try(() => new EllipticalCenterArc(center, xRadius, yRadius, startAngle, sweepAngle, rotation));
 
     /// <summary>An arc from <paramref name="startAngle"/> over <paramref name="sweepAngle"/> (negative for clockwise), rotated by <paramref name="rotation"/>.</summary>
-    /// <remarks>Left null, <paramref name="sweepAngle"/> 90° (π/2 radians).</remarks>
+    /// <remarks>Left null, <paramref name="sweepAngle"/> 90° (π/2 radians). A full turn, or one past it by no more than rounding, is the whole ellipse.</remarks>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="sweepAngle"/> is 0, or more than a full turn.</exception>
     public EllipticalCenterArc(Point3D center, double xRadius, double yRadius, Angle startAngle = default, Angle? sweepAngle = null,
                                Angle rotation = default)
-        : base(() => Failures.Building(() => "elliptical arc", () => ShapeBuilders.EllipticalEdge(xRadius, yRadius, startAngle: startAngle, endAngle: Angle.FromDegrees(startAngle.Degrees + (sweepAngle?.Degrees ?? 90.0)),
-                                                                              angularDirection: CurveObjects.DirectionOf((sweepAngle?.Degrees ?? 90.0)))
-                                                                 .Rotated(Axis3D.ZAxis, rotation).Translated(center.ToVector())))
+        : base(() =>
+        {
+            var sweep = sweepAngle is { } given ? SweptAngle.Degrees(given, nameof(sweepAngle), "An elliptical arc") : 90.0;
+            return Failures.Building(() => "elliptical arc", () => ShapeBuilders.EllipticalEdge(xRadius, yRadius, startAngle: startAngle, endAngle: Angle.FromDegrees(startAngle.Degrees + sweep),
+                                                                                                angularDirection: CurveObjects.DirectionOf(sweep))
+                                                                                .Rotated(Axis3D.ZAxis, rotation).Translated(center.ToVector()));
+        })
     {
     }
 
@@ -938,7 +979,7 @@ public class EllipticalStartArc : BaseEdgeObject
     /// <exception cref="ArgumentException">Neither the start angle nor the major axis direction is given.</exception>
     public EllipticalStartArc(Point3D startPoint, Vector3D startTangent, double xRadius, double yRadius, Angle sweepAngle, Angle? startAngle = null,
                               Vector3D? majorAxisDirection = null)
-        : base(() => BuildShape(startPoint, startTangent, xRadius, yRadius, sweepAngle.Degrees, startAngle?.Degrees, majorAxisDirection))
+        : base(() => BuildShape(startPoint, startTangent, xRadius, yRadius, SweptAngle.Degrees(sweepAngle, nameof(sweepAngle), "An elliptical arc"), startAngle?.Degrees, majorAxisDirection))
     {
     }
 
@@ -1002,6 +1043,7 @@ public class ParabolicCenterArc : BaseEdgeObject
     private static Edge ParabolaEdge(double focalLength, Frame3D? plane = null, Angle startAngle = default, Angle? endAngle = null,
                                     AngularDirection angularDirection = AngularDirection.Counterclockwise)
     {
+        Checks.Size(focalLength, "A parabola's focal length");
         Frame3D planeFrame = plane ?? Frame3D.XY;
         var ax2 = planeFrame;
         var parabola = new Parabola3D(ax2, focalLength);
@@ -1025,9 +1067,13 @@ public class ParabolicCenterArc : BaseEdgeObject
     /// <summary>An arc from <paramref name="startAngle"/> over <paramref name="sweepAngle"/> (negative for clockwise), rotated by <paramref name="rotation"/>.</summary>
     /// <remarks>Left null, <paramref name="sweepAngle"/> 90° (π/2 radians).</remarks>
     public ParabolicCenterArc(Point3D vertex, double focalLength, Angle startAngle = default, Angle? sweepAngle = null, Angle rotation = default)
-        : base(() => Failures.Building(() => "arc of parabola", () => ParabolaEdge(focalLength, startAngle: startAngle, endAngle: Angle.FromDegrees(startAngle.Degrees + (sweepAngle?.Degrees ?? 90.0)),
-                                                                                angularDirection: CurveObjects.DirectionOf((sweepAngle?.Degrees ?? 90.0)))
-                                                                   .Rotated(Axis3D.ZAxis, rotation).Translated(vertex.ToVector())))
+        : base(() =>
+        {
+            var sweep = sweepAngle is { } given ? SweptAngle.Open(given, nameof(sweepAngle), "An arc of a parabola") : 90.0;
+            return Failures.Building(() => "arc of parabola", () => ParabolaEdge(focalLength, startAngle: startAngle, endAngle: Angle.FromDegrees(startAngle.Degrees + sweep),
+                                                                                 angularDirection: CurveObjects.DirectionOf(sweep))
+                                                                    .Rotated(Axis3D.ZAxis, rotation).Translated(vertex.ToVector()));
+        })
     {
     }
 
@@ -1073,6 +1119,8 @@ public class HyperbolicCenterArc : BaseEdgeObject
     private static Edge HyperbolaEdge(double xRadius, double yRadius, Frame3D? plane = null, Angle? startAngle = null, Angle? endAngle = null,
                                      AngularDirection angularDirection = AngularDirection.Counterclockwise)
     {
+        Checks.Size(xRadius, "A hyperbola's X radius");
+        Checks.Size(yRadius, "A hyperbola's Y radius");
         Frame3D planeFrame = plane ?? Frame3D.XY;
         var origin = planeFrame.Origin;
         var zDir = planeFrame.ZDirection.ToDirection();
@@ -1117,9 +1165,13 @@ public class HyperbolicCenterArc : BaseEdgeObject
     /// <remarks>Left null, <paramref name="sweepAngle"/> 90° (π/2 radians).</remarks>
     public HyperbolicCenterArc(Point3D center, double xRadius, double yRadius, Angle startAngle = default, Angle? sweepAngle = null,
                                Angle rotation = default)
-        : base(() => Failures.Building(() => "arc of hyperbola", () => HyperbolaEdge(xRadius, yRadius, startAngle: startAngle, endAngle: Angle.FromDegrees(startAngle.Degrees + (sweepAngle?.Degrees ?? 90.0)),
-                                                                                  angularDirection: CurveObjects.DirectionOf((sweepAngle?.Degrees ?? 90.0)))
-                                                                    .Rotated(Axis3D.ZAxis, rotation).Translated(center.ToVector())))
+        : base(() =>
+        {
+            var sweep = sweepAngle is { } given ? SweptAngle.Open(given, nameof(sweepAngle), "An arc of a hyperbola") : 90.0;
+            return Failures.Building(() => "arc of hyperbola", () => HyperbolaEdge(xRadius, yRadius, startAngle: startAngle, endAngle: Angle.FromDegrees(startAngle.Degrees + sweep),
+                                                                                   angularDirection: CurveObjects.DirectionOf(sweep))
+                                                                     .Rotated(Axis3D.ZAxis, rotation).Translated(center.ToVector()));
+        })
     {
     }
 
@@ -1183,9 +1235,13 @@ public class Helix : BaseEdgeObject
                                      Angle coneAngle = default, bool leftHanded = false) =>
         Failures.Try(() => new Helix(pitch, height, radius, center, direction, coneAngle, leftHanded));
 
-    /// <summary>A helix about <paramref name="direction"/> through <paramref name="center"/>.</summary>
+    /// <summary>
+    /// A helix about <paramref name="direction"/> through <paramref name="center"/>. The pitch and the height are measured
+    /// along the axis, on a cone too: it turns height / pitch times.
+    /// </summary>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="pitch"/> or <paramref name="height"/> isn't above 0 and
-    /// finite, or <paramref name="radius"/> isn't finite and above 0 (at least 0 on a cone).</exception>
+    /// finite, <paramref name="radius"/> isn't finite and above 0 (at least 0 on a cone), <paramref name="coneAngle"/> isn't
+    /// between -90° and 90°, or the cone narrows to its tip before <paramref name="height"/>.</exception>
     public Helix(double pitch, double height, double radius, Point3D? center = null, Vector3D? direction = null, Angle coneAngle = default,
                  bool leftHanded = false)
         : base(() => Checked(pitch, height, radius, coneAngle) ?? Failures.Building(() => "helix", () => ShapeBuilders.HelixEdge(pitch, height, radius, center ?? new Point3D(0, 0, 0), direction ?? new Vector3D(0, 0, 1),
@@ -1204,6 +1260,19 @@ public class Helix : BaseEdgeObject
         if (!double.IsFinite(radius) || radius < 0 || (radius == 0 && coneAngle.Degrees == 0))
             throw new LayerArgumentOutOfRangeException(nameof(radius), radius,
                 $"A helix's radius must be finite and above 0 (at least 0 on a cone, which grows from it); it was {radius}.");
+        if (!(Math.Abs(coneAngle.Degrees) < 90))
+            throw new LayerArgumentOutOfRangeException(nameof(coneAngle), coneAngle,
+                $"A helix's cone angle must be between -90° and 90°, from the axis; it was {Formatting.Number(coneAngle.Degrees)}°.");
+        // A cone that narrows ends at its tip: past it the helix went on, on the cone's other side (decision 87602)
+        if (coneAngle.Degrees < 0)
+        {
+            var most = radius / -Math.Tan(coneAngle.Degrees * Constants.DegToRad);
+            if (height > most * (1 + Checks.Hair))
+                throw radius == 0
+                    ? new LayerArgumentOutOfRangeException(nameof(radius), radius, $"A helix on a cone that narrows ({Formatting.Number(coneAngle.Degrees)}°) needs a radius above 0 to start from; it was 0.")
+                    : new LayerArgumentOutOfRangeException(nameof(height), height,
+                        $"A helix of radius {Formatting.Number(radius)} on a cone of {Formatting.Number(coneAngle.Degrees)}° reaches the cone's tip at a height of {Formatting.Number(most)}; its height was {Formatting.Number(height)}. Give at most that.");
+        }
         return null;
     }
 }
@@ -1430,7 +1499,11 @@ public class TangentRadiusArc : BaseEdgeObject
 
     /// <summary>An arc from <paramref name="start"/> along <paramref name="tangent"/> over <paramref name="sweepAngle"/> (negative to turn the other way).</summary>
     public TangentRadiusArc(Point3D start, Vector3D tangent, double radius, Angle sweepAngle)
-        : this(start, () => Failures.Building(() => "arc", () => BuildShape(start, tangent, radius, sweepAngle.Degrees, null)))
+        : this(start, () =>
+        {
+            var sweep = SweptAngle.Degrees(sweepAngle, nameof(sweepAngle), "An arc");
+            return Failures.Building(() => "arc", () => BuildShape(start, tangent, radius, sweep, null));
+        })
     {
     }
 
@@ -1481,6 +1554,8 @@ public class TangentRadiusArc : BaseEdgeObject
 
     private static Edge BuildShape(Point3D start, Vector3D tangent, double radius, double arcSize, CurveExtent? limit)
     {
+        // Its sign was dropped: the sweep's says which way it turns
+        Checks.Size(radius, "A tangent arc's radius");
         var startTangent = tangent.Normalized();
         var arcNormal = new Vector3D(0, 0, 1);
         if (Math.Abs(startTangent.Dot(arcNormal)) > Constants.Tolerance)
@@ -1650,6 +1725,16 @@ public class PolarLine : BaseEdgeObject
     private static Edge Build(Point3D start, double length, double? angle, Vector3D? direction, LengthMode lengthMode)
     {
         var (dir, a) = Direction(angle, direction);
+        // A line straight up has no run to give, nor a level one a rise: rounding left about 1e-16 of it, and the line was
+        // 1e17 long (decision 87605)
+        if (lengthMode != LengthMode.Diagonal
+            && !(Math.Abs(lengthMode == LengthMode.Horizontal ? Math.Cos(a * Constants.DegToRad) : Math.Sin(a * Constants.DegToRad)) > 1e-12))
+        {
+            var way = angle is null ? $"along {Formatting.Point(new Point3D(dir.X, dir.Y, dir.Z))}" : $"at {Formatting.Number(a)}°";
+            throw Failures.Expected(ModelingDiagnostics.NoSolution, lengthMode == LengthMode.Horizontal
+                ? $"A line {way} has no run along X, so none runs {Formatting.Number(length)}. Give another angle, or the line's own length (LengthMode.Diagonal)."
+                : $"A line {way} has no rise along Y, so none rises {Formatting.Number(length)}. Give another angle, or the line's own length (LengthMode.Diagonal).");
+        }
         var lengthVector = lengthMode switch
         {
             LengthMode.Diagonal => dir * length,
@@ -1772,12 +1857,23 @@ public class RadiusArc : BaseEdgeObject
     {
     }
 
+    /// <summary>Refuses an arc whose two ends are one point: it could go any way round.</summary>
+    internal static void Apart(Point3D start, Point3D end)
+    {
+        if (start.DistanceTo(end) <= Tolerances.Linear)
+            throw Failures.Expected(ModelingDiagnostics.NoSolution, $"The arc's ends are the same point, {Formatting.Point(start)}, so it could lie any way: give two points, or a CenterArc for a whole circle.");
+    }
+
     private static Edge BuildShape(Point3D start, Point3D end, double radius, bool shortSagitta)
     {
+        Apart(start, end);
         var length = (end - start).Magnitude / 2.0;
         var root = radius * radius - length * length;
-        if (root < 0)
-            throw Failures.Expected(ModelingDiagnostics.NoSolution, "Arc radius is not large enough to reach the end point.");
+        if (root <= 1e-12 * length * length && root >= -2 * Checks.Hair * length * length)
+            root = 0;   // Half the way between the ends, to rounding: a half turn
+        if (!(root >= 0))
+            throw Failures.Expected(ModelingDiagnostics.NoSolution,
+                $"Arc radius is not large enough to reach the end point: the ends are {Formatting.Number(2 * length)} apart, so it must be at least {Formatting.Number(length)}; it was {Formatting.Number(Math.Abs(radius))}.");
         var sagitta = shortSagitta ? Math.Abs(radius) - Math.Sqrt(root) : -Math.Abs(radius) - Math.Sqrt(root);
         return new SagittaArc(start, end, radius > 0 ? sagitta : -sagitta);
     }
@@ -1804,6 +1900,7 @@ public class SagittaArc : BaseEdgeObject
 
     private static Edge BuildShape(Point3D start, Point3D end, double sagitta)
     {
+        RadiusArc.Apart(start, end);
         var midPoint = ((end.ToVector() + start.ToVector()) * 0.5).ToPoint();
         var sagittaVector = ((end - start).Normalized() * Math.Abs(sagitta)).Rotated(Axis3D.ZAxis, Angle.FromDegrees(sagitta > 0 ? 90 : -90));
         return new ThreePointArc(start, midPoint + sagittaVector, end);
@@ -1826,8 +1923,19 @@ public class TangentArc : BaseEdgeObject
     /// <summary>An arc from <paramref name="start"/> to <paramref name="end"/> along <paramref name="tangent"/> at the first point, or at the last.</summary>
     public TangentArc(Point3D start, Point3D end, Vector3D tangent, bool tangentFromFirst = true)
         : base(() => Failures.Building(() => "tangent arc",
-                                 () => tangentFromFirst ? ShapeBuilders.TangentArcEdge(start, tangent.Normalized(), end) : ShapeBuilders.TangentArcEdge(end, tangent.Normalized(), start)))
+                                 () => tangentFromFirst ? Arc(start, tangent, end) : Arc(end, tangent, start)))
     {
+    }
+
+    private static Edge Arc(Point3D from, Vector3D tangent, Point3D to)
+    {
+        RadiusArc.Apart(from, to);
+        var (way, chord) = (tangent.Normalized(), (to - from).Normalized());
+        if (way.Cross(chord).Magnitude <= 1e-12)
+            throw Failures.Expected(ModelingDiagnostics.NoSolution, way.Dot(chord) > 0
+                ? $"The tangent at {Formatting.Point(from)} points straight at the other end, {Formatting.Point(to)}: that is a Line, not an arc."
+                : $"The tangent at {Formatting.Point(from)} points straight away from the other end, {Formatting.Point(to)}, so no arc leaves along it and reaches there.");
+        return ShapeBuilders.TangentArcEdge(from, way, to);
     }
 
     /// <summary>

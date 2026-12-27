@@ -4,6 +4,8 @@ using Kerf.Engine.Meshing.Tools;
 using Kerf.Exchange;
 using Kerf.Meshing;
 using static Kerf.Modeling.Operations;
+using KS = Kerf.Engine.Topology;
+using Tool = Kerf.Engine.Topology.Brep.Tool;
 
 namespace Kerf.Modeling.Tests.Exchange;
 
@@ -204,6 +206,91 @@ public class MeshOpenWarningTests
             Assert.Equal(0, mesh.OpenEdges());
             Assert.InRange(mesh.Volume(), 0.98 * part.Volume, part.Volume);
             Assert.DoesNotContain(written.Diagnostics, d => d.Severity != Severity.Info);
+        }
+    }
+
+    // The nodes a face's mesh has on its edges are what joins it to the faces beside. A face with no new points takes the mesh
+    // the first model has of it, and left those nodes there: the triangles were right, but the edges' polygons weren't. That was
+    // said, as mesh.open, only of a part whose faces' points differ in their last digits, as the turned one's do, not of the vase
+    [Theory]
+    [InlineData("vase", 0.2, 0.2)]
+    [InlineData("turned", 0.05, 0.3)]
+    public void A_mesh_with_faces_of_the_first_attempt_is_joined_at_every_edge(string kind, double deflection, double angle)
+    {
+        Part part = kind == "vase"
+            ? Loft([(Sketch)new Ellipse(11, 10.9), (Sketch)(Placement.Translation(0, 0, 10) * new Ellipse(14, 13.8)), (Sketch)(Placement.Translation(0, 0, 20) * new Ellipse(10, 9.9))]).Value.Part
+                + (Part)(Placement.Translation(0, 0, 20) * Extrude(new Ellipse(10 - 0.001, 9.9 - 0.001), 6).Value)
+            : Turned() + Placement.Rotation(Angle.Zero, Angle.Zero, Angle.FromDegrees(7.3)) * (Part)(Placement.Translation(0, 0, 20) * Extrude(new Circle(10 - 0.001), 6).Value);
+
+        // Allowed a step less than the faces beside take, so that they are finished in a second go, as those of finer meshes are.
+        // By then the first model has a mesh of every face
+        MeshWork work = Meshed(new MeshContext()).Context.SecondWork!;
+        var (context, shape) = Meshed(new MeshContext { WorkFloors = (work.Mended, MeshWork.VainFloor, work.Done - work.Mended - 1) });
+        ModelModel first = Assert.IsAssignableFrom<ModelModel>(context.FirstModel), second = Assert.IsAssignableFrom<ModelModel>(context.SecondModel);
+        Assert.Same(second, context.GetModel());
+        Assert.All(Enumerable.Range(0, first.FacesNb()), i => Assert.True(first.GetFace(i).Meshed));
+        AssertJoined(shape);
+        Assert.All(MeshVolumes.Read(shape, null), solid => Assert.Equal(0, solid.OpenSides));
+
+        (MeshContext Context, Shape Shape) Meshed(MeshContext with)
+        {
+            var mesher = new IncrementalMesh();
+            mesher.SetShape(part.Shape);
+            mesher.ChangeParameters() = new ToolParameters { Deflection = deflection, Angle = angle, InParallel = false, Budget = new MeshBudget(10_000_000) };
+            mesher.Perform(with);
+            return (with, mesher.Shape());
+        }
+
+        static Part Turned()
+        {
+            var bottom = new Polyline([new Point3D(0, 0, 0), new Point3D(11, 0, 0)]);
+            var side = new Spline([new Point3D(11, 0, 0), new Point3D(14, 0, 8), new Point3D(9, 0, 15), new Point3D(10, 0, 20)]);
+            var top = new Polyline([new Point3D(10, 0, 20), new Point3D(0, 0, 20), new Point3D(0, 0, 0)]);
+            return Revolve(FillOutline([bottom, side, top]).Value, Axis3D.ZAxis).Value;
+        }
+    }
+
+    // Every edge's polygon on each face beside it: its nodes on the edge's curve, the same points on both faces, and each of its
+    // sides a triangle's
+    private static void AssertJoined(Shape shape)
+    {
+        var polygons = new List<(Shape Edge, Point3D[] Points)>();
+        for (var faces = new KS.Explorer(shape, ShapeKind.Face); faces.More(); faces.Next())
+        {
+            var face = KS.ShapeCasts.Face(faces.Current());
+            Triangulation mesh = Assert.IsType<Triangulation>(Tool.Triangulation(face, out Placement placement));
+            var sides = new HashSet<(int, int)>();
+            for (int i = 1; i <= mesh.TriangleCount; i++)
+            {
+                mesh.Triangle(i).Get(out int a, out int b, out int c);
+                sides.UnionWith([(a, b), (b, a), (b, c), (c, b), (c, a), (a, c)]);
+            }
+
+            for (var edges = new KS.Explorer(face, ShapeKind.Edge); edges.More(); edges.Next())
+            {
+                var edge = KS.ShapeCasts.Edge(edges.Current());
+                if (Tool.Degenerated(edge))
+                {
+                    continue;
+                }
+
+                PolygonOnTriangulation polygon = Assert.IsType<PolygonOnTriangulation>(Tool.PolygonOnTriangulation(edge, mesh, placement));
+                int[] nodes = [.. Enumerable.Range(1, polygon.NodeCount).Select(polygon.Node)];
+                Assert.All(nodes, n => Assert.InRange(n, 1, mesh.NodeCount));
+                Assert.All(nodes.Zip(nodes.Skip(1)), side => Assert.Contains(side, sides));
+                Point3D[] points = [.. nodes.Select(n => mesh.Node(n).Transformed(placement.Transform))];
+                var curve = Tool.Curve(edge, out _, out _)!;
+                for (int i = 0; i < points.Length; i++)
+                {
+                    curve.D0(polygon.Parameter(i + 1), out Point3D at);
+                    Assert.InRange(points[i].DistanceTo(at), 0, 1e-6);
+                }
+
+                Assert.All(polygons.Where(p => p.Edge.IsSame(edge)), beside =>
+                    Assert.All(beside.Points.Zip(points), p => Assert.InRange(p.First.DistanceTo(p.Second), 0, 1e-9)));
+                Assert.All(polygons.Where(p => p.Edge.IsSame(edge)), beside => Assert.Equal(beside.Points.Length, points.Length));
+                polygons.Add((edge, points));
+            }
         }
     }
 

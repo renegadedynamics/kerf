@@ -86,6 +86,50 @@ internal static class ShapeBoxes
     /// </summary>
     internal static ShapeBox Compute(Shape shape, bool optimal, bool useTriangulation)
     {
+        ShapeBox here = InPlace(shape, optimal, useTriangulation);
+        // Kerf (decision 83015): far from the origin the box is worked out again near it, moved back and rounded outward. A box
+        // is searched for by halving a face's parameters until its points stop moving, and where they are only known to 1.5e-8
+        // (100 km off) the search stopped early: boxes up to 7 mm too large on parts of 30 mm. Told by the box just worked out,
+        // so a shape near the origin costs nothing more; the figure in place is kept where the shape can't be moved or the
+        // box near the origin is known less well
+        if (Kerf.Construction.LocalFrame.ShiftOf(here, shape) is { } shift)
+        {
+            ShapeBox near = InPlace(shape.MovedAsPlacement(Placement.Translation(shift)), optimal, useTriangulation);
+            if (near.TryGetBox(out BoundingBox box) && !box.IsEmpty && (near.IsKnown || !here.IsKnown))
+            {
+                return As(near, new BoundingBox(box.Minimum - shift, box.Maximum - shift));
+            }
+        }
+
+        // In place, but far enough off for its last digits to be short of the shape's points
+        return here.TryGetEnclosure(out BoundingBox there) && !there.IsEmpty && there.Size.Magnitude is > 0 and var size
+               && Math.Max(there.Minimum.DistanceTo(Point3D.Origin), there.Maximum.DistanceTo(Point3D.Origin)) > OutwardFactor * size
+            ? As(here, there) : here;
+    }
+
+    // How many times its size a box may reach from the origin before its sides are rounded outward
+    private const double OutwardFactor = 32;
+
+    // The box with these sides, known as it was (its kind, tolerance and reason), rounded outward so that it is never short of
+    // the shape: a point's coordinates are rounded where the shape is, by its placements one after another, each by a unit in
+    // the last place of the largest coordinate (a turn mixes the axes) or less. Four of them hold a shape placed within a
+    // placed shape within another
+    private static ShapeBox As(in ShapeBox known, in BoundingBox box)
+    {
+        Point3D lo = box.Minimum, hi = box.Maximum;
+        double reach = Math.Max(Math.Max(Math.Max(Math.Abs(lo.X), Math.Abs(hi.X)), Math.Max(Math.Abs(lo.Y), Math.Abs(hi.Y))),
+                                Math.Max(Math.Abs(lo.Z), Math.Abs(hi.Z)));
+        BoundingBox outward = box.Enlarged(4 * (Math.BitIncrement(reach) - reach));
+        return known.Kind switch
+        {
+            ShapeBoxKind.Known => ShapeBox.Known(outward),
+            ShapeBoxKind.Measured => ShapeBox.Measured(outward, known.Tolerance, known.Reason!),
+            _ => ShapeBox.Of(outward, known.Reason!),
+        };
+    }
+
+    private static ShapeBox InPlace(Shape shape, bool optimal, bool useTriangulation)
+    {
         ShapeBox asked = Asked(shape, optimal, useTriangulation);
         if (asked.IsKnown || !(asked.Reason!.TryGetValue("faces", out double faces) && faces > 0))
         {

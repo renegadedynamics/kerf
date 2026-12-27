@@ -1268,14 +1268,7 @@ internal sealed class Delaun
     }
 
     // Counts the work of cutting up a polygon a walk closed, for a mesh whose work is counted
-    private void StepOfCut(int length)
-    {
-        _meshData!.CountVain(Tools.MeshWork.Cut * (long)length);
-        if ((++_polygonSteps & 63) == 0)
-        {
-            Cancellation.ThrowIfRequested();
-        }
-    }
+    private void CountCut(int length) => _meshData!.CountVain(Tools.MeshWork.Cut * (long)length);
 
     private bool MeshLeftPolygonOf(int startEdgeId, bool isForward, NCollection_PackedMapOfInteger? skipped = null)
     {
@@ -2007,7 +2000,8 @@ internal sealed class Delaun
         Span<Point2D> splitLinkPnts = stackalloc Point2D[2];
         for (int polyIt = 1; polyIt < polyLen; ++polyIt)
         {
-            StepOfCut(polyLen - polyIt);
+            Cancellation.ThrowIfRequested();
+            CountCut(polyLen - polyIt);
             int curEdgeInfo = polygon[polyIt];
             int curEdgeId = Math.Abs(curEdgeInfo);
             MeshEdge curEdge = GetEdge(curEdgeId);
@@ -2217,7 +2211,8 @@ internal sealed class Delaun
                 }
 
                 nextPolyIt = polyIt;
-                StepOfCut(polyLen - polyIt);
+                Cancellation.ThrowIfRequested();
+                CountCut(polyLen - polyIt);
             }
 
             _ = curVec;
@@ -2341,9 +2336,11 @@ internal sealed class Delaun
         double minDist = RealLast();
         int pivotNode = nodes[1];
         int polyLen = polygon.Length();
-        StepOfCut(polyLen);
+        CountCut(polyLen);
         for (int linkIt = 3; linkIt <= polyLen; ++linkIt)
         {
+            // Kerf (decision 86704): each link is held against all the others, and a polygon of thousands took half a minute
+            Cancellation.ThrowIfRequested();
             int linkInfo = polygon[linkIt];
             MeshEdge nextEdge = GetEdge(Math.Abs(linkInfo));
 
@@ -2375,7 +2372,7 @@ internal sealed class Delaun
             bool isIntersect = false;
             for (int refLinkNodeIt = 0; refLinkNodeIt < 2; ++refLinkNodeIt)
             {
-                StepOfCut(polyLen);
+                CountCut(polyLen);
                 int linkFirstNode = nodes[refLinkNodeIt];
                 Point2D linkFirstVertex = refVertices[refLinkNodeIt];
 

@@ -31,12 +31,14 @@ internal sealed class MakeTessellatedItem : ExportRoot
     private static void InitTriangulation(Triangulation mesh, TCollection_HAsciiString name, CoordinatesList coordinates,
                                           NCollection_HArray1<Xyz> points, NCollection_HArray2<double> normals,
                                           NCollection_HArray1<int> indices, NCollection_HArray2<int> trias,
-                                          in Factors localFactors)
+                                          in Factors localFactors, in Transform3D placement)
     {
         double factor = localFactors.LengthFactor();
         for (int nodeIndex = 1; nodeIndex <= mesh.NodeCount; ++nodeIndex)
         {
-            points.SetValue(nodeIndex, mesh.Node(nodeIndex).XYZ() / factor);
+            // Kerf (decision 83012): where the face is, as the surfaces beside it are written; OCCT writes the triangulation as
+            // the face stores it, so a placed face's triangles were written away from it
+            points.SetValue(nodeIndex, mesh.Node(nodeIndex).Transformed(placement).XYZ() / factor);
         }
 
         coordinates.Init(name, points);
@@ -51,7 +53,7 @@ internal sealed class MakeTessellatedItem : ExportRoot
 
         for (int nodeIndex = 1; nodeIndex <= mesh.NodeCount; ++nodeIndex)
         {
-            Direction3D norm = mesh.Normal(nodeIndex);
+            Direction3D norm = mesh.Normal(nodeIndex).Transformed(placement);
             normals.SetValue(nodeIndex, 1, norm.X);
             normals.SetValue(nodeIndex, 2, norm.Y);
             normals.SetValue(nodeIndex, 3, norm.Z);
@@ -112,7 +114,7 @@ internal sealed class MakeTessellatedItem : ExportRoot
         var normals = new NCollection_HArray2<double>(1, mesh.NodeCount, 1, 3);
         var indices = new NCollection_HArray1<int>(1, mesh.NodeCount);
         var trias = new NCollection_HArray2<int>(1, mesh.TriangleCount, 1, 3);
-        InitTriangulation(mesh, name, coordinates, points, normals, indices, trias, localFactors);
+        InitTriangulation(mesh, name, coordinates, points, normals, indices, trias, localFactors, loc.Transform);
 
         bool hasGeomLink = tool.IsBound(face);
         var geomLink = new FaceOrSurface();

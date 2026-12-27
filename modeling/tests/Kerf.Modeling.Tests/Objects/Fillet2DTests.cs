@@ -193,8 +193,10 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
         Check.AlmostEqual(20 * 10 - 4 * 1 + Math.PI * 1, r.Area, 5);
         Check.Near(new Vector3D(0, 0, 1), r.Faces()[0].NormalAt());
 
-        Assert.Throws<ModelingException>(() => new RectangleRounded(20, 10, 5));
-        Assert.Throws<ModelingException>(() => new RectangleRounded(10, 20, 5));
+        // Round ends at half the side, and refused past it (decision 87607)
+        Check.AlmostEqual(10 * 10 + Math.PI * 25, new RectangleRounded(20, 10, 5).Area, 5);
+        Check.AlmostEqual(10 * 10 + Math.PI * 25, new RectangleRounded(10, 20, 5).Area, 5);
+        Assert.Throws<ModelingException>(() => new RectangleRounded(20, 10, 5.001));
     }
 
     [Fact]

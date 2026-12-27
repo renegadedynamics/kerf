@@ -138,7 +138,7 @@ internal class MeshContext : ToolContext
             work.Count(spent, spent);
             // (where every face is meshed already, what the first mesh took is known, and there is no need to try again for it)
             bool isWhole = Faces(first, f => !f.Meshed).Count == 0;
-            long beside = WorkFloors.Beside;
+            long beside = isWhole ? Math.Max(WorkFloors.Beside, MeshWork.BesideTimes * before) : WorkFloors.Beside;
             ModelModel? second = Remade(first, open, crossed, work, beside, part.Next(), out bool isOverBeside);
             if (isOverBeside && !isWhole)
             {

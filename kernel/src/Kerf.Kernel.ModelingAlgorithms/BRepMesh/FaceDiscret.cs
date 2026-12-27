@@ -288,12 +288,13 @@ internal class FaceDiscret : ModelAlgo
 
     /// <summary>
     /// Kerf: gives a face the mesh made of the same one in another model of the shape, where neither has points the other doesn't,
-    /// so that it isn't made twice; whether it did (decision 84406).
+    /// so that it isn't made twice; whether it did (decision 84406). Where the models differ in the face's edges it doesn't, and
+    /// the face is meshed.
     /// </summary>
     internal static bool Take(FaceModel dFace, FaceModel from, MeshBudget? budget)
     {
         // (ends of internal edges may have been moved for the mesh)
-        if (dFace.Meshed || !from.Meshed || from.IsSet(StatusModel.UserBreak) || HasInternalEdge(from) || !Edges(dFace).Select(Points).SequenceEqual(Edges(from).Select(Points)))
+        if (dFace.Meshed || !from.Meshed || from.IsSet(StatusModel.UserBreak) || HasInternalEdge(from) || !HasSameOutline(dFace, from))
         {
             return false;
         }
@@ -302,14 +303,62 @@ internal class FaceDiscret : ModelAlgo
         (dFace.Open, dFace.Holed, dFace.FoldedKept, dFace.Meshed) = (from.Open, from.Holed, from.FoldedKept, true);
         budget?.Commit(dFace.MadeTriangulation?.TriangleCount ?? 0);
         return true;
+    }
 
-        static int Points((EdgeModel Edge, PCurveModel PCurve) edge) => edge.PCurve.ParametersNb();
+    // Whether the face has the same edges in the same places in both models, each with its pcurves there and the same points on them,
+    // as many as the edge has for the face beside: only so do the nodes of a mesh of the one join the other to its neighbours
+    private static bool HasSameOutline(FaceModel dFace, FaceModel from)
+    {
+        using IEnumerator<(EdgeModel Edge, PCurveModel PCurve)> others = Edges(from).GetEnumerator();
+        foreach ((EdgeModel dEdge, _) in Edges(dFace))
+        {
+            if (!others.MoveNext() || !others.Current.Edge.GetEdge().IsSame(dEdge.GetEdge()))
+            {
+                return false;
+            }
+
+            EdgeModel other = others.Current.Edge;
+            NCollection_List<int> here = dEdge.GetPCurves(dFace), there = other.GetPCurves(from);
+            if (here.Size() != there.Size())
+            {
+                return false;
+            }
+
+            NCollection_List<int>.Iterator it = new(here), otherIt = new(there);
+            for (; it.More(); it.Next(), otherIt.Next())
+            {
+                if (!HasSamePoints(dEdge.GetPCurve(it.Value()), other.GetPCurve(otherIt.Value()), dEdge.GetCurve().ParametersNb()))
+                {
+                    return false;
+                }
+            }
+        }
+
+        return !others.MoveNext();
+    }
+
+    private static bool HasSamePoints(PCurveModel pCurve, PCurveModel other, int count)
+    {
+        if (pCurve.GetOrientation() != other.GetOrientation() || pCurve.ParametersNb() != count || other.ParametersNb() != count)
+        {
+            return false;
+        }
+
+        for (int i = 0; i < count; ++i)
+        {
+            if (pCurve.GetParameter(i) != other.GetParameter(i))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     // What an algorithm leaves on a face it meshes
     private sealed class Made
     {
-        private readonly List<(PCurveModel PCurve, int[] Indices)> _indices = [];
+        private readonly List<int[]> _indices;
         private readonly int _status;
         private readonly double _exceeded;
         private readonly MeshMeasure _measured;
@@ -319,26 +368,24 @@ internal class FaceDiscret : ModelAlgo
             Mesh = dFace.MadeTriangulation;
             Deflection = dFace.GetDeflection();
             (_status, _exceeded, _measured) = (dFace.GetStatusMask(), dFace.ExceededLimit, dFace.Measured);
-            foreach ((EdgeModel dEdge, _) in Edges(dFace))
+            _indices = PCurves(dFace).ConvertAll(static pCurve =>
             {
-                for (NCollection_List<int>.Iterator it = new(dEdge.GetPCurves(dFace)); it.More(); it.Next())
+                var indices = new int[pCurve.ParametersNb()];
+                for (int i = 0; i < indices.Length; ++i)
                 {
-                    PCurveModel pCurve = dEdge.GetPCurve(it.Value());
-                    var indices = new int[pCurve.ParametersNb()];
-                    for (int i = 0; i < indices.Length; ++i)
-                    {
-                        indices[i] = pCurve.GetIndex(i);
-                    }
-
-                    _indices.Add((pCurve, indices));
+                    indices[i] = pCurve.GetIndex(i);
                 }
-            }
+
+                return indices;
+            });
         }
 
         public Triangulation? Mesh { get; }
 
         public double Deflection { get; }
 
+        // Onto the face it was read from, or the same one in another model: the indices go to that face's own pcurves, by which
+        // its mesh is joined to its neighbours'
         public void Restore(FaceModel dFace)
         {
             dFace.MadeTriangulation = Mesh;
@@ -347,13 +394,29 @@ internal class FaceDiscret : ModelAlgo
             dFace.SetStatus((StatusModel)_status);
             dFace.MarkDeflectionExceeded(_exceeded);
             dFace.SetMeasured(_measured);
-            foreach ((PCurveModel pCurve, int[] indices) in _indices)
+            List<PCurveModel> pCurves = PCurves(dFace);
+            for (int c = 0; c < pCurves.Count; ++c)
             {
-                for (int i = 0; i < indices.Length; ++i)
+                for (int i = 0; i < _indices[c].Length; ++i)
                 {
-                    pCurve.GetIndex(i) = indices[i];
+                    pCurves[c].GetIndex(i) = _indices[c][i];
                 }
             }
+        }
+
+        // The face's pcurves, in the order of its wires' edges: the same in every model of the shape
+        private static List<PCurveModel> PCurves(FaceModel dFace)
+        {
+            var pCurves = new List<PCurveModel>();
+            foreach ((EdgeModel dEdge, _) in Edges(dFace))
+            {
+                for (NCollection_List<int>.Iterator it = new(dEdge.GetPCurves(dFace)); it.More(); it.Next())
+                {
+                    pCurves.Add(dEdge.GetPCurve(it.Value()));
+                }
+            }
+
+            return pCurves;
         }
     }
 

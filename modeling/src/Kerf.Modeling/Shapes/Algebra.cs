@@ -30,6 +30,21 @@ public partial class Part
         return Failures.Try(() => Run(() => ShapeAlgebra.AddToCompound(Shape, 3, operands), given, CreditRule.Carry, "Join", unclassed: operands.Count > given.Count));
     }
 
+    /// <summary>
+    /// This part fused with walls that ran into it, each what the part left of one (Record: how it was made of the whole wall): what the
+    /// walls brought is the step's own, and so are the edges where they meet the part, which the plain sum of the two would take for the walls' (decision 81217).
+    /// </summary>
+    internal Part With(IReadOnlyList<(Shape Wall, ModelHistory? Record)> walls, string name) =>
+        Run(() =>
+        {
+            var made = ShapeAlgebra.AddToCompound(Shape, 3, walls.Select(w => w.Wall));
+            if (made.History is not { } step || walls.Any(w => w.Record is null))
+                return made;
+            foreach (var (wall, record) in walls)
+                wall.MadeBy(record);
+            return made.MadeBy(ModelHistory.AfterSteps([.. step.ExistingInputs, .. walls.Select(w => w.Wall)], step));
+        }, [], CreditRule.ConsumeBrought, name, unclassed: true);
+
     /// <summary>This part with <paramref name="others"/>, solids or parts, cut away.</summary>
     public Result<Part> Subtract(params IEnumerable<IShape> others)
     {

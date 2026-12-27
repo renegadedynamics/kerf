@@ -236,6 +236,7 @@ internal class BSpFunction<MultiLine, ToolLine> : MultipleVarFunctionWithGradien
     /// </summary>
     public override bool Value(math_Vector x, out double f)
     {
+        Cancellation.ThrowIfRequested(); // Kerf: a fit's search solves this over all its points hundreds of times (decision 86704)
         _parameters.Initialized(x);
 
         // Resolution moindres carres:
@@ -265,6 +266,7 @@ internal class BSpFunction<MultiLine, ToolLine> : MultipleVarFunctionWithGradien
     /// <summary>Computes F and its gradient at <paramref name="x"/>.</summary>
     protected void Perform(math_Vector x)
     {
+        Cancellation.ThrowIfRequested(); // Kerf: as in Value (decision 86704)
         int j;
 
         _parameters.Initialized(x);
