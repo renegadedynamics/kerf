@@ -12,6 +12,7 @@ using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Adaptors;
 using Kerf.Engine.Topology.Brep;
 using Kerf.Geometry;
+using Kerf.Measurement;
 using Kerf.Topology;
 
 namespace Kerf.Fillets;
@@ -38,6 +39,14 @@ internal static partial class FilletLimits
 
     // More runs than this and ChFi3d's own fillet stands: a corner takes as many as it has rounds, a loop through corners two or three
     private const int MostMitreRuns = 12;
+
+    // Of the smallest radius: a run looser than this, as one that ends in a patch at another corner, isn't put together with others by the
+    // checked Boolean, which takes seconds there; and isn't used at all where a nearly smooth edge meets a rounded one, which ChFi3d rolls a round
+    // on over: mitres of such runs were wrong without a word, by 0.04 to 0.2 of the radius
+    private const double LooseRun = 0.01;
+
+    // ChFi3d takes an edge that turns by up to 0.1 radians for smooth
+    private const double NearlySmooth = 0.15;
 
     /// <summary>
     /// The fillet with its corners of more than three edges mitred, but those with every edge rounded by one radius; null where there's no such corner, or where it can't be
@@ -93,6 +102,8 @@ internal static partial class FilletLimits
             corners = whole.InternalBuilder().ContourCorners(refused is not null);
             mitred = corners.FindAll(Mitred);
         }
+        bool? smoothBeside = null;
+
         // The runs share most of the part's faces, and so do the checks of the Booleans between them
         using Kerf.Booleans.BooleanChecks.Scope checks = Kerf.Booleans.BooleanChecks.Use();
         try
@@ -100,7 +111,7 @@ internal static partial class FilletLimits
             return !(refused is null && mitred.TrueForAll(static c => c.Ends.Count == 2) && WithoutPlates())
                 ? ((mitred.Exists(InOneLine) && Runs(true, inOneLine: true) is { } fewer ? Made(fewer) : null) ?? ((Runs(true) ?? Runs(false)) is { } runs ? Made(runs) : null)) : null;
         }
-        catch (Exception e) when (Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e))
+        catch (Exception e) when (Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e) || e is UndecidedPointException)
         {
             return null;
         }
@@ -304,24 +315,39 @@ internal static partial class FilletLimits
                     }
                     singles.Add(run);
                 }
-                if (Together(singles, common: true, tolerance) is not { } part)
+                if (runs.Count == 1)
+                {
+                    return Together(singles, common: true, tolerance).Select(Finished).FirstOrDefault(static o => o is not null);
+                }
+                if (Together(singles, common: true, tolerance).FirstOrDefault() is not { } part)
                 {
                     return null;
                 }
                 parts.Add(part);
             }
-            if (Together(parts, common: false, tolerance) is not { } result)
+            return Together(parts, common: false, tolerance).Select(Finished).FirstOrDefault(static o => o is not null);
+
+            EngineOutcome? Finished(Track together)
             {
-                return null;
+                Track result = together.Joined();
+                Shape made = result.Shape;
+                if (made.AllSolids().Length != Math.Max(1, shape.AllSolids().Length) || Validity.Problem(made, "The fillet") is not null || check(made) is not null
+                    // Asked again of the finished fillet, where it would refuse it in the place of the patch
+                    || KeptTwice(shape, made, specs.Select(static s => s.Edge)) is not null)
+                {
+                    return null;
+                }
+                Interlocked.Increment(ref s_manyEdgeMitres);
+                return new EngineOutcome(true, () => made, result.History(), Valid: true, Warnings: [.. warnings]);
             }
-            result = result.Joined();
-            Shape made = result.Shape;
-            if (made.AllSolids().Length != Math.Max(1, shape.AllSolids().Length) || Validity.Problem(made, "The fillet") is not null || check(made) is not null)
-            {
-                return null;
-            }
-            Interlocked.Increment(ref s_manyEdgeMitres);
-            return new EngineOutcome(true, () => made, result.History(), Valid: true, Warnings: [.. warnings]);
+        }
+
+        bool SmoothBeside()
+        {
+            var neighbours = new Neighbours(shape);
+            var ends = new HashSet<Shape>(specs.SelectMany(static s => s.Edge.AllVertices()).Select(static v => (Shape)v), ShapeHasher.Instance);
+            return shape.AllEdges().Any(e => e.AllVertices().Any(v => ends.Contains(v))
+                && neighbours.Faces(e) is [var one, var two] && Kerf.Engine.Fillets.ChFi3d.IsTangentFacesWithin(e, one, two, NearlySmooth));
         }
 
         // One run of ChFi3d, unless it is one of those whose result another construction takes the place of
@@ -343,6 +369,7 @@ internal static partial class FilletLimits
                 return null;
             }
             Shape made = outcome.Shape();
+
             List<Shape> faces = [];
             for (int i = 1; i <= fillet.SurfaceCount; i++)
             {
@@ -362,35 +389,65 @@ internal static partial class FilletLimits
                     warnings.Add(warning);
                 }
             }
-            return new Track(shape, made, s => history.IsRemoved(s) ? [] : history.Modified(s) is { Count: > 0 } now ? now : [s], s => history.Generated(s));
+            double tolerance = Math.Max(Tool.MaxTolerance(made, ShapeKind.Edge), Tool.MaxTolerance(made, ShapeKind.Vertex));
+            bool loose = tolerance > LooseRun * own.Min(static s => Math.Min(s.Radius, s.EndRadius ?? s.Radius));
+            if (loose && (smoothBeside ??= SmoothBeside()))
+            {
+                return null;
+            }
+            return new Track(shape, made, s => history.IsRemoved(s) ? [] : history.Modified(s) is { Count: > 0 } now ? now : [s], s => history.Generated(s))
+            {
+                Loose = loose,
+            };
         }
     }
 
     /// <summary>
     /// What all of them hold (or, not common, what any does), one after another, and seen to be so against each of them (decision 87309):
-    /// a Boolean can lose a crossing without a word, and then a round is gone. In the order given, or if that doesn't hold to them in the
-    /// other; null where neither does, or where the checked Boolean fails.
+    /// a Boolean can lose a crossing without a word, and then a round is gone. By the engine in the order given, or if that doesn't hold to them in the
+    /// other, or by the checked Boolean, which tries more ways: each that does, for the caller to take the first that passes the other checks. The checked one isn't asked first: its check by volume
+    /// takes several times the Boolean, and refused right results where the faces are many and slight, while this one is of every round.
     /// </summary>
-    private static Track? Together(List<Track> tracks, bool common, double tolerance)
+    private static IEnumerable<Track> Together(List<Track> tracks, bool common, double tolerance)
     {
-        for (int way = 0; way < (tracks.Count > 1 ? 2 : 1); way++)
+        if (tracks.Count == 1)
         {
-            Track? all = null;
-            foreach (Track track in way == 0 ? tracks : Enumerable.Reverse(tracks))
+            yield return tracks[0];
+            yield break;
+        }
+        // With a run that ends in a loose patch at another corner the checked Boolean takes seconds, and is no likelier to be right
+        (bool, bool)[] ways = tracks.Exists(static t => t.Loose) ? [(false, false), (true, false)] : [(false, false), (true, false), (false, true)];
+        foreach ((bool reversed, bool check) in ways)
+        {
+            Track? held = null;
+            try
             {
-                Cancellation.ThrowIfRequested();
-                all = all is null ? track : all.With(track, common);
-                if (all is null)
-                {
-                    return null; // it has been tried every way the checked Boolean has
-                }
+                held = Way(reversed, check);
             }
-            if (all is not null && (tracks.Count == 1 || HoldsToEach(all, tracks, common, tolerance)))
+            // One that fails, or has a point nothing can decide, leaves the next way to try
+            catch (Exception e) when (Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e) || e is UndecidedPointException)
             {
-                return all;
+            }
+            if (held is not null)
+            {
+                yield return held;
             }
         }
-        return null;
+
+        Track? Way(bool reversed, bool check)
+        {
+            Track? all = null;
+            foreach (Track track in reversed ? Enumerable.Reverse(tracks) : tracks)
+            {
+                Cancellation.ThrowIfRequested();
+                all = all is null ? track : all.With(track, common, check);
+                if (all is null)
+                {
+                    break;
+                }
+            }
+            return all is not null && HoldsToEach(all, tracks, common, tolerance) ? all : null;
+        }
     }
 
     // Whether the shape is what all of these hold in common (or, not common, what any holds), by points of its faces, edges and corners and
@@ -416,6 +473,7 @@ internal static partial class FilletLimits
         }
         SolidClassifier[] each = [.. tracks.Select(static t => new SolidClassifier(t.Shape))];
         var whole = new SolidClassifier(all.Shape);
+        var boxes = new Dictionary<Shape, (Face Face, BoundingBox Box)[]>(ShapeHasher.Instance);
         Containment wrong = common ? Containment.Out : Containment.In;
         foreach (Point3D p in Points(all.Shape, sameThere))
         {
@@ -471,9 +529,13 @@ internal static partial class FilletLimits
         // The classifier shoots a line, so a point on a face it runs nearly along may be told in or out: measured before it is held against it
         bool Away(in Point3D p, Shape shape)
         {
-            foreach (Face face in shape.AllFaces())
+            if (!boxes.TryGetValue(shape, out (Face Face, BoundingBox Box)[]? faces))
             {
-                if (Kerf.Measurement.MeasureOperations.Distance(face, new MakeVertex(p).Vertex()).TryGetValue(out var off) && off.Value <= 2 * tolerance)
+                boxes[shape] = faces = [.. shape.AllFaces().Select(f => (f, f.BoundsOrThrow(optimal: false).Enlarged(2 * tolerance)))];
+            }
+            foreach ((Face face, BoundingBox box) in faces)
+            {
+                if (box.Contains(p) && Kerf.Measurement.MeasureOperations.Distance(face, new MakeVertex(p).Vertex()).TryGetValue(out var off) && off.Value <= 2 * tolerance)
                 {
                     return false;
                 }
@@ -504,7 +566,7 @@ internal static partial class FilletLimits
                     }
                     var curve = new EdgeCurveAdaptor(edge);
                     double first = curve.FirstParameter(), last = curve.LastParameter();
-                    foreach (double share in new[] { 0.0, 0.31, 0.72, 1.0 })
+                    foreach (double share in new[] { 0.0, 0.17, 0.39, 0.61, 0.83, 1.0 })
                     {
                         yield return curve.Value(first + share * (last - first));
                     }
@@ -516,18 +578,37 @@ internal static partial class FilletLimits
     /// <summary>A shape made from another, with what became of the other's faces, edges and vertices and what they made.</summary>
     private sealed record Track(Shape From, Shape Shape, Func<Shape, IReadOnlyList<Shape>> Now, Func<Shape, IReadOnlyList<Shape>> Made)
     {
-        /// <summary>The two combined, by the checked Boolean: what became of a sub-shape is what the Boolean left of what each had of it.</summary>
-        public Track? With(Track other, bool common)
+        /// <summary>Whether its tolerance is a good part of the radius.</summary>
+        public bool Loose { get; init; }
+
+        /// <summary>The two combined, by the engine or by the checked Boolean: what became of a sub-shape is what the Boolean left of what each had of it.</summary>
+        public Track? With(Track other, bool common, bool check)
         {
-            Result<ShapeWithHistory<Shape>> made = common ? Kerf.Booleans.BooleanOperations.Intersect([Shape], [other.Shape], AsItIs)
-                : Kerf.Booleans.BooleanOperations.Fuse([Shape], [other.Shape], AsItIs);
+            if (!check)
+            {
+                Kerf.Engine.Booleans.Api.BooleanOperation operation = common ? new Kerf.Engine.Booleans.Api.Common() : new Kerf.Engine.Booleans.Api.Fuse();
+                // As the public Boolean, one that lost an edge where faces cross is wrong
+                if (Boolean(operation, Shape, [other.Shape], out History? history1, parallel: true) is not { } one || history1 is null
+                    || Kerf.Booleans.SectionEdgesLost.Find(operation, operation.InternalShape(), AsItIs.FuzzyTolerance, out _) is { Severity: Severity.Error })
+                {
+                    return null;
+                }
+                return Of(one, history1);
+            }
+            Kerf.Booleans.BooleanOptions way = AsItIs;
+            Result<ShapeWithHistory<Shape>> made = common ? Kerf.Booleans.BooleanOperations.Intersect([Shape], [other.Shape], way)
+                : Kerf.Booleans.BooleanOperations.Fuse([Shape], [other.Shape], way);
             if (!made.TryGetValue(out ShapeWithHistory<Shape>? both))
             {
                 return null;
             }
-            HashSet<Shape> inBoth = SubShapes(both.Shape);
-            History history = both.History.ToEngine();
-            return new Track(From, both.Shape, s => Left(Now(s).Concat(other.Now(s)), inBoth, history), s => Left(Made(s).Concat(other.Made(s)), inBoth, history));
+            return Of(both.Shape, both.History.ToEngine());
+
+            Track Of(Shape whole, History history)
+            {
+                HashSet<Shape> inBoth = SubShapes(whole);
+                return new Track(From, whole, s => Left(Now(s).Concat(other.Now(s)), inBoth, history), s => Left(Made(s).Concat(other.Made(s)), inBoth, history));
+            }
         }
 
         // What a step that made a shape of these sub-shapes left of what each was

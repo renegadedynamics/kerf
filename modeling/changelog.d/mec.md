@@ -1,7 +1,7 @@
 ### Fixed: fillets at corners of four edges and more (lane MEC)
 
 - **Fixed: `Fillet` of two or more edges that meet at a corner of four edges or more, such as a pyramid's tip, filled
-  the corner with a smooth patch that wasn't the round** (kernel decisions 87301 to 87308). It was valid, typically 0.12
+  the corner with a smooth patch that wasn't the round** (kernel decisions 87301 to 87312). It was valid, typically 0.12
   of the radius off, and nothing said so. **Every edge rounded by one radius now leaves the ball's skin; anything else
   leaves the mitre:**
   - **The ball's skin,** between flat faces, is pieces of ball and of cylinder of that radius, and a single piece of
@@ -18,7 +18,10 @@
   have one face fewer than before. A selector that picked the corner's patch finds the mitre's edge, or pieces of ball,
   there. If you relied on such a fillet failing to find the largest radius, a larger one can succeed now.
 - **Radii that nearly agree:** all the edges of a corner by one radius leave the ball's skin, and by radii that differ,
-  however little, the mitre, which is a sharper corner. Give them one radius if you want the ball.
+  however little, the mitre, which is a sharper corner. Radii less than 1e-7 apart, as 0.3 and 0.1 + 0.2, are one.
+- **A loft's rim round a re-entrant corner,** as a pocket with walls that lean: such a fillet is built as before, and now
+  has the warning where two rounds are mitred at a corner that a rolling ball would turn round.
 - Some of these corners that were refused now build. None that was built is refused.
-- **Time:** a corner with three rounds or more that end in a mitre takes about 4 times as long as before, and one with
-  every edge rounded by radii that differ 9 to 10 times: each round after the first is a Boolean.
+- **Time:** a corner with three rounds or more that end in a mitre takes up to 2.7 times as long as before, and one with
+  every edge rounded by radii that differ 3 to 4 times: each round after the first is a Boolean. On an imported part
+  with curved faces the second can be 14 times, about a second.

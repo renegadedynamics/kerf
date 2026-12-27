@@ -1778,7 +1778,7 @@ and the mitre is what each round would leave alone, in common: some of the edges
 A corner of three edges keeps the same rule, but for three rounds whose radii differ, which are blended into one
 another. What can't be built so (a convex edge with a concave one, every edge among curved faces) is filled with a
 smooth patch that is only near the round, with the warning `fillet.corner-patched`: it names the corner, and its values
-`off` and `radius` say how far off the patch is.
+`off` and `radius` say how far off the patch is. Radii less than 1e-7 apart count as one.
 
 **Chamfers at their limit where faces close to a point or a line** are built on a box, a prism or any convex solid of
 flat faces, for one length on both faces: a 10 mm cube with every edge chamfered 5 is the octahedron of its faces'
