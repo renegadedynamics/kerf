@@ -44,8 +44,8 @@ internal static class OffsetFolds
     private const int Fan = 5;
 
     /// <summary>A place where a face, or the round join of an edge, bends towards the side it is moved to: its radius of
-    /// curvature there, the point, and the way it moves.</summary>
-    internal readonly record struct Bend(double Radius, Point3D At, Vector3D Way);
+    /// curvature there, the point, the way it moves, and the point's parameters on a face.</summary>
+    internal readonly record struct Bend(double Radius, Point3D At, Vector3D Way, Point2D? Uv = null);
 
     /// <summary>A fold the result holds: the face or edge whose offset it is and its tightest bend, the face of the result that
     /// holds it, the bend moved to the point nearest the input, that point, how far from the input it is, and other points as
@@ -94,6 +94,9 @@ internal static class OffsetFolds
             .WithValue("radius", fold.Tightest.Radius).WithValue("distance", asked).WithValue("nearest", fold.Away);
     }
 
+    /// <summary>Whether a diagnostic is this check's, not a face's past its centre, which has the same code.</summary>
+    internal static bool Said(Diagnostic diagnostic) => diagnostic.Code == OffsetDiagnostics.TooLarge && diagnostic.TryGetValue("nearest", out _);
+
     /// <summary>A fold the result holds, or null, as <see cref="Check"/>.</summary>
     internal static Fold? Find(Shape input, double distance, double tolerance, Shape result, IReadOnlyCollection<Face> openings,
                                Func<Shape, IEnumerable<Shape>>? images, CancellationToken cancellationToken)
@@ -113,16 +116,19 @@ internal static class OffsetFolds
             // A moved point this near the face or nearer is the result's to its tolerance
             double least = asked - on - Math.Max(Tolerances.Linear, Math.Min(tolerance, 1e-3 * asked));
             // The nearest first: the first the result holds is the worst
-            var folded = Spread(bends).Select(b => (Bend: b, At: b.At.Translated(b.Way * asked)))
+            var folded = Spread(bends, asked).Select(b => (Bend: b, At: b.At.Translated(b.Way * asked)))
                          .Select(b => (b.Bend, b.At, Away: near.Min(f => f.To(b.At)))).Where(b => b.Away < least && b.Away > 2 * on).OrderBy(static b => b.Away).ToList();
+            // A point δ too near is δ or more from every point of a right result, so one within a part of that is on this one: the
+            // face's tolerance alone can be less than what the distance to it is found to
+            double Near(double away) => Math.Max(on, Math.Min(0.25 * (asked - away), 1e-5 * asked));
             foreach (var (bend, moved, away) in folded)
             {
                 Cancellation.ThrowIfRequested(cancellationToken);
                 foreach (Face face in made)
                 {
-                    if (Within(face, moved, on))
+                    if (Holds(face, bend, moved, Near(away)))
                     {
-                        return new Fold(source, bends[0], face, bend, moved, away, [.. folded.Select(static b => b.At).Where(at => at != moved && Within(face, at, on))]);
+                        return new Fold(source, bends[0], face, bend, moved, away, [.. folded.Where(b => b.At != moved && Holds(face, b.Bend, b.At, Near(b.Away))).Select(static b => b.At)]);
                     }
                 }
             }
@@ -212,8 +218,9 @@ internal static class OffsetFolds
             return null;
         }
         double way = Math.Sign(distance) * (face.Orientation == Orientation.Reversed ? -1 : 1);
-        double[] us = Samples(surface, true, u0, u1, kind == SurfaceKind.SurfaceOfRevolution);
-        double[] vs = Samples(surface, false, v0, v1, kind == SurfaceKind.SurfaceOfExtrusion);
+        bool alikeU = kind == SurfaceKind.SurfaceOfRevolution, alikeV = kind == SurfaceKind.SurfaceOfExtrusion;
+        double[] us = Samples(surface, true, u0, u1, alikeU);
+        double[] vs = Samples(surface, false, v0, v1, alikeV);
         var values = new double[us.Length, vs.Length];
         double sharpest = 0;
         for (int i = 0; i < us.Length; i++)
@@ -288,7 +295,16 @@ internal static class OffsetFolds
         }
         climbs.Sort(static (a, b) => b.Bend.CompareTo(a.Bend));
         double du = (u1 - u0) / Math.Max(1, us.Length - 1), dv = (v1 - v0) / Math.Max(1, vs.Length - 1);
-        foreach (var start in climbs.Take(6))
+        // One start for each bend, not many for the tightest: another in the face folds too, by less
+        var starts = new List<(double Bend, double U, double V)>();
+        foreach (var climb in climbs)
+        {
+            if (starts.Count < Tried && !starts.Any(s => (alikeU || Math.Abs(s.U - climb.U) < 1.5 * du) && (alikeV || Math.Abs(s.V - climb.V) < 1.5 * dv)))
+            {
+                starts.Add(climb);
+            }
+        }
+        foreach (var start in starts)
         {
             var top = Climb(start, du, dv);
             if (top.Bend * asked > 1)
@@ -304,7 +320,7 @@ internal static class OffsetFolds
         return [.. found.Select(f =>
         {
             Curvature(surface, f.U, f.V, way, out Point3D point, out Vector3D normal);
-            return new Bend(1 / f.Bend, point, normal);
+            return new Bend(1 / f.Bend, point, normal, new Point2D(f.U, f.V));
         })];
 
         // The tightest bend near a point, inside the face: the best of the eight points round it, the steps halved where none is
@@ -486,13 +502,39 @@ internal static class OffsetFolds
         return at.Count == 0 ? [from, (from + to) / 2, to] : [from, .. at, to];
     }
 
-    // The tightest bend, and others spread through the rest
-    private static IEnumerable<Bend> Spread(List<Bend> bends) =>
-        bends.Count <= Tried ? bends : Enumerable.Range(0, Tried).Select(i => bends[(int)((long)i * (bends.Count - 1) / (Tried - 1))]);
+    // The tightest bend of each place, as a face can have several, and others spread through them all
+    private static List<Bend> Spread(List<Bend> bends, double asked)
+    {
+        if (bends.Count <= Tried)
+        {
+            return bends;
+        }
+        var tried = new List<Bend>();
+        foreach (Bend bend in bends)
+        {
+            if (tried.Count < 3 * Tried && !tried.Any(t => t.At.DistanceTo(bend.At) < 0.5 * asked))
+            {
+                tried.Add(bend);
+            }
+        }
+        tried.AddRange(Enumerable.Range(0, Tried).Select(i => bends[(int)((long)i * (bends.Count - 1) / (Tried - 1))]));
+        return tried;
+    }
 
     // The distance from a point to a point of the face: never less than to the face
     private static double Away(Face face, Point3D point) =>
         face.Distance(ShapeFactory.VertexAt(point)).TryGetValue(out DistanceResult? near) ? near.Value : double.PositiveInfinity;
+
+    // Whether a face holds a moved point. An offset surface has its source's parameters, so where the point is known to be on it,
+    // its trimming answers at once; the distance to the face is asked otherwise
+    private static bool Holds(Face face, in Bend bend, Point3D moved, double tolerance)
+    {
+        if (bend.Uv is { } uv && Tool.Surface(face) is OffsetSurface && new FaceSurfaceAdaptor(face, false).Value(uv.X, uv.Y).DistanceTo(moved) <= tolerance)
+        {
+            return new FClass2d(face, Math.Max(Tolerances.Linear, Tool.Tolerance(face))).Perform(uv) != Containment.Out;
+        }
+        return Within(face, moved, tolerance);
+    }
 
     private static bool Within(Face face, Point3D point, double tolerance)
     {

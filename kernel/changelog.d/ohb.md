@@ -9,4 +9,5 @@
   under the radius doesn't fold.
 - **A face or shell offset past a bend in it is still made, and now warns** with the same code.
 - **An offset that fails outright** where a face bends tighter than the distance says so, as a note after the failure.
-- **Cost:** @@COST@@
+- **Cost:** an offset with no fold takes 0.99 to 1.22 times as long on splined blocks. One whose fold is cut away takes 1.6 to 9 times: 0.6 to
+  3.1 s, where the folded result took 0.1 to 1.8 s.

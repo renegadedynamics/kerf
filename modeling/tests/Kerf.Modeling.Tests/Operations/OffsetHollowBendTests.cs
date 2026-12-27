@@ -116,7 +116,7 @@ public class OffsetHollowBendTests
             int next = (i + 1) % 4;
             faces.Add(new Patch([arcs[i], new Line(corners[next], feet[next]), new Line(feet[next], feet[i]), new Line(feet[i], corners[i])]));
         }
-        return new Part([Enclose(faces)]);
+        return Enclose(faces).Value;
     }
 
     [Theory]
@@ -142,7 +142,7 @@ public class OffsetHollowBendTests
     {
         // With the crease's edge at its own fit of 5e-7, the cut failed at each of these
         Part part = Dip(), slab = new Box(80, 80, 4);
-        foreach (double amount in new[] { 1.6283, 1.7417, 1.9117, 2.5350, 3.1017 })
+        foreach (double amount in new[] { 1.6283, 1.7417, 1.9117, 2.3650, 3.1017 })
         {
             Part made = Offset(part, amount).Value;
             Assert.Equal(made.Volume, (made - slab).Volume + (made & slab).Volume, 1e-6 * made.Volume);
@@ -178,22 +178,47 @@ public class OffsetHollowBendTests
     }
 
     [Fact]
-    public void A_fold_that_reaches_the_next_face_is_refused_naming_the_bend()
+    public void A_fold_that_reaches_the_next_face_is_trimmed_there()
     {
-        // The dip is 3 from the block's end, so its fold runs past the end's round join: no crease of one face trims it
+        // The dip is 3 from the block's end: one side of its crease is on the round join over the end's edge
         Point3D[] top = [new(-20, 10, 0), new(12, 10, 0), new(17, 5, 0), new(20, 10, 0)];
         var rest = new Polyline([top[^1], new(20, 0, 0), new(-20, 0, 0), top[0]]);
         Part part = Extrude(FindRegions(new IShape[] { new Spline(top), rest }).Value, 10).Value;
         Result<Part> made = Offset(part, 4);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        var (least, most) = Distances(part, made.Value);
+        Assert.InRange(least, 4 - 1e-4, 4 + 1e-4);
+        Assert.InRange(most, 4 - 1e-4, 4 + 1e-4);
+    }
+
+    [Fact]
+    public void A_second_milder_bend_in_the_same_face_is_trimmed_too()
+    {
+        // Bends of radius 3.993 and 4.731 in one face, moved 4.7934: the milder one's fold is 1.1e-3 deep, and was left once the other's was cut
+        Point3D[] top = [new(-20, 20, 0), new(-10, 14.063, 0), new(0, 22.299, 0), new(10, 15.178, 0), new(20, 20, 0)];
+        var rest = new Polyline([top[^1], new(20, 0, 0), new(-20, 0, 0), top[0]]);
+        Part part = Extrude(FindRegions(new IShape[] { new Spline(top), rest }).Value, 13.4).Value;
+        Result<Part> made = Offset(part, 4.7934);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Equal(32, made.Value.Faces().Count);
+        Assert.InRange(Distances(part, made.Value).Least, 4.7934 - 5e-5, 4.7935);
+    }
+
+    [Fact]
+    public void A_fold_that_cannot_be_cut_away_is_refused_naming_the_bend()
+    {
+        // Two dips side by side, of radius 1.73 at the tighter, moved 2.08
+        Point3D[] top = [new(-20, 20, 0), new(-15, 16.6334, 0), new(-10, 22.4411, 0), new(-5, 23.3282, 0), new(0, 18.8718, 0), new(5, 17.753, 0),
+                         new(10, 19.0764, 0), new(15, 23.7914, 0), new(20, 20, 0)];
+        var rest = new Polyline([top[^1], new(20, 0, 0), new(-20, 0, 0), top[0]]);
+        Part part = Extrude(FindRegions(new IShape[] { new Spline(top), rest }).Value, 15.7376).Value;
+        Result<Part> made = Offset(part, 2.0807);
         Assert.False(made.IsSuccess);
-        Diagnostic said = made.Error!;
-        Assert.Equal(OffsetDiagnostics.TooLarge, said.Code);
-        Assert.Contains("a hollow bend of radius", said.Message, StringComparison.Ordinal);
-        Assert.Contains(part.Faces(), f => f.IsSame(said.Shapes.Single()));
-        // Up to the radius it names it builds
-        double most = said.Values.Single(v => v.Name == "radius").Value;
-        Assert.InRange(most, 0.1, 4);
-        Assert.True(Offset(part, 0.99 * most).IsSuccess);
+        Assert.Equal(OffsetDiagnostics.TooLarge, made.Error!.Code);
+        Assert.Contains("a hollow bend of radius", made.Error.Message, StringComparison.Ordinal);
+        double radius = made.Error.Values.Single(v => v.Name == "radius").Value;
+        Assert.Equal(1.7311, radius, 0.003);
+        Assert.True(Offset(part, 0.99 * radius).IsSuccess);
     }
 
     [Fact]

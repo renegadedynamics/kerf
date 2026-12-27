@@ -20,6 +20,7 @@ internal sealed class OffsetNearest
 
     private readonly FaceSurfaceAdaptor _surface;
     private readonly FClass2d _within;
+    private readonly double _u, _spanU, _v, _spanV;
     private readonly List<(double U, double V, Point3D At)> _points = [];
 
     public OffsetNearest(Face face, double[]? us = null, double[]? vs = null)
@@ -27,6 +28,7 @@ internal sealed class OffsetNearest
         _surface = new FaceSurfaceAdaptor(face, false);
         _within = new FClass2d(face, Math.Max(Tolerances.Linear, Tool.Tolerance(face)));
         BrepTools.UVBounds(face, out double u0, out double u1, out double v0, out double v1);
+        (_u, _spanU, _v, _spanV) = ((u0 + u1) / 2, u1 - u0, (v0 + v1) / 2, v1 - v0);
         us ??= [.. Enumerable.Range(0, Side + 1).Select(i => u0 + (u1 - u0) * i / Side)];
         vs ??= [.. Enumerable.Range(0, Side + 1).Select(i => v0 + (v1 - v0) * i / Side)];
         foreach (double u in us)
@@ -52,7 +54,9 @@ internal sealed class OffsetNearest
         }
     }
 
-    private bool In(double u, double v) => _within.Perform(new Point2D(u, v)) != Containment.Out;
+    // A step from where a surface comes to a point, as at a cone's apex, can go any distance: only one over the face's own box, or
+    // as far again for a closed one, is looked at
+    private bool In(double u, double v) => Math.Abs(u - _u) <= _spanU && Math.Abs(v - _v) <= _spanV && _within.Perform(new Point2D(u, v)) != Containment.Out;
 
     /// <summary>The distance from the point to a point of the face, near its nearest; with <paramref name="enough"/>, any
     /// under that will do.</summary>
