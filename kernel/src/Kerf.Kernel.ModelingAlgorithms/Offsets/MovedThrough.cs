@@ -422,9 +422,12 @@ internal static class MovedThrough
     {
         Face[] before = [.. solid.AllFaces()], after = [.. made.AllFaces()];
         Vertex[] corners = [.. made.AllVertices()];
-        foreach (Vertex corner in moved.SelectMany(static f => f.AllVertices()).DistinctBy(static v => (Shape)v, ShapeHasher.Instance))
+        Face[] gone = [.. moved];
+        foreach (Vertex corner in gone.SelectMany(static f => f.AllVertices()).DistinctBy(static v => (Shape)v, ShapeHasher.Instance))
         {
-            Face[][] meet = [.. before.Where(f => f.AllVertices().Any(v => v.IsSame(corner)))
+            // (a face that only touches the moved one there stays behind)
+            Edge[] sides = [.. gone.SelectMany(static f => f.AllEdges()).Where(e => e.AllVertices().Any(v => v.IsSame(corner)))];
+            Face[][] meet = [.. before.Where(f => f.AllEdges().Any(e => sides.Any(s => s.IsSame(e))))
                                       .Select(f => (Shape[])[f, .. history.Modified(f)]).Select(images => after.Where(a => images.Any(i => i.IsSame(a))).ToArray())];
             if (meet.Length < 3 || corners.Where(c => meet.All(m => m.Any(f => f.AllVertices().Any(v => v.IsSame(c))))).Take(2).ToArray() is not [var now] || now.IsSame(corner)
                 || history.Modified(corner).Any(m => m.IsSame(now)))
