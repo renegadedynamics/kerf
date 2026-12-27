@@ -10,4 +10,4 @@ The results are the same to the bit, but for the pin in a bore below. Times are 
 - **Fixed: the distance of a pin in a bore that a round hole crosses** (issue 229; kernel decision 84205): 5.4 to 9.9 s, now 0.09 to 0.26 s, and
   no longer warns `measurement.distance-unproven`. **Results change:** the distance is the
   same to the bit; its uncertainty is smaller (3.0e-4 to 7.3e-5 for a pin 0.3 from its bore).
-- **`Enclose` with a patch of degree 25** (issue 196; kernel decision 84207): 136 s, now 90 s.
+- **`Enclose` with a patch of degree 25** (issue 196; kernel decisions 84207 and 84208): 136 s, now 55 s.
