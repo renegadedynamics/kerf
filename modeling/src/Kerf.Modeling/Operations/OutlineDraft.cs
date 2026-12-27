@@ -115,6 +115,22 @@ internal static class OutlineDraft
                 entries.Add(new ShapeHistoryEntry(end, ShapeHistoryKind.Modified,
                     [.. result.Faces().Where(f => IsSquare(f) && Math.Abs(Height(f.Center()) - Height(end.Center())) <= near).Select(f => (Shape)f)]));
         }
+        // A boss's top or a pocket's floor goes with the old side, and comes back with the new one: the one new flat face at its height that looks its way
+        else
+        {
+            var taken = entries.SelectMany(e => e.Results).ToList();
+            var added = result.Faces().Where(f => IsSquare(f) && !taken.Any(t => t.IsSame(f)) && !solid.Faces().Any(g => g.IsSame(f))).ToList();
+            foreach (var end in solid.Faces().Where(f => IsSquare(f) && f.Edges().Any(e => ends.Any(g => g.IsSame(e)))))
+            {
+                if (result.Faces().Any(f => f.IsSame(end) || entries.Any(e => e.Initial.IsSame(end) && e.Results.Any(t => t.IsSame(f)))))
+                    continue;
+                if (added.Where(f => Math.Abs(Height(f.Center()) - Height(end.Center())) <= near && f.NormalAt().Dot(end.NormalAt()) > 0).ToList() is [var now])
+                {
+                    entries.RemoveAll(e => e.Initial.IsSame(end));
+                    entries.Add(new ShapeHistoryEntry(end, ShapeHistoryKind.Modified, [now]));
+                }
+            }
+        }
         return (Solid)result.MadeBy(ModelHistory.FromReplacing(ShapeHistory.Create(entries), [solid], result));
 
         bool IsSquare(Face f) => f.GeometryKind == GeometryKind.Plane && Math.Abs(f.NormalAt().Dot(pull)) > 1 - 1e-12;
