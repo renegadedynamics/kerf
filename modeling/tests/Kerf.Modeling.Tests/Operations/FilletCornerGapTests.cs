@@ -246,7 +246,7 @@ public class FilletCornerGapTests
         var made = RoundEach(hull, 1e-5 * r, [.. loop.Select(e => new EdgeFillet((global::Kerf.Topology.Edge)e, r))]);
         Assert.False(made.IsSuccess);
         Assert.StartsWith("fillet.", made.Error!.Code.ToString(), StringComparison.Ordinal);
-        Assert.Contains("the patch that fills the corner is up to", made.Error.Message, StringComparison.Ordinal);
+        Assert.Contains("the patch that fills the corner is about", made.Error.Message, StringComparison.Ordinal);
     }
 
     // The patch where one of two big rounds ends alone was 0.73 of the radius off (0.10 off the round's own cylinder on the hull): no mitre of

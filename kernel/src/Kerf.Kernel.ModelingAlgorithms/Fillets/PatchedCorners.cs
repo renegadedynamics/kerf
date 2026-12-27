@@ -30,7 +30,7 @@ internal static class PatchedCorners
     private static Diagnostic Warning(PatchedCorner corner, EdgeFillet[] specs) =>
         Told(corner, specs, Diagnostic.Warning(FilletDiagnostics.CornerPatched,
             $"The fillet's corner at {At(corner)}, where {corner.SharpEdges} edges meet and {(corner.Rounds == 1 ? "one of them is" : $"{corner.Rounds} of them are")} rounded, "
-            + $"isn't held to the radius: it is filled with a smooth patch, which is up to {Off(corner)} off what a ball rolling along the edges leaves. "
+            + $"isn't held to the radius: it is filled with a smooth patch, which is about {Off(corner)} off what a ball rolling along the edges leaves. "
             + "Its volume and distances are out by as much there; the rounds along the edges are right."));
 
     private static Diagnostic Reason(PatchedCorner corner, Shape shape, EdgeFillet[] specs)
@@ -40,7 +40,7 @@ internal static class PatchedCorners
             : $"where two of them meet at a corner{(FilletLimits.MeetAtDifferentAngles(shape, AtCorner(corner, specs)) ? " at different angles" : "")}";
         return Told(corner, specs, Diagnostic.Error(FilletDiagnostics.Failed,
             $"The fillet{size} on {(specs.Length == 1 ? "this edge" : $"these {specs.Length} edges")} is {(specs.Length == 1 ? "wrong where it ends at a corner" : $"wrong {where}")}, at {At(corner)}: "
-            + $"the patch that fills the corner is up to {Off(corner)} off what a ball rolling along the edges leaves, "
+            + $"the patch that fills the corner is about {Off(corner)} off what a ball rolling along the edges leaves, "
             + "and this case can't be built yet: try a smaller radius."));
     }
 

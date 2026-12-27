@@ -198,6 +198,26 @@ public class FilletManyEdgeCornerTests
         }
     }
 
+    // Kernel decision 87313: in the shape's own order ChFi3d can't make one of the runs that it makes in the order asked, and the corner was patched
+    [Theory]
+    [InlineData(false, 196.939492)]
+    [InlineData(true, 699.942157)]
+    public void A_run_that_one_order_cannot_make_is_made_in_the_order_asked(bool onBlock, double volume)
+    {
+        Part body = onBlock
+            ? new Part(Kerf.Booleans.BooleanOperations.Fuse([(Shape)(Placement.Translation(0, 0, -2) * new Box(10, 10, 4))], [(Shape)Pyramid()]).Value.Shape)
+            : Pyramid();
+        (Point3D A, Point3D B, double R)[] asked = onBlock
+            ? [(new(5, -5, 0), new(5, 5, 0), 0.12), (new(5, 5, -4), new(5, 5, 0), 0.1056), (new(5, 5, -4), new(5, -5, -4), 0.0912),
+                (new(5, -5, -4), new(5, -5, 0), 0.0768), (new(-5, 5, 0), new(5, 5, 0), 0.12), (new(5, 5, -4), new(-5, 5, -4), 0.1056)]
+            : [(new(5, -5, 0), new(5, 5, 0), 2.5), (new(5, 5, 0), new(-5, 5, 0), 2.2), (new(-5, -5, 0), new(0, 0, 9), 1.9),
+                (new(-5, -5, 0), new(-5, 5, 0), 1.6), (new(5, 5, 0), new(0, 0, 9), 2.5), (new(-5, -5, 0), new(5, -5, 0), 2.2)];
+        var made = FilletOperations.Fillet((Shape)body, asked.Select(x => new EdgeFillet((Kerf.Topology.Edge)body.Edges().Single(e => Joins(e, x.A, x.B)), x.R)));
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.DoesNotContain(made.Diagnostics, d => d.Code == FilletDiagnostics.CornerPatched);
+        Assert.Equal(volume, new Part(made.Value.Shape).Volume, 2e-5);
+    }
+
     private static bool Joins(Edge e, Point3D a, Point3D b) =>
         e.Vertices().Any(v => v.Position.DistanceTo(a) < 1e-6) && e.Vertices().Any(v => v.Position.DistanceTo(b) < 1e-6);
 
