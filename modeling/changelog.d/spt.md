@@ -4,7 +4,8 @@
   and `Add` of several parts given together where one after another they were right (kernel decisions 87401, 87402 and 87405).
   The result then carries the warning `boolean.retried-with-seams-turned` or `boolean.retried-one-after-another`.
 - **Fixed: `Subtract` and `Add` could lose part or all of a small tool with nothing said**, under an edge or a vertex of very
-  large tolerance (kernel decision 87403). It is now kept, or the operation fails.
+  large tolerance (kernel decisions 87403 and 87407), however large the body. It is now kept, or the operation fails, or, where very little
+  is wrong or nothing can tell, the result carries the warning `boolean.tolerance-grown`, which says by about how much.
 - **Fixed: `+` could lose whole solids with nothing said** where a part had several, as a ball that only touches a plate does
   (kernel decision 87406).
 - **Fixed: `Intersect` could give a part with a negative volume** (issue 234; kernel decision 87404): an oval bar and a ring

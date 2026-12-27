@@ -142,6 +142,8 @@ public class SwarfIssues2Issue247Tests
         rod = (Part)(Placement.FromFrame(Frame3D.At(new Point3D(9.705255955620421, 0.2469319126767332, 8.984146369800378), xDirection: new Direction3D(-0.34445903967959207, -0.9013150889812122, 0.26263868785425126),
                                                     zDirection: new Direction3D(-0.30015660976067027, -0.15934127318126265, -0.9404873036240069))) * rod);
         RefusedOr(5.321, 0.1, bar.Volume, bar.Subtract(rod));
+        // The union had an edge of 0.32, which hid what was missing from the points
+        RefusedOr(5.321, 0.02, bar.Volume + rod.Volume, bar.Add(rod));
 
         bar = Extrude(new Ellipse(9.061525866417924, 7.911607621984474), (2033.0828304546355 + 1.799695) / (Math.PI * 9.061525866417924 * 7.911607621984474)).Value;
         RefusedOr(3.595, 0.03, bar.Volume, bar.Subtract(Turned(Ball(0.9196523390654417, new Point3D(8.951946956480901, 0.6394414918036379, 3.0626170685683993),
@@ -151,6 +153,9 @@ public class SwarfIssues2Issue247Tests
         Fourth();
         RefusedOr(57.125, 0.3, bar.Volume, bar.Subtract(Turned(Ball(1.606969953704444, new Point3D(6.9261662811893565, 0.41318401686897266, 12.782400592390418),
             new Direction3D(0.4912391013890687, -0.2571199392474553, -0.8322099988030937), new Direction3D(0.8710247673094379, 0.14501007622927933, 0.4693484127229134)))));
+        // Two moved by up to 1e-5 of their size, refused by the other limit (decision 86701), which the proof wasn't asked after
+        RefusedOr(57.146, 0.02, bar.Volume, bar.Subtract(Turned(Ball(1.6069832919315912, new Point3D(6.926164005671377, 0.4131628008388656, 12.782402609813111),
+            new Direction3D(0.49123977128007124, -0.25711403660971255, -0.8322114270370017), new Direction3D(0.8710243895050835, 0.1450070079080305, 0.46935006183536093)))));
 
         // The first result has an edge of 0.166, over the part of a ball that is missing, so points in its tolerance prove nothing
         void Fourth()
@@ -158,6 +163,10 @@ public class SwarfIssues2Issue247Tests
             Part ball = Ball(0.34350265512472467, new Point3D(5.209109348797105, -0.13168511233342786, 9.986187697357533),
                              new Direction3D(-0.07592950997684589, 0.3833598092149053, -0.9204726862831876), new Direction3D(-0.1540534435959836, 0.9075431410870834, 0.3906827147213061));
             Part oval = Extrude(new Ellipse(5.183370863172864, 5.183370863172864), (1076.8414056 - 4 * ball.Volume) / (Math.PI * 5.183370863172864 * 5.183370863172864)).Value;
+            RefusedOr(0.2944, 0.003, oval.Volume + 4 * ball.Volume, oval.Add(Turned(ball)));
+
+            ball = Ball(0.3435052451711825, new Point3D(5.209122992081548, -0.1316698259454648, 9.986201919787812),
+                        new Direction3D(-0.07595435976598947, 0.38330111587877996, -0.920495078639001), new Direction3D(-0.15413792259132728, 0.9075515070019198, 0.3906299565545048));
             RefusedOr(0.2944, 0.003, oval.Volume + 4 * ball.Volume, oval.Add(Turned(ball)));
         }
 

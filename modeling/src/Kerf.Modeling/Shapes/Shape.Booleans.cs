@@ -46,6 +46,9 @@ public static partial class ShapeExtensions
         // The arguments were there before and the tools are brought in. An empty record means every input
         // sub-shape came through untouched, which is what the shortcuts above produce
         var history = new ModelHistory(arg, tool);
+        // Whether the kernel gave the result only because it proved it, after an attempt met a curve that ran away: another made
+        // in its place is kept only if the kernel says the same of it (kernel decisions 86705 and 87407)
+        bool proved = false;
         if (topoResult is not { } result)
         {
             // Non-destructive: where an input needs a larger tolerance, OCCT copies it rather than changing it
@@ -53,8 +56,11 @@ public static partial class ShapeExtensions
             var built = Failures.Get(engine, () => $"{TopoUtil.BooleanName(operation)} of {Names(argList)} with {Names(toolList)}");
             // The kernel made it again to close its faces' gaps, which is slow, and says why (kernel decision 3022)
             foreach (var diagnostic in engine.Diagnostics)
-                if (diagnostic.Code == BooleanDiagnostics.MadeAgainClosed)
+            {
+                if (diagnostic.Code == BooleanDiagnostics.MadeAgainClosed || diagnostic.Code == BooleanDiagnostics.CurveRanAway)
                     WarningLog.Raise(diagnostic);
+                proved |= diagnostic.Code == BooleanDiagnostics.CurveRanAway;
+            }
             result = TopoUtil.Downcast(built.Shape);
             history = ModelHistory.FromHistory(built.History, arg, tool);
         }
@@ -83,6 +89,8 @@ public static partial class ShapeExtensions
             if (!retried.TryGetValue(out var again))
                 throw Failures.Faulted(retried, () => $"{TopoUtil.BooleanName(operation)} of {Names(argList)} with {Names(toolList)}")
                       ?? invalid ?? Failures.Wrong(result, wrong!);
+            if (proved && !retried.Diagnostics.Any(static d => d.Code == BooleanDiagnostics.CurveRanAway))
+                throw invalid ?? Failures.Wrong(result, wrong!);
             foreach (var diagnostic in retried.Diagnostics)
                 if (!diagnostic.IsError)
                     WarningLog.Raise(diagnostic);
@@ -93,7 +101,7 @@ public static partial class ShapeExtensions
         // A result right only to a tolerance grown over a sphere's pole, where an input's pole lies on the other inputs, is made
         // again with the spheres turned, their poles away from where the inputs cross, and kept if that's checked right without
         // the growth (kernel decision 2820); cleaned and checked as the first was
-        var turned = made && wrong is null && invalid is null && RuleOf(operation) is { } overPole
+        var turned = made && !proved && wrong is null && invalid is null && RuleOf(operation) is { } overPole
             ? BooleanOperations.RetryWithSpheresTurned(overPole, arg, tool, result, (options ?? BooleanOptions.Default) with { Simplify = false, CheckResult = true })
             : null;
         // Its warnings are raised whether or not it was made again: one not made carries a fit kept past its tolerance on the

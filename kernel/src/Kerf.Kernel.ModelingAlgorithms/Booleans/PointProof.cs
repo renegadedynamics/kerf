@@ -355,7 +355,11 @@ internal static class PointProof
         }
     }
 
-    private sealed record Classified(Solid Solid, BoundingBox Box, SolidClassifier Classifier);
+    // Last: the point asked about last and what was said of it, as it's asked about for its side and by itself
+    private sealed record Classified(Solid Solid, BoundingBox Box, SolidClassifier Classifier)
+    {
+        public (Point3D Point, double Tolerance, Containment State)? Last { get; set; }
+    }
 
     private static List<Classified> Of(List<Solid> solids) =>
         [.. solids.Select(static s => new Classified(s, s.BoundsOrThrow(optimal: false), new SolidClassifier(s)))];
@@ -371,17 +375,15 @@ internal static class PointProof
         {
             _asked = _covered = 0;
             int both = 0, first = 0, second = 0;
-            for (int i = 1; i <= Least || (i <= Most && Math.Min(both, Math.Min(first, second)) < Hits); i++)
+            int i = 1;
+            // One that none of the first points fell in can hardly gain enough in the rest (a vase and a rod's 4,096 took 17 s), so
+            // it is asked for under the faces first, and the rest only where that found any
+            for (; i <= Least || (i <= Most && Lowest() is > 0 and < Hits); i++)
             {
-                Point3D point = At(i, one.Box, other.Box);
-                if (!Right(point))
+                if (!Counted(At(i, one.Box, other.Box)))
                 {
                     return false;
                 }
-                bool inOne = StateOf(one, point) == Containment.In, inOther = StateOf(other, point) == Containment.In;
-                both += inOne && inOther ? 1 : 0;
-                first += inOne && !inOther ? 1 : 0;
-                second += inOther && !inOne ? 1 : 0;
             }
             // A part too thin for those to fall in often is asked for just inside each solid's own faces, where it lies (decision
             // 87401): a ball of 5 in a ring's tube of 5, all but 0.014 of its 524
@@ -393,7 +395,14 @@ internal static class PointProof
                     return false;
                 }
             }
-            if (Math.Min(both, Math.Min(first, second)) < Hits)
+            for (; i <= Most && Lowest() is > 0 and < Hits; i++)
+            {
+                if (!Counted(At(i, one.Box, other.Box)))
+                {
+                    return false;
+                }
+            }
+            if (Lowest() < Hits)
             {
                 Short = true;
                 return false;
@@ -414,9 +423,9 @@ internal static class PointProof
                     {
                         return false;
                     }
-                    for (int i = 1; i <= FacePoints; i++)
+                    for (int n = 1; n <= FacePoints; n++)
                     {
-                        if (!Right(At(i, box, near)))
+                        if (!Right(At(n, box, near)))
                         {
                             return false;
                         }
@@ -424,6 +433,22 @@ internal static class PointProof
                 }
             }
             return _covered <= Covered * _asked;
+
+            int Lowest() => Math.Min(both, Math.Min(first, second));
+
+            // Whether the result is right at a point, which is counted for the part it's in
+            bool Counted(Point3D point)
+            {
+                if (!Right(point))
+                {
+                    return false;
+                }
+                bool inOne = StateOf(one, point) == Containment.In, inOther = StateOf(other, point) == Containment.In;
+                both += inOne && inOther ? 1 : 0;
+                first += inOne && !inOther ? 1 : 0;
+                second += inOther && !inOne ? 1 : 0;
+                return true;
+            }
         }
 
         // Whether a point is in two solids of a union's result, which then holds what they share twice: a cone and a ring left whole
@@ -579,7 +604,13 @@ internal static class PointProof
         {
             return Containment.Out;
         }
+        if (solid.Last is { } last && last.Point == point && last.Tolerance == tolerance)
+        {
+            return last.State;
+        }
         solid.Classifier.Perform(point, tolerance);
-        return solid.Classifier.StateOrUnknown();
+        Containment state = solid.Classifier.StateOrUnknown();
+        solid.Last = (point, tolerance, state);
+        return state;
     }
 }

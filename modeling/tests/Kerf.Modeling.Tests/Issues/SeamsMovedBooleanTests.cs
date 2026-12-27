@@ -190,6 +190,28 @@ public class SeamsMovedBooleanTests
         Assert.Empty(cut.Diagnostics);
     }
 
+    /// <summary>One wrong, or perhaps wrong, by far less than what the operation changes is given, and says by how much (decision 87407).</summary>
+    [Fact]
+    public void A_loose_result_that_is_wrong_by_very_little_says_so()
+    {
+        Part bar = new Cylinder(7.202967722063404, 20.85), cone = At(new Cone(0.37660468075266323, 0.12553489358422107, 1.1298140422579896),
+            new Point3D(7.202967722063404, 0.3704038980998777, 4.549636216054036), new Direction3D(0.009480483052617334, 0, 0.9999550592107073), new Direction3D(0, 1, 0));
+        Result<Part> cut = bar.Subtract(cone);
+        Right(bar.Volume - 0.11531, 0.0001, cut);
+        Assert.Contains(cut.Diagnostics, d => d.Code == BooleanDiagnostics.ToleranceGrown);
+    }
+
+    /// <summary>
+    /// A ball whose pole is 3e-6 from a round bar's side: an attempt meets a curve that runs away, and what is proved is spoilt by
+    /// the clean, but made again and proved again it is right (decision 87407). Shared: lenses summed along the bar.
+    /// </summary>
+    [Fact]
+    public void A_ball_whose_pole_is_by_a_bar_s_side_is_made_again_after_its_clean()
+    {
+        Part bar = new Cylinder(9.404066123256491, 9.321807444711126, align: Up);
+        AllRight(bar, At(new Sphere(3.193091370881007), new Point3D(9.404069316347863, 3.193091370881007, 1.7276444079029138), new Direction3D(0, -1, 0), new Direction3D(1, 0, 0)), 41.64964, 0.0005);
+    }
+
     /// <summary>The seams moved are the old ones' images, and the faces the inputs' own, in the history.</summary>
     [Fact]
     public void The_history_runs_through_the_seams_moved()

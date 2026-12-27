@@ -9,6 +9,7 @@ Kerf.Booleans.BooleanChecks.Scope			type
 Kerf.Booleans.BooleanChecks.Scope.Dispose			member	
 Kerf.Booleans.BooleanChecks.Use			member	
 Kerf.Booleans.BooleanDiagnostics			type	
+Kerf.Booleans.BooleanDiagnostics.CurveRanAway			diagnostic	code boolean.curve-ran-away; decision 86705
 Kerf.Booleans.BooleanDiagnostics.EmptyResult			diagnostic	code boolean.empty-result; was Kerf.Booleans.BooleanOperations.EmptyResult
 Kerf.Booleans.BooleanDiagnostics.Failed			diagnostic	code boolean.failed; was Kerf.Booleans.BooleanOperations.Failed
 Kerf.Booleans.BooleanDiagnostics.LooseInput			diagnostic	code boolean.loose-input; new in 0.12.0
