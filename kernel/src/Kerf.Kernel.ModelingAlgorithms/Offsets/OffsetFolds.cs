@@ -1,7 +1,6 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using System.Globalization;
-using Kerf.Construction;
 using Kerf.Engine;
 using Kerf.Engine.Topology.Adaptors;
 using Kerf.Engine.Topology.Brep;
@@ -40,6 +39,9 @@ internal static class OffsetFolds
     // Moved points tried of one face, spread through those folded
     private const int Tried = 16;
 
+    // Steps a side of the points an unsure face's offset is looked for at
+    private const int Steps = 8;
+
     // Directions tried across a round join
     private const int Fan = 5;
 
@@ -58,7 +60,8 @@ internal static class OffsetFolds
     {
         private readonly Dictionary<Shape, OffsetNearest[]> _near = new(ShapeComparer.Same);
         private List<(Shape Source, List<Bend> Bends)>? _folded;
-        private readonly List<Shape> _unsure = [];
+        private readonly List<(Shape Source, List<(Point3D At, Vector3D Way)> Points)> _unsure = [];
+        private FaceDistances? _moving;
         private readonly Dictionary<Shape, List<(Bend Bend, Point3D At, double Away)>> _moved = new(ShapeComparer.Same);
 
         public Shape Input => input;
@@ -70,8 +73,11 @@ internal static class OffsetFolds
         /// <summary>Each face and edge that bends tighter than the distance on the side it moves to, with where, the tightest first.</summary>
         public List<(Shape Source, List<Bend> Bends)> Folded => _folded ??= [.. OffsetFolds.Folded(input, distance, openings, _unsure, cancellationToken)];
 
-        /// <summary>The faces and edges it couldn't be told of whether they do.</summary>
-        public List<Shape> Unsure
+        /// <summary>How far points are from the faces that are moved.</summary>
+        public FaceDistances Moving => _moving ??= new FaceDistances(input.AllFaces().Where(f => !openings.Any(o => o.IsSame(f))));
+
+        /// <summary>The faces and edges it couldn't be told of whether they do, with points spread over each and the ways they move.</summary>
+        public List<(Shape Source, List<(Point3D At, Vector3D Way)> Points)> Unsure
         {
             get
             {
@@ -110,14 +116,69 @@ internal static class OffsetFolds
     /// and so is a face whose bends couldn't be told (<c>offset.unverified</c>).
     /// </summary>
     internal static Diagnostic? Check(Known known, double tolerance, Shape result, Func<Shape, IEnumerable<Shape>>? images, string what) =>
-        Find(known, tolerance, result, images) is not { } fold ? Untold(known, what)
+        Find(known, tolerance, result, images) is not { } fold ? Untold(known, tolerance, result, images, what)
         : Slight(fold, known.Distance) ? Folding(fold, known.Distance, what)
         : Said(fold, known.Distance, what);
 
-    /// <summary>The warning that some faces couldn't be told of, or null.</summary>
-    internal static Diagnostic? Untold(Known known, string what) => known.Unsure.Count == 0 ? null
-        : Diagnostic.Warning(OffsetDiagnostics.Unverified, $"{what} wasn't checked for folds everywhere: how tightly {(known.Unsure[0].Type == ShapeKind.Face ? OffsetReach.Describe(known.Unsure[0]) : "an edge")} bends couldn't be bounded, so its offset by {Number(Math.Abs(known.Distance))} may fold over itself.")
-            .WithShapes([.. known.Unsure]);
+    /// <summary>The warning that some faces couldn't be told of, or null. One whose offset has no place in the result has nothing there that
+    /// could fold, and isn't said (<see cref="NoPlace"/>); without <paramref name="images"/> that isn't known.</summary>
+    internal static Diagnostic? Untold(Known known, double tolerance, Shape result, Func<Shape, IEnumerable<Shape>>? images, string what)
+    {
+        if (known.Unsure.Count == 0)
+        {
+            return null;
+        }
+        Shape[] told = [.. known.Unsure.Where(s => images is null || !NoPlace(known, s.Source, s.Points, tolerance, result, images)).Select(static s => s.Source)];
+        return told.Length == 0 ? null
+            : Diagnostic.Warning(OffsetDiagnostics.Unverified, $"{what} wasn't checked for folds everywhere: how tightly {(told[0].Type == ShapeKind.Face ? OffsetReach.Describe(told[0]) : "an edge")} bends couldn't be bounded, so its offset by {Number(Math.Abs(known.Distance))} may fold over itself.")
+                .WithShapes(told);
+    }
+
+    // Whether a face or an edge has no offset in the result, and rightly: a rounding moved in past its radius. That nothing is recorded as its
+    // image isn't enough, as the engine can lose a face, or the record of one. Each of its moved points must be nearer than the distance to
+    // the faces moved, which no point of a right offset is, or on what is recorded as the image of another face or edge, as where the
+    // rounding is moved by its radius itself. One neither is a place its own offset should be
+    private static bool NoPlace(Known known, Shape source, List<(Point3D At, Vector3D Way)> points, double tolerance, Shape result, Func<Shape, IEnumerable<Shape>> images)
+    {
+        if (points.Count == 0 || Made(source, images).Length > 0)
+        {
+            return false;
+        }
+        double asked = Math.Abs(known.Distance);
+        double near = Math.Max(Math.Max(Tolerances.Linear, Math.Min(tolerance, 1e-3 * asked)), NearestFaces(known.Input, source).Max(static f => Tool.Tolerance(f)));
+        FaceDistances? others = null;
+        foreach (var (at, way) in points)
+        {
+            Cancellation.ThrowIfRequested(known.Cancel);
+            Point3D moved = at.Translated(way * asked);
+            if (known.Moving.To(moved) < asked - near)
+            {
+                continue;
+            }
+            if (others is null)
+            {
+                var held = new HashSet<Shape>(result.AllFaces().Select(static f => (Shape)f), ShapeComparer.Same);
+                var of = new HashSet<Shape>(ShapeComparer.Same);
+                foreach (Shape other in known.Input.AllFaces().Select(static f => (Shape)f).Concat(known.Input.AllEdges().Select(static e => (Shape)e)))
+                {
+                    if (!other.IsSame(source))
+                    {
+                        of.UnionWith(Made(other, images).Select(static f => (Shape)f).Where(held.Contains));
+                    }
+                }
+                others = new FaceDistances(of.Select(static f => (Face)f));
+            }
+            if (!(others.To(moved) <= 4 * near))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // The faces recorded as the images of a face or an edge
+    private static Face[] Made(Shape source, Func<Shape, IEnumerable<Shape>> images) =>
+        [.. images(source).SelectMany(static s => s.Type == ShapeKind.Face ? [(Face)s] : s.AllFaces()).Where(f => !f.IsSame(source))];
 
     // Whether a fold is no deeper than the engine's own fit of an offset (1e-5, as the pipes round its edges are fitted)
     private static bool Slight(in Fold fold, double distance)
@@ -161,7 +222,7 @@ internal static class OffsetFolds
         {
             Face[] made = images is null
                 ? [.. result.AllFaces()]
-                : [.. images(source).SelectMany(static s => s.Type == ShapeKind.Face ? [(Face)s] : s.AllFaces()).Where(f => !f.IsSame(source))];
+                : Made(source, images);
             if (made.Length == 0)
             {
                 continue;
@@ -215,7 +276,7 @@ internal static class OffsetFolds
 
     // Each face and edge of the input that bends tighter than the distance on the side it moves to, with where, the tightest first;
     // those it couldn't be told of are added to unsure
-    private static IEnumerable<(Shape Source, List<Bend> Bends)> Folded(Shape input, double distance, IReadOnlyCollection<Face> openings, List<Shape> unsure, CancellationToken cancellationToken)
+    private static IEnumerable<(Shape Source, List<Bend> Bends)> Folded(Shape input, double distance, IReadOnlyCollection<Face> openings, List<(Shape, List<(Point3D, Vector3D)>)> unsure, CancellationToken cancellationToken)
     {
         double asked = Math.Abs(distance);
         var done = new HashSet<Shape>(ShapeComparer.Same);
@@ -254,7 +315,7 @@ internal static class OffsetFolds
     }
 
     // The points of a face that fold, the tightest first, or null
-    private static List<Bend>? OfFace(Face face, double distance, List<Shape> unsure, CancellationToken cancellationToken)
+    private static List<Bend>? OfFace(Face face, double distance, List<(Shape, List<(Point3D, Vector3D)>)> unsure, CancellationToken cancellationToken)
     {
         var surface = new FaceSurfaceAdaptor(face);
         SurfaceKind kind = surface.GetType();
@@ -304,7 +365,7 @@ internal static class OffsetFolds
         // An elementary face is moved past its own centre here, which is asked for whatever its bends say (decision 2582)
         if (!all && kind is not (SurfaceKind.Cylinder or SurfaceKind.Cone or SurfaceKind.Sphere or SurfaceKind.Torus))
         {
-            unsure.Add(face);
+            unsure.Add((face, Spots()));
         }
         var found = new List<(double Bend, double U, double V)>();
         var climbs = new List<(double Bend, double U, double V)>();
@@ -425,6 +486,40 @@ internal static class OffsetFolds
             return new Bend(1 / f.Bend, point, normal, new Point2D(f.U, f.V));
         })];
 
+        // Points spread over the face and its edges, with the ways they move
+        List<(Point3D, Vector3D)> Spots()
+        {
+            var at = new List<Point2D>();
+            for (int i = 0; i <= Steps; i++)
+            {
+                for (int j = 0; j <= Steps; j++)
+                {
+                    double u = u0 + (u1 - u0) * i / Steps, v = v0 + (v1 - v0) * j / Steps;
+                    if (In(u, v))
+                    {
+                        at.Add(new Point2D(u, v));
+                    }
+                }
+            }
+            foreach (Edge edge in face.AllEdges())
+            {
+                if (Tool.CurveOnSurface(edge, face, out double first, out double last) is { } curve && double.IsFinite(first) && double.IsFinite(last))
+                {
+                    at.AddRange(Enumerable.Range(0, Steps + 1).Select(k => curve.Value(first + (last - first) * k / Steps)));
+                }
+            }
+            var spots = new List<(Point3D, Vector3D)>();
+            foreach (Point2D uv in at)
+            {
+                Curvature(surface, uv.X, uv.Y, way, out Point3D point, out Vector3D normal);
+                if (normal.Magnitude > 0)
+                {
+                    spots.Add((point, normal));
+                }
+            }
+            return spots;
+        }
+
         // The tightest bend near a point, inside the face: the best of the eight points round it, the steps halved where none is
         (double Bend, double U, double V) Climb((double Bend, double U, double V) best, double stepU, double stepV)
         {
@@ -458,7 +553,7 @@ internal static class OffsetFolds
 
     // The points of an edge's round join that fold, the tightest first, or null: across the join, from one face's normal to the
     // other's, the edge's own curvature towards each direction
-    private static List<Bend>? OfJoin(Edge edge, Face one, Face other, double distance, List<Shape> unsure, CancellationToken cancellationToken)
+    private static List<Bend>? OfJoin(Edge edge, Face one, Face other, double distance, List<(Shape, List<(Point3D, Vector3D)>)> unsure, CancellationToken cancellationToken)
     {
         var curve = new EdgeCurveAdaptor(edge);
         if (curve.GetType() == CurveKind.Line)
@@ -502,7 +597,7 @@ internal static class OffsetFolds
         {
             if (along is null && at.Any(Joined))
             {
-                unsure.Add(edge);
+                unsure.Add((edge, [.. Enumerable.Range(0, Steps + 1).SelectMany(k => Fanned(first + (last - first) * k / Steps))]));
             }
             return null;
         }
@@ -512,6 +607,23 @@ internal static class OffsetFolds
         // Whether the faces meet at an angle there: those that meet smoothly have no join, and those that turn right back have no way
         // across it
         bool Joined(double t) => Normals(t) is var (n1, n2) && n1.Dot(n2) <= 1 - 1e-9 && n1.Dot(n2) >= -1 + 1e-6;
+
+        // The ways across the join at a point of the edge
+        IEnumerable<(Point3D, Vector3D)> Fanned(double t)
+        {
+            if (!Joined(t))
+            {
+                return [];
+            }
+            var (n1, n2) = Normals(t);
+            return Enumerable.Range(0, Fan).Select(k => (curve.Value(t), Across(n1, n2, (double)k / (Fan - 1))));
+        }
+
+        static Vector3D Across(Vector3D n1, Vector3D n2, double part)
+        {
+            double angle = Math.Acos(Math.Clamp(n1.Dot(n2), -1, 1));
+            return (n1 * Math.Sin((1 - part) * angle) + n2 * Math.Sin(part * angle)) * (1 / Math.Sin(angle));
+        }
 
         (Vector3D One, Vector3D Other) Normals(double t)
         {
@@ -541,8 +653,7 @@ internal static class OffsetFolds
             }
             for (int k = 0; k < Fan; k++)
             {
-                double angle = Math.Acos(Math.Clamp(n1.Dot(n2), -1, 1)), part = (double)k / (Fan - 1);
-                Vector3D way = (n1 * Math.Sin((1 - part) * angle) + n2 * Math.Sin(part * angle)) * (1 / Math.Sin(angle));
+                Vector3D way = Across(n1, n2, (double)k / (Fan - 1));
                 double value = bend.Dot(way);
                 if (value > sharpest)
                 {
@@ -642,10 +753,6 @@ internal static class OffsetFolds
         return tried;
     }
 
-    // The distance from a point to a point of the face: never less than to the face
-    private static double Away(Face face, Point3D point) =>
-        face.Distance(ShapeFactory.VertexAt(point)).TryGetValue(out DistanceResult? near) ? near.Value : double.PositiveInfinity;
-
     // A face asked whether it holds moved points: its surface, its trimming and its box made once for them all
     private sealed class Held(Face face)
     {
@@ -653,6 +760,7 @@ internal static class OffsetFolds
         private FClass2d? _within;
         private BoundingBox? _box;
         private OffsetBends.Through? _spans;
+        private FaceDistances.One? _near;
         private bool _asked;
         private readonly bool _offset = Tool.Surface(face) is OffsetSurface;
 
@@ -679,7 +787,7 @@ internal static class OffsetFolds
                 _spans = Tool.Surface(face) is { } surface ? OffsetBends.Through.Of(surface, u0, u1, v0, v1) : null;
             }
             // A round join is a spline, whose spans say at once where they can pass through the point
-            return _spans?.Passes(moved, tolerance, In) ?? Away(face, moved) <= tolerance;
+            return _spans?.Passes(moved, tolerance, In) ?? (_near ??= new FaceDistances.One(face)).To(moved, 2 * tolerance) <= tolerance;
         }
     }
 

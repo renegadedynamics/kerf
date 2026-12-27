@@ -5,6 +5,8 @@
   is now cut away, leaving a crease where the two sides of the bend meet. Extruded, revolved and doubly curved shapes work.
 - **What can't be cut away is refused** with `offset.too-large`, naming the face, the place and the bend's radius: a dish round
   both ways alike, two folds that run into each other, most mitred joins.
+- **`Hollow` inwards by exactly a rounding's radius** could throw `InvalidCastException`; it now fails with `modeling.offset-failed`,
+  saying that a thickness a little more or less may work.
 - **`Shell.Offset` past a bend** gives the shell with its fold cut away. **`Face.Offset` past a bend fails** (`ModelingException`):
   the crease parts the face in two, which one `Face` can't be, and it returned a folded face before. The message names the
   kernel's `Offset(distance, options)` of `Kerf.Offsets`, which returns both as a `Result`.

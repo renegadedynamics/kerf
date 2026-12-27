@@ -361,8 +361,9 @@ public static partial class OffsetOperations
         if (made.TryGetValue(out ShapeWithHistory<T>? built))
         {
             // Decision 87502: a fold is cut away along its crease first, and what that leaves passes every check a first result
-            // does; where it can't be, the folded result is judged below
-            if (folds.Folded.Count > 0 && Creased(built, options, out folded) is { } creased)
+            // does; where it can't be, the folded result is judged below. A face past its centre and still there is no fold to cut
+            if (folds.Folded.Count > 0 && OffsetLimits.Remains(input, distance, built.Shape.AsShape(), Images(built.History), what) is null
+                && Creased(built, options, out folded) is { } creased)
             {
                 return Result<ShapeWithHistory<T>>.Success(creased.Made, [.. made.Diagnostics, .. Warned(creased.Unverified)]);
             }
@@ -506,13 +507,13 @@ public static partial class OffsetOperations
             {
                 // A face or shell that folds over itself is still said, as a warning: moved past a bend it has no inside to be wrong
                 // about (decision 87501)
-                notChecked = (foldless ? OffsetFolds.Untold(folds, what) : OffsetFolds.Check(folds, options.Tolerance, shape, Images(result.History), what)) is { } over
+                notChecked = (foldless ? OffsetFolds.Untold(folds, options.Tolerance, shape, Images(result.History), what) : OffsetFolds.Check(folds, options.Tolerance, shape, Images(result.History), what)) is { } over
                     ? over with { Severity = Severity.Warning }
                     : null;
                 return null;
             }
             // Decision 87501: a face moved past the radius of a hollow bend in it, its fold still in the result
-            Diagnostic? fold = foldless ? OffsetFolds.Untold(folds, what) : OffsetFolds.Check(folds, options.Tolerance, shape, Images(result.History), what);
+            Diagnostic? fold = foldless ? OffsetFolds.Untold(folds, options.Tolerance, shape, Images(result.History), what) : OffsetFolds.Check(folds, options.Tolerance, shape, Images(result.History), what);
             if (fold is { IsError: true })
             {
                 return fold;

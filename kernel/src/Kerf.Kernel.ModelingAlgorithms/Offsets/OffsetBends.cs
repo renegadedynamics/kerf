@@ -28,6 +28,10 @@ internal static class OffsetBends
     // Cells looked at of one face, past which the answer is that it couldn't be told
     private const int MostCells = 40000;
 
+    // Times as many where no fold was found among the first: a face that bends a little less than the distance all along, as a
+    // rounding moved by 0.98 of its radius, takes most
+    private const int Further = 4;
+
     // The smallest cell, beside the distance
     private const double Floor = 1e-3;
 
@@ -666,12 +670,17 @@ internal static class OffsetBends
         var cells = new Queue<Patch>(Spans(spline, u0, u1, v0, v1));
         bool all = true;
         int left = MostCells + cells.Count;
+        bool further = false;
         var found = new List<(Point3D At, double Size)>();
         while (cells.TryDequeue(out Patch? cell))
         {
             if (--left < 0)
             {
-                return false;
+                if (further || found.Count > 0)
+                {
+                    return false;
+                }
+                (further, left) = (true, (Further - 1) * MostCells);
             }
             if ((left & 255) == 0)
             {
@@ -834,13 +843,15 @@ internal static class OffsetBends
             }
             Span<Interval> a = stackalloc Interval[3], b = stackalloc Interval[3], aa = stackalloc Interval[3], ab = stackalloc Interval[3], bb = stackalloc Interval[3];
             double alphas = alpha * alpha * distance, mixed = Math.Abs(alpha) * (Math.Abs(beta) + Math.Abs(gamma)) * distance, betas = beta * beta * distance;
+            Span<Interval> hs = stackalloc Interval[18];
             for (int c = 0; c < 3; c++)
             {
+                Interval h = default;
                 Interval hu = Hull(local, c, 1, 0, alpha, spread), hv = Hull(local, c, 0, 1, Math.Abs(beta), spread);
                 Interval huu = Hull(local, c, 2, 0, c == 2 ? alphas : 0, spread), huv = Hull(local, c, 1, 1, c == 2 ? mixed : 0, spread), hvv = Hull(local, c, 0, 2, c == 2 ? betas : 0, spread);
                 if (rational)
                 {
-                    Interval h = Hull(local, c, 0, 0, 0, spread) / weight;
+                    h = Hull(local, c, 0, 0, 0, spread) / weight;
                     hu = (hu - h * wu) / weight;
                     hv = (hv - h * wv) / weight;
                     huu = (huu - 2 * hu * wu - h * wuu) / weight;
@@ -852,6 +863,7 @@ internal static class OffsetBends
                     double one = 1 / w;
                     (hu, hv, huu, huv, hvv) = (one * hu, one * hv, one * huu, one * huv, one * hvv);
                 }
+                (hs[c], hs[3 + c], hs[6 + c], hs[9 + c], hs[12 + c], hs[15 + c]) = (h, hu, hv, huu, huv, hvv);
                 a[c] = alpha * hu;
                 b[c] = beta * hv + gamma * hu;
                 aa[c] = alpha * alpha * huu;
@@ -879,8 +891,113 @@ internal static class OffsetBends
                 return first > 0 && last > 0 && first * last >= cross * cross;
             }
             double asked = (1 + Slack) / distance;
-            return Clears(asked) ? (true, middle, asked, at, sizeU, sizeV) : (false, middle, Clears(1.1 / distance) ? 1.1 / distance : double.PositiveInfinity, at, sizeU, sizeV);
+            if (Clears(asked))
+            {
+                return (true, middle, asked, at, sizeU, sizeV);
+            }
+            // Where the middle bends less than what is asked but nearly as much, the bounds above can take cells without end: how the length of a
+            // derivative varies over the cell counts twice in them, in II and in I, though k I − II hardly varies at all
+            if (middle < asked && middle > 0.5 * asked && Math.Max(sizeU, sizeV) < distance)
+            {
+                Interval[] slopes = Slopes(local, weight, rational, 1 / w, hs, a, b, aa, ab, bb, [nx, ny, nz], length, alpha, beta, gamma);
+                // k I − II is what it is in the middle, where I is one, and half a cell of its slopes each way
+                bool Holds(double k)
+                {
+                    double first = k - way * l - Off(0, 3), last = k - way * nn - Off(2, 5), cross = Math.Abs(k2) + Off(1, 4);
+                    return first > 0 && last > 0 && first * last >= cross * cross;
+
+                    double Off(int one, int two) => 0.5 * (Most(k * slopes[one] - way * slopes[6 + one]) + Most(k * slopes[two] - way * slopes[6 + two]));
+                }
+                if (Holds(asked))
+                {
+                    return (true, middle, asked, at, sizeU, sizeV);
+                }
+            }
+            return (false, middle, Clears(1.1 / distance) ? 1.1 / distance : double.PositiveInfinity, at, sizeU, sizeV);
+
+            static double Most(Interval i) => Math.Max(i.High, -i.Low);
         }
+
+        // How E, F and G, and then L, M and N, in the axes of the cell's middle, vary along u, those three, and along v, by the parts of the cell: over all of it.
+        private Interval[] Slopes(ReadOnlySpan<double> local, Interval weight, bool rational, double one, ReadOnlySpan<Interval> hs, ReadOnlySpan<Interval> a, ReadOnlySpan<Interval> b,
+                                  ReadOnlySpan<Interval> aa, ReadOnlySpan<Interval> ab, ReadOnlySpan<Interval> bb, ReadOnlySpan<Interval> across, Interval length, double alpha, double beta, double gamma)
+        {
+            Span<double> none = stackalloc double[2];
+            Span<Interval> w = stackalloc Interval[9];
+            if (rational)
+            {
+                for (int k = 0; k < 9; k++)
+                {
+                    w[k] = Hull(local, 3, OrdersU[k], OrdersV[k], 0, none);
+                }
+            }
+            // S_uuu, S_uuv, S_uvv and S_vvv
+            Span<Interval> third = stackalloc Interval[12];
+            for (int c = 0; c < 3; c++)
+            {
+                for (int k = 0; k < 4; k++)
+                {
+                    Interval whole = Hull(local, c, 3 - k, k, 0, none);
+                    if (!rational)
+                    {
+                        third[3 * k + c] = one * whole;
+                        continue;
+                    }
+                    Interval s = hs[c], su = hs[3 + c], sv = hs[6 + c], suu = hs[9 + c], suv = hs[12 + c], svv = hs[15 + c];
+                    third[3 * k + c] = (whole - s * w[5 + k] - k switch
+                    {
+                        0 => 3 * (suu * w[0]) + 3 * (su * w[2]),
+                        1 => 2 * (suv * w[0]) + suu * w[1] + 2 * (su * w[3]) + sv * w[2],
+                        2 => 2 * (suv * w[1]) + svv * w[0] + 2 * (sv * w[3]) + su * w[4],
+                        _ => 3 * (svv * w[1]) + 3 * (sv * w[4]),
+                    }) / weight;
+                }
+            }
+            Span<Interval> unit = stackalloc Interval[3];
+            for (int c = 0; c < 3; c++)
+            {
+                unit[c] = across[c] / length;
+            }
+            var slopes = new Interval[12];
+            Span<Interval> da = stackalloc Interval[3], db = stackalloc Interval[3], daa = stackalloc Interval[3], dab = stackalloc Interval[3], dbb = stackalloc Interval[3], dn = stackalloc Interval[3];
+            for (int along = 0; along < 2; along++)
+            {
+                for (int c = 0; c < 3; c++)
+                {
+                    // S_u, S_v, S_uu, S_uv and S_vv, each once more along u or v
+                    Interval u = hs[(along == 0 ? 9 : 12) + c], v = hs[(along == 0 ? 12 : 15) + c], uu = third[3 * along + c], uv = third[3 * (along + 1) + c], vv = third[3 * (along + 2) + c];
+                    da[c] = alpha * u;
+                    db[c] = beta * v + gamma * u;
+                    daa[c] = alpha * alpha * uu;
+                    dab[c] = alpha * (beta * uv + gamma * uu);
+                    dbb[c] = beta * beta * vv + 2 * beta * gamma * uv + gamma * gamma * uu;
+                }
+                for (int c = 0; c < 3; c++)
+                {
+                    int i = (c + 1) % 3, j = (c + 2) % 3;
+                    dn[c] = da[i] * b[j] - da[j] * b[i] + (a[i] * db[j] - a[j] * db[i]);
+                }
+                Interval stretch = Dot(unit, dn);
+                for (int c = 0; c < 3; c++)
+                {
+                    dn[c] = (dn[c] - unit[c] * stretch) / length;
+                }
+                slopes[3 * along] = 2 * Dot(a, da);
+                slopes[3 * along + 1] = Dot(da, b) + Dot(a, db);
+                slopes[3 * along + 2] = 2 * Dot(b, db);
+                slopes[6 + 3 * along] = Dot(daa, unit) + Dot(aa, dn);
+                slopes[6 + 3 * along + 1] = Dot(dab, unit) + Dot(ab, dn);
+                slopes[6 + 3 * along + 2] = Dot(dbb, unit) + Dot(bb, dn);
+            }
+            return slopes;
+
+            static Interval Dot(ReadOnlySpan<Interval> p, ReadOnlySpan<Interval> q) => p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
+        }
+
+        // The orders of the weight's derivatives: u, v, uu, uv, vv, uuu, uuv, uvv, vvv
+        private static ReadOnlySpan<int> OrdersU => [1, 0, 2, 1, 0, 3, 2, 1, 0];
+
+        private static ReadOnlySpan<int> OrdersV => [0, 1, 0, 1, 2, 0, 1, 2, 3];
 
         // Whether the box of its poles, which holds the cell, is within the tolerance of the point
         public bool Near(Point3D point, double tolerance)
@@ -964,6 +1081,13 @@ internal static class OffsetBends
             }
         }
 
+        private static double Factor(int degree, int order) => order == 0 ? 1 : degree * Factor(degree - 1, order - 1);
+
+        private static double Difference(ReadOnlySpan<double> poles, int k, int down, int orderU, int orderV) =>
+            orderU > 0 ? Difference(poles, k + down, down, orderU - 1, orderV) - Difference(poles, k, down, orderU - 1, orderV)
+            : orderV > 0 ? Difference(poles, k + 4, down, 0, orderV - 1) - Difference(poles, k, down, 0, orderV - 1)
+            : poles[k];
+
         // The differences of the poles by their factors, of the orders asked, and by how much they vary each way
         private Interval Hull(ReadOnlySpan<double> poles, int component, int orderU, int orderV, double by, Span<double> spread)
         {
@@ -971,7 +1095,7 @@ internal static class OffsetBends
             {
                 return default;
             }
-            double factor = (orderU == 0 ? 1 : orderU == 1 ? m - 1 : (m - 1.0) * (m - 2)) * (orderV == 0 ? 1 : orderV == 1 ? n - 1 : (n - 1.0) * (n - 2));
+            double factor = Factor(m - 1, orderU) * Factor(n - 1, orderV);
             double low = double.PositiveInfinity, high = double.NegativeInfinity;
             int rows = m - orderU, columns = n - orderV, down = 4 * n;
             Span<double> values = rows * columns <= 256 ? stackalloc double[rows * columns] : new double[rows * columns];
@@ -987,7 +1111,8 @@ internal static class OffsetBends
                         (0, 1) => poles[k + 4] - poles[k],
                         (2, 0) => poles[k + 2 * down] - 2 * poles[k + down] + poles[k],
                         (0, 2) => poles[k + 8] - 2 * poles[k + 4] + poles[k],
-                        _ => poles[k + down + 4] - poles[k + down] - poles[k + 4] + poles[k],
+                        (1, 1) => poles[k + down + 4] - poles[k + down] - poles[k + 4] + poles[k],
+                        _ => Difference(poles, k, down, orderU, orderV),
                     };
                     values[i * columns + j] = value;
                     (low, high) = (Math.Min(low, value), Math.Max(high, value));

@@ -290,6 +290,59 @@ public class OffsetHollowBendTests
         Assert.True(Hollow(part, -1.12, open).IsSuccess);
     }
 
+    // A block 40 long and 12 thick with a wavy top, that top's edges rounded; a cylinder on a wavy outline, its top's edges rounded
+    private static Part Rounded(bool block, double radius)
+    {
+        if (block)
+        {
+            Point3D[] top = [new(-20, 10, 0), new(-10, 11.5, 0), new(0, 9, 0), new(10, 11, 0), new(20, 10, 0)];
+            var rest = new Polyline([top[^1], new(20, -3, 0), new(-20, -3, 0), top[0]]);
+            Part part = Extrude(FindRegions(new IShape[] { new Spline(top), rest }).Value, 12).Value;
+            return Fillet((IShape)part, part.Faces().First(f => f.GeometryKind != GeometryKind.Plane).Edges(), radius).Value;
+        }
+        var round = new Spline([new(12, 0, 0), new(7, 7, 0), new(0, 9, 0), new(-7, 7, 0), new(-11, 0, 0), new(-6, -7, 0), new(0, -9, 0), new(6, -6, 0)], true);
+        Part pin = Extrude(FindRegions(new IShape[] { round }).Value, 8).Value;
+        return Fillet((IShape)pin, pin.Faces().MaxBy(f => f.Center().Z)!.Edges(), radius).Value;
+    }
+
+    [Theory]
+    [InlineData(true, 1, 0.98)]
+    [InlineData(true, 1, 1.02)]
+    [InlineData(true, 1, 1.5)]
+    [InlineData(true, 2, 2.04)]
+    [InlineData(false, 1, 0.98)]
+    [InlineData(false, 2, 1.96)]
+    [InlineData(false, 1, 1.2)]
+    public void A_rounding_moved_in_by_about_its_radius_raises_no_alarm(bool block, double radius, double amount)
+    {
+        Part part = Rounded(block, radius);
+        Result<Part> made = Offset(part, -amount);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.DoesNotContain(made.Diagnostics, d => d.Code == OffsetDiagnostics.Unverified);
+        var (least, most) = Distances(part, made.Value);
+        Assert.InRange(least, amount - 2e-4, amount + 2e-4);
+        Assert.InRange(most, amount - 2e-4, amount + 2e-4);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void A_hollow_by_a_roundings_radius_itself_is_right_or_refused(double radius)
+    {
+        // It threw InvalidCastException
+        Part part = Rounded(false, radius);
+        Result<Part> made = Hollow(part, -radius);
+        if (made.IsSuccess)
+        {
+            Assert.True(made.Value.IsValid);
+            Assert.Equal(part.Volume - Offset(part, -radius).Value.Volume, made.Value.Volume, 0.01);
+        }
+        else
+        {
+            Assert.Equal(ModelingDiagnostics.OffsetFailed, made.Error!.Code);
+        }
+    }
+
     [Fact]
     public void The_area_of_a_trimmed_offset_is_confirmed()
     {
