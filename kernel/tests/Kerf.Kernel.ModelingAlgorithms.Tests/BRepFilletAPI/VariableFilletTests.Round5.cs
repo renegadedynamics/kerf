@@ -242,6 +242,28 @@ public partial class VariableFilletTests
         Assert.True(said.TryGetValue("off", out _));
     }
 
+    /// <summary>The gap is told against the radius at the corner, 1.1 here, not the 5.7 one edge goes to at its other end (review of 68fa00dfc).</summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void A_loose_corner_is_judged_by_the_radius_at_it(int grows)
+    {
+        Shape box = Block(0, 0, 0, 60, 40, 20);
+        Edge[] edges = [EdgeAt(box, new Point3D(30, 0, 20), new Vector3D(1, 0, 0)), EdgeAt(box, new Point3D(0, 20, 20), new Vector3D(0, 1, 0)), EdgeAt(box, new Point3D(0, 0, 10), new Vector3D(0, 0, 1))]; // the upright one ends at the corner
+        Result<ShapeWithHistory<Shape>> made = box.Fillet([.. edges.Select((e, i) => i != grows ? new EdgeFillet(e, 1.1) : i == 2 ? new EdgeFillet(e, 5.7, 1.1) : new EdgeFillet(e, 1.1, 5.7))]);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        double loose = made.Value.Shape.AllEdges().Max(static e => e.Tolerance);
+        Diagnostic? said = made.Diagnostics.FirstOrDefault(static d => d.Code == FilletDiagnostics.CornerPatched);
+        output.WriteLine($"{loose} {said?.Message}");
+        Assert.True(said is not null || loose <= 0.011 * 1.1, $"a tolerance of {loose} unsaid");
+        if (said is not null)
+        {
+            Assert.True(said.TryGetValue("radius", out double radius));
+            Assert.Equal(1.1, radius, 1e-9);
+        }
+    }
+
     /// <summary>All twelve edges of a box by 3, one of them from 3 to 4, which every release before built.</summary>
     [Fact]
     public void Every_edge_of_a_box_with_one_of_two_radii_is_built()

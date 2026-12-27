@@ -511,7 +511,7 @@ public static class FilletOperations
                             return OnShape(plain, again, new FilletLimits.Settled(), ref plainCut, volume, asking: true);
                         },
                         outcome => EngineOperation.Run<Shape>(_ => outcome, Failure, progress, cancellationToken, "The fillet's result",
-                                                              made => FilletChecks(solid, given, made))), cut);
+                                                              made => FilletChecks(solid, given, laws.Laws.Chains, made))), cut);
 
                 // A law that doesn't fit, and not for a hole that is cut through its round: said again with a scale that has been built (decision 81118)
                 return !asking && FilletLimits.SaysScale(held) ? OnShape(solid, given, new FilletLimits.Settled(), ref cut) : held;
@@ -530,8 +530,8 @@ public static class FilletOperations
                 return one.All(static o => o.Key == o.Value) ? given : [.. given.Select(s => s.Varies ? s : s with { Radius = one[s.Radius] })];
             }
 
-            Diagnostic? FilletChecks(Shape solid, EdgeFillet[] given, Shape made) =>
-                LooseCorners.Problem(solid, made, given, () => FilletLimits.FilletReaches(solid, given, options))
+            Diagnostic? FilletChecks(Shape solid, EdgeFillet[] given, IReadOnlyList<FilletLimits.LawChain>? chains, Shape made) =>
+                LooseCorners.Problem(solid, made, given, chains, () => FilletLimits.FilletReaches(solid, given, options))
                 ?? Validity.ToleranceProblem(made, ToleranceLimit(solid, given.Max(static s => s.Largest)), "The fillet's result")
                 ?? EdgeCrossings.Problem(solid, made, "The fillet's result", FilletDiagnostics.SelfIntersecting);
 
@@ -680,7 +680,7 @@ public static class FilletOperations
                         }
 
                         // And those of rounds whose radii vary, where the patch comes away from what it joins (decision 81123)
-                        if (varies && LooseCorners.Warnings(solid, outcome.Shape(), specs, () => filletReaches.Value).ToArray() is { Length: > 0 } loose)
+                        if (varies && LooseCorners.Warnings(solid, outcome.Shape(), specs, laws.Laws.Chains, () => filletReaches.Value).ToArray() is { Length: > 0 } loose)
                         {
                             outcome = outcome with { Warnings = [.. outcome.Warnings.IsDefault ? [] : outcome.Warnings, .. loose] };
                         }
@@ -938,7 +938,7 @@ public static class FilletOperations
                 }
 
                 Diagnostic? Checked(Shape made) =>
-                    LooseCorners.Problem(solid, made, specs, () => filletReaches.Value)
+                    LooseCorners.Problem(solid, made, specs, laws.Laws.Chains, () => filletReaches.Value)
                     ?? Validity.ToleranceProblem(made, ToleranceLimit(solid, specs.Max(static s => s.Largest)), "The fillet's result")
                     ?? EdgeCrossings.Problem(solid, made, "The fillet's result", FilletDiagnostics.SelfIntersecting)
                     ?? FilletLimits.VolumeChangeProblem(solid, made, filletReaches.Value, "The fillet's result", "a fillet of these radii", before: volume);
