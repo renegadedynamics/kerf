@@ -99,6 +99,65 @@ public class SweepRoundCornerTests
         Made(Sweep(section, new Polyline(path, close: true), new ModelSweepOptions { Corners = SweepCorners.Mitered }), 4.5 * Length(path, true));
     }
 
+    // A section as nearly square to one of the sides as a direction typed or read back gives it belongs to that side. Held to square
+    // within 1e-7, it was left to the side the round-off of the search took: rounded, refused at some placings
+    // of these 6; mitred, made with half its volume, valid and with nothing said
+    [Theory]
+    [InlineData(3, true, SweepCorners.Round)]
+    [InlineData(3, false, SweepCorners.Round)]
+    [InlineData(6, true, SweepCorners.Round)]
+    [InlineData(6, false, SweepCorners.Round)]
+    [InlineData(3, true, SweepCorners.Mitered)]
+    [InlineData(3, false, SweepCorners.Mitered)]
+    [InlineData(6, true, SweepCorners.Mitered)]
+    [InlineData(6, false, SweepCorners.Mitered)]
+    public void A_section_nearly_square_to_a_side_where_a_loop_begins_is_swept_from_it(int sides, bool first, SweepCorners corners)
+    {
+        const double Side = 12, Radius = 0.8;
+        double turn = 2 * Math.PI / sides;
+        // Rounded, half the circle is turned about each corner on its outside, and the parallels are cut at the mitre on its inside
+        bool round = corners == SweepCorners.Round;
+        double volume = round ? Math.PI * Radius * Radius * Side * sides + sides * (turn - 2 * Math.Tan(turn / 2)) * 2 * Radius * Radius * Radius / 3
+            : 1.6 * 0.9 * Side * sides;
+        for (int placing = 0; placing < 6; placing++)
+        {
+            var random = new Random(placing);
+            var axis = Ball(random);
+            double angle = placing == 0 ? 0 : 6.28 * random.NextDouble();
+            var shift = placing == 0 ? new Vector3D(0, 0, 0) : Ball(random) * (placing < 3 ? 10 : 200);
+            Vector3D Turned(double x, double y, double z)
+            {
+                var v = new Vector3D(x, y, z);
+                return v * Math.Cos(angle) + axis.Cross(v) * Math.Sin(angle) + axis * (axis.Dot(v) * (1 - Math.Cos(angle)));
+            }
+            var path = new Point3D[sides];
+            double atX = 0, atY = 0;
+            for (int i = 0; i < sides; i++)
+            {
+                path[i] = P(0, 0) + Turned(atX, atY, 0) + shift;
+                atX += Side * Math.Cos(i * turn);
+                atY += Side * Math.Sin(i * turn);
+            }
+            foreach (double off in new[] { 0, 2e-7, -2e-7, 1e-6, -1e-6, 1e-5, -1e-5, 1e-4, -1e-4, 1e-3, -1e-3 })
+            {
+                double heading = (first ? 0 : -turn) + off;
+                var normal = Turned(Math.Cos(heading), Math.Sin(heading), 0);
+                var section = Placement.FromFrame(Frame3D.At(path[0], normal.Cross(Turned(0, 0, 1)) * -1, normal)) * (round ? (Sketch)new Circle(Radius) : new Rectangle(1.6, 0.9));
+                Made(Sweep(section, new Polyline(path, close: true), new ModelSweepOptions { Corners = corners }), volume, 1e-5);
+            }
+        }
+
+        static Vector3D Ball(Random random)
+        {
+            while (true)
+            {
+                var at = new Vector3D(random.NextDouble() * 2 - 1, random.NextDouble() * 2 - 1, random.NextDouble() * 2 - 1);
+                if (at.Magnitude is > .1 and < 1)
+                    return at / at.Magnitude;
+            }
+        }
+    }
+
     // ---- 203: a closed path begun along a side ----
 
     [Theory]

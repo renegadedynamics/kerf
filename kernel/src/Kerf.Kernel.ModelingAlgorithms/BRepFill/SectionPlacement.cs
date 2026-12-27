@@ -281,9 +281,10 @@ internal sealed class SectionPlacement
             double least = _toSquarerSide ? global::Kerf.Engine.Foundation.Precision.Confusion() / sectionPlacement.HalfDiagonal : 0;
             double otherAngle = sectionPlacement.Angle();
             // Where a closed path begins, OCCT's choice stands for a section square to neither side: it is swept from the one
-            // found, as drawn. It goes to the other only where it is square to that one, or lies along the one found
-            const double Flat = 0.1; // Radians
-            bool belongs = !onClosingJoin || otherAngle >= Math.PI / 2 - least || angle < Flat;
+            // found, as drawn. It goes to the other only where it is square to that one, or lies along the one found. Square
+            // means as drawn, from directions given to a few figures: half of what the nearest section meant otherwise is off (OCC1477, 0.10)
+            const double Flat = 0.1, Square = 0.05; // Radians
+            bool belongs = !onClosingJoin || otherAngle >= Math.PI / 2 - Square || angle < Flat;
             if (otherAngle > angle + least && belongs)
             {
                 _trsf = sectionPlacement.Transformation(withContact, withCorrection);
