@@ -15,8 +15,12 @@ namespace Kerf.Engine.Meshing.Tools;
 /// <para>
 /// The work that only crossings cause (finding them, dividing the chords, walks that don't close, polygons of many links to cut
 /// up) is a part of it with a limit of its own, far lower. Most attempts that come to nothing spend nearly all they take there, and
-/// one that mends the mesh little, so the first are ended soon and the second has room for all the triangles it needs. The rest
-/// that come to nothing are of rings that need more triangles than the whole count allows; those take all of it.
+/// one that mends the mesh little, so the first are ended soon and the second has room for all the triangles it needs.
+/// </para>
+/// <para>
+/// Once the faces that crossed are mended, those beside them are meshed again, as they have the new points on their edges too. How
+/// much that takes depends on those faces and not on the ring, so it has an allowance of its own. All of 1,142 attempts measured that got so far
+/// came right, given room.
 /// </para>
 /// </remarks>
 internal sealed class MeshWork
@@ -43,24 +47,33 @@ internal sealed class MeshWork
     public const int Control = 122, Measure = 178;
 
     /// <summary>
-    /// The least an attempt is allowed, however little the first mesh took, and the least of the work that only crossings cause:
-    /// on one machine about 2.5 s and 0.3 s. Of 4,103 attempts measured without the first limit, 4 took more than it and came
-    /// right, all round a circle of 3 with a step of 0.00001 or 0.00002; the next took 229 million, for a step of 0.000012.
+    /// The least the mending is allowed, however little the first mesh took, and the least of the work that only crossings cause.
+    /// In 1,142 attempts that came right the mending took 129 million at most. Another, with a step of 0.000012, took 229 in all.
     /// </summary>
     public const long Floor = 240_000_000, VainFloor = 30_000_000;
 
-    private readonly long _vainFirst;
+    /// <summary>
+    /// The least the faces beside the mended ones are allowed, and how many times what the first mesh took for all it hadn't
+    /// meshed by then: that is known, and tried, only once this least is passed. They took 1.0 to 5 times as much as in the
+    /// first mesh as a rule, and up to 30 where that was little.
+    /// </summary>
+    public const long BesideFloor = 500_000_000, BesideTimes = 2;
+
+    private readonly long _first, _vainFirst;
     private long _limit, _vainLimit, _done, _vain;
 
     /// <summary>A count with these limits, or with none, as a first mesh has.</summary>
     public MeshWork(long limit = long.MaxValue, long vainLimit = long.MaxValue)
     {
         (_limit, _vainLimit) = (limit, vainLimit);
-        _vainFirst = vainLimit;
+        (_first, _vainFirst) = (limit, vainLimit);
     }
 
-    /// <summary>Whether it has limits: whether what it counts is a second attempt.</summary>
-    public bool IsLimited => _limit != long.MaxValue;
+    /// <summary>Whether what it counts is the mending of the faces that cross, in a second attempt.</summary>
+    public bool IsMending => _vainLimit != long.MaxValue;
+
+    /// <summary>What it had come to when those were mended.</summary>
+    public long Mended { get; private set; }
 
     /// <summary>What it has come to.</summary>
     public long Done => Volatile.Read(ref _done);
@@ -72,23 +85,28 @@ internal sealed class MeshWork
     public bool IsOver => Done > _limit || Vain > _vainLimit;
 
     /// <summary>
-    /// Has only the whole count limit what follows: the faces that cross have been put right, and those beside them are left,
-    /// with what crossings they had. (Not while faces mesh.)
+    /// The faces that cross are mended, and those beside them follow, with this allowance, or what is left of the first if that is
+    /// more. The crossings they may have are no worse than the first mesh had, and have no limit. (Not while faces mesh.)
     /// </summary>
-    public void FreeVain() => _vainLimit = long.MaxValue;
+    public void GoBeside(long allowed)
+    {
+        Mended = _done;
+        (_limit, _vainLimit) = (Math.Max(_limit, _done + allowed), long.MaxValue);
+    }
 
     /// <summary>
-    /// Raises the limit to this, once passed, for the attempt to be made again: whether that can come to anything. What was spent
-    /// is counted as the old limit, since by how much it was passed depends on the threads, and at least as much is needed again.
+    /// After the faces beside have passed their allowance: whether a larger one is more than they had, so that the attempt may be
+    /// made again. Its mending is allowed what it was. What was spent stays counted, as the limit it passed, since by how much it
+    /// was passed depends on the threads.
     /// </summary>
-    public bool Raise(long limit)
+    public bool Again(long allowed)
     {
-        if (limit / 2 <= _limit)
+        if (allowed <= _limit - Mended)
         {
             return false;
         }
 
-        (_done, _vain, _limit, _vainLimit) = (_limit, 0, limit, _vainFirst);
+        (_done, _vain, _limit, _vainLimit) = (_limit, 0, _limit + _first, _vainFirst);
         return true;
     }
 

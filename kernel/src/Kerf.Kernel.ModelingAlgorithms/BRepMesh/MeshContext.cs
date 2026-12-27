@@ -132,23 +132,28 @@ internal class MeshContext : ToolContext
                 return null;
             }
 
-            var work = new MeshWork(Math.Max(WorkFloors.All, firstWork.Done), Math.Max(WorkFloors.Vain, firstWork.Done));
+            long before = firstWork.Done;
+            var work = new MeshWork(Math.Max(WorkFloors.All, before), Math.Max(WorkFloors.Vain, before));
             SecondWork = work;
             work.Count(spent, spent);
-            ModelModel? second = Remade(first, open, crossed, work, part.Next(), out bool isOverBeside);
-            if (isOverBeside)
+            // (where every face is meshed already, what the first mesh took is known, and there is no need to try again for it)
+            bool isWhole = Faces(first, f => !f.Meshed).Count == 0;
+            long beside = WorkFloors.Beside;
+            ModelModel? second = Remade(first, open, crossed, work, beside, part.Next(), out bool isOverBeside);
+            if (isOverBeside && !isWhole)
             {
-                // The faces beside the mended ones took it over the limit, as they may do with no new points either. How much
-                // the first mesh takes with them is known once it has them, as it must if this attempt is to be left there
+                // The faces beside the mended ones passed their allowance, as they may do with no new points either. How much the
+                // first mesh takes for them is known once it has them, as it must if this attempt is to be left there
                 parameters.Work = firstWork;
                 if (!mesher.Perform(first, parameters, Faces(first, _ => true), part.Next()))
                 {
                     return false;
                 }
 
-                if (work.Raise(firstWork.Done))
+                long allowed = MeshWork.BesideTimes * (firstWork.Done - before);
+                if (work.Again(allowed))
                 {
-                    second = Remade(first, open, crossed, work, part.Next(), out _);
+                    second = Remade(first, open, crossed, work, allowed, part.Next(), out _);
                 }
             }
 
@@ -189,9 +194,9 @@ internal class MeshContext : ToolContext
     // The shape's model made again, no crossing let by on the open faces, and meshed. Null where that leaves as many of the
     // faces that crossed open or unmeshed, loses one of them, turns triangles of one over against its surface (as an outline
     // that truly crosses itself does), or takes more triangles or work than are allowed, or the user breaks it off. A face given up
-    // is left as the first model has it. isOverBeside: whether all was well but for the work, which passed the limit in the faces
-    // beside those that crossed
-    private ModelModel? Remade(ModelModel first, List<int> open, List<int> crossed, MeshWork work, ProgressRange range, out bool isOverBeside)
+    // is left as the first model has it. isOverBeside: whether all was well but for the work, which passed what the faces beside
+    // those that crossed are allowed (beside)
+    private ModelModel? Remade(ModelModel first, List<int> open, List<int> crossed, MeshWork work, long beside, ProgressRange range, out bool isOverBeside)
     {
         isOverBeside = false;
         int faults = crossed.Count(i => IsFaulty(first.GetFace(i)));
@@ -219,7 +224,7 @@ internal class MeshContext : ToolContext
             }
 
             isBeside = true;
-            work.FreeVain();
+            work.GoBeside(beside);
             return Mesh(Faces(model, _ => true), scope.Next()) ? model : null;
 
             // Of the faces whose outlines were divided, those not given up (a flat crossing the healer lets by meshes whole as a rule)
@@ -250,10 +255,10 @@ internal class MeshContext : ToolContext
     }
 
     /// <summary>
-    /// The least work a second attempt is allowed, where the first mesh took less, and the least of that crossings cause: others
-    /// for the tests.
+    /// The least work a second attempt is allowed, where the first mesh took less, the least of that crossings cause, and the
+    /// least for the faces beside those it mends: others for the tests.
     /// </summary>
-    internal (long All, long Vain) WorkFloors { get; set; } = (MeshWork.Floor, MeshWork.VainFloor);
+    internal (long All, long Vain, long Beside) WorkFloors { get; set; } = (MeshWork.Floor, MeshWork.VainFloor, MeshWork.BesideFloor);
 
     /// <summary>The work of the last second attempt, null if there was none: for the tests.</summary>
     internal MeshWork? SecondWork { get; private set; }

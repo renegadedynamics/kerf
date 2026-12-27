@@ -51,5 +51,6 @@
   longer,** as it is meshed twice and has more triangles: of 2,201 meshes of such posts that are right, 229 take
   over twice as long, 46 over 5 times and 23 over 10 times, and all of those were open before. The longest seen, on one machine, took about 0.4 s against 30 ms for a step
   of 0.00005, and about 1.4 s for one of 0.000012. Where nothing is gained the work is bounded by a count: about 0.3 s more was seen on those posts, 0.8 s on
-  other parts, where the first mesh takes 1.4 s, and 1.7 s (3.7 on a busy machine) where the step is 0.00005 or less. Many equal narrow steps on one part can use that
+  other parts, where the first mesh takes 1.4 s, and 1.7 s (3.7 on a busy machine) where the step is so narrow, 0.00005 or less as a rule, that its mending isn't finished. Where the faces beside it aren't finished,
+  which took very fine meshes, it can take as long as three first meshes more. Many equal narrow steps on one part can use that
   count up, so that none is mended: 10 round posts in a row with a cap 0.0001 smaller are, 16 aren't. They were open before, and are now warned of. A finished mesh is made no finer where the edges are loose.
