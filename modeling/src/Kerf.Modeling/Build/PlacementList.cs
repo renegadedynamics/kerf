@@ -135,6 +135,8 @@ public class GridPlacements : PlacementList
         if (xCount < 1 || yCount < 1)
             throw new LayerArgumentException($"At least 1 elements required, requested {xCount}, {yCount}");
         CheckCount((long)xCount * yCount);
+        Checks.Finite(xSpacing, nameof(xSpacing));
+        Checks.Finite(ySpacing, nameof(ySpacing));
         size = new Vector3D(xSpacing * (xCount - 1), ySpacing * (yCount - 1), 0);
         var offset = align.Offset(Point3D.Origin, size.ToPoint());
         min = offset.ToPoint();
@@ -167,6 +169,9 @@ public class PolarPlacements : PlacementList
         if (count < 1)
             throw new LayerArgumentException($"At least 1 elements required, requested {count}");
         CheckCount(count);
+        Checks.Finite(radius, nameof(radius));
+        Checks.Finite(startAngle, nameof(startAngle));
+        Checks.Finite(angularRange, "sweepAngle");
         var step = count == 1 ? 0.0 : angularRange / (count - (endpoint ? 1 : 0));
         var placements = new List<Placement>();
         for (int i = 0; i < count; i++)
@@ -216,6 +221,7 @@ public class HexPlacements : PlacementList
     private static List<Placement> Make(double radius, int xCount, int yCount, bool majorRadius, Alignment align,
                                        out double diagonal, out double apothem)
     {
+        Checks.Finite(radius, nameof(radius));
         if (majorRadius)
             (diagonal, apothem) = (2 * radius, radius * Math.Cos(Math.PI / 6));
         else

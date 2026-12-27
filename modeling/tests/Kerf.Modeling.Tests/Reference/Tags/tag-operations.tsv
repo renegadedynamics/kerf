@@ -136,6 +136,7 @@ Operations.BoundingBox(IEnumerable<IShape>)	can't tell
 Operations.BoundingBox(IEnumerable<Part>)	can't tell
 Operations.BoundingBox(IEnumerable<T>)	takes no object
 Operations.BoundingBox(IShape)	can't tell
+Operations.BoundingBox(IShape, Double)	can't tell
 Operations.BoundingBox(Part)	can't tell
 Operations.BoundingBox(Sketch)	can't tell
 Operations.Chamfer(Curve, IEnumerable<Vertex>, Double)	carries
@@ -147,14 +148,15 @@ Operations.Chamfer(IShape, IEnumerable<Edge>, Double, Double, Nullable<Face>, Ch
 Operations.Chamfer(IShape, IEnumerable<Vertex>, Double)	carries
 Operations.Chamfer(IShape, IEnumerable<Vertex>, Double, Angle, Nullable<Edge>)	carries
 Operations.Chamfer(IShape, IEnumerable<Vertex>, Double, Double, Nullable<Edge>)	carries
+Operations.Chamfer(Part, IEnumerable<Vertex>, Double)	carries
 Operations.Chamfer(Sketch, IEnumerable<Vertex>, Double)	carries
 Operations.Chamfer(Sketch, IEnumerable<Vertex>, Double, Angle, Nullable<Edge>)	carries
 Operations.Chamfer(Sketch, IEnumerable<Vertex>, Double, Double, Nullable<Edge>)	carries
 Operations.ConvexHull(Edge)	takes no object
 Operations.ConvexHull(IEnumerable<Edge>)	takes no object
-Operations.CutCounterBoreHole(Part, IEnumerable<Placement>, Double, Double, Double, Nullable<Double>)	carries
-Operations.CutCounterSinkHole(Part, IEnumerable<Placement>, Double, Double, Angle, Nullable<Double>)	carries
-Operations.CutHole(Part, IEnumerable<Placement>, Double, Nullable<Double>)	carries
+Operations.CutCounterBoreHole(Part, IEnumerable<Placement>, Double, Double, Double, Nullable<Double>, ModelHoleOptions)	carries
+Operations.CutCounterSinkHole(Part, IEnumerable<Placement>, Double, Double, Angle, Nullable<Double>, ModelHoleOptions)	carries
+Operations.CutHole(Part, IEnumerable<Placement>, Double, Nullable<Double>, ModelHoleOptions)	carries
 Operations.Draft(IShape, Face, Frame3D, Angle)	carries
 Operations.Draft(IShape, IEnumerable<Face>, Frame3D, Angle)	carries
 Operations.Enclose(IEnumerable<IShape>, EncloseOptions)	carries
@@ -202,12 +204,15 @@ Operations.Offset(IShape, Double, ModelOffsetOptions)	can't tell; carries
 Operations.Offset(Part, Double, ModelOffsetOptions)	carries
 Operations.Offset(Sketch, Double, ModelOffsetOptions)	can't tell
 Operations.OffsetFaces(Part, IEnumerable<Face>, Double)	carries
+Operations.Pipe(IShape1D, Double, Nullable<Double>, ModelSweepOptions)	can't tell
 Operations.Project(IEnumerable<IShape>, Frame3D)	can't tell
 Operations.Project(IEnumerable<T>, Frame3D)	takes no object
 Operations.Project(IShape, Frame3D)	can't tell
 Operations.Revolve(IEnumerable<IShape>, Axis3D, Nullable<Angle>, ModelRevolveOptions)	carries
 Operations.Revolve(IEnumerable<T>, Axis3D, Nullable<Angle>, ModelRevolveOptions)	takes no object
 Operations.Revolve(IShape, Axis3D, Nullable<Angle>, ModelRevolveOptions)	carries
+Operations.Revolve(IShape, Axis3D, Until, Shape, ModelRevolveOptions)	carries
+Operations.Rib(Part, IShape, Vector3D, Double, ModelRibOptions)	can't tell; carries
 Operations.Scale(Curve, Double, Nullable<Point3D>)	can't tell
 Operations.Scale(Curve, Vector3D, Nullable<Point3D>)	can't tell
 Operations.Scale(IEnumerable<Curve>, Double, Nullable<Point3D>)	can't tell
@@ -263,6 +268,7 @@ Operations.Thicken(IShape, Double, ModelThickenOptions)	carries
 Operations.Trace(IEnumerable<IShape>, Double)	can't tell
 Operations.Trace(IEnumerable<T>, Double)	takes no object
 Operations.Trace(IShape, Double)	can't tell
+Operations.Web(Part, IEnumerable<IShape>, Vector3D, Double, ModelRibOptions)	can't tell; carries
 ParabolicCenterArc.Make(Point3D, Double, Angle, CurveExtent, Angle)	takes no object
 ParabolicCenterArc.Make(Point3D, Double, Angle, Nullable<Angle>, Angle)	takes no object
 Part.Add(IEnumerable<IShape>)	carries

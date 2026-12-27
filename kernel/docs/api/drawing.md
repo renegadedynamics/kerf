@@ -43,7 +43,7 @@ foreach (DrawnEdge edge in drawing.Value.Visible) { /* edge.Curve, edge.Kind, ed
   The polygonal one is orthographic only: OCCT's results conversion ignores the perspective.
 - **Kinds** (OCCT's `HLRBRep_TypeOfResultingEdge`): `Sharp`, `Smooth` (G1 between faces), `Seam` (CN inside a surface,
   such as a seam), `Outline` (silhouettes), `IsoLine` (`IsoLineCount` per face direction, exact only). OCCT's rules are
-  kept: an edge lying on an outline is drawn as sharp.
+  kept: an edge lying on an outline is drawn as sharp. `IncludeSeams = false` leaves the `Seam` lines out.
 - **Curves** are public 2D curves, bounded: `TrimmedCurve2D` of `LineCurve2D`, `CircleCurve2D` or `EllipseCurve2D`,
   `BSplineCurve2D` and `BezierCurve2D` where OCCT projects exactly (orthographic conics and splines), and degree-1
   B-splines (polylines) within `Tolerance` otherwise (a circle seen edge on or in perspective). OCCT's own edge builder
@@ -63,7 +63,8 @@ foreach (DrawnEdge edge in drawing.Value.Visible) { /* edge.Curve, edge.Kind, ed
   2659). With the check on, the middle of each line is joined to the eye and intersected with the exact
   faces; where that sight line and the two beside it (two tolerances either side in the view) agree that the line is
   drawn wrong, the drawing is a failure, `drawing.visibility-wrong`, and `TryGetInvalid` gives it. A line under a
-  visible edge in front, behind a face seen edge on, is hidden by rule (a box's bottom edges from above) and passes.
+  visible edge in front, behind a face seen edge on, is hidden by rule (a box's bottom edges from above) and passes. So
+  does a covered line drawn visible that lies on one rightly visible: the page is the same (decision 87614).
   It costs about a fifth more time and two fifths more allocation on ordinary drawings, hence off. Polygonal drawings
   aren't checked.
 - **Outlines** walked on a curved face are fitted by a spline, or are the polyline through the walked points where
@@ -80,7 +81,9 @@ Result written = Svg.Write(drawing, stream);
 - Two layers: `<g id="hidden">` (drawn first, under) and `<g id="visible">`, each with its stroke (colour as
   `Kerf.Color`, width, dashes); hidden lines dashed grey by default, or left out (`IncludeHidden = false`). One
   `<path>` per edge, its kind as its `class` (`sharp`, `outline`…) for styling.
-- Lines are `L`; arcs of circles and ellipses `A` (a whole circle two arcs); polynomial B-splines and Bézier curves of
+- Lines are `L`; arcs of circles and ellipses `A`, one of more than a third of a turn in pieces of a quarter or less (a
+  whole circle four), so that the ends' rounding doesn't move its centre, and an ellipse more than eight times as long as it is across
+  cubics (decision 87613); polynomial B-splines and Bézier curves of
   degree 1 to 3 Bézier segments (`L`, `Q`, `C`: the spline's interior knots inserted to the degree's multiplicity);
   anything else (rational curves, higher degrees, offsets) a polyline within `Tolerance` page units.
 - **Page:** sizes in `Unit`s (mm by default; cm, in, pt, px). With no page size and no scale, full size (1 page unit a

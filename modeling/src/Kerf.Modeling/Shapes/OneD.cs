@@ -407,6 +407,10 @@ internal static class OneD
         var offsetted = isStraight && normal is { } sn
             ? topoWire.Offset2D(signedDistance, ShapeExtensions.MakePlaneFace(Frame3D.At(start, zDirection: sn)), options)
             : topoWire.Offset2D(signedDistance, options);
+        // Failed at the very distance where the curve closes up (a rectangle at half its smaller side), which a hair more says
+        if (offsetted.IsFailure && line.IsClosed && signedDistance < 0
+            && topoWire.Offset2D(signedDistance * (1 + 1e-6), options) is var further && further.TryGetValue(out var none) && none.Shape.Wires().Count == 0)
+            throw OneD.Pieces([], distance);
         if (!offsetted.TryGetValue(out var built))
             throw Failures.Expected(ModelingDiagnostics.OffsetFailed, $"The offset by {Formatting.Number(distance)} in the plane failed.",
                                     offsetted.Diagnostics);

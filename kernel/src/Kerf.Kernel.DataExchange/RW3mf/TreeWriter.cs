@@ -42,6 +42,10 @@ internal sealed record WriteOptions
 
     /// <summary>The model's <c>Application</c> metadata, the writer's mark; null for none.</summary>
     public string? Producer { get; init; } = "Kerf";
+
+    /// <summary>The distance the parts' meshes were made to, in the model's unit, which rounding their points to single
+    /// precision is held against (<see cref="TreeWriter.Lost"/>); null for none known.</summary>
+    public double? MeshTolerance { get; init; }
 }
 
 /// <summary>
@@ -70,6 +74,9 @@ internal sealed class TreeWriter
     private const string RelationshipsNamespace = "http://schemas.openxmlformats.org/package/2006/relationships";
     private const string ModelRelationshipType = "http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel";
     private static readonly DateTimeOffset EntryTime = new(1980, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
+    /// <summary>What single precision lost of the parts written, one warning a part (Kerf, decision 83017).</summary>
+    public List<Diagnostic> Lost { get; } = [];
 
     /// <summary>A writer with the options (the defaults if null).</summary>
     public TreeWriter(WriteOptions? options = null) => Options = options ?? WriteOptions.Default;
@@ -363,6 +370,10 @@ internal sealed class TreeWriter
                 if (anObject.Mesh is ProductMesh mesh)
                 {
                     WriteMesh(w, mesh, anObject, scale);
+                    if (LostOf(mesh, anObject.Name, scale) is { } lost)
+                    {
+                        Lost.Add(lost);
+                    }
                 }
                 else
                 {
@@ -409,6 +420,21 @@ internal sealed class TreeWriter
             style = style with { IsVisible = false };
         }
         return style;
+    }
+
+    private Diagnostic? LostOf(ProductMesh mesh, string? name, double scale)
+    {
+        var points = new List<double>();
+        var corners = new List<int>();
+        foreach (ProductMesh.Group group in mesh.Groups)
+        {
+            int first = points.Count / 3;
+            points.AddRange(group.Positions.Select(p => p * scale));
+            corners.AddRange(group.Indices.Select(i => first + i));
+        }
+
+        return Kerf.Exchange.SinglePrecision.Lost(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(points),
+            System.Runtime.InteropServices.CollectionsMarshal.AsSpan(corners), Options.MeshTolerance * scale, "3MF", name);
     }
 
     private static void WriteMesh(XmlWriter w, ProductMesh mesh, ObjectDef theObject, double scale)

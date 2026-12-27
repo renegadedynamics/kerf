@@ -13,8 +13,9 @@ public class OutlineDuplicatesTests
 {
     private static Point3D P(double x, double y) => new(x, y, 0);
 
+    // From one angle to the other: CenterArc takes the start and how far it sweeps
     private static CenterArc Arc(double a0, double a1) =>
-        new(new Point3D(0, 0, 0), 10, Angle.FromDegrees(a0), Angle.FromDegrees(a1));
+        new(new Point3D(0, 0, 0), 10, Angle.FromDegrees(a0), Angle.FromDegrees(a1 - a0));
 
     private static List<IShape> Square(bool reversed = false, double x0 = 0)
     {
@@ -28,7 +29,7 @@ public class OutlineDuplicatesTests
         [.. items.SelectMany(x => x is IEnumerable<IShape> list ? list : [(IShape)x])];
 
     // One face of the area given, edges as given, valid, and nothing said: through FillOutline and FindRegions
-    private static void IsOne(IShape[] given, double area, int edges)
+    private static void IsOne(IShape[] given, double area, int edges, int? edgesOfRegions = null)
     {
         foreach (var (name, made) in new[] { ("FillOutline", FillOutline(given)), ("FindRegions", FindRegions(given)) })
         {
@@ -36,7 +37,7 @@ public class OutlineDuplicatesTests
             Assert.Empty(made.Diagnostics);
             Assert.Single(made.Value.Faces());
             Assert.Equal(area, made.Value.Area, 9);
-            Assert.Equal(edges, made.Value.Edges().Count);
+            Assert.Equal(name == "FindRegions" ? edgesOfRegions ?? edges : edges, made.Value.Edges().Count);
             Assert.True(made.Value.IsValid, name);
         }
     }
@@ -58,7 +59,22 @@ public class OutlineDuplicatesTests
             "halves twice" => All(Arc(0, 180), Arc(180, 360), Arc(0, 180), Arc(180, 360)),
             _ => All(Arc(0, 120), Arc(120, 240), Arc(240, 360), Arc(0, 180), Arc(180, 360)),
         };
-        IsOne(given, Math.PI * 100, 1);
+        // Arcs given twice between the same two ends, or that cross one another's ends, aren't one loop: FillOutline says so
+        // and names FindRegions, which makes the disc. (Until 0.14.0 an end was given here as a sweep, so all were whole circles)
+        if (which is "halves twice" or "thirds and halves")
+        {
+            var refused = FillOutline(given);
+            Assert.True(refused.IsFailure);
+            Assert.Contains("FindRegions", refused.Error!.Message);
+            var regions = FindRegions(given);
+            Assert.True(regions.IsSuccess, regions.IsFailure ? regions.Error!.Message : null);
+            Assert.Single(regions.Value.Faces());
+            Assert.Equal(Math.PI * 100, regions.Value.Area, 9);
+            Assert.True(regions.Value.IsValid);
+            return;
+        }
+        // Here FillOutline's loop is the two halves, and FindRegions' the whole circle
+        IsOne(given, Math.PI * 100, which == "halves seamed at 90 and circle" ? 2 : 1, 1);
     }
 
     [Fact]
