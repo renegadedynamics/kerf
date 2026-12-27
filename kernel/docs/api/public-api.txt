@@ -2445,6 +2445,7 @@ public readonly record struct Kerf.Fillets.EdgeFillet : IEquatable<EdgeFillet>
 public static class Kerf.Fillets.FilletDiagnostics
   public static DiagnosticCode ConflictingRadii { get; }
   public static DiagnosticCode ConnectionError { get; }
+  public static DiagnosticCode CornerPatched { get; }
   public static DiagnosticCode Creased { get; }
   public static DiagnosticCode Failed { get; }
   public static DiagnosticCode InterruptedByFault { get; }

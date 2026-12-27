@@ -256,6 +256,8 @@ public static partial class Shape3DExtensions
                         // A radius law's own reasons (lane VRF)
                         : filleted.Diagnostics.FirstOrDefault(d => d.Code == FilletDiagnostics.ConflictingRadii || d.Code == FilletDiagnostics.LawNotClosed
                                                                    || d.Code == FilletDiagnostics.RadiusChangesAtACorner)?.Message is { } law ? law
+                        // A corner it could only fill wrongly: which, how far off and what to try (kernel decision 87301)
+                        : filleted.Diagnostics.FirstOrDefault(d => d.IsError && d.Code == FilletDiagnostics.Failed && d.TryGetValue("radius", out _))?.Message is { } corner ? corner
                         : $"The fillet with {sized}{details} failed; try a smaller radius, "
                           + "or FindMaximumFilletRadius to find the largest that works.";
                     const string advice = "Try a smaller radius, or FindMaximumFilletRadius to find the largest that works.";
