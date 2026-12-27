@@ -1367,21 +1367,7 @@ internal static class Tool
             throw new NullObjectException("BRep_Tool:: TopoDS_Vertex hasn't gp_Pnt");
         }
 
-        Placement inner = tv.Location();
-        if (!inner.IsIdentity)
-        {
-            // Kerf (decision 87707): the two placements together, which may cancel, before the point is rounded by either
-            Placement at = v.Placement * inner;
-            return at.IsIdentity ? tv.Drawn() : tv.Drawn().Transformed(at.Transform);
-        }
-
-        Point3D p = tv.Pnt();
-        if (v.Placement.IsIdentity)
-        {
-            return p;
-        }
-
-        return p.Transformed(v.Placement.Transform);
+        return tv.PointAt(v.Placement);
     }
 
     /// <summary>The tolerance of the vertex, at least Precision::Confusion().</summary>

@@ -88,13 +88,26 @@ internal class BrepTVertex : TVertex
         _drawn = null;
     }
 
+    /// <summary>The point where <paramref name="placement"/> puts the vertex.</summary>
+    internal Point3D PointAt(in Placement placement)
+    {
+        BrepTVertex view = View();
+        if (view._drawn is { } drawn)
+        {
+            // Kerf (decision 87707): the two placements together, which may cancel, before the point is rounded by either
+            Placement at = placement * drawn.Location;
+            return at.IsIdentity ? drawn.Point : drawn.Point.Transformed(at.Transform);
+        }
+        return placement.IsIdentity ? view._pnt : view._pnt.Transformed(placement.Transform);
+    }
+
     /// <summary>What places the point as it was drawn (<see cref="Drawn"/>) in the vertex's own coordinate system: the identity
     /// but for a vertex made near the origin for a place far from it, as a face's surface and an edge's curves have a location
     /// of their own (Kerf, decision 87707).</summary>
     internal Placement Location() => View()._drawn?.Location ?? new Placement();
 
     /// <summary>The point as it was drawn, before <see cref="Location"/> places it: read with that, it isn't rounded.</summary>
-    internal Point3D Drawn() => View() is { _drawn: { } drawn } ? drawn.Point : Pnt();
+    internal Point3D Drawn() => View() is var view && view._drawn is { } drawn ? drawn.Point : view._pnt;
 
     /// <summary><paramref name="within"/>, a placement in the vertex's own coordinate system, in that of the point as drawn: to
     /// measure from <see cref="Drawn"/> to what it places.</summary>
