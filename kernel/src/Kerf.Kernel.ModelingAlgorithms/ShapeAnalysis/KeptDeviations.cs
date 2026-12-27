@@ -39,9 +39,11 @@ internal static class KeptDeviations
 
     /// <summary>
     /// Opens a scope in which the figures are kept, until it is disposed; inside another, the outer one's table is used.
+    /// <paramref name="most"/> is other than <see cref="Most"/> only in the tests: at 0 nothing is kept, in the scopes opened
+    /// inside either.
     /// </summary>
-    internal static Scope Keep()
-        => AmbientScope<Table>.Live(Innermost.Value) is null ? new Scope(AmbientScope<Table>.Open(Innermost, new Table())) : default;
+    internal static Scope Keep(int most = Most)
+        => AmbientScope<Table>.Live(Innermost.Value) is null ? new Scope(AmbientScope<Table>.Open(Innermost, new Table(most))) : default;
 
     /// <summary>The table of the scope open here, or null.</summary>
     internal static Table? Current => AmbientScope<Table>.Live(Innermost.Value)?.Value;
@@ -84,7 +86,7 @@ internal static class KeptDeviations
 
     /// <summary>The figures a scope keeps, each with a flag of its own: the measure's "past the bound of work", the sampled
     /// one's "every point was found".</summary>
-    internal sealed class Table
+    internal sealed class Table(int most)
     {
         private readonly ConcurrentDictionary<Key, (double Value, bool Flag)> _figures = new(concurrencyLevel: 4, capacity: 31);
         private int _count;
@@ -109,7 +111,7 @@ internal static class KeptDeviations
 
         internal void Add(in Key key, double value, bool flag)
         {
-            if (Volatile.Read(ref _count) < Most && key.IsFixed && _figures.TryAdd(key, (value, flag)))
+            if (Volatile.Read(ref _count) < most && key.IsFixed && _figures.TryAdd(key, (value, flag)))
             {
                 Interlocked.Increment(ref _count);
             }
