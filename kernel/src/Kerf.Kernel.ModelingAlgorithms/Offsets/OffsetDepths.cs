@@ -95,7 +95,7 @@ internal static class OffsetDepths
                 {
                     if (distance > 0 || !((skin ??= new FaceDistances(faces)).To(p) > allowed) || Array.Exists(cuts, c => c.TryProjectNearest(p, out var on) && on.Point.DistanceTo(p) <= allowed)
                         // A corner looser than it is out of place can stand off a room that is right, and the result's tolerance is said
-                        || loose >= asked - away && !Room(p, asked - away - allowed))
+                        || loose >= asked - away && loose < asked && !Room(p, asked - away - allowed))
                     {
                         continue;
                     }
@@ -114,25 +114,43 @@ internal static class OffsetDepths
         }
         return null;
 
-        // Whether the hollow reaches nearer a kept face than allowed about a point that is so by this much: tried a quarter, a half and
-        // nine tenths as far from it, each way
+        // Whether the hollow reaches nearer a kept face than allowed: about a point that is so by this much, tried a quarter, a half and
+        // nine tenths as far from it, each way, or anywhere, at points a twelfth of the solid's least side apart
         bool Room(Point3D p, double by)
         {
-            double tolerance = Tolerances.Linear;
             for (int i = 0; i < 27; i++)
             {
                 var way = new Vector3D(i % 3 - 1, i / 3 % 3 - 1, i / 9 - 1);
                 foreach (double share in i == 13 ? [] : new[] { 0.25, 0.5, 0.9 })
                 {
-                    Point3D q = p + way * (share * by / way.Magnitude);
-                    if (KeptClassifiers.Decided(result, q, tolerance) == Containment.Out && KeptClassifiers.Decided(input, q, tolerance) == Containment.In)
+                    if (Hollow(p + way * (share * by / way.Magnitude)))
                     {
                         return true;
                     }
                 }
             }
+            BoundingBox box = input.BoundsOrThrow(optimal: false);
+            Vector3D size = box.Maximum - box.Minimum;
+            double step = Math.Max(Math.Min(size.X, Math.Min(size.Y, size.Z)) / 12, Math.Max(size.X, Math.Max(size.Y, size.Z)) / 40);
+            for (double x = step / 3; x < size.X; x += step)
+            {
+                for (double y = step / 3; y < size.Y; y += step)
+                {
+                    for (double z = step / 3; z < size.Z; z += step)
+                    {
+                        Point3D q = box.Minimum + new Vector3D(x, y, z);
+                        if (walls.From(q) < asked - 2 * Share * asked && Hollow(q))
+                        {
+                            return true;
+                        }
+                    }
+                }
+            }
             return false;
         }
+
+        bool Hollow(Point3D q) =>
+            KeptClassifiers.Decided(result, q, Tolerances.Linear) == Containment.Out && KeptClassifiers.Decided(input, q, Tolerances.Linear) == Containment.In;
 
         static (double, double, double) Rounded(Point3D p) => (Math.Round(p.X, 5), Math.Round(p.Y, 5), Math.Round(p.Z, 5));
     }
