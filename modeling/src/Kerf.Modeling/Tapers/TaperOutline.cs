@@ -694,7 +694,7 @@ internal sealed partial class TaperOutline
                     : _wires.Count == 2 ? "hole" : $"hole {i} of {_wires.Count - 1}";
         var whose = _face is { } f ? $"face {f}'s" : "the profile's";
         var message = $"The tapered extrusion of {Number(_taper)}° over {Number(Length)} can't be built: at the corner at "
-                      + $"({Number(at.X)}, {Number(at.Y)}, {Number(at.Z)}) of {whose} {which}, the taper opens the corner out, so each "
+                      + $"{Formatting.Point(at, Number)} of {whose} {which}, the taper opens the corner out, so each "
                       + "side is carried on past its end to meet the other (a line along itself, an arc round its circle, a free-form "
                       + $"curve round its end's circle of curvature), and the two curve away from each other: {Number(along)} along, "
                       + $"moved by {Number(Math.Abs(_far[i] * fraction))}, they no longer meet, so the taper has no sharp corner there. "
@@ -717,7 +717,7 @@ internal sealed partial class TaperOutline
                     : _wires.Count == 2 ? "hole" : $"hole {i} of {_wires.Count - 1}";
         var whose = _face is { } f ? $"face {f}'s" : "the profile's";
         var message = $"The tapered extrusion of {Number(_taper)}° over {Number(Length)} can't be built: Kerf couldn't follow the outline at "
-                      + $"the corner at ({Number(at.X)}, {Number(at.Y)}, {Number(at.Z)}) of {whose} {which}, {Number(fraction * Length)} along: "
+                      + $"the corner at {Formatting.Point(at, Number)} of {whose} {which}, {Number(fraction * Length)} along: "
                       + "the crossing of its two sides' offsets couldn't be solved, though they still meet there. This is Kerf's failure, not a "
                       + "change in the taper's shape; a straight extrusion needs no offset.";
         var error = Diagnostic.Error(ModelingDiagnostics.TaperNotOffset, message).WithShapes([(Shape)_profile]);

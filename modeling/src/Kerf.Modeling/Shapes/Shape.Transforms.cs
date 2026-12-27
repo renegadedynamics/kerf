@@ -123,7 +123,11 @@ internal static class ShapeTransforms
     /// <summary>The shape cleaned (best effort: on failure the uncleaned shape is still usable), and the kernel's record.</summary>
     /// <param name="shape">The shape.</param>
     /// <param name="kept">Its edges and vertices to keep as they are, and so the faces and edges either side of them apart; none by default.</param>
-    internal static (Shape Shape, ModelHistory? Record) Clean(Shape shape, System.Collections.Immutable.ImmutableArray<Shape> kept = default)
+    internal static (Shape Shape, ModelHistory? Record) Clean(Shape shape, System.Collections.Immutable.ImmutableArray<Shape> kept = default) =>
+        InFrame.Run(CleanNear, shape, kept);
+
+    [NearOrigin]
+    private static (Shape Shape, ModelHistory? Record) CleanNear(Shape shape, System.Collections.Immutable.ImmutableArray<Shape> kept)
     {
         if (!shape.Simplify(kept.IsDefaultOrEmpty ? ShapeExtensions.CleanOptions : ShapeExtensions.CleanOptions with { KeptShapes = kept }).TryKeep(out var built))
         {

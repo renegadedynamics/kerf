@@ -1,5 +1,6 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
+using Kerf.Construction;
 using Kerf.Engine.Foundation;
 using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Adaptors;
@@ -70,7 +71,7 @@ internal static partial class FilletLimits
         {
             (Point3D p, Edge one, Edge other) = pivots[0];
             refused = Diagnostic.Error(FilletDiagnostics.Failed, FormattableString.Invariant(
-                          $"The fillet couldn't be built: two of its edges meet round a re-entrant corner at ({Math.Round(p.X, 6):G6}, {Math.Round(p.Y, 6):G6}, {Math.Round(p.Z, 6):G6}), ")
+                          $"The fillet couldn't be built: two of its edges meet round a re-entrant corner at {LocalFrame.Said(p, Tidy)}, ")
                           + "where the ball has to pivot, and OCCT's fillet mitres them there instead, taking off too much, while Kerf's construction "
                           + "can't build these edges together. With one radius on the edges at that corner, or fewer edges there, it builds.")
                       .WithShapes([one, other]);

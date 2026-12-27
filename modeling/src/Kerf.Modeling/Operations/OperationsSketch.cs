@@ -622,7 +622,7 @@ public static partial class Operations
     }
 
     private static string Point(Point3D p) =>
-        $"({Formatting.Component(p.X, null)}, {Formatting.Component(p.Y, null)}, {Formatting.Component(p.Z, null)})";
+        Formatting.Point(p);
 
     // Whether two edges run between the same ends (either way) along the same carrier: each lies on the other (decision
     // 3564). Both ways, as an edge can lie on part of a longer one between the same ends (a full circle and an arc that

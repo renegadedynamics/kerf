@@ -176,6 +176,14 @@ internal static class WarningLog
     internal static Collector Trying() => Current.Value = new Collector(Collector.Live(Current.Value), handOn: false);
 
     /// <summary>
+    /// A collector for work in <paramref name="frame"/> (<see cref="InFrame"/>), part of the step running: what it is told is handed
+    /// on to that step when it ends, the shapes named where they are outside the frame. Null where no step is running, when a
+    /// warning is thrown where it is raised, as anywhere.
+    /// </summary>
+    internal static Collector? OpenIn(Kerf.Construction.LocalFrame frame) =>
+        Collector.Live(Current.Value) is { } step ? Current.Value = new Collector(step, handOn: true) { Frame = frame } : null;
+
+    /// <summary>
     /// Raises <paramref name="warning"/> (a warning, whatever severity the diagnostic it came from had) for the step
     /// running; with none, throws it as a failure (decision 3031).
     /// </summary>
@@ -313,6 +321,9 @@ internal static class WarningLog
         }
 
         internal Collector? Parent { get; }
+
+        /// <summary>The frame the work runs in, for a part of a step that runs in one; null otherwise.</summary>
+        internal Kerf.Construction.LocalFrame? Frame { get; init; }
 
         /// <summary>This step among the steps round it, kept by the assurances it makes (decision 3430), small and holding nothing else.</summary>
         internal StepToken Token { get; }
@@ -492,6 +503,7 @@ internal static class WarningLog
             List<WarningHistory> inputs;
             List<ModelShape>? tagged;
             List<ShapeAssurance>? assurances;
+            AssuranceStatements? stated;
             lock (_raised)
             {
                 if (_ended)
@@ -501,8 +513,16 @@ internal static class WarningLog
                 inputs = [.. _inputs];
                 tagged = _tagged is null ? null : [.. _tagged];
                 assurances = _assuranceInputs is null ? null : [.. _assuranceInputs];
+                stated = _stated;
             }
             Ended(this);
+            if (Frame is { } frame)
+            {
+                // A part of the step round it, not a step inside it: what it stated is that step's object's
+                raised = [.. raised.Select(w => w.Relocated(frame.Back))];
+                if (stated is not null)
+                    Live(Parent)?.State(s => s.Add(stated.Moved(frame.Back)));
+            }
             if (_stands && NeedAttention(raised) && Live(Parent) is null)
                 throw WarningLog.NotCarried(raised);
             if (_handOn && Live(Parent) is { } outer)

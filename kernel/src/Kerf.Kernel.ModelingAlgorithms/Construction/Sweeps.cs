@@ -707,7 +707,7 @@ public static class Sweeps
         var (corners, worst) = found;
         double degrees = worst.Turn * 180 / Math.PI;
         return Diagnostic.Warning(ConstructionDiagnostics.SweepTransformedCorner, FormattableString.Invariant(
-            $"The sweep's path has {corners} corner{(corners == 1 ? "" : "s")}, the sharpest at ({worst.Point.X:G6}, {worst.Point.Y:G6}, {worst.Point.Z:G6}) turning by {degrees:G6}°, and TransitionMode.Transformed turns the section round a corner rather than cutting it there, so the solid's volume near it is wrong, more so the sharper it is (a disc round a 90° corner came out 50% short there). Use TransitionMode.RightCorner or TransitionMode.RoundCorner."))
+            $"The sweep's path has {corners} corner{(corners == 1 ? "" : "s")}, the sharpest at {LocalFrame.Said(worst.Point, "G6")} turning by {degrees:G6}°, and TransitionMode.Transformed turns the section round a corner rather than cutting it there, so the solid's volume near it is wrong, more so the sharper it is (a disc round a 90° corner came out 50% short there). Use TransitionMode.RightCorner or TransitionMode.RoundCorner."))
             .WithValue("corners", corners).WithValue("degrees", degrees);
     }
 

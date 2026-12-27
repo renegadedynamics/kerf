@@ -229,8 +229,18 @@ public static partial class Operations
         // The object given, so what each sub-shape was derived from is known (decision 2759); all of it is the extrusion's
         if (given is not null)
             log.Bring(given);
-        var (dir, both, taper, clean) = (options.Direction, options.BothDirections, options.Taper.Degrees, options.Clean);
         CheckTapers(options, amount);
+        var made = InFrame.Run(ExtrudeNear, faces, walled, amount, until, target, options);
+        // Kernel faces given carry no class: the extrusion is no surer than Unverified then
+        if (made.Exact)
+            Assured.Inputs(given);
+        return (Part)made.Object();
+    }
+
+    [NearOrigin]
+    private static Made ExtrudeNear(IReadOnlyList<Face> faces, IReadOnlyList<Shape>? walled, double? amount, Until? until, Shape? target, ModelExtrudeOptions options)
+    {
+        var (dir, both, taper, clean) = (options.Direction, options.BothDirections, options.Taper.Degrees, options.Clean);
         var (strayed, joined) = (0.0, false);
         if (walled is not null)
         {
@@ -320,8 +330,6 @@ public static partial class Operations
             else if (!joined)
                 Assured.Exact(walled is null ? "an extrusion: exact by representation"
                                   : "a thin wall: lines and arcs moved across and extruded, exact by representation");
-            // Kernel faces given carry no class: the extrusion is no surer than Unverified then
-            Assured.Inputs(given);
         }
         if (twoWays && newSolids.Count > 1)
         {
@@ -346,7 +354,10 @@ public static partial class Operations
             record = null;
         if ((taper != 0 || options.SecondTaper is { Degrees: not 0 }) && record is not null && !record.KeepsAllOf(faces.Select(f => (Shape)f), TopoUtil.MakeCompound(newSolids), everyPiece: true))
             (record, partial) = (null, record);
-        return (Part)new Part(new ShapeList<Shape>(newSolids).Solids()).MadeBy(record, CreditRule.ConsumeAll, "Extrude", trust: TagTrust.Replaces, partial: partial);
+        return new Made(newSolids, static s => new Part(new ShapeList<Shape>(s).Solids()), record, CreditRule.ConsumeAll, "Extrude")
+        {
+            Trust = TagTrust.Replaces, Partial = partial, Exact = prisms,
+        };
     }
 
     // A point's largest coordinate, which the rounding of a distance measured there scales with
@@ -527,12 +538,21 @@ public static partial class Operations
         if (profileFaces.Count == 0 && profileList.Any(p => !p.IsEmpty))
             throw Failures.NoFaces("revolve", profileList);
 
-        var newSolids = profileFaces.Select(p => (Shape)RevolvedSolid(TurnedBack((Face)p, axis, -sign * second), Angle.FromDegrees(swept), axis)).ToList();
+        return (Part)InFrame.Run(RevolveNear, (IReadOnlyList<Face>)[.. profileFaces], axis, swept, -sign * second, options).Object();
+    }
+
+    [NearOrigin]
+    private static Made RevolveNear(IReadOnlyList<Face> profileFaces, Axis3D axis, double swept, double back, ModelRevolveOptions options)
+    {
+        var newSolids = profileFaces.Select(p => (Shape)RevolvedSolid(TurnedBack(p, axis, back), Angle.FromDegrees(swept), axis)).ToList();
         if (options.Clean)
             newSolids = [.. newSolids.Select(s => s.Clean())];
 
         // Of two sides the profile is inside: its tag goes to both ends, as an extrusion's both ways does (decision 77001)
-        return (Part)new Part(newSolids).MadeBy(Recorded([.. profileFaces], newSolids), CreditRule.ConsumeAll, "Revolve", trust: second > 0 ? TagTrust.Replaces : TagTrust.Sure);
+        return new Made(newSolids, static s => new Part(s), Recorded([.. profileFaces], newSolids), CreditRule.ConsumeAll, "Revolve")
+        {
+            Trust = back != 0 ? TagTrust.Replaces : TagTrust.Sure,
+        };
     }
 
     // A profile turned about the axis, for a revolution to start from; what is made there is generated from the profile, which is inside
@@ -583,6 +603,17 @@ public static partial class Operations
             throw Failures.NoFaces("revolve", [shape]);
         if (faces.Where(f => !f.TryGetPlane(out _)).Select(f => (Shape)f).ToList() is { Count: > 0 } bent)
             throw Failures.Expected(ModelingDiagnostics.NotPlanar, "A revolution up to a target needs a planar profile.", shapes: [.. bent]);
+        var made = InFrame.Run(RevolveUntilNear, (IReadOnlyList<Face>)faces, axis, until, target, options);
+        Assured.Boolean();
+        Assured.Inputs([profile]);
+        // The target is a kernel shape, which carries no class
+        Assured.Unclassed();
+        return (Part)made.Object();
+    }
+
+    [NearOrigin]
+    private static Made RevolveUntilNear(IReadOnlyList<Face> faces, Axis3D axis, Until until, Shape target, ModelRevolveOptions options)
+    {
         var way = until is Until.Previous or Until.First ? -1 : 1;
         var last = until is Until.Last or Until.First;
         var solids = new List<Shape>();
@@ -603,12 +634,10 @@ public static partial class Operations
         }
         if (options.Clean)
             solids = [.. solids.Select(ShapeBuilders.CleanKeepingValid)];
-        Assured.Boolean();
-        Assured.Inputs([profile]);
-        // The target is a kernel shape, which carries no class
-        Assured.Unclassed();
-        return (Part)new Part(new ShapeList<Shape>(solids).Solids()).MadeBy(Recorded([.. faces], solids), CreditRule.ConsumeAll, "Revolve",
-            trust: options.BothDirections || options.SecondAngle is { Degrees: > 0 } ? TagTrust.Replaces : TagTrust.Sure);
+        return new Made(solids, static s => new Part(new ShapeList<Shape>(s).Solids()), Recorded([.. faces], solids), CreditRule.ConsumeAll, "Revolve")
+        {
+            Trust = options.BothDirections || options.SecondAngle is { Degrees: > 0 } ? TagTrust.Replaces : TagTrust.Sure,
+        };
     }
 
     // The most a revolution turns looking for its target: short of the full turn, so that its two ends are apart

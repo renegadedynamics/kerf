@@ -1,5 +1,4 @@
 using System.Collections.Immutable;
-using System.Globalization;
 using Kerf.Booleans;
 using Kerf.Construction;
 using Kerf.Healing;
@@ -506,7 +505,7 @@ public static partial class Operations
     }
 
     private static string Format(Point3D p) =>
-        string.Create(CultureInfo.InvariantCulture, $"({Rounded(p.X)}, {Rounded(p.Y)}, {Rounded(p.Z)})");
+        Formatting.Point(p, static c => Formatting.Number(Rounded(c)));
 
     private static double Rounded(double value) => Math.Round(value, Constants.ToleranceDigits) is var r && r == 0 ? 0 : r;
 }

@@ -1,6 +1,7 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using System.Globalization;
+using Kerf.Construction;
 using Kerf.Engine.Classification;
 using Kerf.Engine.Topology.Adaptors;
 using Kerf.Engine.Topology.Brep;
@@ -421,13 +422,13 @@ internal static partial class FilletLimits
                 if (outside != Containment.Out || inside != Containment.In)
                 {
                     return Diagnostic.Error(FilletDiagnostics.Failed,
-                        $"{operation} on {Edges([chord.Edge])} doesn't have its face through the contacts found for it, ({Say(chord.First)}) and "
-                        + $"({Say(chord.Second)}) in the section through the edge's middle, so it isn't built.").WithShapes([chord.Edge]);
+                        $"{operation} on {Edges([chord.Edge])} doesn't have its face through the contacts found for it, {Say(chord.First)} and "
+                        + $"{Say(chord.Second)} in the section through the edge's middle, so it isn't built.").WithShapes([chord.Edge]);
                 }
             }
         }
         return null;
 
-        static string Say(Point3D p) => string.Create(CultureInfo.InvariantCulture, $"{p.X:G6}, {p.Y:G6}, {p.Z:G6}");
+        static string Say(Point3D p) => LocalFrame.Said(p, "G6");
     }
 }

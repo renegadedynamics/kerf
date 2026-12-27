@@ -1,6 +1,7 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using System.Globalization;
+using Kerf.Construction;
 using Kerf.Engine;
 using Kerf.Engine.Booleans.Api;
 using Kerf.Engine.Booleans.Data;
@@ -613,7 +614,7 @@ internal static class SectionEdgesLost
         internal Diagnostic SaidOfSection(int nF1, int nF2, Point3D where)
         {
             string message = string.Create(CultureInfo.InvariantCulture,
-                $"The section stops where the faces go on crossing: {Named(nF1)} and {Named(nF2)} cross at ({where.X:G6}, {where.Y:G6}, {where.Z:G6}), at an angle, inside both or on a seam, so a piece of the curve past it is missing.");
+                $"The section stops where the faces go on crossing: {Named(nF1)} and {Named(nF2)} cross at {LocalFrame.Said(where, "G6")}, at an angle, inside both or on a seam, so a piece of the curve past it is missing.");
             return Diagnostic.Error(BooleanDiagnostics.SectionEdgeLost, message).WithShapes(ds.Shape(nF1), ds.Shape(nF2)).WithValue("edges", 1);
         }
 
@@ -1561,7 +1562,7 @@ internal static class SectionEdgesLost
         {
             Shape f1 = ds.Shape(nF1), f2 = ds.Shape(nF2);
             string message = string.Create(CultureInfo.InvariantCulture,
-                $"The result lost {(lost == 1 ? "an edge" : $"{lost} edges")} where the faces of its inputs cross: {Named(nF1)} and {Named(nF2)} cross at ({where.X:G6}, {where.Y:G6}, {where.Z:G6}), at an angle, inside both, and the result's faces don't meet along an edge there, so it isn't divided where they cross. Faces that are near coincident or almost tangent near the crossing, or a crossing a hair from a vertex, are the usual cause.");
+                $"The result lost {(lost == 1 ? "an edge" : $"{lost} edges")} where the faces of its inputs cross: {Named(nF1)} and {Named(nF2)} cross at {LocalFrame.Said(where, "G6")}, at an angle, inside both, and the result's faces don't meet along an edge there, so it isn't divided where they cross. Faces that are near coincident or almost tangent near the crossing, or a crossing a hair from a vertex, are the usual cause.");
             return Diagnostic.Error(BooleanDiagnostics.SectionEdgeLost, message).WithShapes(f1, f2).WithValue("edges", lost);
         }
 
@@ -1569,7 +1570,7 @@ internal static class SectionEdgesLost
         internal Diagnostic SaidOpen(int nF1, int nF2, Point3D where)
         {
             string message = string.Create(CultureInfo.InvariantCulture,
-                $"{Named(nF1)} and {Named(nF2)} cross at ({where.X:G6}, {where.Y:G6}, {where.Z:G6}), and the result has no edge there that divides it, but no point near shows it to be wrong: what is missing, if anything is, is too thin to tell. Compare the result's volume with what you expect.");
+                $"{Named(nF1)} and {Named(nF2)} cross at {LocalFrame.Said(where, "G6")}, and the result has no edge there that divides it, but no point near shows it to be wrong: what is missing, if anything is, is too thin to tell. Compare the result's volume with what you expect.");
             return Diagnostic.Warning(BooleanDiagnostics.SectionEdgeUndecided, char.ToUpperInvariant(message[0]) + message[1..]).WithShapes(ds.Shape(nF1), ds.Shape(nF2));
         }
 

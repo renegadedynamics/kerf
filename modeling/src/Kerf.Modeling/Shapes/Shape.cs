@@ -82,8 +82,8 @@ public static partial class ShapeExtensions
         if (TopoUtil.IsNothing(shape))
             return $"{name}()";
         if (shape.IsVertex() && shape.TryAs(out Vertex vertex))
-            return $"Vertex({Formatting.Number(vertex.X)}, {Formatting.Number(vertex.Y)}, {Formatting.Number(vertex.Z)})";
-        return $"{name} at {shape.Placement}";
+            return $"Vertex{Formatting.Point(vertex.Point, Formatting.Number)}";
+        return $"{name} at {Kerf.Construction.LocalFrame.InWorld(shape.Placement)}";
     }
 
     /// <summary>
@@ -171,9 +171,16 @@ internal sealed class HistoryLog : IDisposable
     private List<ModelShape>? _inputs;
     // Those of the inputs that work on the rest: what a cut takes away, what is joined on
     private HashSet<ModelShape>? _tools;
+    // The frame the work runs in (InFrame), for a log opened in one: what it reads of the log round it is moved in, and its
+    // records are moved out as it closes
+    private readonly Kerf.Construction.LocalFrame? _frame;
+    // Those read from the log round it
+    private readonly Dictionary<Shape, ModelHistory>? _read;
 
-    private HistoryLog()
+    private HistoryLog(Kerf.Construction.LocalFrame? frame = null)
     {
+        if (frame is not null)
+            (_frame, _read) = (frame, new(ShapeComparer.Same));
         _outer = Scope.Value;
         Scope.Value = this;
     }
@@ -183,6 +190,12 @@ internal sealed class HistoryLog : IDisposable
 
     /// <summary>Opens a log, closed when disposed.</summary>
     internal static HistoryLog Open() => new();
+
+    /// <summary>
+    /// A log for work in <paramref name="frame"/>, reading the records of the log open round it, which has its own once it closes, as
+    /// if the work had been done where the shapes are; null where no log is open.
+    /// </summary>
+    internal static HistoryLog? OpenIn(Kerf.Construction.LocalFrame frame) => Scope.Value is null ? null : new(frame);
 
     internal void Note(Shape shape, ModelHistory? history)
     {
@@ -237,9 +250,30 @@ internal sealed class HistoryLog : IDisposable
     /// <summary>The objects the operation was given, as noted.</summary>
     internal IReadOnlyList<ModelShape> Inputs => _inputs ?? [];
 
-    internal ModelHistory? Find(Shape shape) =>
-        !shape.IsDefault && _records.TryGetValue(shape, out var record) ? record : null;
+    internal ModelHistory? Find(Shape shape)
+    {
+        if (shape.IsDefault)
+            return null;
+        if (_records.TryGetValue(shape, out var record) || _read is not null && _read.TryGetValue(shape, out record))
+            return record;
+        if (_frame is null || _outer!.Find(shape.Moved(_frame.Back)) is not { } outside)
+            return null;
+        return _read![shape] = outside.Moved(_frame.Into);
+    }
 
     /// <summary>Closes the log.</summary>
-    public void Dispose() => Scope.Value = _outer;
+    public void Dispose()
+    {
+        Scope.Value = _outer;
+        if (_frame is null || _outer is null)
+            return;
+        // One record may be several pieces'
+        var moved = new Dictionary<ModelHistory, ModelHistory>(ReferenceEqualityComparer.Instance);
+        foreach (var (shape, record) in _records)
+        {
+            if (!moved.TryGetValue(record, out var outside))
+                moved[record] = outside = record.Moved(_frame.Back);
+            _outer.Note(shape.Moved(_frame.Back), outside);
+        }
+    }
 }
