@@ -174,7 +174,12 @@ public sealed partial class LocalFrame
             int n = 0;
             for (var it = new Explorer(leaf, ShapeKind.Vertex); it.More() && n < fromEach; it.Next(), n++)
             {
-                seen = seen.Including(((Vertex)it.Current()).Point);
+                Point3D point = ((Vertex)it.Current()).Point;
+                if (!double.IsFinite(point.X) || !double.IsFinite(point.Y) || !double.IsFinite(point.Z))
+                {
+                    return true; // a damaged shape has no place to be taken from: no frame, and the operation says what is wrong
+                }
+                seen = seen.Including(point);
             }
             if (n == 0)
             {
