@@ -275,7 +275,7 @@ public class OpenedLidTests
     [Theory]
     [InlineData(0.054)]
     [InlineData(1.1)]
-    public void A_rounded_top_with_loose_edges_is_still_refused(double loose)
+    public void A_rounded_top_with_loose_edges_is_never_shut(double loose)
     {
         Shape box = Box(-20, -15, 0, 20, 15, 20);
         Shape part = new Copy(box.Fillet(box.AllEdges().Where(static e => e.BoundsOrThrow(optimal: true).Minimum.Z > 19.9), 2).Value.Shape.AllSolids().Single()).InternalShape();
@@ -290,8 +290,14 @@ public class OpenedLidTests
             }
         }
         Result<ShapeWithHistory<Shape>> made = part.ThickSolid([top], -1, Arc);
-        Assert.False(made.IsSuccess);
-        Assert.Contains("never reaches an opening", made.Error!.Message, StringComparison.Ordinal);
+        if (made.IsSuccess)
+        {
+            AssertOpen(made.Value.Shape, new(0, 0, 20), new(17, 12, 20));
+        }
+        else
+        {
+            Assert.Contains("never reaches an opening", made.Error!.Message, StringComparison.Ordinal);
+        }
     }
 
     // Three bars crossing, opened outwards at two sides in one plane: each opening's lid is taken off, neither side being a trace
@@ -331,5 +337,68 @@ public class OpenedLidTests
             Assert.True(images.Length > 0 || result.Contains(face) || made.History.IsRemoved(face));
             Assert.All(images.Where(static i => i.Type == ShapeKind.Face), i => Assert.Contains(i, result));
         }
+    }
+
+    // The opening of a flat top with rounded edges (decision 75003), recorded as any wall's: the kept faces as themselves, the
+    // inside as made from the faces it is the offset of, the opening as its rim, and the walls straight in from its edge as
+    // made from it
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(2, false)]
+    [InlineData(2, true)]
+    [InlineData(3, false)]
+    [InlineData(3, true)]
+    public void A_rounded_tops_wall_is_recorded(double t, bool mitred)
+    {
+        Shape box = Box(-20, -15, 0, 20, 15, 20);
+        Shape part = box.Fillet(box.AllEdges().Where(e => e.BoundsOrThrow(optimal: true).Minimum.Z > 19.9), 2).Value.Shape;
+        Face top = At(part, 0, 0, 20);
+        ShapeWithHistory<Shape> made = part.ThickSolid([top], -t, mitred ? Mitred : Arc).Value;
+        Assert.True(new Analyzer(made.Shape).IsValid());
+        AssertOpen(made.Shape, new Point3D(0, 0, 20), new Point3D(16.9, 11.9, 20), new Point3D(-16.9, 11.9, 20));
+
+        Face[] faces = [.. made.Shape.AllFaces()], kept = [.. part.AllFaces().Where(f => !f.IsSame(top))];
+        bool In(Shape face) => faces.Any(f => f.IsSame(face));
+        Assert.All(kept, f => Assert.True(In(f) || made.History.Modified(f).Any(In)));
+        // The floor and the four sides, and the rounds where they are wider than the wall
+        Face[] inside = [.. kept.SelectMany(f => made.History.Generated(f)).Select(f => (Face)f)];
+        Assert.Equal(t < 2 ? 9 : 5, inside.Length);
+        Assert.All(inside, f => Assert.True(In(f)));
+        Assert.Equal(t > 2 ? 1 : 0, made.History.Modified(top).Count(In));
+        Assert.Equal(t <= 2, made.History.IsRemoved(top));
+        // At the round's own radius the opening's walls are the inside's, carried on up
+        Assert.Equal(t < 2 ? 4 : 0, made.History.Generated(top).Count(x => x.Type == ShapeKind.Face));
+        Assert.Equal(faces.Length, kept.Length + inside.Length + (t < 2 ? 4 : 0) + (t > 2 ? 1 : 0));
+        // Each made from one thing, however it is told
+        Shape[] given = [.. part.AllFaces().Select(static f => (Shape)f), .. part.AllEdges().Select(static e => (Shape)e).Distinct(), .. part.AllVertices().Select(static v => (Shape)v).Distinct()];
+        Shape[] told = [.. given.SelectMany(x => made.History.Generated(x).Concat(made.History.Modified(x)))];
+        Assert.All(told, x => Assert.Single(told, y => y.IsSame(x)));
+    }
+
+    // The offset asked for in a few words is built as carefully as any
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void A_rounded_top_is_opened_by_the_default_options(double t)
+    {
+        Shape box = Box(-20, -15, 0, 20, 15, 20);
+        Shape part = box.Fillet(box.AllEdges().Where(e => e.BoundsOrThrow(optimal: true).Minimum.Z > 19.9), 2).Value.Shape;
+        AssertOpen(part.ThickSolid([At(part, 0, 0, 20)], -t).Value.Shape, new Point3D(0, 0, 20), new Point3D(16.9, 11.9, 20));
+    }
+
+    // A groove of 90 degrees along a rounded top: the mitred offset leaves out most of the hollow, valid all the same, and the end
+    // opened over it would be mostly shut
+    [Fact]
+    public void An_end_is_never_opened_on_a_hollow_that_came_out_wrong()
+    {
+        Shape box = Box(0, 0, 0, 40, 30, 20);
+        Shape cutter = Box(-1, -2.5, -2.5, 41, 2.5, 2.5)
+            .Moved(new Placement(new Transform3D().WithRotation(new Axis3D(Point3D.Origin, new Direction3D(1, 0, 0)), Angle.FromDegrees(45))))
+            .Moved(new Placement(new Transform3D().WithTranslation(new Vector3D(0, 14, 20))));
+        Shape part = box.Fillet(box.AllEdges().Where(e => e.BoundsOrThrow(optimal: true).Minimum.Z > 19.9), 4).Value.Shape.Cut(cutter).Value.Shape;
+        Face end = At(part, 0, 15, 8);
+        Assert.False(part.ThickSolid([end], -4, Mitred).IsSuccess);
+        AssertOpen(part.ThickSolid([end], -4, Arc).Value.Shape, new Point3D(0, 9, 8), new Point3D(0, 21, 8), new Point3D(0, 14, 8));
     }
 }
