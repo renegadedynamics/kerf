@@ -1066,8 +1066,8 @@ public static class ModelingDiagnostics
     /// <c>x</c>, <c>y</c>, <c>z</c>; the loop's edges are its shapes. Or its Coons patch or variational fill is shown to fold
     /// or to pass through itself (where: <c>x</c>, <c>y</c>, <c>z</c>), and no other surface was made. As a warning, of a
     /// patch that was made: its Coons patch turns back over itself without touching (<c>angle</c>, its normal's turn in
-    /// degrees, and <c>distance</c>, how far over itself it lies, mm), or couldn't be shown not to fold, or stands in for the
-    /// exact one of the loop's arcs, not in use yet, which folds or passes through itself (<c>x</c>, <c>y</c>, <c>z</c>); or
+    /// degrees, and <c>distance</c>, how far over itself it lies, mm), or couldn't be shown not to fold, or is the older
+    /// blend of the control points, as the exact one of the loop's arcs folds or passes through itself (<c>x</c>, <c>y</c>, <c>z</c>); or
     /// its fill comes within its tolerance of itself (<c>distance</c>, mm, at most): <c>modeling.patch-folds</c>.
     /// </summary>
     public static DiagnosticCode PatchFolds { get; } = new("modeling.patch-folds");
@@ -1145,7 +1145,13 @@ public static class ModelingDiagnostics
 
     /// <summary>
     /// A face given to <see cref="PatchOptions.TangentTo"/> holds none of the loop's edges, or an edge of the loop lies on
-    /// two of the faces: the face (and edge) are its shapes: <c>modeling.patch-tangent-face</c>.
+    /// two of the faces: the face (and edge) are its shapes. As a warning, an edge along part of one of the face's edges,
+    /// beside another matched to that face whole, couldn't be held as asked and was passed over (value <c>edge</c>, from 1,
+    /// in the order given; the edge and the face its shapes). Then <c>angle</c> is how far, in degrees, the next edge leaves
+    /// the face at the corner, to compare with <see cref="PatchOptions.AngularTolerance"/>, or, where the patch couldn't be
+    /// made with the edge held, the largest crease left along it; and <c>error</c> is how differently, asked curvature
+    /// continuous, the next edge bends from the face there, relative as <see cref="PatchOptions.CurvatureTolerance"/> is:
+    /// <c>modeling.patch-tangent-face</c>.
     /// </summary>
     public static DiagnosticCode PatchTangentFace { get; } = new("modeling.patch-tangent-face");
 

@@ -135,8 +135,9 @@ public sealed record PatchOptions
     /// <summary>
     /// Faces the patch is to be tangent to (G1), each along the loop's edges that lie on it: the face's own edges, or edges
     /// lying along one of them, within 1e-6 mm, or a tenth of the applied tolerance if less (the report says which, and how
-    /// each was matched). An edge lying along part of one (an edge of the face trimmed) is matched too where no edge of the
-    /// loop is matched to that face whole; beside one that is, it is passed over. Empty for none.
+    /// each was matched). An edge lying along part of one (an edge of the face trimmed) is matched too. Beside an edge of
+    /// the loop that is one of that face's edges whole, it is held where the patch can be made so; else it is
+    /// passed over, with the warning <see cref="ModelingDiagnostics.PatchTangentFace"/>. Empty for none.
     /// </summary>
     public ImmutableArray<Face> TangentTo { get; init; } = [];
 
@@ -193,7 +194,9 @@ public enum PatchConstruction
     /// <summary>A plane: the loop lies in one. Exact.</summary>
     Plane,
 
-    /// <summary>The Coons patch of four sides: its boundary is the loop's curves exactly.</summary>
+    /// <summary>The Coons patch of four sides: its boundary is the loop's curves exactly, and its inside the Coons patch of
+    /// them where arcs are among them, but where that folds or passes through itself, when it is a blend of their control
+    /// points (decision 84301).</summary>
     Coons,
 
     /// <summary>A plate surface, approximated through the boundary, tangent to faces or through points as asked.</summary>
