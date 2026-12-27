@@ -272,7 +272,7 @@ internal static partial class FilletLimits
     private static Diagnostic? Wrong(Shape shape, ShapeWithHistory<Shape> made, Asked blend, bool region, bool rebuilt, HashSet<Shape> proved, out Diagnostic? over)
     {
         over = null;
-        return StoodAndGone(shape, made, blend, rebuilt) ?? (blend.By == Judged.Constant ? null : NotTheBlends(shape, made, blend, proved, out over))
+        return StoodAndGone(shape, made, blend, rebuilt) ?? NotTheBlends(shape, made, blend, proved, out over)
             ?? (region ? null : Climbed(shape, made.Shape, blend)) ?? OpenAtFoot(shape, made.Shape, blend);
     }
 

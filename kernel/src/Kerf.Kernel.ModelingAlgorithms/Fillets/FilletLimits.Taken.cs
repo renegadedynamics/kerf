@@ -33,7 +33,7 @@ internal static partial class FilletLimits
         public Lazy<FClass2d> Inside { get; } = new(() => new FClass2d(ShapeCasts.Face(face.Oriented(Orientation.Forward)), 1e-9), LazyThreadSafetyMode.None);
     }
 
-    // Whether a point was the blend's to take; over a thing past the edge's end it is, and is said
+    // Whether a point was the blend's to take: in none of its wedges, only past an end of one, or in one
     private enum Taken
     {
         No,
@@ -68,11 +68,11 @@ internal static partial class FilletLimits
         {
             return elsewhere;
         }
+        HashSet<Shape>? gone = null;
         // Two radii build what they did before the laws, and say where something that stood on the part is gone whole
         if (blend.By == Judged.TwoRadii)
         {
-            var gone = new HashSet<Shape>(changed.Where(f => !beside.Contains(f) && !made.Left(f).Any()).Select(static f => (Shape)f), ShapeHasher.Instance);
-            if (gone.Count > 0 && changed.FirstOrDefault(f => gone.Contains(f) && !GoesIn(neighbours, beside, gone, [f])) is { IsDefault: false } lost)
+            if (Gone().Count > 0 && changed.FirstOrDefault(f => Gone().Contains(f) && !GoesIn(neighbours, beside, Gone(), [f])) is { IsDefault: false } lost)
             {
                 over = Said(lost, SpotsOn(lost, new HashSet<Shape>(ShapeHasher.Instance)) is { Count: > 0 } spots ? spots[0].At : Tool.Pnt(lost.AllVertices()[0]), false);
                 return null;
@@ -80,6 +80,8 @@ internal static partial class FilletLimits
         }
         (Wedge Wedge, Kerf.Topology.Vertex End, FaceSurfaceAdaptor[] Faces)[] ends = [.. OpenEnds()];
         bool adjoining = changed.All(f => beside.Contains(f) || f.AllVertices().Any(v => corners.Contains(v)));
+        var stops = new Dictionary<Wedge, Stop[]>(ReferenceEqualityComparer.Instance);
+        var runsOn = new Dictionary<(Shape Side, Shape Face), bool>();
         if (adjoining && ends.Length == 0)
         {
             return null;
@@ -91,7 +93,6 @@ internal static partial class FilletLimits
         {
             return null;
         }
-        var runsOn = new Dictionary<(Shape Side, Shape Face), bool>();
         var edges = new HashSet<Shape>(shape.AllEdges().Select(static e => (Shape)e), ShapeHasher.Instance);
         foreach (Face face in changed.Where(f => !beside.Contains(f)))
         {
@@ -100,41 +101,45 @@ internal static partial class FilletLimits
             {
                 return Unchecked(blend);
             }
-            foreach (Spot spot in spots)
+            // What stands past an end and is gone whole is lost, and not only cut along with the edge
+            bool whole = blend.By == Judged.Constant && !made.Left(face).Any();
+            foreach ((Spot spot, int way) in Lacking(face, spots))
             {
-                Containment state = made.State(spot);
-                if (state is not (Containment.In or Containment.Out))
+                Taken taken = Best(spot, way);
+                if (taken == Taken.No || (taken == Taken.Over && whole && !GoesIn(neighbours, beside, Gone(), [face])))
                 {
-                    continue;
+                    if (blend.By != Judged.TwoRadii)
+                    {
+                        return Lost(face, spot.At, way == 1);
+                    }
+                    over = Said(face, spot.At, way == 1);
+                    return null;
                 }
-                switch (Best(spot, state == Containment.In ? 1 : -1))
+                if (taken == Taken.Over)
                 {
-                    case Taken.No when blend.By == Judged.Law:
-                        return Lost(face, spot.At, state == Containment.In);
-                    case Taken.No:
-                        over = Said(face, spot.At, state == Containment.In);
-                        return null;
-                    case Taken.Over:
-                        over ??= RunsOver(face, spot.At);
-                        break;
-                }
-            }
-            foreach (Spot spot in Borders(face, made, edges))
-            {
-                switch (Best(spot, 0))
-                {
-                    case Taken.No when blend.By == Judged.Law:
-                        return Lost(face, spot.At, false);
-                    case Taken.No:
-                        over = Said(face, spot.At, false);
-                        return null;
-                    case Taken.Over:
-                        over ??= RunsOver(face, spot.At);
-                        break;
+                    over ??= RunsOver(face, spot.At);
                 }
             }
         }
         return null;
+
+        HashSet<Shape> Gone() => gone ??= new HashSet<Shape>(changed.Where(f => !beside.Contains(f) && !made.Left(f).Any()).Select(static f => (Shape)f), ShapeHasher.Instance);
+
+        // The points of a face that are buried (1), gone (−1) or on a border the blend cut in it (0)
+        IEnumerable<(Spot Spot, int Way)> Lacking(Face face, List<Spot> spots)
+        {
+            foreach (Spot spot in spots)
+            {
+                if (made.State(spot) is var state and (Containment.In or Containment.Out))
+                {
+                    yield return (spot, state == Containment.In ? 1 : -1);
+                }
+            }
+            foreach (Spot spot in Borders(face, made, edges))
+            {
+                yield return (spot, 0);
+            }
+        }
 
         // A law may change the faces beside its edges and those next to them or at the edges' ends, which it can't take whole; and a feature's, shown right (81116)
         Diagnostic? Elsewhere()
@@ -199,23 +204,39 @@ internal static partial class FilletLimits
             return null;
         }
 
-        // Over a face of the blend's that face says, and only elsewhere those near
+        // The best any wedge says
         Taken Best(Spot spot, int way)
         {
             Taken best = Taken.No;
             foreach (Closer closer in closers)
             {
-                Taken here = Takes(closer, spot, way, out bool over);
-                if (over && here == Taken.Over)
-                {
-                    return here;
-                }
-                if (here > best)
+                if (Takes(closer, spot, way) is var here && here > best)
                 {
                     best = here;
                 }
+                if (best == Taken.Yes)
+                {
+                    break;
+                }
             }
             return best;
+        }
+
+        // Past an end of the wedge's edge
+        bool Past(Wedge wedge, in Point3D at, double near)
+        {
+            if (!stops.TryGetValue(wedge, out Stop[]? own))
+            {
+                stops[wedge] = own = Stops(neighbours, wedge, wedges, changed);
+            }
+            foreach (Stop stop in own)
+            {
+                if (stop.Passed(neighbours, at, near))
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         Diagnostic RunsOver(Face face, in Point3D at, bool fills = false) =>
@@ -235,9 +256,9 @@ internal static partial class FilletLimits
                 .WithShapes([.. blend.Edges.Select(static e => (Shape)e), face]);
 
         // Whether a point is in a wedge the face closes. way: 1 where it was buried, −1 where it was taken off, 0 on a border the blend cut
-        Taken Takes(Closer closer, in Spot spot, int way, out bool within)
+        Taken Takes(Closer closer, in Spot spot, int way)
         {
-            within = false;
+            bool within = false;
             Point3D at = spot.At;
             double near = 2 * spot.Tolerance + closer.Tolerance;
             Taken best = Taken.No;
@@ -261,7 +282,7 @@ internal static partial class FilletLimits
                         (under, within) = (foot, closer.Inside.Value.Perform(uv) != Containment.Out);
                     }
                 }
-                Taken here = within ? Under(closer, wedge, at, under!.Value, near) : Beyond(closer, wedge, spot.Face, at, under ?? at, near, way);
+                Taken here = !within && !Beyond(closer, spot.Face, at, under ?? at, near, way) ? Taken.No : Past(wedge, at, near) ? Taken.Over : Taken.Yes;
                 best = here > best ? here : best;
                 if (best == Taken.Yes)
                 {
@@ -271,50 +292,22 @@ internal static partial class FilletLimits
             return best;
         }
 
-        // Over the blend's face: past a face it ends on where both that point of the blend's and the edge are on the other side, and where the edge
-        // alone is, the blend went on past the edge's end
-        static Taken Under(Closer closer, Wedge wedge, in Point3D at, in Point3D under, double near)
-        {
-            Taken here = Taken.Yes;
-            foreach (var end in closer.Ends.Where(static e => e.Old is not null && !e.Hole && !e.Contact))
-            {
-                double slack = near + Tool.Tolerance(end.Old!.Value), side = SideOf(end.OldSurface!, at);
-                if (Math.Abs(side) <= slack || side * EdgeSide(wedge, end.OldSurface!, at, slack) >= 0)
-                {
-                    continue;
-                }
-                double own = SideOf(end.OldSurface!, under);
-                if (Math.Abs(own) <= slack || own * side < 0)
-                {
-                    return Taken.No;
-                }
-                here = Taken.Over;
-            }
-            return here;
-        }
-
         // Past the blend's face's border: over a hole through it, or where the wedge goes on to a face it ends on that leans out over it, or to where
         // another blend's begins
-        Taken Beyond(Closer closer, Wedge wedge, Shape on, in Point3D at, in Point3D from, double near, int way)
+        bool Beyond(Closer closer, Shape on, in Point3D at, in Point3D from, double near, int way)
         {
             Point3D there = from, here = at;
             (double Off, int I)[] off = [.. closer.Ends.Select((e, i) => (Distance(there, e.Edge), i))];
-            if (off.Length == 0)
-            {
-                return Taken.No;
-            }
-            double least = off.Min(static o => o.Off);
+            double least = off.Length == 0 ? 0 : off.Min(static o => o.Off);
             foreach ((double distance, int i) in off.Where(o => o.Off <= least + near))
             {
                 var end = closer.Ends[i];
-                bool open = end.Hole || (end.Next is { } next ? distance <= near || next.Wedges.Any(w => Between(w, on, here, near, way)) : !end.Contact || distance <= near);
-                if (open && (end.Hole || end.Contact || end.Old is not { } old
-                    || SideOf(end.OldSurface!, at) is var side && (Math.Abs(side) <= near + Tool.Tolerance(old) || side * EdgeSide(wedge, end.OldSurface!, at, near + Tool.Tolerance(old)) >= 0)))
+                if (end.Hole || (end.Next is { } next ? distance <= near || next.Wedges.Any(w => Between(w, on, here, near, way)) : !end.Contact || distance <= near))
                 {
-                    return Taken.Yes;
+                    return true;
                 }
             }
-            return Taken.No;
+            return false;
         }
 
         // Behind both faces of a convex edge, or before both of a concave one. A face that one of them runs on into smoothly is as that one, but
@@ -345,6 +338,153 @@ internal static partial class FilletLimits
             }
             return runs;
         }
+    }
+
+    /// <summary>
+    /// An end of an edge blended (decision 88401): the faces at its vertex but its own two, and on from those the changed faces across convex and smooth
+    /// edges, which keep to the end; a concave one goes on to something that stands on it.
+    /// </summary>
+    private sealed class Stop(Wedge wedge, Point3D end, Point3D inner, Vector3D along, (Face Face, bool Here, bool Blended)[] faces)
+    {
+        // Points along the way back to the edge
+        private const int Steps = 8;
+
+        private readonly FaceSurfaceAdaptor?[] _surfaces = new FaceSurfaceAdaptor?[faces.Length];
+
+        // Whether a point is past the end: on the other side of one of its faces from the edge, the way back to the edge crossing that face's
+        // surface where the part goes on through it, over a concave edge of the face or in a face the edge ends at
+        public bool Passed(Neighbours neighbours, in Point3D at, double near)
+        {
+            for (int i = 0; i < faces.Length; i++)
+            {
+                (Face face, bool here, bool blended) = faces[i];
+                double slack = near + Tool.Tolerance(face);
+                FaceSurfaceAdaptor surface = _surfaces[i] ??= new FaceSurfaceAdaptor(face);
+                double side = Side(at);
+                if (Math.Abs(side) <= slack || side * Side(inner) >= 0 || (blended && side * wedge.Turn > 0))
+                {
+                    continue;
+                }
+                if (Crossing(at, side) is { } crossing && GoesOn(neighbours, face, surface, here, crossing, slack))
+                {
+                    return true;
+                }
+
+                double Side(in Point3D p) => Foot(surface, p, out _, out Point3D foot, out Vector3D normal) ? (p - foot).Dot(Outward(face, normal)) : 0;
+
+                // Back along the edge to where it ends, to the edge, and on along that
+                Point3D? Crossing(in Point3D from, double was)
+                {
+                    double past = (from - end).Dot(along);
+                    Point3D[] way = past > 0 ? [from, from - past * along, end, inner] : [from, Nearest(wedge.Edge, from), inner];
+                    for (int leg = 1; leg < way.Length; leg++)
+                    {
+                        Vector3D step = way[leg] - way[leg - 1];
+                        for (int k = 1; k <= Steps; k++)
+                        {
+                            double high = (double)k / Steps, low = high - 1.0 / Steps, reached = Side(way[leg - 1] + high * step);
+                            if (reached * was > 0 && Math.Abs(reached) > slack)
+                            {
+                                continue;
+                            }
+                            for (int halve = 0; halve < 40; halve++)
+                            {
+                                double middle = (low + high) / 2, there = Side(way[leg - 1] + middle * step);
+                                (low, high) = there * was > 0 ? (middle, high) : (low, middle);
+                            }
+                            return way[leg - 1] + high * step;
+                        }
+                    }
+                    return null;
+                }
+            }
+            return false;
+        }
+
+        private static bool GoesOn(Neighbours neighbours, Face face, FaceSurfaceAdaptor surface, bool here, in Point3D at, double slack)
+        {
+            Point3D from = at;
+            (double Off, Edge Edge)[] off = [.. neighbours.Edges(face).Where(static e => !Tool.Degenerated(e)).Select(e => (Distance(from, e), e))];
+            double least = off.Length == 0 ? double.PositiveInfinity : off.Min(static o => o.Off);
+            if (least > slack && Foot(surface, at, out Point2D uv, out _, out _)
+                && new FClass2d(ShapeCasts.Face(face.Oriented(Orientation.Forward)), 1e-9).Perform(uv) == Containment.In)
+            {
+                return here;
+            }
+            foreach (Edge edge in off.Where(o => o.Off <= least + slack).Select(static o => o.Edge))
+            {
+                int turn = Turn(neighbours, edge);
+                if (turn == 1 || (turn == 0 && neighbours.Faces(edge).Any(f => !f.IsSame(face) && SpotsOn(f, new HashSet<Shape>(ShapeHasher.Instance)) is { } spots && spots.Any(s => Above(face, edge, s.At)))))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+    }
+
+    private static Stop[] Stops(Neighbours neighbours, Wedge wedge, Wedge[] wedges, Face[] changed)
+    {
+        Kerf.Topology.Vertex[] vertices = [.. wedge.Edge.AllVertices()];
+        if (vertices.Length < 2 || vertices[0].IsSame(vertices[1]))
+        {
+            return [];
+        }
+        Tool.Range(wedge.Edge, out double first, out double last);
+        var curve = new EdgeCurveAdaptor(wedge.Edge);
+        var among = new HashSet<Shape>(changed.Select(static f => (Shape)f), ShapeHasher.Instance);
+        var stops = new List<Stop>();
+        foreach ((double t, int way) in new[] { (first, -1), (last, 1) })
+        {
+            curve.D1(t, out Point3D end, out Vector3D along);
+            if (along.Magnitude <= 1e-12)
+            {
+                continue;
+            }
+            Kerf.Topology.Vertex vertex = vertices.MinBy(v => (Tool.Pnt(v) - end).Magnitude);
+            var next = new HashSet<Shape>(wedges.Where(w => !ReferenceEquals(w, wedge) && w.Edge.AllVertices().Any(v => v.IsSame(vertex)))
+                .SelectMany(static w => w.Sides).Select(static s => (Shape)s.Face), ShapeHasher.Instance);
+            var found = new HashSet<Shape>(wedge.Sides.Select(static s => (Shape)s.Face), ShapeHasher.Instance);
+            var faces = new List<(Face, bool, bool)>();
+            var ask = new Queue<Face>();
+            foreach (Face face in neighbours.Faces(vertex).Where(f => found.Add(f)))
+            {
+                faces.Add((face, true, next.Contains(face)));
+                ask.Enqueue(face);
+            }
+            while (ask.TryDequeue(out Face face))
+            {
+                foreach (Edge edge in neighbours.Edges(face))
+                {
+                    foreach (Face other in neighbours.Faces(edge).Where(f => among.Contains(f) && !found.Contains(f)))
+                    {
+                        if (Turn(neighbours, edge) != 1)
+                        {
+                            found.Add(other);
+                            faces.Add((other, false, false));
+                            ask.Enqueue(other);
+                        }
+                    }
+                }
+            }
+            stops.Add(new Stop(wedge, end, curve.Value(t - way * (last - first) / 16), way / along.Magnitude * along, [.. faces]));
+        }
+        return [.. stops];
+    }
+
+    // The point of an edge nearest another
+    private static Point3D Nearest(Edge edge, in Point3D at)
+    {
+        Tool.Range(edge, out double first, out double last);
+        var curve = new EdgeCurveAdaptor(edge);
+        Point3D from = at;
+        double each = (last - first) / 16, t = Enumerable.Range(0, 17).Select(i => first + each * i).MinBy(t => (curve.Value(t) - from).Magnitude);
+        for (double step = each / 2; step > 1e-9 * (last - first); step /= 2)
+        {
+            double here = t;
+            t = new[] { here, Math.Max(first, here - step), Math.Min(last, here + step) }.MinBy(t => (curve.Value(t) - from).Magnitude);
+        }
+        return curve.Value(t);
     }
 
     // The faces that can be reached from one across smooth edges alone
