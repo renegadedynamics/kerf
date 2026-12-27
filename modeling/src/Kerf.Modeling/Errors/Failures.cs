@@ -174,7 +174,7 @@ internal static class Failures
     }
 
     // The warnings among a successful kernel result's diagnostics, raised for the step running
-    private static void RaiseWarnings(ImmutableArray<Diagnostic> diagnostics)
+    internal static void RaiseWarnings(ImmutableArray<Diagnostic> diagnostics)
     {
         foreach (var diagnostic in diagnostics)
             if (!diagnostic.IsError)
