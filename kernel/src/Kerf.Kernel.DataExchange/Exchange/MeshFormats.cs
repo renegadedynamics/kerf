@@ -817,8 +817,7 @@ public static class Obj
     /// <returns>Success, with a warning (<c>mesh.deflection-exceeded</c>) for each part meshed further from its surfaces than
     /// the deflection, <c>mesh.faces-not-meshed</c> for each part with faces left without triangles, <c>mesh.volume-short</c>
     /// for each closed solid whose mesh holds noticeably less than it (decision 3095), and
-    /// <c>measurement.box-fallback</c> for each part whose box isn't known, so judged by its mesh (decision 2682); and
-    /// <see cref="ExchangeDiagnostics.PrecisionLost"/> for a part whose points single precision moves by more than the deflection; or a
+    /// <c>measurement.box-fallback</c> for each part whose box isn't known, so judged by its mesh (decision 2682); or a
     /// failure (<c>exchange.write-failed</c>).</returns>
     /// <exception cref="ArgumentNullException"><paramref name="model"/> or <paramref name="obj"/> is null.</exception>
     /// <exception cref="OperationCanceledException">The operation was cancelled.</exception>
