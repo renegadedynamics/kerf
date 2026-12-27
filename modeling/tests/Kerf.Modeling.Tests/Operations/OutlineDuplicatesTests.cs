@@ -13,8 +13,9 @@ public class OutlineDuplicatesTests
 {
     private static Point3D P(double x, double y) => new(x, y, 0);
 
+    // From one angle to the other: CenterArc takes the start and how far it sweeps
     private static CenterArc Arc(double a0, double a1) =>
-        new(new Point3D(0, 0, 0), 10, Angle.FromDegrees(a0), Angle.FromDegrees(a1));
+        new(new Point3D(0, 0, 0), 10, Angle.FromDegrees(a0), Angle.FromDegrees(a1 - a0));
 
     private static List<IShape> Square(bool reversed = false, double x0 = 0)
     {
