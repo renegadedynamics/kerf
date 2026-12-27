@@ -541,7 +541,7 @@ public static partial class Shape3DExtensions
     /// The kernel's thick solid, which checks its size and makes it again with mitres if round joins failed at an apex
     /// (decisions 1918 and 1938), with an invalid one repaired only if the repair passes the same check of size; on success the
     /// kernel's warnings are raised (<c>offset.join-changed</c>). <paramref name="bend"/> is the kernel's note of a hollow bend tighter
-    /// than the thickness, where it couldn't build the wall (kernel decision 87501), or null.
+    /// than the thickness, where it couldn't build the wall (kernel decision 87501), or null; null too at a cone's apex, which has advice of its own.
     /// </summary>
     private static Result<ShapeWithHistory<Shape>> ThickSolid(Shape shape, List<Face> openings, double thickness, OffsetOptions options, string what,
                                                               out Diagnostic? bend)
@@ -549,7 +549,7 @@ public static partial class Shape3DExtensions
         // With no openings the kernel's thick solid is the offset turned inside out when outwards. One that kept a face moved past
         // its centre is wrong however it's repaired (decision 2582)
         var thick = shape.ThickSolid(openings, thickness, options);
-        bend = thick.IsSuccess ? null : thick.Diagnostics.FirstOrDefault(d => d.Code == OffsetDiagnostics.TooLarge && d.Severity == Severity.Info);
+        bend = thick.IsSuccess || HasConeApex(shape) ? null : thick.Diagnostics.FirstOrDefault(d => d.Code == OffsetDiagnostics.TooLarge && d.Severity == Severity.Info);
         if (PassedACentre(thick))
             return thick;
         var made = TopoUtil.Repaired(thick,

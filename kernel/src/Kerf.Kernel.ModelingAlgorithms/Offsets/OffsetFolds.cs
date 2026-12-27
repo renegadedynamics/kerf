@@ -301,7 +301,8 @@ internal static class OffsetFolds
                 values[i, j] = Curvature(surface, us[i], vs[j], way, out _, out _);
             }
         }
-        if (!all)
+        // An elementary face is moved past its own centre here, which is asked for whatever its bends say (decision 2582)
+        if (!all && kind is not (SurfaceKind.Cylinder or SurfaceKind.Cone or SurfaceKind.Sphere or SurfaceKind.Torus))
         {
             unsure.Add(face);
         }

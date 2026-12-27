@@ -273,12 +273,9 @@ public static partial class Shape2DExtensions
                                         offsetResult);
             const string kernel = "The kernel's Offset(distance, options) of Kerf.Offsets returns what it made, as a Result.";
             // A face moved past the radius of a bend in it folds over itself, and the fold wasn't cut away (kernel decision 87501)
-            foreach (var warning in offsetResult.Diagnostics)
-            {
-                if (warning.Code == Kerf.Offsets.OffsetDiagnostics.TooLarge && warning.Severity == Severity.Warning)
-                    throw Failures.Failed([warning with { Severity = Severity.Error, Message = $"{warning.Message} {kernel}" }]);
-                WarningLog.Raise(warning);
-            }
+            if (offsetResult.Diagnostics.FirstOrDefault(d => d.Code == Kerf.Offsets.OffsetDiagnostics.TooLarge && d.Severity == Severity.Warning) is { } folded)
+                throw Failures.Failed([folded with { Severity = Severity.Error, Message = $"{folded.Message} {kernel}" }]);
+            Failures.RaiseWarnings(offsetResult.Diagnostics);
             var offset = built.Shape;
             var result = (offset);
             // The builder always returns a shell; a face offsets to a single face
