@@ -662,8 +662,9 @@ internal static partial class FilletLimits
         double slack = ownSize ? Tolerance * (areaChange is null ? Math.Max(area, areaAfter) : area) : 0;
         double perimeter = ownSize ? 10 * Tolerance * Math.Sqrt(area) : 0;
         if (Math.Abs(after - volume) > Allowed(volume, ownSize) + slack || (areaChange is not null && Math.Abs(areaAfter - area) > Allowed(area, ownSize) + perimeter)
-            || Validity.Problem(solid, "The fillet") is not null)
+            || Validity.Problem(solid, "The fillet") is not null || KeptTwice(shape, solid, made.Select(static m => m.Source).Where(static m => m.Type == ShapeKind.Edge).Select(static m => ShapeCasts.Edge(m))) is not null)
         {
+            // The last is what the check of the volume can't see: rounds that overlap, each kept whole, add up to just what it asks (decision 87102)
             return null;
         }
 

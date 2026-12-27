@@ -44,7 +44,7 @@ public static partial class SolidExtensions
                 if (problem is { } p && p.IsFace() && faceList.FirstOrDefault(f => f.IsSame(p)) is { IsDefault: false } face)
                     throw Failures.Expected(ModelingDiagnostics.DraftFailed, $"The draft can't be added to the face at {face.Center().Describe("G6")}.",
                                             drafted.Diagnostics, null, p);
-                throw Failures.Expected(ModelingDiagnostics.DraftFailed, "The drafted solid couldn't be built.", drafted.Diagnostics, null,
+                throw Failures.Expected(ModelingDiagnostics.DraftFailed, "The drafted solid couldn't be built." + Reasons.MostDraft(angle.Degrees, a => self.Draft(faceList.Select(f => f), dir, Angle.FromDegrees(a), pln).IsSuccess), drafted.Diagnostics, null,
                                         problem is { } q ? [q] : []);
             }
             var result = (Solid)built.Shape;
@@ -271,6 +271,14 @@ public static partial class SolidExtensions
         }
         var profileWires = new List<Wire> { profile.OuterWire().ValueOrFailure() };
         profileWires.AddRange(profile.InnerWires());
+
+        // Tapered to a point, there is no outline at the far end to follow
+        if (!exactOnly && taper > 0 && profileWires.Count == 1 && merged[0] is var one
+            && TaperTip.Of(one?.Wire ?? outer, direction.Magnitude * Math.Tan(taper * Constants.DegToRad), rounding is not null) is { } tip)
+        {
+            var pointed = TaperTip.Solid(profile, local.FromLocalCoordinates(tip) + direction);
+            return mergeRecord is not null && pointed.History is { } made ? pointed.MadeBy(mergeRecord.Merge(made)) : pointed;
+        }
 
         // The outline the sections follow: a taper past where it changes shape would be a solid crossing itself, so it
         // fails first, saying how far along (Swarf's request 32), as does one the kernel can't offset (31)
@@ -695,93 +703,6 @@ public static partial class SolidExtensions
         return record.AddingGenerated(added);
     }
 
-    internal static Solid ExtrudeUntilCore(Face profile, Shape target, Vector3D direction, Until until)
-    {
-        if (until is Until.Previous or Until.First)
-        {
-            direction = -direction;
-            until = until == Until.Previous ? Until.Next : Until.Last;
-        }
-        // 1: an extrusion as long as the profile and target are far apart
-        var maxDimension = TopologyUtils.FindMaxDimension([profile, target]);
-        var extrusion = Failures.Doing(() => "extrude", () => (Solid)TopoUtil.Extrude(profile, direction * maxDimension));
-
-        // 2: the target's faces the extrusion modified
-        // Non-destructive, so the target's tolerances are left alone
-        var intersectOp = Failures.Get(TopoUtil.Boolean(BooleanKind.Common, [target], [extrusion]), () => "intersect");
-        var intersection = intersectOp.Shape;
-        if (!intersection.SubShapes<Face>().Any())
-            throw Failures.Expected(ModelingDiagnostics.ExtentNotReached,
-                                    "The extrusion doesn't reach the target: it passes beside it or runs away from it.", shapes: target);
-        var history = intersectOp.History;
-        var modifiedTargetFaces = new List<Shape>();
-        foreach (var targetFace in target.SubShapes<Face>())
-            modifiedTargetFaces.AddRange(history.Modified(targetFace).Select(m => (Shape)(Face)m));
-
-        // 3: sewn into one shell per surface passed through, sorted by distance from the profile
-        var sewn = TopoUtil.SewFaces(modifiedTargetFaces);
-        var surfaces = TopoUtil.TopLevelShapes(sewn).Select(s =>
-            s.IsFace() ? (IShape2D)(Face)s
-            : s.IsShell() ? (Shell)s
-            : throw Failures.Expected(ModelingDiagnostics.ExtrudeFailed,
-                                     $"Where the extrusion meets the target it made a {TopoUtil.TypeName(s)}, not faces it could stop at.", shapes: s)).ToList();
-        var limit = SolidExtensions.SurfaceReached(surfaces, profile, until == Until.Next);
-
-        // 4: split the extrusion by that surface
-        var pieces = extrusion.Split(limit.AsShape(), Keep.All);
-        if (pieces.Count < 2)
-            throw Failures.Expected(ModelingDiagnostics.ExtentNotReached,
-                                    "The surface the extrusion reaches doesn't cut it: the profile lies in it, or only touches it.", shapes: limit.AsShape());
-
-        // 5: the profile is the extrusion's own base face and survives the split, so return the piece that holds it, its
-        // record the extrusion's then the split's
-        foreach (var piece in pieces)
-            if (piece.Faces().Any(f => f.IsSame(profile)))
-                return ((Solid)piece).AfterSteps([extrusion]);
-        // A kernel that never writes its inputs (Kerf) gives the extrusion a copy of a profile it has to add pcurves
-        // to, so then the piece holding the profile is found by place: the face at the profile's centre, of its area
-        var center = profile.Center();
-        foreach (var piece in pieces)
-            if (piece.Faces().Any(f => Math.Abs(f.Area - profile.Area) <= Constants.Tolerance * Math.Max(1, profile.Area)
-                                       && (f.Center() - center).Magnitude <= Constants.Tolerance))
-                return (Solid)piece;   // a copy of the profile no record names, so none answers for the profile
-        throw Failures.Expected(ModelingDiagnostics.ExtrudeFailed, "The extrusion up to the target is empty: no piece of it holds the profile.", shapes: profile);
-    }
-
-    /// <summary>
-    /// The surface nearest the profile, or the one farthest. An exact distance to a surface bounded by intersection curves
-    /// is costly (300 ms in Bento's example), and usually the surfaces are clearly apart along the extrusion, so the exact
-    /// distances are only taken if bounds can't settle it: a surface is at least as far as its box, and at most as far as
-    /// its nearest vertex.
-    /// </summary>
-    private static IShape2D SurfaceReached(List<IShape2D> surfaces, Face profile, bool nearest)
-    {
-        if (surfaces.Count == 1)
-            return surfaces[0];
-        var profileBox = profile.BoxWithWarnings();
-        var bounds = surfaces.Select(s => (Surface: s,
-                                           Least: SolidExtensions.GapBetween(s.BoxWithWarnings(), profileBox),
-                                           Most: s.Vertices().Select(v => v.DistanceTo(profile)).DefaultIfEmpty(double.PositiveInfinity).Min())).ToList();
-        foreach (var candidate in bounds)
-        {
-            var clear = bounds.All(other => ReferenceEquals(other.Surface, candidate.Surface)
-                                            || (nearest ? candidate.Most + Constants.Tolerance < other.Least
-                                                        : other.Most + Constants.Tolerance < candidate.Least));
-            if (clear)
-                return candidate.Surface;
-        }
-        var sorted = surfaces.OrderBy(s => s.DistanceTo(profile)).ToList();
-        return nearest ? sorted[0] : sorted[^1];
-    }
-
-    private static double GapBetween(in BoundingBox a, in BoundingBox b)
-    {
-        double x = Math.Max(0, Math.Max(a.Minimum.X - b.Maximum.X, b.Minimum.X - a.Maximum.X));
-        double y = Math.Max(0, Math.Max(a.Minimum.Y - b.Maximum.Y, b.Minimum.Y - a.Maximum.Y));
-        double z = Math.Max(0, Math.Max(a.Minimum.Z - b.Maximum.Z, b.Minimum.Z - a.Maximum.Z));
-        return Math.Sqrt(x * x + y * y + z * z);
-    }
-
     internal static Shape SweepCore(Wire outerWire, IReadOnlyList<Wire> innerWires, Wire path, SweepOptions options, Vector3D? up, Face? profile = null) =>
         Failures.Doing(() => "sweep", () => SolidExtensions.SweepShapes(outerWire, innerWires, path, options, up, profile));
 
@@ -1056,7 +977,10 @@ public static partial class SolidExtensions
                               ? thickened.TryGetInvalid(out _) ? "" : thickened.Error.Message
                               : thickened.Error?.Code == OffsetDiagnostics.ConeApex
                                   ? ""
-                                  : "The surface can't be thickened.",
+                                  : thickened.Diagnostics.Any(d => d.Code == OffsetDiagnostics.C0Geometry)
+                                      ? "One of its faces can't be offset: its surface has a crease or a corner across it, or is made of pieces that join there, however smoothly. "
+                                        + "A NetworkSurface can be such a face, with a warning of its crease (modeling.network-creased) or, where the crease is under 0.003° or its curves are made in pieces (arcs of 150° or more), without one. Fitting it (NetworkFit.WithinTolerance) leaves no crease and is worth trying, but look at it first: a fit can bend much more sharply between unevenly spaced curves."
+                                      : "The surface can't be thickened.",
                           thickened);
 
     internal static Solid ThickenCore(IShape2D surface, double depth, Vector3D? normalOverride, double? tolerance = null)
