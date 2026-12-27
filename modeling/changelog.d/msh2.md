@@ -9,3 +9,5 @@
 - **Fixed: a narrow ring that can't be meshed kept every other in the shape open** (kernel decision 84454). The others are now mended, where the work allowed is enough.
 - **Changed: a flat face with internal edges that was left out of the mesh, as its triangles fold, now keeps them** if their area is within 2%
   of the face's own (kernel decision 84453). `mesh.faces-not-meshed` still says so each time. A part tried had been 17% short in volume.
+- **Changed: a narrow ring that can't be meshed whole is less often filled as the disc it goes round** (kernel decision 84455), which put up to
+  twice the volume in a part's mesh, with `mesh.open`. It is still open, and said, but its volume is near the part's in most of those tried.

@@ -13,3 +13,6 @@
   and the others are mended, where the work allowed is enough.
 - **Changed: a face whose mesh folds about its internal edges and can't be made again keeps the folded triangles where it would have none
   without them,** if their area is within 2% of the face's own (decision 84453). It is always said with `mesh.faces-not-meshed`.
+- **Changed: a narrow ring that can't be meshed whole is less often filled as the disc it goes round** (decision 84455). Two parts of several tiers, each a
+  hair narrower than the last, had meshes of 1.5 and 2.2 times their volume, with `mesh.open`; at three of the four settings tried they are now
+  within 0.1%, still open and said.

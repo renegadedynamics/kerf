@@ -317,6 +317,9 @@ internal class FaceDiscret : ModelAlgo
         second.MadeTriangulation is { TriangleCount: > 0 } && OwnArea(second) is { } own
         && Math.Abs(Area(first) - own) is var off && off > 0.02 * own && Math.Abs(Area(second) - own) < times * off;
 
+    /// <summary>Kerf: how far the area of the face's mesh, zero if it has none, is from the face's own; zero where that can't be had.</summary>
+    internal static double OffOwnArea(FaceModel dFace) => OwnArea(dFace) is { } own ? Math.Abs(Area(dFace) - own) : 0.0;
+
     /// <summary>
     /// Kerf: whether the face's mesh has over twice its own area, as where a narrow ring is filled as the disc it goes round is
     /// (decision 84455).

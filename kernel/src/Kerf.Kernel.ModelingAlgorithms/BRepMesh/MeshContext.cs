@@ -283,12 +283,13 @@ internal class MeshContext : ToolContext
         IsMoreFolded(first, second) || (IsFaulty(second) && !FaceDiscret.IsNearer(first, second));
 
     // Whether the second model, as far as it is meshed, has fewer faulty faces than there are among these in the first; or as many, the same
-    // ones, one of them at most half as far from its own area as it was (decision 84455)
+    // ones, one of them at most half as far from its own area as it was, and all together nearer theirs (decision 84455)
     private static bool IsMended(ModelModel first, ModelModel second, List<int> faces)
     {
         List<int> before = faces.FindAll(i => IsFaulty(first.GetFace(i))), after = Faces(second, f => f.Meshed && IsFaulty(f));
         return after.Count < before.Count
-            || (after.Count == before.Count && after.TrueForAll(before.Contains) && after.Exists(i => FaceDiscret.IsNearer(first.GetFace(i), second.GetFace(i), times: 0.5)));
+            || (after.Count == before.Count && after.TrueForAll(before.Contains) && after.Exists(i => FaceDiscret.IsNearer(first.GetFace(i), second.GetFace(i), times: 0.5))
+                && after.Sum(i => FaceDiscret.OffOwnArea(second.GetFace(i))) < after.Sum(i => FaceDiscret.OffOwnArea(first.GetFace(i))));
     }
 
     // The shape's model made again, the crossings on these faces divided; null where it can't be
