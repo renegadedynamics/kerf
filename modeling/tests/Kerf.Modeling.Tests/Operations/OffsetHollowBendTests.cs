@@ -101,6 +101,54 @@ public class OffsetHollowBendTests
         Assert.InRange(most, 3 - 1e-4, 3 + 1e-4);
     }
 
+    // A Coons patch over four arcs, walls and a flat bottom: its top bends with a radius of 0.1607 beside its second arc
+    private static Part Arcs()
+    {
+        Point3D[] corners = [new(-2.141355185835322, -3.272068049419703, 2.0925553553989964), new(22.239098786487755, 2.209302998245369, 0.9793371748353774),
+                             new(21.663208144560087, 18.737668485724214, -1.8354151806126573), new(3.8026386647497485, 23.919607996903178, -1.4713517705111474)];
+        Point3D[] through = [new(14.997216772857564, -5.661731290751465, -2.5872052227632656), new(20.31806090620249, 14.275220876405118, -3.0615966431716513),
+                             new(14.523064101064982, 26.450803052039348, -2.4175335930462403), new(7.683338320027541, 14.713418491992803, 3.888583019825199)];
+        Point3D[] feet = [.. corners.Select(c => new Point3D(c.X, c.Y, -18.14865113928872))];
+        IShape[] arcs = [.. Enumerable.Range(0, 4).Select(i => new ThreePointArc(corners[i], through[i], corners[(i + 1) % 4]))];
+        var faces = new List<IShape> { new Patch(arcs), new Patch([.. Enumerable.Range(0, 4).Select(i => new Line(feet[i], feet[(i + 1) % 4]))]) };
+        for (int i = 0; i < 4; i++)
+        {
+            int next = (i + 1) % 4;
+            faces.Add(new Patch([arcs[i], new Line(corners[next], feet[next]), new Line(feet[next], feet[i]), new Line(feet[i], corners[i])]));
+        }
+        return new Part([Enclose(faces)]);
+    }
+
+    [Theory]
+    [InlineData(0.2, 9475.37872)]
+    [InlineData(0.5, 10347.1708)]
+    [InlineData(1, 11885.6439)]
+    public void A_bend_curved_both_ways_beside_an_edge_is_trimmed(double amount, double volume)
+    {
+        // At 0.5 it came within 0.21, and at 1 within 0.10, without a word. The two sides of the crease lie on different faces here:
+        // the top's offset and the round join along the arc
+        Part part = Arcs();
+        Result<Part> made = Offset(part, amount);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.True(made.Value.IsValid);
+        var (least, most) = Distances(part, made.Value);
+        Assert.InRange(least, amount - 1e-4, amount + 1e-4);
+        Assert.InRange(most, amount - 1e-4, amount + 1e-4);
+        Assert.Equal(volume, made.Value.Volume, 1e-4 * volume);
+    }
+
+    [Fact]
+    public void A_trimmed_offset_is_cut_by_a_slab_at_every_amount()
+    {
+        // With the crease's edge at its own fit of 5e-7, the cut failed at each of these
+        Part part = Dip(), slab = new Box(80, 80, 4);
+        foreach (double amount in new[] { 1.6283, 1.7417, 1.9117, 2.5350, 3.1017 })
+        {
+            Part made = Offset(part, amount).Value;
+            Assert.Equal(made.Volume, (made - slab).Volume + (made & slab).Volume, 1e-6 * made.Volume);
+        }
+    }
+
     [Fact]
     public void A_hollow_outwards_is_trimmed_too()
     {

@@ -1838,10 +1838,10 @@ inwards by more than its radius did, fails with `offset.too-large`, carrying wha
 
 **A solid can be offset past the radius of a hollow bend.** Moved out of a dip in a spline's side by more than the
 bend's radius, the face folds over itself; OCCT returns it so, with points nearer the part than asked. `Offset` and
-`Hollow` cut the fold away, leaving a sharp crease where the two sides of the dip meet. That works for extruded and
-revolved shapes whose fold stays within one face and the round joins beside it. Where it can't be cut away (it runs on
-into the next face, or the face is curved both ways) the offset is refused with `offset.too-large`, which names the face, the
-place and the bend's radius (the value `radius`): an amount under that radius doesn't fold. `Thicken` still refuses such a face, and
+`Hollow` cut the fold away, leaving a sharp crease where the two sides of the dip meet, on extruded, revolved and doubly
+curved shapes. Where it can't be cut away (a dish round both ways alike, two folds that run into each other, most mitred
+joins) the offset is refused with `offset.too-large`, which names the face, the place and the bend's radius (the value
+`radius`): an amount under that radius doesn't fold. `Thicken` still refuses such a face, and
 `Offset` of a face or shell by itself makes it folded, with a warning.
 
 **Faces thickened together aren't joined at a corner.** `Thicken` makes a slab of each face, square to it at its edges, and
