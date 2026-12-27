@@ -110,10 +110,14 @@ public class WorkKeptBetweenPointsTests
             .Cut(Solid.Cylinder(hole, 40, across).Value.Shape).Value.Shape;
         Shape pin = Moved(Solid.Cylinder(4.2, 17).Value.Shape, aside, 0, -8.5);
 
+        PairNearest.s_sidesClassified = 0;
         Result<DistanceResult> distance = pin.Distance(body);
 
         Assert.Empty(distance.Diagnostics);
-        Assert.Equal(expected, distance.Value.Value, 1e-9);
+        Assert.InRange(PairNearest.s_sidesClassified, 0, 2000);
+        // The hole's rim is a spline within 1e-7 of where the sides cross
+        Assert.Equal(expected, distance.Value.Value, 1e-7);
+        Assert.InRange(Math.Abs(distance.Value.Value - expected), 0, distance.Value.Uncertainty);
     }
 
     [Fact]

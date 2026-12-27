@@ -387,23 +387,28 @@ internal static partial class PairNearest
             return along;
         }
 
+        // Two cylinders whose axes cross, by where their sides can be nearest at all (decision 84205). What the searches below
+        // prove stands as it is: the form is taken where they prove nothing, and lets them put their classifying by. It asks
+        // elements of its own, so that nothing it asks tells in what the searches keep
+        double within = along?.Distance ?? limit;
+        Outcome? skew = ka == SurfaceKind.Cylinder && kb == SurfaceKind.Cylinder
+                        && Element.Of(sa) is { } fresh && Element.Of(sb) is { } other ? SkewCylinders(fresh, other, within, tolerance) : null;
+
         // Either tube's parameters, the first that settles it (a peg's seam where it meets its hole leaves the hole's)
         Outcome? result = along;
         if (IsTube(a) && b.IsFace)
         {
-            result = Combine(result, Tube(a, b, result?.Distance ?? limit, tolerance, sb, tubeFirst: true), tolerance);
+            result = Combine(result, Tube(a, b, result?.Distance ?? limit, tolerance, sb, tubeFirst: true, noneInside: skew is { OnA: null }), tolerance);
         }
 
         if (result is not { Proven: true } && IsTube(b) && a.IsFace)
         {
-            result = Combine(result, Tube(b, a, result?.Distance ?? limit, tolerance, sa, tubeFirst: false), tolerance);
+            result = Combine(result, Tube(b, a, result?.Distance ?? limit, tolerance, sa, tubeFirst: false, noneInside: skew is { OnA: null }), tolerance);
         }
 
-        // Two cylinders neither tube settles (a pin's side over the hole crossing its bore, as near all along the hole's
-        // rim), from where their sides can be nearest at all
-        if (result is not { Proven: true } && ka == SurfaceKind.Cylinder && kb == SurfaceKind.Cylinder)
+        if (result is not { Proven: true } && skew is not null)
         {
-            result = Combine(result, SkewCylinders(a, b, result?.Distance ?? limit, tolerance), tolerance);
+            result = Combine(result, skew, tolerance);
         }
 
         return result;
@@ -577,8 +582,13 @@ internal static partial class PairNearest
     // f(q(u, v)), bounded below to first order by the tube's speeds (|q_u| <= Su, |q_v| <= Sv) and, where the other's
     // distance has a Bending K, to second order by f + grad·e - (K (Su hu + Sv hv)^2 + |q''| bound) / 2. A point inside
     // the tube's face whose foot is inside the other's is a pair
-    private static Outcome? Tube(Element tube, Element other, double limit, double tolerance, in Shape otherShape, bool tubeFirst)
+    // Where a closed form shows no pair inside both nearer than the limit (noneInside, decision 84205), the points that are
+    // nearer are taken to be off one of the faces and put by unclassified. A search that proves the pair then classifies them
+    // all, as it would have on the way, and is made again, classifying, should one be inside both after all; one that proves
+    // nothing has no use for them, as the form stands in its place
+    private static Outcome? Tube(Element tube, Element other, double limit, double tolerance, in Shape otherShape, bool tubeFirst, bool noneInside = false)
     {
+        List<(double U, double V, double OtherU, double OtherV, bool? Inside)>? taken = noneInside ? [] : null;
         SurfaceAdaptorBase s = tube.Analytic!;
         double su, sv, quu, quv, qvv;
         if (s.GetType() == SurfaceKind.Cylinder)
@@ -656,7 +666,11 @@ internal static partial class PairNearest
                 PutBy(other, fu, fv);
             }
 
-            if (nearer && (inside ?? Inside(other, fu, fv)) && Inside(tube, cu, cv))
+            if (nearer && taken is not null)
+            {
+                taken.Add((cu, cv, fu, fv, inside));
+            }
+            else if (nearer && (inside ?? Inside(other, fu, fv)) && Inside(tube, cu, cv))
             {
                 (best, onTube, onOther) = (d, new Foot(cu, cv, q), new Foot(fu, fv, fp));
             }
@@ -720,6 +734,11 @@ internal static partial class PairNearest
         }
 
         bool proven = unsettled >= best - Math.Max(tolerance, Share * best);
+        if (proven && taken is not null && taken.Exists(x => (x.Inside ?? Inside(other, x.OtherU, x.OtherV)) && Inside(tube, x.U, x.V)))
+        {
+            return Tube(tube, other, limit, tolerance, otherShape, tubeFirst);
+        }
+
         double low = proven ? best : Math.Max(0, Math.Min(unsettled, best));
         // The other's whole (or own) distance over the tube's whole parameters: the proof covers both (decision 2729), and
         // its boxes' least bound is its floor (decision 2853)
@@ -1627,7 +1646,7 @@ internal static partial class PairNearest
             }
         }
 
-        return new Outcome(fa, fb, best, true, best, Floor: Bound.Of(best - tolerance));
+        return IsSideUndecided(a, b) ? null : new Outcome(fa, fb, best, true, best, Floor: Bound.Of(best - tolerance));
     }
 
     // Two surfaces turned about one axis (cylinders and cones): their profiles in the meridian are segments, whose distance
