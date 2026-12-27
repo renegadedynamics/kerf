@@ -205,20 +205,31 @@ public class OffsetHollowBendTests
     }
 
     [Fact]
-    public void A_fold_that_cannot_be_cut_away_is_refused_naming_the_bend()
+    public void A_fold_that_turns_back_sharply_is_trimmed()
     {
-        // Two dips side by side, of radius 1.73 at the tighter, moved 2.08
+        // The tighter of two dips, of radius 1.73, moved 2.0807: 0.045 too near before
         Point3D[] top = [new(-20, 20, 0), new(-15, 16.6334, 0), new(-10, 22.4411, 0), new(-5, 23.3282, 0), new(0, 18.8718, 0), new(5, 17.753, 0),
                          new(10, 19.0764, 0), new(15, 23.7914, 0), new(20, 20, 0)];
         var rest = new Polyline([top[^1], new(20, 0, 0), new(-20, 0, 0), top[0]]);
         Part part = Extrude(FindRegions(new IShape[] { new Spline(top), rest }).Value, 15.7376).Value;
         Result<Part> made = Offset(part, 2.0807);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        var (least, most) = Distances(part, made.Value);
+        Assert.InRange(least, 2.0807 - 2e-5, 2.0807 + 2e-5);
+        Assert.InRange(most, 2.0807 - 2e-5, 2.0807 + 2e-5);
+    }
+
+    [Fact]
+    public void A_fold_that_cannot_be_cut_away_is_refused_naming_the_bend()
+    {
+        // A hole through the bend: the crease runs into the hole's edge, and round it
+        Part part = Dip() - Placement.Translation(0, 5, 5) * Placement.Rotation(Angle.FromDegrees(90)) * new Cylinder(3, 40);
+        Result<Part> made = Offset(part, 2);
         Assert.False(made.IsSuccess);
         Assert.Equal(OffsetDiagnostics.TooLarge, made.Error!.Code);
         Assert.Contains("a hollow bend of radius", made.Error.Message, StringComparison.Ordinal);
-        double radius = made.Error.Values.Single(v => v.Name == "radius").Value;
-        Assert.Equal(1.7311, radius, 0.003);
-        Assert.True(Offset(part, 0.99 * radius).IsSuccess);
+        Assert.Equal(1.52857, made.Error.Values.Single(v => v.Name == "radius").Value, 0.002);
+        Assert.True(Offset(part, 1.5).IsSuccess);
     }
 
     [Fact]
