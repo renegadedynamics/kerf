@@ -16,7 +16,7 @@ public sealed partial class LocalFrame
     // leaves the frame, so that a result, its history and its warnings hold the same sub-shapes
     private readonly Dictionary<(TShape Data, int Moves), TShape> _outside = new(DataComparer.Instance);
     private readonly Dictionary<Triangulation, Triangulation> _meshes = new(ReferenceEqualityComparer.Instance);
-    private readonly Lock _leaving = new();
+    private readonly object _leaving = new();
 
     /// <summary>
     /// <paramref name="shape"/>, given to the operation or made by it, where it is outside the frame, with the placement it would
