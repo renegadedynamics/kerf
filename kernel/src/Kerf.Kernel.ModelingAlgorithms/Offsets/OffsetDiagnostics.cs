@@ -124,7 +124,7 @@ public static class OffsetDiagnostics
     /// inside out, not where the operation stops working. Also a freeform face moved past the radius of a hollow bend in it, whose
     /// fold couldn't be cut away (decision 87501): it names the face and the place, with the values <c>radius</c> (the
     /// bend's), <c>distance</c> (asked) and <c>nearest</c> (how near the result comes); and, as a warning, such a fold in the
-    /// offset of a face or shell.</summary>
+    /// offset of a face or shell, where it couldn't be cut away.</summary>
     public static DiagnosticCode TooLarge { get; } = new("offset.too-large");
 
     /// <summary>
@@ -132,7 +132,8 @@ public static class OffsetDiagnostics
     /// (<see cref="OffsetDiagnostics.FaceLeftOut"/>), and why: the distance is too small beside the faces' tolerances, or no point of the input's
     /// faces could be tried: <c>offset.unverified</c>. The result passed every other check; this one says nothing of it.
     /// From <c>OffsetFaces</c>, whether two faces it names meet, or whether the moved faces passed over the whole of one that is gone, couldn't be decided, or
-    /// two already met (decision 3737).
+    /// two already met (decision 3737). Also that how tightly a face or an edge it names bends couldn't be bounded, so its offset
+    /// may fold over itself (decision 87501).
     /// </summary>
     public static DiagnosticCode Unverified { get; } = new("offset.unverified");
 

@@ -59,6 +59,7 @@ internal static class OffsetFolds
         private readonly Dictionary<Shape, OffsetNearest[]> _near = new(ShapeComparer.Same);
         private List<(Shape Source, List<Bend> Bends)>? _folded;
         private readonly List<Shape> _unsure = [];
+        private readonly Dictionary<Shape, List<(Bend Bend, Point3D At, double Away)>> _moved = new(ShapeComparer.Same);
 
         public Shape Input => input;
 
@@ -77,6 +78,19 @@ internal static class OffsetFolds
                 _ = Folded;
                 return _unsure;
             }
+        }
+
+        /// <summary>The points of a source's bends spread through them, moved, and how near each is to it, the nearest first.</summary>
+        public List<(Bend Bend, Point3D At, double Away)> Moved(Shape source, List<Bend> bends)
+        {
+            if (!_moved.TryGetValue(source, out List<(Bend Bend, Point3D At, double Away)>? moved))
+            {
+                double asked = Math.Abs(distance);
+                OffsetNearest[] near = Near(source);
+                _moved[source] = moved = [.. Spread(bends, asked).Select(b => (Bend: b, At: b.At.Translated(b.Way * asked)))
+                                                                 .Select(b => (b.Bend, b.At, Away: near.Min(f => f.To(b.At)))).OrderBy(static b => b.Away)];
+            }
+            return moved;
         }
 
         public OffsetNearest[] Near(Shape source)
@@ -152,24 +166,23 @@ internal static class OffsetFolds
             {
                 continue;
             }
-            OffsetNearest[] near = known.Near(source);
             double on = Math.Max(Tolerances.Linear, made.Max(static f => Tool.Tolerance(f)));
             // A moved point this near the face or nearer is the result's to its tolerance
             double least = asked - on - Math.Max(Tolerances.Linear, Math.Min(tolerance, 1e-3 * asked));
             // The nearest first: the first the result holds is the worst
-            var folded = Spread(bends, asked).Select(b => (Bend: b, At: b.At.Translated(b.Way * asked)))
-                         .Select(b => (b.Bend, b.At, Away: near.Min(f => f.To(b.At)))).Where(b => b.Away < least && b.Away > 2 * on).OrderBy(static b => b.Away).ToList();
+            var folded = known.Moved(source, bends).Where(b => b.Away < least && b.Away > 2 * on).ToList();
+            var held = Array.ConvertAll(made, static f => new Held(f));
             // A point δ too near is δ or more from every point of a right result, so one within a part of that is on this one: the
             // face's tolerance alone can be less than what the distance to it is found to
             double Near(double away) => Math.Max(on, Math.Min(0.25 * (asked - away), 1e-5 * asked));
             foreach (var (bend, moved, away) in folded)
             {
                 Cancellation.ThrowIfRequested(known.Cancel);
-                foreach (Face face in made)
+                foreach (Held face in held)
                 {
-                    if (Holds(face, bend, moved, Near(away)))
+                    if (face.Holds(bend, moved, Near(away)))
                     {
-                        return new Fold(source, bends[0], face, bend, moved, away, [.. folded.Where(b => b.At != moved && Holds(face, b.Bend, b.At, Near(b.Away))).Select(static b => b.At)]);
+                        return new Fold(source, bends[0], face.Face, bend, moved, away, [.. folded.Where(b => b.At != moved && face.Holds(b.Bend, b.At, Near(b.Away))).Select(static b => b.At)]);
                     }
                 }
             }
@@ -632,21 +645,41 @@ internal static class OffsetFolds
     private static double Away(Face face, Point3D point) =>
         face.Distance(ShapeFactory.VertexAt(point)).TryGetValue(out DistanceResult? near) ? near.Value : double.PositiveInfinity;
 
-    // Whether a face holds a moved point. An offset surface has its source's parameters, so where the point is known to be on it,
-    // its trimming answers at once; the distance to the face is asked otherwise
-    private static bool Holds(Face face, in Bend bend, Point3D moved, double tolerance)
+    // A face asked whether it holds moved points: its surface, its trimming and its box made once for them all
+    private sealed class Held(Face face)
     {
-        if (bend.Uv is { } uv && Tool.Surface(face) is OffsetSurface && new FaceSurfaceAdaptor(face, false).Value(uv.X, uv.Y).DistanceTo(moved) <= tolerance)
-        {
-            return new FClass2d(face, Math.Max(Tolerances.Linear, Tool.Tolerance(face))).Perform(uv) != Containment.Out;
-        }
-        return Within(face, moved, tolerance);
-    }
+        private FaceSurfaceAdaptor? _surface;
+        private FClass2d? _within;
+        private BoundingBox? _box;
+        private OffsetBends.Through? _spans;
+        private bool _asked;
+        private readonly bool _offset = Tool.Surface(face) is OffsetSurface;
 
-    private static bool Within(Face face, Point3D point, double tolerance)
-    {
-        BoundingBox box = face.BoundsOrThrow(optimal: false);
-        return !box.IsEmpty && box.Enlarged(tolerance).Contains(point) && Away(face, point) <= tolerance;
+        public Face Face => face;
+
+        // An offset surface has its source's parameters, so where the point is known to be on it, its trimming answers at once; a spline
+        // is asked by its spans, and the distance to any other
+        public bool Holds(in Bend bend, Point3D moved, double tolerance)
+        {
+            bool In(double u, double v) => (_within ??= new FClass2d(face, Math.Max(Tolerances.Linear, Tool.Tolerance(face)))).Perform(new Point2D(u, v)) != Containment.Out;
+            if (bend.Uv is { } uv && _offset && (_surface ??= new FaceSurfaceAdaptor(face, false)).Value(uv.X, uv.Y).DistanceTo(moved) <= tolerance)
+            {
+                return In(uv.X, uv.Y);
+            }
+            BoundingBox box = _box ??= face.BoundsOrThrow(optimal: false);
+            if (box.IsEmpty || !box.Enlarged(tolerance).Contains(moved))
+            {
+                return false;
+            }
+            if (!_asked)
+            {
+                _asked = true;
+                BrepTools.UVBounds(face, out double u0, out double u1, out double v0, out double v1);
+                _spans = Tool.Surface(face) is { } surface ? OffsetBends.Through.Of(surface, u0, u1, v0, v1) : null;
+            }
+            // A round join is a spline, whose spans say at once where they can pass through the point
+            return _spans?.Passes(moved, tolerance, In) ?? Away(face, moved) <= tolerance;
+        }
     }
 
     private static string Place(Point3D p)

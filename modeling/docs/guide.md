@@ -2001,8 +2001,9 @@ bend's radius, the face folds over itself; OCCT returns it so, with points neare
 `Hollow` cut the fold away, leaving a sharp crease where the two sides of the dip meet, on extruded, revolved and doubly
 curved shapes. Where it can't be cut away (a dish round both ways alike, two folds that run into each other, most mitred
 joins) the offset is refused with `offset.too-large`, which names the face, the place and the bend's radius (the value
-`radius`): an amount under that radius doesn't fold. `Thicken` still refuses such a face, and
-`Offset` of a face or shell by itself makes it folded, with a warning.
+`radius`): an amount under that radius doesn't fold. `Thicken` still refuses such a face.
+`Offset` of a shell by itself cuts the fold away too. `Offset` of a single `Face` throws there, as the crease parts it into
+two faces: the kernel's `face.AsShape().Offset(distance)`, in `Kerf.Offsets`, returns both, as a `Result`.
 
 **Faces thickened together aren't joined at a corner.** `Thicken` makes a slab of each face, square to it at its edges, and
 fuses them. Outside a corner that leaves a gap between two slabs, and inside one sharper than 90° their ends stick out

@@ -759,7 +759,7 @@ internal static class MassPropertiesBuilder
     private const int ConfirmLevels = 4;
 
     /// <summary>How many times its own precision a finer integration that disagrees may miss by and the search still go on to the
-    /// next (decision 87507): an estimate of 1.02e-7 at 1e-7 isn't one stopped at its limit of subdivisions.</summary>
+    /// next (decision 87503): an estimate of 1.02e-7 at 1e-7 isn't one stopped at its limit of subdivisions.</summary>
     private const double NarrowMiss = 2;
 
     /// <summary>The finest precision a face is confirmed to: a tolerance below it is confirmed to it (decision 2456). Swept faces'
@@ -801,7 +801,7 @@ internal static class MassPropertiesBuilder
                 allowed = Math.Max(allowed, confirmed * Scale());
             }
 
-            // Kerf (decision 87507): two that both stopped at their limit of subdivisions agree because they are the same figure,
+            // Kerf (decision 87503): two that both stopped at their limit of subdivisions agree because they are the same figure,
             // so after a miss only one that reached its own precision confirms
             bool agree = diff <= allowed && (!missed || fineError <= level);
             if (agree && !massOnly)

@@ -561,9 +561,69 @@ internal static class OffsetBends
         }
     }
 
-    // The places a spline surface may bend tighter than the distance at, breadth first, so that a cell beside a bend already found is known
-    private static bool Patches(BSplineSurface spline, double u0, double u1, double v0, double v1, double signed, Func<double, double, bool> inside,
-                                Func<double, double, (Point3D At, Vector3D Moved)?> evaluate, List<Place> places, CancellationToken cancellationToken)
+    /// <summary>A spline surface asked where it passes through points, over a box of its parameters.</summary>
+    internal sealed class Through
+    {
+        private readonly List<Patch> _spans;
+
+        private Through(List<Patch> spans) => _spans = spans;
+
+        /// <summary>The surface over the box, or null where it isn't a spline.</summary>
+        public static Through? Of(Surface surface, double u0, double u1, double v0, double v1)
+        {
+            while (surface is TrimmedSurface trimmed)
+            {
+                surface = trimmed.BasisSurface;
+            }
+            try
+            {
+                return surface is BezierSurface or BSplineSurface ? new Through(Spans(GeomConvert.SurfaceToBSplineSurface(surface), u0, u1, v0, v1)) : null;
+            }
+            catch (Exception e) when (e is DomainErrorException or ConstructionErrorException or OutOfRangeException)
+            {
+                return null;
+            }
+        }
+
+        /// <summary>Whether the surface is within the tolerance of the point at parameters that are inside; null where that takes too
+        /// long to tell. A part of it whose poles' box is further away holds no such point, so none is missed.</summary>
+        public bool? Passes(Point3D point, double tolerance, Func<double, double, bool> inside)
+        {
+            int left = 4000;
+            var cells = new Stack<Patch>();
+            foreach (Patch span in _spans)
+            {
+                cells.Push(span);
+                while (cells.TryPop(out Patch? cell))
+                {
+                    if (!cell.Near(point, tolerance))
+                    {
+                        continue;
+                    }
+                    if (--left < 0)
+                    {
+                        return null;
+                    }
+                    double sizeU = cell.Side(true), sizeV = cell.Side(false);
+                    if (Math.Max(sizeU, sizeV) <= 0.25 * tolerance)
+                    {
+                        if (inside(cell.U, cell.V))
+                        {
+                            return true;
+                        }
+                        continue;
+                    }
+                    var (one, two) = cell.Halved(sizeU >= sizeV);
+                    cells.Push(two);
+                    cells.Push(one);
+                }
+            }
+            return false;
+        }
+    }
+
+    // A spline surface's spans over a box of its parameters
+    private static List<Patch> Spans(BSplineSurface spline, double u0, double u1, double v0, double v1)
     {
         spline.ParameterBounds(out double a0, out double a1, out double b0, out double b1);
         bool whole = u0 <= a0 + 1e-9 * (a1 - a0) && u1 >= a1 - 1e-9 * (a1 - a0) && v0 <= b0 + 1e-9 * (b1 - b0) && v1 >= b1 - 1e-9 * (b1 - b0);
@@ -574,8 +634,7 @@ internal static class OffsetBends
         var vs = new NCollection_Array1<double>(1, split.VPatchCount + 1);
         split.UKnots(us);
         split.VKnots(vs);
-        double distance = Math.Abs(signed);
-        var cells = new Queue<Patch>();
+        var cells = new List<Patch>();
         for (int i = 1; i <= split.UPatchCount; i++)
         {
             for (int j = 1; j <= split.VPatchCount; j++)
@@ -593,9 +652,18 @@ internal static class OffsetBends
                         (net[k], net[k + 1], net[k + 2], net[k + 3]) = (p.X * w, p.Y * w, p.Z * w, w);
                     }
                 }
-                cells.Enqueue(new Patch(net, m, n, us.Value(i), us.Value(i + 1), vs.Value(j), vs.Value(j + 1)));
+                cells.Add(new Patch(net, m, n, us.Value(i), us.Value(i + 1), vs.Value(j), vs.Value(j + 1)));
             }
         }
+        return cells;
+    }
+
+    // The places a spline surface may bend tighter than the distance at, breadth first, so that a cell beside a bend already found is known
+    private static bool Patches(BSplineSurface spline, double u0, double u1, double v0, double v1, double signed, Func<double, double, bool> inside,
+                                Func<double, double, (Point3D At, Vector3D Moved)?> evaluate, List<Place> places, CancellationToken cancellationToken)
+    {
+        double distance = Math.Abs(signed);
+        var cells = new Queue<Patch>(Spans(spline, u0, u1, v0, v1));
         bool all = true;
         int left = MostCells + cells.Count;
         var found = new List<(Point3D At, double Size)>();
@@ -814,8 +882,26 @@ internal static class OffsetBends
             return Clears(asked) ? (true, middle, asked, at, sizeU, sizeV) : (false, middle, Clears(1.1 / distance) ? 1.1 / distance : double.PositiveInfinity, at, sizeU, sizeV);
         }
 
+        // Whether the box of its poles, which holds the cell, is within the tolerance of the point
+        public bool Near(Point3D point, double tolerance)
+        {
+            double off = 0;
+            for (int c = 0; c < 3; c++)
+            {
+                double low = double.PositiveInfinity, high = double.NegativeInfinity, at = c == 0 ? point.X : c == 1 ? point.Y : point.Z;
+                for (int k = 0; k < m * n; k++)
+                {
+                    double x = net[4 * k + c] / net[4 * k + 3];
+                    (low, high) = (Math.Min(low, x), Math.Max(high, x));
+                }
+                double gap = Math.Max(0, Math.Max(low - at, at - high));
+                off += gap * gap;
+            }
+            return off <= tolerance * tolerance;
+        }
+
         // How long the cell is one way: the longest of its rows of poles, by their ends and middles
-        private double Side(bool alongU)
+        public double Side(bool alongU)
         {
             double longest = 0;
             int rows = alongU ? n : m, count = alongU ? m : n, step = 4 * (alongU ? n : 1), row = 4 * (alongU ? 1 : n);
