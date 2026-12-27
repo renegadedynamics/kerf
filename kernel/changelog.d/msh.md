@@ -49,8 +49,8 @@
   one turned part, 32 ms against 13), and about the same elsewhere: over 693 cases the middle ratio is 1.04. Faces with internal edges whose
   inside was left out take 2.9 to 4.4 times (147 ms against 33 at most), as they are now meshed in full. **A part whose narrow step came out open can take much
   longer,** as it is meshed twice and has more triangles: of 2,201 meshes of such posts that are right, 229 take
-  over twice as long, 46 over 5 times and 23 over 10 times, and all of those were open before. The longest seen, on one machine, took about 0.4 s against 30 ms for a step
+  over twice as long, 46 over 5 times and 23 over 10 times, and all of those were open before. The longest of those, on one machine, took about 0.4 s against 30 ms for a step
   of 0.00005, and about 1.4 s for one of 0.000012. Where nothing is gained the work is bounded by a count: about 0.3 s more was seen on those posts, 0.8 s on
   other parts, where the first mesh takes 1.4 s, and 1.7 s (3.7 on a busy machine) where the step is so narrow, 0.00005 or less as a rule, that its mending isn't finished. Where the large faces beside it aren't finished,
-  as on very fine meshes, or where one shape holds several such parts, it can take as long as three first meshes more. Many equal narrow steps on one part can use that
+  as on very fine meshes, or where one shape holds several such parts, it can take up to about four first meshes more (10.6 s where that takes 3.0). Such fine meshes that come right take long too: 14.6 s against 5.5 at most. Many equal narrow steps on one part can use that
   count up, so that none is mended: 10 round posts in a row with a cap 0.0001 smaller are, 16 aren't. They were open before, and are now warned of. A finished mesh is made no finer where the edges are loose.
