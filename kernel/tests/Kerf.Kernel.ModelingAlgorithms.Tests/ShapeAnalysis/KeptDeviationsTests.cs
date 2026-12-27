@@ -197,6 +197,32 @@ public class KeptDeviationsTests(ITestOutputHelper output)
         Assert.Null(KeptDeviations.Current);
     }
 
+    // Work started inside a healing or a read (a timer or a task a progress callback starts) captures its execution context
+    // and can outlive it: the geometry the figures are kept by mustn't live as long as that work (KeptDistances empties its
+    // table for this; review of HSP)
+    [Fact]
+    public void A_context_captured_inside_a_scope_does_not_hold_the_geometry_after_it()
+    {
+        ExecutionContext context = CapturedInScope(out WeakReference curve);
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        bool isHeld = curve.IsAlive;
+        GC.KeepAlive(context);
+        Assert.False(isHeld, "the kept distances hold the edge's curve after their scope ended");
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static ExecutionContext CapturedInScope(out WeakReference curve)
+    {
+        (Edge edge, Face face, _) = Humps();
+        using KeptDeviations.Scope scope = KeptDeviations.Keep();
+        EdgeAnalysis.MeasuredSameParameterDeviation(edge, face);
+        Assert.Equal(1, KeptDeviations.Current!.Count);
+        curve = new WeakReference(Tool.Curve(edge, out _, out _));
+        return ExecutionContext.Capture()!;
+    }
+
     [Fact]
     public void Threads_asking_at_once_read_the_same_bits()
     {
