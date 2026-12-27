@@ -63,7 +63,7 @@ public class CornersPipesDatumsTests
     {
         // A square pyramid 10 wide and 10 high: four edges at its tip, whose points at a distance are level. Its edges are sqrt(150) long
         // (two roofs across each other)
-        Part Roof(Frame3D on) => Extrude(FaceExtensions.MakeFromWires(ShapeBuilders.PolygonWire([on.Origin + on.XDirection.ToVector() * -5, on.Origin + on.XDirection.ToVector() * 5, P(0, 0, 10)]), null, null),
+        Part Roof(Frame3D on) => Extrude(FillOutline([new Polyline([on.Origin + on.XDirection.ToVector() * -5, on.Origin + on.XDirection.ToVector() * 5, P(0, 0, 10)], close: true)]).Value,
                                          10, new ModelExtrudeOptions { BothDirections = true }).Value;
         var half = (Part)(Roof(Frame3D.XZ) & Roof(Frame3D.YZ));
         var d = 3.0;

@@ -51,8 +51,7 @@ internal static partial class SurfaceFolds
     {
         public Cell[]? All;
         public Box[]? Boxes;
-        public Dictionary<(long, long, long), List<int>>? Hash;
-        public double Longest;
+        public BoxTree? Tree;
         public Dictionary<Sampled, int> First { get; } = [];
 
         // How far the cell's surface strays from its triangles
@@ -85,8 +84,8 @@ internal static partial class SurfaceFolds
         return hi > lo ? side : -1;
     }
 
-    // Fills each grid's sides with what lies across them
-    private static void Join(List<Sampled> grids, List<Face> faces, List<List<Edge>> edgesOf)
+    // Fills each grid's sides with what lies across them. facesOf: of each edge, the places in faces of those it is on, in order
+    private static void Join(List<Sampled> grids, List<Face> faces, List<List<Edge>> edgesOf, Dictionary<Shape, List<int>> facesOf)
     {
         var gridOf = new Dictionary<int, Sampled>();
         foreach (Sampled g in grids)
@@ -96,6 +95,8 @@ internal static partial class SurfaceFolds
 
         foreach (Sampled g in grids)
         {
+            // Kerf (decision 84703, placeholder)
+            Cancellation.ThrowIfRequested();
             Face face = faces[g.Face - 1];
             List<Edge> own = edgesOf[g.Face - 1];
             for (int k = 0; k < own.Count; k++)
@@ -123,20 +124,12 @@ internal static partial class SurfaceFolds
 
                 Sampled? other = null;
                 int otherSide = -1;
-                for (int b = 0; b < edgesOf.Count && other is null; b++)
+                // The first other face the edge is on
+                int b = facesOf[edge].FirstOrDefault(on => on != g.Face - 1, -1);
+                if (b >= 0 && gridOf.TryGetValue(b + 1, out Sampled? past))
                 {
-                    if (b == g.Face - 1 || !edgesOf[b].Any(e => e.IsSame(edge)))
-                    {
-                        continue;
-                    }
-
-                    if (gridOf.TryGetValue(b + 1, out Sampled? past))
-                    {
-                        otherSide = SideOf(edge, faces[b], past, out _, out _);
-                        other = otherSide < 0 ? null : past;
-                    }
-
-                    break;
+                    otherSide = SideOf(edge, faces[b], past, out _, out _);
+                    other = otherSide < 0 ? null : past;
                 }
 
                 g.Joins[side].Add(new Beyond(edge, tolerance, other, otherSide, lo, hi));
@@ -222,6 +215,7 @@ internal static partial class SurfaceFolds
         bool settled = false;
         for (int k = 0; k < 40 && !settled; k++)
         {
+            patch.G.Work?.Charge(PointCost);
             var d = surface.EvalD2(wu, wv);
             Vector3D r = new(q, d.Point);
             double gu = r.Dot(d.D1U), gv = r.Dot(d.D1V);
@@ -683,19 +677,16 @@ internal static partial class SurfaceFolds
         return [.. kept];
     }
 
-    // Review 1, F6: one mark a cell, for all the edges Ridge asks: which run of an edge's points last gathered the cell,
-    // and whether it faces the cells beside the edge, as last asked. An array a cell for each edge made a ruled loft of
-    // 40 edges and 80 sections allocate 30 GB in all
+    // Review 1, F6: one mark a cell, for all the edges Ridge asks: whether it faces the cells beside the edge, as last
+    // asked. An array a cell for each edge made a ruled loft of 40 edges and 80 sections allocate 30 GB in all
     private sealed class Marks(int cells)
     {
-        public int[] Stamps { get; } = new int[cells];
         public int[] Faced { get; } = new int[cells];
-        public int Stamp { get; set; }
         public int FacedAt { get; set; }
     }
 
     /// <summary>The first place parts of the result cross at an edge or beside a crease, or null.</summary>
-    private static Finding? EdgeContact(List<Sampled> grids, CellSet cells, double policy)
+    private static Finding? EdgeContact(List<Sampled> grids, CellSet cells, double policy, Work work)
     {
         if (cells.All is null)
         {
@@ -718,7 +709,7 @@ internal static partial class SurfaceFolds
                             continue;
                         }
 
-                        Finding? found = pass == 0 ? Sides(g, side, joined, policy) : Ridge(g, side, joined, cells, marks, policy);
+                        Finding? found = pass == 0 ? Sides(g, side, joined, policy) : Ridge(g, side, joined, cells, marks, policy, work);
                         if (found is not null)
                         {
                             return found;
@@ -918,7 +909,7 @@ internal static partial class SurfaceFolds
     /// by more than the tolerance is inside it or behind a thin wall of it; it is inside it where the edge, or one of
     /// its two faces, passes through the part nearby (<see cref="Leaves"/>).
     /// </summary>
-    private static Finding? Ridge(Sampled g, int side, Beyond joined, CellSet cells, Marks marks, double policy)
+    private static Finding? Ridge(Sampled g, int side, Beyond joined, CellSet cells, Marks marks, double policy, Work work)
     {
         bool alongV = side <= SideU1;
         double at = side switch { SideU0 => g.U0, SideU1 => g.U1, SideV0 => g.V0, _ => g.V1 };
@@ -932,7 +923,7 @@ internal static partial class SurfaceFolds
         Point3D PointAt(double t) => g.Placed(alongV ? g.Surface.Value(at, t) : g.Surface.Value(t, at));
 
         Sampled? other = joined.Other;
-        double there = double.NaN, longest = cells.Longest;
+        double there = double.NaN;
         Cell[] all = cells.All!;
         Box[] boxes = cells.Boxes!;
         double ownTolerance = Math.Max(joined.Tolerance, Math.Max(g.Tolerance, other?.Tolerance ?? 0));
@@ -943,8 +934,8 @@ internal static partial class SurfaceFolds
         // further from the nearer than `between` of the chord between them (half, and a tenth more for its bulge)
         const int block = 8;
         const double between = 0.55;
-        var candidates = new List<int>();
-        int[] stamps = marks.Stamps, faced = marks.Faced;
+        var candidates = new List<(long X, long Y, long Z, int Item)>();
+        int[] faced = marks.Faced;
         (int Own, int Other) flatAt = (-1, -1);
         int facedAt = 0;
         int flatOwn = -1, flatOther = -1;
@@ -1007,42 +998,16 @@ internal static partial class SurfaceFolds
                     }
                 }
 
-                double grow = between * chord;
-                (x0, y0, z0, x1, y1, z1) = (x0 - grow, y0 - grow, z0 - grow, x1 + grow, y1 + grow, z1 + grow);
-                candidates.Clear();
-                int stamp = ++marks.Stamp;
-                for (long kx = (long)Math.Floor(x0 / longest); kx <= (long)Math.Floor(x1 / longest); kx++)
-                {
-                    for (long ky = (long)Math.Floor(y0 / longest); ky <= (long)Math.Floor(y1 / longest); ky++)
-                    {
-                        for (long kz = (long)Math.Floor(z0 / longest); kz <= (long)Math.Floor(z1 / longest); kz++)
-                        {
-                            if (!cells.Hash!.TryGetValue((kx, ky, kz), out List<int>? bucket))
-                            {
-                                continue;
-                            }
-
-                            foreach (int index in bucket)
-                            {
-                                if (stamps[index] == stamp)
-                                {
-                                    continue;
-                                }
-
-                                stamps[index] = stamp;
-                                ref readonly Box b = ref boxes[index];
-                                double more = all[index].Sag + policy;
-                                if (b.X0 - more <= x1 && b.X1 + more >= x0 && b.Y0 - more <= y1 && b.Y1 + more >= y0 && b.Z0 - more <= z1 && b.Z1 + more >= z0)
-                                {
-                                    candidates.Add(index);
-                                }
-                            }
-                        }
-                    }
-                }
+                // In the order of the cubes the crossing test had (decision 84702, placeholder): the first that settles counts
+                cells.Tree!.Touching(new Box(x0, y0, z0, x1, y1, z1).Grown(between * chord), candidates);
             }
 
-            foreach (int index in candidates)
+            if (!work.Spend(1 + candidates.Count))
+            {
+                return work.Stopped;
+            }
+
+            foreach (var (_, _, _, index) in candidates)
             {
                 ref readonly Box box = ref boxes[index];
                 double reach = all[index].Sag + between * spacing + policy;
@@ -1078,6 +1043,11 @@ internal static partial class SurfaceFolds
 
                 bool Faces(int own) => Closest(all[own], c, out Point3D ps, out Point3D pt) <= all[own].Sag + c.Sag + policy && Facing(all[own], c, ps, pt);
                 seen.Add((c.Face, c.I, c.J));
+                Cancellation.ThrowIfRequested();
+                if (!work.Spend(ApproachCost))
+                {
+                    return work.Stopped;
+                }
 
                 var probe = new Probe(on, c, first, second, policy);
                 bool again = false;
