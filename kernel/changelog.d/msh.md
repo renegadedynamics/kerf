@@ -48,7 +48,8 @@
 - **Cost:** 1.0 to 1.7 times as long on hollowed lofts with loose edges, up to 2.1 on parts with a face that is split (2.5 on
   one turned part, 32 ms against 13), and about the same elsewhere: over 693 cases the middle ratio is 1.04. Faces with internal edges whose
   inside was left out take 2.9 to 4.4 times (147 ms against 33 at most), as they are now meshed in full. **A part whose narrow step came out open can take much
-  longer,** as it is meshed twice and has more triangles: of 2,201 meshes of such posts that are right, 335 take
-  over twice as long, 68 over 5 times and 35 over 10 times, and all of those were open before. The longest is 1.0 s against 7 ms for a step of 0.00005, and 3.2 s for
-  one of 0.00001. Where nothing is gained it is bounded by a count of its work: at most 0.31 s more was measured on those posts, and 0.76 s on
-  other parts, where the first mesh takes 1.4 s. A finished mesh is made no finer where the edges are loose.
+  longer,** as it is meshed twice and has more triangles: of 2,201 meshes of such posts that are right, 229 take
+  over twice as long, 46 over 5 times and 23 over 10 times, and all of those were open before. The longest seen, on one machine, took about 0.4 s against 30 ms for a step
+  of 0.00005, and about 1.4 s for one of 0.000012. Where nothing is gained the work is bounded by a count: about 0.3 s more was seen on those posts, 0.8 s on
+  other parts, where the first mesh takes 1.4 s, and 1.7 s (nearly 3 on a busy machine) where the step is 0.00005 or less. Many equal narrow steps on one part can use that
+  count up, so that none is mended: 10 round posts in a row with a cap 0.0001 smaller are, 16 aren't. They were open before, and are now warned of. A finished mesh is made no finer where the edges are loose.

@@ -14,11 +14,12 @@ namespace Kerf.Engine.Meshing.Tools;
 /// thread meshed before, as how often the cells of circles are swept does.
 /// <para>
 /// The work that only crossings cause (finding them, dividing the chords, walks that don't close, polygons of many links to cut
-/// up) is a part of it with a limit of its own, far lower. An attempt that comes to nothing spends nearly all it takes there, and
-/// one that mends the mesh next to nothing, so the first is ended soon and the second has room for all the triangles it needs.
+/// up) is a part of it with a limit of its own, far lower. Most attempts that come to nothing spend nearly all they take there, and
+/// one that mends the mesh little, so the first are ended soon and the second has room for all the triangles it needs. The rest
+/// that come to nothing are of rings that need more triangles than the whole count allows; those take all of it.
 /// </para>
 /// </remarks>
-internal sealed class MeshWork(long limit, long vainLimit)
+internal sealed class MeshWork
 {
     /// <summary>A box of a tree of the outline's links, tried against another link's, and a link in one.</summary>
     public const int Box = 2, Pair = 28;
@@ -43,12 +44,23 @@ internal sealed class MeshWork(long limit, long vainLimit)
 
     /// <summary>
     /// The least an attempt is allowed, however little the first mesh took, and the least of the work that only crossings cause:
-    /// about 5 s and 0.3 s. The most that one that came right took, of over 5,000, was 392 million (a step of 0.00001) and 9
-    /// million; those that gained nothing took nearly all of theirs in vain, so it is the second that ends them.
+    /// on one machine about 2.5 s and 0.3 s. Of 4,103 attempts measured without the first limit, 4 took more than it and came
+    /// right, all round a circle of 3 with a step of 0.00001 or 0.00002; the next took 229 million, for a step of 0.000012.
     /// </summary>
-    public const long Floor = 500_000_000, VainFloor = 30_000_000;
+    public const long Floor = 240_000_000, VainFloor = 30_000_000;
 
-    private long _done, _vain;
+    private readonly long _vainFirst;
+    private long _limit, _vainLimit, _done, _vain;
+
+    /// <summary>A count with these limits, or with none, as a first mesh has.</summary>
+    public MeshWork(long limit = long.MaxValue, long vainLimit = long.MaxValue)
+    {
+        (_limit, _vainLimit) = (limit, vainLimit);
+        _vainFirst = vainLimit;
+    }
+
+    /// <summary>Whether it has limits: whether what it counts is a second attempt.</summary>
+    public bool IsLimited => _limit != long.MaxValue;
 
     /// <summary>What it has come to.</summary>
     public long Done => Volatile.Read(ref _done);
@@ -57,14 +69,35 @@ internal sealed class MeshWork(long limit, long vainLimit)
     public long Vain => Volatile.Read(ref _vain);
 
     /// <summary>Whether it came to more than it may.</summary>
-    public bool IsOver => Done > limit || Vain > vainLimit;
+    public bool IsOver => Done > _limit || Vain > _vainLimit;
+
+    /// <summary>
+    /// Has only the whole count limit what follows: the faces that cross have been put right, and those beside them are left,
+    /// with what crossings they had. (Not while faces mesh.)
+    /// </summary>
+    public void FreeVain() => _vainLimit = long.MaxValue;
+
+    /// <summary>
+    /// Raises the limit to this, once passed, for the attempt to be made again: whether that can come to anything. What was spent
+    /// is counted as the old limit, since by how much it was passed depends on the threads, and at least as much is needed again.
+    /// </summary>
+    public bool Raise(long limit)
+    {
+        if (limit / 2 <= _limit)
+        {
+            return false;
+        }
+
+        (_done, _vain, _limit, _vainLimit) = (_limit, 0, limit, _vainFirst);
+        return true;
+    }
 
     /// <summary>Counts steps taken, and those of them that crossings caused.</summary>
     /// <exception cref="MeshAttemptOverException">They come to more than they may, whichever faces' they are.</exception>
     public void Count(long steps, long vain)
     {
         long done = Interlocked.Add(ref _done, steps), inVain = Interlocked.Add(ref _vain, vain);
-        if (done > limit || inVain > vainLimit)
+        if (done > _limit || inVain > _vainLimit)
         {
             throw new MeshAttemptOverException();
         }

@@ -71,7 +71,7 @@ internal class MeshContext : ToolContext
         FirstModel = first;
         List<int> crossed = Faces(first, f => f.Crossed);
         ToolParameters parameters = GetParameters();
-        MeshWork firstWork = parameters.Work = new MeshWork(long.MaxValue, long.MaxValue);
+        MeshWork firstWork = parameters.Work = new MeshWork();
         using ProgressScope scope = new(range, null, 10);
         if (crossed.Count > 0)
         {
@@ -94,7 +94,7 @@ internal class MeshContext : ToolContext
 
         // Every face has been through its algorithm. Those left open or empty with no chords that cross may have a node on another
         // chord, which the triangulator can't take a side for either (decision 84451)
-        return SecondModel is not null || !Touching(out long steps) || (Tried(steps, scope.Next()) ?? true);
+        return SecondWork is not null || !Touching(out long steps) || (Tried(steps, scope.Next()) ?? true);
 
         // Adds the faulty faces with a node on another chord to those that crossed; whether there are any, and what looking took
         bool Touching(out long steps)
@@ -106,7 +106,7 @@ internal class MeshContext : ToolContext
                 var checker = new FaceChecker(first.GetFace(i), parameters, strict: true, touching: true);
                 bool isClear = checker.Perform();
                 steps += checker.Steps;
-                if (steps > Math.Max(WorkFloors.Vain, firstWork.Done))
+                if (steps > Math.Max(Math.Min(WorkFloors.All, WorkFloors.Vain), firstWork.Done))
                 {
                     // More than the attempt may take of this kind of work
                     return false;
@@ -132,8 +132,10 @@ internal class MeshContext : ToolContext
                 return null;
             }
 
-            long limit = firstWork.Done;
-            ModelModel? second = Remade(first, open, crossed, limit, spent, part.Next(), out bool isOverBeside);
+            var work = new MeshWork(Math.Max(WorkFloors.All, firstWork.Done), Math.Max(WorkFloors.Vain, firstWork.Done));
+            SecondWork = work;
+            work.Count(spent, spent);
+            ModelModel? second = Remade(first, open, crossed, work, part.Next(), out bool isOverBeside);
             if (isOverBeside)
             {
                 // The faces beside the mended ones took it over the limit, as they may do with no new points either. How much
@@ -144,9 +146,9 @@ internal class MeshContext : ToolContext
                     return false;
                 }
 
-                if (firstWork.Done > Math.Max(limit, SecondWork!.Done > WorkFloors.All ? WorkFloors.All : WorkFloors.Vain))
+                if (work.Raise(firstWork.Done))
                 {
-                    second = Remade(first, open, crossed, firstWork.Done, spent, part.Next(), out _);
+                    second = Remade(first, open, crossed, work, part.Next(), out _);
                 }
             }
 
@@ -186,21 +188,20 @@ internal class MeshContext : ToolContext
 
     // The shape's model made again, no crossing let by on the open faces, and meshed. Null where that leaves as many of the
     // faces that crossed open or unmeshed, loses one of them, turns triangles of one over against its surface (as an outline
-    // that truly crosses itself does), or takes more triangles than are allowed, or more work than the first mesh did (limit)
-    // and the least allowed, or the user breaks it off. A face given up is left as the first model has it. isOverBeside:
-    // whether all was well but for the work, which passed the limit in the faces beside those that crossed
-    private ModelModel? Remade(ModelModel first, List<int> open, List<int> crossed, long limit, long spent, ProgressRange range, out bool isOverBeside)
+    // that truly crosses itself does), or takes more triangles or work than are allowed, or the user breaks it off. A face given up
+    // is left as the first model has it. isOverBeside: whether all was well but for the work, which passed the limit in the faces
+    // beside those that crossed
+    private ModelModel? Remade(ModelModel first, List<int> open, List<int> crossed, MeshWork work, ProgressRange range, out bool isOverBeside)
     {
         isOverBeside = false;
         int faults = crossed.Count(i => IsFaulty(first.GetFace(i)));
         ToolParameters parameters = GetParameters();
         parameters.Budget = parameters.Budget?.Another();
-        MeshWork work = parameters.Work = SecondWork = new MeshWork(Math.Max(WorkFloors.All, limit), Math.Max(WorkFloors.Vain, limit));
+        parameters.Work = work;
         using ProgressScope scope = new(range, null, 2);
         bool isBeside = false;
         try
         {
-            work.Count(spent, spent);
             // Without the faces given up, if there are others: the points put on their edges are no use, so the model once more
             List<int> able = open;
             if (Divided(able, parameters) is not { } again || (able = Able(again.GetModel()!)).Count == 0
@@ -218,6 +219,7 @@ internal class MeshContext : ToolContext
             }
 
             isBeside = true;
+            work.FreeVain();
             return Mesh(Faces(model, _ => true), scope.Next()) ? model : null;
 
             // Of the faces whose outlines were divided, those not given up (a flat crossing the healer lets by meshes whole as a rule)
