@@ -18,14 +18,11 @@ namespace Kerf.Fillets;
 /// </summary>
 internal static class LooseCorners
 {
-    // The gap that is said, and the one that is a corner come apart, as shares of the largest radius there. Ordinary corners of 292 fillets: up to
-    // 0.07; corners that came apart: 0.15 and more
+    // The gap that is said, as a share of the radii as they are at the corner, and the one that is a corner come apart, as a share of the largest
+    // the rounds there have anywhere: ordinary corners of 292 fillets are up to 0.07 of that, and corners that came apart 0.15 and more. By the
+    // radius at the corner the two can't be told apart: 1.1 there and 5.7 at an edge's other end leaves 0.12 of it, in a sound part
     private const double Said = 0.01;
     private const double Torn = 0.1;
-
-    // The least radius a corner is judged come apart by, as a share of the largest of the rounds that meet there: where they all go to nothing at
-    // it, any gap at all would be more than a tenth of nothing
-    private const double Least = 0.1;
 
     // The points looked at along an edge
     private const int Samples = 32;
@@ -88,7 +85,7 @@ internal static class LooseCorners
             {
                 continue;
             }
-            bool apart = off > Torn * Math.Max(radius, Least * most);
+            bool apart = off > Torn * most;
             int known = found.FindIndex(c => c.Corner.IsSame(corner));
             if (known < 0)
             {
