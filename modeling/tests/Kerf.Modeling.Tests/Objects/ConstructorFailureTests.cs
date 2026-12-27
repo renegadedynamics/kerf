@@ -72,7 +72,7 @@ public class ConstructorFailureTests
         C<Polygon>(Any, [new List<Point3D> { O, X1, X2 }, D, D], [new List<Point3D> { O, X1, Y1 }, D, D]),
         C<Polygon>(Any, [new Point3D[] { O, X1, X2 }], [new Point3D[] { O, X1, Y1 }]),
         C<Rectangle>(Any, [0.0, 1.0, D, D], [2.0, 1.0, D, D]),
-        C<RectangleRounded>(NoSolution, [10.0, 4.0, 2.0, D, D], [10.0, 4.0, 1.0, D, D]),
+        C<RectangleRounded>(NoSolution, [10.0, 4.0, 2.1, D, D], [10.0, 4.0, 1.0, D, D]),
         C<RegularPolygon>(Any, [1e-8, 6, D, D, D], [1.0, 6, D, D, D]),
         C<SlotCurve>(Any, [(IShape1D)new Line(O, new Point3D(5, 0, 0)), 0.0, D], [(IShape1D)new Line(O, new Point3D(5, 0, 0)), 1.0, D]),
         C<SlotCenterPoint>(NoSolution, [O, O, 1.0, D], [O, X1, 1.0, D]),

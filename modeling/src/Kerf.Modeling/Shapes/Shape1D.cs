@@ -359,6 +359,8 @@ public static partial class Shape1DExtensions
         {
             if (count < 2)
                 throw new LayerArgumentException("count must be two or greater", nameof(count));
+            Checks.Finite(start, nameof(start));
+            Checks.Finite(stop, nameof(stop));
             var placements = self.Placements(Enumerable.Range(0, count).Select(i => start + i * (stop - start) / (count - 1)));
             return positionsOnly ? [.. placements.Select(l => l.WithEulerAngles(Angle.FromDegrees(0), Angle.FromDegrees(0), Angle.FromDegrees(0)))] : placements;
         }
@@ -427,7 +429,11 @@ public static partial class Shape1DExtensions
                 // Points in a line have no normal, so no valid common plane
                 Frame3D? candidate = zDir.Magnitude == 0.0 || !double.IsFinite(zDir.Magnitude) ? null
                     : Frame3D.At(((e0.ToVector() + e1.ToVector() + e2.ToVector()) * (1.0 / 3)).ToPoint(), zDirection: zDir);
-                result = candidate is { } c && points.All(p => c.Contains(p, reach)) ? candidate : null;
+                // Points along a wire miss its short edges, so every corner and curve is asked too (decision 81215); and where the
+                // plane those few points gave doesn't hold them all, the plane is found from them all
+                var every = allLines.SelectMany(Corners).ToList();
+                bool Holds(Frame3D? plane) => plane is { } c && points.All(p => c.Contains(p, reach)) && every.All(p => c.Contains(p, reach));
+                result = Holds(candidate) ? candidate : Widest([.. points, .. every]) is { } wide && Holds(wide) ? wide : null;
             }
             if (result is null)
                 return null;
@@ -437,6 +443,33 @@ public static partial class Shape1DExtensions
             Frame3D common = result.Value;
             var origin = (Point3D)common.Intersect(Axis3D.Through(globalCenter, common.ZDirection))!;
             return common.ShiftOrigin(origin);
+
+            static IEnumerable<Point3D> Corners(IShape1D line)
+            {
+                foreach (var edge in line.Edges())
+                {
+                    if (edge.GeometryKind == GeometryKind.Line || !edge.TryGetCurve(out var curve, out var range) || !double.IsFinite(range.Maximum - range.Minimum))
+                    {
+                        yield return edge.PositionAt(0);
+                        yield return edge.PositionAt(1);
+                        continue;
+                    }
+                    var (knots, each) = CurveSites.Stretches(curve, range);
+                    foreach (var t in CurveSites.Sites(range.Minimum, range.Maximum, knots, Math.Max(each, 8)))
+                        yield return curve.Evaluate(t);
+                }
+            }
+
+            // The plane through the first point, the one farthest from it, and the one farthest from the line through those two
+            static Frame3D? Widest(List<Point3D> points)
+            {
+                var a = points[0];
+                var b = points.MaxBy(p => p.DistanceTo(a));
+                var across = (b - a).Magnitude > 0 ? (b - a).Normalized() : Vector3D.Zero;
+                var c = points.MaxBy(p => (p - a).Cross(across).Magnitude);
+                var normal = across.Cross(c - a);
+                return normal.Magnitude > 0 && double.IsFinite(normal.Magnitude) ? Frame3D.At(a, zDirection: normal) : null;
+            }
         }
 
         /// <summary>As the other forms of <c>CommonPlane</c>.</summary>
