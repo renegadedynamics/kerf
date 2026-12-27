@@ -1,6 +1,7 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using System.Globalization;
+using Kerf.Construction;
 using Kerf.Engine;
 using Kerf.Engine.Topology.Adaptors;
 using Kerf.Engine.Topology.Brep;
@@ -795,8 +796,7 @@ internal static class OffsetFolds
     {
         // A coordinate that is only rounding error is nought
         double least = 1e-12 * (Math.Abs(p.X) + Math.Abs(p.Y) + Math.Abs(p.Z));
-        string Of(double x) => Number(Math.Abs(x) <= least ? 0 : x);
-        return $"({Of(p.X)}, {Of(p.Y)}, {Of(p.Z)})";
+        return LocalFrame.Said(p, x => Number(Math.Abs(x) <= least ? 0 : x));
     }
 
     private static string Number(double value) => OffsetLimits.Number(value);
