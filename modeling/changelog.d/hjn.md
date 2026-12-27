@@ -6,3 +6,4 @@
   (kernel decisions 87901, 87902 and 87904; GitHub issue 180).
 - **Results change: some hollows that came out wrong are refused** (kernel decisions 87904 to 87908), and the error says where.
 - **A hollow or offset whose repair is found wrong says how** (kernel decision 87904), not only that what was made isn't valid.
+- **`Hollow` refuses a closed wall that came out inside out**, with a negative volume (kernel decision 87909).

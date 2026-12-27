@@ -173,4 +173,41 @@ public class HollowWallTests
             // Which says where
             Assert.Contains(" at (", made.Error!.Message + string.Concat(made.Diagnostics.Select(d => d.Message)), StringComparison.Ordinal);
     }
+
+    // Two bosses whose centres stand 18 apart, a wall of 1.25: the offset cylinders, of radius 8.75, no longer meet, but carried on
+    // straight they do (SolidCore refuses it)
+    [Fact]
+    public void Bosses_whose_offsets_only_meet_carried_on_are_hollowed()
+    {
+        var part = Block(-50, -50, 0, 50, 50, 50) + Placement.Translation(-9, 0, 60) * new Cylinder(10, 20) + Placement.Translation(9, 0, 60) * new Cylinder(10, 20);
+        Assert.Equal(500000 + 20 * Pair(10, 10, 9) - 97.5 * 97.5 * 47.5 - 20 * Pair(10, 8.75, 9), Hollowed(part, -1.25, JoinKind.Intersection).Volume, 1e-3);
+    }
+
+    // A slot opened at its side, its wall thicker than half the block below it: the opening reaches neither of the two rooms, and the
+    // one beside it, 431.25 of the 862.50, was filled in
+    [Theory]
+    [InlineData(17)]
+    [InlineData(23)]
+    public void A_room_an_opening_does_not_reach_is_kept_or_refused(double side)
+    {
+        var part = Block(0, 0, 0, 40, 30, 20) - Block(17, -1, 14, 23, 31, 21);
+        var opening = part.Faces().Single(f => f.GeometryKind == GeometryKind.Plane && Math.Abs(f.Center().X - side) < 1e-6);
+        var made = Hollow(part, -7.05, new ModelOffsetOptions { Openings = [opening], Join = JoinKind.Arc });
+        if (made.IsSuccess)
+            Assert.Equal(22057.4955, made.Value.Volume, 1e-2);
+        else
+            Assert.Contains(made.Diagnostics, d => d.Message.Contains("filled in", StringComparison.Ordinal) || d.Message.Contains("thick at", StringComparison.Ordinal));
+    }
+
+    // A notch cut into a rounded edge: one corner of the room is 0.77 out of place, which is said, but the walls are right, by a grid of
+    // points and by hand (the round joins' volume, and what a mitre at the notch's foot leaves)
+    [Fact]
+    public void A_corner_out_of_place_in_a_right_wall_is_no_reason_to_refuse_it()
+    {
+        var part = Block(0, 0, 0, 25, 26, 22);
+        part = Fillet(part, part.Edges().Where(e => Middle(e) is var m && Math.Abs(m.Z - 22) < 1e-6 && (Math.Abs(m.Y) < 1e-6 || Math.Abs(m.Y - 26) < 1e-6)), 3.5).Value - Block(-1, -1, 19.5, 26, 5, 23);
+        var opening = part.Faces().Single(f => f.GeometryKind == GeometryKind.Plane && Math.Abs(f.Center().Z - 22) < 1e-6);
+        double Volume(JoinKind join) => Hollow(part, -2, new ModelOffsetOptions { Openings = [opening], Join = join }).Value.Volume;
+        Assert.Equal(Volume(JoinKind.Arc) + (1 - Math.PI / 4) * 4 * 21, Volume(JoinKind.Intersection), 1e-3);
+    }
 }

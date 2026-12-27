@@ -8,3 +8,5 @@
 - **Results change: some walls that came out wrong are refused**, and the error says where (decisions 87904, 87906, 87907): shells
   outwards of blocks whose slanted groove runs out through a rounded edge, up to 1.4% out in volume.
 - **A room lost from an offset inwards is found beside spline faces and concave edges too** (decisions 87905, 87908), and refused.
+- **A room beside an opening that doesn't reach it is no longer lost with nothing said** (decision 87907): a slotted block opened
+  at the slot's side, its walls more than half the block below the slot, is refused.
