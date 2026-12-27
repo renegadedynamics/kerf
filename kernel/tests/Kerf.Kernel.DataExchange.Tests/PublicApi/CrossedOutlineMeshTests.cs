@@ -72,12 +72,14 @@ public class CrossedOutlineMeshTests
     }
 
     [Theory]
-    [InlineData(0.028)]
-    [InlineData(0.56)]
-    public void A_ring_far_narrower_than_the_deflection_is_covered(double deflection)
+    [InlineData(0.028, 1.1)]
+    [InlineData(0.56, 1.6)]
+    public void A_ring_far_narrower_than_the_deflection_is_covered(double deflection, double most)
     {
         // OCCT's bug28377: a ring 0.00005 wide round half a circle of radius 14, a lone face, so nothing says it if its mesh
-        // is a triangle or two across the circle. It needs over sixteen times the points it had
+        // is a triangle or two across the circle. It needs over sixteen times the points it had. The points of one side may be
+        // closer than the other's (decision 84452), and the strip between the chords is then wider than the ring: by just what the
+        // chords of its inner side take in and those of its outer side leave out
         string path = Path.Combine(RWStlNativeTests.OcctTestDataDir, "brep", "bug28377_problemface.brep");
         if (!File.Exists(path))
         {
@@ -90,6 +92,16 @@ public class CrossedOutlineMeshTests
         ShapeMesh mesh = face.Mesh(new MeshOptions { LinearDeflection = deflection, AngularDeflection = Angle.FromRadians(0.5) }).Value;
         Point3D[] at = [.. mesh.ToPointArray()];
         double area = mesh.ToPointTriangleArray().Sum(t => (at[t.B] - at[t.A]).Cross(at[t.C] - at[t.A]).Magnitude / 2), own = face.IntegrateArea().Value;
-        Assert.InRange(area, 0.9 * own, 1.1 * own);
+        Assert.InRange(area, own, most * own);
+        // Every node on one closed outline, and no triangle turned over: the triangles' areas add up to that of the whole
+        Vector3D whole = mesh.ToPointTriangleArray().Aggregate(default(Vector3D), (sum, t) => sum + (at[t.B] - at[t.A]).Cross(at[t.C] - at[t.A]) * 0.5);
+        Assert.Equal(area, whole.Magnitude, area * 1e-6);
+        Assert.Equal(at.Length - 2, mesh.TriangleCount);
+        // By formula: a chord s long cuts s^3 / 12r off a circle of radius r, as good as exactly where it is so short
+        double Cut((int A, int B) side) =>
+            Math.Pow(at[side.A].DistanceTo(at[side.B]), 3) / (12 * 14) * (at[side.A].DistanceTo(Point3D.Origin) > 14.000025 && at[side.B].DistanceTo(Point3D.Origin) > 14.000025 ? -1 : 1);
+        double between = own + mesh.ToPointTriangleArray().SelectMany(t => new[] { (t.A, t.B), (t.B, t.C), (t.C, t.A) })
+            .GroupBy(side => (Math.Min(side.Item1, side.Item2), Math.Max(side.Item1, side.Item2))).Where(side => side.Count() == 1).Sum(side => Cut(side.Key));
+        Assert.Equal(between, area, 0.001 * own);
     }
 }

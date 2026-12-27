@@ -17,11 +17,20 @@ namespace Kerf.Engine.Meshing;
 /// four times nearer its curve, so the crossings go after a few rounds, and elsewhere the edges keep the points they have:
 /// a circle standing on an ellipse that touches it is divided about where they touch, not all round. The points are the edge's,
 /// so the faces on both its sides take them.
+/// <para>
+/// Where a node only lies on a chord, that chord alone is halved (decision 84451). As a post stands on a foot whose circle it touches
+/// from inside, with the points of the two at even angles, each second node of the one is on the middle of a chord of the other.
+/// Halving both leaves the same figure at half the size.
+/// </para>
+/// <para>
+/// The same holds beside a place where two curves touch, whose chords cross however often both are halved. Once the crossings have
+/// stopped falling away only one of two chords is halved, where that alone parts them (decision 84452).
+/// </para>
 /// </remarks>
 internal static class CrossedOutlines
 {
     // Each round takes a chord four times nearer its curve: 1,024 times in all
-    private const int Rounds = 12;
+    internal const int Rounds = 12;
 
     /// <summary>
     /// The rounds that may pass without a face's crossings doubling or falling away, before it is given up. Where the ring
@@ -32,6 +41,10 @@ internal static class CrossedOutlines
     /// each round while its chords double: their number stays about the same, however many rounds there are.
     /// </summary>
     internal const int SlowRounds = 4;
+
+    // The rounds in which no chords cross and nodes on chords are parted from them. Where those don't do it the triangulator is left
+    // to try: it meshes some such faces, as where two edges leave a vertex along each other
+    private const int TouchRounds = 2;
 
     /// <summary>
     /// The most a face's outline may grow, as a multiple of its links: as if every chord were halved four times, which brings
@@ -53,7 +66,13 @@ internal static class CrossedOutlines
     // rounds in which they neither doubled nor fell away
     private sealed class Progress(int links)
     {
-        private int _last, _slow;
+        private int _last, _slow, _touchRounds;
+
+        // Whether halving both of two chords that cross has stopped helping
+        public bool IsStalled => _slow > 0;
+
+        // Whether there may be another round for nodes on chords, no chords crossing
+        public bool MayPart() => _touchRounds++ < TouchRounds;
 
         // Whether another round is worth its cost, with these crossings on an outline of so many links
         public bool IsWorthwhile(int crossings, int now)
@@ -106,40 +125,63 @@ internal static class CrossedOutlines
         {
             var chords = new Dictionary<EdgeModel, SortedSet<int>>(ReferenceEqualityComparer.Instance);
             var left = new List<FaceModel>();
+            var touching = new HashSet<FaceModel>(ReferenceEqualityComparer.Instance);
             foreach (FaceModel dFace in crossed)
             {
                 Cancellation.ThrowIfRequested();
-                var checker = new FaceChecker(dFace, parameters, strict: true, touching: progress[dFace].HasGrown(Links(dFace)));
-                bool isClear = checker.Perform();
-                parameters.Work?.Count(checker.Steps, checker.Steps);
+                try
+                {
+                    if (IsLeft(dFace, parameters))
+                    {
+                        left.Add(dFace);
+                    }
+                }
+                catch (MeshAttemptOverException) when (dFace.Share is { IsOnlyShareOver: true })
+                {
+                    dFace.CrossedStill = true;
+                }
+            }
+
+            // Whether the face's outline still has chords to halve, which are added to the others'
+            bool IsLeft(FaceModel dFace, in ToolParameters parameters)
+            {
+                bool isClear = IsClear(dFace, parameters, progress[dFace].HasGrown(Links(dFace)), out FaceChecker checker);
                 if (isClear)
                 {
-                    continue;
-                }
+                    if (!progress[dFace].MayPart() || IsClear(dFace, parameters, touching: true, out checker))
+                    {
+                        return false;
+                    }
 
-                if (!progress[dFace].IsWorthwhile(checker.Crossings.Count, Links(dFace)))
+                    touching.Add(dFace);
+                }
+                else if (!progress[dFace].IsWorthwhile(checker.Crossings.Count, Links(dFace)))
                 {
                     dFace.CrossedStill = IsHopeless(dFace, parameters);
-                    continue;
+                    return false;
                 }
 
-                left.Add(dFace);
-                foreach ((EdgeModel dEdge, int chord) in checker.Crossings)
+                MeshWork? work = WorkOf(dFace, parameters);
+                foreach ((EdgeModel dEdge, int chord) in ToHalve(dFace, checker, progress[dFace].IsStalled && !dFace.HalvesBoth, work))
                 {
                     if (!chords.TryGetValue(dEdge, out SortedSet<int>? of))
                     {
                         chords[dEdge] = of = [];
                     }
 
-                    of.Add(chord);
+                    if (of.Add(chord))
+                    {
+                        long steps = MeshWork.Point * (1L + dEdge.PCurvesNb());
+                        work?.Count(steps, steps);
+                    }
                 }
+
+                return true;
             }
 
             bool any = false;
             foreach ((EdgeModel dEdge, SortedSet<int> of) in chords)
             {
-                long steps = MeshWork.Point * (1L + dEdge.PCurvesNb()) * of.Count;
-                parameters.Work?.Count(steps, steps);
                 if (round < Rounds && Halve(dEdge, of, parameters.MinSize))
                 {
                     any = true;
@@ -155,7 +197,14 @@ internal static class CrossedOutlines
                 // No more to be had by halving, as where two edges touch: the outline crosses however it is divided
                 foreach (FaceModel dFace in left)
                 {
-                    dFace.CrossedStill = IsHopeless(dFace, parameters);
+                    try
+                    {
+                        dFace.CrossedStill = !touching.Contains(dFace) && IsHopeless(dFace, parameters);
+                    }
+                    catch (MeshAttemptOverException) when (dFace.Share is { IsOnlyShareOver: true })
+                    {
+                        dFace.CrossedStill = true;
+                    }
                 }
             }
 
@@ -165,19 +214,80 @@ internal static class CrossedOutlines
         return changed;
     }
 
-    // Whether the outline isn't worth meshing, its crossings not gone: they aren't of nodes on links alone, or it is a long one
-    private static bool IsHopeless(FaceModel dFace, in ToolParameters parameters)
+    // Whether no chords of the outline cross, nor any node lies on another chord if that is asked too
+    private static bool IsClear(FaceModel dFace, in ToolParameters parameters, bool touching, out FaceChecker checker)
     {
-        if (Links(dFace) > TouchingOutline)
+        checker = new FaceChecker(dFace, parameters, strict: true, touching);
+        bool isClear = checker.Perform();
+        WorkOf(dFace, parameters)?.Count(checker.Steps, checker.Steps);
+        return isClear;
+    }
+
+    // What counts the work done for the face: its share of the attempt's, if it has one
+    private static MeshWork? WorkOf(FaceModel dFace, in ToolParameters parameters) => dFace.Share ?? parameters.Work;
+
+    // The chords to halve, by their edges and their places on them: of two that touch, the one a node of the other lies on; of two that
+    // cross both, or once that has stalled the one whose halving alone parts them, if only one's does
+    private static HashSet<(EdgeModel, int)> ToHalve(FaceModel dFace, FaceChecker checker, bool isStalled, MeshWork? work)
+    {
+        var chords = new HashSet<(EdgeModel, int)>();
+        foreach ((FaceChecker.Segment one, FaceChecker.Segment other, bool isOnOne, bool isOnOther) in checker.Meetings)
         {
-            return true;
+            (bool onOne, bool onOther) = isStalled && !isOnOne && !isOnOther
+                ? (IsParted(dFace, one, other, work), IsParted(dFace, other, one, work))
+                : (isOnOne, isOnOther);
+            dFace.HalvedOne |= isStalled && !isOnOne && !isOnOther && onOne != onOther;
+            if (onOne || !onOther)
+            {
+                chords.Add((one.EdgePtr!, one.Index));
+            }
+
+            if (onOther || !onOne)
+            {
+                chords.Add((other.EdgePtr!, other.Index));
+            }
         }
 
-        var checker = new FaceChecker(dFace, parameters, strict: true);
-        bool isClear = checker.Perform();
-        parameters.Work?.Count(checker.Steps, checker.Steps);
-        return !isClear;
+        return chords;
     }
+
+    // Whether the first of two chords that cross no longer crosses the other once halved
+    private static bool IsParted(FaceModel dFace, in FaceChecker.Segment halved, in FaceChecker.Segment whole, MeshWork? work)
+    {
+        EdgeModel dEdge = halved.EdgePtr!;
+        CurveModel curve = dEdge.GetCurve();
+        const int steps = MeshWork.Point + (2 * MeshWork.Pair);
+        work?.Count(steps, steps);
+        for (int i = 0; i < dEdge.PCurvesNb(); i++)
+        {
+            // (a seam has two pcurves on the face: the one the chord is of)
+            PCurveModel pCurve = dEdge.GetPCurve(i);
+            if (!ReferenceEquals(pCurve.GetFace(), dFace) || pCurve.ParametersNb() != curve.ParametersNb()
+                || !IsSame(pCurve.GetPoint(halved.Index), halved.Point1) || !IsSame(pCurve.GetPoint(halved.Index + 1), halved.Point2))
+            {
+                continue;
+            }
+
+            var provider = new EdgeParameterProvider<ParametersListArrayAdaptorModel<CurveModel>>(
+                dEdge, pCurve.GetOrientation(), pCurve.GetFace(), new ParametersListArrayAdaptorModel<CurveModel>(curve));
+            provider.GetPCurve()!.D0(0.5 * (pCurve.GetParameter(halved.Index) + pCurve.GetParameter(halved.Index + 1)), out Point2D middle);
+            return !Cross(halved.Point1, middle, whole) && !Cross(middle, halved.Point2, whole);
+        }
+
+        return false;
+
+        static bool IsSame(in Point2D p, in Point2D q) => p.X == q.X && p.Y == q.Y;
+
+        static bool Cross(in Point2D p, in Point2D q, in FaceChecker.Segment with)
+        {
+            Point2D at = new();
+            return GeomTool.IntSegSeg(p.XY(), q.XY(), with.Point1.XY(), with.Point2.XY(), false, false, ref at) == GeomTool.IntFlag.Cross;
+        }
+    }
+
+    // Whether the outline isn't worth meshing, its crossings not gone: they aren't of nodes on links alone, or it is a long one
+    private static bool IsHopeless(FaceModel dFace, in ToolParameters parameters) =>
+        Links(dFace) > TouchingOutline || !IsClear(dFace, parameters, touching: false, out _);
 
     // Puts a point in the middle of these chords of the edge, by the numbers of their first points, on its curve and on each of
     // its pcurves, as the edge's own are; false where every one is too short

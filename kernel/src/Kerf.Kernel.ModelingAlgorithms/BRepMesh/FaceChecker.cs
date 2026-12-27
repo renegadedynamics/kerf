@@ -63,6 +63,7 @@ internal class FaceChecker : Transient
     private int _letBy; // Kerf
     private long _boxes, _pairs; // Kerf
     private readonly HashSet<(EdgeModel Edge, int Index)> _crossings = []; // Kerf
+    private readonly List<(Segment One, Segment Other, bool OnOne, bool OnOther)> _meetings = []; // Kerf
 
     private NCollection_Array1<List<Segment>?>? _wiresSegments;
     private NCollection_Array1<SpatialTree<int, Box2d>?>? _wiresBndBoxTree;
@@ -104,6 +105,12 @@ internal class FaceChecker : Transient
 
     /// <summary>Kerf: the segments that cross, each by its edge and its place on it, where the checker is strict; empty otherwise.</summary>
     public IReadOnlyCollection<(EdgeModel Edge, int Index)> Crossings => _crossings;
+
+    /// <summary>
+    /// Kerf: each two segments that cross or touch, where the checker is strict, in no order. <c>OnOne</c> and <c>OnOther</c> are
+    /// whether a node of the other lies on it, where they only touch; where they cross both are false.
+    /// </summary>
+    internal IReadOnlyCollection<(Segment One, Segment Other, bool OnOne, bool OnOther)> Meetings => _meetings;
 
     /// <summary>The intersecting edges found by <see cref="Perform"/>.</summary>
     public HashSet<EdgeModel>? GetIntersectingEdges() => _intersectingEdges;
@@ -155,6 +162,8 @@ internal class FaceChecker : Transient
                             {
                                 _crossings.Add((segment1.EdgePtr!, segment1.Index));
                                 _crossings.Add((segment2.EdgePtr!, segment2.Index));
+                                (bool onOne, bool onOther) = selector.Touches[selIt];
+                                _meetings.Add((segment1, segment2, onOne, onOther));
                             }
                         }
                     }
@@ -260,6 +269,9 @@ internal class FaceChecker : Transient
         private Box2d _box = new();
         private readonly List<int> _indices;
 
+        // Kerf: of each index, where the checker is strict, on which of the two segments a node of the other lies
+        public List<(bool OnOne, bool OnOther)> Touches { get; } = [];
+
         public BndBox2dTreeSelector(double tolerance, bool strict, bool touching)
         {
             _strict = strict;
@@ -279,6 +291,7 @@ internal class FaceChecker : Transient
         public void Reset(in Segment segment, int selfSegmentIndex)
         {
             _indices.Clear();
+            Touches.Clear();
 
             _selfSegmentIndex = selfSegmentIndex;
             _segment = segment;
@@ -320,10 +333,11 @@ internal class FaceChecker : Transient
                                             false,
                                             ref intPnt);
 
-            if (intStatus == Cross)
+            if (intStatus == Cross && !(_strict && IsAtEnd(intPnt, _segment) && IsAtEnd(intPnt, segment)))
             {
                 if (_strict)
                 {
+                    Touches.Add((false, false));
                     _indices.Add(segmentIndex);
                     return true;
                 }
@@ -373,14 +387,24 @@ internal class FaceChecker : Transient
                 return true;
             }
 
-            if (_touching && (IsOn(_segment.Point1, segment) || IsOn(_segment.Point2, segment) || IsOn(segment.Point1, _segment) || IsOn(segment.Point2, _segment)))
+            if (_touching)
             {
-                _indices.Add(segmentIndex);
-                return true;
+                bool onOne = IsOn(segment.Point1, _segment) || IsOn(segment.Point2, _segment), onOther = IsOn(_segment.Point1, segment) || IsOn(_segment.Point2, segment);
+                if (onOne || onOther)
+                {
+                    Touches.Add((onOne, onOther));
+                    _indices.Add(segmentIndex);
+                    return true;
+                }
             }
 
             return false;
         }
+
+        // Kerf: whether the point is at an end of the segment, within the confusion distance. Two that cross at an end of each meet
+        // there, at one vertex with two points a rounding apart, and no halving parts them (decision 84452)
+        private static bool IsAtEnd(in Point2D point, in Segment segment) =>
+            Math.Min(point.DistanceSquaredTo(segment.Point1), point.DistanceSquaredTo(segment.Point2)) <= global::Kerf.Engine.Foundation.Precision.SquareConfusion();
 
         // Kerf: whether the point is on the segment between its ends, within the confusion distance. The triangulator then can't
         // tell which side of the link the node is on, and mostly leaves the face open, as where links cross
