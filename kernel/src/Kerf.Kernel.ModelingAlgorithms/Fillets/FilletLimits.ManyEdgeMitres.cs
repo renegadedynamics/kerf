@@ -329,7 +329,7 @@ internal static partial class FilletLimits
         {
             var warnings = new List<Diagnostic>();
             var parts = new List<Track>();
-            double tolerance = Math.Min(1e-3 * specs.Min(static s => Math.Min(s.Radius, s.EndRadius ?? s.Radius)), 1e-5);
+            double tolerance = Math.Min(1e-3 * specs.Min(static s => s.Least), 1e-5);
             foreach (List<bool[]> common in runs)
             {
                 var singles = new List<Track>();
@@ -495,7 +495,7 @@ internal static partial class FilletLimits
                 }
             }
             double tolerance = Math.Max(Tool.MaxTolerance(made, ShapeKind.Edge), Tool.MaxTolerance(made, ShapeKind.Vertex));
-            double least = own.Min(static s => Math.Min(s.Radius, s.EndRadius ?? s.Radius));
+            double least = own.Min(static s => s.Least);
             if (tolerance > least)
             {
                 return null;

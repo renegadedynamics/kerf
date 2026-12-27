@@ -574,7 +574,7 @@ internal partial class FilBuilder
                 }
 
                 Surface? surfcoin = fil.InternalSurface();
-                NoteFilling(fil);
+                NoteFilling(fil, vtx);
                 surfcoin.VReverse(); // revert to direction face surface;
                 _done = CompleteData(coin, surfcoin, fac, pCurveOnFace, surf, pCurveOnPiv, fdpiv.Orientation(), false, false,
                                                         false, false, false);

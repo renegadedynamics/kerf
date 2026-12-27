@@ -41,7 +41,8 @@ public static class FilletDiagnostics
     /// of the radius off what the rolling ball leaves, or stands where a mitre should (decision 87309). The message names the corner and says how far
     /// off it is; the values <c>off</c> and <c>radius</c> hold the figures, and the diagnostic's shapes are the corner's vertex, then the edges asked
     /// that meet there. Also where two edges held as splines, as a loft's, meet round a re-entrant corner and are mitred, though the ball
-    /// would turn on the corner (decision 87311): that one has no <c>off</c>.
+    /// would turn on the corner (decision 87311): that one has no <c>off</c>. And at a corner of any number of edges where rounds meet of which one
+    /// or more changes its radius, and the patch's edges are more than a hundredth of the radius off the faces beside them (decision 81123).
     /// </summary>
     public static DiagnosticCode CornerPatched { get; } = new("fillet.corner-patched");
 
@@ -87,9 +88,12 @@ public static class FilletDiagnostics
     public static DiagnosticCode PastFaceEnd { get; } = new("fillet.past-face-end");
 
     /// <summary>
-    /// A warning: the chamfer runs on past the end of its edge, into (or, on a concave edge, out past) a wall the edge ends at,
-    /// where it should stop and can't be stopped yet (decision 87802): <c>fillet.past-edge-end</c>. The message gives the point
-    /// the edge ends at and how far past the wall the chamfer goes, and the diagnostic's shapes are the edge and the walls.
+    /// A warning: the blend runs on past the end of its edge: <c>fillet.past-edge-end</c>. A chamfer, into (or, on a concave edge, out past) a
+    /// wall the edge ends at, where it should stop and can't be stopped yet (decision 87802): the message gives the point the edge ends at and
+    /// how far past the wall the chamfer goes, and the shapes are the edge and the walls. A round of varying radius, over something there that is
+    /// level with a face beside the edge, as the lower part of a step or a lug flush with a wall, which takes its corner too, or fills over it in
+    /// an inside edge (decisions 81121 and 81124): the shapes are the edges asked and a face of what it went over, and a smaller size may keep
+    /// clear of it.
     /// </summary>
     public static DiagnosticCode PastEdgeEnd { get; } = new("fillet.past-edge-end");
 
@@ -148,6 +152,27 @@ public static class FilletDiagnostics
 
     /// <summary>A warning: the surface of a fillet of changing radius has a crease where the rolling ball's path has a corner: <c>fillet.creased</c>.</summary>
     public static DiagnosticCode Creased { get; } = new("fillet.creased");
+
+    /// <summary>An error: edges of one chain of tangent edges were given different radius laws, or a law and a constant radius: a
+    /// law runs along the whole chain: <c>fillet.conflicting-radii</c>.</summary>
+    public static DiagnosticCode ConflictingRadii { get; } = new("fillet.conflicting-radii");
+
+    /// <summary>An error: a radius law on a closed chain of tangent edges ends at another radius than it starts at, where the
+    /// chain comes back to the same point: <c>fillet.law-not-closed</c>.</summary>
+    public static DiagnosticCode LawNotClosed { get; } = new("fillet.law-not-closed");
+
+    /// <summary>A warning: a radius asked to taper (<see cref="RadiusLaw.TaperToFit"/>) doesn't fit all along its chain of tangent
+    /// edges, and was made smaller where it doesn't: <c>fillet.tapered-to-fit</c>. The message says where along the chain and how
+    /// small it gets, its values <c>smallest-radius</c> and <c>position</c>.</summary>
+    public static DiagnosticCode TaperedToFit { get; } = new("fillet.tapered-to-fit");
+
+    /// <summary>
+    /// An information: how far a round of varying radius is from the surface its ball sweeps, measured on its faces against balls
+    /// solved apart from its construction: <c>fillet.round-measured</c>. Its shapes are the round's faces, and its value
+    /// <c>deviation</c> the largest distance found (<see cref="Kerf.FigureBasis.Measured"/>); for a round sized by its width
+    /// (<see cref="RadiusLaw.ChordWidth"/>) <c>width-deviation</c> is how far that is from the width asked, at most.
+    /// </summary>
+    public static DiagnosticCode RoundMeasured { get; } = new("fillet.round-measured");
 
     /// <summary>An error: no starting point was found for the fillet's surface: <c>fillet.no-starting-solution</c>.</summary>
     public static DiagnosticCode NoStartingSolution { get; } = new("fillet.no-starting-solution");

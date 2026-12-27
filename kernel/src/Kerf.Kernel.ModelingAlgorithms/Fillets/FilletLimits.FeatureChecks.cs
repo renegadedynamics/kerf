@@ -358,6 +358,107 @@ internal static partial class FilletLimits
         return null;
     }
 
+    // A point of the foot of what a gone face is part of, where that stood on some face, beside the edges or not, and isn't a blend's to take; else
+    // null (decision 81116). What the faces gone make up, taken apart at concave edges, stands where all it meets the rest at is concave edges
+    // and smooth ones it rises from. A blend of convex edges takes material only from the corners behind both faces of an edge and
+    // between the ends of its chain, so what stands there is its to take, as a post on the floor of a slot across the edge, if all of it is in one
+    private static Point3D? StandsOut(Neighbours neighbours, HashSet<Shape> beside, HashSet<Shape> gone, Face from, Asked blend)
+    {
+        var none = new HashSet<Shape>(ShapeHasher.Instance);
+        var group = new HashSet<Shape>(ShapeHasher.Instance) { from };
+        var next = new Queue<Face>([from]);
+        Point3D? foot = null;
+        while (next.TryDequeue(out Face face))
+        {
+            Cancellation.ThrowIfRequested();
+            foreach (Edge edge in face.AllEdges())
+            {
+                foreach (Face other in neighbours.Faces(edge).Where(f => !group.Contains(f)))
+                {
+                    int turn = Turn(neighbours, edge);
+                    if (turn != 1 && gone.Contains(other) && !beside.Contains(other))
+                    {
+                        group.Add(other);
+                        next.Enqueue(other);
+                        continue;
+                    }
+                    if (turn == -1 || (turn == 0 && !(SpotsOn(face, none) is { } own && own.Any(s => Above(other, edge, s.At)))))
+                    {
+                        return null;
+                    }
+                    foot ??= Tool.Pnt(edge.AllVertices()[0]);
+                }
+            }
+        }
+        if (foot is null)
+        {
+            return null;
+        }
+        (Edge Edge, double Reach)[] convex = [.. blend.Reaches.Where(r => Turn(neighbours, r.Edge) != 1)];
+        Dictionary<Shape, int> ends = convex.SelectMany(static r => r.Edge.AllVertices()).GroupBy(static v => (Shape)v, ShapeHasher.Instance)
+            .ToDictionary(static v => v.Key, static v => v.Count(), ShapeHasher.Instance);
+        return group.All(f => SpotsOn(ShapeCasts.Face(f), none) is { } spots && spots.All(s => convex.Any(r => Takes(r.Edge, r.Reach, s)))) || GoesIn(neighbours, beside, gone, group) ? null : foot;
+
+        // Behind both faces of the edge, and not past an end of its chain
+        bool Takes(Edge edge, double reach, in Spot spot)
+        {
+            Point3D at = spot.At;
+            double near = 2 * spot.Tolerance;
+            foreach (Face side in neighbours.Faces(edge))
+            {
+                if (Foot(new FaceSurfaceAdaptor(side), at, out _, out Point3D on, out Vector3D normal)
+                    && (at - on).Dot(Outward(side, normal)) > near + 2 * Tool.Tolerance(side))
+                {
+                    return false;
+                }
+            }
+            double distance = Distance(at, edge);
+            if (distance > reach + near)
+            {
+                return false;
+            }
+            Tool.Range(edge, out double first, out double last);
+            var curve = new EdgeCurveAdaptor(edge);
+            foreach ((double t, int way) in new[] { (first, -1), (last, 1) })
+            {
+                curve.D1(t, out Point3D end, out Vector3D along);
+                if (along.Magnitude > 0 && way * (at - end).Dot(along) / along.Magnitude > near && (at - end).Magnitude <= distance + near
+                    && edge.AllVertices().MinBy(v => (Tool.Pnt(v) - end).Magnitude) is var vertex && ends[vertex] < 2)
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+    }
+
+    // A hole's floor meets its wall as a boss's side meets the face it stands on. What is gone from rim to rim goes into the part, and its
+    // hole with it, where it meets the rest at convex edges only (review 4)
+    private static bool GoesIn(Neighbours neighbours, HashSet<Shape> beside, HashSet<Shape> gone, IReadOnlyCollection<Shape> group)
+    {
+        var all = new HashSet<Shape>(group, ShapeHasher.Instance);
+        var ask = new Queue<Shape>(group);
+        while (ask.TryDequeue(out Shape face))
+        {
+            foreach (Edge edge in face.AllEdges())
+            {
+                foreach (Face other in neighbours.Faces(edge).Where(f => !all.Contains(f)))
+                {
+                    if (gone.Contains(other) && !beside.Contains(other))
+                    {
+                        all.Add(other);
+                        ask.Enqueue(other);
+                    }
+                    else if (Turn(neighbours, edge) != -1)
+                    {
+                        return false;
+                    }
+                }
+            }
+        }
+        return true;
+    }
+
     // Of the ball's radius
     private const double Loosest = 2e-3;
 

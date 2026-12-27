@@ -37,7 +37,7 @@ internal class MakeFillet : LocalOperation
     private readonly FilBuilder _builder;
 
     /// <summary>Kerf (decision 2797): the corner filling furthest from its edges past their tolerance, or null.</summary>
-    internal (double Largest, double Tolerance, bool Measured)? CornerStrays => _builder.CornerStrays;
+    internal (double Largest, double Tolerance, bool Measured, Point3D At)? CornerStrays => _builder.CornerStrays;
     private readonly HashSet<Shape> _map = new(ShapeHasher.Instance);
 
     //=================================================================================================
@@ -121,6 +121,33 @@ internal class MakeFillet : LocalOperation
         if (ic != 0)
         {
             SetRadius(l, ic, iinC);
+        }
+    }
+
+    //=================================================================================================
+
+    /// <summary>
+    /// Adds the contour of <paramref name="e"/> with the radius <paramref name="law"/> along the whole of it, by length, in
+    /// the direction of <paramref name="e"/> as it is given; on a closed contour from where it starts (Kerf's own; lane VRF).
+    /// </summary>
+    internal void AddAlong(LawsFunction law, in Edge e)
+    {
+        _builder.Add(e);
+        int ic = _builder.Contains(e);
+        if (ic != 0)
+        {
+            _builder.SetRadiusAlong(law, ic, e);
+        }
+    }
+
+    /// <summary>As <see cref="AddAlong(LawsFunction, in Edge)"/>, laid on the contour as said.</summary>
+    internal void AddAlong(LawsFunction law, in Edge e, bool backwards, double start, Kerf.Fillets.RollingChain? rolling)
+    {
+        _builder.Add(e);
+        int ic = _builder.Contains(e);
+        if (ic != 0)
+        {
+            ((FilSpine)_builder.Value(ic)!).SetRadius(law, backwards, start, rolling);
         }
     }
 

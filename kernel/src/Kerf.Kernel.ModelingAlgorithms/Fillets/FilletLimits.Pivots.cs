@@ -46,7 +46,7 @@ internal static partial class FilletLimits
             {
                 return null;
             }
-            if (specs.All(s => s.EndRadius is null && s.Radius == specs[0].Radius) && BuildCorners(shape, specs) is { } all)
+            if (specs.All(s => !s.Varies && s.Radius == specs[0].Radius) && BuildCorners(shape, specs) is { } all)
             {
                 return all;
             }
@@ -55,7 +55,7 @@ internal static partial class FilletLimits
             // the faces' widths and arms hold them (decisions 1898, 2557), and each step is proved, the first against the planes
             EdgeFillet[] pivoting = [.. specs.Where(s => pivots.Any(p => p.One.IsSame(s.Edge) || p.Other.IsSame(s.Edge)))];
             EdgeFillet[] others = [.. specs.Where(s => !pivoting.Contains(s))];
-            if (others.Length == 0 || pivoting.Any(s => s.EndRadius is not null || s.Radius != pivoting[0].Radius)
+            if (others.Length == 0 || pivoting.Any(s => s.Varies || s.Radius != pivoting[0].Radius)
                 || pivoting.Any(p => others.Any(o => o.Edge.AllVertices().Any(v => p.Edge.AllVertices().Any(w => w.IsSame(v)))))
                 || BuildCorners(shape, pivoting) is not { IsDone: true } first)
             {

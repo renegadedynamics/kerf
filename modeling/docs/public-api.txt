@@ -496,6 +496,7 @@ public sealed record Kerf.Modeling.FacePick : IEquatable<FacePick>
 public enum Kerf.Modeling.FigureReference
   Boundary = 1
   Curves = 2
+  RollingBall = 3
 public class Kerf.Modeling.FilletPolyline : BaseWireObject, IEquatable<ModelShape>, IShape, IShape1D, IShape3D
   public FilletPolyline(IEnumerable<Point3D> points, IEnumerable<double> radii, bool close = false)
   public FilletPolyline(IEnumerable<Point3D> points, double radius, bool close = false)
@@ -507,7 +508,9 @@ public static class Kerf.Modeling.FilletShorthands
   public static Part Chamfer<T>(this T part, IEnumerable<Edge> edges, double distance, Angle angle, Face? reference = default, ChamferOptions? options = default) where T : ModelShape
   public static Part Chamfer<T>(this T part, IEnumerable<Edge> edges, double distance, ChamferOptions? options = default) where T : ModelShape
   public static Part Chamfer<T>(this T part, IEnumerable<Edge> edges, double distance, double secondDistance, Face? reference = default, ChamferOptions? options = default) where T : ModelShape
+  public static Part Fillet<T>(this T part, IEnumerable<Edge> edges, RadiusLaw law, ModelFilletOptions? options = default) where T : ModelShape
   public static Part Fillet<T>(this T part, IEnumerable<Edge> edges, double radius, ModelFilletOptions? options = default) where T : ModelShape
+  public static Part Fillet<T>(this T part, IEnumerable<EdgeFillet> edges, ModelFilletOptions? options = default) where T : ModelShape
   public static Sketch Chamfer2D(this Sketch sketch, IEnumerable<Vertex> vertices, double distance, double? secondDistance = default, Edge? reference = default)
   public static Sketch Fillet2D(this Sketch sketch, IEnumerable<Vertex> vertices, double radius)
 public static class Kerf.Modeling.FrameExtensions
@@ -1428,7 +1431,9 @@ public static class Kerf.Modeling.Operations
   public static Result<Part> Extrude(IShape profile, double amount, ModelExtrudeOptions? options = default)
   public static Result<Part> Extrude<T>(IEnumerable<T> faces, Until until, Shape target, ModelExtrudeOptions? options = default) where T : struct, IShape
   public static Result<Part> Extrude<T>(IEnumerable<T> faces, double amount, ModelExtrudeOptions? options = default) where T : struct, IShape
+  public static Result<Part> Fillet(IShape target, IEnumerable<Edge> edges, RadiusLaw law, ModelFilletOptions? options = default)
   public static Result<Part> Fillet(IShape target, IEnumerable<Edge> edges, double radius, ModelFilletOptions? options = default)
+  public static Result<Part> Fillet(IShape target, IEnumerable<EdgeFillet> edges, ModelFilletOptions? options = default)
   public static Result<Part> Hollow(Part target, double thickness, ModelOffsetOptions? options = default)
   public static Result<Part> MeshToSolid(IShape mesh, MeshSolidOptions? options = default)
   public static Result<Part> Offset(IEnumerable<Part> shapes, double amount, ModelOffsetOptions? options = default)

@@ -32,6 +32,26 @@ public static class FilletShorthands
         public Part Fillet(IEnumerable<Edge> edges, double radius, ModelFilletOptions? options = null) =>
             Shorthand(() => Operations.EdgeFilletOrThrow(part, edges, radius, options));
 
+        /// <summary>This 3D object with the edges filleted by a radius that varies along their chains of tangent edges, as
+        /// <see cref="Operations.Fillet(IShape, IEnumerable{Edge}, Kerf.Fillets.RadiusLaw, ModelFilletOptions?)"/> does.</summary>
+        /// <exception cref="ArgumentNullException"><paramref name="edges"/> or <paramref name="law"/> is null.</exception>
+        /// <exception cref="ArgumentOutOfRangeException">No edges are given.</exception>
+        /// <exception cref="ArgumentException">The object isn't 3D.</exception>
+        /// <exception cref="ModelingException">The fillet can't be built (<see cref="ModelingDiagnostics.FilletFailed"/>), or an
+        /// edge isn't this object's own (<see cref="ModelingDiagnostics.ForeignSelection"/>).</exception>
+        public Part Fillet(IEnumerable<Edge> edges, Kerf.Fillets.RadiusLaw law, ModelFilletOptions? options = null) =>
+            Shorthand(() => Operations.LawFilletOrThrow(part, edges, law, options));
+
+        /// <summary>This 3D object with each edge filleted as its own spec says, as
+        /// <see cref="Operations.Fillet(IShape, IEnumerable{Kerf.Fillets.EdgeFillet}, ModelFilletOptions?)"/> does.</summary>
+        /// <exception cref="ArgumentNullException"><paramref name="edges"/> is null.</exception>
+        /// <exception cref="ArgumentOutOfRangeException">No edges are given, or a radius isn't finite and more than zero.</exception>
+        /// <exception cref="ArgumentException">The object isn't 3D.</exception>
+        /// <exception cref="ModelingException">The fillet can't be built (<see cref="ModelingDiagnostics.FilletFailed"/>), or an
+        /// edge isn't this object's own (<see cref="ModelingDiagnostics.ForeignSelection"/>).</exception>
+        public Part Fillet(IEnumerable<Kerf.Fillets.EdgeFillet> edges, ModelFilletOptions? options = null) =>
+            Shorthand(() => Operations.EdgeFilletsOrThrow(part, edges, options));
+
         /// <summary>This 3D object with the edges chamfered by <paramref name="distance"/> on both faces.</summary>
         /// <exception cref="ArgumentNullException"><paramref name="edges"/> is null.</exception>
         /// <exception cref="ArgumentOutOfRangeException">No edges are given, or <paramref name="distance"/> isn't finite and more
