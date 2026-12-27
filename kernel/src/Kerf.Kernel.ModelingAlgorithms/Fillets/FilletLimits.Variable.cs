@@ -2,6 +2,7 @@
 
 using System.Collections.Immutable;
 using System.Globalization;
+using Kerf.Construction;
 using Kerf.Engine.Construction.Laws;
 using Kerf.Engine.Fillets.Api;
 using Kerf.Engine.Measurement;
@@ -389,7 +390,7 @@ internal static partial class FilletLimits
             fits = " A round that comes just to the end of a face part way along its chain would leave the face in two parts meeting at a point: it has to clear it." + fits;
         }
         Diagnostic refused = Diagnostic.Error(FilletDiagnostics.TooLarge,
-                $"{what} is too large for {Edges([chain.Given])}: at position {T(position)} along its chain, ({T(at.X)}, {T(at.Y)}, {T(at.Z)}), its radius is {T(tightest.Radius)}, and the most that fits there is {T(tightest.Room)}, where its contact comes to the end of a face beside the edge at ({T(tightest.At.X)}, {T(tightest.At.Y)}, {T(tightest.At.Z)}).{fits}")
+                $"{what} is too large for {Edges([chain.Given])}: at position {T(position)} along its chain, {LocalFrame.Said(at, T)}, its radius is {T(tightest.Radius)}, and the most that fits there is {T(tightest.Room)}, where its contact comes to the end of a face beside the edge at {LocalFrame.Said(tightest.At, T)}.{fits}")
             .WithShapes([(Shape)chain.Given])
             .WithValue("position", position).WithValue("radius", tightest.Radius).WithValue("room", tightest.Room);
         // The limit is the greatest radius the law scaled to fit really reaches (before review 2 the largest of its control
@@ -488,7 +489,7 @@ internal static partial class FilletLimits
         RollingChain.Frame(chain.Chain!.At(chain.Station(where)), chain.Station(where), out Point3D at, out _, out _);
         string ranges = string.Join(", ", parts.Take(4).Select(p => $"from {p.From:0.###} to {p.To:0.###}")) + (parts.Count > 4 ? $" and {parts.Count - 4} more" : "");
         return Diagnostic.Warning(FilletDiagnostics.TaperedToFit,
-                $"The fillet's radius of {T(asked)} doesn't fit all along the chain of tangent edges of {Edges([chain.Given])}: it is made smaller at positions {ranges} along the chain (0 to 1 by length), down to {T(smallest)} at ({T(at.X)}, {T(at.Y)}, {T(at.Z)}).")
+                $"The fillet's radius of {T(asked)} doesn't fit all along the chain of tangent edges of {Edges([chain.Given])}: it is made smaller at positions {ranges} along the chain (0 to 1 by length), down to {T(smallest)} at {LocalFrame.Said(at, T)}.")
             .WithShapes([(Shape)chain.Given])
             .WithValue("smallest-radius", smallest).WithValue("position", where);
     }
@@ -801,7 +802,7 @@ internal static partial class FilletLimits
             if (!(largest <= limit) && options.CheckResult)
             {
                 return ([], Diagnostic.Error(FilletDiagnostics.OffRound, string.Create(CultureInfo.InvariantCulture,
-                        $"The fillet on {Edges([chain.Named])}, its {chain.What}, came out {largest:G3} from the surface its ball sweeps, at ({at.X:G6}, {at.Y:G6}, {at.Z:G6}), where {limit:G3} is allowed (from the fit's tolerance and the radius): the ball may have come to rest on something beside the edge, or a face there bends more tightly than it."))
+                        $"The fillet on {Edges([chain.Named])}, its {chain.What}, came out {largest:G3} from the surface its ball sweeps, at {LocalFrame.Said(at, "G6")}, where {limit:G3} is allowed (from the fit's tolerance and the radius): the ball may have come to rest on something beside the edge, or a face there bends more tightly than it."))
                     .WithShapes([(Shape)chain.Named]).WithValue("deviation", largest));
             }
             Figure deviation = Figure.Measured(largest, scale);

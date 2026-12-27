@@ -595,12 +595,18 @@ public static partial class Operations
         log.Bring(target as ModelShape);
         if (shape.Dim != 3 || shape.IsShell())
             throw new LayerArgumentException("A fillet by edges takes a 3D object.", nameof(target));
+        return (Part)InFrame.Run(FilletsNear, WarningLog.OpenIn, shape, (IReadOnlyList<Kerf.Fillets.EdgeFillet>)specs, options).Object();
+    }
+
+    [NearOrigin]
+    private static Made FilletsNear(Shape shape, IReadOnlyList<Kerf.Fillets.EdgeFillet> specs, ModelFilletOptions? options)
+    {
         double smallest = specs.Min(static s => Math.Max(s.Radius, s.EndRadius ?? 0));
         // Measured where a radius varies or the edges' radii differ; edges all given one constant radius are the plain overload's
         // fillet, and stated as that is: the same solid isn't measured by one overload and unverified by the other
         bool measured = specs.Any(static s => s.Law is not null || s.EndRadius is not null) || specs.Any(s => s.Radius != specs[0].Radius);
         var newPart = TopoUtil.As3D(shape).FilletedByOrThrow(specs, (options ?? ModelFilletOptions.Default).KernelFor(shape, smallest) with { MeasureRounds = measured }, Assured.Rounds);
-        return (Part)new Part([newPart]).MadeBy(ModelHistory.Of([newPart]), CreditRule.Carry, "Fillet");
+        return new Made([newPart], static s => new Part(s), ModelHistory.Of([newPart]), CreditRule.Carry, "Fillet");
     }
 
     internal static Part LawFilletOrThrow(IShape target, IEnumerable<Edge> edges, Kerf.Fillets.RadiusLaw law, ModelFilletOptions? options = null)

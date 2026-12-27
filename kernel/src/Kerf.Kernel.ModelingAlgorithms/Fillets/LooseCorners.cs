@@ -1,6 +1,7 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using System.Globalization;
+using Kerf.Construction;
 using Kerf.Engine.Foundation;
 using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Adaptors;
@@ -143,11 +144,7 @@ internal static class LooseCorners
     private static Diagnostic Told(Loose corner, Diagnostic said) =>
         said.WithShapes([corner.Corner, .. corner.Edges.Select(static e => (Shape)e)]).WithValue("radius", corner.Radius).WithValue("off", corner.Off);
 
-    private static string At(Loose corner)
-    {
-        Point3D p = corner.Corner.Point;
-        return $"({Number(p.X, 6)}, {Number(p.Y, 6)}, {Number(p.Z, 6)})";
-    }
+    private static string At(Loose corner) => LocalFrame.Said(corner.Corner.Point, static c => Number(c, 6));
 
     private static string Number(double value, int digits = 2) => value.ToString("G" + digits, CultureInfo.InvariantCulture);
 }
