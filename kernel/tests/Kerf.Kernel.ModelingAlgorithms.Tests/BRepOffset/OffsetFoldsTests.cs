@@ -17,11 +17,11 @@ public class OffsetFoldsTests
     {
         BSplineCurve3D spline = BSplineCurve3D.Interpolate([new Point3D(0, 0, 0), new Point3D(3, 0.2, 0), new Point3D(6, 0, 0)]).Value;
         var curve = new OffsetCurve3D(spline, 0.01, Direction3D.UnitZ);
-        return Face.FromSurface(new ExtrusionSurface(curve, Direction3D.UnitZ), ((0, spline.LastParameter), (0, 4))).Value;
+        return Face.FromSurface(new ExtrusionSurface(curve, Direction3D.UnitZ), (new Interval(0, spline.LastParameter), new Interval(0, 4))).Value;
     }
 
     private static Face Plate(double y) =>
-        Face.FromSurface(new PlaneSurface(new Point3D(0, y, 0), Direction3D.UnitY), ((-20, 20), (-20, 20))).Value;
+        Face.FromSurface(new PlaneSurface(new Point3D(0, y, 0), Direction3D.UnitY), (new Interval(-20, 20), new Interval(-20, 20))).Value;
 
     private static Diagnostic? Told(Shape input, Shape result, double distance, Func<Shape, IEnumerable<Shape>> images) =>
         OffsetFolds.Untold(new OffsetFolds.Known(input, distance, [], default), 1e-6, result, images, "It");

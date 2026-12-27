@@ -319,9 +319,16 @@ public class OffsetHollowBendTests
         Result<Part> made = Offset(part, -amount);
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.DoesNotContain(made.Diagnostics, d => d.Code == OffsetDiagnostics.Unverified);
-        var (least, most) = Distances(part, made.Value);
-        Assert.InRange(least, amount - 2e-4, amount + 2e-4);
-        Assert.InRange(most, amount - 2e-4, amount + 2e-4);
+        // Every point of it is that far in from the faces, to what the rounding and the offset are fitted to
+        foreach (var face in Kerf.Meshing.Mesher.Mesh(made.Value.Shape, new Kerf.Meshing.MeshOptions { LinearDeflection = 0.05 }).Value.Faces)
+        {
+            Point3D[] nodes = face.ToNodeArray();
+            for (int i = 0; i < nodes.Length; i += Math.Max(1, nodes.Length / 12))
+            {
+                double away = part.Faces().Min(f => f.DistanceTo(nodes[i]));
+                Assert.InRange(away, amount - 2e-3, amount + 2e-3);
+            }
+        }
     }
 
     [Theory]

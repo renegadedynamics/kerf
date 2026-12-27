@@ -45,6 +45,7 @@ internal static class OffsetBends
                                                       Func<double, double, bool> inside, Func<double, double, (Point3D At, Vector3D Moved)?> evaluate, CancellationToken cancellationToken)
     {
         var places = new List<Place>();
+        double moved = Math.Abs(signed);
         while (true)
         {
             if (surface is TrimmedSurface trimmed)
@@ -65,6 +66,8 @@ internal static class OffsetBends
         {
             return (places, true);
         }
+        // Of an offset surface it is its own bend, not its basis's, that may pass by so much: d κ − 1 is |s| / d times s κ' − 1
+        double slack = Slack * Math.Min(1, moved / Math.Abs(signed));
         try
         {
             switch (surface)
@@ -74,19 +77,19 @@ internal static class OffsetBends
                     Vector3D z = Of(extruded.Direction);
                     var (x, y) = Across(z);
                     double v = (v0 + v1) / 2;
-                    bool all = Profile(extruded.BasisCurve, u0, u1, p => (p.Dot(x), p.Dot(y)), signed, turned: false, cancellationToken) is { } bends
+                    bool all = Profile(extruded.BasisCurve, u0, u1, p => (p.Dot(x), p.Dot(y)), signed, slack, turned: false, cancellationToken) is { } bends
                                && Add(bends.Bends, bends.All, u => (u, v), alongU: true);
                     return (places, all);
                 }
                 case RevolutionSurface turned when Meridian(turned, v0, v1) is { } plane:
                 {
                     double u = (u0 + u1) / 2;
-                    bool all = Profile(turned.BasisCurve, v0, v1, plane, signed, turned: true, cancellationToken) is { } bends
+                    bool all = Profile(turned.BasisCurve, v0, v1, plane, signed, slack, turned: true, cancellationToken) is { } bends
                                && Add(bends.Bends, bends.All, v => (u, v), alongU: false);
                     return (places, all);
                 }
                 case BezierSurface or BSplineSurface:
-                    return (places, Patches(GeomConvert.SurfaceToBSplineSurface(surface), u0, u1, v0, v1, signed, inside, evaluate, places, cancellationToken));
+                    return (places, Patches(GeomConvert.SurfaceToBSplineSurface(surface), u0, u1, v0, v1, signed, slack, inside, evaluate, places, cancellationToken));
                 default:
                     return (places, false);
             }
@@ -238,7 +241,7 @@ internal static class OffsetBends
 
     // Where a plane curve bends tighter than the distance on the side it is moved to: to the right of its way for a positive distance, as the normal of an
     // extruded surface is, and of one turned about the axis x = 0
-    private static (List<(double At, double Half)> Bends, bool All)? Profile(Curve3D curve, double from, double to, Func<Vector3D, (double X, double Y)> plane, double signed, bool turned,
+    private static (List<(double At, double Half)> Bends, bool All)? Profile(Curve3D curve, double from, double to, Func<Vector3D, (double X, double Y)> plane, double signed, double slack, bool turned,
                                                                             CancellationToken cancellationToken)
     {
         if (Arcs(curve, from, to) is not { } arcs)
@@ -266,7 +269,7 @@ internal static class OffsetBends
             {
                 return (bends, false);
             }
-            var (cleared, middle, most, size, turn) = cell.Bend2D(signed, turned);
+            var (cleared, middle, most, size, turn) = cell.Bend2D(signed, slack, turned);
             if (cleared)
             {
                 continue;
@@ -467,7 +470,7 @@ internal static class OffsetBends
 
         // Whether a plane curve nowhere bends tighter than the distance on its side; its curvature that way in its middle, the most it
         // can be, its length and how far it can turn
-        public (bool Cleared, double Middle, double Most, double Size, double Turn) Bend2D(double signed, bool turned)
+        public (bool Cleared, double Middle, double Most, double Size, double Turn) Bend2D(double signed, double slack, bool turned)
         {
             Span<Interval> p = stackalloc Interval[3], d1 = stackalloc Interval[3], d2 = stackalloc Interval[3];
             Span<double> middle = stackalloc double[3];
@@ -488,7 +491,7 @@ internal static class OffsetBends
                 double round = rise <= 0 ? 0 : near > 0 && speed.Low > 0 ? rise / (near * Math.Sqrt(speed.Low)) : double.PositiveInfinity;
                 most = Math.Max(most, round);
             }
-            return (most * distance <= 1 + Slack, here, most, size, turn);
+            return (most * distance <= 1 + slack, here, most, size, turn);
         }
 
         // The curvature towards the side moved to at a part of the way along, the greater of the two for a turned one; nought where it stops
@@ -663,7 +666,7 @@ internal static class OffsetBends
     }
 
     // The places a spline surface may bend tighter than the distance at, breadth first, so that a cell beside a bend already found is known
-    private static bool Patches(BSplineSurface spline, double u0, double u1, double v0, double v1, double signed, Func<double, double, bool> inside,
+    private static bool Patches(BSplineSurface spline, double u0, double u1, double v0, double v1, double signed, double slack, Func<double, double, bool> inside,
                                 Func<double, double, (Point3D At, Vector3D Moved)?> evaluate, List<Place> places, CancellationToken cancellationToken)
     {
         double distance = Math.Abs(signed);
@@ -686,7 +689,7 @@ internal static class OffsetBends
             {
                 Cancellation.ThrowIfRequested(cancellationToken);
             }
-            var bend = cell.Bend(signed, out bool alongU);
+            var bend = cell.Bend(signed, slack, out bool alongU);
             if (bend.Cleared)
             {
                 continue;
@@ -791,7 +794,7 @@ internal static class OffsetBends
 
         // Whether the surface nowhere bends tighter than the distance; its curvature that way in the middle, the most it can be there, its
         // point there and its sides, and which way to halve it
-        public (bool Cleared, double Middle, double Most, Point3D At, double SizeU, double SizeV) Bend(double signed, out bool alongU)
+        public (bool Cleared, double Middle, double Most, Point3D At, double SizeU, double SizeV) Bend(double signed, double slack, out bool alongU)
         {
             // The point and the derivatives in the middle, by the four-by-four of them the halvings leave
             Span<double> value = stackalloc double[4], du = stackalloc double[4], dv = stackalloc double[4], duu = stackalloc double[4], duv = stackalloc double[4], dvv = stackalloc double[4];
@@ -890,14 +893,14 @@ internal static class OffsetBends
                 double cross = Math.Max(between.High, -between.Low);
                 return first > 0 && last > 0 && first * last >= cross * cross;
             }
-            double asked = (1 + Slack) / distance;
+            double asked = (1 + slack) / distance;
             if (Clears(asked))
             {
                 return (true, middle, asked, at, sizeU, sizeV);
             }
             // Where the middle bends less than what is asked but nearly as much, the bounds above can take cells without end: how the length of a
             // derivative varies over the cell counts twice in them, in II and in I, though k I − II hardly varies at all
-            if (middle < asked && middle > 0.5 * asked && Math.Max(sizeU, sizeV) < distance)
+            if (middle * distance <= 1 && middle > 0.5 * asked && Math.Max(sizeU, sizeV) < distance)
             {
                 Interval[] slopes = Slopes(local, weight, rational, 1 / w, hs, a, b, aa, ab, bb, [nx, ny, nz], length, alpha, beta, gamma);
                 // k I − II is what it is in the middle, where I is one, and half a cell of its slopes each way
