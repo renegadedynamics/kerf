@@ -376,15 +376,16 @@ internal static class PointProof
             _asked = _covered = 0;
             int both = 0, first = 0, second = 0;
             int i = 1;
-            // One that none of the first points fell in can hardly gain enough in the rest (a vase and a rod's 4,096 took 17 s), so
-            // it is asked for under the faces first, and the rest only where that found any
+            // One that none of the first points fell in gains little in the rest (a vase and a rod's 4,096 took 17 s), so it is
+            // asked for under the faces first, and in the rest only at the points that fall in what is short
             for (; i <= Least || (i <= Most && Lowest() is > 0 and < Hits); i++)
             {
-                if (!Counted(At(i, one.Box, other.Box)))
+                if (!Counted(At(i, one.Box, other.Box), all: true))
                 {
                     return false;
                 }
             }
+            bool few = Lowest() < Hits;
             // A part too thin for those to fall in often is asked for just inside each solid's own faces, where it lies (decision
             // 87401): a ball of 5 in a ring's tube of 5, all but 0.014 of its 524
             foreach (int grid in (ReadOnlySpan<int>)[Coarse, Fine])
@@ -395,9 +396,9 @@ internal static class PointProof
                     return false;
                 }
             }
-            for (; i <= Most && Lowest() is > 0 and < Hits; i++)
+            for (; i <= Most && Lowest() < Hits; i++)
             {
-                if (!Counted(At(i, one.Box, other.Box)))
+                if (!Counted(At(i, one.Box, other.Box), all: false))
                 {
                     return false;
                 }
@@ -432,18 +433,31 @@ internal static class PointProof
                     }
                 }
             }
+            // Where the first points were ended early, the rest of them are among those the covered ones are a share of: the 512
+            // alone, with those along the crossings, refused a right union of a square boss and an oval one's foot
+            for (; few && i <= Most && _covered > Covered * _asked; i++)
+            {
+                if (!Counted(At(i, one.Box, other.Box), all: true))
+                {
+                    return false;
+                }
+            }
             return _covered <= Covered * _asked;
 
             int Lowest() => Math.Min(both, Math.Min(first, second));
 
             // Whether the result is right at a point, which is counted for the part it's in
-            bool Counted(Point3D point)
+            bool Counted(Point3D point, bool all)
             {
+                bool inOne = StateOf(one, point) == Containment.In, inOther = StateOf(other, point) == Containment.In;
+                if (!all && !(inOne && inOther ? both < Hits : inOne ? first < Hits : inOther && second < Hits))
+                {
+                    return true;
+                }
                 if (!Right(point))
                 {
                     return false;
                 }
-                bool inOne = StateOf(one, point) == Containment.In, inOther = StateOf(other, point) == Containment.In;
                 both += inOne && inOther ? 1 : 0;
                 first += inOne && !inOther ? 1 : 0;
                 second += inOther && !inOne ? 1 : 0;
