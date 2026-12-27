@@ -1085,8 +1085,12 @@ public static class ModelingDiagnostics
     /// <summary>
     /// A face given to <see cref="PatchOptions.TangentTo"/> holds none of the loop's edges, or an edge of the loop lies on
     /// two of the faces: the face (and edge) are its shapes. As a warning, an edge along part of one of the face's edges,
-    /// beside another matched to that face whole, couldn't be held tangent and was passed over (value <c>edge</c>, from 1,
-    /// in the order given; the edge and the face its shapes): <c>modeling.patch-tangent-face</c>.
+    /// beside another matched to that face whole, couldn't be held as asked and was passed over (value <c>edge</c>, from 1,
+    /// in the order given; the edge and the face its shapes). Then <c>angle</c> is how far, in degrees, the next edge leaves
+    /// the face at the corner, to compare with <see cref="PatchOptions.AngularTolerance"/>, or, where the patch couldn't be
+    /// made with the edge held, the largest crease left along it; and <c>error</c> is how differently, asked curvature
+    /// continuous, the next edge bends from the face there, relative as <see cref="PatchOptions.CurvatureTolerance"/> is:
+    /// <c>modeling.patch-tangent-face</c>.
     /// </summary>
     public static DiagnosticCode PatchTangentFace { get; } = new("modeling.patch-tangent-face");
 

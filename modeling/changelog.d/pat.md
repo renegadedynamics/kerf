@@ -59,7 +59,11 @@
     less. The patch moves by 0.03 to 0.13 mm at the median, by kind, and 0.46 mm at worst, up to 2.6 % of the loop's size.
   - Where the edge can't be held, the patch is as before, with the new warning `modeling.patch-tangent-face` naming the
     edge, and its crease stays (up to 45° on the loops tried). It can't be held where the loop's next edge leaves the face
-    at its end. No loop made before was refused.
+    at its end; the warning gives by how much, to compare with `AngularTolerance`. No loop made before was refused.
+  - Two such edges that can't be held together are both passed over, each with the warning, even where one alone could be
+    held (two of 20 raised loops between a U's walls).
+  - Asked `CurvatureTo`, such an edge is passed over too where the next edge only bends differently from the face. The
+    warning says so, and that `TangentTo` can hold it there.
   - `NetworkSurface` asked `TangentTo` or `CurvatureTo` still passes such an edge over, without a word.
   - Plates seldom hold such an edge (none of the five tried did): they pass it over, with the warning, and the crease stays.
   - Loops with two such edges take longer: raised ones between a U's walls 1.2 to 1.6 times at the median and 5.4 at

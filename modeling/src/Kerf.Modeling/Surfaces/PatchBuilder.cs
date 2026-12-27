@@ -874,56 +874,83 @@ internal static partial class PatchBuilder
         if (runs.Any(r => r.Beside))
             PassOver(runs, options, diagonal);
         var held = runs.Where(r => r.Beside).ToList();
-        if (held.Count > 0)
+        if (held.Count == 0)
+            return Built(request, applied, join, diagonal, runs);
+        // Such edges are held where the patch can be made with all of them held; where it can't, it is made with none, and
+        // that is said, with the crease each keeps. One of several might be held alone, but trying that took over
+        // twice as long (decision 84303)
+        try
         {
-            // Such an edge is held where the patch can be made so; where it can't, the patch is made without, and that is said
+            return Built(request, applied, join, diagonal, runs);
+        }
+        catch (ModelingException failure)
+        {
+            (Face Face, PatchReport Report) without;
             try
             {
-                return Built(request, applied, join, diagonal, runs);
+                without = Built(request, applied, join, diagonal, beside: false);
             }
-            catch (ModelingException failure)
+            catch (ModelingException)
             {
-                (Face, PatchReport) without;
-                try
-                {
-                    without = Built(request, applied, join, diagonal, beside: false);
-                }
-                catch (ModelingException)
-                {
-                    throw failure;
-                }
-                foreach (var run in held)
-                    PassedOver(run, run.Support!.Value, $"with it held the patch couldn't be made ({failure.Error.Code})");
-                return without;
+                throw failure;
             }
+            foreach (var run in held)
+            {
+                string others = string.Join(", ", held.Where(r => r != run).Select(r => (r.Index + 1).ToString(CultureInfo.InvariantCulture)));
+                string with = held.Count == 1 ? "it held" : $"it and edge{(held.Count == 2 ? "" : "s")} {others} held together";
+                double crease = Crease(without.Face, run);
+                PassedOver(run, run.Support!.Value, run.Curved, string.Create(CultureInfo.InvariantCulture,
+                    $"with {with} the patch couldn't be made ({failure.Error.Code}), and a crease of about {crease:G3}° is left there"), ("angle", crease));
+            }
+            return without;
         }
-        return Built(request, applied, join, diagonal, runs);
     }
 
-    // The edges along part of a face's edge, beside one matched to that face whole, that no surface can be tangent along as
-    // the loop meets at their corners: passed over, not tangent, and said
+    // The largest angle between the patch and the face the run lies on, as planes, 0 to 90°, at 17 points along it
+    private static double Crease(Face face, Run run)
+    {
+        if (!face.ToSurface().TryGetValue(out var surface))
+            return 0;
+        double most = 0;
+        for (int k = 0; k <= 16; k++)
+        {
+            var p = run.At(k / 16.0);
+            var (uv, _) = face.ParametersOf(p);
+            var d = surface.Derivatives(uv.X, uv.Y, 1);
+            var normal = d.DerivativeU.Cross(d.DerivativeV);
+            if (normal.Magnitude > 0 && NormalNear(run.Support!.Value, run.SupportEdge, p) is { } theirs)
+                most = Math.Max(most, LineAngle(normal, theirs));
+        }
+        return most;
+    }
+
+    // The edges along part of a face's edge, beside one matched to that face whole, that no surface can be held along as the
+    // loop meets at their corners: passed over, and said, with what is amiss there
     private static void PassOver(List<Run> runs, PatchOptions options, double size)
     {
+        string At(Run a) => Formatting.Point(a.End);
         while (true)
         {
-            var over = OverCorners(runs, options.AngularTolerance).Select(o => (o.A, o.B, Corner: o.A.End))
-                .Concat(CurvatureCorners(runs, size, options.CurvatureTolerance).Select(o => (o.A, o.B, Corner: o.A.End))).ToList();
-            var passed = over.SelectMany(o => new[] { (Run: o.A, o.Corner), (Run: o.B, o.Corner) }).Where(x => x.Run.Beside).DistinctBy(x => x.Run).ToList();
+            var over = OverCorners(runs, options.AngularTolerance).Select(o => (o.A, o.B, Value: ("angle", o.Angle), Why: (Func<Run, string>)(next => string.Create(CultureInfo.InvariantCulture,
+                    $"{(o.Reason == 1 ? $"the face edge {next.Index + 1} is asked tangent to leaves this one" : $"the loop's next edge, {next.Index + 1}, leaves the face")} by {o.Angle:G3}° at the corner {At(o.A)}, over the angular tolerance of {options.AngularTolerance.Degrees:G3}°, and no surface can follow both"))))
+                .Concat(CurvatureCorners(runs, size, options.CurvatureTolerance).Select(o => (o.A, o.B, Value: ("error", o.Error), Why: (Func<Run, string>)(next => string.Create(CultureInfo.InvariantCulture,
+                    $"{(o.Reason == 3 ? $"the face edge {next.Index + 1} is asked curvature continuous to bends" : o.Twist ? "the faces twist" : $"the loop's next edge, {next.Index + 1}, bends")} differently from the face at the corner {At(o.A)}, by {o.Error:G3} of the larger curvature, over the curvature tolerance of {options.CurvatureTolerance:G3}, and no surface can bend as both. Tangent to the face (TangentTo in place of CurvatureTo), it can be held at that corner"))))).ToList();
+            var passed = over.SelectMany(o => new[] { (Run: o.A, Next: o.B, o.Value, o.Why), (Run: o.B, Next: o.A, o.Value, o.Why) }).Where(x => x.Run.Beside).DistinctBy(x => x.Run).ToList();
             if (passed.Count == 0)
                 return;
-            foreach (var (run, corner) in passed)
+            foreach (var (run, next, value, why) in passed)
             {
-                var face = run.Support!.Value;
+                var (face, curved) = (run.Support!.Value, run.Curved);
                 (run.Support, run.SupportEdge, run.Match, run.Curved, run.Part, run.Beside) = (null, default, null, false, false, false);
-                PassedOver(run, face, $"the loop's next edge leaves the face at the corner {Formatting.Point(corner)}, where no surface can follow both");
+                PassedOver(run, face, curved, why(next), value);
             }
         }
     }
 
-    private static void PassedOver(Run run, Face face, string why) =>
+    private static void PassedOver(Run run, Face face, bool curved, string why, (string Name, double Value) figure) =>
         WarningLog.Raise(Diagnostic.Warning(ModelingDiagnostics.PatchTangentFace, string.Create(CultureInfo.InvariantCulture,
-                $"The patch isn't held tangent along edge {run.Index + 1} of its boundary, which lies along part of an edge of a face it is asked tangent to: {why}. Another edge of the boundary is held to that face."))
-            .WithValue("edge", run.Index + 1).WithShapes(run.Given, face));
+                $"The patch isn't held {(curved ? "curvature continuous" : "tangent")} along edge {run.Index + 1} of its boundary, which lies along part of an edge of a face it is asked {(curved ? "curvature continuous" : "tangent")} to: {why}. Another edge of the boundary is held to that face."))
+            .WithValue("edge", run.Index + 1).WithValue(figure.Name, figure.Value).WithShapes(run.Given, face));
 
     private static (Face Face, PatchReport Report) Built(Request request, AppliedTolerance applied, double join, double diagonal, List<Run> runs)
     {

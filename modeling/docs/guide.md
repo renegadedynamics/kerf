@@ -816,14 +816,16 @@ Result<Patch> dome = Patch.Make([rim2], new PatchOptions { TangentTo = [side] })
   edges, or edges lying along one. An edge along part of one, such as `edge.Trim(0, 0.5)`, is taken too.
   Beside an edge that is one of that face's edges whole, such a part is held (since 0.14.0) where the patch can be made so.
   Where it can't, as where the loop's next edge leaves the face at its end, or most often where the patch is a plate, it is
-  passed over and the crease there stays, with the warning `modeling.patch-tangent-face` naming the edge; the report's
-  `Edges` say which were held. The angle is
-  measured with a side, from 0° (the patch carries on smoothly from the face) to 180° (it folds back over it), so a
-  patch turned the wrong way is caught too. A patch that meets a face at more than `AngularTolerance` (0.01°) fails,
-  `modeling.patch-not-tangent`, with the angle: a cylinder's top asked tangent to its side would have to turn straight
-  down, which a plate can't, and a box's top asked tangent to itself along its rim would have to fold back. A corner
-  where two such edges' faces meet at an angle (a box's top asked tangent to its walls) can't be tangent to both, and
-  fails `modeling.patch-corner-overconstrained`, naming the corners.
+  passed over and the crease there stays, with the warning `modeling.patch-tangent-face` naming the edge and giving how far
+  the next edge leaves the face, to compare with `AngularTolerance`, or the crease left. Several that can't be held
+  together are all passed over, though one alone might be held. Asked `CurvatureTo`, such an edge is passed over too
+  where the next edge only bends differently from the face; `TangentTo` can still hold it. The report's `Edges` say
+  which were held. The angle is measured with a side, from 0° (the patch carries on smoothly from the face) to 180°
+  (it folds back over it), so a patch turned the wrong way is caught too. A patch that meets a face at more than
+  `AngularTolerance` (0.01°) fails, `modeling.patch-not-tangent`, with the angle: a cylinder's top asked tangent to
+  its side would have to turn straight down, which a plate can't, and a box's top asked tangent to itself along its
+  rim would have to fold back. A corner where two such edges' faces meet at an angle (a box's top asked tangent to its
+  walls) can't be tangent to both, and fails `modeling.patch-corner-overconstrained`, naming the corners.
 - **Curvature (G2).** `CurvatureTo` makes the patch tangent to each face along its edges and bending as the face bends
   there: the same normal curvature in every direction, which is the same curvature across the edge (Class-A style
   transitions, a hole closed so its highlights run on unbroken). It's measured densely along every such edge, over

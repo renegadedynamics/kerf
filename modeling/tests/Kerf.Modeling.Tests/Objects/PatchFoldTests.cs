@@ -258,6 +258,62 @@ public class PatchFoldTests
         var said = Assert.Single(made.Diagnostics, d => d.Code == ModelingDiagnostics.PatchTangentFace);
         Assert.False(said.IsError);
         Assert.Equal(4, Value(said, "edge"));
+        // How far it leaves, to compare with the angular tolerance
+        Assert.Equal(Math.Atan(rise / 10) * 180 / Math.PI, Value(said, "angle"), 1e-6);
+        Assert.Contains("the loop's next edge, 3, leaves the face", said.Message);
+    }
+
+    // A flat U and a loop between its walls: its floor whole, a part of each wall, and an edge raised between them
+    private static (Face Around, IShape[] Loop) RaisedU()
+    {
+        const double W = 11.53, Right = 5.88, Left = 3.61, Top = 15.56;
+        Point3D[] corners = [P(-9, -9, 0), P(W + 9, -9, 0), P(W + 9, Top, 0), P(W, Top, 0), P(W, 0, 0), P(0, 0, 0), P(0, Top, 0), P(-9, Top, 0)];
+        Face around = Patch.Make(corners.Select((p, i) => (IShape)new Line(p, corners[(i + 1) % 8]).Edges()[0])).Value.Faces()[0];
+        Edge floor = around.Edges().Single(e => e.PositionAt(0.5).DistanceTo(P(W / 2, 0, 0)) < 1e-9);
+        Edge over = ShapeFactory.FromCurve(new BSplineCurve3D([P(W, Right, 0), P(0.8 * W, 6.33, 0), P(W / 2, (Right + Left) / 2, -10.8), P(0.2 * W, 3.55, 0), P(0, Left, 0)], [0, 1], [5, 5], 4)).Value;
+        return (around, [floor, Line(P(W, 0, 0), P(W, Right, 0)), over, Line(P(0, Left, 0), P(0, 0, 0))]);
+    }
+
+    // Two walls of a U in part beside its whole floor, the loop's far edge raised so that no patch is made with both held:
+    // both are passed over, and each warning says that they couldn't be held together, not that either couldn't be alone (the
+    // left one could), with the crease left
+    [Fact]
+    public void Two_edges_along_parts_of_edges_that_cannot_both_be_held_are_said_together()
+    {
+        var (around, loop) = RaisedU();
+        var made = Patch.Make(loop, new PatchOptions { TangentTo = [around], Tolerance = 0.005, AngularTolerance = Angle.FromDegrees(0.05) });
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Equal(1, made.Value.Report.Edges.Count(e => e.TangentTo is not null));
+        var said = made.Diagnostics.Where(d => d.Code == ModelingDiagnostics.PatchTangentFace).ToDictionary(d => (int)Value(d, "edge"));
+        Assert.Equal([2, 4], said.Keys.Order());
+        Assert.Contains("with it and edge 4 held together the patch couldn't be made", said[2].Message);
+        Assert.Contains("with it and edge 2 held together the patch couldn't be made", said[4].Message);
+        Assert.InRange(Value(said[2], "angle"), 25, 32);
+        Assert.InRange(Value(said[4], "angle"), 18, 25);
+    }
+
+    // Asked curvature continuous, an edge is passed over where the next only bends otherwise than the face at the corner:
+    // it doesn't leave the face, and is held asked tangent, as the warning says
+    [Fact]
+    public void An_edge_passed_over_for_the_next_edges_bend_says_so_and_is_held_asked_tangent()
+    {
+        var (around, loop) = Notch();
+        // The far edge leaves along x in the L's plane, bending up at once; the right one leaves straight, bending only later
+        loop[1] = ShapeFactory.FromCurve(new BSplineCurve3D([P(10, 0, 0), P(10, 2.5, 0), P(10, 5, 0), P(10, 7.5, 2), P(10, 10, 2)], [0, 1], [5, 5], 4)).Value;
+        loop[2] = ShapeFactory.FromCurve(new BSplineCurve3D([P(0, 10, 0), P(3, 10, 0), P(7, 10, 2), P(10, 10, 2)], [0, 1], [4, 4], 3)).Value;
+        var options = new PatchOptions { Tolerance = 0.005, AngularTolerance = Angle.FromDegrees(0.05), CurvatureTolerance = 0.05 };
+        var curved = Patch.Make(loop, options with { CurvatureTo = [around] });
+        Assert.True(curved.IsSuccess, curved.Error?.Message);
+        Assert.Null(curved.Value.Report.Edges[3].TangentTo);
+        var said = Assert.Single(curved.Diagnostics, d => d.Code == ModelingDiagnostics.PatchTangentFace);
+        Assert.Contains("the loop's next edge, 3, bends differently from the face", said.Message);
+        Assert.Contains("TangentTo in place of CurvatureTo", said.Message);
+        Assert.DoesNotContain("leaves", said.Message);
+        Assert.True(Value(said, "error") > 0.05);
+        var tangent = Patch.Make(loop, options with { TangentTo = [around] });
+        Assert.True(tangent.IsSuccess, tangent.Error?.Message);
+        Assert.InRange(tangent.Value.Report.Edges[3].TangentAngle!.Value.Degrees, 0, 0.05);
+        Assert.DoesNotContain(tangent.Diagnostics, d => d.Code == ModelingDiagnostics.PatchTangentFace);
     }
 
     // A notch in a tube's wall, its arc whole and part of the upright beside it, asked as a plate, which can't be made with
