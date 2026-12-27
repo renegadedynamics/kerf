@@ -41,7 +41,8 @@ public static class FilletDiagnostics
     /// of the radius off what the rolling ball leaves, or stands where a mitre should (decision 87309). The message names the corner and says how far
     /// off it is; the values <c>off</c> and <c>radius</c> hold the figures, and the diagnostic's shapes are the corner's vertex, then the edges asked
     /// that meet there. Also where two edges held as splines, as a loft's, meet round a re-entrant corner and are mitred, though the ball
-    /// would turn on the corner (decision 87311): that one has no <c>off</c>.
+    /// would turn on the corner (decision 87311): that one has no <c>off</c>. And at a corner of any number of edges where rounds meet of which one
+    /// or more changes its radius, and the patch's edges are more than a hundredth of the radius off the faces beside them (decision 81123).
     /// </summary>
     public static DiagnosticCode CornerPatched { get; } = new("fillet.corner-patched");
 
@@ -88,7 +89,7 @@ public static class FilletDiagnostics
 
     /// <summary>
     /// A round of varying radius goes on past the end of an edge, over something there that is level with a face beside the edge, as the lower
-    /// part of a step or a lug flush with a wall, and takes its corner too. A warning with the edges and a face of what it went over: that
+    /// part of a step or a lug flush with a wall, and takes its corner too, or fills over it in an inside edge. A warning with the edges and a face of what it went over: that
     /// may not be what was wanted, and a smaller size may keep clear of it.
     /// </summary>
     public static DiagnosticCode PastEdgeEnd { get; } = new("fillet.past-edge-end");

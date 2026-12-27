@@ -48,10 +48,11 @@
   a word,** where it is flush with a face beside the edge or stands on a rounded corner or a ledge. It is as in 0.13. A law refuses these, or builds with
   the warning `fillet.past-edge-end` over what is flush with a wall.
 - **A radius to an end radius says when something beside its edges is gone** (warning `fillet.reaches-feature`), or when it goes on past the end of an
-  edge, over a step lower than it is deep or a lug flush with a wall (warning `fillet.past-edge-end`, which laws have too; decision 81121). The
-  result is as it was.
-- A fillet of varying radius whose corner came apart, with an edge off its curve by a good part of the radius, is refused
-  (`kerf.invalid-result`); it was given as valid (decision 81123).
+  edge, over a step lower than it is deep or a lug flush with a wall or, in an inside edge, with the floor (warning `fillet.past-edge-end`, which laws
+  have too; decisions 81121 and 81124). The result is as it was. A constant radius does the same without a word, as in 0.13.
+- **A corner where rounds of varying radii meet, which OCCT fills with a patch only near them, says how far off it is** (warning
+  `fillet.corner-patched`) where that is more than a hundredth of the radius. One that came apart, an edge more than a tenth of the radius off its
+  faces, is refused (`kerf.invalid-result`); it was given as valid (decision 81123).
 - The warning that a corner's filling is off its edges, or couldn't be confirmed, names the corner (decision 81123).
 - **A fillet by a law, or with an end radius, that reaches a pocket or a hole is cut through by it,** as one of a constant radius is
   (decision 81119). Beside a boss it is refused with the scale at which it fits.

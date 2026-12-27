@@ -224,6 +224,52 @@ public partial class VariableFilletTests
         }
     }
 
+    /// <summary>A corner whose radii vary is filled near its rounds, not on them: built, as every release has, and said with the corner and how far off.</summary>
+    [Theory]
+    [InlineData(new double[] { 3, 3, 3 }, new double[] { 3, 3, 4 })]
+    [InlineData(new double[] { 3, 4, 5 }, new double[] { 5, 4, 1 })]
+    [InlineData(new double[] { 5.4, 4.3, 1.3 }, new double[] { 2.8, 1.2, 5.2 })]
+    public void A_loose_corner_of_two_radii_is_built_and_said(double[] near, double[] far)
+    {
+        Shape box = Block(0, 0, 0, 60, 40, 20);
+        Edge[] edges = [EdgeAt(box, new Point3D(30, 0, 20), new Vector3D(1, 0, 0)), EdgeAt(box, new Point3D(0, 20, 20), new Vector3D(0, 1, 0)), EdgeAt(box, new Point3D(0, 0, 10), new Vector3D(0, 0, 1))];
+        Result<ShapeWithHistory<Shape>> made = box.Fillet([.. edges.Select((e, i) => new EdgeFillet(e, near[i], near[i] == far[i] ? null : far[i]))]);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.True(made.Value.Shape.Validate().IsValid);
+        Diagnostic said = Assert.Single(made.Diagnostics, static d => d.Code == FilletDiagnostics.CornerPatched);
+        output.WriteLine(said.Message);
+        Assert.Contains("(0, 0, 20)", said.Message, StringComparison.Ordinal);
+        Assert.True(said.TryGetValue("off", out _));
+    }
+
+    /// <summary>All twelve edges of a box by 3, one of them from 3 to 4, which every release before built.</summary>
+    [Fact]
+    public void Every_edge_of_a_box_with_one_of_two_radii_is_built()
+    {
+        Shape box = Block(0, 0, 0, 60, 40, 20);
+        Edge[] edges = [.. box.AllEdges()];
+        Result<ShapeWithHistory<Shape>> made = box.Fillet([new EdgeFillet(edges[0], 3, 4), .. edges.Skip(1).Select(static e => new EdgeFillet(e, 3))]);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.NotEmpty(made.Diagnostics.Where(static d => d.Code == FilletDiagnostics.CornerPatched));
+    }
+
+    /// <summary>A fill in an inside edge goes on over a lug flush with the floor past the edge's end, and says so; clear of the lug it doesn't.</summary>
+    [Theory]
+    [InlineData(2.69, true)]
+    [InlineData(1, false)]
+    public void A_fill_that_goes_on_over_a_lug_says_so(double radius, bool over)
+    {
+        Shape lower = Block(0, 0, 0, 80, 60, 20), upper = Block(0, 25, 0, 80, 60, 45), lug = Block(79, 16.5, 12, 90, 23.14, 20);
+        Shape part = lower.Fuse(upper).Value.Shape.Fuse(lug).Value.Shape.Simplify().Value.Shape;
+        Edge edge = Near(part, new Point3D(40, 25, 20));
+        foreach (EdgeFillet asked in new[] { EdgeFillet.Along(edge, RadiusLaw.Smooth(0.9 * radius, radius)), new EdgeFillet(edge, radius, 0.9 * radius), new EdgeFillet(edge, 0.9 * radius, radius) })
+        {
+            Result<ShapeWithHistory<Shape>> made = part.Fillet([asked]);
+            Assert.True(made.IsSuccess, made.Error?.Message);
+            Assert.Equal(over, made.Diagnostics.Any(static d => d.Code == FilletDiagnostics.PastEdgeEnd));
+        }
+    }
+
     /// <summary>A law changes no face but those beside its edges and next to them; two radii, which built so before the laws, say what is gone.</summary>
     [Theory]
     [InlineData(4.5, 5)]

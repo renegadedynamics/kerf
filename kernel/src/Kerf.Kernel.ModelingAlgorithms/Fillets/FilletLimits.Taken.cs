@@ -78,12 +78,19 @@ internal static partial class FilletLimits
                 return null;
             }
         }
-        if (changed.All(f => beside.Contains(f) || f.AllVertices().Any(v => corners.Contains(v))))
+        (Wedge Wedge, Kerf.Topology.Vertex End, FaceSurfaceAdaptor[] Faces)[] ends = [.. OpenEnds()];
+        bool adjoining = changed.All(f => beside.Contains(f) || f.AllVertices().Any(v => corners.Contains(v)));
+        if (adjoining && ends.Length == 0)
         {
             return null;
         }
 
         List<Closer> closers = Closers(shape, result, blend, wedges, beside);
+        over = FillsPast();
+        if (adjoining)
+        {
+            return null;
+        }
         var runsOn = new Dictionary<(Shape Side, Shape Face), bool>();
         var edges = new HashSet<Shape>(shape.AllEdges().Select(static e => (Shape)e), ShapeHasher.Instance);
         foreach (Face face in changed.Where(f => !beside.Contains(f)))
@@ -129,17 +136,64 @@ internal static partial class FilletLimits
         }
         return null;
 
-        // A law may change the faces beside its edges and those next to them, which it can't take whole; and a feature's, shown right (81116)
+        // A law may change the faces beside its edges and those next to them or at the edges' ends, which it can't take whole; and a feature's, shown right (81116)
         Diagnostic? Elsewhere()
         {
             foreach (Face face in changed.Where(f => !beside.Contains(f)))
             {
-                if (!face.AllEdges().Any(e => neighbours.Faces(e).Any(f => beside.Contains(f))) || !made.Left(face).Any())
+                if (!(face.AllEdges().Any(e => neighbours.Faces(e).Any(f => beside.Contains(f))) || face.AllVertices().Any(v => corners.Contains(v))) || !made.Left(face).Any())
                 {
                     Spot[] spots = [.. SpotsOn(face, new HashSet<Shape>(ShapeHasher.Instance)) ?? []];
                     Containment[] states = [.. spots.Select(s => made.State(s))];
                     int at = Array.FindIndex(states, static s => s is Containment.In or Containment.Out);
                     return Lost(face, at >= 0 ? spots[at].At : Tool.Pnt(face.AllVertices()[0]), at >= 0 && states[at] == Containment.In);
+                }
+            }
+            return null;
+        }
+
+        // The ends of the concave edges where no other blended edge goes on, with the faces the edge ends at
+        IEnumerable<(Wedge, Kerf.Topology.Vertex, FaceSurfaceAdaptor[])> OpenEnds()
+        {
+            foreach (Wedge wedge in wedges.Where(static w => w.Turn > 0))
+            {
+                foreach (Kerf.Topology.Vertex end in wedge.Edge.AllVertices())
+                {
+                    if (!wedges.Any(w => !w.Edge.IsSame(wedge.Edge) && w.Edge.AllVertices().Any(v => v.IsSame(end))))
+                    {
+                        Face[] at = [.. shape.AllFaces().Where(f => !beside.Contains(f) && f.AllVertices().Any(v => v.IsSame(end)))];
+                        if (at.Length > 0)
+                        {
+                            yield return (wedge, end, [.. at.Select(static f => new FaceSurfaceAdaptor(f))]);
+                        }
+                    }
+                }
+            }
+        }
+
+        // A fill in a concave edge changes only the faces beside it, where what it goes on over past the edge's end is of one of them, as a lug
+        // flush with the floor: so its own borders are asked whether they pass every face the edge ends at (81124)
+        Diagnostic? FillsPast()
+        {
+            foreach ((Wedge wedge, Kerf.Topology.Vertex end, FaceSurfaceAdaptor[] faces) in ends)
+            {
+                foreach (Closer closer in closers.Where(c => c.Wedges.Contains(wedge)))
+                {
+                    foreach (Edge border in closer.Ends.Select(static e => e.Edge))
+                    {
+                        Tool.Range(border, out double first, out double last);
+                        var curve = new EdgeCurveAdaptor(border);
+                        double slack = Tolerance + 2 * (closer.Tolerance + Tool.Tolerance(border));
+                        for (int i = 0; i < BorderSamples; i++)
+                        {
+                            Point3D at = curve.Value(first + (last - first) * (i + 0.5) / BorderSamples);
+                            if (faces.All(f => SideOf(f, at) is var side && Math.Abs(side) > slack && side * EdgeSide(wedge, f, at, slack) < 0)
+                                && (at - Tool.Pnt(end)).Magnitude <= Distance(at, wedge.Edge) + slack)
+                            {
+                                return RunsOver(wedge.Sides.MinBy(s => Math.Abs(SideOf(s.Surface, at))).Face, at, true);
+                            }
+                        }
+                    }
                 }
             }
             return null;
@@ -164,10 +218,10 @@ internal static partial class FilletLimits
             return best;
         }
 
-        Diagnostic RunsOver(Face face, in Point3D at) =>
+        Diagnostic RunsOver(Face face, in Point3D at, bool fills = false) =>
             Diagnostic.Warning(FilletDiagnostics.PastEdgeEnd,
                 $"The {blend.What} with a {SizeName(blend)} of {blend.Largest:G6} on {Edges(blend.Edges)} goes on past the end of {(blend.Edges.Length == 1 ? "the edge" : "one")}, "
-                + $"over what is level there with a face beside it, at {At(at)}, and takes from that too. A smaller {SizeName(blend)} may keep clear of it.")
+                + $"over what is level there with a face beside it, at {At(at)}, and {(fills ? "fills over" : "takes from")} that too. A smaller {SizeName(blend)} may keep clear of it.")
                 .WithShapes([.. blend.Edges.Select(static e => (Shape)e), face]);
 
         Diagnostic Said(Face face, in Point3D at, bool buried) =>

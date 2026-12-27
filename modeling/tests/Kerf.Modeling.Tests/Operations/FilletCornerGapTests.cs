@@ -266,7 +266,8 @@ public class FilletCornerGapTests
     }
 
     // Two rounds that widen by 1.4 along their edges, whose corner's patch was 3.9 of the radius off: their mitre now (decision 87306). Every
-    // point of each round near the corner has a ball, of a radius that round has, that touches it and rests on the two faces beside its edge
+    // point of each round near the corner has a ball, of a radius that round has, that touches it and rests on the two faces beside its edge. The
+    // big round goes on past its edge's end as far as the mitre, where its radius keeps growing as it did: up to 1.45 (decision 81125)
     [Fact]
     public void Widening_rounds_meet_in_the_miter()
     {
@@ -288,7 +289,7 @@ public class FilletCornerGapTests
             for (int k = 0; k < near.Count; k += Math.Max(1, near.Count / 60))
             {
                 var n = face.NormalAt(near[k]);
-                double off = rests.SelectMany(r => Enumerable.Range(0, 101).Select(i => r.R * (0.99 + 0.42 * i / 100)).SelectMany(q => new[] { -q, q })
+                double off = rests.SelectMany(r => Enumerable.Range(0, 101).Select(i => r.R * (0.99 + 0.46 * i / 100)).SelectMany(q => new[] { -q, q })
                                                              .Select(q => r.Faces.Max(f => Math.Abs(FromSurface(f, near[k] + q * new Vector3D(n.X, n.Y, n.Z)) - Math.Abs(q))) / Math.Abs(q))).Min();
                 Assert.InRange(off, 0, 0.01);
                 seen++;

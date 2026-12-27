@@ -35,7 +35,7 @@ internal static class PatchedCorners
 
     private static Diagnostic Reason(PatchedCorner corner, Shape shape, EdgeFillet[] specs)
     {
-        string size = specs.All(s => s.EndRadius is null && s.Radius == specs[0].Radius) ? $" with a radius of {Number(specs[0].Radius)}" : "";
+        string size = specs.All(s => !s.Varies && s.Radius == specs[0].Radius) ? $" with a radius of {Number(specs[0].Radius)}" : "";
         string where = corner.Rounds < 2 ? "where one of them ends at a corner"
             : $"where two of them meet at a corner{(FilletLimits.MeetAtDifferentAngles(shape, AtCorner(corner, specs)) ? " at different angles" : "")}";
         return Told(corner, specs, Diagnostic.Error(FilletDiagnostics.Failed,
