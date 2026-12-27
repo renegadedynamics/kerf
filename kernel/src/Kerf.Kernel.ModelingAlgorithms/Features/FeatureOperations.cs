@@ -6,6 +6,7 @@ using Kerf.Engine.Features;
 using Kerf.Engine.Features.Api;
 using Kerf.Engine.Features.Draft;
 using Kerf.Engine.Foundation;
+using Kerf.Engine.Topology;
 using Kerf.Geometry;
 using Kerf.Topology;
 
@@ -112,6 +113,42 @@ public static class FeatureOperations
         return (made, done);
     }
 
+    // What was drafted, unless a face of it now crosses one it isn't beside: a side drafted in past a hole was given with the hole's wall
+    // standing out of it, valid to the check of each face by itself (decision 88302)
+    private static Result<ShapeWithHistory<Shape>> CrossingNothing(Shape s, (Face Face, double Angle)[] list, Result<ShapeWithHistory<Shape>> made)
+    {
+        if (!made.TryGetValue(out ShapeWithHistory<Shape>? done))
+        {
+            return made;
+        }
+        CancellationToken cancellationToken = Cancellation.Effective(default);
+        using InexactFits.Scope fits = InexactFits.Watch();
+        try
+        {
+            // First whether a face drafted, or beside one, comes near any it shares no corner with: most drafts end here, for next to nothing
+            Face[] after = [.. done.Shape.AllFaces()];
+            var corners = new HashSet<Shape>(list.SelectMany(p => done.History.Modified(p.Face).Concat(done.History.Generated(p.Face)).Append(p.Face)).SelectMany(static f => f.AllVertices()).Select(static v => (Shape)v),
+                                             ShapeComparer<Shape>.Same);
+            bool[] changed = [.. after.Select(f => f.AllVertices().Any(v => corners.Contains(v)))];
+            BoundingBox[] boxes = [.. after.Select(Offsets.MovedFacesMeet.BoxOf)];
+            if (!Enumerable.Range(0, after.Length).Any(i => changed[i] && Enumerable.Range(0, after.Length).Any(j =>
+                    j != i && !(changed[j] && j < i) && boxes[i].Intersects(boxes[j]) && !Offsets.MovedFacesMeet.SharesVertex(after[i], after[j])
+                    && Offsets.MovedFacesMeet.Between(after[i], after[j]) != Offsets.MovedFacesMeet.Meeting.Apart)))
+            {
+                return made;
+            }
+            return Offsets.MovedFacesMeet.Problem(s, ShapeCasts.Solid(s), [.. list.Select(static p => p.Face)], 1, done.Shape, done.History, cancellationToken, limits: false)
+                is { IsError: true } met
+                ? Result<ShapeWithHistory<Shape>>.Failure([Diagnostic.Error(FeatureDiagnostics.DraftFaceFailed,
+                    "The draft couldn't be built: at this angle two of the solid's faces, one of them drafted or beside a drafted one, would meet where they didn't.").WithShapes(met.Shapes)])
+                : made;
+        }
+        catch (Exception e) when (ExpectedFailures.Is(e) || Refusal.IsFailure(e))
+        {
+            return made;
+        }
+    }
+
     // The draft made by what its faces turn through, added or taken away: for one whose solid gains or loses faces, edges or corners (decision 88302)
     private static Result<ShapeWithHistory<Shape>> DraftedThrough(Shape s, (Face Face, double Angle)[] list, Direction3D pullDirection, Plane3D plane)
     {
@@ -180,8 +217,13 @@ public static class FeatureOperations
             {
                 made = Drafted(s, list, pullDirection, neutralPlane, keepsJoints: false).Made;
             }
-            // Where the solid's faces, edges or corners change, by what the faces turn through (decision 88302)
-            return made.IsSuccess || s.Type != ShapeKind.Solid ? made : DraftedThrough(s, list, pullDirection, neutralPlane) is { IsSuccess: true } through ? through : made;
+            if (s.Type != ShapeKind.Solid)
+            {
+                return made;
+            }
+            // Where the solid's faces, edges or corners change, or it would pass through itself, by what the faces turn through (decision 88302)
+            made = CrossingNothing(s, list, made);
+            return made.IsSuccess ? made : CrossingNothing(s, list, DraftedThrough(s, list, pullDirection, neutralPlane)) is { IsSuccess: true } through ? through : made;
         }
 
         /// <summary>The shape with <paramref name="profile"/>, a face on <paramref name="sketchFace"/> (a face of the

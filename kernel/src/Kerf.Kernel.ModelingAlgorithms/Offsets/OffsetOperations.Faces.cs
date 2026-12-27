@@ -165,7 +165,7 @@ public static partial class OffsetOperations
     {
         var taken = new List<MoveWay>();
         Result<ShapeWithHistory<Shape>> first = Try(anew: false, taken);
-        if (first.IsSuccess || taken.Count == 0 || taken[0] == MoveWay.Anew)
+        if (first.IsSuccess || taken.Count == 0 || taken[0] is MoveWay.Anew or MoveWay.Through)
         {
             return first;
         }
@@ -372,7 +372,7 @@ public static partial class OffsetOperations
             var doubted = new List<Face>();
             (string Why, IEnumerable<Shape> Shapes)? problem = made is null
                 ? (why!, of < 0 ? faces.Select(static f => (Shape)f) : [faces[of]])
-                : Unswept(sharp, faces, images, made, distance, doubted, range);
+                : Unswept(sharp, faces, images, made, way, distance, doubted, range);
             if (problem is null)
             {
                 unsure.AddRange(doubted);
@@ -394,7 +394,7 @@ public static partial class OffsetOperations
     // Why a solid with its faces moved isn't what they sweep, or null: the volume what the moved faces' areas between give. The solid swept
     // by faces moved along their normals has a volume of their area at each distance on the way, added up. That lies between the areas
     // before and after, times the distance, but where the area grows and then shrinks (decision 3738)
-    private static (string Why, IEnumerable<Shape> Shapes)? Unswept(Shape sharp, Face[] faces, List<Face> images, SharpMove made, double distance, List<Face> unsure,
+    private static (string Why, IEnumerable<Shape> Shapes)? Unswept(Shape sharp, Face[] faces, List<Face> images, SharpMove made, MoveWay way, double distance, List<Face> unsure,
                                                                     ProgressRange range)
     {
         double before = AreaOf(images), after = made.Area;
@@ -402,8 +402,11 @@ public static partial class OffsetOperations
         double change = MeasureOperations.IntegrateVolumeOrThrow(made.Solid, FacesPrecise) - volumeBefore, size = Math.Abs(distance);
         double low = Math.Min(before, after), high = Math.Max(before, after), slack = 1e-6 * high * size + 1e-9 * volumeBefore;
         bool between = change * Math.Sign(distance) >= low * size - slack && change * Math.Sign(distance) <= high * size + slack;
-        (Face Face, bool? Swept)[] gone = [.. made.Gone.Select(f => (f, SweptOver(f, sharp, images, made, distance))).Where(static g => g.Item2 != true)];
-        if ((!between || gone.Length > 0) && !SweptByAreasBetween(sharp, images, distance, before, after, change, slack, range))
+        (Face Face, bool? Swept)[] gone = [.. made.Gone.Select(f => (f, StillCrossed(f) ? false : SweptOver(f, sharp, images, made, distance))).Where(static g => g.Item2 != true)];
+        // (the areas on the way are exact among flat faces, and an estimate elsewhere: too loose to overrule a point shown not to be swept, as
+        // where a round side moved in to 0.065 short of a notch's floor lost the notch)
+        if ((!between || gone.Length > 0) && (gone.Any(static g => g.Swept == false) && !AmongFlat(sharp, images)
+                                              || !SweptByAreasBetween(sharp, images, way, distance, before, after, change, slack, range)))
         {
             if (gone.Any(static g => g.Swept == false))
             {
@@ -418,6 +421,9 @@ public static partial class OffsetOperations
             unsure.AddRange(gone.Select(static g => g.Face));
         }
         return null;
+
+        // (points alone miss a nick between them: a face that crosses a moved one where it now is hasn't been swept over whole)
+        bool StillCrossed(Face face) => made.Moved.Any(m => MovedFacesMeet.Between(m, face) == MovedFacesMeet.Meeting.Crossing);
     }
 
     // The faces' area, each to AreaPrecise's error, a tenth of what the slack allows for: by a fixed number of points, as
@@ -428,16 +434,18 @@ public static partial class OffsetOperations
     // faces have corners that move evenly, so an area that is a quadratic in the distance, whose sum Simpson's rule gives exactly from
     // the area halfway. Any other's isn't, so its quarters are taken too, and the sum held to within what they changed it by, many
     // times what they leave. The faces are moved that far to measure them: work done only for a solid otherwise refused
-    private static bool SweptByAreasBetween(Shape sharp, List<Face> images, double distance, double before, double after, double change, double slack, ProgressRange range)
+    private static bool SweptByAreasBetween(Shape sharp, List<Face> images, MoveWay way, double distance, double before, double after, double change, double slack, ProgressRange range)
     {
-        double? Area(double part) => Ways(sharp, images, distance * part, anew: false, range).FirstOrDefault(static w => w.Made is not null).Made?.Area;
+        // (part of the way by what they pass through says nothing of a solid made otherwise: past a pin, whose area comes in at once, the sum is
+        // loose enough to pass one that lost the pin)
+        double? Area(double part) =>
+            Ways(sharp, images, distance * part, anew: false, range).FirstOrDefault(w => w.Made is not null && (way == MoveWay.Through || w.Way != MoveWay.Through)).Made?.Area;
         if (Area(0.5) is not { } half)
         {
             return false;
         }
         double sum = distance * (before + 4 * half + after) / 6;
-        var neighbours = new FilletLimits.Neighbours(sharp);
-        if (images.SelectMany(neighbours.Edges).SelectMany(neighbours.Faces).All(static f => new FaceSurfaceAdaptor(f).GetType() == SurfaceKind.Plane))
+        if (AmongFlat(sharp, images))
         {
             return Math.Abs(change - sum) <= slack;
         }
@@ -447,6 +455,13 @@ public static partial class OffsetOperations
         }
         double finer = distance * (before + 4 * quarter + 2 * half + 4 * last + after) / 12;
         return Math.Abs(change - finer) <= Math.Abs(finer - sum) + slack;
+    }
+
+    // Whether faces, and those beside them, are all flat
+    private static bool AmongFlat(Shape solid, List<Face> faces)
+    {
+        var neighbours = new FilletLimits.Neighbours(solid);
+        return faces.SelectMany(neighbours.Edges).SelectMany(neighbours.Faces).All(static f => new FaceSurfaceAdaptor(f).GetType() == SurfaceKind.Plane);
     }
 
     // Whether the moved faces sweep over the whole of a face, by points of it. Swept: each lies on the way of one of them, from where it was to

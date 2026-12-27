@@ -5,3 +5,6 @@
   through is now added or taken away. A move that would leave a pit or a fin is refused, as before.
 - **Fixed: `Draft` failed where the drafted face goes past where its neighbours meet**, past a hole near its rim, or in under what
   stands on its rim (decision 88302).
+- **Fixed: `Draft` gave a solid that passed through itself, and nothing said**, where a face is drafted in through a hole that isn't
+  beside it. It's now made right, or refused with the faces that meet (decision 88302).
+- **Fixed: `OffsetFaces` could lose the last nick of a hole or notch a round side moves in past** (decision 88301).

@@ -258,7 +258,7 @@ internal static class MovedFacesMeet
         return a.AllVertices().Any(v => vertices.Any(w => w.IsSame(v)));
     }
 
-    private static BoundingBox BoxOf(Face face) => OffsetReach.Crossings.BoxOf(face, new FaceSurfaceAdaptor(face), Math.Max(Tolerances.Linear, Tool.Tolerance(face)));
+    internal static BoundingBox BoxOf(Face face) => OffsetReach.Crossings.BoxOf(face, new FaceSurfaceAdaptor(face), Math.Max(Tolerances.Linear, Tool.Tolerance(face)));
 
     /// <summary>How two faces lie beyond what they share.</summary>
     internal static Meeting Between(Face a, Face b)

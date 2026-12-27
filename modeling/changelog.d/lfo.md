@@ -4,3 +4,5 @@
   hole, off a corner shared with a face in the same plane, or one piece of a split face (kernel decisions 88301 and 88302).
 - **`Draft` takes a free-form side** where the faces given are the whole of an outline extruded along the pull: a boss, a pocket or a
   whole part (decision 88303). Give it every face of the outline; a part of one is refused as before.
+- **`Draft` no longer gives a part that passes through itself** where a face is drafted in through a hole that isn't beside it: it's
+  made right, or refused (kernel decision 88302).

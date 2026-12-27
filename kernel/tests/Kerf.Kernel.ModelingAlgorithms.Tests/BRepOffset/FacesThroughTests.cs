@@ -224,6 +224,39 @@ public class FacesThroughTests(ITestOutputHelper output)
         Right(Drafted(part, [Round(part, SurfaceKind.Cylinder)], 3, 0), Math.PI * 20 * (400 + 20 * end + end * end) + a * a * a, 9, 1e-7);
     }
 
+    // A box's side drafted in through a hole that isn't beside it: OCCT's draft left the hole's wall standing out of the side, and nothing said
+    [Theory]
+    [InlineData(20)]
+    [InlineData(8)]
+    public void A_side_drafted_in_through_a_hole_opens_it(double degrees)
+    {
+        double slope = Math.Tan(degrees * Math.PI / 180);
+        Shape part = Cut(Box(-20, -20, 0, 20, 20, 20), Upright(16, 0, 5, 40, 2));
+        double Hole(double z) => 4 * Math.PI - (20 - slope * (20 - z) - 16) switch { >= 2 => 0, var d => 4 * Math.Acos(d / 2) - d * Math.Sqrt(4 - d * d) };
+        double volume = 40 * (40 * 20 - slope * 200) - Integral(Hole, 5, 20);
+        Right(Drafted(part, [On(part, static p => Is(p.X, 20))], -degrees, 20), volume, 8, 1e-8);
+    }
+
+    // A boss's side drafted in past the cone's point: OCCT's draft gave it inside out
+    [Fact]
+    public void A_side_drafted_past_its_point_is_refused()
+    {
+        Shape part = Cut(Fuse(Upright(0, 0, -10, 10, 17), Upright(0, 0, 10, 25, 5.027)), Upright(0, 0, -20, 40, 2));
+        Assert.True(Drafted(part, [Round(part, SurfaceKind.Cylinder, 5.027)], 16.61, -10).IsFailure);
+    }
+
+    // A round side moved in until all that is left of a hole is a nick 0.065 deep: the nick was lost, and nothing said
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1.65)]
+    [InlineData(4.63)]
+    public void A_round_side_moved_in_to_a_nick_of_a_hole_keeps_it(double turned)
+    {
+        const double r = 5.565;
+        Shape part = Cut(Upright(0, 0, 0, 10, 16), Upright(10 * Math.Cos(turned), 10 * Math.Sin(turned), 4, 20, 4.5));
+        Right(part.OffsetFaces([Round(part, SurfaceKind.Cylinder, 16)], r - 16), Math.PI * r * r * 10 - 6 * Lens(r, 4.5, 10), 5, 1e-8);
+    }
+
     // A boss's top moved down past the plate would leave a pit, and a wall out past its neighbour's end a fin: neither is made
     [Fact]
     public void A_move_past_the_end_of_a_face_beside_it_is_refused()
