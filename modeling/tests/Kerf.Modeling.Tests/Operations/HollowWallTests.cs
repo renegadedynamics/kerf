@@ -155,13 +155,14 @@ public class HollowWallTests
 
     // Walls outwards of a block open at one side of a groove that runs slanted out through a rounded edge. Each was made up to
     // 1.4% out: its rim ran on past its end, its corner was held together across a gap by its tolerance, or it was filled in. The
-    // volumes are worked out by hand (the first two) and by a grid of points 0.2 apart measured to the solid. The last was given out with that
-    // volume, but its groove's wall ran on 1.7 past its end and through the wall within, a corner of tolerance 2.9 over the gap: meshed, it held 5685.7
+    // volumes are worked out by hand (the first two) and by a grid of points 0.2 apart measured to the solid. The last is by plane cuts,
+    // and by Booleans of the block grown, its groove raised and its open side cut down, which agree to 0.002. It was given out as 5767.339, 0.28% too
+    // much: the groove's wall ran 1.7 below its end, through the wall within, with a corner of tolerance 2.9 over the gap
     [Theory]
     [InlineData('s', 15, 2, -25, 5, true, 1, 1.8, JoinKind.Intersection, 9005.7888)]
     [InlineData('v', 15, 2, 25, 5, true, 0, 1.2, JoinKind.Intersection, 5708.1790)]
     [InlineData('g', 25, 2.5, 10, 2, false, 1, 2.4, JoinKind.Arc, 13179.2)]
-    [InlineData('v', 15, 2, 65, 2, false, 1, 1.2, JoinKind.Intersection, 5767.339)]
+    [InlineData('v', 15, 2, 65, 2, false, 1, 1.2, JoinKind.Intersection, 5751.117)]
     public void A_wall_beside_a_slanted_groove_is_right_or_refused(char kind, double y, double w, double turned, double r, bool both, int top, double t, JoinKind join, double want)
     {
         var part = Grooved(kind, y, w, turned, r, both);

@@ -702,6 +702,9 @@ public class GeneralChecksTests
             Asked($"all walls moved by {r}", OffsetFaces(bad, walls, r));
             Asked($"all walls moved by {-r}", OffsetFaces(bad, walls, -r));
         }
+        // But one more room out through the top beside it, nearer than a tenth of the size, is the operation's own
+        Part block = new Box(100, 100, 50), first = new Box(10, 10, 10).Moved(At(30, -31, 25)), second = new Box(6, 6, 6).Moved(At(30, -21, 25));
+        Assert.True(CrossingOf(Voided(block, first, second), Voided(block, first)).Diagnostic!.IsError);
         // Two slanted posts through each other, held as given; each wall moved out, their crossing runs past where it ended
         Part posts = new(Voided(new Box(100, 100, 100), Leaning(-10, 1, 0.7), Leaning(10, -1, -0.7)));
         Assert.Equal(CheckOutcome.Failed, CrossingOf(posts).Outcome);

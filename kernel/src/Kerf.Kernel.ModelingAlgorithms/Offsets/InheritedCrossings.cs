@@ -53,12 +53,15 @@ internal sealed class InheritedCrossings
     private readonly List<List<Shape>> _bodies;
     private readonly Dictionary<(int Body, int Input), List<Map>> _maps = [];
     private int _work;
+    private readonly Shape _result;
+    private Input? _now;
 
     // Which bodies of the inputs have a face on each surface: a face an operation cuts keeps its surface
     private readonly Dictionary<Surface, HashSet<int>> _surfaces = new(ReferenceEqualityComparer.Instance);
 
     internal InheritedCrossings(Shape result, IReadOnlyList<Shape> inputs)
     {
+        _result = result;
         _bodies = Bodies(result, out _);
         _inputs = [.. inputs.Select(static i => new Input(i))];
         // Each face of an input, and which body of which input it is of
@@ -133,6 +136,20 @@ internal sealed class InheritedCrossings
         internal double Stretch => Math.Max(X.Magnitude, Math.Max(Y.Magnitude, Z.Magnitude));
 
         internal Point3D At(in Point3D p) => Origin + (p.X * X + p.Y * Y + p.Z * Z);
+
+        internal Point3D Back(in Point3D p)
+        {
+            var d = new Vector3D(Origin, p);
+            Vector3D yz = Y.Cross(Z), zx = Z.Cross(X), xy = X.Cross(Y);
+            double size = X.Dot(yz);
+            return new Point3D(d.Dot(yz) / size, d.Dot(zx) / size, d.Dot(xy) / size);
+        }
+
+        internal Vector3D SquareBack(in Vector3D n)
+        {
+            var to = new Vector3D(X.Dot(n), Y.Dot(n), Z.Dot(n));
+            return 1 / to.Magnitude * to;
+        }
 
         // What is square to a face goes by the cofactors, so that it stays so where the map stretches
         internal Vector3D Square(in Vector3D n)
@@ -467,22 +484,36 @@ internal sealed class InheritedCrossings
         return across.Magnitude > 0 ? 1 / across.Magnitude * across : null;
     }
 
+    // Whether a crossing of two faces of an input, at a place and with their normals there, counts
+    private delegate bool Counts(Shape one, Shape two, Point3D at, Vector3D n, Vector3D m);
+
+    // How an input is asked for the crossing of a place: at the very place; near it, of faces that lie as the two do; or near it, of one that the operation
+    // changed, which is no longer in the result as it was
+    private enum Look
+    {
+        Same,
+        Near,
+        Changed,
+    }
+
     // Whether two faces of an input cross at a place, taken back through each map, or near it
     private CrossingFrom Around(Shape a, Shape b, in Point3D at, in Vector3D one, in Vector3D two, double size)
     {
         HashSet<int>? from = From(a, b);
-        // A face the operation made (a rounding, a wall moved) needn't lie as the one it took the place of
-        (bool newA, bool newB) = (From(a, a) is null, From(b, b) is null);
-        foreach (double share in new[] { SamePlace, NearPlace })
+        foreach (Look look in new[] { Look.Same, Look.Near, Look.Changed })
         {
             for (int i = 0; i < _inputs.Length; i++)
             {
                 foreach (Map map in Maps(a, b, i))
                 {
                     double stretched = size * map.Stretch;
-                    if (Crosses(_inputs[i], from, map.At(at), newA && share != SamePlace ? null : map.Square(one), newB && share != SamePlace ? null : map.Square(two), share * stretched, stretched, share == SamePlace))
+                    // A face the operation made (a rounding, a wall moved) needn't lie as the one it took the place of
+                    bool changed = look == Look.Changed;
+                    if (Crosses(_inputs[i], from, map.At(at), changed && From(a, a) is null ? null : map.Square(one), changed && From(b, b) is null ? null : map.Square(two),
+                                (look == Look.Same ? SamePlace : NearPlace) * stretched, stretched, look == Look.Same,
+                                changed ? (f, g, place, n, m) => Changed(a, b, f, g, map.Back(place), map.SquareBack(n), map.SquareBack(m), size) : null))
                     {
-                        return share == SamePlace ? CrossingFrom.Input : CrossingFrom.NearInput;
+                        return look == Look.Same ? CrossingFrom.Input : CrossingFrom.NearInput;
                     }
                     if (_work > MostWork)
                     {
@@ -494,8 +525,21 @@ internal sealed class InheritedCrossings
         return CrossingFrom.Operation;
     }
 
+    // Whether a crossing of an input, of two faces at a place, isn't in the result as it was: no two faces cross there now, or it is of the very two
+    // surfaces that cross at the place asked of, whose line only runs on
+    private bool Changed(Shape a, Shape b, Shape one, Shape two, in Point3D at, in Vector3D n, in Vector3D m, double size)
+    {
+        Surface? sa = Tool.Surface((Face)a, out _), sb = Tool.Surface((Face)b, out _), s1 = Tool.Surface((Face)one, out _), s2 = Tool.Surface((Face)two, out _);
+        if (ReferenceEquals(sa, s1) && ReferenceEquals(sb, s2) || ReferenceEquals(sa, s2) && ReferenceEquals(sb, s1))
+        {
+            return true;
+        }
+        _now ??= new Input(_result);
+        return !Crosses(_now, [_bodies.FindIndex(own => own.Exists(f => f.IsSame(a)))], at, n, m, SamePlace * size, size, true, null);
+    }
+
     // Whether two faces of an input that lie so (null for any way) cross within reach of a place
-    private bool Crosses(Input input, HashSet<int>? from, Point3D at, Vector3D? one, Vector3D? two, double reach, double size, bool same)
+    private bool Crosses(Input input, HashSet<int>? from, Point3D at, Vector3D? one, Vector3D? two, double reach, double size, bool same, Counts? counts)
     {
         for (int body = 0; body < input.Bodies.Count; body++)
         {
@@ -518,7 +562,7 @@ internal sealed class InheritedCrossings
                 {
                     return false;
                 }
-                foreach (Point2D foot in side.Feet((Face)input.Bodies[body][i], at, reach, !same))
+                foreach (Point2D foot in side.Feet((Face)input.Bodies[body][i], at, reach, counts is not null))
                 {
                     if (Normal(side.Surface, foot) is { } normal)
                     {
@@ -546,7 +590,8 @@ internal sealed class InheritedCrossings
                     {
                         return false;
                     }
-                    if (Cross(input.Side(body, a.Face), input.Side(body, b.Face), a, b, at, reach, size, input.Inside(body, a.Face, b.Face, same), !same))
+                    if (Cross(input.Side(body, a.Face), input.Side(body, b.Face), a, b, at, reach, size, input.Inside(body, a.Face, b.Face, same),
+                              counts is null ? null : (place, n, m) => counts(input.Bodies[body][a.Face], input.Bodies[body][b.Face], place, n, m)))
                     {
                         return true;
                     }
@@ -557,16 +602,16 @@ internal sealed class InheritedCrossings
     }
 
     // Whether two faces cross within reach of a place, by how each lies near it. The line they share may end short of the point nearest the place, so
-    // where it needn't be the very one the line is followed both ways
-    private static bool Cross(CrossingFaces.Side one, CrossingFaces.Side two, in Foot a, in Foot b, in Point3D at, double reach, double size, double inside, bool follow)
+    // where only some places on it count the line is followed both ways
+    private static bool Cross(CrossingFaces.Side one, CrossingFaces.Side two, in Foot a, in Foot b, in Point3D at, double reach, double size, double inside, Func<Point3D, Vector3D, Vector3D, bool>? counts)
     {
         // Held at one face's end the search comes to the place by halves, so it may need a second go
         if (!On(new CrossingFaces.Seed(a.At, b.At, 0), at, out Point2D p, out Point2D q, out bool both)
-            && !(follow && On(new CrossingFaces.Seed(p, q, 0), at, out p, out q, out both)))
+            && !(counts is not null && On(new CrossingFaces.Seed(p, q, 0), at, out p, out q, out both)))
         {
             return false;
         }
-        if (both || !follow)
+        if (both || counts is null)
         {
             return both;
         }
@@ -592,7 +637,7 @@ internal sealed class InheritedCrossings
             {
                 return false;
             }
-            both = shared.DistanceTo(near) <= reach && one.Holds(p, inside) && two.Holds(q, inside);
+            both = shared.DistanceTo(near) <= reach && one.Holds(p, inside) && two.Holds(q, inside) && (counts is null || Normal(one.Surface, p) is { } across && Normal(two.Surface, q) is { } other && counts(shared, across, other));
             return true;
         }
     }
