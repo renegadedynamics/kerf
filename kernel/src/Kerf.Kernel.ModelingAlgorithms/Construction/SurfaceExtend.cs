@@ -460,6 +460,16 @@ public static class SurfaceExtend
                 }
             }
         }
+        // The way out has the length asked for, by its points
+        if (surface is ExtrusionSurface or RevolutionSurface)
+        {
+            double[] steps = [.. others.Concat(Enumerable.Range(0, 1025).Select(k => nearest + (far - nearest) * k / 1024)).Order()];
+            double gone = Enumerable.Range(1, steps.Length - 1).Sum(k => (alongU ? On(first, steps[k]) : On(steps[k], first)).DistanceTo(alongU ? On(first, steps[k - 1]) : On(steps[k - 1], first)));
+            if (!(Math.Abs(gone - distance) <= 1e-3 * distance + 4 * near))
+            {
+                return No(string.Create(CultureInfo.InvariantCulture, $"The face can't be extended by {distance:G6} at this edge: the way measured along its {Word(surface)} came out {gone:G6} long."));
+            }
+        }
         return (alongU ? new Reach(new Point2D(first, start), new Point2D(last, start), new Vector2D(0, go.end - start))
                        : new Reach(new Point2D(start, first), new Point2D(start, last), new Vector2D(go.end - start, 0)), null);
 
@@ -522,7 +532,12 @@ public static class SurfaceExtend
     }
 
     // How far along a revolved surface's curve it meets the axis, up to a parameter, if it does
-    private static double? AxisMet(RevolutionSurface surface, double from, int way, double to)
+    private static double? AxisMet(RevolutionSurface surface, double from, int way, double to) => AxisAt(surface, from, way, to) is not { } at ? null
+        : surface.IsVPeriodic ? Along(surface.BasisCurve, Math.Abs(at - from), from, way, 0).Most
+        : Math.Abs(CurveMeasures.Length(new CurveAdaptor(surface.BasisCurve), from, at));
+
+    // The parameter it does that at
+    private static double? AxisAt(RevolutionSurface surface, double from, int way, double to)
     {
         double reach = to == from ? way * 1.0 : to - from;
         double Off(double t)
@@ -534,24 +549,28 @@ public static class SurfaceExtend
         {
             return null;
         }
-        const int steps = 256;
-        double[] off = [.. Enumerable.Range(0, steps + 1).Select(k => Off(from + reach * k / steps))];
-        for (int k = 1; k <= steps; k++)
+        // Even steps over the reach, and ever smaller ones towards its start, so that how much is asked for doesn't hide what is near
+        double[] parts = [.. Enumerable.Range(0, 257).Select(static k => k / 256.0).Concat(Enumerable.Range(8, 32).SelectMany(static j => Enumerable.Range(8, 8).Select(m => m / 8.0 * Math.Pow(2, -j)))).Distinct().Order()];
+        double[] off = [.. parts.Select(p => Off(from + reach * p))];
+        for (int k = 1; k < parts.Length; k++)
         {
-            if (off[k] > off[k - 1] || (k < steps && off[k] > off[k + 1]))
+            if (off[k] > off[k - 1] || (k + 1 < parts.Length && off[k] > off[k + 1]))
             {
                 continue;
             }
-            double low = k - 1, high = Math.Min(steps, k + 1);
+            double low = parts[k - 1], high = parts[Math.Min(parts.Length - 1, k + 1)];
             for (int n = 0; n < 80; n++)
             {
                 double third = (high - low) / 3;
-                (low, high) = Off(from + reach * (low + third) / steps) < Off(from + reach * (high - third) / steps) ? (low, high - third) : (low + third, high);
+                (low, high) = Off(from + reach * (low + third)) < Off(from + reach * (high - third)) ? (low, high - third) : (low + third, high);
             }
-            double at = from + reach * (low + high) / 2 / steps;
+            double at = from + reach * (low + high) / 2;
             if (Off(at) < Tolerances.Linear)
             {
-                return Math.Abs(CurveMeasures.Length(new CurveAdaptor(surface.BasisCurve), from, at));
+                // Another meeting a little before it can lie between the same steps: those up to this one are finer. It is another only where
+                // the curve leaves the axis between the two
+                double before = from + (at - from) * 0.999;
+                return AxisAt(surface, from, way, before) is { } sooner && Off((sooner + at) / 2) >= Tolerances.Linear ? sooner : at;
             }
         }
         return null;
@@ -621,13 +640,27 @@ public static class SurfaceExtend
         double most;
         if (free is { } turn)
         {
-            most = turn > 0 ? Math.Abs(CurveMeasures.Length(adaptor, from, from + way * turn)) : 0;
+            // A turn at a time: a spline is measured between its first and last knots only
+            double start = curve.FirstParameter, period = curve.LastParameter - start, end = from + way * turn, at = from, left = length;
+            double? met = null;
+            most = 0;
+            while (way * (end - at) > 1e-12 * period)
+            {
+                double turns = (at - start) / period, shift = (way > 0 ? Math.Floor(turns + 1e-12) : Math.Ceiling(turns - 1e-12) - 1) * period;
+                double to = way > 0 ? Math.Min(start + shift + period, end) : Math.Max(start + shift, end);
+                double run = Math.Abs(CurveMeasures.Length(adaptor, at - shift, to - shift));
+                if (met is null && left < run)
+                {
+                    met = CurveMeasures.ParameterAtLength(adaptor, way * left, at - shift) + shift;
+                }
+                left -= run;
+                most += run;
+                at = to;
+            }
+            return (met is { } there && length < most ? there : from, most);
         }
-        else
-        {
-            double bound = way > 0 ? curve.LastParameter : curve.FirstParameter;
-            most = Precision.IsInfinite(bound) ? double.PositiveInfinity : Math.Abs(CurveMeasures.Length(adaptor, from, bound));
-        }
+        double bound = way > 0 ? curve.LastParameter : curve.FirstParameter;
+        most = Precision.IsInfinite(bound) ? double.PositiveInfinity : Math.Abs(CurveMeasures.Length(adaptor, from, bound));
         return length < most ? (CurveMeasures.ParameterAtLength(adaptor, way * length, from), most) : (from, most);
     }
 

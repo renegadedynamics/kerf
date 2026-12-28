@@ -75,43 +75,54 @@ public static class FaceSplits
         }
         // Curves beside the faces to split by, on none of them
         Edge[] free = curves ? [] : [.. by.AllEdges().Where(static e => !e.IsDegenerate && e.TryGetCurve(out _, out _)).Except(by.AllFaces().SelectMany(static f => f.AllEdges()), ShapeComparer<Edge>.Same)];
-        return InexactFits.Watched(() => Split(shape, all, chosen, by, [.. lines.SelectMany(Uncrossed)], free));
+        return InexactFits.Watched(() => Split(shape, all, chosen, by, [.. lines.Concat(free).SelectMany(Uncrossed)], curves));
     }
 
-    private static Result<ShapeWithHistory<Shape>> Split(Shape shape, Face[] all, List<Face> chosen, Shape by, Edge[] lines, Edge[] free)
+    private static Result<ShapeWithHistory<Shape>> Split(Shape shape, Face[] all, List<Face> chosen, Shape by, Edge[] lines, bool curves)
     {
         // What of the cut lies on the faces given, those alone: the cut may go on over their neighbors
         Shape[] on = [Compound.Create(chosen.Select(static f => (Shape)f))];
-        Result<ShapeWithHistory<Shape>> meeting = lines.Length > 0
-            ? BooleanOperations.Intersect([.. lines.Select(static e => (Shape)e)], on, Apart)
-            : BooleanOperations.Section(on, [by], Apart);
-        // Nothing in common is the Booleans' failure, and here a cut that doesn't reach
-        if (!meeting.TryGetValue(out ShapeWithHistory<Shape>? met) && meeting.Error?.Code != BooleanDiagnostics.EmptyResult)
+        Face[] tools = curves ? [] : [.. by.AllFaces()];
+        // Curves are met apart from faces, which would hide those lying in a face that touches a given one. Nothing in common is the Booleans'
+        // failure, and here a cut that doesn't reach
+        Edge[] crossings = [], drawn = [];
+        bool touching = false;
+        if (tools.Length > 0)
         {
-            return meeting;
+            Result<ShapeWithHistory<Shape>> section = BooleanOperations.Section(on, [lines.Length > 0 ? Compound.Create(tools.Select(static f => (Shape)f)) : by], Apart);
+            if (!section.TryGetValue(out ShapeWithHistory<Shape>? met) && section.Error?.Code != BooleanDiagnostics.EmptyResult)
+            {
+                return section;
+            }
+            crossings = Curves(met);
+            touching |= met?.Shape.AllVertices().Length > 0;
+        }
+        if (lines.Length > 0)
+        {
+            Result<ShapeWithHistory<Shape>> common = BooleanOperations.Intersect([.. lines.Select(static e => (Shape)e)], on, Apart);
+            if (!common.TryGetValue(out ShapeWithHistory<Shape>? met) && common.Error?.Code != BooleanDiagnostics.EmptyResult)
+            {
+                return common;
+            }
+            drawn = Curves(met);
+            touching |= met?.Shape.AllVertices().Length > 0;
         }
         var places = chosen.Select(static f => new Place(f)).ToArray();
         var cut = new List<(Edge Edge, List<int> Faces)>();
         var along = new List<Edge>();
         var onSeams = new List<Edge>();
-        Face[] tools = lines.Length > 0 ? [] : [.. by.AllFaces()];
         BoundingBox[] boxes = [.. tools.Select(static t => t.BoundsOrThrow(optimal: false).Enlarged(1e-5))];
-        bool touching = false;
-        foreach (Edge edge in met?.Shape.AllEdges() ?? [])
+        foreach ((Edge edge, bool crossing) in crossings.Select(static e => (e, true)).Concat(drawn.Select(static e => (e, false))))
         {
-            if (edge.IsDegenerate || !edge.TryGetCurve(out _, out _))
-            {
-                continue;
-            }
             int[] near = [.. Enumerable.Range(0, places.Length).Where(i => places[i].IsNear(edge))];
             List<int> inside = [.. near.Where(i => places[i].HoldsInside(edge))];
             List<int> seamed = inside.Count > 0 ? [] : [.. near.Where(i => places[i].HasOnSeam(edge))];
-            if (inside.Count + seamed.Count > 0 && tools.Length > 0 && OnlyTouches(edge, chosen[inside.Count > 0 ? inside[0] : seamed[0]], tools, boxes))
+            if (inside.Count + seamed.Count > 0 && crossing && OnlyTouches(edge, chosen[inside.Count > 0 ? inside[0] : seamed[0]], tools, boxes))
             {
                 touching = true;
                 continue;
             }
-            if (inside.Count + seamed.Count > 0 && tools.Length > 0
+            if (inside.Count + seamed.Count > 0 && crossing
                 && Grazed(edge, chosen[inside.Count > 0 ? inside[0] : seamed[0]], tools, boxes) is { } graze)
             {
                 return Refused($"The face can't be split so: what splits it also touches it, or all but does, at {Text(graze)}, on the way of a crossing, and which way the crossing goes from there "
@@ -130,7 +141,7 @@ public static class FaceSplits
             {
                 along.Add(edge);
             }
-            else if (tools.Length == 0 || near.Length > 0)
+            else if (!crossing || near.Length > 0)
             {
                 // Of a crossing that is on neither the inside nor the edges of a face there is no saying what it does
                 return Refused($"The face can't be split so: whether the crossing at {Text(Middle(edge))} is inside it or along its edge can't be told.", [.. chosen, by, edge]);
@@ -138,19 +149,19 @@ public static class FaceSplits
         }
         if (cut.Count == 0)
         {
-            return Refused(WhyNothing(chosen, by, lines, along, touching || met?.Shape.AllVertices().Length > 0), [.. chosen, by]);
+            return Refused(WhyNothing(chosen, by, tools.Length > 0 ? [] : lines, along, touching), [.. chosen, by]);
         }
-        if (lines.Length + free.Length > 0 && Astray(lines.Length > 0 ? lines : free, all, chosen, places) is { } astray)
+        if (lines.Length > 0 && Astray(lines, all, chosen, places) is { } astray)
         {
             return Result<ShapeWithHistory<Shape>>.Failure(astray);
         }
 
-        double given = tools.Length > 0 ? tools.Max(static t => t.Tolerance) : lines.Max(static l => l.Tolerance);
+        double given = tools.Select(static t => t.Tolerance).Concat(lines.Select(static l => l.Tolerance)).Max();
         if (cut.FirstOrDefault(c => IsRough(c.Edge, given, chosen[c.Faces[0]])) is { Edge.IsDefault: false } rough)
         {
             return Rough(rough.Edge, rough.Edge.Tolerance, rough.Faces);
         }
-        if (tools.Length > 0 && Lost(chosen, places, tools, [.. met!.Shape.AllEdges().Where(static e => !e.IsDegenerate && e.TryGetCurve(out _, out _))]) is { } lost)
+        if (tools.Length > 0 && Lost(chosen, places, tools, crossings) is { } lost)
         {
             return Refused($"The face can't be split so: what splits it crosses it at {Text(lost)}, and that part of the crossing wasn't found, so the pieces would be wrong. "
                            + "Split it in two steps, by smaller faces, or by curves drawn on it.", [.. chosen, by]);
@@ -203,6 +214,8 @@ public static class FaceSplits
                 .WithShapes([chosen[i]]));
         }
         return Result<ShapeWithHistory<Shape>>.Success(built, [.. warnings]);
+
+        static Edge[] Curves(ShapeWithHistory<Shape>? met) => [.. (met?.Shape.AllEdges() ?? []).Where(static e => !e.IsDegenerate && e.TryGetCurve(out _, out _))];
 
         Result<ShapeWithHistory<Shape>> Rough(Edge edge, double within, List<int> holders) => Refused(string.Create(CultureInfo.InvariantCulture,
             $"The face at {At(chosen[holders[0]])} can't be split so: the cut at {Text(Middle(edge))} is known only to within {within:G3}, too roughly for the pieces to be right. ")
@@ -267,7 +280,25 @@ public static class FaceSplits
             {
                 made[i] = [];
             }
-            Unpack(one.Shape, made[own[0]]);
+            // Each piece in the place of the unit whose face it has
+            var results = new List<Shape>();
+            Unpack(one.Shape, results);
+            var from = new Dictionary<Shape, int>(ShapeComparer.Same);
+            foreach (int i in own)
+            {
+                foreach (Face face in units[i].AllFaces())
+                {
+                    from.TryAdd(face, i);
+                    foreach (Shape image in one.History.Modified(face))
+                    {
+                        from.TryAdd(image, i);
+                    }
+                }
+            }
+            foreach (Shape result in results)
+            {
+                made[result.AllFaces().Select(f => from.TryGetValue(f, out int i) ? i : own[^1]).DefaultIfEmpty(own[^1]).Min()].Add(result);
+            }
             history = history.Then(one.History);
         }
         return Result<ShapeWithHistory<Shape>>.Success(new ShapeWithHistory<Shape>(Compound.Create(made.SelectMany(static m => m)), history), [.. said]);

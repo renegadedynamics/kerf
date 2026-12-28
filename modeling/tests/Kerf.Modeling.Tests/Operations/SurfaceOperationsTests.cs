@@ -812,11 +812,54 @@ public class SurfaceOperationsTests
     [InlineData(29)]
     [InlineData(30)]
     [InlineData(100)]
+    [InlineData(28300)]
     public void The_limit_at_the_axis_is_the_same_whatever_is_asked(double distance)
     {
         var line = BSplineCurve3D.Interpolate([new(20, 0, 0), new(5, 0, 15), new(-10, 0, 30)]).Value;
         Sketch sheet = new([Face.FromSurface(new RevolutionSurface(line, Axis3D.ZAxis), (new Interval(0, 2 * Math.PI), new Interval(0, 1.0 / 3))).Value]);
         Near(20 * Math.Sqrt(2) - line.Evaluate(1.0 / 3).DistanceTo(line.Evaluate(0)), Limit(ExtendSheet(sheet, sheet.Edges().MaxBy(e => e.Center().Z), distance)), 1e-4);
+    }
+
+    // A closed spline goes on past where its parameters start
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(20)]
+    public void A_strip_goes_on_past_a_closed_splines_start(double distance)
+    {
+        var ring = BSplineCurve3D.Interpolate([.. Enumerable.Range(0, 24).Select(i => new Point3D(10 * Math.Cos(Math.PI * i / 12), 10 * Math.Sin(Math.PI * i / 12), 0))], new InterpolationOptions { Periodic = true }).Value;
+        double turn = ring.LastParameter - ring.FirstParameter;
+        Sketch sheet = new([Face.FromSurface(new ExtrusionSurface(ring, new Direction3D(0, 0, 1)), (new Interval(0.02 * turn, 0.2 * turn), new Interval(0, 7))).Value]);
+        foreach (double end in new[] { 0.02, 0.2 })
+        {
+            Point3D at = ring.Evaluate(end * turn);
+            Sketch longer = Get(ExtendSheet(sheet, NearestTo(sheet, at.X, at.Y, 3.5), distance));
+            Near(sheet.Area + 7 * distance, longer.Area, 1e-4 * distance);
+            Assert.True(longer.IsValid);
+        }
+        // Once round but for the part there is
+        Point3D start = ring.Evaluate(0.02 * turn);
+        Near(0.82 * 20 * Math.PI, Limit(ExtendSheet(sheet, NearestTo(sheet, start.X, start.Y, 3.5), 500)), 0.01);
+    }
+
+    [Fact]
+    public void A_curve_inside_a_touching_face_cuts_too()
+    {
+        Part block = Block();
+        Sketch lid = At(20, 15, 10) * (Sketch)new Rectangle(20, 16);
+        Shape by = Compound.Create([(Shape)lid.Faces()[0], (Shape)Ring(20, 15, 10, 4)]);
+        Shape split = Kerf.Features.FaceSplits.SplitFaces(block, [Top(block)], by).Value.Shape;
+        Assert.Equal(8, split.AllFaces().Length);
+    }
+
+    [Fact]
+    public void Bodies_keep_their_order()
+    {
+        Part a = new Box(10, 10, 10, align: Align.Minimum), b = At(50, 0, 0) * (Part)new Box(5, 5, 5, align: Align.Minimum), c = At(10, 10, 10) * (Part)new Box(7, 7, 7, align: Align.Minimum);
+        Part three = new([a.Solids()[0], b.Solids()[0], c.Solids()[0]]);
+        Face top = three.Solids()[0].Faces().MaxBy(f => f.Center().Z);
+        Part split = Get(SplitFaces(three, [three.Faces().Single(f => f.Center().DistanceTo(top.Center()) < 1e-9)], Of(Line(-5, 4, 10, 15, 4, 10))));
+        Assert.Equal([1000, 125, 343], split.Solids().Select(s => Math.Round(s.Volume, 6)));
     }
 
     // What doesn't split a face is never dropped beside what does: along the face's own seam, or passing over it
