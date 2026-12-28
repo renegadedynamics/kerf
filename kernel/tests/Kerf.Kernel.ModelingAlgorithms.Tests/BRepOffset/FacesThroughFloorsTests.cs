@@ -4,6 +4,7 @@ using Kerf.Booleans;
 using Kerf.Construction;
 using Kerf.Engine.Topology.Adaptors;
 using Kerf.Features;
+using Kerf.Fillets;
 using Kerf.Geometry;
 using Kerf.Healing;
 using Kerf.Measurement;
@@ -246,6 +247,21 @@ public class FacesThroughFloorsTests
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.Equal(Frustum(21.5, 21.5 - 0.2 * Math.Tan(Math.PI / 180), 0.2) + Frustum(16.888, 19.66, 19.8), Volume(made.Value.Shape), 0.001);
         Assert.Equal([false, true], lands.OrderBy(static f => f.AllVertices().Max(static v => v.Point.Z)).Select(f => made.Value.History.IsRemoved(f)));
+    }
+
+    // A block with its corners rounded and a hole along it, three sides moved out. The rounds are taken off first, and the faces then came from the
+    // history without the way they face: one whose surface faces in was judged as moved in, and the hole's side as left standing in its way
+    [Fact]
+    public void A_block_with_rounded_corners_moves_out_past_no_hole()
+    {
+        Shape box = Box(-15, -17, -6, 15, 17, 6);
+        Shape part = box.Fillet([.. box.AllEdges().Where(static e => e.AllVertices().Select(static v => (v.Point.X, v.Point.Y)).Distinct().Count() == 1)], 3.4).Value.Shape
+            .Cut(Round(new Point3D(-50, 6.6, -1.7), Direction3D.UnitX, 1)).Value.Shape.AllSolids().Single();
+        Face[] sides = [.. part.AllFaces().Where(static f => f.AllVertices() is var all && (all.All(static v => v.Point.X < -14.9999) || all.All(static v => v.Point.Y < -16.9999) || all.All(static v => v.Point.Z < -5.9999)))];
+        Assert.Equal(3, sides.Length);
+        Result<ShapeWithHistory<Shape>> made = part.OffsetFaces(sides, 5.8);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Equal((35.8 * 39.8 - (4 - Math.PI) * 3.4 * 3.4) * 17.8 - Math.PI * 35.8, Volume(made.Value.Shape), 0.001);
     }
 
     private static (double Y0, double Y1, double Z0, double Z1) Slot(string way) => way switch

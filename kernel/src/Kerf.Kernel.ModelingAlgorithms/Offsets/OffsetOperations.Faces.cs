@@ -361,7 +361,9 @@ public static partial class OffsetOperations
             {
                 return Refused("a moved face was split or lost when the rounds beside it were taken off", [face]);
             }
-            images.Add(ShapeCasts.Face(image[0]));
+            // (as it is in the solid: a history gives a face without the way it faces there, and which side is out was then taken from its surface)
+            Face there = sharp.AllFaces().FirstOrDefault(f => f.IsSame(image[0]));
+            images.Add(there.IsDefault ? ShapeCasts.Face(image[0]) : there);
         }
 
         // Each way of moving them in turn, until one's solid passes every check. What stopped the last is what's said, with what stopped
