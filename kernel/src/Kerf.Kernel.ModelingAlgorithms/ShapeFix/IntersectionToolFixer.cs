@@ -784,6 +784,7 @@ internal sealed class IntersectionToolFixer
         var           totalBox = new Box2d();
         Surface? s         = Tool.Surface(face, out Placement l);
         var           sae       = new EdgeAnalysis();
+        boxes.EnsureCapacity(boxes.Count + sewd.EdgeCount);
         for (int i = 1; i <= sewd.EdgeCount; i++)
         {
             Edge e = sewd.Edge(i);

@@ -416,16 +416,23 @@ public static partial class Shape3DExtensions
                 var shellShape = thick.Shape;
                 if (faceList.Count > 0)
                     return Refereed(target, shellShape, thickness, join, faceList, check, bend);
-                // With no faces removed, make a watertight solid of the two shells
-                var shell1 = (shellShape).Shells()[0];
-                var shell2 = target.Shells()[0];
-                // The first can be the outer or inner shell depending on the thickness's sign
-                var solid = Failures.Get(Solid.FromShells(thickness > 0 ? [shell1, shell2] : [shell2, shell1], checkResult: false), () => "solid");
+                // With no faces removed, make a watertight solid of the solid's shells and its offset's, the outer first. A room that a
+                // neck narrower than two walls parts in two is a shell each (kernel decision 87903)
+                var made1 = shellShape.Shells();
+                var own = target.Shells();
+                var solid = Failures.Get(Solid.FromShells(thickness > 0 ? [.. made1, .. own] : [.. own, .. made1], checkResult: false), () => "solid");
                 // The kernel's repair can leave the two shells apart, not one solid: where a rounding's radius is the thickness itself, its
                 // offset is a face of no width
                 if (!(solid.IsValid ? (Shape)solid : Failures.Uncarried(() => TopoUtil.Fix(solid))).TryAs(out Solid whole))
                     throw Failures.Expected(ModelingDiagnostics.OffsetFailed,
                         $"The hollow solid couldn't be built: its inner and outer sides don't bound one solid. Where the thickness is the radius of a rounding, one a little more or less than {Formatting.Number(Math.Abs(thickness))} may work.");
+                // An offset whose sides miss one another can be closed inside out, and pass every other check: outwards the wall's volume
+                // is then negative, and inwards more than the solid's
+                double volume = TopoUtil.VolumeAtHome(whole);
+                if (!(volume > 0) || thickness < 0 && volume > TopoUtil.VolumeAtHome(target) * (1 + 1e-6))
+                    throw Failures.Expected(ModelingDiagnostics.OffsetFailed,
+                        $"The hollow solid is wrong: it came out inside out, with a volume of {Formatting.Number(volume)}. " + OtherJoin(target, faceList.Count > 0, join, "An alternative kind may resolve this error."),
+                        shapes: [whole]);
                 return Refereed(target, Failures.Valid(whole, "The hollow solid", OtherJoin(target, faceList.Count > 0, join, "An alternative kind may resolve this error.")), thickness, join, faceList, check, bend);
             });
 
