@@ -115,12 +115,13 @@ internal static class FaceLoops
             {
                 return null;
             }
-            // Gauss's three points in each of many parts: u dv round the outline
-            const int parts = 128;
-            double sum = 0, length = 0, step = (last - first) / parts;
-            for (int k = 0; k < parts; k++)
+            // Gauss's three points in each part: u dv round the outline. The parts end at a spline's knots, where three points are exact
+            // up to its third degree; between knots of any other they are many
+            double[] ends = Parts(curve, first, last);
+            double sum = 0, length = 0;
+            for (int k = 1; k < ends.Length; k++)
             {
-                double middle = first + (k + 0.5) * step;
+                double step = ends[k] - ends[k - 1], middle = ends[k - 1] + step / 2;
                 foreach ((double at, double weight) in (ReadOnlySpan<(double, double)>)[(-0.7745966692414834, 5.0 / 18), (0, 8.0 / 18), (0.7745966692414834, 5.0 / 18)])
                 {
                     double t = middle + at * step / 2;
@@ -134,6 +135,27 @@ internal static class FaceLoops
             slack += inSpace > 0 ? use.Tolerance * length * length / inSpace : 0;
         }
         return (area, slack);
+
+        static double[] Parts(Curve2D curve, double first, double last)
+        {
+            while (curve is TrimmedCurve2D trimmed)
+            {
+                curve = trimmed.BasisCurve;
+            }
+            if (curve is LineCurve2D)
+            {
+                return [first, last];
+            }
+            if (curve is not BSplineCurve2D { IsPeriodic: false } spline)
+            {
+                return Between([first, last], 128);
+            }
+            double[] spans = [first, .. spline.Knots.Where(k => k > first && k < last), last];
+            return Between(spans, spline.Degree <= 3 && !spline.IsRational ? 1 : Math.Max(4, 128 / (spans.Length - 1)));
+        }
+
+        static double[] Between(double[] spans, int each) =>
+            [spans[0], .. Enumerable.Range(1, spans.Length - 1).SelectMany(i => Enumerable.Range(1, each).Select(m => spans[i - 1] + (spans[i] - spans[i - 1]) * m / each))];
     }
 
     /// <summary>The loops of a face that are holes, and all its loops; none are where no loop would be left as the outline.</summary>

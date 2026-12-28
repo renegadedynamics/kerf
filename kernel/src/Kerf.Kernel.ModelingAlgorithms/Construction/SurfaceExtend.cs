@@ -6,6 +6,7 @@ using Kerf.Engine.Foundation;
 using Kerf.Engine.Geometry.Adaptors;
 using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Brep;
+using Kerf.Engine.Topology.Tools;
 using Kerf.Geometry;
 using Kerf.Measurement;
 using Kerf.Topology;
@@ -186,7 +187,16 @@ public static class SurfaceExtend
         foreach (Face other in sheet.AllFaces())
         {
             bool beside = other.AllVertices().Any(v => v.IsSame(first) || v.IsSame(last));
-            // Within a few tolerances of the edge there is no telling what meets what
+            // Within a few tolerances of the edge there is no telling what meets what, but for the face itself, asked in its own parameters
+            if (beside && !other.IsSame(face) && distance >= 1e-5 && distance < 10 * loose)
+            {
+                return Result<ShapeWithHistory<Shape>>.Failure(Diagnostic.Error(ConstructionDiagnostics.ExtendFailed, string.Create(CultureInfo.InvariantCulture,
+                    $"The face can't be extended by {distance:G6} at this edge: its corners are known only to within {loose:G3}, and whether the sheet's other face there is met can't be told. Extend it by {10 * loose:G3} or more.")).WithShapes([edge, face, other]));
+            }
+            if (beside && distance < 10 * loose && other.IsSame(face) && OutlineIn(forward, reach, edge))
+            {
+                return Crossing(edge, face, distance);
+            }
             if (!(beside && distance < 10 * loose) && Meets(beside ? beyond : strip, other, beside ? near : MeetingGap))
             {
                 return Crossing(edge, face, distance);
@@ -200,7 +210,7 @@ public static class SurfaceExtend
             builder.Add(grown, bound.IsSame(loop) ? FaceLoops.WireOf(builder, outline) : bound);
         }
         grown.TShape()?.FreezeGraph();
-        if (!IsSimple(face) && SurfaceFolds.Problem(grown, ConstructionDiagnostics.ExtendFailed, "extended face", "Extend it by less.") is { } folds)
+        if (!IsSimple(face) && Folds(grown, ConstructionDiagnostics.ExtendFailed, "extended face", "Extend it by less.") is { } folds)
         {
             return Result<ShapeWithHistory<Shape>>.Failure(folds.WithShapes([edge, face]));
         }
@@ -225,6 +235,43 @@ public static class SurfaceExtend
                 $"The extended sheet is wrong: its face measures {area:G9}, where the face and what was added measure {expected:G9}.")));
 
         static InvalidOperationException Astray() => new("An edge along a surface's line couldn't be made.");
+    }
+
+    // Whether any other edge of a face runs into what is added to it, or along its sides, in the surface's parameters
+    private static bool OutlineIn(Face forward, Reach reach, Edge edge)
+    {
+        Vector2D along = reach.Last - reach.First;
+        double across = along.X * reach.Way.Y - along.Y * reach.Way.X;
+        foreach (Edge other in FaceLoops.Loops(forward).SelectMany(w => FaceLoops.Walk(w, forward)).Where(e => !e.IsSame(edge)))
+        {
+            foreach (Point2D p in FaceLoops.Sampled(other, forward, 32) ?? [])
+            {
+                Vector2D from = p - reach.First;
+                double a = (from.X * reach.Way.Y - from.Y * reach.Way.X) / across, b = (along.X * from.Y - along.Y * from.X) / across;
+                if (a > -1e-6 && a < 1 + 1e-6 && b > 1e-3 && b < 1 + 1e-6)
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    // Whether a face's surface folds or crosses itself. That is asked of whole patches of a surface, so of a face with any other outline
+    // it is asked of the patch round it, which refuses a fold inside that and outside the face too
+    private static Diagnostic? Folds(Face face, DiagnosticCode code, string what, string advice)
+    {
+        if (SurfaceFolds.Problem(face, code, what, advice) is { } own)
+        {
+            return own;
+        }
+        BrepTools.UVBounds(face, out double u0, out double u1, out double v0, out double v1);
+        if (SurfaceFolds.Natural(face, u0, u1, v0, v1) || !face.TryGetSurface(out Surface? surface))
+        {
+            return null;
+        }
+        return Face.FromSurface(surface, (new Interval(u0, u1), new Interval(v0, v1))).TryGetValue(out Face round)
+            ? SurfaceFolds.Problem(round, code, what, advice + " (Its surface was searched as a whole patch round the face, so that may lie outside it, or in a hole left open.)") : null;
     }
 
     // How near faces count as meeting: the tolerances of the two
@@ -415,9 +462,12 @@ public static class SurfaceExtend
     // 0 at without being 0
     private static double[] Places(Curve3D curve, double from, double to)
     {
-        while (curve is TrimmedCurve3D trimmed)
+        // A curve offset from a spline has the spline's spans, and is no polynomial in them
+        int more = 1;
+        while (curve is TrimmedCurve3D or OffsetCurve3D)
         {
-            curve = trimmed.BasisCurve;
+            more = curve is OffsetCurve3D ? 4 : more;
+            curve = curve is OffsetCurve3D off ? off.BasisCurve : ((TrimmedCurve3D)curve).BasisCurve;
         }
         var ends = new List<double> { from };
         int each = 64;
@@ -430,7 +480,7 @@ public static class SurfaceExtend
                 ends.AddRange(spline.Knots.Select(k => k + turn * period).Where(k => k > from && k < to));
             }
             ends.Sort();
-            each = (spline.IsRational ? 2 : 1) * spline.Degree + 2;
+            each = more * ((spline.IsRational ? 2 : 1) * spline.Degree + 2);
         }
         ends.Add(to);
         return [.. Enumerable.Range(1, ends.Count - 1).SelectMany(i => Enumerable.Range(0, each).Select(k => ends[i - 1] + (ends[i] - ends[i - 1]) * (k + 0.5) / each)), from, to];
@@ -696,7 +746,7 @@ public static class SurfaceExtend
                 return NotUntrimmed("A hole of the face can't be filled in place: another face of the sheet passes through it, lies in it or touches it.", face, met);
             }
         }
-        if (!IsSimple(face) && SurfaceFolds.Problem(whole, ConstructionDiagnostics.UntrimFailed, "untrimmed face", "The face was cut round where its surface does that.") is { } folds)
+        if (!IsSimple(face) && Folds(whole, ConstructionDiagnostics.UntrimFailed, "untrimmed face", "The face was cut round where its surface does that.") is { } folds)
         {
             return Result<ShapeWithHistory<Shape>>.Failure(folds.WithShapes([face]));
         }

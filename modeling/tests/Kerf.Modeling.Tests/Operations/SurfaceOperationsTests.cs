@@ -40,6 +40,7 @@ public class SurfaceOperationsTests
             Assert.Equal(v, after.Volume, Tol);
     }
 
+    private static void Near(double want, double got, double by) => Assert.InRange(got, want - by, want + by);
     private static double Limit<T>(Result<T> made) => Convert.ToDouble(made.Error!.Values.Single(v => v.Name == DiagnosticValue.Limit).Value, System.Globalization.CultureInfo.InvariantCulture);
 
     private static void Refused<T>(Result<T> made, DiagnosticCode code, string says)
@@ -495,7 +496,7 @@ public class SurfaceOperationsTests
                 if (made.IsSuccess)
                     Pieces(ball, made.Value, lune, lune, 400 * Math.PI - 2 * lune);
                 else
-                    Refused(made, ModelingDiagnostics.NotSplit, "touches it at");
+                    Refused(made, ModelingDiagnostics.NotSplit, "touches it, or all but does, at");
             }
     }
 
@@ -620,6 +621,148 @@ public class SurfaceOperationsTests
         int[] times = [.. Enumerable.Range(0, n - 2).Select(i => i == 0 || i == n - 3 ? 4 : 1)];
         Sketch sheet = new([Face.FromSurface(new BSplineSurface(new Grid<Point3D>(poles, n, n), knots, knots, times, times, 3, 3)).Value]);
         Assert.Equal(pieces, SplitFaces(sheet, sheet.Faces(), At(10, 10, level) * (Sketch)new Rectangle(60, 60)).Value.Faces().Count);
+    }
+
+    // A folded sheet of steps, some a thousandth as long in the parameters as the rest, has every crossing found or none kept
+    [Theory]
+    [InlineData(1)]
+    [InlineData(0.03)]
+    [InlineData(0.001)]
+    public void Uneven_knots_hide_no_crossing(double span)
+    {
+        var steps = new BSplineCurve3D([new(0, -1, 0), new(5, 1, 0), new(10, -1, 0), new(15, 1, 0), new(20, -1, 0)], [0, span, 2 * span, 1 + 2 * span, 2 + 2 * span], [2, 1, 1, 1, 2], 1);
+        Sketch sheet = new([Face.FromSurface(new ExtrusionSurface(steps, new Direction3D(0, 0, 1)), (new Interval(0, 2 + 2 * span), new Interval(0, 20))).Value]);
+        Result<Sketch> made = SplitFaces(sheet, sheet.Faces(), At(10, 0, 10) * (Placement.Rotation(Angle.FromDegrees(90), Angle.FromDegrees(0), Angle.FromDegrees(0)) * (Sketch)new Rectangle(90, 90)));
+        if (made.IsSuccess)
+            Assert.Equal(5, made.Value.Faces().Count);
+        else
+            Refused(made, ModelingDiagnostics.NotSplit, "that part of the crossing wasn't found");
+    }
+
+    // The pieces of a revolved spline cover it, wherever the cut crosses its seam
+    [Theory]
+    [InlineData(35, 15)]
+    [InlineData(20, -40)]
+    public void A_slanting_plane_splits_a_revolved_spline(double a, double b)
+    {
+        var profile = new BSplineCurve3D([.. Enumerable.Range(0, 6).Select(i => new Point3D(i % 2 == 0 ? 14 : 10, 0, 4 * i))], [0, 1, 2, 3], [4, 1, 1, 4], 3);
+        Sketch sheet = new([Face.FromSurface(new RevolutionSurface(profile, new Axis3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)))).Value]);
+        Placement place = At(0, 0, 9) * Placement.Rotation(Angle.FromDegrees(a), Angle.FromDegrees(b), Angle.FromDegrees(0));
+        Sketch split = Get(SplitFaces(sheet, sheet.Faces(), place * (Sketch)new Rectangle(90, 90)));
+        Assert.InRange(split.Faces().Count, 2, 4);
+        Near(sheet.Area, split.Area, 1e-5 * sheet.Area);
+        Assert.True(split.IsValid);
+    }
+
+    // A crossing the section knows only to within a large part of the size makes slivers
+    [Fact]
+    public void A_crossing_found_only_roughly_is_refused()
+    {
+        const double k = 30;
+        Edge side = Edge.FromCurve(BSplineCurve3D.Interpolate([new(8 * k, 0, 0), new(11 * k, 0, 7 * k), new(6 * k, 0, 14 * k), new(9 * k, 0, 20 * k)]).Value).Value;
+        Sketch half = Get(FillOutline(Of(side, Line(9 * k, 0, 20 * k, 0, 0, 20 * k), Line(0, 0, 20 * k, 0, 0, 0), Line(0, 0, 0, 8 * k, 0, 0))));
+        Part vase = Get(Revolve(half, Axis3D.ZAxis));
+        Part bar = At(-30 * k, 0.5 * k, 5 * k) * (Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(90), Angle.FromDegrees(0)) * (Part)new Cylinder(2 * k, 60 * k, align: new Alignment(Align.Center, Align.Center, Align.Minimum)));
+        Face round = vase.Faces().Single(f => f.GeometryKind != GeometryKind.Plane);
+        Result<Part> made = SplitFaces(vase, [round], bar);
+        if (made.IsSuccess)
+            Assert.Equal(5, made.Value.Faces().Count);
+        else
+            Refused(made, ModelingDiagnostics.NotSplit, "too roughly");
+    }
+
+    [Fact]
+    public void A_long_line_passing_over_a_face_is_seen()
+    {
+        Part block = Block();
+        Refused(SplitFaces(block, [Top(block)], Of(Ring(20, 20, 10, 3), Line(-448.75, 7, 11, 551.25, 7, 11))), ModelingDiagnostics.NotSplit, "passes over it without lying on it");
+    }
+
+    [Fact]
+    public void A_long_helix_splits_a_rod()
+    {
+        Part rod = new Cylinder(10, 20, align: new Alignment(Align.Center, Align.Center, Align.Minimum));
+        Face side = rod.Faces().Single(f => f.GeometryKind != GeometryKind.Plane);
+        // One helix from rim to rim leaves one piece, winding round: nothing is divided
+        Assert.Equal(ModelingDiagnostics.NotSplit, SplitFaces(rod, [side], Placement.Translation(0, 0, -2) * new Curve(new Helix(24.0 / 25, 24, 10).Edges())).Error?.Code);
+    }
+
+    // A face whose surface folds over inside the hole isn't filled, whatever its outline or other holes
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void A_hole_isnt_filled_over_a_fold(bool clipped, bool another)
+    {
+        foreach (double push in new[] { 0.0, 25 })
+        {
+            var poles = new Point3D[81];
+            for (int i = 0; i < 81; i++)
+                poles[i] = new Point3D(2.5 * (i / 9) + (i == 40 ? push : 0), 2.5 * (i % 9), 0);
+            double[] knots = [.. Enumerable.Range(0, 7).Select(i => i / 6.0)];
+            int[] times = [4, 1, 1, 1, 1, 1, 4];
+            var net = new BSplineSurface(new Grid<Point3D>(poles, 9, 9), knots, knots, times, times, 3, 3);
+            Wire Loop(params double[] at)
+            {
+                Point2D[] corners = [.. at.Chunk(2).Select(static p => new Point2D(p[0], p[1]))];
+                return Wire.FromEdges([.. corners.Select((a, i) =>
+                {
+                    Vector2D way = corners[(i + 1) % corners.Length] - a;
+                    return Edge.FromCurve(new LineCurve2D(a, new Direction2D(way.X, way.Y)), net, new Interval(0, way.Magnitude)).Value;
+                })]).Value;
+            }
+            Wire outline = clipped ? Loop(0, 0, 1, 0, 1, 0.98, 0.98, 1, 0, 1) : Loop(0, 0, 1, 0, 1, 1, 0, 1);
+            Wire large = Loop(0.1, 0.1, 0.1, 0.9, 0.9, 0.9, 0.9, 0.1);
+            Wire[] holes = another ? [large, Loop(0.02, 0.02, 0.02, 0.05, 0.05, 0.05, 0.05, 0.02)] : [large];
+            Point3D beside = net.Evaluate(0.1, 0.5);
+            // The clipped corner's edge is straight in the parameters, not in space
+            double corner = Enumerable.Range(0, 2000).Sum(i => (net.Evaluate(0.98 + 1e-5 * (i + 1), 0).X - net.Evaluate(0.98 + 1e-5 * i, 0).X) * (20 - net.Evaluate(0, 1 - 1e-5 * (i + 0.5)).Y));
+            Sketch sheet = new([Face.FromSurface(net, null, outline, holes).Value]);
+            Result<Sketch> made = UntrimFace(sheet, sheet.Faces()[0], [NearestTo(sheet, beside.X, beside.Y, 0)]);
+            if (push > 0)
+                Refused(made, ConstructionDiagnostics.UntrimFailed, "crosses itself");
+            else
+                Near(400 - (clipped ? corner : 0) - (another ? Math.Pow(net.Evaluate(0.05, 0).X - net.Evaluate(0.02, 0).X, 2) : 0), Get(made).Area, 1e-4);
+        }
+    }
+
+    // An extruded curve that crosses itself further on isn't extended round to there, holed or not
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_sheet_isnt_extended_through_itself(bool holed)
+    {
+        var curve = new BSplineCurve3D([new(0, 0, 0), new(24, 16, 0), new(-8, 16, 0), new(16, 0, 0)], [0, 1], [4, 4], 3);
+        Sketch sheet = new([Face.FromSurface(new ExtrusionSurface(curve, new Direction3D(0, 0, 1)), (new Interval(0, 0.1), new Interval(0, 10))).Value]);
+        Point3D end = curve.Evaluate(0.1), middle = curve.Evaluate(0.05);
+        if (holed)
+            sheet = Holed(sheet, At(middle.X, middle.Y, 5) * (Part)new Sphere(1));
+        // Nearly to the curve's far end, past where it crosses its beginning
+        double round = Enumerable.Range(0, 4000).Sum(i => curve.Evaluate(0.1 + 0.88 * i / 4000).DistanceTo(curve.Evaluate(0.1 + 0.88 * (i + 1) / 4000)));
+        Refused(ExtendSheet(sheet, NearestTo(sheet, end.X, end.Y, 5), round), ConstructionDiagnostics.ExtendFailed, "crosses itself");
+    }
+
+    // An offset curve's narrow wave is seen in its spline's own span
+    [Fact]
+    public void An_offset_curves_narrow_wave_isnt_square()
+    {
+        var spline = new BSplineCurve3D([new(0, 0, 0), new(5, 0, 0), new(9.95, 0, 0), new(9.97, 0, 0.02), new(10.03, 0, 0.02), new(10.05, 0, 0), new(15, 0, 0), new(20, 0, 0)],
+            [0, 0.4975, 0.4985, 0.5015, 0.5025, 1], [4, 1, 1, 1, 1, 4], 3);
+        Sketch sheet = new([Face.FromSurface(new ExtrusionSurface(new OffsetCurve3D(spline, 1, new Direction3D(0, 0, 1)), new Direction3D(0, 0, 1)), (new Interval(0, 1), new Interval(0, 10))).Value]);
+        Refused(ExtendSheet(sheet, sheet.Edges().MaxBy(e => e.Center().Z), 4), ConstructionDiagnostics.ExtendFailed, "aren't square to the edge");
+    }
+
+    // The coverage sweep's stand-ins can't call these (a box's face has no hole to fill), so AssuranceCoverageTests lists them as not judged
+    [Fact]
+    public void What_the_sweep_cant_judge_states_its_assurance()
+    {
+        Part block = Block();
+        Sketch holed = Holed(new Rectangle(20, 20), new Cylinder(5, 10));
+        foreach (ModelShape made in new ModelShape[] { Get(SplitFaces(block, [Top(block)], Of(Ring(20, 15, 10, 5)))), Get(UntrimFace(holed, holed.Faces()[0])), Get(UntrimFace(holed.Faces()[0])) })
+        {
+            Assert.NotSame(ShapeAssurance.Unstated, made.Assurance);
+            Assert.DoesNotContain("states no figures", made.Assurance.Reason);
+        }
     }
 
     // What doesn't split a face is never dropped beside what does: along the face's own seam, or passing over it
