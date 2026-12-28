@@ -15,9 +15,10 @@ internal static class ThickenCorners
 
     /// <summary>
     /// A corner between two of the faces: the edge they meet at, how far apart the slabs' ends stand outside it at the widest
-    /// (nought where nowhere), how far they stick out inside it at the furthest, and a point where it folds inwards, if it does.
+    /// (nought where nowhere), how far they stick out inside it at the furthest, a point where it folds inwards, if it does, and
+    /// how far apart the two far sides stand at the most.
     /// </summary>
-    internal sealed record Corner(Edge Edge, int First, int Second, double Gap, Point3D GapAt, double Through, Point3D ThroughAt, Point3D? InwardAt)
+    internal sealed record Corner(Edge Edge, int First, int Second, double Gap, Point3D GapAt, double Through, Point3D ThroughAt, Point3D? InwardAt, double Apart)
     {
         /// <summary>Whether slabs of the two faces, fused, are sure to be wrong there.</summary>
         internal bool Wrong => Gap > 0 || Through > 0;
@@ -121,7 +122,7 @@ internal static class ThickenCorners
 
     // The corner of two faces at an edge of both, or, given a reach, where an edge of one lies that near one of the other; null
     // where there is none
-    private static Corner? Between(Edge edge, IReadOnlyList<Face> faces, IReadOnlyList<double[]> ways, (int Face, Edge As) a, (int Face, Edge As) b,
+    internal static Corner? Between(Edge edge, IReadOnlyList<Face> faces, IReadOnlyList<double[]> ways, (int Face, Edge As) a, (int Face, Edge As) b,
                                    double tolerance, double? reach = null)
     {
         var (first, second) = (faces[a.Face], faces[b.Face]);
@@ -129,6 +130,7 @@ internal static class ThickenCorners
         int along = 0;
         (double Size, Point3D At) gap = default, out_ = default;
         Point3D? inward = null;
+        double furthest = 0;
         for (int s = 1; s <= (flat ? 1 : Samples); s++)
         {
             var share = flat ? 0.5 : s / (Samples + 1.0);
@@ -152,9 +154,14 @@ internal static class ThickenCorners
             {
                 var (d1, d2) = (ways[a.Face][w] * here.Normal, ways[b.Face][w] * there.Normal);
                 var (out1, out2) = (d1.Dot(there.Into), d2.Dot(here.Into));
+                // Both ways, faces that look opposite ways have the second's other side beside the first's one
+                if (ways[a.Face].Length > 1 && out1 < 0 != out2 < 0)
+                    (d2, out2) = (-1 * d2, -out2);
                 var apart = (d1 - d2).Magnitude;
                 if (!(apart > tolerance))
                     continue;
+                if (out1 < 0 == out2 < 0)
+                    furthest = Math.Max(furthest, apart);
                 // Both slabs lean away from the other's face: outside the corner, the gap its ends are apart
                 if (out1 < 0 && out2 < 0)
                 {
@@ -173,7 +180,56 @@ internal static class ThickenCorners
         // Crossing at one place, they don't lie along each other
         if (reach is not null && along < 2)
             return null;
-        return gap.Size > 0 || inward is not null ? new(edge, a.Face, b.Face, gap.Size, gap.At, out_.Size, out_.At, inward) : null;
+        return gap.Size > 0 || inward is not null ? new(edge, a.Face, b.Face, gap.Size, gap.At, out_.Size, out_.At, inward, furthest) : null;
+    }
+
+    /// <summary>
+    /// Whether slabs of the faces, fused, are sure to be right at <paramref name="corner"/>, inside which they lap: both faces are flat,
+    /// the bend straight, no third face is at its ends, and each face's edges there leave it square and all its others are further
+    /// off than the thickness, so that each slab's end lies whole within the other (decision 88801).
+    /// </summary>
+    internal static bool Square(Corner corner, IReadOnlyList<Face> faces, double amount)
+    {
+        if (corner.Wrong || corner.Edge.GeometryKind != GeometryKind.Line)
+            return false;
+        var bend = corner.Edge;
+        var (from, to) = (bend.PositionAt(0), bend.PositionAt(1));
+        var along = (to - from).Normalized();
+        List<Vertex> ends = [.. bend.SubShapes<Vertex>()];
+        if (faces.Where((f, i) => i != corner.First && i != corner.Second).Any(f => f.SubShapes<Vertex>().Any(v => ends.Any(e => e.IsSame(v)))))
+            return false;
+        foreach (var face in new[] { faces[corner.First], faces[corner.Second] })
+        {
+            if (face.GeometryKind != GeometryKind.Plane)
+                return false;
+            foreach (var edge in face.SubShapes<Edge>())
+            {
+                if (edge.IsSame(bend))
+                    continue;
+                if (!edge.SubShapes<Vertex>().Any(v => ends.Any(e => e.IsSame(v))))
+                {
+                    if (!(edge.DistanceTo(bend) > Math.Abs(amount)))
+                        return false;
+                }
+                else if (edge.GeometryKind != GeometryKind.Line || !(edge.Length > Math.Abs(amount))
+                         || !(Math.Abs((edge.PositionAt(1) - edge.PositionAt(0)).Dot(along)) <= 1e-9 * edge.Length))
+                    return false;
+            }
+        }
+        return true;
+    }
+
+    /// <summary>Warns (<see cref="ModelingDiagnostics.ThickenCornerNotJoined"/>) of the corners between faces thickened to opposite
+    /// sides of the sheet they make, as their normals disagree (decision 88808).</summary>
+    public static void WarnOpposed(IReadOnlyList<Corner> corners)
+    {
+        if (corners.Count == 0)
+            return;
+        var at = corners[0].Edge.PositionAt(0.5);
+        WarningLog.Raise(Diagnostic.Warning(ModelingDiagnostics.ThickenCornerNotJoined, string.Create(CultureInfo.InvariantCulture,
+                $"Faces that meet at {(corners.Count == 1 ? "an edge" : $"{corners.Count} edges")} are thickened to opposite sides of the sheet they make, as their normals disagree, so they aren't joined and touch only along the edge, as at {Formatting.Point(at, "G6")}. Turn one over, or give a NormalOverride."))
+            .WithValue("count", corners.Count).WithValue("x", at.X).WithValue("y", at.Y).WithValue("z", at.Z)
+            .WithShapes([.. corners.Select(c => (Shape)c.Edge)]));
     }
 
     /// <summary>

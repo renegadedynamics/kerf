@@ -194,4 +194,19 @@ public class ThickenSheetTests
         Right(Thicken(moved.Faces(), 1), 22 * 32 * 11 - 6000, 1e-7);
         Right(Thicken(moved.Faces(), -1), 6000 - 18 * 28 * 9, 1e-7);
     }
+
+    [Fact]
+    public void A_sheet_whose_far_sides_share_no_point_at_a_corner_is_warned_of_and_kept_as_slabs()
+    {
+        Point3D top = new(0, 0, 0), east = new(10, 0, 2), north = new(0, 10, -2), west = new(-10, 0, 3), south = new(0, -10, -1);
+        var sheet = Sheet(Flat(top, east, north), Flat(top, north, west), Flat(top, west, south), Flat(top, south, east));
+        foreach (var both in new[] { false, true })
+        {
+            var thick = Thicken(sheet, 0.5, new() { BothDirections = both });
+            Assert.True(thick.IsSuccess);
+            var warning = Assert.Single(thick.Diagnostics, d => d.Code == ModelingDiagnostics.ThickenCornerNotJoined);
+            Assert.Contains("no one point", warning.Message, StringComparison.Ordinal);
+            Assert.Contains("a gap", warning.Message, StringComparison.Ordinal);
+        }
+    }
 }

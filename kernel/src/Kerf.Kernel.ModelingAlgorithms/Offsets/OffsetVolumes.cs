@@ -271,7 +271,10 @@ public static class OffsetVolumes
             return null;
         }
         double held = result.IntegrateVolumeOrThrow(Measured);
-        return TooMuchForItsFaces(input, thickness, result, isWall: true, 0, held, MarginOfVolume * Math.Abs(held), what);
+        // Valid, but inside out: a cylinder cut askew came back as itself, turned (decision 88807)
+        return held < 0
+            ? Wrong(what, string.Create(CultureInfo.InvariantCulture, $"it is inside out, of volume {held:G6}"))
+            : TooMuchForItsFaces(input, thickness, result, isWall: true, 0, held, MarginOfVolume * Math.Abs(held), what);
     }
 
     // The bound of decision 3557. Every point of the material an offset adds or takes away (or of a wall, or a thickening)

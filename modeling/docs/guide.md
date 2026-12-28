@@ -2060,8 +2060,9 @@ two faces: the kernel's `face.AsShape().Offset(distance)`, in `Kerf.Offsets`, re
 **Faces thickened together are one sheet.** `Thicken` joins faces that meet at bends: outside a bend the two far sides run on straight
 to where they meet (a mitre, which on a bend of φ adds thickness² × tan(φ/2) for each mm of it), and at a corner of three
 faces to their common point. The sheet's free edges get walls square to their own face. Faces needn't share the edge they
-meet at: lying edge to edge, within the sewing tolerance, is enough. Give faces whose normals disagree a `NormalOverride`,
-as faces thickened to opposite sides of their edge aren't joined.
+meet at: lying edge to edge, within the sewing tolerance, is enough. Thickened one way, each face goes the way its own normal
+says: where two at a bend disagree they go to opposite sides, aren't joined, and `modeling.thicken-corner-not-joined` says so. Turn one
+over, or give a `NormalOverride`. With `BothDirections` it doesn't matter which way they look.
 
 ```csharp
 var box = new Box(20, 20, 20);
@@ -2071,7 +2072,7 @@ double volume = corner.Volume;   // 1680: two slabs of 800, and 20 × 2 × 2 at 
 
 Two warnings say where that wasn't so. Where curved faces bend askew to their own lines (two crossing pipes), or their bend
 runs out to nothing (the rounds of a filleted lid), no mitre can be built, and the bend is round outside:
-`modeling.thicken-corner-rounded`. Where the sheet couldn't be built as one, or more than two of the faces meet at an edge,
+`modeling.thicken-corner-rounded`. Where the sheet couldn't be built as one, runs into itself, or has more than two faces at an edge,
 each face is a slab of its own and a wedge may be missing between them: `modeling.thicken-corner-not-joined`, with the
 edges, a point, how wide the gap is, and why.
 

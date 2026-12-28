@@ -1,5 +1,4 @@
 using System.Globalization;
-using Kerf.Construction;
 using Kerf.Healing;
 using Kerf.Offsets;
 
@@ -12,45 +11,80 @@ namespace Kerf.Modeling;
 internal static class ThickenSheets
 {
     /// <summary>Faces that hang together by the edges they share, all thickened to one side of the sheet, with its corners.</summary>
-    internal sealed class Sheet(List<int> faces, List<ThickenCorners.Corner> corners)
+    internal sealed class Sheet(List<int> faces, IReadOnlyList<bool> turned, List<ThickenCorners.Corner> corners)
     {
         /// <summary>The faces, by their places among those thickened, in order.</summary>
         internal List<int> Faces { get; } = faces;
+
+        /// <summary>By the same places, whether a face is turned over in the shell thickened, by the thickness's size.</summary>
+        internal IReadOnlyList<bool> Turned { get; } = turned;
 
         internal List<ThickenCorners.Corner> Corners { get; } = corners;
 
         /// <summary>Whether slabs of its faces, fused, are sure to be wrong at one of its corners.</summary>
         internal bool SlabsWrong => Corners.Any(c => c.Wrong);
 
+        /// <summary>Whether the slabs were found to be the sheet, so that no other was made.</summary>
+        internal bool SlabsHold { get; set; }
+
         /// <summary>Why it couldn't be thickened as one, or null.</summary>
         internal string? Why { get; set; }
     }
 
     /// <summary>The sheets of two faces or more among <paramref name="faces"/>: joined where just two of them share an edge and
-    /// are thickened to the same side of it, each by the sign of <paramref name="way"/> along its normal.</summary>
-    internal static List<Sheet> Of(IReadOnlyList<Face> faces, IReadOnlyList<double> way, IReadOnlyList<ThickenCorners.Corner> corners)
+    /// are thickened to the same side of it, each by the sign of <paramref name="way"/> along its normal, or, where
+    /// <paramref name="both"/>, whichever way they look, as each is thickened to both sides.</summary>
+    internal static List<Sheet> Of(IReadOnlyList<Face> faces, IReadOnlyList<double> way, IReadOnlyList<ThickenCorners.Corner> corners, bool both)
     {
-        int[] of = [.. Enumerable.Range(0, faces.Count)];
-        int Root(int i)
-        {
-            while (of[i] != i)
-                i = of[i] = of[of[i]];
-            return i;
-        }
+        var beside = new List<(int Face, bool Other)>[faces.Count];
         foreach (var (_, at) in ThickenCorners.Meeting(faces))
-            if (at.Count == 2 && at[0].Face != at[1].Face && OneSide(at[0], at[1], way))
+            if (at.Count == 2 && at[0].Face != at[1].Face && OneSide(at[0], at[1], way) is var same && (same || both))
             {
-                var (a, b) = (Root(at[0].Face), Root(at[1].Face));
-                of[Math.Max(a, b)] = Math.Min(a, b);
+                (beside[at[0].Face] ??= []).Add((at[1].Face, !same));
+                (beside[at[1].Face] ??= []).Add((at[0].Face, !same));
             }
-        return [.. Enumerable.Range(0, faces.Count).GroupBy(Root).Where(g => g.Count() > 1)
-            .Select(g => new Sheet([.. g], [.. corners.Where(c => Root(c.First) == g.Key && Root(c.Second) == g.Key)]))];
+        bool[] turned = [.. way.Select(w => w < 0)];
+        var of = Enumerable.Repeat(-1, faces.Count).ToArray();
+        var sheets = new List<Sheet>();
+        for (int i = 0; i < faces.Count; i++)
+        {
+            if (of[i] >= 0 || beside[i] is null)
+                continue;
+            List<int> found = [i];
+            of[i] = i;
+            var oneSided = false;
+            for (int k = 0; k < found.Count; k++)
+                foreach (var (next, other) in beside[found[k]])
+                {
+                    var turn = turned[found[k]] ^ (way[found[k]] < 0) ^ (way[next] < 0) ^ other;
+                    if (of[next] < 0)
+                    {
+                        (of[next], turned[next]) = (i, turn);
+                        found.Add(next);
+                    }
+                    else if (turned[next] != turn)
+                        oneSided = true;
+                }
+            found.Sort();
+            sheets.Add(new(found, turned, [.. corners.Where(c => found.Contains(c.First) && found.Contains(c.Second))]) { Why = oneSided ? "they have only one side, as a twisted band has" : null });
+        }
+        return sheets;
     }
 
     // Two faces that share an edge are thickened to one side of it where each, turned to the side it is thickened to, walks the
     // edge the other way
     private static bool OneSide((int Face, Edge As) a, (int Face, Edge As) b, IReadOnlyList<double> way) =>
         (a.As.Orientation == b.As.Orientation) != (way[a.Face] < 0 == way[b.Face] < 0);
+
+    /// <summary>
+    /// The corners where two faces that share an edge are thickened to opposite sides of the sheet they make, as their normals
+    /// disagree there (decision 88808).
+    /// </summary>
+    internal static List<ThickenCorners.Corner> Opposed(IReadOnlyList<Face> faces, IReadOnlyList<double> way, double tolerance) =>
+        [.. ThickenCorners.Meeting(faces)
+            .Where(m => m.At.Count == 2 && m.At[0].Face != m.At[1].Face && !OneSide(m.At[0], m.At[1], way))
+            .Select(m => ThickenCorners.Between(m.Edge, faces, [.. way.Select((w, i) => new[] { i == m.At[1].Face ? -w : w })], m.At[0], m.At[1], tolerance))
+            .OfType<ThickenCorners.Corner>()];
 
     /// <summary>
     /// The faces, those of them that lie edge to edge at a corner but don't share the edge sewn, each turned as it was given, with
@@ -83,15 +117,26 @@ internal static class ThickenSheets
     }
 
     /// <summary>
-    /// The sheet thickened as one by <paramref name="amount"/>, to the side its faces' <paramref name="way"/> says and, where
+    /// The sheet thickened as one by <paramref name="amount"/>, to the side its faces' ways say and, where
     /// <paramref name="both"/>, the other too: the solid, or null, with <see cref="Sheet.Why"/>. Mitred where it bends; where that
-    /// can't be built, round, and said (decision 88803). <paramref name="given"/> are the faces before any were sewn, by
-    /// <paramref name="sewn"/>.
+    /// can't be built, round, and said (decision 88803). Given only where it is shown good (<see cref="Unproved"/>).
     /// </summary>
-    internal static Shape? Joined(Sheet sheet, IReadOnlyList<Face> faces, IReadOnlyList<double> way, double amount, bool both, double tolerance,
-                                       IReadOnlyList<Face> given, ModelHistory? sewn)
+    /// <param name="sheet">The sheet.</param>
+    /// <param name="faces">The faces thickened, those that only touched sewn.</param>
+    /// <param name="amount">The thickness.</param>
+    /// <param name="both">Whether to both sides.</param>
+    /// <param name="tolerance">The thickening's coincidence tolerance.</param>
+    /// <param name="given">The faces before any were sewn, by <paramref name="sewn"/>.</param>
+    /// <param name="sewn">The sewing's record, or null.</param>
+    /// <param name="slabVolume">The volume of a face's own slab, by its place, one to a side.</param>
+    /// <param name="slabsHold">Asked of the solid before the dearest of the tests: whether the slabs are the same, when it isn't
+    /// wanted; or null.</param>
+    internal static Shape? Joined(Sheet sheet, IReadOnlyList<Face> faces, double amount, bool both, double tolerance,
+                                  IReadOnlyList<Face> given, ModelHistory? sewn, Func<int, bool, double> slabVolume, Func<Shape, bool>? slabsHold)
     {
-        var turned = sheet.Faces.Select(i => way[i] < 0 ? (Face)faces[i].Reversed() : faces[i]).ToList();
+        if (sheet.Why is not null)
+            return null;
+        var turned = sheet.Faces.Select(i => sheet.Turned[i] ? (Face)faces[i].Reversed() : faces[i]).ToList();
         if (ThickenCorners.Meeting(turned).Any(m => m.At.Count > 2))
         {
             sheet.Why = "more than two of them share an edge";
@@ -100,11 +145,22 @@ internal static class ThickenSheets
         var shell = Shell.Create(turned);
         if (sewn is not null)
             shell.MadeBy(sewn);
-        if (Built(JoinKind.Intersection, out var why) is { } mitred)
-            return mitred;
-        if (Built(JoinKind.Arc, out _) is not { } round)
+        const string apart = "the far sides of four or more faces that meet at a corner have no one point to meet at there";
+        var parted = Parted(sheet, turned, amount, tolerance);
+        if (parted is false)
         {
-            sheet.Why = why;
+            sheet.Why = apart;
+            return null;
+        }
+        string? why = apart;
+        if (parted is null && Built(JoinKind.Intersection, out why) is { } mitred)
+            return mitred;
+        if (sheet.SlabsHold)
+            return null;
+        if (Built(JoinKind.Arc, out var whyRound) is not { } round)
+        {
+            if (!sheet.SlabsHold)
+                sheet.Why = why == whyRound ? why : $"mitred, {why}; round, {whyRound}";
             return null;
         }
         // Inside a corner there is nothing to round
@@ -120,9 +176,9 @@ internal static class ThickenSheets
             // A trial until it holds: what it warns of is the step's only where it is kept
             using var trial = WarningLog.Trying();
             var made = new List<Shape>();
-            foreach (var sign in both ? new[] { 1, -1 } : [1])
+            foreach (var other in both ? new[] { false, true } : [false])
             {
-                var thickened = shell.Thicken(sign * Math.Abs(amount), SolidExtensions.ThickenOptions(tolerance, join));
+                var thickened = shell.Thicken(other ? -Math.Abs(amount) : Math.Abs(amount), SolidExtensions.ThickenOptions(tolerance, join));
                 if (!thickened.TryGetValue(out var solid))
                 {
                     refused = Reason(thickened.Error);
@@ -131,12 +187,15 @@ internal static class ThickenSheets
                 foreach (var warning in thickened.Diagnostics)
                     if (!warning.IsError)
                         WarningLog.Raise(warning);
+                refused = Unproved(sheet, solid.Shape, Math.Abs(amount), tolerance, sheet.Faces.Sum(i => slabVolume(i, other)), slabsHold);
+                if (refused is not null || sheet.SlabsHold)
+                    return null;
                 // By its faces, which are what was given, unless the sewing's record tells the shell's from them
                 var slab = solid.Shape.MadeFrom(solid.History, sewn is null ? [.. sheet.Faces.Select(i => (Shape)faces[i])] : [shell]);
                 // As a slab's of one face; a bend's edge has no wall
                 made.Add(slab.History is { } kernels ? slab.MadeBy(kernels.NamingWalls(sheet.Faces.Select(i => given[i]), slab)) : slab);
             }
-            var whole = both ? OfBothSides(made[0], made[1], [.. sheet.Faces.Select(i => given[i])], tolerance) : made[0];
+            var whole = both ? OfBothSides(made[0], made[1], Math.Abs(amount)) : made[0];
             refused = whole is null ? "its two sides couldn't be made one solid" : null;
             if (whole is not null)
                 trial.Stands();
@@ -145,41 +204,120 @@ internal static class ThickenSheets
     }
 
     /// <summary>
-    /// A sheet thickened to one side and to the other, made one solid: they share the sheet and nothing else, so together they hold
-    /// what each holds. Fused; where the fuse doesn't hold that (a turned sheet of four arcs lost 0.05% of it, valid and with
-    /// nothing said), their faces but the sheet's sewn; null where that doesn't either (decision 88805).
+    /// Whether no mitre can be built at some corner of the sheet, told before the offset is tried, which would cost more than the slabs
+    /// do (decision 88810): where four flat faces or more meet, as in a bumpy triangulated sheet, their far sides mostly have no one
+    /// point in common. Null where there is no such corner; true where a round join may still do, as every bend at each such corner is
+    /// open; false where nothing can.
     /// </summary>
-    private static Shape? OfBothSides(Shape one, Shape other, List<Face> sheet, double tolerance)
+    private static bool? Parted(Sheet sheet, List<Face> turned, double amount, double tolerance)
     {
-        double volume = one.Volume + other.Volume;
-        bool Holds(Shape made) => Math.Abs(made.Volume - volume) <= 1e-7 * volume && made.Solids().Count == 1;
-        using (var trial = WarningLog.Trying())
+        var at = new Dictionary<Vertex, List<Vector3D>>(ShapeComparer<Vertex>.Same);
+        foreach (var face in turned)
         {
-            var fused = Operations.FusedAfterSteps(one, [other], [one, other]);
-            if (Holds(fused))
+            if (face.GeometryKind != GeometryKind.Plane)
+                continue;
+            foreach (var vertex in face.SubShapes<Vertex>().Distinct(ShapeComparer<Vertex>.Same))
             {
-                trial.Stands();
-                return fused;
+                if (!at.TryGetValue(vertex, out var normals))
+                    at.Add(vertex, normals = []);
+                normals.Add(face.NormalAt());
             }
         }
-        List<Face> skin = [.. new[] { one, other }.SelectMany(side =>
+        bool? parted = null;
+        foreach (var (vertex, normals) in at)
         {
-            var inside = new HashSet<Shape>(sheet.SelectMany(f => (side.History?.Modified(f) ?? []).Append(f)), ShapeComparer.Same);
-            return side.SubShapes<Face>().Where(f => !inside.Contains(f));
-        })];
-        if (HealingOperations.Sew(skin.Select(f => (Shape)f), new SewOptions { Tolerance = tolerance, CheckResult = true }) is not { IsSuccess: true, Value: var sewing })
+            if (normals.Count < 4 || !Parts(normals, Math.Abs(amount), tolerance))
+                continue;
+            if (sheet.Corners.Exists(c => c.InwardAt is not null && c.Edge.SubShapes<Vertex>().Any(v => v.IsSame(vertex))))
+                return false;
+            parted = true;
+        }
+        return parted;
+    }
+
+    // Whether planes moved from one point along their normals no longer share one: some miss the point of the three that fix one best
+    private static bool Parts(List<Vector3D> normals, double thickness, double tolerance)
+    {
+        double most = 0;
+        var point = Vector3D.Zero;
+        for (int a = 0; a < normals.Count; a++)
+            for (int b = a + 1; b < normals.Count; b++)
+                for (int c = b + 1; c < normals.Count; c++)
+                {
+                    var across = normals[b].Cross(normals[c]);
+                    double held = normals[a].Dot(across);
+                    if (Math.Abs(held) > Math.Abs(most))
+                        (most, point) = (held, (across + normals[c].Cross(normals[a]) + normals[a].Cross(normals[b])) * (thickness / held));
+                }
+        // All along one line, or in one plane, they share more than a point
+        return Math.Abs(most) > 1e-9 && normals.Exists(n => Math.Abs(n.Dot(point) - thickness) > tolerance);
+    }
+
+    // The share of the thickness an edge or a vertex of a sheet may be open by: the slabs' edges are tight (decision 88806)
+    private const double Loosest = 0.05;
+
+    /// <summary>
+    /// The one test a sheet thickened as one must pass to be given in place of its slabs (decision 88806): why it isn't shown good,
+    /// as a clause, or null where it is one solid the right way out, tight, of a volume its faces and bends can hold, and doesn't
+    /// run through itself.
+    /// </summary>
+    private static string? Unproved(Sheet sheet, Shape made, double thickness, double tolerance, double slabs, Func<Shape, bool>? slabsHold)
+    {
+        double volume = made.Volume;
+        if (made.Solids().Count != 1 || !(volume > 0))
+            return "the solid came out in pieces or inside out";
+        double loose = Loosened(made);
+        if (loose > Loosest * thickness)
+            return string.Create(CultureInfo.InvariantCulture, $"its edges came out open by as much as {loose:G3}");
+        // Each bend turned by φ adds or takes thickness² tan(φ/2) for each mm, more where three meet: twice that is allowed
+        double bends = 0;
+        foreach (var corner in sheet.Corners)
+        {
+            // How far apart the far sides' ends stand is 2 t sin(φ/2)
+            double half = Math.Min(corner.Apart / (2 * thickness), 1), tan = half / Math.Sqrt(Math.Max(1 - half * half, 1e-30));
+            bends += thickness * thickness * tan * (corner.Edge.Length + 2 * thickness * tan);
+        }
+        double most = 2 * bends + Math.Max(tolerance, loose) * made.Area + 1e-6 * volume;
+        if (!(Math.Abs(volume - slabs) <= most))
+            return string.Create(CultureInfo.InvariantCulture, $"it came out holding {volume:G6}, which its faces can't");
+        if (slabsHold?.Invoke(made) == true)
+        {
+            sheet.SlabsHold = true;
             return null;
-        // A sheet closed on itself has a shell outside and one inside
-        List<Shell> shells = [.. sewing.Shape.SubShapes<Shell>()];
-        if (shells.Count is not (1 or 2) || shells.Sum(s => s.SubShapes<Face>().Count()) != skin.Count
-            || shells.Any(s => !ThickenCorners.Closed(s)) || !Solid.FromShells(shells, checkResult: true).TryGetValue(out var solid))
+        }
+        return OffsetOperations.CheckFacesMeet(made) switch
+        {
+            null => null,
+            { IsError: true } => "it runs into itself",
+            _ => "whether it runs into itself couldn't be told",
+        };
+    }
+
+    // How far the solid's edges and vertices are open at the most
+    private static double Loosened(Shape made) =>
+        Math.Max(made.SubShapes<Edge>().Where(e => !e.IsDegenerate).Max(e => e.Tolerance), made.SubShapes<Vertex>().Max(v => v.Tolerance));
+
+    /// <summary>
+    /// A sheet thickened to one side and to the other, made one solid by a fuse, which holds what each holds less what they share
+    /// besides the sheet, as the sides of a sheet whose turns are close do; null where it doesn't, or can't be made (decision 88805).
+    /// </summary>
+    private static Shape? OfBothSides(Shape one, Shape other, double thickness)
+    {
+        using var trial = WarningLog.Trying();
+        try
+        {
+            var fused = Operations.FusedAfterSteps(one, [other], [one, other]);
+            double sum = one.Volume + other.Volume, held = fused.Volume;
+            if (fused.Solids().Count != 1 || !fused.IsValid || Loosened(fused) > Loosest * thickness
+                || Math.Abs(sum - held) > 1e-7 * sum && Math.Abs(sum - held - one.Intersect(other).Sum(s => s.Volume)) > 1e-6 * sum)
+                return null;
+            trial.Stands();
+            return fused;
+        }
+        catch (Exception e) when (Failures.IsFailure(e))
+        {
             return null;
-        var made = (Shape)solid;
-        if (made.Volume < 0)
-            made = made.Reversed();
-        if (!Holds(made))
-            return null;
-        return made.MadeBy(ModelHistory.AfterSteps([one, other], ModelHistory.FromHistory(sewing.History, [one, other])));
+        }
     }
 
     // The first sentence of what the kernel said, as a clause
@@ -187,17 +325,18 @@ internal static class ThickenSheets
     {
         var said = error?.Message ?? "no reason given";
         int end = said.IndexOf(". ", StringComparison.Ordinal);
-        return (end < 0 ? said : said[..end]).TrimEnd('.');
+        said = (end < 0 ? said : said[..end]).TrimEnd('.');
+        return said.StartsWith("The ", StringComparison.Ordinal) ? "t" + said[1..] : said;
     }
 
     /// <summary>
-    /// Whether slabs of the sheet's faces, fused, are the sheet thickened as one: they have its volume, within what the
-    /// tolerances can hold along the bends (decision 88801).
+    /// Whether slabs of the sheet's faces, fused, are the sheet thickened as one: they have its volume, within what the thickening's
+    /// tolerance can hold along the bends (decision 88801); null where they do only within what its own edges are open by.
     /// </summary>
-    internal static bool Agree(Sheet sheet, Shape slabs, Shape joined, double amount, double tolerance)
+    internal static bool? Agree(Sheet sheet, Shape slabs, Shape joined, double amount, double tolerance)
     {
-        double volume = joined.Volume, loose = Math.Max(tolerance, joined.SubShapes<Edge>().Where(e => !e.IsDegenerate).Max(e => e.Tolerance));
-        double along = sheet.Corners.Sum(c => c.Edge.Length);
-        return Math.Abs(slabs.Volume - volume) <= loose * Math.Abs(amount) * along + 1e-9 * Math.Abs(volume);
+        double volume = joined.Volume, off = Math.Abs(slabs.Volume - volume);
+        double across = Math.Abs(amount) * sheet.Corners.Sum(c => c.Edge.Length);
+        return off <= tolerance * across + 1e-9 * volume ? true : off <= Loosened(joined) * across ? null : false;
     }
 }

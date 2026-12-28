@@ -270,7 +270,8 @@ public static class ModelingDiagnostics
     /// <summary>
     /// A warning: faces that meet at a bend couldn't be thickened as one sheet, so each was thickened by itself, and their
     /// corner left as that leaves it: outside it a wedge missing between the slabs' ends, or, inside a corner sharper than 90°,
-    /// the ends sticking out through each other's face; or, inside a corner, whether they do couldn't be checked:
+    /// the ends sticking out through each other's face; or, inside a corner, whether they do couldn't be checked. Said too where
+    /// their normals disagree at a bend, so that they are thickened to opposite sides of the sheet:
     /// <c>modeling.thicken-corner-not-joined</c>. Its shapes are the edges, and its values <c>count</c> (how many),
     /// <c>gap</c> (the widest, mm, where there is one), <c>through</c> (the furthest an end sticks out, mm, where one does)
     /// and <c>x</c>, <c>y</c>, <c>z</c>, a point of the worst corner.
