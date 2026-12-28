@@ -500,8 +500,8 @@ internal static class MovedThrough
         }
 
         /// <summary>
-        /// Whether what lies at a point can't be left there: a face the solid had closes it off, and straight out from there is a moved face, or the moved faces lie both
-        /// sides of it. Not where a moved face or one beside it closes it off: the layer is divided where those are carried on, and what is past there may stay (what a
+        /// Whether what lies at a point can't be left there: a face the solid had closes it off, and straight out from there is a moved face, or the moved faces lie
+        /// round it. Not where a moved face or one beside it closes it off: the layer is divided where those are carried on, and what is past there may stay (what a
         /// slot's side that leans leaves over the wall; a boss that goes on up past the wall's end), which <c>LeftStanding</c> tells by the walls that are left.
         /// </summary>
         public bool Strands(Point3D p) => Foot(from, p) is { } foot && _rays.Leaves(p, foot, 10 * Near) is { } ending && !_own.Contains(ending)
@@ -538,9 +538,10 @@ internal static class MovedThrough
             return floor.Count == 1 || floor.SelectMany(static f => f.AllEdges()).Where(static e => !e.IsDegenerate).All(e => Middle(e) is { } middle && Foot(from, middle) is { } under && Between(under));
         }
 
-        // Whether some line through a place on the old surface meets the moved faces both ways, on a round one as if it were unrolled, and no more
-        // than half a turn away. Not by lines tried one after another, which step over a narrow land: a line that meets a face crosses its edges, so
-        // all the headings that meet one are those its edges are seen across from there
+        // Whether the moved faces lie round a place on the old surface: the headings they are seen in from there leave no gap of half a turn, so no
+        // line through it has them all on one side (three feet round a bump, with none straight across from another). On a round surface as if it were
+        // unrolled, and no more than half a turn away. Not by lines tried one after another, which step over a narrow land: a line that meets a face
+        // crosses its edges, so all the headings that meet one are those its edges are seen across from there
         private bool Between(Point3D foot, bool inside = false)
         {
             if (Place(from, foot) is not { } at)
@@ -582,7 +583,12 @@ internal static class MovedThrough
                     all.Add((start, end));
                 }
             }
-            return all.Any(a => all.Any(b => new[] { -Math.PI, Math.PI }.Any(half => Math.Min(a.To, b.To + half) - Math.Max(a.From, b.From + half) > least)));
+            double gap = all.Count == 0 ? 2 * Math.PI : all[0].From + 2 * Math.PI - all[^1].To;
+            for (int i = 1; i < all.Count; i++)
+            {
+                gap = Math.Max(gap, all[i].From - all[i - 1].To);
+            }
+            return gap < Math.PI - least;
         }
 
         // The moved faces' edges on the old surface, in short pieces
@@ -1362,7 +1368,8 @@ internal static class MovedThrough
             {
                 return "a moved face closes up, or comes level with another";
             }
-            // Of several faces moved as one, each is where points of what was made come straight from it: what comes from none is no one's
+            // Of several faces moved as one, each is where points of what was made come straight from it: what comes from none is no one's, and one with no part
+            // in any is gone, which is refused as it is for one moved alone
             (IReadOnlyList<Face> faces, Surface from, Surface to) = moved[i];
             List<Shape>[] images = [.. faces.Select(_ => faces.Count == 1 ? there[i] : [])];
             if (faces.Count > 1)
@@ -1385,8 +1392,7 @@ internal static class MovedThrough
             {
                 if (images[k].Count == 0)
                 {
-                    history.Remove(faces[k]);
-                    continue;
+                    return "a moved face closes up, or comes level with another";
                 }
                 history.ReplaceModified(faces[k], images[k][0]);
                 foreach (Shape more in images[k].Skip(1))

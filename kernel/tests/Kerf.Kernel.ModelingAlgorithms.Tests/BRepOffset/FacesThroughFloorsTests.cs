@@ -215,6 +215,23 @@ public class FacesThroughFloorsTests
         Assert.Equal((40 * 20 - lean * 200) * 30 + 4.98 * 7 * 2, Volume(made.Value.Shape), 0.001);
     }
 
+    // Three feet round a pin in their middle, which no line through it meets on both sides: the feet leave no way out from between them, and the
+    // pin went in with them (22285.43031, valid and without a word) or is refused
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(0, 3)]
+    [InlineData(4, -3)]
+    public void A_pin_with_three_feet_round_it_does_not_stand_out_past_them(double y, double z)
+    {
+        Shape floor = Box(-20, -15, -10, 17, 15, 10), pin = Round(new Point3D(10, y, z), Direction3D.UnitX, 1.5);
+        pin = pin.Intersect(Box(10, -15, -10, 18.9, 15, 10)).Value.Shape;
+        Shape part = new[] { Box(10, -15, -10, 20, -11, -6), Box(10, 11, -10, 20, 15, -6), Box(10, -2, 6, 20, 2, 10), pin }
+            .Aggregate(floor, static (s, foot) => s.Fuse(foot).Value.Shape).AllSolids().Single();
+        Assert.Equal(22357.43031, Volume(part), 0.001);
+        Result<ShapeWithHistory<Shape>> made = part.OffsetFaces(Walls(part), -1.5);
+        Assert.True(made.IsFailure || Math.Abs(Volume(made.Value.Shape) - 22282.60288) < 0.001, "wrong");
+    }
+
     private static (double Y0, double Y1, double Z0, double Z1) Slot(string way) => way switch
     {
         "along" => (-60, 60, -2.5, 3),
