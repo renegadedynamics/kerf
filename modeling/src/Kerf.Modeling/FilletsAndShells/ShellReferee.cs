@@ -33,6 +33,10 @@ namespace Kerf.Modeling;
 /// </remarks>
 internal static class ShellReferee
 {
+    // Of the thickness, the highest step beside which a mitred wall may be thicker by the step. The nearest point is inside the upper face up
+    // to 0.41, but a higher step's wall is refused still: the kernel's mitred offset can lose a room among such steps, and nothing else sees it
+    private const double LowStep = 0.1;
+
     /// <summary>Null where the shell passes; otherwise the failure, carrying the shell.</summary>
     internal static ModelingException? Check(Shape input, Shape shell, double thickness, JoinKind join, IReadOnlyCollection<Face> openings, double tolerance)
     {
@@ -94,7 +98,7 @@ internal static class ShellReferee
                 continue;
             foreach (var (at, d, allowance, support) in measured)
                 if (support != OpeningEdge && Off(d + (Seams.Value?.CheapBias?.Invoke(at) ?? 0), support, depth, join) - 2 * allowance is var off && off > tolerance
-                    && !(join == JoinKind.Intersection && thickness < 0 && d > depth && CarriedOn(faces, at, depth, onInput)))
+                    && !(join == JoinKind.Intersection && thickness < 0 && d > depth && d <= (1 + LowStep) * depth && CarriedOn(faces, at, depth, onInput)))
                     suspects.Add((off, at));
         }
         // A failure is said only as Kerf's proved distances find it: each suspect, worst first, measured again face by face.
@@ -166,11 +170,26 @@ internal static class ShellReferee
         join == JoinKind.Arc || support == ClosestFeatureKind.Face ? Math.Abs(d - depth) : Math.Max(0, depth - d);
 
     // Whether a point further than the thickness from the solid's surface is of a kept face's offset carried on past a concave
-    // edge, as the intersection join does: the thickness from that face's own surface, and within two of it from the face. Beside a step
-    // lower than 0.41 of the thickness the nearest point there is inside the step's upper face, not at its edge
-    private static bool CarriedOn(List<(Face Face, BoundingBox Box, Lazy<FaceParameterClassifier> Uv)> faces, Point3D at, double depth, double near) =>
-        faces.Any(f => Gap(f.Box, at) <= 2 * depth && f.Face.AsSurface().TryProjectNearest(at, out var foot) && Math.Abs(foot.Point.DistanceTo(at) - depth) <= near
-                       && f.Face.DistanceTo(at) <= 2 * depth);
+    // edge, as the intersection join does: the thickness from that face's own surface, its foot there off the face, and beneath the
+    // offset of a face that meets it at an edge, where the two offsets cross. Beside a low step the nearest point there is inside the
+    // step's upper face, not at its edge
+    private static bool CarriedOn(List<(Face Face, BoundingBox Box, Lazy<FaceParameterClassifier> Uv)> faces, Point3D at, double depth, double near)
+    {
+        foreach (var (face, box, _) in faces)
+        {
+            if (Gap(box, at) > 2 * depth || Beneath(face, at) is not { } own || Math.Abs(own - depth) > near || face.DistanceTo(at) <= depth + near)
+                continue;
+            var edges = face.Edges();
+            if (faces.Any(g => !g.Face.IsSame(face) && Gap(g.Box, at) <= 2 * depth && Beneath(g.Face, at) is { } other && other >= -near && other <= depth + near
+                               && g.Face.Edges().Any(e => edges.Any(x => x.IsSame(e)))))
+                return true;
+        }
+        return false;
+
+        // How far beneath a face's surface a point is, on the solid's side of it
+        static double? Beneath(Face face, Point3D at) =>
+            face.AsSurface().TryProjectNearest(at, out var foot) && face.NormalAt(foot.Point) is var normal ? (foot.Point - at).Dot(normal) : null;
+    }
 
     // How many groups the kept faces fall in, each joined by its edges: the openings may leave a wall in as many pieces, as
     // where the face round a pocket is opened and nothing else joins the pocket's lining to the rest
