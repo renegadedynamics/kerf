@@ -16,7 +16,12 @@ namespace Kerf.Fillets;
 internal static partial class FilletLimits
 {
     // An edge blended, its two faces and which way it turns
-    private sealed record Wedge(Edge Edge, int Turn, (Face Face, FaceSurfaceAdaptor Surface)[] Sides);
+    private sealed record Wedge(Edge Edge, int Turn, (Face Face, FaceSurfaceAdaptor Surface)[] Sides)
+    {
+        private readonly EdgeCurveAdaptor _curve = new(Edge);
+
+        public double Off(in Point3D at) => FilletLimits.Off(Edge, _curve, at);
+    }
 
     // A face's surface to find feet on, without the face's bounds, whose working out projects all its edges
     private static FaceSurfaceAdaptor SurfaceOf(Face face) => new(face, false);
@@ -60,7 +65,7 @@ internal static partial class FilletLimits
                 foreach (EdgeCurveAdaptor curve in Curves)
                 {
                     double first = curve.FirstParameter(), last = curve.LastParameter();
-                    reach = Math.Max(reach, Math.Max(Distance(curve.Value(first), wedge.Edge), Math.Max(Distance(curve.Value((first + last) / 2), wedge.Edge), Distance(curve.Value(last), wedge.Edge))));
+                    reach = Math.Max(reach, Math.Max(wedge.Off(curve.Value(first)), Math.Max(wedge.Off(curve.Value((first + last) / 2)), wedge.Off(curve.Value(last)))));
                 }
                 _reaches[wedge] = reach = 1.5 * reach;
             }
@@ -194,7 +199,7 @@ internal static partial class FilletLimits
                 break;
             }
             if (SpotsOn(face, new HashSet<Shape>(ShapeHasher.Instance)) is { } spots
-                && Lacking(face, spots).FirstOrDefault(s => Best(s.Spot, s.Way, out _) == Taken.Over && ByAnother(face, s.Spot, s.Way)) is { Spot.Face.IsDefault: false } lost)
+                && Lacking(face, spots, PastAnother).FirstOrDefault(s => PastOne(s.Spot, s.Way)) is { Spot.Face.IsDefault: false } lost)
             {
                 over = RunsOver(face, lost.Spot.At, by: PastTheEndOf(lost.Spot, lost.Way));
             }
@@ -216,11 +221,19 @@ internal static partial class FilletLimits
 
         HashSet<Shape> Gone() => gone ??= new HashSet<Shape>(changed.Where(f => !beside.Contains(f) && !made.Left(f).Any()).Select(static f => (Shape)f), ShapeHasher.Instance);
 
-        // The points of a face that are buried (1), gone (−1) or on a border the blend cut in it (0)
-        IEnumerable<(Spot Spot, int Way)> Lacking(Face face, List<Spot> spots)
+        bool PastOne(Spot spot, int way) => Best(spot, way, out _) == Taken.Over && ByAnother(ShapeCasts.Face(spot.Face), spot, way);
+
+        bool PastAnother(Spot spot) => only != 0 ? PastOne(spot, only) : PastOne(spot, 1) || PastOne(spot, -1);
+
+        // The points of a face that are buried (1), gone (−1) or on a border the blend cut in it (0). wanted: those that matter, asked first, as the search of the result is the dear part
+        IEnumerable<(Spot Spot, int Way)> Lacking(Face face, List<Spot> spots, Func<Spot, bool>? wanted = null)
         {
             foreach (Spot spot in spots)
             {
+                if (wanted is not null && !wanted(spot))
+                {
+                    continue;
+                }
                 // Over the face the blend made of an edge, it's known to be off the result, and the search of the solid is the dear part
                 if (only != 0 && Best(spot, only, out bool over) is var best && over && (best == Taken.Yes || (best == Taken.Over && said)))
                 {
@@ -238,7 +251,7 @@ internal static partial class FilletLimits
             // One that is gone altogether, and part of it only a little out of what the blend takes: more points, looked up where the blend doesn't take them
             if (only != 0 && !made.Left(face).Any())
             {
-                foreach (Spot spot in Closely(face).Where(s => Best(s, only, out _) != Taken.Yes))
+                foreach (Spot spot in Closely(face).Where(s => wanted is not null ? wanted(s) : Best(s, only, out _) != Taken.Yes))
                 {
                     if (made.State(spot) is var state and (Containment.In or Containment.Out))
                     {
@@ -442,7 +455,7 @@ internal static partial class FilletLimits
             bool looked = false;
             foreach (Wedge wedge in closer.Wedges)
             {
-                if (!Between(closer, wedge, spot.Face, at, near, way))
+                if (wedge.Off(at) > closer.Reach(wedge) + near || !Between(closer, wedge, spot.Face, at, near, way))
                 {
                     continue;
                 }
@@ -458,7 +471,7 @@ internal static partial class FilletLimits
                         (under, within) = (foot, closer.Inside.Value.Perform(uv) != Containment.Out);
                     }
                 }
-                Taken here = (!within && !Beyond(closer, spot.Face, at, under ?? at, near, way)) || Distance(at, wedge.Edge) > closer.Reach(wedge) + near ? Taken.No : Past(wedge, at, near) ? Taken.Over : Taken.Yes;
+                Taken here = !within && !Beyond(closer, spot.Face, at, under ?? at, near, way) ? Taken.No : Past(wedge, at, near) ? Taken.Over : Taken.Yes;
                 best = here > best ? here : best;
                 if (best == Taken.Yes)
                 {
