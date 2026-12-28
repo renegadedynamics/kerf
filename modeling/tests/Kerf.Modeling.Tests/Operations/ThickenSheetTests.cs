@@ -209,4 +209,16 @@ public class ThickenSheetTests
             Assert.Contains("a gap", warning.Message, StringComparison.Ordinal);
         }
     }
+
+    [Fact]
+    public void An_open_fan_is_warned_of_outside_its_bends_and_joined_inside()
+    {
+        Point3D top = new(0, 0, 15), east = new(20, 0, 0), north = new(0, 20, 0), west = new(-20, 0, 0), south = new(0, -20, 0);
+        var fan = Sheet(Flat(top, east, north), Flat(top, north, west), Flat(top, west, south));
+        var outside = Thicken(fan, 1);
+        Assert.True(outside.IsSuccess);
+        var warning = Assert.Single(outside.Diagnostics, d => d.Code == ModelingDiagnostics.ThickenCornerNotJoined);
+        Assert.Contains("where the sheet ends", warning.Message, StringComparison.Ordinal);
+        Assert.Empty(Thicken(fan, -1).Diagnostics.Where(d => d.Severity != Severity.Info));
+    }
 }

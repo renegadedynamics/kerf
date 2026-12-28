@@ -3180,6 +3180,7 @@ public static class Kerf.Offsets.OffsetDiagnostics
   public static DiagnosticCode WallFaceFailed { get; }
   public static DiagnosticCode WrongSide { get; }
 public static class Kerf.Offsets.OffsetOperations
+  public static Diagnostic? CheckFacesMeet(Shape shape)
   public static Result<ShapeWithHistory<Shape>> Offset2D(this Wire wire, double distance, Face plane, Offset2DOptions? options = default)
   public static Result<ShapeWithHistory<Shape>> Offset2D<TShape>(this TShape shape, double distance, Offset2DOptions? options = default) where TShape : struct, IShape<TShape>
   public static Result<ShapeWithHistory<Shape>> Offset<TShape>(this TShape shape, double distance, OffsetOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default) where TShape : struct, IShape<TShape>

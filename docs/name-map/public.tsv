@@ -5710,6 +5710,7 @@ Kerf.Offsets.OffsetDiagnostics.UserBreak			diagnostic	R1: new property for the i
 Kerf.Offsets.OffsetDiagnostics.WallFaceFailed			diagnostic	R1: new property for the inline code offset.wall-face-failed
 Kerf.Offsets.OffsetDiagnostics.WrongSide			diagnostic	code offset.wrong-side; to fill
 Kerf.Offsets.OffsetOperations			type	
+Kerf.Offsets.OffsetOperations.CheckFacesMeet			member	new in 0.14.0 (decision 88806)
 Kerf.Offsets.OffsetOperations.Hollow			member	
 Kerf.Offsets.OffsetOperations.Offset			member	
 Kerf.Offsets.OffsetOperations.Offset2D			member	

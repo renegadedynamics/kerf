@@ -137,9 +137,15 @@ internal static class ThickenSheets
         if (sheet.Why is not null)
             return null;
         var turned = sheet.Faces.Select(i => sheet.Turned[i] ? (Face)faces[i].Reversed() : faces[i]).ToList();
-        if (ThickenCorners.Meeting(turned).Any(m => m.At.Count > 2))
+        var shared = ThickenCorners.Meeting(turned);
+        if (shared.Exists(m => m.At.Count > 2))
         {
             sheet.Why = "more than two of them share an edge";
+            return null;
+        }
+        if (FannedOut(sheet, turned, [.. shared.Select(m => m.Edge)]))
+        {
+            sheet.Why = "three or more of them meet at a corner where the sheet ends, outside a bend, which can't be offset";
             return null;
         }
         var shell = Shell.Create(turned);
@@ -233,6 +239,18 @@ internal static class ThickenSheets
             parted = true;
         }
         return parted;
+    }
+
+    // Whether three faces or more meet, outside a bend, at a corner on the sheet's own edge, as an open fan's do: the kernel's offset
+    // has been seen to close no such corner, mitred or round, so it isn't tried (decision 88810)
+    private static bool FannedOut(Sheet sheet, List<Face> turned, List<Edge> shared)
+    {
+        List<Vertex> bent = [.. sheet.Corners.Where(c => c.Gap > 0).SelectMany(c => c.Edge.SubShapes<Vertex>()).Distinct(ShapeComparer<Vertex>.Same)];
+        if (turned.Count < 3 || bent.Count == 0)
+            return false;
+        var within = new HashSet<Edge>(shared, ShapeComparer<Edge>.Same);
+        List<Vertex> ends = [.. turned.SelectMany(f => f.SubShapes<Edge>()).Where(e => !e.IsDegenerate && !within.Contains(e)).SelectMany(e => e.SubShapes<Vertex>())];
+        return bent.Exists(v => ends.Exists(e => e.IsSame(v)) && turned.Count(f => f.SubShapes<Vertex>().Any(o => o.IsSame(v))) >= 3);
     }
 
     // Whether planes moved from one point along their normals no longer share one: some miss the point of the three that fix one best
