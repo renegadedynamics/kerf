@@ -88,6 +88,7 @@ internal static class CrossingFaces
         // As drawn, near the origin, as the validity check looks: the faces' places in the shape are the same in both
         Validity.DrawnShape drawn = Validity.Drawn(shape);
         using LocalFrame.Scope? inUse = drawn.Frame?.Use();
+        // Proof: CrossingFaces.Beside, and RoundFace.IsClearOf: until a pair is told apart only by its meshes, or left out
         FigureBasis basis = FigureBasis.Proved;
         Left left = Left.None;
         string? undecided = null;
@@ -491,6 +492,9 @@ internal static class CrossingFaces
         private static (double, double) Within(double from, double to, double least, double most) =>
             Math.Max(from, least) < Math.Min(to, most) ? (Math.Max(from, least), Math.Min(to, most)) : (from, to);
 
+        // A parameter of a surface that comes round, as near the middle of a face's as its turns take it
+        private static double Turned(double at, double from, double to, double period) => at - period * Math.Round((at - (from + to) / 2) / period);
+
         internal FaceSurfaceAdaptor Surface { get; }
 
         /// <summary>Whether a point of the surface is in the face, and those round it at a distance: each way by the surface's own measure there, as a long
@@ -515,8 +519,17 @@ internal static class CrossingFaces
         /// <summary>Whether two places on the surface are within a distance of each other.</summary>
         internal bool Near(Point2D p, Point2D q, double distance) => Surface.Value(p.X, p.Y).DistanceTo(Surface.Value(q.X, q.Y)) <= distance;
 
-        /// <summary>Where the face's surface comes square under a point, within a distance of it.</summary>
-        internal List<Point2D> Feet(Face face, Point3D point, double distance)
+        /// <summary>The place a step along the surface from another, as near as it goes.</summary>
+        internal Point2D Stepped(Point2D from, in Vector3D step)
+        {
+            Surface.D1(from.X, from.Y, out _, out Vector3D du, out Vector3D dv);
+            double uu = du.Dot(du), uv = du.Dot(dv), vv = dv.Dot(dv), u = du.Dot(step), v = dv.Dot(step), flat = uu * vv - uv * uv;
+            return flat > 0 ? Kept(from.X + (u * vv - v * uv) / flat, from.Y + (v * uu - u * uv) / flat) : from;
+        }
+
+        /// <summary>Where the face's surface comes square under a point, within a distance of it; and if <paramref name="beyond"/>, for a point past the
+        /// face's end, where it ends.</summary>
+        internal List<Point2D> Feet(Face face, Point3D point, double distance, bool beyond)
         {
             var feet = new List<Point2D>();
             var found = new ProjectPointOnSurface(point, Tool.Surface(face)!, _u0, _u1, _v0, _v1);
@@ -526,6 +539,20 @@ internal static class CrossingFaces
                 {
                     found.Parameters(i, out double u, out double v);
                     feet.Add(Kept(u, v));
+                }
+            }
+            if (beyond && feet.Count == 0)
+            {
+                found = new ProjectPointOnSurface(point, Tool.Surface(face)!);
+                var all = new FaceSurfaceAdaptor(face, false);
+                for (int i = 1; i <= found.NbPoints(); i++)
+                {
+                    found.Parameters(i, out double u, out double v);
+                    Point2D end = Kept(all.IsUPeriodic ? Turned(u, _u0, _u1, all.UPeriod()) : u, all.IsVPeriodic ? Turned(v, _v0, _v1, all.VPeriod()) : v);
+                    if (Surface.Value(end.X, end.Y).DistanceTo(point) <= distance)
+                    {
+                        feet.Add(end);
+                    }
                 }
             }
             return feet;

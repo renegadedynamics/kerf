@@ -680,6 +680,46 @@ public class GeneralChecksTests
     }
 
     [Fact]
+    public void A_crossing_given_isnt_laid_to_what_rounds_or_moves_the_faces_at_it()
+    {
+        // A room out through the top: each of its upright edges, rounded, goes through the top beside where it did
+        Part bad = new(Voided(new Box(100, 100, 50), new Box(10, 10, 10).Moved(At(30, -31, 25))));
+        var upright = bad.Edges().Where(e => Math.Abs(e.Length - 10) < 1e-6 && Math.Abs(e.PositionAt(0.5).Z - 25) < 1e-6).ToList();
+        Assert.Equal(4, upright.Count);
+        var walls = bad.Faces().Where(f => Math.Abs(f.Area - 100) < 1e-6 && Math.Abs(f.Center().Z - 25) < 1e-6).ToList();
+        Assert.Equal(4, walls.Count);
+        int made = 0;
+        void Asked(string what, Result<Part> result)
+        {
+            Assert.False(result.Error?.Code.Value == Cross, $"{what}: {result.Error?.Message}");
+            made += result.IsSuccess ? 1 : 0;
+        }
+        foreach (double r in new[] { 0.01, 0.2, 1, 3 })
+        {
+            Asked($"one rounded to {r}", Fillet(bad, upright.Take(1), r));
+            Asked($"all rounded to {r}", Fillet(bad, upright, r));
+            Asked($"one wall moved by {r}", OffsetFaces(bad, walls.Take(1), r));
+            Asked($"all walls moved by {r}", OffsetFaces(bad, walls, r));
+            Asked($"all walls moved by {-r}", OffsetFaces(bad, walls, -r));
+        }
+        // Two slanted posts through each other, held as given; each wall moved out, their crossing runs past where it ended
+        Part posts = new(Voided(new Box(100, 100, 100), Leaning(-10, 1, 0.7), Leaning(10, -1, -0.7)));
+        Assert.Equal(CheckOutcome.Failed, CrossingOf(posts).Outcome);
+        var sides = posts.Faces().Where(f => Math.Abs(f.Center().Z) < 1e-6 && Math.Abs(f.Center().X) < 15 && Math.Abs(f.Center().Y) < 15).ToList();
+        Assert.Equal(8, sides.Count);
+        foreach (double r in new[] { 0.5, 2, -0.5 })
+        {
+            Asked($"every side moved by {r}", OffsetFaces(posts, sides, r));
+            for (int n = 0; n < sides.Count; n++)
+                Asked($"side {n} moved by {r}", OffsetFaces(posts, [sides[n]], r));
+        }
+
+        static Part Leaning(double x, double y, double lean) =>
+            new(TopoUtil.Extrude(new Rectangle(8, 8).Moved(At(x, y, -15)).Shape.Faces().Single(), new Vector3D(30 * lean, 0, 30)));
+        Assert.True(made > 0);
+    }
+
+    [Fact]
     public void The_walls_of_a_bored_turned_part_and_a_gear_are_told_apart_without_a_mesh()
     {
         Part turned = new Cylinder(20, 10);

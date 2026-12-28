@@ -238,15 +238,27 @@ public static class ResultChecks
         {
             return NotRun(DiagnosticCode.FacesCross, "none of its faces has a surface");
         }
-        var inherited = new InheritedCrossings(result, inputs);
-        CrossingFaces.Found found = AlongEdges(result, inside, inherited);
-        if (found is not { Outcome: CheckOutcome.Failed, From: CrossingFrom.Operation })
+        CrossingFaces.Found found = default;
+        try
         {
-            CrossingFaces.Found elsewhere = CrossingFaces.Check(result, inherited, cancellationToken);
-            // The worse of the two: a crossing before a doubt, and one the operation made before one it was given
-            if (Worse(elsewhere) >= Worse(found))
+            var inherited = new InheritedCrossings(result, inputs);
+            found = AlongEdges(result, inside, inherited);
+            if (found is not { Outcome: CheckOutcome.Failed, From: CrossingFrom.Operation })
             {
-                found = elsewhere;
+                CrossingFaces.Found elsewhere = CrossingFaces.Check(result, inherited, cancellationToken);
+                // The worse of the two: a crossing before a doubt, and one the operation made before one it was given
+                if (Worse(elsewhere) >= Worse(found))
+                {
+                    found = elsewhere;
+                }
+            }
+        }
+        catch (Exception e) when (ExpectedFailures.Is(e) || Refusal.IsFailure(e))
+        {
+            // A crossing found before it is still said
+            if (found.Outcome != CheckOutcome.Failed)
+            {
+                found = new CrossingFaces.Found(CheckOutcome.Undecided, null, "one of its faces couldn't be measured", default, default, default);
             }
         }
         var check = new GeneralCheck(DiagnosticCode.FacesCross, found.Outcome, found.Basis, found.Reason);

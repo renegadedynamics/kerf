@@ -506,12 +506,9 @@ internal static class Failures
         // FOLDPROOF: its part carried none of the loft's warnings)
         if (value is LoftedPart lofted)
             return (T)(object)(lofted with { Part = Carried(lofted.Part, log) });
-        // A surface loft's, given with its report, likewise
-        if (value is LoftedSurface surface)
-            return (T)(object)(surface with { Surface = Carried(surface.Surface, log) });
-        // A sweep's shape, given with its report, likewise
-        if (value is ISwept swept)
-            return (T)swept.Carrying(shape => Carried(shape, log));
+        // A sweep's shape or a surface loft's, given with its report, likewise
+        if (value is IReported reported)
+            return (T)reported.Carrying(shape => Carried(shape, log));
         if (value is not ModelShape made)
             return value;
         // The general checks, of what the outermost step gives alone

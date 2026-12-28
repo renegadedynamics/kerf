@@ -902,10 +902,8 @@ public sealed record AssuranceOptions
                 return (model.Assurance.Class, model.Assurance.Reason);
             case LoftedPart lofted:
                 return ClassOfValue(lofted.Part, depth);
-            case LoftedSurface lofted:
-                return ClassOfValue(lofted.Surface, depth);
-            case ISwept swept:
-                return ClassOfValue(swept.Made, depth);
+            case IReported reported:
+                return ClassOfValue(reported.Made, depth);
             case IShape:
                 return (AssuranceClass.Unverified, "a kernel shape, which carries no class");
             case string:

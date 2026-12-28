@@ -471,6 +471,8 @@ internal sealed class InheritedCrossings
     private CrossingFrom Around(Shape a, Shape b, in Point3D at, in Vector3D one, in Vector3D two, double size)
     {
         HashSet<int>? from = From(a, b);
+        // A face the operation made (a rounding, a wall moved) needn't lie as the one it took the place of
+        (bool newA, bool newB) = (From(a, a) is null, From(b, b) is null);
         foreach (double share in new[] { SamePlace, NearPlace })
         {
             for (int i = 0; i < _inputs.Length; i++)
@@ -478,7 +480,7 @@ internal sealed class InheritedCrossings
                 foreach (Map map in Maps(a, b, i))
                 {
                     double stretched = size * map.Stretch;
-                    if (Crosses(_inputs[i], from, map.At(at), map.Square(one), map.Square(two), share * stretched, stretched, share == SamePlace))
+                    if (Crosses(_inputs[i], from, map.At(at), newA && share != SamePlace ? null : map.Square(one), newB && share != SamePlace ? null : map.Square(two), share * stretched, stretched, share == SamePlace))
                     {
                         return share == SamePlace ? CrossingFrom.Input : CrossingFrom.NearInput;
                     }
@@ -492,7 +494,8 @@ internal sealed class InheritedCrossings
         return CrossingFrom.Operation;
     }
 
-    private bool Crosses(Input input, HashSet<int>? from, Point3D at, Vector3D one, Vector3D two, double reach, double size, bool same)
+    // Whether two faces of an input that lie so (null for any way) cross within reach of a place
+    private bool Crosses(Input input, HashSet<int>? from, Point3D at, Vector3D? one, Vector3D? two, double reach, double size, bool same)
     {
         for (int body = 0; body < input.Bodies.Count; body++)
         {
@@ -515,15 +518,15 @@ internal sealed class InheritedCrossings
                 {
                     return false;
                 }
-                foreach (Point2D foot in side.Feet((Face)input.Bodies[body][i], at, reach))
+                foreach (Point2D foot in side.Feet((Face)input.Bodies[body][i], at, reach, !same))
                 {
                     if (Normal(side.Surface, foot) is { } normal)
                     {
-                        if (Math.Abs(normal.Dot(one)) >= Alike)
+                        if (one is null || Math.Abs(normal.Dot(one.Value)) >= Alike)
                         {
                             ones.Add(new Foot(i, foot, normal));
                         }
-                        if (Math.Abs(normal.Dot(two)) >= Alike)
+                        if (two is null || Math.Abs(normal.Dot(two.Value)) >= Alike)
                         {
                             twos.Add(new Foot(i, foot, normal));
                         }
@@ -534,10 +537,16 @@ internal sealed class InheritedCrossings
             {
                 foreach (Foot b in twos)
                 {
-                    if (a.Normal.Cross(b.Normal).Magnitude >= CrossingFaces.LeastCrossing
-                        && CrossingFaces.Shared(input.Side(body, a.Face), input.Side(body, b.Face), new CrossingFaces.Seed(a.At, b.At, 0), size, out Point2D p, out Point2D q, out Point3D shared, out double sine)
-                        && sine >= CrossingFaces.LeastCrossing && shared.DistanceTo(at) <= reach && input.Inside(body, a.Face, b.Face, same) is var inside
-                        && input.Side(body, a.Face).Holds(p, inside) && input.Side(body, b.Face).Holds(q, inside))
+                    if (a.Face == b.Face || a.Normal.Cross(b.Normal).Magnitude < CrossingFaces.LeastCrossing || !Meet(boxes[a.Face], boxes[b.Face]))
+                    {
+                        continue;
+                    }
+                    _work += WorkOfOne;
+                    if (_work > MostWork)
+                    {
+                        return false;
+                    }
+                    if (Cross(input.Side(body, a.Face), input.Side(body, b.Face), a, b, at, reach, size, input.Inside(body, a.Face, b.Face, same), !same))
                     {
                         return true;
                     }
@@ -546,6 +555,51 @@ internal sealed class InheritedCrossings
         }
         return false;
     }
+
+    // Whether two faces cross within reach of a place, by how each lies near it. The line they share may end short of the point nearest the place, so
+    // where it needn't be the very one the line is followed both ways
+    private static bool Cross(CrossingFaces.Side one, CrossingFaces.Side two, in Foot a, in Foot b, in Point3D at, double reach, double size, double inside, bool follow)
+    {
+        // Held at one face's end the search comes to the place by halves, so it may need a second go
+        if (!On(new CrossingFaces.Seed(a.At, b.At, 0), at, out Point2D p, out Point2D q, out bool both)
+            && !(follow && On(new CrossingFaces.Seed(p, q, 0), at, out p, out q, out both)))
+        {
+            return false;
+        }
+        if (both || !follow)
+        {
+            return both;
+        }
+        if (Normal(one.Surface, p) is not { } n || Normal(two.Surface, q) is not { } m)
+        {
+            return false;
+        }
+        Vector3D along = n.Cross(m);
+        along = reach / along.Magnitude * along;
+        foreach (double share in (ReadOnlySpan<double>)[0.02, -0.02, 0.1, -0.1, 0.3, -0.3, 0.6, -0.6])
+        {
+            if (On(new CrossingFaces.Seed(one.Stepped(p, share * along), two.Stepped(q, share * along), 0), at, out _, out _, out both) && both)
+            {
+                return true;
+            }
+        }
+        return false;
+
+        bool On(CrossingFaces.Seed seed, in Point3D near, out Point2D p, out Point2D q, out bool both)
+        {
+            both = false;
+            if (!CrossingFaces.Shared(one, two, seed, size, out p, out q, out Point3D shared, out double sine) || sine < CrossingFaces.LeastCrossing)
+            {
+                return false;
+            }
+            both = shared.DistanceTo(near) <= reach && one.Holds(p, inside) && two.Holds(q, inside);
+            return true;
+        }
+    }
+
+    private static bool Meet(in BoundingBox a, in BoundingBox b) =>
+        a.Minimum.X <= b.Maximum.X && b.Minimum.X <= a.Maximum.X && a.Minimum.Y <= b.Maximum.Y && b.Minimum.Y <= a.Maximum.Y
+        && a.Minimum.Z <= b.Maximum.Z && b.Minimum.Z <= a.Maximum.Z;
 
     private static bool Holds(in BoundingBox box, in Point3D at, double reach) =>
         at.X >= box.Minimum.X - reach && at.X <= box.Maximum.X + reach && at.Y >= box.Minimum.Y - reach && at.Y <= box.Maximum.Y + reach
