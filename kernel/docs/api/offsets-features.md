@@ -57,7 +57,7 @@ public static class FeatureOperations
   `offset.crosses-itself` and `offset.wrong-side` (2D),
   `offset.c0-geometry` (OCCT's `BRepOffset_Error` values, by name); `feature.draft-face-failed` (with the face),
   `feature.no-limit-face`; the warnings `feature.history-incomplete` (an extrusion made by Kerf's own Boolean, decision 3139) and
-  `feature.unverified` (a shell's draft that may pass through itself, decision 88302).
+  `feature.unverified` (a draft that may pass through itself: a shell's, or a solid's where the check couldn't settle it; decision 88302).
 
 ## Examples
 

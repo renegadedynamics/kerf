@@ -116,24 +116,32 @@ internal static class Reasons
         return null;
     }
 
+    // The share of the work one draft may do that the search for the greatest angle may
+    private const double MostDraftWork = 0.1;
+
     /// <summary>
     /// The most of an angle refused that <paramref name="can"/> be drafted, as a sentence, found by halving to a hundredth of
-    /// a degree; nothing where even that can't, or in two seconds isn't settled.
+    /// a degree; nothing where even that can't. The tries together may do as much work as one draft may (kernel decision 88307), by
+    /// count and not by the clock, so that the answer doesn't depend on how busy the machine is; past it, that is said.
     /// </summary>
-    internal static string MostDraft(double degrees, Func<double, bool> can)
+    /// <param name="degrees">The angle refused.</param>
+    /// <param name="can">Null where an angle can be drafted, or the error where it can't.</param>
+    internal static string MostDraft(double degrees, Func<double, Diagnostic?> can)
     {
-        const double step = 0.01;
-        var watch = System.Diagnostics.Stopwatch.StartNew();
+        const double step = 0.01, least = 0.002;
+        double work = 0;
         var sign = Math.Sign(degrees);
         // In steps: the most that can and the least that can't
         long made = 0, not = (long)Math.Ceiling(Math.Min(Math.Abs(degrees), 90) / step);
         while (not - made > 1)
         {
-            if (watch.ElapsedMilliseconds > 2000)
-                return "";
+            if (work > MostDraftWork)
+                return " The most these faces can be drafted about this plane wasn't looked for to the end: that took more work than one draft may.";
             // The first tried is the least: refused too, the angle isn't what is wrong
             var next = made == 0 ? Math.Min(1, not - 1) : (made + not) / 2;
-            if (can(sign * next * step))
+            var refused = can(sign * next * step);
+            work += refused is not null && refused.TryGetValue("work", out var share) ? Math.Max(least, share) : least;
+            if (refused is null)
                 made = next;
             else if (made == 0)
                 return "";

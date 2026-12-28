@@ -1,5 +1,6 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
+using Kerf.Features;
 using Kerf.Geometry;
 using Kerf.Topology;
 using static Kerf.Modeling.Operations;
@@ -358,6 +359,16 @@ public class ArgumentLimitTests
             "too few knots" => new BSpline(three, [0, 0, 1, 1], 2),
             _ => new Text("HAH", 6, new ModelTextOptions { Path = new Line(O, new Point3D(100, 0, 0)), PositionOnPath = -0.1 }),
         }));
+    }
+
+    // By the work the refusals say they took, not by a clock: the same words on any machine (kernel decision 88307)
+    [Fact]
+    public void The_search_for_the_most_a_draft_allows_ends_by_its_work_and_says_so()
+    {
+        static Diagnostic No(double share) => Diagnostic.Error(FeatureDiagnostics.DraftFaceFailed, "no").WithValue("work", share);
+        Assert.Contains("about 12.34°", Reasons.MostDraft(60, a => a <= 12.345 ? null : No(0)), StringComparison.Ordinal);
+        Assert.Contains("wasn't looked for to the end", Reasons.MostDraft(60, a => a <= 12.345 ? null : No(0.06)), StringComparison.Ordinal);
+        Assert.Empty(Reasons.MostDraft(60, a => No(0)));
     }
 
     // ---- found by the sweep ----

@@ -36,59 +36,41 @@ internal static class MovedThrough
 {
     private const double Near = 10 * Tolerances.Linear;
 
+    private const string Undivided = "the layer a moved face goes through couldn't be divided by the faces beside it";
+
     private static readonly MassOptions Precise = new() { Tolerance = 1e-10 };
 
     private static readonly BooleanOptions Apart = new() { Simplify = false };
 
+    // (for a division whose check is put off until its pieces are used)
+    private static readonly BooleanOptions Unchecked = new() { Simplify = false, CheckResult = false };
+
     /// <summary>What was made, with its history, or why nothing was; and as it was before the faces carried on were made one.</summary>
-    internal readonly record struct Outcome(Solid? Solid, History? History, string? Why, Shape Divided = default)
+    /// <param name="Solid">The solid made.</param>
+    /// <param name="History">Its history.</param>
+    /// <param name="Why">Why nothing was made.</param>
+    /// <param name="Divided">The solid before its faces were merged.</param>
+    /// <param name="Stopped">Whether it was given up for the work it took, and nothing is known of whether it could be made.</param>
+    internal readonly record struct Outcome(Solid? Solid, History? History, string? Why, Shape Divided = default, bool Stopped = false)
     {
         public static implicit operator Outcome(string why) => new(null, null, why);
     }
 
-    /// <summary>
-    /// The time these ways may take in one operation, all their tries together: the most for one that was right was 21 s, for a cone's side past a
-    /// hole, where most take a fifth of a second. Past it they are given up, for the reason the ways before them had.
-    /// </summary>
-    internal sealed class Budget
+    /// <summary>The steps these ways may take in one operation, all their tries together (<see cref="WorkBudget"/>).</summary>
+    internal const long MostWork = 10000000;
+
+    /// <summary>What <paramref name="make"/> gives, within a budget.</summary>
+    internal static Outcome Within(WorkBudget budget, Func<Outcome> make) => budget.Within(() =>
     {
-        private readonly System.Diagnostics.Stopwatch _spent = new();
-
-        internal static TimeSpan Most { get; set; } = TimeSpan.FromSeconds(20);
-
-        /// <summary>What <paramref name="make"/> gives, or that nothing was made in the time.</summary>
-        public Outcome Within(Func<Outcome> make)
+        try
         {
-            string over = FormattableString.Invariant($"what the moved faces pass through couldn't be worked out in {Most.TotalSeconds:0} seconds");
-            TimeSpan left = Most - _spent.Elapsed;
-            if (left <= TimeSpan.Zero)
-            {
-                return over;
-            }
-            _spent.Start();
-            try
-            {
-                using (Cancellation.Within(left))
-                {
-                    return make();
-                }
-            }
-            catch (OperationCanceledException)
-            {
-                // (a caller's own cancel, or limit, goes on)
-                Cancellation.ThrowIfRequested();
-                return over;
-            }
-            catch (Exception e) when (ExpectedFailures.Is(e) || Refusal.IsFailure(e))
-            {
-                return "something looked for in a surface, a curve or the solid isn't there";
-            }
-            finally
-            {
-                _spent.Stop();
-            }
+            return make();
         }
-    }
+        catch (Exception e) when (ExpectedFailures.Is(e) || Refusal.IsFailure(e))
+        {
+            return "something looked for in a surface, a curve or the solid isn't there";
+        }
+    }, static why => new Outcome(null, null, $"what the moved faces pass through couldn't be worked out: {why}", Stopped: true));
 
     // What some faces of one surface pass through: solids to add or to take away
     private sealed record Swept(Shape[] Solids, bool Adds);
@@ -220,6 +202,9 @@ internal static class MovedThrough
         var beside = new List<(Face Face, Surface Surface)>();
         var stands = new List<(Face Face, Surface Surface)>();
         var passages = new List<Passage>();
+        var standing = new Dictionary<Shape, bool>(ShapeHasher.Instance);
+        // The divisions' checks, a tenth of the time, are for pieces that are used: most ways that fail do so before, whatever the check would say
+        var divisions = new List<(Shape[] Of, Shape[] By, ShapeWithHistory<Shape> Split)>();
         foreach ((List<Face> faces, Surface from, Surface to) in groups)
         {
             Cancellation.ThrowIfRequested();
@@ -264,6 +249,8 @@ internal static class MovedThrough
                     }
                 }
             }
+            standing.Clear();
+            bool Stands(Solid cell) => cell.AllFaces().Any(f => standing.TryGetValue(f, out bool on) ? on : standing[f] = StandsOn(f, from, faces, solid));
             foreach ((Shape layer, bool adds) in layers)
             {
                 // By one surface at a time, those that don't stand on the face dropped as they come: where two surfaces all but touch, a division
@@ -275,26 +262,28 @@ internal static class MovedThrough
                     {
                         break;
                     }
-                    // (a piece a flat one passes clear of stays as it is)
-                    Solid[] clear = by is [var only] && Basis(Tool.Surface(ShapeCasts.Face(only))) is PlaneSurface flat ? [.. cells.Where(c => Clear(c, flat))] : [];
+                    // (a piece one passes clear of stays as it is)
+                    Solid[] clear = by is [var only] && Basis(Tool.Surface(ShapeCasts.Face(only))) is { } sole ? [.. cells.Where(c => Clear(c, sole))] : [];
                     if (clear.Length == cells.Length)
                     {
                         continue;
                     }
-                    if (!BooleanOperations.Split([.. cells.Where(c => !clear.Any(k => k.IsSame(c))).Select(static c => (Shape)c)], by).TryGetValue(out ShapeWithHistory<Shape>? split))
+                    Shape[] whole = [.. cells.Where(c => !clear.Any(k => k.IsSame(c))).Select(static c => (Shape)c)];
+                    if (!BooleanOperations.Split(whole, by, Unchecked).TryGetValue(out ShapeWithHistory<Shape>? split))
                     {
-                        return "the layer a moved face goes through couldn't be divided by the faces beside it";
+                        return Undivided;
                     }
-                    cells = [.. clear, .. split.Shape.AllSolids().Where(c => next || c.AllFaces().Any(f => StandsOn(f, from, faces, solid)))];
+                    divisions.Add((whole, by, split));
+                    cells = [.. clear, .. split.Shape.AllSolids().Where(c => next || Stands(c))];
                 }
-                List<Solid> taken = [.. cells.Where(c => c.AllFaces().Any(f => StandsOn(f, from, faces, solid)))];
+                List<Solid> taken = [.. cells.Where(Stands)];
                 if (next && taken.Count > 0 && Spread(solid, cells, taken, from, faces, adds, neighbours, moved, stands) is { } ledge)
                 {
                     return ledge;
                 }
                 foreach (Face wall in taken.SelectMany(static c => c.AllFaces()))
                 {
-                    if (MovedLevel.PointOf(wall) is not { } p)
+                    if (PointOf(wall) is not { } p)
                     {
                         return "a piece of the layer a moved face goes through couldn't be read";
                     }
@@ -316,9 +305,19 @@ internal static class MovedThrough
         }
         if (Hopeless(solid, moved, passages, [.. groups.Select(static g => g.To)], stands, neighbours, out bool either) is { } hopeless)
         {
-            final = either;
+            // (told by points of pieces that may not be divided rightly)
+            final = either && Divided();
             return hopeless;
         }
+        if (!Divided())
+        {
+            return Undivided;
+        }
+        bool Divided() => divisions.TrueForAll(static d =>
+        {
+            Cancellation.ThrowIfRequested();
+            return BooleanOperations.CheckSplit(d.Of, d.By, d.Split) is null;
+        });
         Outcome made = Made(solid, swept, [.. groups.Select(static g => ((IReadOnlyList<Face>)g.Faces, g.From, g.To))], (at, outward) =>
                 beside.Any(b => Distance(b.Surface, at) <= Near && Outward(b.Face, at) is { } own && groups.Exists(g => Faces(g.From, b.Face, at))
                                 && (own.Dot(outward) > 0.5 || stands.Any(t => t.Face.IsSame(b.Face)) && swept.TrueForAll(static s => !s.Adds))));
@@ -342,7 +341,7 @@ internal static class MovedThrough
             {
                 continue;
             }
-            if (MovedLevel.PointOf(wall) is not { } p)
+            if (PointOf(wall) is not { } p)
             {
                 return "a piece of the layer a moved face goes through couldn't be read";
             }
@@ -587,11 +586,27 @@ internal static class MovedThrough
         }
     }
 
-    // Whether a solid's box lies to one side of a plane
-    private static bool Clear(Solid piece, PlaneSurface plane)
+    // Whether a solid's box lies to one side of a plane, a cylinder or a cone: false where that isn't sure
+    private static bool Clear(Solid piece, Surface surface)
     {
         BoundingBox box = piece.BoundsOrThrow(optimal: false);
-        Vector3D normal = new(plane.Axis.Direction), half = box.Size / 2;
+        Vector3D half = box.Size / 2;
+        if (surface is CylindricalSurface or ConicalSurface)
+        {
+            // (by the ball round the box, whose distance from the axis and along it bounds the box's)
+            var round = (ElementarySurface)surface;
+            Vector3D axis = new(round.Axis.Direction), to = new(round.Origin, box.Center);
+            double along = to.Dot(axis), off = (to - axis * along).Magnitude, ball = half.Magnitude + Near;
+            (double at, double grow) = surface is ConicalSurface cone ? (cone.ReferenceRadius, Math.Tan(cone.SemiAngle.Radians)) : (((CylindricalSurface)surface).Radius, 0);
+            double one = at + grow * (along - ball), other = at + grow * (along + ball);
+            double most = Math.Max(Math.Abs(one), Math.Abs(other)), least = one * other > 0 ? Math.Min(Math.Abs(one), Math.Abs(other)) : 0;
+            return off - ball > most || off + ball < least;
+        }
+        if (surface is not PlaneSurface plane)
+        {
+            return false;
+        }
+        Vector3D normal = new(plane.Axis.Direction);
         return Math.Abs(new Vector3D(plane.Origin, box.Center).Dot(normal))
                > Math.Abs(half.X * normal.X) + Math.Abs(half.Y * normal.Y) + Math.Abs(half.Z * normal.Z) + Near;
     }
@@ -640,9 +655,18 @@ internal static class MovedThrough
                     }
                     // A wall will be there, which must carry on a face the solid has
                     Vector3D outward = adds ? side : -side;
-                    if (!Carries(own, from, p, outward) && !(!adds && stands.Any(b => b.Surface is PlaneSurface && Distance(b.Surface, p) <= Near)))
+                    if (!Carries(own, from, p, outward))
                     {
                         rule ??= new Rule(solid, moved, neighbours, from, faces, through);
+                        // (or what a draft goes in under is left hanging over, unless it goes too: what lies behind a slot's floor, right along a wall)
+                        if (!adds && stands.Any(b => b.Surface is PlaneSurface && Distance(b.Surface, p) <= Near))
+                        {
+                            if (rule.Of(p + side * off) != Fate.Goes)
+                            {
+                                continue;
+                            }
+                            return $"the moved faces would leave a face beside them standing on its own, by {LocalFrame.Said(p, "G6")}";
+                        }
                         either = rule.Of(p - side * off) == Fate.Goes && rule.Of(p + side * off) is Fate.Stays or Fate.Ledge;
                         return $"a moved face goes past the end of one beside it, by {LocalFrame.Said(p, "G6")}";
                     }
@@ -659,7 +683,7 @@ internal static class MovedThrough
     {
         const double off = 5 * Near;
         const int steps = 12;
-        foreach ((Surface from, _, Solid[] taken, bool adds) in passages)
+        foreach ((Surface from, List<Face> faces, Solid[] taken, bool adds) in passages)
         {
             Cancellation.ThrowIfRequested();
             Containment through = adds ? Containment.Out : Containment.In;
@@ -778,7 +802,9 @@ internal static class MovedThrough
                 return new[] { 0.5, 1, 2, 4 }.Any(by => p + away * (by * way) is var deep && rays.Leaves(p, deep, 0) is null && Was(deep) && Straight(deep));
             }
 
-            // Away from what was taken, out of the result: there the solid ended before too
+            // Away from what was taken, out of the result: there the solid ended before too. And nowhere on the way is it the solid behind a moved
+            // face: that is the moved wall's own, further along, and what lies there is no more than a ledge on it. (Refuses a few that
+            // are right, where the way goes on in under the new surface; let by, a ledge passed)
             bool Hangs(Point3D p, Vector3D away)
             {
                 double reach = 2 * made.BoundsOrThrow(optimal: false).Size.Magnitude;
@@ -790,10 +816,45 @@ internal static class MovedThrough
                     Point3D after = p + away * (line.WParameter(i) + off);
                     if (!Is(after))
                     {
-                        return !Was(after);
+                        var rays = new Rays(solid, through);
+                        return !Was(after) && !Enumerable.Range(1, 11).Select(k => p + away * (line.WParameter(i) * k / 12))
+                                                         .Any(q => Foot(from, q) is { } foot && rays.Leaves(q, foot, 2 * off) is { } ending && faces.Any(f => f.IsSame(ending)));
                     }
                 }
                 return false;
+            }
+        }
+        return null;
+    }
+
+    // A point inside a face: of a grid over it or, for a strip too narrow for that, beside the middle of an edge
+    private static Point3D? PointOf(Face face)
+    {
+        if (MovedLevel.PointOf(face) is { } one)
+        {
+            return one;
+        }
+        Surface surface = Tool.Surface(face)!;
+        foreach (Edge edge in face.AllEdges().Where(static e => !e.IsDegenerate))
+        {
+            var curve = new EdgeCurveAdaptor(edge);
+            double first = curve.FirstParameter(), last = curve.LastParameter(), middle = (first + last) / 2;
+            Point3D at = curve.Value(middle);
+            Vector3D along = new(curve.Value(middle - (last - first) * 1e-3), curve.Value(middle + (last - first) * 1e-3));
+            if (!(along.Magnitude > 0) || Outward(face, at) is not { } outward)
+            {
+                continue;
+            }
+            Vector3D across = outward.Cross(along.Normalized());
+            for (double by = along.Magnitude * 100; by > 3 * Tolerances.Linear; by /= 3)
+            {
+                foreach (Point3D p in new[] { at + across * by, at - across * by })
+                {
+                    if (Place(surface, p) is { } place && surface.Value(place.U, place.V) is var q && q.DistanceTo(at) > by / 2 && LooseFaces.IsOn(face, q, Tolerances.Linear) == true)
+                    {
+                        return q;
+                    }
+                }
             }
         }
         return null;
@@ -817,7 +878,7 @@ internal static class MovedThrough
                 yield return p;
             }
         }
-        if (found == 0 && MovedLevel.PointOf(face) is { } one)
+        if (found == 0 && PointOf(face) is { } one)
         {
             yield return one;
         }
@@ -902,7 +963,7 @@ internal static class MovedThrough
             {
                 known.UnionWith(images);
             }
-            else if (images.Any(i => now.Contains(i) && !(MovedLevel.PointOf(ShapeCasts.Face(i)) is { } p && moved.Any(m => Distance(m.To, p) <= Near))))
+            else if (images.Any(i => now.Contains(i) && !(PointOf(ShapeCasts.Face(i)) is { } p && moved.Any(m => Distance(m.To, p) <= Near))))
             {
                 return "part of a moved face stays where it was";
             }
@@ -920,7 +981,7 @@ internal static class MovedThrough
             {
                 continue;
             }
-            if (MovedLevel.PointOf(face) is not { } at || Outward(face, at) is not { } outward)
+            if (PointOf(face) is not { } at || Outward(face, at) is not { } outward)
             {
                 return "a face of the result couldn't be told";
             }
@@ -1115,7 +1176,7 @@ internal static class MovedThrough
         }
 
         // About one axis: the area between two lines, turned
-        if (from is not (CylindricalSurface or ConicalSurface) || to is not (CylindricalSurface or ConicalSurface) || MovedLevel.PointOf(face) is not { } on)
+        if (from is not (CylindricalSurface or ConicalSurface) || to is not (CylindricalSurface or ConicalSurface) || PointOf(face) is not { } on)
         {
             return null;
         }
@@ -1259,7 +1320,7 @@ internal static class MovedThrough
     // Whether a piece's face lies on the moved faces, by points of it
     private static bool StandsOn(Face piece, Surface from, List<Face> faces, Shape solid)
     {
-        if (MovedLevel.PointOf(piece) is not { } one || Distance(from, one) > Near)
+        if (PointOf(piece) is not { } one || Distance(from, one) > Near)
         {
             return false;
         }

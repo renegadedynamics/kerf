@@ -8,3 +8,5 @@
   made right, or refused (kernel decision 88302).
 - **A drafted outline keeps its top's and floor's tags**, and walls moved as one each keep their own (kernel decision 88306). A whole
   outline that can't be drafted says why.
+- **Changed: the search for the greatest angle a refused `Draft` allows is limited by counted work**, not by two seconds, so the message is
+  the same on a busy machine, and says so where the limit ended it (kernel decision 88307).

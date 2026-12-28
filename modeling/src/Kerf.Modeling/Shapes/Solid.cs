@@ -44,7 +44,7 @@ public static partial class SolidExtensions
                 if (problem is { } p && p.IsFace() && faceList.FirstOrDefault(f => f.IsSame(p)) is { IsDefault: false } face)
                     throw Failures.Expected(ModelingDiagnostics.DraftFailed, $"The draft can't be added to the face at {face.Center().Describe("G6")}.",
                                             drafted.Diagnostics, null, p);
-                throw Failures.Expected(ModelingDiagnostics.DraftFailed, "The drafted solid couldn't be built." + Reasons.MostDraft(angle.Degrees, a => self.Draft(faceList.Select(f => f), dir, Angle.FromDegrees(a), pln).IsSuccess), drafted.Diagnostics, null,
+                throw Failures.Expected(ModelingDiagnostics.DraftFailed, "The drafted solid couldn't be built." + Reasons.MostDraft(angle.Degrees, a => self.Draft(faceList.Select(f => f), dir, Angle.FromDegrees(a), pln).Error), drafted.Diagnostics, null,
                                         problem is { } q ? [q] : []);
             }
             var result = (Solid)built.Shape;

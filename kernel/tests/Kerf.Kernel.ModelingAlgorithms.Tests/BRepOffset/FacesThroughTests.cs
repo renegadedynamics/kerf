@@ -383,18 +383,44 @@ public class FacesThroughTests(ITestOutputHelper output)
         Assert.Empty(Drafted(shell, [side], -1, 20).Diagnostics);
     }
 
-    // The time for the new ways, once spent, gives no more; a caller's own cancel goes on
+    // A compound with one solid and nothing else is drafted as the solid is, in a compound; and one refused says what stopped the other way
+    [Fact]
+    public void A_compound_of_one_solid_is_drafted_as_the_solid_and_a_refusal_says_why()
+    {
+        Shape part = Cut(Box(-20, -20, 0, 20, 20, 20), Upright(16, 0, 5, 40, 2));
+        Face side = On(part, static p => Is(p.X, 20));
+        ShapeWithHistory<Shape> alone = Drafted(part, [side], -20, 20).Value, held = Drafted(Compound.Create([part]).AsShape(), [side], -20, 20).Value;
+        Assert.Equal(ShapeKind.Compound, held.Shape.Type);
+        Assert.Equal(Volume(alone.Shape), Volume(held.Shape), 1e-6);
+        Assert.Contains(held.History.Modified(side), f => held.Shape.AllFaces().Any(g => g.IsSame(f)));
+
+        Shape boss = Cut(Fuse(Upright(0, 0, -10, 10, 17), Upright(0, 0, 10, 25, 5.027)), Upright(0, 0, -20, 40, 2));
+        Diagnostic refused = Drafted(boss, [Round(boss, SurfaceKind.Cylinder, 5.027)], 16.61, -10).Error!;
+        Assert.Contains("couldn't be added or taken away either: ", refused.Message, StringComparison.Ordinal);
+    }
+
+    // The work for the new ways, once spent, gives no more; a caller's own cancel goes on
     [Fact]
     public void A_budget_spent_is_a_reason_and_a_cancel_isn_t()
     {
-        var budget = new MovedThrough.Budget();
-        Assert.Null(budget.Within(static () => default).Why);
-        Assert.Contains("seconds", budget.Within(static () => throw new OperationCanceledException()).Why, StringComparison.Ordinal);
+        static string Looks(int times)
+        {
+            for (int i = 0; i < times; i++)
+            {
+                Cancellation.ThrowIfRequested();
+            }
+            return "done";
+        }
+        var budget = new WorkBudget(100);
+        // By the work, all tries together, however long it takes
+        Assert.Equal("done", budget.Within(static () => Looks(60), static why => why));
+        Assert.Contains("work", budget.Within(static () => Looks(60), static why => why), StringComparison.Ordinal);
+        Assert.Contains("work", budget.Within(static () => Looks(1), static why => why), StringComparison.Ordinal);
         using var source = new CancellationTokenSource();
         source.Cancel();
         using (Cancellation.Use(source.Token))
         {
-            Assert.ThrowsAny<OperationCanceledException>(() => budget.Within(static () => { Cancellation.ThrowIfRequested(); return default; }));
+            Assert.ThrowsAny<OperationCanceledException>(() => new WorkBudget(100).Within(static () => Looks(1), static why => why));
         }
     }
 
