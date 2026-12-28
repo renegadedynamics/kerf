@@ -5,8 +5,8 @@ using System.Globalization;
 using Kerf.Booleans;
 using Kerf.Construction;
 using Kerf.Engine.Foundation;
+using Kerf.Engine.Topology;
 using Kerf.Geometry;
-using Kerf.Healing;
 using Kerf.Measurement;
 using Kerf.Topology;
 
@@ -20,11 +20,13 @@ namespace Kerf.Features;
 /// The cut is what of the curves, or of the crossing with the other shape's faces, lies inside a given face. A result is given only
 /// where every piece of the cut borders two different pieces of its face, the pieces' areas sum to the face's, no other face is
 /// divided and, for a solid, its volume is unchanged. So a curve that ends inside a face, one that joins its outline to a hole,
-/// and a crossing part of which was lost are refused, never left out.
+/// and a crossing part of which was lost are refused, never left out. So is a curve that passes over a given face without lying on it.
 /// </para>
 /// <para>
-/// A seam is where a round surface's parameters start, not a cut: pieces of a face that meet along a seam the cut doesn't run
-/// along are joined again, so a result doesn't hang on where the seam lies.
+/// A seam is where a round surface's parameters start, not a cut and not an edge. Pieces of a face that meet along a seam the cut
+/// doesn't run along are joined again; what of the cut runs along a seam is inside the face, and has to divide it as any other does;
+/// and a seam of the other shape's divides nothing. So a result doesn't hang on where a seam lies. A face that only touches a given
+/// one, or lies in its surface, divides it at its own edges alone.
 /// </para>
 /// </remarks>
 public static class FaceSplits
@@ -71,7 +73,7 @@ public static class FaceSplits
         {
             throw new KernelArgumentException("The shape to split by has neither faces nor curves.", nameof(by));
         }
-        return InexactFits.Watched(() => Split(shape, all, chosen, by, lines));
+        return InexactFits.Watched(() => Split(shape, all, chosen, by, [.. lines.SelectMany(Uncrossed)]));
     }
 
     private static Result<ShapeWithHistory<Shape>> Split(Shape shape, Face[] all, List<Face> chosen, Shape by, Edge[] lines)
@@ -89,6 +91,10 @@ public static class FaceSplits
         var places = chosen.Select(static f => new Place(f)).ToArray();
         var cut = new List<(Edge Edge, List<int> Faces)>();
         var along = new List<Edge>();
+        var onSeams = new List<Edge>();
+        Face[] tools = lines.Length > 0 ? [] : [.. by.AllFaces()];
+        BoundingBox[] boxes = [.. tools.Select(static t => t.BoundsOrThrow(optimal: false).Enlarged(1e-5))];
+        bool touching = false;
         foreach (Edge edge in met?.Shape.AllEdges() ?? [])
         {
             if (edge.IsDegenerate || !edge.TryGetCurve(out _, out _))
@@ -96,9 +102,20 @@ public static class FaceSplits
                 continue;
             }
             List<int> inside = [.. Enumerable.Range(0, places.Length).Where(i => places[i].HoldsInside(edge))];
+            List<int> seamed = inside.Count > 0 ? [] : [.. Enumerable.Range(0, places.Length).Where(i => places[i].HasOnSeam(edge))];
+            if (inside.Count + seamed.Count > 0 && tools.Length > 0 && OnlyTouches(edge, chosen[inside.Count > 0 ? inside[0] : seamed[0]], tools, boxes))
+            {
+                touching = true;
+                continue;
+            }
             if (inside.Count > 0)
             {
                 cut.Add((edge, inside));
+            }
+            else if (seamed.Count > 0)
+            {
+                cut.Add((edge, seamed));
+                onSeams.Add(edge);
             }
             else
             {
@@ -107,7 +124,11 @@ public static class FaceSplits
         }
         if (cut.Count == 0)
         {
-            return Refused(WhyNothing(chosen, by, lines, along, met?.Shape.AllVertices().Length > 0), [.. chosen, by]);
+            return Refused(WhyNothing(chosen, by, lines, along, touching || met?.Shape.AllVertices().Length > 0), [.. chosen, by]);
+        }
+        if (lines.Length > 0 && Astray(lines, all, chosen, places) is { } astray)
+        {
+            return Result<ShapeWithHistory<Shape>>.Failure(astray);
         }
 
         Result<ShapeWithHistory<Shape>> splitting = BooleanOperations.Split([shape], [.. cut.Select(static c => (Shape)c.Edge)], Apart);
@@ -118,33 +139,24 @@ public static class FaceSplits
         var warnings = new List<Diagnostic>(splitting.Diagnostics);
 
         // Pieces that meet along a seam the cut doesn't cover are one piece
-        List<Edge> joints = Joints(built, chosen, along);
-        if (Loose(chosen, places, cut, built, joints) is { } loose)
+        List<Edge> joints = Joints(built, chosen, onSeams);
+        if (Loose(chosen, places, cut, onSeams, built, joints) is { } loose)
         {
             return Result<ShapeWithHistory<Shape>>.Failure(loose);
         }
         if (joints.Count > 0)
         {
-            Shape apart = built.Shape;
-            Result<ShapeWithHistory<Shape>> joining = apart.Simplify(new SimplifyOptions
-            {
-                MergeEdges = false,
-                CheckResult = false,
-                KeptShapes = [.. apart.AllEdges().Where(e => !joints.Any(j => j.IsSame(e))).Select(static e => (Shape)e)],
-            });
-            if (!joining.TryGetValue(out ShapeWithHistory<Shape>? joined))
-            {
-                return joining;
-            }
-            built = new ShapeWithHistory<Shape>(joined.Shape, built.History.Then(joined.History));
-            if (Joints(built, chosen, along).Count > 0)
+            ShapeWithHistory<Shape>? joined = Joined(built, chosen, joints);
+            if (joined is null)
             {
                 return Result<ShapeWithHistory<Shape>>.Invalid(built, Diagnostic.Error(DiagnosticCode.InvalidResult,
-                    "The faces couldn't be split: two pieces of a face meet along its surface's seam, where nothing cuts it, and couldn't be joined."));
+                    "The faces couldn't be split: two pieces of a face meet along its surface's seam, where nothing cuts it, and couldn't be joined. "
+                    + "The surface closes there without being periodic, or a piece would wind round it more than once."));
             }
+            built = joined;
         }
 
-        Diagnostic? problem = Problem(shape, all, chosen, places, cut, built, out List<int> whole);
+        Diagnostic? problem = Problem(shape, all, chosen, places, cut, onSeams, built, out List<int> whole);
         problem ??= Validity.Problem(built.Shape, "The split shape") ?? FeatureVolumes.SplitProblem(shape, built.Shape, "The split shape");
         if (problem is not null)
         {
@@ -160,7 +172,7 @@ public static class FaceSplits
     }
 
     // Every piece of the cut divides the faces it is inside: on its two sides are pieces that no seam joins again. Else why not
-    private static Diagnostic? Loose(List<Face> chosen, Place[] places, List<(Edge Edge, List<int> Faces)> cut, ShapeWithHistory<Shape> built, List<Edge> joints)
+    private static Diagnostic? Loose(List<Face> chosen, Place[] places, List<(Edge Edge, List<int> Faces)> cut, List<Edge> onSeams, ShapeWithHistory<Shape> built, List<Edge> joints)
     {
         var present = new HashSet<Shape>(built.Shape.AllFaces().Select(static f => (Shape)f), ShapeComparer.Same);
         for (int i = 0; i < chosen.Count; i++)
@@ -179,6 +191,11 @@ public static class FaceSplits
             foreach ((Edge edge, List<int> faces) in cut.Where(c => c.Faces.Contains(i)))
             {
                 IReadOnlyList<Shape> images = built.History.Modified(edge);
+                if (onSeams.Contains(edge))
+                {
+                    // It may have become a piece of the seam it runs along
+                    images = [.. SeamPieces(built, chosen[i]).Where(s => DistanceTo(edge, Middle(s)) <= Math.Max(edge.Tolerance, s.Tolerance) + Tolerances.Linear)];
+                }
                 if (!(images.Count > 0 ? images : [edge]).All(e => Enumerable.Range(0, pieces.Count).Where(k => edges[k].Any(o => o.IsSame(e))).Select(k => one[k]).Distinct().Count() >= 2))
                 {
                     return NotDividing(edge, chosen[i], places[i], cut);
@@ -190,7 +207,7 @@ public static class FaceSplits
 
     // What's wrong with the result, or null; and the faces given that weren't divided
     private static Diagnostic? Problem(Shape shape, Face[] all, List<Face> chosen, Place[] places, List<(Edge Edge, List<int> Faces)> cut,
-                                       ShapeWithHistory<Shape> built, out List<int> whole)
+                                       List<Edge> onSeams, ShapeWithHistory<Shape> built, out List<int> whole)
     {
         whole = [];
         var present = new HashSet<Shape>(ShapeComparer.Same);
@@ -204,7 +221,7 @@ public static class FaceSplits
             pieces[i] = Pieces(built, chosen[i], present);
         }
         // The pieces joined along a seam are still apart along the cut
-        if (Loose(chosen, places, cut, built, []) is { } loose)
+        if (Loose(chosen, places, cut, onSeams, built, []) is { } loose)
         {
             return Diagnostic.Error(DiagnosticCode.InvalidResult, "The split shape is wrong: pieces that meet along the cut were joined.").WithShapes(loose.Shapes);
         }
@@ -262,8 +279,8 @@ public static class FaceSplits
         HashSet<Shape>? present = null;
         foreach (Face face in chosen)
         {
-            Edge[] seams = [.. face.AllEdges().Where(e => !e.IsDegenerate && e.IsSeam(face))];
-            if (seams.Length == 0)
+            List<Edge> seams = SeamPieces(built, face);
+            if (seams.Count == 0)
             {
                 continue;
             }
@@ -273,23 +290,211 @@ public static class FaceSplits
             {
                 continue;
             }
-            foreach (Edge seam in seams)
+            foreach (Edge piece in seams)
             {
-                IReadOnlyList<Shape> images = built.History.Modified(seam);
-                foreach (Shape image in images.Count > 0 ? images : [seam])
+                Point3D middle = Middle(piece);
+                if (pieces.Count(p => p.AllEdges().Any(e => e.IsSame(piece))) == 2
+                    && !along.Any(a => DistanceTo(a, middle) <= Math.Max(a.Tolerance, piece.Tolerance) + Tolerances.Linear)
+                    && !joints.Any(j => j.IsSame(piece)))
                 {
-                    Edge piece = image.As<Edge>();
-                    Point3D middle = Middle(piece);
-                    if (pieces.Count(p => p.AllEdges().Any(e => e.IsSame(piece))) == 2
-                        && !along.Any(a => DistanceTo(a, middle) <= Math.Max(a.Tolerance, piece.Tolerance) + Tolerances.Linear)
-                        && !joints.Any(j => j.IsSame(piece)))
-                    {
-                        joints.Add(piece);
-                    }
+                    joints.Add(piece);
                 }
             }
         }
         return joints;
+    }
+
+    // A face's seams, as they are in the result
+    private static List<Edge> SeamPieces(ShapeWithHistory<Shape> built, Face face) =>
+        [.. Seams(face).SelectMany(seam => built.History.Modified(seam) is { Count: > 0 } images ? images.Select(static i => i.As<Edge>()) : [seam])];
+
+    // The edges a face has on both sides, poles aside
+    private static Edge[] Seams(Face face)
+    {
+        Face forward = FaceLoops.Forward(face);
+        Edge[] uses = [.. FaceLoops.Loops(forward).SelectMany(w => FaceLoops.Walk(w, forward)).Where(static e => !e.IsDegenerate)];
+        return [.. uses.Where(e => uses.Count(o => o.IsSame(e)) > 1).DistinctBy(static e => (Shape)e, ShapeComparer.Same)];
+    }
+
+    // The pieces that meet along a joint made one face, and everything else as it is but for those pieces' edges, made anew; or null
+    private static ShapeWithHistory<Shape>? Joined(ShapeWithHistory<Shape> built, List<Face> chosen, List<Edge> joints)
+    {
+        var present = new HashSet<Shape>(built.Shape.AllFaces().Select(static f => (Shape)f), ShapeComparer.Same);
+        var copies = new Dictionary<Shape, Edge>(ShapeComparer.Same);
+        var reshape = new ReShape();
+        var made = new List<(Face[] From, Face To)>();
+        foreach (Face face in chosen)
+        {
+            List<Face> left = Pieces(built, face, present);
+            while (left.Count > 0)
+            {
+                // All that joints lead to
+                var group = new List<Face> { left[0] };
+                left.RemoveAt(0);
+                for (int k = 0; k < group.Count; k++)
+                {
+                    Edge[] bounds = [.. group[k].AllEdges().Where(e => joints.Any(j => j.IsSame(e)))];
+                    foreach (Face next in left.Where(f => f.AllEdges().Any(e => bounds.Any(b => b.IsSame(e)))).ToArray())
+                    {
+                        group.Add(next);
+                        left.RemoveAll(f => f.IsSame(next));
+                    }
+                }
+                if (group.Count == 1)
+                {
+                    continue;
+                }
+                Edge[] between = [.. joints.Where(j => group.Any(f => f.AllEdges().Any(e => e.IsSame(j))))];
+                if (FaceLoops.Glued([.. group.Select(FaceLoops.Forward)], between, copies) is not { } one)
+                {
+                    return null;
+                }
+                made.Add(([.. group], one));
+            }
+        }
+        foreach ((Shape edge, Edge copy) in copies.Where(static c => !c.Value.IsSame(c.Key)))
+        {
+            copy.TShape()?.FreezeGraph();
+            reshape.Replace(edge.Oriented(Orientation.Forward), copy);
+        }
+        foreach ((Face[] from, Face to) in made)
+        {
+            to.TShape()?.FreezeGraph();
+            reshape.Replace(FaceLoops.Forward(from[0]), to);
+            foreach (Face other in from.Skip(1))
+            {
+                reshape.Remove(other);
+            }
+        }
+        Shape result = reshape.Apply(built.Shape);
+
+        var entries = new List<ShapeHistoryEntry>();
+        var there = new HashSet<Shape>([.. result.AllFaces().Select(static f => (Shape)f), .. result.AllEdges().Select(static e => (Shape)e), .. result.AllVertices().Select(static v => (Shape)v)], ShapeComparer.Same);
+        foreach (Shape part in (Shape[])[.. built.Shape.AllFaces().Select(static f => (Shape)f), .. built.Shape.AllEdges().Select(static e => (Shape)e), .. built.Shape.AllVertices().Select(static v => (Shape)v)])
+        {
+            if (there.Contains(part))
+            {
+                continue;
+            }
+            Shape now = made.FirstOrDefault(m => m.From.Any(f => f.IsSame(part))) is { From: not null } joined ? joined.To : copies.TryGetValue(part, out Edge copy) ? copy : reshape.Value(part);
+            entries.Add(there.Contains(now) ? new ShapeHistoryEntry(part, ShapeHistoryKind.Modified, [now]) : new ShapeHistoryEntry(part, ShapeHistoryKind.Removed, []));
+        }
+        return new ShapeWithHistory<Shape>(result, built.History.Then(ShapeHistory.Create([.. entries])));
+    }
+
+    // ---- what is a cut ----
+
+    // Whether where faces meet a given one they only touch it or lie in its surface, and no edge of theirs runs there: along it the
+    // surfaces have one normal. Their seams aren't edges of theirs
+    private static bool OnlyTouches(Edge edge, Face face, Face[] tools, BoundingBox[] boxes)
+    {
+        Point3D[] points = [PointAt(edge, 0.25), Middle(edge), PointAt(edge, 0.75)];
+        double near = edge.Tolerance + Tolerances.Linear;
+        bool found = false;
+        for (int i = 0; i < tools.Length; i++)
+        {
+            Face tool = tools[i];
+            if (!points.All(boxes[i].Contains) || points.Any(p => DistanceTo(tool, p) > near + tool.Tolerance))
+            {
+                continue;
+            }
+            found = true;
+            Edge[] seams = Seams(tool);
+            if (tool.AllEdges().Any(e => !e.IsDegenerate && !seams.Any(s => s.IsSame(e)) && points.All(p => DistanceTo(e, p) <= near + e.Tolerance)))
+            {
+                return false;
+            }
+            foreach (Point3D p in points)
+            {
+                if (!(Normal(face, p) is { } a && Normal(tool, p) is { } b && a.Cross(b).Magnitude <= 1e-5))
+                {
+                    return false;
+                }
+            }
+        }
+        return found;
+    }
+
+    private static Vector3D? Normal(Face face, Point3D point)
+    {
+        (Point2D at, _) = face.ParametersOf(point);
+        face.TryGetSurface(out Surface? surface);
+        SurfaceDerivatives d = surface!.Derivatives(at.X, at.Y, 1);
+        Vector3D normal = d.DerivativeU.Cross(d.DerivativeV);
+        return normal.Magnitude > 1e-12 * d.DerivativeU.Magnitude * d.DerivativeV.Magnitude && normal.Magnitude > 0 ? normal / normal.Magnitude : null;
+    }
+
+    // A curve that passes over a given face without lying on it, nor on another face of the shape: not a cut, and not left out
+    private static Diagnostic? Astray(Edge[] lines, Face[] all, List<Face> chosen, Place[] places)
+    {
+        foreach (Edge line in lines)
+        {
+            for (int k = 0; k <= 16; k++)
+            {
+                Point3D p = PointAt(line, k / 16.0);
+                double near = Tolerances.Linear + line.Tolerance;
+                int over = Array.FindIndex(places, place => place.Passes(p, near));
+                if (over >= 0 && !all.Any(f => DistanceTo(f, p) <= near + f.Tolerance))
+                {
+                    return Diagnostic.Error(FeatureDiagnostics.NotSplit, string.Create(CultureInfo.InvariantCulture,
+                        $"The face at {At(chosen[over])} can't be split so: a curve given to split by passes over it without lying on it, being {DistanceTo(chosen[over], p):G4} away at {Text(p)}. {OwnCurve}; a curve off the face can be projected onto it first."))
+                        .WithShapes([chosen[over], line]);
+                }
+            }
+        }
+        return null;
+    }
+
+    // A curve that crosses itself, in pieces that don't, so that it is cut where it does; any other as it is
+    private static IEnumerable<Edge> Uncrossed(Edge edge)
+    {
+        if (!edge.TryGetCurve(out Curve3D? curve, out Interval range) || curve is null
+            || curve.Kind is CurveKind.Line or CurveKind.Circle or CurveKind.Ellipse or CurveKind.Hyperbola or CurveKind.Parabola)
+        {
+            return [edge];
+        }
+        // A piece that turns by less than a right angle can't come back to itself
+        const int steps = 512;
+        var ends = new List<double> { range.Minimum };
+        double turned = 0;
+        Vector3D? before = null;
+        for (int k = 0; k <= steps; k++)
+        {
+            double t = range.Minimum + (range.Maximum - range.Minimum) * k / steps;
+            Vector3D tangent = curve.Derivative(t, 1);
+            if (tangent.Magnitude < Tolerances.Linear)
+            {
+                continue;
+            }
+            if (before is { } b && (turned += b.AngleTo(tangent).Radians) >= Math.PI / 2 && k < steps)
+            {
+                ends.Add(t);
+                turned = 0;
+            }
+            before = tangent;
+        }
+        ends.Add(range.Maximum);
+        var pieces = new List<Edge>();
+        for (int k = 0; k + 1 < ends.Count; k++)
+        {
+            if (!Edge.FromCurve(curve, new Interval(ends[k], ends[k + 1])).TryGetValue(out Edge piece))
+            {
+                return [edge];
+            }
+            pieces.Add(piece);
+        }
+        bool closed = curve.Evaluate(range.Minimum).DistanceTo(curve.Evaluate(range.Maximum)) <= 2 * edge.Tolerance;
+        for (int i = 0; i < pieces.Count; i++)
+        {
+            for (int j = i + 2; j < pieces.Count; j++)
+            {
+                if (!(closed && i == 0 && j == pieces.Count - 1) && pieces[i].Distance(pieces[j]).TryGetValue(out DistanceResult? gap) && gap.Value <= 2 * Tolerances.Linear)
+                {
+                    return pieces;
+                }
+            }
+        }
+        return [edge];
     }
 
     // ---- why not ----
@@ -338,7 +543,7 @@ public static class FaceSplits
         }
         double gap = Compound.Create(chosen.Select(static f => (Shape)f)).Distance(by).TryGetValue(out DistanceResult? far) ? far.Value : double.NaN;
         return touches || gap <= Tolerances.Linear
-            ? $"{which} divided: the faces to split by only touch it. They split a face where they cross it, as they stand."
+            ? $"{which} divided: the faces to split by touch it, and no crossing of them that divides it was found. They split a face where they cross it, as they stand."
             : string.Create(CultureInfo.InvariantCulture, $"{which} divided: the faces to split by don't reach it, being {gap:G4} away. They aren't extended: make them reach across it.");
     }
 
@@ -366,16 +571,32 @@ public static class FaceSplits
     // A face, and whether points are inside it
     private sealed class Place(Face face)
     {
+        private readonly Edge[] _seams = Seams(face);
         private readonly FaceParameterClassifier _classifier = face.ParameterClassifier();
 
         // Any of three points inside the face: one of them may be where the edge touches the face's boundary
         internal bool HoldsInside(Edge edge) => Holds(PointAt(edge, 0.5)) || Holds(PointAt(edge, 0.25)) || Holds(PointAt(edge, 0.75));
 
+        // All of three points on one of the face's seams, which are inside it
+        internal bool HasOnSeam(Edge edge) => _seams.Any(s => new[] { 0.25, 0.5, 0.75 }.All(t => DistanceTo(s, PointAt(edge, t)) <= s.Tolerance + edge.Tolerance + Tolerances.Linear));
+
         internal bool Holds(Point3D point)
         {
             (Point2D at, double gap) = face.ParametersOf(point);
-            return gap <= 1e-5 + face.Tolerance
-                   && _classifier.Classify(at).TryGetValue(out Containment where) && where == Containment.In
+            return gap <= 1e-5 + face.Tolerance && Holds(at, point);
+        }
+
+        // Whether a point is off the face by more than a gap, and over the inside of it
+        internal bool Passes(Point3D point, double gap)
+        {
+            (Point2D at, double off) = face.ParametersOf(point);
+            face.TryGetSurface(out Surface? surface);
+            return off > gap + face.Tolerance && Holds(at, surface!.Evaluate(at.X, at.Y));
+        }
+
+        private bool Holds(Point2D at, Point3D point)
+        {
+            return _classifier.Classify(at).TryGetValue(out Containment where) && where == Containment.In
                    // On an edge in space, whatever the parameters' tolerance says
                    && !face.AllEdges().Any(e => !e.IsDegenerate && DistanceTo(e, point) <= e.Tolerance);
         }

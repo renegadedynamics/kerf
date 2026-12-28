@@ -7,7 +7,6 @@ using Kerf.Engine.Geometry.Adaptors;
 using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Brep;
 using Kerf.Geometry;
-using Kerf.Healing;
 using Kerf.Measurement;
 using Kerf.Topology;
 
@@ -62,136 +61,204 @@ public static class SurfaceExtend
         {
             return NotExtended("The edge is a single point of the surface (a pole or a tip), so there is no way out from it.", edge);
         }
-        Face plain = face.AsShape().Oriented(Orientation.Forward).As<Face>();
-        List<Wire> holes = Holes(plain, out List<Wire> all);
-        if (holes.Any(w => w.AllEdges().Any(e => e.IsSame(edge)))
-            || all.Where(w => !holes.Any(h => h.IsSame(w))).SelectMany(w => Windows(Walk(w, plain), plain)).Any(w => w.Edges.Any(e => e.IsSame(edge))))
+        Face forward = FaceLoops.Forward(face);
+        List<Wire> holes = FaceLoops.Holes(forward, out List<Wire> loops);
+        Wire loop = loops.First(w => w.AllEdges().Any(e => e.IsSame(edge)));
+        List<Edge> walk = FaceLoops.Walk(loop, forward);
+        if (holes.Any(h => h.IsSame(loop)) || FaceLoops.Windows(walk, forward).Any(w => w.Edges.Any(e => e.IsSame(edge))) || FaceLoops.Tangled(walk, forward).Any(e => e.IsSame(edge)))
         {
             return NotExtended("The edge is a hole's: past it is the hole, not the outside of the sheet. A hole can be filled by untrimming the face.", edge, face);
         }
-        (Face? made, Diagnostic? why) = Strip(face, edge, distance);
-        if (made is not { } strip)
+        int at = walk.FindIndex(e => e.IsSame(edge));
+        if (at < 0)
+        {
+            return NotExtended("The edge is no part of its face's outline.", edge, face);
+        }
+        (Reach? found, Diagnostic? why) = Reached(forward, walk[at], distance);
+        if (found is not { } reach)
         {
             return Result<ShapeWithHistory<Shape>>.Failure(why!.WithShapes([edge, face]));
         }
-        if (SurfaceFolds.Problem(strip, ConstructionDiagnostics.ExtendFailed, "extended face", "Extend it by less.") is { } folds && !IsSimple(face))
+
+        // The edge moved out, and the sides from its ends to the moved one's: one edge, a seam, where the edge goes all the way round
+        var builder = new BrepBuilder();
+        double tolerance = Math.Max(edge.Tolerance, Tolerances.Linear);
+        forward.TryGetSurface(out Surface? surface);
+        Vertex first = Exploration.FirstVertex(walk[at], true), last = Exploration.LastVertex(walk[at], true);
+        bool round = first.IsSame(last);
+        Vertex New(Point2D p)
+        {
+            var vertex = new Vertex();
+            builder.MakeVertex(ref vertex, surface!.Evaluate(p.X, p.Y), tolerance);
+            return vertex;
+        }
+        Vertex movedFirst = New(reach.First + reach.Way), movedLast = round ? movedFirst : New(reach.Last + reach.Way);
+        Edge moved = FaceLoops.EdgeBetween(builder, forward, reach.First + reach.Way, reach.Last + reach.Way, movedFirst, movedLast, tolerance) ?? throw Astray();
+        var replaced = new List<(Edge From, Edge To)>();
+        var goneVertices = new List<Vertex>();
+        var outline = new List<Edge>(walk);
+
+        // A side goes on from the edge beside it, as one edge, where that runs along the same line and nothing else starts between them
+        Edge before = walk[(at + walk.Count - 1) % walk.Count], after = walk[(at + 1) % walk.Count];
+        (Point2D From, Vertex Corner)? GoesOn(Edge beside, bool isBefore)
+        {
+            Vertex corner = isBefore ? first : last;
+            Point2D from = isBefore ? reach.First : reach.Last;
+            // The edge beside as it runs to the corner
+            Edge towards = isBefore ? beside : beside.Reversed();
+            if (beside.IsSame(edge) || beside.IsDegenerate || FaceLoops.Sampled(towards, forward, 16) is not { } points
+                || points[^1].DistanceTo(from) > 1e-6 * (1 + Math.Abs(from.X) + Math.Abs(from.Y))
+                || !points.All(p => FaceLoops.OnLine(p, from, reach.Way)) || !((points[^1] - points[0]).Dot(reach.Way) > 0)
+                || Exploration.FirstVertex(towards, true).IsSame(corner)
+                || Uses(sheet, beside).Any(u => !u.Face.IsSame(face))
+                || (walk.Count(e => e.IsSame(beside)) > 1) != round
+                || sheet.AllEdges().Any(e => !e.IsSame(edge) && !e.IsSame(beside) && e.AllVertices().Any(v => v.IsSame(corner)))
+                || points.Any(p => DistanceTo(beside, surface!.Evaluate(p.X, p.Y)) > Math.Max(beside.Tolerance, Tolerances.Linear)))
+            {
+                return null;
+            }
+            return (points[0], Exploration.FirstVertex(towards, true));
+        }
+        if (round)
+        {
+            // Up one side of the seam and down the other
+            Vector2D across = reach.Last - reach.First;
+            bool goes = walk.Count > 1 && before.IsSame(after) && GoesOn(before, true) is not null;
+            var from = goes ? GoesOn(before, true)!.Value : (From: reach.First, Corner: first);
+            Edge side = FaceLoops.EdgeBetween(builder, forward, from.From, reach.First + reach.Way, from.Corner, movedFirst, tolerance, across) ?? throw Astray();
+            if (walk.Count == 1)
+            {
+                // A loop of its own, with no seam: so is the moved one
+                outline = [moved];
+                goneVertices.Add(first);
+            }
+            else
+            {
+                outline[at] = moved;
+                if (goes)
+                {
+                    outline[(at + walk.Count - 1) % walk.Count] = side;
+                    outline[(at + 1) % walk.Count] = side.Reversed();
+                    replaced.Add((before, side));
+                    goneVertices.Add(first);
+                }
+                else
+                {
+                    outline.Insert(at + 1, side.Reversed());
+                    outline.Insert(at, side);
+                }
+            }
+        }
+        else
+        {
+            var one = GoesOn(before, true);
+            var two = GoesOn(after, false);
+            Edge up = FaceLoops.EdgeBetween(builder, forward, one?.From ?? reach.First, reach.First + reach.Way, one?.Corner ?? first, movedFirst, tolerance) ?? throw Astray();
+            Edge down = FaceLoops.EdgeBetween(builder, forward, reach.Last + reach.Way, two?.From ?? reach.Last, movedLast, two?.Corner ?? last, tolerance) ?? throw Astray();
+            outline[at] = moved;
+            if (one is not null)
+            {
+                outline[(at + walk.Count - 1) % walk.Count] = up;
+                replaced.Add((before, up));
+                goneVertices.Add(first);
+            }
+            if (two is not null)
+            {
+                outline[(at + 1) % walk.Count] = down;
+                replaced.Add((after, down));
+                goneVertices.Add(last);
+            }
+            else
+            {
+                outline.Insert(at + 1, down);
+            }
+            if (one is null)
+            {
+                outline.Insert(at, up);
+            }
+        }
+
+        // The strip meets the sheet in the edge and nowhere else. A face that has a corner of the edge is asked of the strip from a
+        // little way out, as it meets the strip there; any other of all of it
+        double loose = Math.Max(tolerance, Math.Max(first.Tolerance, last.Tolerance));
+        double little = Math.Min(distance / 2, Math.Max(Math.Max(1e-5, 4 * loose), 1e-3 * distance)), near = Math.Min(MeetingGap, little / 4);
+        Face strip = Patch(forward, reach, 0), beyond = Patch(forward, reach, little / distance);
+        foreach (Face other in sheet.AllFaces())
+        {
+            bool beside = other.AllVertices().Any(v => v.IsSame(first) || v.IsSame(last));
+            // Within a few tolerances of the edge there is no telling what meets what
+            if (!(beside && distance < 10 * loose) && Meets(beside ? beyond : strip, other, beside ? near : MeetingGap))
+            {
+                return Crossing(edge, face, distance);
+            }
+        }
+
+        Face grown = ShapeCasts.Face(forward.EmptyCopied());
+        builder.NaturalRestriction(grown, false);
+        foreach (Wire bound in loops)
+        {
+            builder.Add(grown, bound.IsSame(loop) ? FaceLoops.WireOf(builder, outline) : bound);
+        }
+        grown.TShape()?.FreezeGraph();
+        if (!IsSimple(face) && SurfaceFolds.Problem(grown, ConstructionDiagnostics.ExtendFailed, "extended face", "Extend it by less.") is { } folds)
         {
             return Result<ShapeWithHistory<Shape>>.Failure(folds.WithShapes([edge, face]));
         }
-
-        var apart = new BooleanOptions { Simplify = false };
-        Result<ShapeWithHistory<Shape>> joining = BooleanOperations.Fuse([sheet], [strip], apart);
-        if (!joining.TryGetValue(out ShapeWithHistory<Shape>? joined))
-        {
-            return joining;
-        }
-
-        // The strip meets the sheet in the edge and nowhere else: every face comes through as one, and only the edge and its
-        // ends are common to the strip and the rest
-        Face[] old = [.. sheet.AllFaces()], now = [.. joined.Shape.AllFaces()];
-        Face? One(Face from)
-        {
-            Face[] images = [.. now.Where(n => n.IsSame(from) || joined.History.Modified(from).Any(m => m.IsSame(n)))];
-            return images.Length == 1 ? images[0] : null;
-        }
-        Face?[] kept = [.. old.Select(One)];
-        Face? added = One(strip);
-        int own = Array.FindIndex(old, f => f.IsSame(face));
-        if (added is not { } patch || kept.Any(static k => k is null) || now.Length != old.Length + 1
-            || kept.Any(k => k!.Value.IsSame(patch)))
-        {
-            return Crossing(edge, face, distance);
-        }
-        IReadOnlyList<Shape> images = joined.History.Modified(edge);
-        Edge[] patchEdges = [.. patch.AllEdges()];
-        Edge[] common = [.. patchEdges.Where(e => kept.Any(k => k!.Value.AllEdges().Any(o => o.IsSame(e))))];
-        if (common.Length != 1 || !(images.Count == 0 ? common[0].IsSame(edge) : images.Any(i => i.IsSame(common[0]))))
-        {
-            return Crossing(edge, face, distance);
-        }
-        Vertex[] ends = [.. common[0].AllVertices()];
-        if (patch.AllVertices().Any(v => !ends.Any(e => e.IsSame(v)) && kept.Any(k => k!.Value.AllVertices().Any(o => o.IsSame(v)))))
-        {
-            return Crossing(edge, face, distance);
-        }
-
-        // The strip and its face made one, and the sides beside the edge with the strip's where they run on from them and no other
-        // face uses them. Everything else is kept as it is
-        Face grown = kept[own]!.Value;
-        Edge[] sides = [.. joined.Shape.AllEdges().Where(e => !e.IsSame(common[0]) && e.AllVertices().Any(v => ends.Any(x => x.IsSame(v)))
-            && now.All(f => f.IsSame(grown) || f.IsSame(patch) || !f.AllEdges().Any(o => o.IsSame(e))))];
-        bool Freed(Vertex end) => joined.Shape.AllEdges().All(e => e.IsSame(common[0]) || sides.Any(s => s.IsSame(e)) || !e.AllVertices().Any(v => v.IsSame(end)));
-        Shape pair = Compound.Create([(Shape)grown, patch]);
-        Shape[] stay = [.. pair.AllEdges().Where(e => !e.IsSame(common[0]) && !sides.Any(s => s.IsSame(e))).Select(static e => (Shape)e),
-                        .. pair.AllVertices().Where(v => !ends.Any(e => e.IsSame(v)) || !Freed(v)).Select(static v => (Shape)v)];
-        Edge? outer = patchEdges.Where(e => !e.IsDegenerate && !e.IsSame(common[0]) && !e.IsSeam(patch)
-                                            && (ends.Length == 1 || !e.AllVertices().Any(v => ends.Any(x => x.IsSame(v)))))
-                                .Select(static e => (Edge?)e).FirstOrDefault();
-        Result<ShapeWithHistory<Shape>> merging = pair.Simplify(new SimplifyOptions { KeptShapes = [.. stay], ConcatBSplines = false, CheckResult = false });
-        if (!merging.TryGetValue(out ShapeWithHistory<Shape>? merged))
-        {
-            return merging;
-        }
-        Face[] one = [.. merged.Shape.AllFaces()];
-        if (one.Length != 1)
-        {
-            return NotExtended("The face and what is added past its edge couldn't be made one face.", edge, face);
-        }
-        // The one face in its place, and any edge or corner of it that was made anew, in the faces beside it too
-        var reshape = new ReShape();
-        Shape Now(Shape from) => merged.History.Modified(from) is [var to] ? to : from;
-        foreach (Shape bound in (Shape[])[.. pair.AllEdges().Select(static e => (Shape)e), .. pair.AllVertices().Select(static v => (Shape)v)])
-        {
-            if (stay.Any(s => s.IsSame(bound)) && Now(bound) is var to && !to.IsSame(bound))
-            {
-                reshape.Replace(bound.Oriented(Orientation.Forward), to.Oriented(Orientation.Forward));
-            }
-        }
-        reshape.Replace(grown, one[0].AsShape().Oriented(grown.Orientation));
-        reshape.Remove(patch);
-        Shape result = reshape.Apply(joined.Shape);
-        ShapeHistory history = joined.History.Then(merged.History);
-        if (outer is { } moved && Now(moved) is var there && result.AllEdges().Any(e => e.IsSame(there)))
-        {
-            history = MovedTo(history, edge, there.As<Edge>());
-        }
-        var built = new ShapeWithHistory<Shape>(result, history);
-        // Edges that two faces share, which a face put in for another could leave apart
-        static int Shared(Shape s)
-        {
-            var uses = new Dictionary<Shape, int>(ShapeComparer.Same);
-            foreach (Face f in s.AllFaces())
-            {
-                foreach (Edge e in f.AllEdges())
-                {
-                    uses[e] = uses.GetValueOrDefault(e) + 1;
-                }
-            }
-            return uses.Values.Count(static n => n > 1);
-        }
-        double expected = sheet.IntegrateAreaOrThrow() + strip.IntegrateAreaOrThrow(), area = result.IntegrateAreaOrThrow();
+        Shape result = Put(sheet, forward, grown);
+        ShapeHistoryEntry[] entries =
+        [
+            new ShapeHistoryEntry(edge, ShapeHistoryKind.Removed, []),
+            .. goneVertices.Select(static v => new ShapeHistoryEntry(v, ShapeHistoryKind.Removed, [])),
+            new ShapeHistoryEntry(face, ShapeHistoryKind.Modified, [grown]),
+            .. replaced.Select(static r => new ShapeHistoryEntry(r.From, ShapeHistoryKind.Modified, [r.To])),
+            new ShapeHistoryEntry(edge, ShapeHistoryKind.Generated, [moved]),
+        ];
+        var built = new ShapeWithHistory<Shape>(result, ShapeHistory.Create(entries));
         if (Validity.Problem(result, "The extended sheet") is { } invalid)
         {
-            return Result<ShapeWithHistory<Shape>>.Invalid(built, invalid, joining.Diagnostics);
+            return Result<ShapeWithHistory<Shape>>.Invalid(built, invalid);
         }
-        if (result.AllFaces().Length != old.Length || Shared(result) != Shared(sheet) || Math.Abs(area - expected) > 1e-6 * expected + 10 * Tolerances.Linear * edge.ToCurve().Length)
-        {
-            return Result<ShapeWithHistory<Shape>>.Invalid(built, Diagnostic.Error(DiagnosticCode.InvalidResult, string.Create(CultureInfo.InvariantCulture,
-                $"The extended sheet is wrong: it has {result.AllFaces().Length} faces measuring {area:G9}, where the sheet and what was added are {old.Length} measuring {expected:G9}, or its faces came apart.")),
-                joining.Diagnostics);
-        }
-        return Result<ShapeWithHistory<Shape>>.Success(built, joining.Diagnostics);
+        double expected = face.IntegrateAreaOrThrow() + strip.IntegrateAreaOrThrow(), area = grown.IntegrateAreaOrThrow();
+        return Math.Abs(area - expected) <= 1e-6 * strip.IntegrateAreaOrThrow() + 1e-9 * expected + 2 * tolerance * edge.ToCurve().Length
+            ? Result<ShapeWithHistory<Shape>>.Success(built)
+            : Result<ShapeWithHistory<Shape>>.Invalid(built, Diagnostic.Error(DiagnosticCode.InvalidResult, string.Create(CultureInfo.InvariantCulture,
+                $"The extended sheet is wrong: its face measures {area:G9}, where the face and what was added measure {expected:G9}.")));
+
+        static InvalidOperationException Astray() => new("An edge along a surface's line couldn't be made.");
     }
 
-    // The history, with the edge gone and the one it was moved to made from it
-    private static ShapeHistory MovedTo(ShapeHistory history, Edge edge, Edge moved)
+    // How near faces count as meeting: the tolerances of the two
+    private const double MeetingGap = 2 * Tolerances.Linear;
+
+    // The shape with a face, turned forward, in place of one of its own
+    private static Shape Put(Shape shape, Face from, Face to)
     {
-        var entries = history.Entries.Where(e => !e.Initial.IsSame(edge)).ToList();
-        entries.Add(new ShapeHistoryEntry(edge, ShapeHistoryKind.Removed, []));
-        entries.Add(new ShapeHistoryEntry(edge, ShapeHistoryKind.Generated, [moved]));
-        // Removals first: one said after a relation takes it back
-        return ShapeHistory.Create([.. entries.Where(static e => e.Kind == ShapeHistoryKind.Removed), .. entries.Where(static e => e.Kind != ShapeHistoryKind.Removed)]);
+        if (shape.IsSame(from))
+        {
+            return to.AsShape().Oriented(shape.Orientation);
+        }
+        var reshape = new ReShape();
+        reshape.Replace(from, to);
+        return reshape.Apply(shape);
     }
+
+    // What is added past the edge, from a part of the way out
+    private static Face Patch(Face forward, Reach reach, double from)
+    {
+        forward.TryGetSurface(out Surface? surface);
+        Point2D[] corners = [reach.First + reach.Way * from, reach.Last + reach.Way * from, reach.Last + reach.Way, reach.First + reach.Way];
+        if (surface is PlaneSurface)
+        {
+            return Wire.Polygon([.. corners.Select(c => surface.Evaluate(c.X, c.Y))], closed: true).TryGetValue(out Wire outline)
+                && Face.FromSurface(surface, boundary: outline).TryGetValue(out Face flat) ? flat : throw new InvalidOperationException("A rectangle couldn't be made.");
+        }
+        Interval Range(Func<Point2D, double> of) => new(corners.Min(of), corners.Max(of));
+        return Face.FromSurface(surface!, (Range(static c => c.X), Range(static c => c.Y))).TryGetValue(out Face made)
+            ? made : throw new InvalidOperationException("A patch of the surface couldn't be made.");
+    }
+
+    private static double DistanceTo(Edge edge, Point3D point) =>
+        edge.Distance(Vertex.VertexAt(point)).TryGetValue(out DistanceResult? found) ? found.Value : double.PositiveInfinity;
 
     private static Result<ShapeWithHistory<Shape>> Crossing(Edge edge, Face face, double distance) => Result<ShapeWithHistory<Shape>>.Failure(
         Diagnostic.Error(ConstructionDiagnostics.ExtendFailed, string.Create(CultureInfo.InvariantCulture,
@@ -201,70 +268,57 @@ public static class SurfaceExtend
     private static Result<ShapeWithHistory<Shape>> NotExtended(string message, params ReadOnlySpan<Shape> shapes) =>
         Result<ShapeWithHistory<Shape>>.Failure(Diagnostic.Error(ConstructionDiagnostics.ExtendFailed, message).WithShapes([.. shapes]));
 
-    // The strip past an edge, on the face's surface and facing as it does; or why there is none
-    private static (Face? Strip, Diagnostic? Why) Strip(Face face, Edge used, double distance)
+    // Where an edge starts and ends as it runs, in the surface's parameters, and the way out from it
+    private readonly record struct Reach(Point2D First, Point2D Last, Vector2D Way);
+
+    // How far to go in the surface's parameters to move an edge of a forward face out by a distance; or why it can't be
+    private static (Reach? Reach, Diagnostic? Why) Reached(Face forward, Edge edge, double distance)
     {
-        // The face forward, and the edge as it runs there: the face is on its left in the surface's parameters
-        Face forward = face.AsShape().Oriented(Orientation.Forward).As<Face>();
-        Edge edge = Uses(forward, used)[0].Edge;
-        if (!forward.TryGetSurface(out Surface? surface) || !edge.CurveOnFace(forward).TryGetValue(out var on) || on is not { } onFace)
+        if (!forward.TryGetSurface(out Surface? surface) || surface is TrimmedSurface || FaceLoops.Sampled(edge, forward, 32) is not { } uv)
         {
             return No("The face has no surface to carry on along.");
         }
-        while (surface is TrimmedSurface trimmed)
-        {
-            surface = trimmed.BasisSurface;
-        }
-        const int samples = 32;
-        var uv = new Point2D[samples + 1];
-        for (int k = 0; k <= samples; k++)
-        {
-            double part = edge.Orientation == Orientation.Reversed ? 1 - (double)k / samples : (double)k / samples;
-            uv[k] = onFace.Curve.Evaluate(onFace.Range.Minimum + (onFace.Range.Maximum - onFace.Range.Minimum) * part);
-        }
         double near = Math.Max(edge.Tolerance, Tolerances.Linear);
         Point3D On(double u, double v) => surface.Evaluate(u, v);
+        Point2D begin = uv[0], finish = uv[^1];
 
-        if (surface is PlaneSurface plane)
+        if (surface is PlaneSurface)
         {
-            Point3D from = On(uv[0].X, uv[0].Y), to = On(uv[samples].X, uv[samples].Y);
-            Vector3D run = to - from;
-            if (!(run.Magnitude > near) || uv.Any(p => (On(p.X, p.Y) - from).Cross(run).Magnitude > near * run.Magnitude))
+            Vector2D run = finish - begin;
+            if (!(run.Magnitude > near) || !Runs(edge, forward, p => Math.Abs((p - begin).Cross(run)) <= near * run.Magnitude))
             {
                 return No("The edge isn't straight, and a plane is extended past a straight edge only: nothing says how its sides would go on.");
             }
-            // Its normal by its parameters, as a plane's axes may be left-handed
-            SurfaceDerivatives at = surface.Derivatives(uv[0].X, uv[0].Y, 1);
-            Vector3D step = run.Cross(at.DerivativeU.Cross(at.DerivativeV)).Normalized() * distance;
-            Result<Face> flat = Wire.Polygon([from + step, to + step, to, from], closed: true)
-                .TryGetValue(out Wire outline) ? Face.FromSurface(plane, boundary: outline) : throw new InvalidOperationException("A rectangle's outline couldn't be made.");
-            return Turned(flat);
+            // The face is on the left
+            return (new Reach(begin, finish, new Vector2D(run.Y, -run.X) * (distance / run.Magnitude)), null);
         }
 
         // Along a line of the surface's parameters, all one way
-        bool alongU = uv.All(p => On(p.X, uv[0].Y).DistanceTo(On(p.X, p.Y)) <= near), alongV = !alongU && uv.All(p => On(uv[0].X, p.Y).DistanceTo(On(p.X, p.Y)) <= near);
-        double first = alongU ? uv[0].X : uv[0].Y, last = alongU ? uv[samples].X : uv[samples].Y;
-        if (!(alongU || alongV) || Enumerable.Range(0, samples).Any(k => ((alongU ? uv[k + 1].X - uv[k].X : uv[k + 1].Y - uv[k].Y) > 0) != last > first))
+        bool alongU = Runs(edge, forward, p => On(p.X, begin.Y).DistanceTo(On(p.X, p.Y)) <= near), alongV = !alongU && Runs(edge, forward, p => On(begin.X, p.Y).DistanceTo(On(p.X, p.Y)) <= near);
+        double first = alongU ? begin.X : begin.Y, last = alongU ? finish.X : finish.Y;
+        if (!(alongU || alongV) || Enumerable.Range(0, uv.Length - 1).Any(k => ((alongU ? uv[k + 1].X - uv[k].X : uv[k + 1].Y - uv[k].Y) > 0) != last > first))
         {
             return No($"The edge runs at a slant over its {Word(surface)}, which can be extended only past an edge square to its lines.");
         }
         // The parameter across the edge, and which way is out: away from the left
-        double start = alongU ? uv[0].Y : uv[0].X;
+        double start = alongU ? begin.Y : begin.X;
         int way = alongU ? (last > first ? -1 : 1) : (last > first ? 1 : -1);
+        double low = Math.Min(first, last), high = Math.Max(first, last);
+        double Free() => FreeRound(forward, edge, alongU, start, way, low, high, alongU ? surface.VPeriod : surface.UPeriod);
 
         (double end, double most)? reached = alongU ? surface switch
         {
             CylindricalSurface => (start + way * distance, double.PositiveInfinity),
             ConicalSurface cone => (start + way * distance, ToTip(cone, start, way)),
             SphericalSurface sphere => (start + way * distance / sphere.Radius, (Math.PI / 2 - way * start) * sphere.Radius),
-            ToroidalSurface torus => (start + way * distance / torus.MinorRadius, RoundIn(forward, false) * torus.MinorRadius),
+            ToroidalSurface torus => (start + way * distance / torus.MinorRadius, Free() * torus.MinorRadius),
             ExtrusionSurface => (start + way * distance, double.PositiveInfinity),
-            RevolutionSurface turned => Along(turned.BasisCurve, turned.IsVPeriodic ? RoundIn(forward, false) : null, start, way, distance),
+            RevolutionSurface turned => Along(turned.BasisCurve, turned.IsVPeriodic ? Free() : null, start, way, distance),
             _ => null,
         } : surface switch
         {
-            CylindricalSurface cylinder => (start + way * distance / cylinder.Radius, RoundIn(forward, true) * cylinder.Radius),
-            ExtrusionSurface drawn => Along(drawn.BasisCurve, drawn.IsUPeriodic ? RoundIn(forward, true) : null, start, way, distance),
+            CylindricalSurface cylinder => (start + way * distance / cylinder.Radius, Free() * cylinder.Radius),
+            ExtrusionSurface drawn => Along(drawn.BasisCurve, drawn.IsUPeriodic ? Free() : null, start, way, distance),
             _ => null,
         };
         if (reached is not { } go)
@@ -280,19 +334,20 @@ public static class SurfaceExtend
             {
                 ConicalSurface => "the cone's tip",
                 SphericalSurface => "the sphere's pole",
-                CylindricalSurface or ToroidalSurface => "the face again, all the way round",
+                CylindricalSurface or ToroidalSurface => "the face again, round its surface",
+                ExtrusionSurface { IsUPeriodic: true } or RevolutionSurface { IsVPeriodic: true } => "the face again, round its surface",
                 _ => "the end of the surface's own curve",
             };
             return (null, Diagnostic.Error(ConstructionDiagnostics.ExtendFailed, string.Create(CultureInfo.InvariantCulture,
                 $"The face can't be extended by {distance:G6} at this edge: that reaches {what}; {limit}.")).WithValue("limit", Math.Max(0, go.most)));
         }
-        double low = Math.Min(first, last), high = Math.Max(first, last), near0 = Math.Min(start, go.end), far = Math.Max(start, go.end);
+        double nearest = Math.Min(start, go.end), far = Math.Max(start, go.end);
         // The lines across are square to those along, everywhere on the strip, and don't run into the axis
         for (int i = 0; i <= 8; i++)
         {
             for (int j = 0; j <= 8; j++)
             {
-                double a = low + (high - low) * i / 8, b = near0 + (far - near0) * j / 8;
+                double a = low + (high - low) * i / 8, b = nearest + (far - nearest) * j / 8;
                 SurfaceDerivatives d = alongU ? surface.Derivatives(a, b, 1) : surface.Derivatives(b, a, 1);
                 double du = d.DerivativeU.Magnitude, dv = d.DerivativeV.Magnitude;
                 if (!(du > 1e-9 && dv > 1e-9))
@@ -305,19 +360,87 @@ public static class SurfaceExtend
                 }
             }
         }
-        var (along, across) = (new Interval(low, high), new Interval(near0, far));
-        return Turned(Face.FromSurface(surface, alongU ? (along, across) : (across, along)));
+        return (alongU ? new Reach(new Point2D(first, start), new Point2D(last, start), new Vector2D(0, go.end - start))
+                       : new Reach(new Point2D(start, first), new Point2D(start, last), new Vector2D(go.end - start, 0)), null);
 
-        (Face?, Diagnostic?) Turned(Result<Face> made) => made.TryGetValue(out Face strip)
-            ? (strip.AsShape().Oriented(face.Orientation).As<Face>(), null)
-            : (null, Diagnostic.Error(ConstructionDiagnostics.ExtendFailed, "What is to be added past the edge couldn't be built: " + made.Error!.Message));
-
-        static (Face?, Diagnostic?) No(string message) => (null, Diagnostic.Error(ConstructionDiagnostics.ExtendFailed, message));
+        static (Reach?, Diagnostic?) No(string message) => (null, Diagnostic.Error(ConstructionDiagnostics.ExtendFailed, message));
     }
 
-    // How much of the turn about a face's surface, in one of its parameters, the face leaves free
-    private static double RoundIn(Face face, bool inU) =>
-        face.UVBounds().TryGetValue(out var bounds) ? 2 * Math.PI - (inU ? bounds.U.Maximum - bounds.U.Minimum : bounds.V.Maximum - bounds.V.Minimum) : 0;
+    // Whether all of an edge's curve in the surface's parameters keeps to a condition that holds between points where it holds at them: of
+    // a spline whose poles all do, all of it; else its points are asked, many to each of its spans
+    private static bool Runs(Edge edge, Face face, Func<Point2D, bool> keeps)
+    {
+        Curve2D curve = FaceLoops.Along(edge, face, out double first, out double last)!;
+        while (curve is TrimmedCurve2D trimmed)
+        {
+            curve = trimmed.BasisCurve;
+        }
+        if (curve is LineCurve2D)
+        {
+            return keeps(curve.Evaluate(first)) && keeps(curve.Evaluate(last));
+        }
+        int steps = 256;
+        if (curve is BSplineCurve2D spline)
+        {
+            if (Enumerable.Range(1, spline.ControlPointCount).All(k => keeps(spline.Pole(k))))
+            {
+                return true;
+            }
+            steps = Math.Max(steps, 16 * spline.ControlPointCount);
+        }
+        return Enumerable.Range(0, steps + 1).All(k => keeps(curve.Evaluate(first + (last - first) * k / steps)));
+    }
+
+    // How far round, in the parameter across an edge, the surface is free from it to the face again: to the first of the face's other edges
+    // that has a point between the edge's two ends' lines, or the whole period
+    private static double FreeRound(Face face, Edge edge, bool alongU, double start, int way, double low, double high, double period)
+    {
+        double free = period, slack = 1e-9 * Math.Max(1, high - low);
+        foreach (Edge other in FaceLoops.Loops(face).SelectMany(w => FaceLoops.Walk(w, face)).Where(e => !e.IsSame(edge)))
+        {
+            if (FaceLoops.Sampled(other, face, 128) is not { } points)
+            {
+                continue;
+            }
+            for (int k = 1; k < points.Length; k++)
+            {
+                (double at, double across) One(Point2D p) => alongU ? (p.X, p.Y) : (p.Y, p.X);
+                var (a, b) = (One(points[k - 1]), One(points[k]));
+                // The part of it between the lines, which a period may have moved
+                double span = alongU ? (face.TryGetSurface(out Surface? s) && s!.IsUPeriodic ? s.UPeriod : 0) : (face.TryGetSurface(out s) && s!.IsVPeriodic ? s.VPeriod : 0);
+                foreach (double turn in span > 0 ? (double[])[-span, 0, span] : [0])
+                {
+                    double from = 0, to = 1, rise = b.at - a.at;
+                    if (Math.Abs(rise) < 1e-15)
+                    {
+                        if (a.at + turn < low - slack || a.at + turn > high + slack)
+                        {
+                            continue;
+                        }
+                    }
+                    else
+                    {
+                        double p = (low - slack - turn - a.at) / rise, q = (high + slack - turn - a.at) / rise;
+                        (from, to) = (Math.Max(0, Math.Min(p, q)), Math.Min(1, Math.Max(p, q)));
+                        if (from > to)
+                        {
+                            continue;
+                        }
+                    }
+                    foreach (double t in (ReadOnlySpan<double>)[from, to])
+                    {
+                        double gap = way * (a.across + (b.across - a.across) * t - start);
+                        gap -= Math.Floor(gap / period) * period;
+                        if (gap > 1e-9 && gap < period - 1e-9)
+                        {
+                            free = Math.Min(free, gap);
+                        }
+                    }
+                }
+            }
+        }
+        return free;
+    }
 
     private static double ToTip(ConicalSurface cone, double from, int way)
     {
@@ -400,12 +523,18 @@ public static class SurfaceExtend
 
     private static Result<ShapeWithHistory<Shape>> Untrimmed(Shape shape, Face face, Edge[]? named)
     {
-        Face forward = face.AsShape().Oriented(Orientation.Forward).As<Face>();
-        List<Wire> filled = Holes(forward, out List<Wire> loops);
+        Face forward = FaceLoops.Forward(face);
+        List<Wire> filled = FaceLoops.Holes(forward, out List<Wire> loops);
         // Each outline as its edges run, and the holes in it that the seam crosses
         List<Wire> outlines = [.. loops.Where(l => !filled.Any(f => f.IsSame(l)))];
-        List<Edge>[] walks = [.. outlines.Select(w => Walk(w, forward))];
-        List<Window> windows = [.. walks.SelectMany(w => Windows(w, forward))];
+        List<Edge>[] walks = [.. outlines.Select(w => FaceLoops.Walk(w, forward))];
+        List<FaceLoops.Window> windows = [.. walks.SelectMany(w => FaceLoops.Windows(w, forward))];
+        List<Edge> tangled = [.. walks.SelectMany(w => FaceLoops.Tangled(w, forward))];
+        if (tangled.Count > 0 && (named is null || named.Any(n => tangled.Any(t => t.IsSame(n)))))
+        {
+            return NotUntrimmed("The face has a hole that can't be filled: its surface's seam crosses it more than once, or two seams cross in it.",
+                                [.. tangled.Select(static e => (Shape)e), face]);
+        }
         if (filled.Count + windows.Count == 0)
         {
             return NotUntrimmed(loops.Count > 1
@@ -427,33 +556,35 @@ public static class SurfaceExtend
         var halves = new List<Face>();
         var seams = new List<(Edge From, Edge To)>();
         var goneEdges = filled.SelectMany(static w => w.AllEdges()).ToList();
-        var goneVertices = filled.SelectMany(static w => w.AllVertices()).ToList();
         for (int i = 0; i < walks.Length; i++)
         {
-            while (Windows(walks[i], forward).FirstOrDefault(w => named is null || w.Edges.Any(o => named.Any(e => e.IsSame(o)))) is { } window)
+            while (FaceLoops.Windows(walks[i], forward).FirstOrDefault(w => named is null || w.Edges.Any(o => named.Any(e => e.IsSame(o)))) is { } window)
             {
-                if (Closed(window, walks[i], forward) is not { } closed)
+                if (FaceLoops.Closed(window, walks[i], forward) is not { } closed)
                 {
-                    return NotUntrimmed("A hole of the face can't be filled: its surface's seam crosses it, and the seam's edges either side of it aren't pieces of one.", face);
+                    return NotUntrimmed("A hole of the face can't be filled: its surface's seam crosses it, and doesn't run along a line of the surface either side of it.", face);
                 }
                 walks[i] = closed.Walk;
                 halves.AddRange(closed.Halves);
                 seams.Add((window.Before, closed.Seam));
                 seams.Add((window.After, closed.Seam));
                 goneEdges.AddRange(window.Edges);
-                goneVertices.AddRange(window.Edges.SelectMany(static e => e.AllVertices()));
             }
         }
 
+        // A hole's corners go with it, but one that another edge of the face has too, as where the hole touches the outline at a point
         Face[] others = [.. shape.AllFaces().Where(f => !f.IsSame(face))];
-        Edge[] left = [.. shape.AllEdges().Where(e => !goneEdges.Any(g => g.IsSame(e)) && !seams.Any(s => s.From.IsSame(e)))];
-        Face? user = others.Where(o => o.AllEdges().Any(e => goneEdges.Any(g => g.IsSame(e)))).Select(static f => (Face?)f).FirstOrDefault();
-        if (user is { } beside || (user = others.Where(o => o.AllVertices().Any(v => goneVertices.Any(g => g.IsSame(v)))).Select(static f => (Face?)f).FirstOrDefault()) is not null)
+        bool Goes(Edge e) => goneEdges.Any(g => g.IsSame(e)) || seams.Any(s => s.From.IsSame(e));
+        Vertex[] corners = [.. goneEdges.SelectMany(static e => e.AllVertices()).Distinct()];
+        Vertex[] stay = [.. face.AllEdges().Where(e => !Goes(e)).SelectMany(static e => e.AllVertices())];
+        Vertex[] goneVertices = [.. corners.Where(c => !stay.Any(s => s.IsSame(c)))];
+        Face? user = others.Where(o => o.AllEdges().Any(Goes) || o.AllVertices().Any(v => corners.Any(g => g.IsSame(v)))).Select(static f => (Face?)f).FirstOrDefault();
+        if (user is { } beside)
         {
             return NotUntrimmed("A hole of the face can't be filled in place: another face uses its edge, and would be left hanging. "
-                                + "Untrim a copy of the face on its own, given without the shape it is part of.", face, user!.Value);
+                                + "Untrim a copy of the face on its own, given without the shape it is part of.", face, beside);
         }
-        if (left.Any(e => e.AllVertices().Any(v => goneVertices.Any(g => g.IsSame(v)))))
+        if (shape.AllEdges().Any(e => !Goes(e) && !face.AllEdges().Any(o => o.IsSame(e)) && e.AllVertices().Any(v => corners.Any(g => g.IsSame(v)))))
         {
             return NotUntrimmed("A hole of the face can't be filled: another edge starts from its corner.", face);
         }
@@ -464,7 +595,7 @@ public static class SurfaceExtend
         foreach (Wire loop in loops.Where(l => !filled.Any(f => f.IsSame(l))))
         {
             int i = outlines.FindIndex(o => o.IsSame(loop));
-            builder.Add(whole, Windows(Walk(loop, forward), forward).Count > 0 && seams.Count > 0 ? Joined(builder, walks[i]) : loop);
+            builder.Add(whole, i >= 0 && walks[i].Any(e => seams.Any(s => s.To.IsSame(e))) ? FaceLoops.WireOf(builder, walks[i]) : loop);
         }
         whole.TShape()?.FreezeGraph();
         var patches = new List<Face>(halves);
@@ -479,7 +610,7 @@ public static class SurfaceExtend
         foreach (Face patch in patches)
         {
             added += patch.IntegrateAreaOrThrow();
-            if (others.FirstOrDefault(o => Meets(patch, o)) is { IsDefault: false } met)
+            if (others.FirstOrDefault(o => Meets(patch, o, MeetingGap)) is { IsDefault: false } met)
             {
                 return NotUntrimmed("A hole of the face can't be filled in place: another face of the sheet passes through it, lies in it or touches it.", face, met);
             }
@@ -489,17 +620,7 @@ public static class SurfaceExtend
             return Result<ShapeWithHistory<Shape>>.Failure(folds.WithShapes([face]));
         }
 
-        Shape result;
-        if (shape.IsSame(face))
-        {
-            result = whole.AsShape().Oriented(shape.Orientation);
-        }
-        else
-        {
-            var reshape = new ReShape();
-            reshape.Replace(forward, whole);
-            result = reshape.Apply(shape);
-        }
+        Shape result = Put(shape, forward, whole);
         // A seam joined across one hole may be joined again across the next
         Edge Last(Edge edge)
         {
@@ -513,7 +634,7 @@ public static class SurfaceExtend
         ShapeHistoryEntry[] entries =
         [
             .. goneEdges.Select(static e => new ShapeHistoryEntry(e, ShapeHistoryKind.Removed, [])),
-            .. goneVertices.Distinct().Select(static v => new ShapeHistoryEntry(v, ShapeHistoryKind.Removed, [])),
+            .. goneVertices.Select(static v => new ShapeHistoryEntry(v, ShapeHistoryKind.Removed, [])),
             .. seams.Where(s => own.Any(e => e.IsSame(s.From))).Select(s => new ShapeHistoryEntry(s.From, ShapeHistoryKind.Modified, [Last(s.From)])),
             new ShapeHistoryEntry(face, ShapeHistoryKind.Modified, [whole]),
         ];
@@ -532,187 +653,15 @@ public static class SurfaceExtend
     private static Result<ShapeWithHistory<Shape>> NotUntrimmed(string message, params ReadOnlySpan<Shape> shapes) =>
         Result<ShapeWithHistory<Shape>>.Failure(Diagnostic.Error(ConstructionDiagnostics.UntrimFailed, message).WithShapes([.. shapes]));
 
-    // The loops of a forward face that are holes, and all its loops; none are where no loop would be left as the outline
-    private static List<Wire> Holes(Face forward, out List<Wire> loops)
-    {
-        loops = [];
-        for (var wires = new Explorer(forward, ShapeKind.Wire); wires.More(); wires.Next())
-        {
-            loops.Add(ShapeCasts.Wire(wires.Current()));
-        }
-        List<Wire> holes = [.. loops.Where(w => IsHole(Walk(w, forward), forward))];
-        return holes.Count < loops.Count ? holes : [];
-    }
-
-    // A loop's edges in the order they join
-    private static List<Edge> Walk(Wire loop, Face face)
-    {
-        var edges = new List<Edge>();
-        for (var walk = new Kerf.Engine.Topology.Tools.WireExplorer(loop, face); walk.More(); walk.Next())
-        {
-            edges.Add(walk.Current());
-        }
-        return edges;
-    }
-
-    // A hole that the surface's seam crosses, so that it is part of the outline: its edges on the one side of the seam and on the
-    // other, and the seam's edges before and after it as the first side runs
-    private sealed record Window(List<Edge> Side, List<Edge> Other, Edge Before, Edge After)
-    {
-        internal IEnumerable<Edge> Edges => Side.Concat(Other);
-    }
-
-    private static List<Window> Windows(List<Edge> walk, Face face)
-    {
-        bool Bounds(Edge e) => e.IsDegenerate || e.IsSeam(face);
-        int from = walk.FindIndex(Bounds);
-        var runs = new List<(Edge Before, List<Edge> Edges, Edge After)>();
-        for (int k = 0; from >= 0 && k < walk.Count; k++)
-        {
-            Edge edge = walk[(from + k) % walk.Count];
-            if (Bounds(edge))
-            {
-                continue;
-            }
-            var run = (Before: walk[(from + k - 1) % walk.Count], Edges: new List<Edge>());
-            while (!Bounds(edge = walk[(from + k) % walk.Count]))
-            {
-                run.Edges.Add(edge);
-                k++;
-            }
-            runs.Add((run.Before, run.Edges, edge));
-        }
-        static Vertex Start(List<Edge> run) => Exploration.FirstVertex(run[0], true);
-        static Vertex End(List<Edge> run) => Exploration.LastVertex(run[^1], true);
-        var windows = new List<Window>();
-        for (int i = 0; i < runs.Count; i++)
-        {
-            for (int j = i + 1; j < runs.Count; j++)
-            {
-                var (a, b) = (runs[i], runs[j]);
-                if (!a.Before.IsDegenerate && !a.After.IsDegenerate && !a.Before.IsSame(a.After) && a.Before.IsSame(b.After) && a.After.IsSame(b.Before)
-                    && End(a.Edges).IsSame(Start(b.Edges)) && End(b.Edges).IsSame(Start(a.Edges)) && IsHole([.. a.Edges, .. b.Edges], face))
-                {
-                    windows.Add(new Window(a.Edges, b.Edges, a.Before, a.After));
-                }
-            }
-        }
-        return windows;
-    }
-
-    // An outline with a hole the seam crosses closed: the seam's edges either side of it made one, and the hole's halves; or null where
-    // they aren't pieces of one curve
-    private static (List<Edge> Walk, Edge Seam, Face[] Halves)? Closed(Window window, List<Edge> walk, Face face)
-    {
-        var (before, after) = (window.Before.AsShape().Oriented(Orientation.Forward).As<Edge>(), window.After.AsShape().Oriented(Orientation.Forward).As<Edge>());
-        bool turned = window.Before.Orientation == Orientation.Reversed;
-        var (low, high) = turned ? (after, before) : (before, after);
-        if (window.Before.Orientation != window.After.Orientation || !low.TryGetCurve(out Curve3D? curve, out Interval one) || !high.TryGetCurve(out Curve3D? other, out Interval two)
-            || !(one.Maximum < two.Minimum)
-            || new[] { 0, 0.5, 1 }.Any(t => curve.Evaluate(two.Minimum + (two.Maximum - two.Minimum) * t).DistanceTo(other.Evaluate(two.Minimum + (two.Maximum - two.Minimum) * t))
-                                            > Math.Max(low.Tolerance, high.Tolerance)))
-        {
-            return null;
-        }
-        var builder = new BrepBuilder();
-        Edge Piece(Vertex first, Vertex last, double start, double end)
-        {
-            Edge piece = ShapeCasts.Edge(low.EmptyCopied());
-            builder.Add(piece, first.Oriented(Orientation.Forward));
-            builder.Add(piece, last.Oriented(Orientation.Reversed));
-            builder.Range(piece, start, end);
-            return piece;
-        }
-        Edge whole = Piece(Exploration.FirstVertex(low), Exploration.LastVertex(high), one.Minimum, two.Maximum);
-        Edge gap = Piece(Exploration.LastVertex(low), Exploration.FirstVertex(high), one.Maximum, two.Minimum);
-        Edge As(Edge edge, bool reversed) => edge.AsShape().Oriented(reversed ? Orientation.Reversed : Orientation.Forward).As<Edge>();
-        var joined = new List<Edge>();
-        foreach (Edge edge in walk)
-        {
-            if (edge.IsSame(low))
-            {
-                joined.Add(As(whole, edge.Orientation == Orientation.Reversed));
-            }
-            else if (!edge.IsSame(high) && !window.Edges.Any(e => e.IsSame(edge)))
-            {
-                joined.Add(edge);
-            }
-        }
-        Face Half(List<Edge> run, bool reversed)
-        {
-            Face half = ShapeCasts.Face(face.EmptyCopied());
-            builder.Add(half, Joined(builder, [.. Enumerable.Reverse(run).Select(static e => e.Reversed()), As(gap, reversed)]));
-            half.TShape()?.FreezeGraph();
-            return half;
-        }
-        return (joined, whole, [Half(window.Side, turned), Half(window.Other, !turned)]);
-    }
-
-    private static Wire Joined(BrepBuilder builder, List<Edge> edges)
-    {
-        var wire = new Wire();
-        builder.MakeWire(ref wire);
-        foreach (Edge edge in edges)
-        {
-            builder.Add(wire, edge);
-        }
-        wire.Closed(true);
-        return wire;
-    }
-
-    // Whether edges of a forward face, in the order they join, bound a hole: closed in the surface's parameters, and clockwise there
-    private static bool IsHole(List<Edge> loop, Face face)
-    {
-        face.TryGetSurface(out Surface? surface);
-        double periodU = surface!.IsUPeriodic ? surface.UPeriod : 0, periodV = surface.IsVPeriodic ? surface.VPeriod : 0;
-        double area = 0;
-        Point2D? begun = null;
-        Point2D before = default;
-        // A loop with a pole, a seam or a stray edge is an outline
-        foreach (Edge edge in loop)
-        {
-            if (edge.IsDegenerate || edge.IsSeam(face) || edge.Orientation is not (Orientation.Forward or Orientation.Reversed)
-                || !edge.CurveOnFace(face).TryGetValue(out var on) || on is not { } c)
-            {
-                return false;
-            }
-            Vector2D shift = default;
-            const int steps = 64;
-            for (int k = 0; k <= steps; k++)
-            {
-                double part = edge.Orientation == Orientation.Reversed ? 1 - (double)k / steps : (double)k / steps;
-                Point2D p = c.Curve.Evaluate(c.Range.Minimum + (c.Range.Maximum - c.Range.Minimum) * part);
-                if (k == 0 && begun is not null)
-                {
-                    // The same place a period on is the same place
-                    shift = new Vector2D(Nearest(before.X - p.X, periodU), Nearest(before.Y - p.Y, periodV));
-                }
-                p += shift;
-                if (begun is { } origin)
-                {
-                    area += ((before.X - origin.X) * (p.Y - origin.Y) - (p.X - origin.X) * (before.Y - origin.Y)) / 2;
-                }
-                else
-                {
-                    begun = p;
-                }
-                before = p;
-            }
-        }
-        return begun is { } first && Math.Abs(Nearest(before.X - first.X, periodU)) < 1e-9 && Math.Abs(Nearest(before.Y - first.Y, periodV)) < 1e-9 && area < 0;
-
-        static double Nearest(double gap, double period) => period > 0 ? Math.Round(gap / period) * period : 0;
-    }
-
-    // Whether two faces with no edge or corner in common meet anywhere; an answer that can't be had counts as yes
-    private static bool Meets(Face a, Face b)
+    // Whether two faces come within a gap of each other anywhere; an answer that can't be had counts as yes
+    private static bool Meets(Face a, Face b, double gap)
     {
         BoundingBox one = a.BoundsOrThrow(optimal: false), other = b.BoundsOrThrow(optimal: false);
-        if (!one.Enlarged(10 * Tolerances.Linear).Intersects(other))
+        if (!one.Enlarged(2 * gap).Intersects(other))
         {
             return false;
         }
-        if (!a.Distance(b).TryGetValue(out DistanceResult? apart) || apart.Value <= 2 * Tolerances.Linear)
+        if (!a.Distance(b).TryGetValue(out DistanceResult? apart) || apart.Value <= gap)
         {
             return true;
         }

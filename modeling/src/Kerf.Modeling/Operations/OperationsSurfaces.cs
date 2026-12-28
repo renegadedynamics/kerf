@@ -188,7 +188,8 @@ public static partial class Operations
         return OnSurfaces(shape, SurfaceExtend.UntrimFace(shape, face, holes.Count > 0 ? holes : null).ValueOrFailure(), false, "UntrimFace");
     }
 
-    // The part or sheet the kernel made of one, with its record
+    // The part or sheet the kernel made of one, with its record: of what is in the kernel's compound, so that compounds don't
+    // pile up from step to step
     private static Made OnSurfaces(Shape given, ShapeWithHistory<Shape> built, bool part, string name) =>
-        new([built.Shape], part ? static s => new Part(s) : static s => new Sketch(s), ModelHistory.FromReplacing(built.History, [given], built.Shape), CreditRule.Carry, name);
+        new(built.Shape.IsCompound() ? built.Shape.ChildShapes() : [built.Shape], part ? static s => new Part(s) : static s => new Sketch(s), ModelHistory.FromReplacing(built.History, [given], built.Shape), CreditRule.Carry, name);
 }

@@ -2034,8 +2034,9 @@ tolerances, 2e-7 on most parts, of each other), or whether a feature that is gon
 
 **Faces divided, extended and untrimmed.** `SplitFaces(part, faces, by)` divides the faces given and changes nothing
 else, neither shape nor volume: by curves lying on them, or by the faces of anything else, where they meet as they stand.
-A curve must run right across a face or close on itself; one that ends inside it is refused (`modeling.not-split`),
-saying where. A given face that isn't divided while another is keeps whole, with the warning `modeling.face-not-split`.
+A curve must run right across a face or close on itself; one that ends inside it, or passes over it without lying on it,
+is refused (`modeling.not-split`), saying where. A shape that only touches a face, as a rod lying on it does, doesn't cut it.
+A face beside the cut whose edge the cut ends on is a new face of the same shape, with the same tags. A given face that isn't divided while another is keeps whole, with the warning `modeling.face-not-split`.
 Where a round face's seam lies makes no difference: one line along a tube doesn't divide its side, two do.
 
 `ExtendSheet(sheet, edge, distance)` moves a free edge of a sheet out, its face going on along its own surface: a
