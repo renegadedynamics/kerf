@@ -384,6 +384,14 @@ public static partial class OffsetOperations
         {
             return Result<ShapeWithHistory<T>>.Success(other, [.. retried.Diagnostics, JoinWarning(wrong ?? made.Error!), .. Warned(otherUnverified)]);
         }
+        // Decision 87904: the same solid by round joins, so nothing is said of the join
+        if (RoundInstead(input, openings, distance, options, cancellationToken) is { } round
+            && Build(round, null) is var rounded
+            && rounded.TryGetValue(out ShapeWithHistory<T>? same)
+            && Wrong(same, round.Join, out Diagnostic? sameUnverified) is null)
+        {
+            return Result<ShapeWithHistory<T>>.Success(same, [.. rounded.Diagnostics, .. Warned(sameUnverified)]);
+        }
         // Decision 3631: a small part that failed for a reason of accuracy is made again on a copy scaled up by a power of two,
         // its result scaled back and checked here, at the caller's size, as the first was; where that fails too, the first
         // failure stands, with a note that the retry was made. Not where faces facing each other meet: that is the failure's
@@ -528,6 +536,10 @@ public static partial class OffsetOperations
                 return covered;
             }
             Diagnostic? reach = Reach(result, join);
+            if (reach is not { IsError: true } && isWall && OffsetDepths.Check(input, openings, distance, join, outward, what) is { } depth)
+            {
+                return depth;
+            }
             if (reach is { IsError: false })
             {
                 notChecked = reach;
@@ -932,6 +944,14 @@ public static partial class OffsetOperations
     private static OffsetOptions? MitredInstead(Shape s, OffsetOptions options, CancellationToken cancellationToken) =>
         options.Join == JoinKind.Arc && !cancellationToken.IsCancellationRequested && HasApex(s)
             ? options with { Join = JoinKind.Intersection }
+            : null;
+
+    // Moved inwards, a solid with no concave edge has the same offset by either join (decision 87904), but where a curved face's wall is
+    // carried on to an opening it doesn't meet squarely, as a mitre carries it straight: the options to try again with where mitred joins failed or came out
+    // wrong, or null
+    private static OffsetOptions? RoundInstead(Shape s, IReadOnlyCollection<Face> openings, double distance, OffsetOptions options, CancellationToken cancellationToken) =>
+        options.Join == JoinKind.Intersection && distance < 0 && !cancellationToken.IsCancellationRequested && s.AllSolids().Length > 0 && !OffsetReach.AnyConcave(s) && !OffsetWalls.Curves(s.AllFaces(), openings)
+            ? options with { Join = JoinKind.Arc }
             : null;
 
     // The operation run on s or, where a face of s is placed by a reflection (a placement that mirrors, which only data
