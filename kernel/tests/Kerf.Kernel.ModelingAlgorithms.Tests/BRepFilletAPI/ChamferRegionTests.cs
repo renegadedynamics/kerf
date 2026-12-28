@@ -5,6 +5,7 @@ using Kerf.Construction;
 using Kerf.Engine.Topology;
 using Kerf.Fillets;
 using Kerf.Geometry;
+using Kerf.Healing;
 using Kerf.Measurement;
 using Kerf.Topology;
 
@@ -214,5 +215,119 @@ public class ChamferRegionTests
             known.UnionWith(made.History.Modified(face));
         }
         Assert.All(made.Shape.AllFaces(), f => Assert.Contains(f, known));
+    }
+
+    // A box from x and z 0 to 10 s, its front at y = 10 s and its back slanting through (10 s, 10 s - thick, 10 s), y falling by nx and nz as x and z do; and the front's
+    // two edges that meet there
+    private static (Shape Part, Edge[] Edges) Leaning(double thick, double nx, double nz, double s = 1)
+    {
+        double w = 10 * s;
+        Point3D Back(double x, double z) => new(x, w - thick + (nx * (x - w)) + (nz * (z - w)), z);
+        Point3D[] p = [Back(0, 0), Back(w, 0), new(w, w, 0), new(0, w, 0), Back(0, w), Back(w, w), new(w, w, w), new(0, w, w)];
+        Shape part = ChamferConvexTests.Polyhedron(p, [0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]);
+        return (part, [At(part, w, w, w / 2), At(part, w / 2, w, w)]);
+    }
+
+    private static double LeaningLess(double thick, double nx, double nz, double d, double s = 1) =>
+        (100 * s * s * thick) + (500 * s * s * s * (nx + nz)) - ((10 * s * d * d) - (d * d * d / 3));
+
+    // Before, the size and a nanometre built with the corner of the two edges still standing, 1.3 too much (attack 1; decision 89605)
+    [Theory]
+    [InlineData(0.2, 0.2, 8)]
+    [InlineData(0.4, 0.1, 8)]
+    [InlineData(0.5, 0, 7)]
+    public void Two_chamfers_that_reach_a_leaning_backs_corner_take_theirs_away(double nx, double nz, int faces)
+    {
+        (Shape part, Edge[] edges) = Leaning(2, nx, nz);
+        double volume = LeaningLess(2, nx, nz, 2);
+        foreach (double hair in new[] { 0, 1e-9, 1e-8, 5e-8 })
+        {
+            Right(part.Chamfer(edges, 2 + hair), volume, faces, 5e-6);
+        }
+
+        // Never a wrong part at any size near it
+        foreach (double hair in new[] { 1.5e-7, 1e-6, 1.01e-6, 1e-4 })
+        {
+            Assert.True(part.Chamfer(edges, 2 + hair).IsFailure);
+        }
+    }
+
+    [Fact]
+    public void What_a_refusal_says_fits_is_right_where_its_text_is_rounded_up()
+    {
+        const double thick = 2000.000000006;
+        (Shape part, Edge[] edges) = Leaning(thick, 0.2, 0.2, 1000);
+        Refused(part, edges, 2500, thick);
+        double volume = LeaningLess(thick, 0.2, 0.2, thick, 1000);
+        Right(part.Chamfer(edges, thick + 4e-9), volume, 8, volume * 1e-12);
+    }
+
+    // How far a size is past the face is measured in the face, whatever the slant beyond it hides (attack 1; decision 89602).
+    // From a slant of 10 up the chamfers there before build these by themselves, unchanged
+    [Theory]
+    [InlineData(0.5)]
+    [InlineData(3)]
+    [InlineData(6)]
+    public void Past_a_face_with_a_leaning_back_it_is_refused_by_more_than_the_tolerance(double nx)
+    {
+        (Shape part, Edge[] edges) = Leaning(2, nx, 0);
+        foreach (double past in new[] { 2e-7, 1.01e-6, 1.5e-6, 3e-6, 1e-5 })
+        {
+            Assert.True(part.Chamfer(edges, 2 + past).IsFailure, $"{past}");
+        }
+        const double loose = 1e-3;
+        Shape rough = part.RaiseTolerances([.. part.AllVertices().Select(static v => ((Shape)v, loose)), .. part.AllEdges().Select(static e => ((Shape)e, loose)), .. part.AllFaces().Select(static f => ((Shape)f, loose))]).Value.Shape;
+        edges = [At(rough, 10, 10, 5), At(rough, 5, 10, 10)];
+        foreach (double past in new[] { 0.0015, 0.0102, 0.015, 0.03 })
+        {
+            Assert.True(rough.Chamfer(edges, 2 + past).IsFailure, $"{past} loose");
+        }
+    }
+
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(2, false)]
+    [InlineData(2, true)]
+    public void Each_solid_of_a_compound_is_chamfered_by_itself(int pockets, bool turned)
+    {
+        // 20 x 20 x 5 blocks with a 10 x 10 pocket 2 deep, each rim chamfered 2; the second a copy of the first in another place
+        Shape one = Block(0, 0, 0, 20, 20, 5).Cut(Block(5, 5, 3, 15, 15, 6)).Value.Shape.AllSolids()[0];
+        Shape two = one.Transformed(Transform3D.Translation(new Vector3D(30, 0, 0))).Value.Shape;
+        Shape both = turned ? Compound.Create([one, Compound.Create([two])]) : Compound.Create([one, two]);
+        Edge[] rims = [.. Enumerable.Range(0, pockets).SelectMany(k => new[] { At(both, (30 * k) + 10, 5, 5), At(both, (30 * k) + 15, 10, 5), At(both, (30 * k) + 10, 15, 5), At(both, (30 * k) + 5, 10, 5) })];
+        ShapeWithHistory<Shape> made = both.Chamfer(rims, 2).Value;
+        Assert.Equal(ShapeKind.Compound, made.Shape.Type);
+        Assert.Equal(2, made.Shape.AllSolids().Length);
+        Assert.Equal(3600 - (pockets * (80 + (32.0 / 3))), made.Shape.IntegrateVolume().Value, 1e-8);
+        Assert.All(rims, e => Assert.Contains(Assert.Single(made.History.Generated(e)), made.Shape.AllFaces().Select(static f => (Shape)f), ShapeHasher.Instance));
+    }
+
+    // Part of a disc 1 high, y from c up, its arc chamfered: the end's plane leans away under the chamfer where c is below the middle. By shells at each radius
+    [Theory]
+    [InlineData(12, -8.7, 1)]
+    [InlineData(12, -4, 1)]
+    [InlineData(12, 4, 1)]
+    [InlineData(5, -3.5, 1)]
+    public void An_arcs_chamfer_goes_on_to_the_plane_it_ends_at(double r, double c, double d)
+    {
+        Shape disc = Solid.Cylinder(r, 1, new Frame3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1))).Value.Shape.Cut(Block(-40, -40, -1, 40, c, 2)).Value.Shape;
+        double half = Math.Acos(c / r), volume = r * r * (half - (Math.Sin(half) * Math.Cos(half)));
+        const int n = 20000;
+        for (int i = 0; i < n; i++)
+        {
+            double u = d * (i + 0.5) / n, at = r - u;
+            volume -= (d - u) * 2 * Math.Acos(c / at) * at * d / n;
+        }
+        Right(disc.Chamfer([Arc(disc)], d), volume, 5 - 1, 1e-6 * volume);
+
+        static Edge Arc(Shape disc) => disc.AllEdges().Single(e => e.AllVertices().All(static v => v.Point.Z == 1) && new Kerf.Engine.Topology.Adaptors.EdgeCurveAdaptor(e).GetType() == CurveKind.Circle);
+    }
+
+    [Fact]
+    public void An_arcs_chamfer_that_only_touches_the_plane_it_ends_at_is_refused()
+    {
+        Shape disc = Solid.Cylinder(5, 1, new Frame3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1))).Value.Shape.Cut(Block(-40, -40, -1, 40, -4, 2)).Value.Shape;
+        Edge arc = disc.AllEdges().Single(e => e.AllVertices().All(static v => v.Point.Z == 1) && new Kerf.Engine.Topology.Adaptors.EdgeCurveAdaptor(e).GetType() == CurveKind.Circle);
+        Assert.True(disc.Chamfer([arc], 1).IsFailure);
     }
 }
