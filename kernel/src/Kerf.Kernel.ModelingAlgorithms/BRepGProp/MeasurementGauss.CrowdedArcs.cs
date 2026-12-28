@@ -59,13 +59,18 @@ internal sealed partial class MeasurementGauss
         int along = Math.Max(2, surface.ArcDegree + odd), near = 2;
         double perSpan = (lOrder + RealToInt(Math.Ceiling(ERROR_ALGEBR_RATIO * lOrder))) * (double)(uOrder + RealToInt(Math.Ceiling(ERROR_ALGEBR_RATIO * uOrder)));
         double perLine = order * (double)order + Half(order) * (double)Half(order);
-        if (Half(order) > Gpm || Half(along + MostMorePoints) > Gpm || !WorthRuns(surface, lKnots, uSpans, perSpan, PerInterval(along, near), perLine))
+        if (Half(order) > Gpm || Half(along + MostMorePoints) > Gpm || !surface.ArcIsPlain() || !WorthRuns(surface, lKnots, uSpans, perSpan, PerInterval(along, near), perLine))
         {
             return false;
         }
 
         var runs = new Runs(surface, lKnots, uSpans, vSpans, narrowU, location, isByPoint, coeff,
                             GaussRule.Of(along), GaussRule.Of(Half(along)), GaussRule.Of(near), GaussRule.Of(Half(near)));
+        if (runs.Strays)
+        {
+            return false;
+        }
+
         List<(int From, int To, double U0)> ends = runs.Ends();
 
         double ordinary = 0.0, longSpans = 0.0;
@@ -107,6 +112,7 @@ internal sealed partial class MeasurementGauss
             runs = runs.With(GaussRule.Of(along), GaussRule.Of(Half(along)), GaussRule.Of(near), GaussRule.Of(Half(near)));
         }
 
+        long before = _taken;
         double perInterval = PerInterval(along, near);
         spent += (samples + intervals) * perInterval;
         var pieces = new List<(double From, double To, double U0, int Halved, Inertia Part, double Error)>(intervals);
@@ -115,6 +121,11 @@ internal sealed partial class MeasurementGauss
             for (int i = from; i < to; i++)
             {
                 Inertia piece = FromItsLine(runs, lKnots[i], lKnots[i + 1], u0, out double off);
+                if (_taken - before > room)
+                {
+                    return false;
+                }
+
                 pieces.Add((lKnots[i], lKnots[i + 1], u0, 0, piece, off));
             }
         }
@@ -185,6 +196,11 @@ internal sealed partial class MeasurementGauss
                         return false;
                     }
 
+                    if (_taken - before > room)
+                    {
+                        return false;
+                    }
+
                     double middle = 0.5 * (from + to);
                     Inertia first = FromItsLine(runs, from, middle, u0, out double e1), second = FromItsLine(runs, middle, to, u0, out double e2);
                     pieces[i] = (from, middle, u0, halvings + 1, first, e1);
@@ -233,6 +249,9 @@ internal sealed partial class MeasurementGauss
 
         return true;
     }
+
+    // The surface's points the lines have taken, as a short line may go over several U spans
+    private long _taken;
 
     // Whether runs would take under half the evaluations of the ordinary integration, by a few points along the arc: most arcs that
     // aren't worth it are told here, for less than the arc's own points cost
@@ -359,6 +378,7 @@ internal sealed partial class MeasurementGauss
 
         // The arc's points at its knots and between them, within the face's bounds
         public readonly Point2D[] Knots, Middles;
+        public readonly bool Strays;
         private readonly bool[] _moves;
 
         public Runs(FaceIntegrand surface, NCollection_Array1<double> l, double[] uSpans, double[] vSpans, double narrowU, in Point3D location,
@@ -375,11 +395,13 @@ internal sealed partial class MeasurementGauss
             for (int i = 0; i <= intervals; i++)
             {
                 Kerf.Cancellation.ThrowIfRequested();
-                Knots[i] = Inside(l[i + 1], out Vector2D d);
+                Knots[i] = Inside(l[i + 1], out Vector2D d, out bool strays);
+                Strays |= strays;
                 bool moves = Math.Abs(d.Y) > Still;
                 if (i < intervals)
                 {
-                    Middles[i] = Inside(0.5 * (l[i + 1] + l[i + 2]), out d);
+                    Middles[i] = Inside(0.5 * (l[i + 1] + l[i + 2]), out d, out strays);
+                    Strays |= strays;
                     _moves[i] = moves || Math.Abs(d.Y) > Still;
                 }
             }
@@ -405,10 +427,15 @@ internal sealed partial class MeasurementGauss
         // The same with other orders on the short lines
         public Runs With(GaussRule along, GaussRule alongMore, GaussRule near, GaussRule nearMore) => new(this, along, alongMore, near, nearMore);
 
-        public Point2D Inside(double l, out Vector2D d)
+        public Point2D Inside(double l, out Vector2D d) => Inside(l, out d, out _);
+
+        // And whether it is past them by more than rounding
+        private Point2D Inside(double l, out Vector2D d, out bool strays)
         {
             Surface.D12d(l, out Point2D p, out d);
-            return new Point2D(Math.Clamp(p.X, U1, U2), Math.Clamp(p.Y, V1, V2));
+            var inside = new Point2D(Math.Clamp(p.X, U1, U2), Math.Clamp(p.Y, V1, V2));
+            strays = Math.Abs(p.X - inside.X) > FaceIntegrand.Rounding * (U2 - U1) || Math.Abs(p.Y - inside.Y) > FaceIntegrand.Rounding * (V2 - V1);
+            return inside;
         }
 
         // Whether the interval from knot i, counted from 1, moves in V
@@ -513,6 +540,7 @@ internal sealed partial class MeasurementGauss
         {
             double b = next < uSpans.Length ? Math.Min(uSpans[next++], hi) : hi;
             double middle = 0.5 * (a + b), half = 0.5 * (b - a), signed = ub < ua ? -half : half;
+            _taken += rule.Order;
             for (int g = 0; g < rule.Order; g++)
             {
                 surface.Normal(middle + half * rule.Points[g], v, out Point3D point, out Vector3D normal);

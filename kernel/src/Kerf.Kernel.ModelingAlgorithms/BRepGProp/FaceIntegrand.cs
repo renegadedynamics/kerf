@@ -149,7 +149,7 @@ internal sealed class FaceIntegrand
         bool usable = true;
         for (; usable && domain.More(); domain.Next())
         {
-            if (starts.Count == MostArcsAcross || !Load(domain.Value()))
+            if (starts.Count == MostArcsAcross || !Load(domain.Value()) || !ArcIsPlain())
             {
                 usable = false;
                 break;
@@ -165,7 +165,7 @@ internal sealed class FaceIntegrand
                 _curve.D1(first + (i + 0.37) * step, out Point2D p, out Vector2D d);
                 (us, vs) = (us + (p.X - u1) / (u2 - u1), vs + (p.Y - v1) / (v2 - v1));
                 (du, dv) = (du + Math.Abs(d.X * step), dv + Math.Abs(d.Y * step));
-                uMoves |= Math.Abs(d.X) > IsolineSpeed;
+                uMoves |= Math.Abs(d.X) * (last - first) > StillAcross * u;
                 vMoves |= Math.Abs(d.Y) > IsolineSpeed;
             }
 
@@ -181,8 +181,124 @@ internal sealed class FaceIntegrand
         return usable && along > WorthAcross * across && Closes(starts, ends, ClosedInU * u, ClosedInV * v);
     }
 
-    // The boundary's speed across an isoline that MeasurementGauss leaves out as nought (EPS_PARAM)
+    // The boundary's speed across an isoline that MeasurementGauss leaves out as nought (EPS_PARAM); across, how much of the U
+    // range the arc would go over at that speed, as an arc of a long parameter over a short range is slow all along
     private const double IsolineSpeed = 1e-12;
+    internal const double StillAcross = 1e-15;
+
+    // How far past the face's bounds rounding may put a boundary, of their range
+    internal const double Rounding = 1e-11;
+
+    // The widest span over the narrowest from which a face or an arc keeps OCCT's integration
+    private const double WildKnots = 1e8;
+
+    /// <summary>
+    /// Whether the current arc lies in the surface's own range, by its poles, and neither its knots nor the surface's differ in width
+    /// a hundred million times: only such an arc is integrated across or in runs (decisions 89216 and 89217). Past the
+    /// range the points are the edge's while the arc's step counts on, which each way round takes differently.
+    /// </summary>
+    internal bool ArcIsPlain()
+    {
+        if (_faceSurface is null)
+        {
+            return false;
+        }
+
+        double u1 = double.PositiveInfinity, u2 = double.NegativeInfinity, v1 = u1, v2 = u2;
+        void Add(Point2D p) => (u1, u2, v1, v2) = (Math.Min(u1, p.X), Math.Max(u2, p.X), Math.Min(v1, p.Y), Math.Max(v2, p.Y));
+        double first = _curve.FirstParameter(), last = _curve.LastParameter();
+        switch (_curve.Curve())
+        {
+            case BSplineCurve2D c:
+            {
+                int before = 0, multiplicities = 0;
+                double narrowest = double.PositiveInfinity, widest = 0;
+                for (int k = 1; k < c.KnotCount; k++)
+                {
+                    multiplicities += c.Multiplicity(k);
+                    double width = c.Knot(k + 1) - c.Knot(k);
+                    (narrowest, widest) = (Math.Min(narrowest, width), Math.Max(widest, width));
+                    if (c.IsPeriodic || c.Knot(k + 1) < first || c.Knot(k) > last)
+                    {
+                        continue;
+                    }
+
+                    // The span's own poles
+                    for (int i = Math.Max(before + 1, multiplicities - c.Degree); i <= Math.Min(multiplicities, c.ControlPointCount); i++)
+                    {
+                        Add(c.Pole(i));
+                        before = i;
+                    }
+                }
+
+                for (int i = 1; c.IsPeriodic && i <= c.ControlPointCount; i++)
+                {
+                    Add(c.Pole(i));
+                }
+
+                if (!(widest < WildKnots * narrowest))
+                {
+                    return false;
+                }
+
+                break;
+            }
+
+            case BezierCurve2D c:
+                for (int i = 1; i <= c.ControlPointCount; i++)
+                {
+                    Add(c.Pole(i));
+                }
+
+                break;
+            default:
+                switch (_curve.GetType())
+                {
+                    case Line:
+                        Add(_curve.Value(first));
+                        Add(_curve.Value(last));
+                        break;
+                    case Circle:
+                    case Ellipse:
+                    {
+                        // Opposite points are the centre's either side: the box of the whole of it, or more
+                        Point2D a = _curve.Value(first), b = _curve.Value(first + M_PI), c = _curve.Value(first + 0.5 * M_PI);
+                        double r = Math.Max(a.DistanceTo(b), 2 * c.DistanceTo(new Point2D(0.5 * (a.X + b.X), 0.5 * (a.Y + b.Y))));
+                        Add(new Point2D(0.5 * (a.X + b.X) - r, 0.5 * (a.Y + b.Y) - r));
+                        Add(new Point2D(0.5 * (a.X + b.X) + r, 0.5 * (a.Y + b.Y) + r));
+                        break;
+                    }
+
+                    default:
+                        return false;
+                }
+
+                break;
+        }
+
+        _faceSurface.ParameterBounds(out double su1, out double su2, out double sv1, out double sv2);
+        double u = Rounding * (su2 - su1), v = Rounding * (sv2 - sv1);
+        return (_faceSurface.IsUPeriodic || (u1 >= su1 - u && u2 <= su2 + u)) && (_faceSurface.IsVPeriodic || (v1 >= sv1 - v && v2 <= sv2 + v)) && KnotsAreTame();
+    }
+
+    private bool KnotsAreTame()
+    {
+        return Tame(SpansOf(isU: true)) && Tame(SpansOf(isU: false));
+
+        // The first and the last may be what the face's bounds leave of a span
+        static bool Tame(double[] spans)
+        {
+            double narrowest = double.PositiveInfinity, widest = 0;
+            for (int i = 0; i + 1 < spans.Length; i++)
+            {
+                double width = spans[i + 1] - spans[i];
+                widest = Math.Max(widest, width);
+                narrowest = i > 0 && i + 2 < spans.Length ? Math.Min(narrowest, width) : narrowest;
+            }
+
+            return double.IsInfinity(narrowest) || widest < WildKnots * narrowest;
+        }
+    }
 
     // What a count is with U and V changed over
     private int ChangedOver(Func<int> count)
@@ -930,6 +1046,7 @@ internal sealed class FaceIntegrand
                 continue;
             }
 
+            Kerf.Cancellation.ThrowIfRequested();
             double ta = a, va = Coordinate(a, inU), da = Speed(a, inU);
             for (int k = 1; k <= Samples; k++)
             {
@@ -950,8 +1067,11 @@ internal sealed class FaceIntegrand
         void AddBetween(ref double va, double ta, double tb, bool last)
         {
             double vb = Coordinate(tb, inU);
-            foreach (double k in breaks)
+            double hi = Math.Max(va, vb);
+            int from = Array.BinarySearch(breaks, Math.Min(va, vb));
+            for (int i = from >= 0 ? from : ~from; i < breaks.Length && breaks[i] <= hi; i++)
             {
+                double k = breaks[i];
                 if ((va - k) * (vb - k) < 0)
                 {
                     at.Add(Bisect(ta, tb, va - k, k, inU));

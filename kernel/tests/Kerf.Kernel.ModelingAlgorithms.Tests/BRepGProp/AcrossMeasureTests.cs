@@ -23,7 +23,8 @@ public class AcrossMeasureTests(ITestOutputHelper output)
     // One face in so many is measured, for time; all of them were for decisions 89216 and 89217
     private const int Every = 5;
 
-    static AcrossMeasureTests() => MeasurementGauss.s_counting = true;
+    // Counted on this test's own thread
+    private readonly bool _counting = MeasurementGauss.s_counting = true;
 
     private sealed record Long(string Name, Surface Surface, double[] Knots, BSplineCurve2D Low, BSplineCurve2D High, (double U, double V, double R)? Hole)
     {
@@ -554,6 +555,99 @@ public class AcrossMeasureTests(ITestOutputHelper output)
         {
             double u0 = top - turn * turn, u2 = top - (1 - turn) * (1 - turn);
             return new(NCollection_Array1<Point2D>.From([new Point2D(u0, 0.1), new Point2D(u0 + turn, 0.4), new Point2D(u2, 0.8)]), Array([0, 1]), Mults(2, 2), 2);
+        }
+    }
+
+    /// <summary>
+    /// A boundary that goes past the surface's own range, and knots that differ in width a hundred million times, keep the
+    /// integration along, to the bit: past the range the two ways round take different figures, 1e-3 apart here.
+    /// </summary>
+    [Fact]
+    public void Arcs_past_the_surface_and_wild_knots_are_integrated_as_before()
+    {
+        double[] knots = Knots(40, "even"), wild = [.. Knots(30, "even").Select(t => 0.5 * t), 0.5 + 1e-11, 1];
+        BSplineSurface even = Strip(knots, Wave, 1, rational: false, 1, new Vector3D());
+        BSplineCurve2D above = Graph(Knots(30, "even"), u => 1 + 1e-3 * (0.4 + Math.Sin(9 * u))), level = Graph(Knots(30, "even"), u => 0.8 + 0.01 * Math.Sin(9 * u));
+        var faces = new (string, Face)[]
+        {
+            ("past", Of(even, Straight(0, 0.2, 1, 0.2), Straight(1, 0.2, 1, above.Value(1).Y), above.Reversed(), Straight(0, above.Value(0).Y, 0, 0.2))),
+            ("past by a ring", Of(even, Ring(0.5, 0.5, 0.5 + 1e-3, 600))),
+            ("wild", Of(Strip(wild, Wave, 1, rational: false, 1, new Vector3D()), Straight(0, 0.2, 1, 0.2), Straight(1, 0.2, 1, level.Value(1).Y), level.Reversed(), Straight(0, level.Value(0).Y, 0, 0.2))),
+        };
+        foreach ((string name, Face face) in faces)
+        {
+            foreach (bool isVolume in new[] { false, true })
+            {
+                (int across, int crowded) = (MeasurementGauss.s_across, MeasurementGauss.s_crowded);
+                (double figure, double stated, _) = Measured(face, new Point3D(1, 2, 3), isVolume, 1e-6, across: true);
+                Assert.True(across == MeasurementGauss.s_across && crowded == MeasurementGauss.s_crowded, name);
+                Assert.Equal((figure, stated), Measured(face, new Point3D(1, 2, 3), isVolume, 1e-6, across: false, crowded: false) is var (along, said, _) ? (along, said) : default);
+            }
+        }
+
+        // The same face within the surface is integrated across
+        int before = MeasurementGauss.s_across;
+        Measured(Of(even, Straight(0, 0.2, 1, 0.2), Straight(1, 0.2, 1, level.Value(1).Y), level.Reversed(), Straight(0, level.Value(0).Y, 0, 0.2)), new Point3D(), volume: false, 1e-6, across: true);
+        Assert.True(MeasurementGauss.s_across > before);
+    }
+
+    /// <summary>A boundary of a long parameter over a short range is slow all along, and counts all the same.</summary>
+    [Fact]
+    public void Slow_arcs_count()
+    {
+        // The plane z = 0 as a spline over 30 spans of U in 1e-8, 60 by 4; the face a strip of it with a wavy side
+        const double Range = 1e-8, Long = 1e6;
+        double[] knots = [.. Knots(30, "even").Select(t => Range * t)], at = Greville(knots, 3);
+        var poles = new NCollection_Array2<Point3D>(1, at.Length, 1, 2);
+        for (int i = 0; i < at.Length; i++)
+        {
+            (poles[i + 1, 1], poles[i + 1, 2]) = (new Point3D(60 * at[i] / Range, 0, 0), new Point3D(60 * at[i] / Range, 4, 0));
+        }
+
+        var plane = new BSplineSurface(poles, Array(knots), Array([0, 1]), Mults(31, 3), Mults(2, 1), 3, 1);
+        double[] side = [.. Knots(20, "even").Select(t => Long * t)], along = Greville(side, 3);
+        double[] heights = [.. along.Select(t => 0.2 + 0.05 * Math.Sin(9 * t / Long))];
+        var low = new BSplineCurve2D(NCollection_Array1<Point2D>.From([.. along.Select((t, i) => new Point2D(Range * t / Long, heights[i]))]), Array(side), Mults(21, 3), 3);
+        BSplineCurve2D Side(double u0, double v0, double u1, double v1) =>
+            new(NCollection_Array1<Point2D>.From([new Point2D(u0, v0), new Point2D(u1, v1)]), Array([0, Long]), Mults(2, 1), 1);
+        Face face = Of(plane, low, Side(Range, heights[^1], Range, 0.8), Side(Range, 0.8, 0, 0.8), Side(0, 0.8, 0, heights[0]));
+
+        // The spline's integral over its parameter is its poles', each by its knots' reach: a quarter of it for a cubic
+        double[] flat = [side[0], side[0], side[0], .. side, side[^1], side[^1], side[^1]];
+        double own = 60 * 4 * (0.8 - heights.Select((h, i) => h * (flat[i + 4] - flat[i]) / 4).Sum() / Long);
+        int before = MeasurementGauss.s_across;
+        foreach (double eps in new[] { 1e-6, 1e-9 })
+        {
+            (double figure, _, _) = Measured(face, new Point3D(), volume: false, eps, across: true);
+            Assert.InRange(Math.Abs(figure / own - 1), 0, 1e-11);
+        }
+
+        Assert.True(MeasurementGauss.s_across > before);
+    }
+
+    /// <summary>Faces integrated on several threads at once, each both ways, give the bits they give one after another.</summary>
+    [Fact]
+    public void Many_at_once_give_the_same_bits()
+    {
+        Face[] faces = [.. Cases(40).Take(8).Concat(Crowded(300).Take(8)).Select(Made)];
+        var serial = faces.Select(Bits).ToArray();
+        for (int round = 0; round < 3; round++)
+        {
+            var parallel = new (long, long, long)[faces.Length * 4];
+            Parallel.For(0, parallel.Length, new ParallelOptions { MaxDegreeOfParallelism = 6 }, i => parallel[i] = Bits(faces[i % faces.Length]));
+            for (int i = 0; i < parallel.Length; i++)
+            {
+                Assert.Equal(serial[i % faces.Length], parallel[i]);
+            }
+        }
+
+        static (long, long, long) Bits(Face face)
+        {
+            var system = new Vinert();
+            system.SetLocation(new Point3D(3, -7, 11));
+            system.Perform(new FaceIntegrand(face), new Domain(face), 1e-6);
+            Matrix3x3 inertia = system.MatrixOfInertia();
+            return (BitConverter.DoubleToInt64Bits(system.Mass()), BitConverter.DoubleToInt64Bits(system.CentreOfMass().X), BitConverter.DoubleToInt64Bits(inertia.Value(1, 2)));
         }
     }
 

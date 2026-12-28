@@ -956,7 +956,7 @@ internal sealed partial class MeasurementGauss
                                         surface.D12d(l, out puv, out vuv);
                                         dul = vuv.Y * lGaussW[iGL].Value(iL); // Dul = Du / Dl
 
-                                        if (Math.Abs(dul) < EPS_PARAM)
+                                        if (summed ? Math.Abs(dul) * (l2 - l1) < FaceIntegrand.StillAcross * (bv2 - bv1) : Math.Abs(dul) < EPS_PARAM)
                                         {
                                             continue;
                                         }
@@ -981,6 +981,12 @@ internal sealed partial class MeasurementGauss
                                         else if (u2 > bu2)
                                         {
                                             u2 = bu2;
+                                        }
+
+                                        if (summed && Math.Abs(puv.X - u2) > FaceIntegrand.Rounding * (bu2 - bu1))
+                                        {
+                                            // Past the face's bounds after all: along
+                                            lost = MostLost + 1;
                                         }
                                     }
 
