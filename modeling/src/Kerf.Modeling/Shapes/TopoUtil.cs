@@ -165,8 +165,8 @@ internal static partial class TopoUtil
     /// A kernel result that failed because what it made isn't valid, with that fixed if fixing makes it valid and
     /// <paramref name="wrong"/> finds nothing wrong with the fix: the offsets, which ShapeFix can often put right, and whose
     /// size the kernel checks (decision 1918), as the fix must pass too. Any other result is left as it is, but for a fix
-    /// that is valid yet left out the offset of a face (<c>offset.face-left-out</c>), which says more than that what was made
-    /// isn't valid: that fails first, carrying the fix. A warning from <paramref name="wrong"/> (a fix that couldn't be checked,
+    /// that is valid yet left out the offset of a face (<c>offset.face-left-out</c>), or is the wrong size or thickness at a place,
+    /// which say more than that what was made isn't valid: that fails first, carrying the fix. A warning from <paramref name="wrong"/> (a fix that couldn't be checked,
     /// <c>offset.unverified</c>) is no error: the fix succeeds, carrying it.
     /// </summary>
     internal static Result<ShapeWithHistory<Shape>> Repaired(Result<ShapeWithHistory<Shape>> made, Func<Shape, Diagnostic?> wrong)
@@ -184,7 +184,7 @@ internal static partial class TopoUtil
         {
             null => Result<ShapeWithHistory<Shape>>.Success(new ShapeWithHistory<Shape>(repaired, history)),
             { IsError: false } unchecked_ => Result<ShapeWithHistory<Shape>>.Success(new ShapeWithHistory<Shape>(repaired, history), [unchecked_]),
-            { } leftOut when leftOut.Code == OffsetDiagnostics.FaceLeftOut =>
+            { } leftOut when leftOut.Code == OffsetDiagnostics.FaceLeftOut || leftOut.Code == DiagnosticCode.InvalidResult =>
                 Result<ShapeWithHistory<Shape>>.Invalid(new ShapeWithHistory<Shape>(repaired, history), [leftOut, .. made.Diagnostics]),
             _ => made,
         };

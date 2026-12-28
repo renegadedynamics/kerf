@@ -136,8 +136,14 @@ public static class OffsetVolumes
             // Decision 87501: a repair keeps no record of whose offset a face is, so every face is asked
             (a.openings.Count == 0 ? OffsetFolds.Check(new OffsetFolds.Known(a.input, a.distance, a.openings, a.cancellationToken), OffsetOptions.Default.Tolerance, a.result, null, a.operationName) : null) ??
             OffsetOpenings.Covered(a.result, a.input, a.openings, a.distance, a.join, a.operationName) ??
-            OffsetReach.Check(a.input, a.distance, a.join, a.result, a.openings, a.openings.Count > 0 ? OffsetReach.Kind.Wall : OffsetReach.Kind.Offset,
-                              a.operationName, a.cancellationToken, boundWall: true));
+            Measured(a.input, a.distance, a.join, a.result, a.openings, a.operationName, a.cancellationToken));
+
+        static Diagnostic? Measured(Shape input, double distance, JoinKind join, Shape result, IReadOnlyCollection<Face> openings, string what, CancellationToken cancellationToken)
+        {
+            Diagnostic? reach = OffsetReach.Check(input, distance, join, result, openings, openings.Count > 0 ? OffsetReach.Kind.Wall : OffsetReach.Kind.Offset, what, cancellationToken, boundWall: true);
+            // Decision 87904: a repair closes the gaps an engine left by widening the edges beside them
+            return reach is { IsError: true } ? reach : OffsetDepths.Check(input, openings, distance, join, result, what) ?? reach;
+        }
     }
 
     private static Diagnostic? Checked(Shape input, double distance, JoinKind join, Shape result, string what, bool isWall,
