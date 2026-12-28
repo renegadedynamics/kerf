@@ -153,6 +153,89 @@ internal partial class FaceFace
     /// </summary>
     public void SetList(NCollection_List<PntOn2S> aListOfPnts) => _listOfPnts = new(aListOfPnts);
 
+    /// <summary>
+    /// Kerf (decision 89213): <see cref="Perform"/>, or what it gave for the same faces, start points and settings where that was
+    /// kept in the scope open here (<see cref="Kerf.Booleans.KeptCrossings"/>): the same to the bit.
+    /// </summary>
+    protected void PerformOrRead(in Face aF1, in Face aF2, bool toRunParallel)
+    {
+        if (Kerf.Booleans.KeptCrossings.For(aF1, aF2) is not { } table)
+        {
+            Perform(aF1, aF2, toRunParallel);
+            return;
+        }
+        Kerf.Booleans.KeptCrossings.Key key = new(aF1, aF2, Given(toRunParallel));
+        if (table.Read(key) is Walk kept)
+        {
+            (_isDone, _tangentFaces, _face1, _face2, _hs1, _hs2) = (true, kept.Tangent, kept.Face1, kept.Face2, kept.Surface1, kept.Surface2);
+            _seqOfCurve = Copied(kept.Curves)!;
+            _pnts = new(kept.Points);
+            return;
+        }
+        using InexactFits.Scope fits = InexactFits.Watch();
+        using BoxFallbacks.Scope boxes = BoxFallbacks.Watch();
+        using global::Kerf.Engine.Foundation.WalkBounds.Scope walks = global::Kerf.Engine.Foundation.WalkBounds.Watch();
+        Perform(aF1, aF2, toRunParallel);
+        if (_isDone && _seqOfCurve.Length() > 0 && fits.Recorded.Count == 0 && boxes.Recorded.Count == 0 && walks.Recorded.Warning() is null
+            && !RunawayCurves.Met && Copied(_seqOfCurve) is { } curves)
+        {
+            table.Put(key, new Walk(_tangentFaces, _face1, _face2, _hs1, _hs2, curves, new(_pnts)));
+        }
+    }
+
+    // What a walk gave; read, never changed
+    private sealed record Walk(bool Tangent, Face Face1, Face Face2, SurfaceAdaptor Surface1, SurfaceAdaptor Surface2,
+                               NCollection_Sequence<IntersectionCurve> Curves, NCollection_Sequence<PntOn2Faces> Points);
+
+    // Every number Perform is given besides the faces, by its bits
+    private long[] Given(bool toRunParallel)
+    {
+        List<long> given = [(_approx ? 1 : 0) | (_approx1 ? 2 : 0) | (_approx2 ? 4 : 0) | (toRunParallel ? 8 : 0),
+            BitConverter.DoubleToInt64Bits(_tolApprox), BitConverter.DoubleToInt64Bits(_fuzzyValue)];
+        for (NCollection_List<PntOn2S>.Iterator points = new(_listOfPnts); points.More(); points.Next())
+        {
+            PntOn2S point = points.Value();
+            point.Parameters(out double u1, out double v1, out double u2, out double v2);
+            Point3D at = point.Value();
+            foreach (double figure in (ReadOnlySpan<double>)[u1, v1, u2, v2, at.X, at.Y, at.Z])
+            {
+                given.Add(BitConverter.DoubleToInt64Bits(figure));
+            }
+        }
+        return [.. given];
+    }
+
+    // The same curves with splines of their own, one that two share still shared; null where one isn't a spline, as only a spline's
+    // copy is exact
+    private static NCollection_Sequence<IntersectionCurve>? Copied(NCollection_Sequence<IntersectionCurve> curves)
+    {
+        Dictionary<object, object> own = new(ReferenceEqualityComparer.Instance);
+        NCollection_Sequence<IntersectionCurve> copies = new();
+        for (int i = 1; i <= curves.Length(); ++i)
+        {
+            IntersectionCurve curve = curves.Value(i);
+            if (curve.Curve() is not (null or BSplineCurve3D) || curve.FirstCurve2d() is not (null or BSplineCurve2D) || curve.SecondCurve2d() is not (null or BSplineCurve2D))
+            {
+                return null;
+            }
+            copies.Append(curve.WithCurves(Own(curve.Curve()), Own(curve.FirstCurve2d()), Own(curve.SecondCurve2d())));
+        }
+        return copies;
+
+        T? Own<T>(T? curve) where T : class
+        {
+            if (curve is null)
+            {
+                return null;
+            }
+            if (!own.TryGetValue(curve, out object? copy))
+            {
+                own[curve] = copy = curve is Curve3D space ? space.Copy() : ((Curve2D)(object)curve).Copy();
+            }
+            return (T)copy;
+        }
+    }
+
     private static bool IsTreatAnalityc(FaceSurfaceAdaptor bas1, FaceSurfaceAdaptor bas2, double tol)
     {
         const double tolang = 1.0e-8;

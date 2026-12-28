@@ -135,7 +135,7 @@ internal sealed class FaceFaceJob : FaceFace, BooleanParallel.ISolver
                 _trsf = trsf.Inverted();
             }
 
-            Perform(f1, f2, _options.RunParallel());
+            PerformOrRead(f1, f2, _options.RunParallel());
         }
         catch (Exception caught) when (Refusal.IsFailure(caught))
         {
