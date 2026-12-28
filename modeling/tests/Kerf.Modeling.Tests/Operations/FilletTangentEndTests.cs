@@ -132,14 +132,14 @@ public class FilletTangentEndTests
         Part peg = Peg();
         var together = Chamfer(peg, [TopEdge(peg, 0), .. Foot(peg)], 2);
         Assert.True(together.IsFailure);
-        Assert.Contains("the convex ones first", together.Error?.Message, StringComparison.Ordinal);
+        Assert.Contains("It builds in two: chamfer the convex edges first, and then the others.", together.Error?.Message, StringComparison.Ordinal);
         Part first = Chamfer(peg, [TopEdge(peg, 0)], 1).Value;
         Is(Chamfer(first, Foot(first), 2), 9432.066057);
     }
 
     // The sides leaning in 5 degrees, the boss a cone: the two rounds together built 8278.857 for SolidCore's 8277.104, valid, with an end guessed at
     [Fact]
-    public void On_a_drafted_peg_the_two_rounds_together_are_refused_with_what_to_do()
+    public void On_a_drafted_peg_the_two_rounds_together_are_refused_without_advice_that_fails()
     {
         Sketch outline = new Rectangle(40, 16, align: new(Align.Minimum, Align.Minimum)) + Placement.Translation(40, 8, 0) * new Circle(8);
         double step = 10 * Math.Tan(Math.PI / 36);
@@ -149,7 +149,86 @@ public class FilletTangentEndTests
         Edge front = top.Where(e => e.GeometryKind == GeometryKind.Line && e.Length > 20).MinBy(e => e.PositionAt(0.5).Y)!;
         var together = Fillet(peg, [front, .. top.Where(e => e.GeometryKind == GeometryKind.Circle && e.PositionAt(0.5).X < 39)], 2);
         Assert.True(together.IsFailure);
-        Assert.Contains("the convex ones first", together.Error?.Message, StringComparison.Ordinal);
+        Assert.EndsWith("couldn't be built there right.", together.Error?.Message, StringComparison.Ordinal); // the foot is refused after the top edge too
+    }
+
+    // Unlike radii: the ball at the foot rolls over the top edge's round, integrated along its path without the kernel (one top edge, radius a, the foot b)
+    [Theory]
+    [InlineData(1.0, 2.0, 9424.214880)]
+    [InlineData(2.0, 1.0, 9387.706050)]
+    [InlineData(3.0, 0.5, 9345.211544)]
+    [InlineData(0.5, 3.0, 9450.781695)]
+    public void A_top_edge_and_the_foot_of_unlike_radii_build_together(double top, double foot, double volume)
+    {
+        foreach (double seam in new[] { 0.0, 90 })
+        {
+            Part peg = Peg(seam);
+            Is(Fillet(peg, [new EdgeFillet(TopEdge(peg, 0), top), .. Foot(peg).Select(e => new EdgeFillet(e, foot))]), volume);
+        }
+    }
+
+    // Past the end of a flat, or over a hole, nearer the wall than the radius: ChFi3d's was valid and 2.276 and 0.540 short (kernel decision 88709)
+    [Theory]
+    [InlineData(0.5, 2.0, false)]
+    [InlineData(4.0, 5.0, false)]
+    [InlineData(4.0, 5.0, true)]
+    public void The_foots_round_runs_off_the_flat_before_the_bars_sides(double gap, double radius, bool hole)
+    {
+        double at = hole ? 40 : 8 + gap, middle = 32 - gap - 1.5;
+        Part bar = (Part)new Box(at, 16, 10, align: Min3) + Placement.Translation(at, 8, 0) * new Cylinder(8, 20, align: CenterCenterMin);
+        bar = hole ? bar - Placement.Translation(middle, 8, -1) * new Cylinder(1.5, 30, align: CenterCenterMin) : bar;
+        Edge[] foot = [.. bar.Edges().Where(e => e.GeometryKind == GeometryKind.Circle && Math.Abs(e.PositionAt(0.5).Z - 10) < 1e-6 && e.PositionAt(0.5).X < at - 1e-6
+                                                 && Math.Abs(e.PositionAt(0.5).DistanceTo(new Point3D(at, 8, 10)) - 8) < 1e-6)];
+
+        // Rings about the boss, each cut off by the bar's sides and by its end or the hole
+        const int rings = 1500, turns = 4000;
+        double sum = 0;
+        for (int i = 0; i < rings; i++)
+        {
+            double u = (i + 0.5) / rings, off = radius * u * u;
+            int on = 0;
+            for (int j = 0; j < turns; j++)
+            {
+                (double sin, double cos) = Math.SinCos(Math.PI * (0.5 + (j + 0.5) / turns));
+                double x = at + (8 + off) * cos, y = 8 + (8 + off) * sin;
+                on += y is > 0 and < 16 && (hole ? (x - middle) * (x - middle) + (y - 8) * (y - 8) > 2.25 : x > 0) ? 1 : 0;
+            }
+            sum += Section(radius, off, false) * (8 + off) * Math.PI * on / turns * 2 * radius * u / rings;
+        }
+        Result<Part> made = Fillet(bar, foot, radius);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.True(made.Value.IsValid);
+        Assert.Equal(bar.Volume + sum, made.Value.Volume, 0.002);
+    }
+
+    [Theory]
+    [InlineData(false, "radius")]
+    [InlineData(true, "length")]
+    public void A_foot_nearer_another_boss_than_its_size_is_refused(bool chamfer, string measure)
+    {
+        Part bar = (Part)new Box(18, 16, 10, align: Min3) + Placement.Translation(0, 8, 0) * new Cylinder(8, 20, align: CenterCenterMin)
+                   + Placement.Translation(18, 8, 0) * new Cylinder(8, 20, align: CenterCenterMin);
+        Edge[] foot = [.. bar.Edges().Where(e => e.GeometryKind == GeometryKind.Circle && Math.Abs(e.PositionAt(0.5).Z - 10) < 1e-6
+                                                 && Math.Abs(e.PositionAt(0.5).DistanceTo(new Point3D(10, 8, 10))) < 1e-6)];
+        Assert.Single(foot);
+        Result<Part> made = Made(bar, foot, 5, chamfer); // 9005.499 for 9015.713, valid, as a round
+        Assert.True(made.IsFailure);
+        Assert.Contains($"ry a smaller {measure}", made.Error?.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("beside them", made.Error?.Message, StringComparison.Ordinal);
+    }
+
+    // A boss in the middle, every level edge at once: 14544.537 for 14506.828 chamfered 2, valid and silent, and 14693.163 for 14683.125 rounded 2,
+    // with corner patches where the boss's wall touches the bar's sides (kernel decision 88710)
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Every_level_edge_of_a_bar_with_its_boss_in_the_middle_is_refused(bool chamfer)
+    {
+        Part bar = Peg(0, 80);
+        Edge[] level = [.. bar.Edges().Where(e => Math.Abs(e.PositionAt(0.5).Z - 10) < 1e-6 && Math.Abs(e.PositionAt(0).Z - 10) < 1e-6)];
+        Result<Part> made = Made(bar, level, 2, chamfer);
+        Assert.True(made.IsFailure);
+        Assert.DoesNotContain("It builds in two", made.Error?.Message, StringComparison.Ordinal);
     }
 
     private static Result<Part> Made(Part part, IEnumerable<Edge> edges, double size, bool chamfer) => chamfer ? Chamfer(part, edges, size) : Fillet(part, edges, size);

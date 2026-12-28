@@ -90,7 +90,7 @@ public class FilletTangentEndReviewTests
         IsRightOrRefused(bar, 40, radius, (x, y) => (x - hole) * (x - hole) + (y - 8) * (y - 8) > 2.25);
     }
 
-    [Fact] // At 100 times the size the foot alone is refused, with "fillet the convex ones first, and then the others"
+    [Fact] // At 100 times the size the foot alone was refused, with "fillet the convex ones first, and then the others"
     public void Where_only_the_foot_was_asked_for_the_advice_is_not_to_fillet_the_convex_edges_first()
     {
         Part peg = (Block(0, 0, 0, 40, 16, 10) + Boss(40, 90)).Scaled(100);
@@ -99,11 +99,11 @@ public class FilletTangentEndReviewTests
         Result<Part> made = Fillet(peg, foot, 300);
         if (made.IsFailure)
         {
-            Assert.DoesNotContain("convex ones first", made.Error!.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain("convex edges first", made.Error!.Message, StringComparison.Ordinal);
         }
     }
 
-    [Theory] // The drafted peg is refused with "fillet the convex ones first, and then the others"
+    [Theory] // The drafted peg was refused with "fillet the convex ones first, and then the others"
     [InlineData(false)]
     [InlineData(true)]
     public void The_advice_given_on_a_drafted_peg_works_when_it_is_followed(bool far)
@@ -115,7 +115,7 @@ public class FilletTangentEndReviewTests
         Edge[] top = [.. peg.Edges().Where(e => Math.Abs(e.PositionAt(0.5).Z - 10) < 1e-6 && Math.Abs(e.PositionAt(0).Z - 10) < 1e-6)];
         Edge front = top.Where(e => e.GeometryKind == GeometryKind.Line && e.Length > 20).OrderBy(e => e.PositionAt(0.5).Y).ElementAt(far ? 1 : 0);
         Result<Part> together = Fillet(peg, [front, .. top.Where(e => e.GeometryKind == GeometryKind.Circle && e.PositionAt(0.5).X < 39)], 2);
-        if (together.IsFailure && together.Error!.Message.Contains("convex ones first", StringComparison.Ordinal))
+        if (together.IsFailure && together.Error!.Message.Contains("convex edges first", StringComparison.Ordinal))
         {
             Result<Part> convex = Fillet(peg, [front], 2);
             Assert.True(convex.IsSuccess, convex.Error?.Message);

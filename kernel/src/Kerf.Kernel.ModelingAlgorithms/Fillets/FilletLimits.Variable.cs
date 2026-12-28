@@ -687,6 +687,9 @@ internal static partial class FilletLimits
         public Resolved Laws { get; set; } = new([], [], null, []);
 
         public MakeFillet? Built { get; set; }
+
+        /// <summary>Whether <see cref="FilletLimits.AtTangentEnds"/> built it, a concave edge's ball then rolling on over the convex edges' rounds.</summary>
+        public bool AtTangentEnds { get; set; }
     }
 
     // One chain's round to measure: its radius over the chain's stations, and what it is called
@@ -708,9 +711,16 @@ internal static partial class FilletLimits
             yield break;
         }
         var neighbours = new Neighbours(solid);
+        // Where it rolls on over another edge's round, its ball rests on more than the faces beside its own edge, which is all the figure knows:
+        // not measured, nor stated (decision 88703)
+        bool rolledOver = settled.AtTangentEnds && Enumerable.Range(1, fillet.ContourCount).Any(c => !IsConcave(neighbours, fillet.Edge(c, 1)));
         for (int ic = 1; ic <= fillet.ContourCount; ic++)
         {
             Edge[] edges = [.. Enumerable.Range(1, fillet.NbEdges(ic)).Select(j => fillet.Edge(ic, j))];
+            if (rolledOver && IsConcave(neighbours, edges[0]))
+            {
+                continue;
+            }
             if (settled.Laws.Chains.Any(c => c.Edges.Any(e => e.IsSame(edges[0]))) || fillet.InternalBuilder().Value(ic) is not Kerf.Engine.Fillets.Data.FilSpine spine
                 || RollingChain.Read(neighbours, spine) is not { } rolling)
             {

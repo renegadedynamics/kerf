@@ -129,6 +129,12 @@ internal abstract partial class FilletBuilderBase
     /// <summary>Whether an end was settled on a smooth edge (decision 88701).</summary>
     internal bool SettledTangentEnds => _tangentEnds.Count > 0;
 
+    /// <summary>Whether an end was settled so, or closed at a vertex where the edge turns smooth (decision 88705): ends OCCT failed at, so that
+    /// what is beside the edges between them is left to be looked at (decision 88709).</summary>
+    internal bool SettledEnds => _tangentEnds.Count > 0 || _closedSmoothEnds;
+
+    private bool _closedSmoothEnds;
+
     /// <summary>Whether a rounded edge ends where a face beside it runs smoothly into another, and that end wasn't settled so, or another
     /// rounded edge ends there too: OCCT's end there is a guess, which can be valid and wrong (decision 88703).</summary>
     internal bool LeftTangentEnds() => LeftTangentEnds(1);
@@ -204,6 +210,7 @@ internal abstract partial class FilletBuilderBase
         }
         Close(ref one);
         Close(ref two);
+        _closedSmoothEnds = true;
 
         void Close(ref CommonPoint contact)
         {

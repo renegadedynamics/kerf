@@ -4,15 +4,18 @@
   with a round boss as wide as the bar, the bar's top edges, the boss's foot, and the two together were refused, or in
   a few cases built wrong. Now each builds, as a round or a chamfer, and is right against a volume worked out by slices
   (640 of 670 bars and sizes tried, none wrong; 30 are refused, where the boss's seam splits its foot close to the
-  bar's side). A boss in the middle of the bar builds too.
+  bar's side). A boss in the middle of the bar builds too, at one side of its
+  foot or both, at its top edges, or at one side's top edges and foot together. All of its level edges at once are refused.
 - **Rounds on a top edge and on the foot asked for together** give what they give one after the other, the convex edge
-  first. **Results change:** both top edges and the foot rounded together built valid and wrong (on a bar 40 x 16 x 10,
+  first, with one radius or a radius each. **Results change:** both top edges and the foot rounded together built valid and wrong (on a bar 40 x 16 x 10,
   9404.378 for 9403.289 at radius 1 and 9139.193 for 9086.539 at 5).
 - **Results change: some rounds and chamfers that built wrong there are refused** (`fillet.tangent-end`):
-  a convex and a concave edge that end together on a leaning side, or beside
-  a bore.
-- **Chamfers of a convex and a concave edge that end together there are refused** (`fillet.tangent-end`), and the
-  message says to chamfer the convex edge first: the two orders give different solids.
+  a convex and a concave edge that end together on a leaning side, beside a bore, or where a boss in the middle of a bar touches the
+  bar's sides (all level edges chamfered 2 there gave 14544.537 for 14506.828, without a warning; decision 88710).
+- **Where another boss, a rib or a groove is nearer the boss's foot than the radius** the foot is built if it can be shown right and
+  refused otherwise (`fillet.off-round`, decision 88709).
+- **Chamfers of a convex and a concave edge that end together there are refused** (`fillet.tangent-end`), and where
+  chamfering the convex edge first builds, the message says so: the two orders give different solids.
 
 ### Fixed: the foot of a square boss, and a top edge that runs on along a foot's round (lane RCF, round 2)
 

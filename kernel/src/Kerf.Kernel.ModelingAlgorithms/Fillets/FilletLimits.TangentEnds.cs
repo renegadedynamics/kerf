@@ -147,9 +147,16 @@ internal static partial class FilletLimits
     public static EdgeChamfer? Moved(EdgeChamfer spec, Edge to, History history) =>
         spec.ReferenceFace is not { } on ? spec with { Edge = to } : Became(on, to, history) is { } there ? spec with { Edge = to, ReferenceFace = there } : null;
 
+    /// <summary>Whether the convex edges build, and then the concave ones: what the failure below may then say to do.</summary>
+    public static bool ConvexFirstBuilds<T>(Shape shape, T[] specs, Func<T, Edge> edge, Func<T, Edge, History, T?> moved, Func<Shape, T[], Result<ShapeWithHistory<Shape>>> build)
+        where T : struct => Safely(() => ConvexThenConcave(shape, specs, edge, moved, build)) is { IsDone: true };
+
     /// <summary>The failure where ChFi3d ended some of the edges at a smooth meeting of faces and guessed at others.</summary>
-    public static Diagnostic TangentEndsFailure(Edge[] edges, string what) =>
-        Diagnostic.Error(FilletDiagnostics.TangentEnd, $"The {what} on {Edges(edges)} ends where the faces beside it meet smoothly, and it couldn't be built there right. "
-                                                       + $"Where convex and concave edges end there together, {what} the convex ones first, and then the others.")
+    /// <param name="edges">The edges asked for.</param>
+    /// <param name="what">What was asked.</param>
+    /// <param name="convexFirst">Whether the convex edges and then the others were found to build.</param>
+    public static Diagnostic TangentEndsFailure(Edge[] edges, string what, bool convexFirst = false) =>
+        Diagnostic.Error(FilletDiagnostics.TangentEnd, $"The {what} on {Edges(edges)} ends where the faces beside {(edges.Length == 1 ? "it" : "them")} meet smoothly, and it couldn't be built there right"
+                                                       + (convexFirst ? $" in one step. It builds in two: {what} the convex edges first, and then the others." : "."))
             .WithShapes(edges.Select(static e => (Shape)e));
 }

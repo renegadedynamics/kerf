@@ -664,13 +664,20 @@ public static class FilletOperations
                         }
                     }
 
-                    EngineOutcome? AtTangentEnds() => FilletLimits.AtTangentEnds(solid, specs, static s => s.Edge, FilletLimits.Moved, together: true,
-                                                                                 (other, edges) => other.Fillet(edges, options, null, cancellationToken));
+                    // Its rounds are measured here at the end, not each time over
+                    EngineOutcome? AtTangentEnds()
+                    {
+                        EngineOutcome? other = FilletLimits.AtTangentEnds(solid, specs, static s => s.Edge, FilletLimits.Moved, together: true,
+                                                                          (shape, edges) => shape.Fillet(edges, options with { MeasureRounds = false }, null, cancellationToken));
+                        laws.AtTangentEnds = other is not null;
+                        return other;
+                    }
 
                     // Arcs at a round wall's foot on a flat too narrow for it, where ChFi3d has failed or made something invalid (decision 88704)
                     Edge[] chain = [.. Enumerable.Range(1, fillet.ContourCount).SelectMany(c => Enumerable.Range(1, fillet.NbEdges(c)).Select(j => fillet.Edge(c, j)))];
                     // And ends settled where faces meet smoothly, with a seam there (decision 88703)
-                    if (outcome.IsDone && options.CheckResult && (FilletLimits.AreArcs(chain) || fillet.InternalBuilder().SettledTangentEnds)
+                    bool arcsOnly = FilletLimits.AreArcs(chain);
+                    if (outcome.IsDone && options.CheckResult && (arcsOnly || fillet.InternalBuilder().SettledTangentEnds)
                         && Validity.Problem(outcome.Shape(), "The fillet") is not null && (FilletLimits.Feet(solid, chain, specs, options) ?? AtTangentEnds()) is { } feet)
                     {
                         return feet;
@@ -679,10 +686,25 @@ public static class FilletOperations
                     // Some ends settled where faces meet smoothly and others guessed at, which can be valid and wrong: another way, or a
                     // failure saying so (decision 88703)
                     if (outcome.IsDone && options.CheckResult && fillet.InternalBuilder() is { } ended
-                        && (ended.SettledTangentEnds ? ended.LeftTangentEnds() : ended.SharedTangentEnds() && FilletLimits.BothKinds(solid, [.. specs.Select(static s => s.Edge)])))
+                        && ((ended.SettledTangentEnds ? ended.LeftTangentEnds() : ended.SharedTangentEnds() && FilletLimits.BothKinds(solid, [.. specs.Select(static s => s.Edge)]))
+                            || FilletLimits.MeetAtTouch(solid, chain)))
                     {
                         Diagnostic guessed = FilletLimits.TangentEndsFailure([.. specs.Select(static s => s.Edge)], "fillet");
                         return AtTangentEnds() ?? new EngineOutcome(false, static () => default, Failure: guessed, MoreFailures: [guessed]);
+                    }
+
+                    // Its ends settled, whether the rest of it is clear of what else is beside the edges (decision 88709)
+                    if (outcome.IsDone && options.CheckResult && fillet.InternalBuilder().SettledEnds
+                        && FilletLimits.OtherWithinReach(solid, chain, specs.Max(static s => s.Largest), chamfer: false) is { } gap)
+                    {
+                        Diagnostic near = FilletLimits.WithinReachFailure([.. specs.Select(static s => s.Edge)], specs.Max(static s => s.Largest), gap, "fillet", "radius");
+                        return FilletLimits.Feet(solid, chain, specs, options) ?? new EngineOutcome(false, static () => default, Failure: near, MoreFailures: [near]);
+                    }
+                    // One side of the foot of a boss in the middle of a bar: ChFi3d patches its ends (decision 88710)
+                    if (outcome.IsDone && options.CheckResult && arcsOnly && !fillet.InternalBuilder().SettledEnds && FilletLimits.EndsAtTouch(solid, chain)
+                        && FilletLimits.Feet(solid, chain, specs, options) is { } oneSide)
+                    {
+                        return oneSide;
                     }
                     if (outcome.IsDone)
                     {
@@ -1372,10 +1394,28 @@ public static class FilletOperations
                         return feet;
                     }
                     if (outcome.IsDone && options.CheckResult && chamfer.InternalBuilder() is { } ended
-                        && (ended.SettledTangentEnds ? ended.LeftTangentEnds() : ended.SharedTangentEnds() && FilletLimits.BothKinds(solid, [.. specs.Select(static s => s.Edge)])))
+                        && ((ended.SettledTangentEnds ? ended.LeftTangentEnds() : ended.SharedTangentEnds() && FilletLimits.BothKinds(solid, [.. specs.Select(static s => s.Edge)]))
+                            || FilletLimits.MeetAtTouch(solid, Chain())))
                     {
-                        Diagnostic guessed = FilletLimits.TangentEndsFailure([.. specs.Select(static s => s.Edge)], "chamfer");
-                        return AtTangentEnds() ?? new EngineOutcome(false, static () => default, Failure: guessed, MoreFailures: [guessed]);
+                        if (AtTangentEnds() is { } offSeams)
+                        {
+                            return offSeams;
+                        }
+                        Diagnostic guessed = FilletLimits.TangentEndsFailure([.. specs.Select(static s => s.Edge)], "chamfer", ConvexFirstBuilds());
+                        return new EngineOutcome(false, static () => default, Failure: guessed, MoreFailures: [guessed]);
+                    }
+                    if (outcome.IsDone && options.CheckResult && (chamfer.InternalBuilder().SettledEnds || (Chain() is var ring && FilletLimits.AreArcs(ring) && FilletLimits.EndsAtTouch(solid, ring))))
+                    {
+                        double longest = specs.Max(static s => Math.Max(s.Distance, s.SecondDistance ?? 0.0));
+                        if (!chamfer.InternalBuilder().SettledEnds && FilletLimits.Feet(solid, Chain(), specs, options) is { } oneSide)
+                        {
+                            return oneSide;
+                        }
+                        if (FilletLimits.OtherWithinReach(solid, Chain(), longest, chamfer: true) is { } gap)
+                        {
+                            Diagnostic near = FilletLimits.WithinReachFailure([.. specs.Select(static s => s.Edge)], longest, gap, "chamfer", "length");
+                            return FilletLimits.Feet(solid, Chain(), specs, options) ?? new EngineOutcome(false, static () => default, Failure: near, MoreFailures: [near]);
+                        }
                     }
 
                     // Where two meet at a corner at different angles, ChFi3d's corner can be valid and wrong (unit 18D): on a convex
@@ -1473,7 +1513,7 @@ public static class FilletOperations
                     }
                     if (chamfer.InternalBuilder().SharedTangentEnds() && FilletLimits.BothKinds(solid, [.. specs.Select(static s => s.Edge)]))
                     {
-                        return new EngineOutcome(false, static () => default, Failure: FilletLimits.TangentEndsFailure([.. specs.Select(static s => s.Edge)], "chamfer"), MoreFailures: Failures(outcome));
+                        return new EngineOutcome(false, static () => default, Failure: FilletLimits.TangentEndsFailure([.. specs.Select(static s => s.Edge)], "chamfer", ConvexFirstBuilds()), MoreFailures: Failures(outcome));
                     }
 
                     // The edges ChFi3d chamfers: those asked for and those that run on smoothly from them
@@ -1492,6 +1532,10 @@ public static class FilletOperations
                 EngineOutcome? AtTangentEnds() =>
                     FilletLimits.AtTangentEnds(solid, [.. specs.Select((s, i) => s with { ReferenceFace = faces[i] })], static s => s.Edge, FilletLimits.Moved, together: false,
                                                (other, edges) => other.Chamfer(edges, options, null, cancellationToken));
+
+                bool ConvexFirstBuilds() =>
+                    FilletLimits.ConvexFirstBuilds(solid, [.. specs.Select((s, i) => s with { ReferenceFace = faces[i] })], static s => s.Edge, FilletLimits.Moved,
+                                                   (other, edges) => other.Chamfer(edges, options, null, cancellationToken));
 
                 // One length on both faces of every edge
                 bool OneLength() => specs.All(s => (s.SecondDistance ?? s.Distance) == s.Distance && s.Distance == specs[0].Distance);
