@@ -11,3 +11,6 @@
 - **Fixed: `OffsetFaces` could lose the last nick of a hole or notch a round side moves in past** (decision 88301).
 - **`Draft` of a compound is refused where a solid of it would pass through itself, and of a shell warns `feature.unverified`** where it
   may (decision 88305). `Draft` gives the same warning where it can't settle whether a solid it made passes through itself (decision 88302).
+- **Fixed: `OffsetFaces` and `Draft` could leave part of a slot's or groove's floor standing out of the moved wall**, or a pit in a wall
+  moved out across a rib's top, where the floor bulges, or slopes two ways. The solid was valid and nothing was said. It's now
+  made right, or refused (decision 88308).

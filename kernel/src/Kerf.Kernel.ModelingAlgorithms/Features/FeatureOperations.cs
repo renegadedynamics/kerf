@@ -123,7 +123,7 @@ public static class FeatureOperations
     // What was drafted, unless a face of it now crosses one it isn't beside: a side drafted in past a hole was given with the hole's wall
     // standing out of it, valid to the check of each face by itself (decision 88302). Each solid of a compound by itself. Faces of no solid
     // aren't checked, and are given with a warning if they come near enough to need it; as is what the check can't settle, or not in its work
-    private static Result<ShapeWithHistory<Shape>> CrossingNothing(Shape s, (Face Face, double Angle)[] list, Result<ShapeWithHistory<Shape>> made, long most)
+    private static Result<ShapeWithHistory<Shape>> CrossingNothing(Shape s, (Face Face, double Angle)[] list, Result<ShapeWithHistory<Shape>> made, long most, DraftAngle? by = null)
     {
         if (!made.TryGetValue(out ShapeWithHistory<Shape>? done))
         {
@@ -134,7 +134,7 @@ public static class FeatureOperations
             using InexactFits.Scope fits = InexactFits.Watch();
             try
             {
-                return Checked(s, list, made, done);
+                return Checked(s, list, made, done, by?.DraftedSurfaces() ?? []);
             }
             catch (Exception e) when (ExpectedFailures.Is(e) || Refusal.IsFailure(e))
             {
@@ -143,10 +143,20 @@ public static class FeatureOperations
         }, why => Unsettled(made, why, []));
     }
 
-    private static Result<ShapeWithHistory<Shape>> Checked(Shape s, (Face Face, double Angle)[] list, Result<ShapeWithHistory<Shape>> made, ShapeWithHistory<Shape> done)
+    private static Result<ShapeWithHistory<Shape>> Checked(Shape s, (Face Face, double Angle)[] list, Result<ShapeWithHistory<Shape>> made, ShapeWithHistory<Shape> done,
+                                                             List<(Face Face, Surface Surface)> turned)
     {
         // First whether a face drafted, or beside one, comes near any it shares no corner with: most drafts end here, for next to nothing
         Solid[] solids = [.. s.AllSolids()], after = [.. done.Shape.AllSolids()];
+        // (what it leaves standing out of a drafted face, judged as the other way's is: decision 88308)
+        for (int i = 0; solids.Length == after.Length && i < after.Length; i++)
+        {
+            (Face, Surface)[] own = [.. turned.Where(t => solids[i].AllFaces().Any(f => f.IsSame(t.Face)))];
+            if (own.Length > 0 && MovedThrough.Ledge(solids[i], after[i], own) is { } ledge)
+            {
+                return Result<ShapeWithHistory<Shape>>.Failure([Diagnostic.Error(FeatureDiagnostics.DraftFaceFailed, $"The draft couldn't be built: {ledge}.").WithShapes(own.Select(static t => (Shape)t.Item1))]);
+            }
+        }
         for (int i = 0; i < after.Length; i++)
         {
             Face[] now = [.. after[i].AllFaces()];
@@ -323,10 +333,10 @@ public static class FeatureOperations
             (Result<ShapeWithHistory<Shape>> made, DraftAngle? done) = Drafted(s, list, pullDirection, neutralPlane, keepsJoints: true);
             if (made.IsFailure && done?.HasJoints == true)
             {
-                made = Drafted(s, list, pullDirection, neutralPlane, keepsJoints: false).Made;
+                (made, done) = Drafted(s, list, pullDirection, neutralPlane, keepsJoints: false);
             }
             // Where the solid's faces, edges or corners change, or it would pass through itself, by what the faces turn through (decision 88302)
-            made = CrossingNothing(s, list, made, MostCheck);
+            made = CrossingNothing(s, list, made, MostCheck, done);
             return made.IsSuccess || OnlySolid(s) is not { } solid ? made : Through(s, solid, list, pullDirection, neutralPlane, made);
         }
 

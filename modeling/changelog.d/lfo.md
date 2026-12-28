@@ -10,3 +10,5 @@
   outline that can't be drafted says why.
 - **Changed: the search for the greatest angle a refused `Draft` allows is limited by counted work**, not by two seconds, so the message is
   the same on a busy machine. Where the limit ends it, the message gives the angles it lies between (kernel decision 88307).
+- **Fixed: a wall moved or drafted across the floor of a slot could leave part of the floor standing out of it**, with no warning
+  (kernel decision 88308).

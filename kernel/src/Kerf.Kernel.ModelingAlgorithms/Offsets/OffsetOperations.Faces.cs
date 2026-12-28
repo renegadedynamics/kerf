@@ -442,7 +442,7 @@ public static partial class OffsetOperations
         // (part of the way by what they pass through says nothing of a solid made otherwise: past a pin, whose area comes in at once, the sum is
         // loose enough to pass one that lost the pin)
         double? Area(double part) =>
-            Ways(sharp, images, distance * part, anew: false, budget, range).FirstOrDefault(w => w.Made is not null && (way == MoveWay.Through || w.Way != MoveWay.Through)).Made?.Area;
+            Ways(sharp, images, distance * part, anew: false, budget, range, throughFirst: way == MoveWay.Through).FirstOrDefault(w => w.Made is not null && (way == MoveWay.Through || w.Way != MoveWay.Through)).Made?.Area;
         if (Area(0.5) is not { } half)
         {
             return false;
@@ -553,7 +553,8 @@ public static partial class OffsetOperations
 
     // The faces moved on the sharp solid, each once and at the distance from where it was, by each way in turn that is asked for: or why
     // not, and which face's fault it is (-1 for all of them)
-    private static IEnumerable<(MoveWay Way, SharpMove? Made, string? Why, int Of)> Ways(Shape sharp, List<Face> images, double distance, bool anew, WorkBudget budget, ProgressRange range)
+    private static IEnumerable<(MoveWay Way, SharpMove? Made, string? Why, int Of)> Ways(Shape sharp, List<Face> images, double distance, bool anew, WorkBudget budget, ProgressRange range,
+                                                                                        bool throughFirst = false)
     {
         // One piece of a flat face moved, with a piece in its plane that stays: only a wall between them makes it (decision 88301)
         var beside = new FilletLimits.Neighbours(sharp);
@@ -571,6 +572,14 @@ public static partial class OffsetOperations
             (SharpMove? there, string? why, int of) = inPlace.Solid is { } solid ? Checked(solid, inPlace, sharp, images, distance) : (null, inPlace.Why, -1);
             yield return (MoveWay.InPlace, there, why, of);
         }
+        // (part of the way for a solid made by what the faces pass through: making every face again can take a hundred times as long)
+        if (throughFirst)
+        {
+            foreach (var one in Through())
+            {
+                yield return one;
+            }
+        }
         if (!pieces)
         {
             (SharpMove? Made, string? Why, int Of) again;
@@ -585,14 +594,25 @@ public static partial class OffsetOperations
             yield return (MoveWay.Anew, again.Made, again.Why, again.Of);
         }
 
-        // Where the solid's faces, edges or corners change on the way (decision 88301)
-        foreach (MovedThrough.Outcome through in PassedThrough(sharp, images, distance, budget))
+        if (!throughFirst)
         {
-            (SharpMove? made, string? why, int of) = through is { Solid: { } solid, History: { } history }
-                ? Validity.Problem(solid, FacesWhat) is { } invalid ? (null, $"the result isn't valid: {invalid.Message.TrimEnd('.')}", -1)
-                    : Moved(solid, history, sharp, images, distance)
-                : (null, through.Why, -1);
-            yield return (MoveWay.Through, made, why, of);
+            foreach (var one in Through())
+            {
+                yield return one;
+            }
+        }
+
+        // Where the solid's faces, edges or corners change on the way (decision 88301)
+        IEnumerable<(MoveWay Way, SharpMove? Made, string? Why, int Of)> Through()
+        {
+            foreach (MovedThrough.Outcome through in PassedThrough(sharp, images, distance, budget))
+            {
+                (SharpMove? made, string? why, int of) = through is { Solid: { } solid, History: { } history }
+                    ? Validity.Problem(solid, FacesWhat) is { } invalid ? (null, $"the result isn't valid: {invalid.Message.TrimEnd('.')}", -1)
+                        : Moved(solid, history, sharp, images, distance)
+                    : (null, through.Why, -1);
+                yield return (MoveWay.Through, made, why, of);
+            }
         }
     }
 
@@ -756,6 +776,10 @@ public static partial class OffsetOperations
                 return (null, $"a moved face lies {off:G6} from where it was, not {Math.Abs(distance):G6}", i);
             }
             movedFaces.Add(inResult[0]);
+        }
+        if (MovedThrough.Ledge(sharp, moved, [.. images.Select(i => (Face: i, To: MovedInPlace.SurfaceAt(i, distance))).Where(static i => i.To is not null).Select(static i => (i.Face, i.To!))]) is { } ledge)
+        {
+            return (null, ledge, -1);
         }
         Face[] kept = [.. moved.AllFaces()];
         return (new SharpMove(moved, offsetting, [.. movedFaces], AreaOf(movedFaces),
