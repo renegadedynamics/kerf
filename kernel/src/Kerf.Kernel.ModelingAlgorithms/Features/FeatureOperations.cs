@@ -200,7 +200,7 @@ public static class FeatureOperations
             {
                 return new EngineOutcome(false, static () => default);
             }
-            Offsets.MovedThrough.Outcome made = new Offsets.MovedThrough.Budget().Within(() => Offsets.MovedThrough.ByCells(s, turned, undercuts: true));
+            Offsets.MovedThrough.Outcome made = new Offsets.MovedThrough.Budget().Within(() => Offsets.MovedThrough.ByCells(s, turned, pull: new Vector3D(pullDirection)));
             return made is { Solid: { } solid, History: { } history }
                 ? new EngineOutcome(true, () => solid, history)
                 : new EngineOutcome(false, static () => default, Failure: Diagnostic.Error(FeatureDiagnostics.DraftFaceFailed, $"The draft couldn't be built: {made.Why}."));

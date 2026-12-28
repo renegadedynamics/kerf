@@ -297,6 +297,18 @@ public class FacesThroughTests(ITestOutputHelper output)
         Assert.Equal(volume, Volume(made), 1e-4);
     }
 
+    // A pocket's round side drafted out past the corner of a slot that cuts it: the solid at the corner was left standing in the pocket, 0.3 of
+    // volume, as if it stood on the slot's wall (found by the reviewer's random parts, 515.1)
+    [Fact]
+    public void A_pocket_s_side_drafted_out_past_a_slot_s_corner_leaves_nothing_there()
+    {
+        const double r = 3.742, x = 1.464, y = -3.733;
+        Shape part = Cut(Box(-20, -20, -5, 20, 20, 5), Upright(0, 0, -1.5, 20, r), Box(x, y, -10, 7.5, 3.3, 10));
+        Result<ShapeWithHistory<Shape>> made = Drafted(part, [Round(part, SurfaceKind.Cylinder, r)], -4.661, 5);
+        Shape probe = Box(x + 0.02, y - 0.1, -1.4, x + 0.1, y - 0.02, -1);
+        Assert.True(made.IsFailure || Volume(Cut(probe, made.Value.Shape)) > 0.99 * Volume(probe), made.IsFailure ? "" : "the corner is left");
+    }
+
     // The two halves of a wall drafted together are each the face made of it, not both of both
     [Fact]
     public void Walls_moved_together_keep_their_own_faces()

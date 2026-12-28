@@ -611,7 +611,7 @@ public static partial class OffsetOperations
                 }
                 to.Add((image, surface));
             }
-            return MovedThrough.ByCells(sharp, to, undercuts: false);
+            return MovedThrough.ByCells(sharp, to, pull: null);
         };
         yield return budget.Within(extruded ? cells : prism);
         yield return budget.Within(extruded ? prism : cells);

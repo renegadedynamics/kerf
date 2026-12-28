@@ -172,17 +172,17 @@ internal static class MovedThrough
     /// </summary>
     /// <param name="solid">The solid.</param>
     /// <param name="moved">Its faces to move, and the surfaces they go to.</param>
-    /// <param name="undercuts">Whether what stands on a flat face beside a moved one may be left hanging over, where the moved face goes in
+    /// <param name="pull">For a draft, its pull: what stands on a flat face beside a moved one, and across the pull, is left hanging over, where the moved face goes in
     /// under it.</param>
     /// <remarks>Where a face beside a moved one ends on the way (a notch that closes), the moved one meets the next face along: the layer is
     /// then divided by those too, which may be carried on as they are but not begin again apart.</remarks>
-    internal static Outcome ByCells(Shape solid, IReadOnlyList<(Face Face, Surface To)> moved, bool undercuts)
+    internal static Outcome ByCells(Shape solid, IReadOnlyList<(Face Face, Surface To)> moved, Vector3D? pull)
     {
-        Outcome near = ByCells(solid, moved, undercuts, next: false, out bool final);
-        return near.Solid is null && !final && ByCells(solid, moved, undercuts, next: true, out _) is { Solid: not null } far ? far : near;
+        Outcome near = ByCells(solid, moved, pull, next: false, out bool final);
+        return near.Solid is null && !final && ByCells(solid, moved, pull, next: true, out _) is { Solid: not null } far ? far : near;
     }
 
-    private static Outcome ByCells(Shape solid, IReadOnlyList<(Face Face, Surface To)> moved, bool undercuts, bool next, out bool final)
+    private static Outcome ByCells(Shape solid, IReadOnlyList<(Face Face, Surface To)> moved, Vector3D? pull, bool next, out bool final)
     {
         // (whether the next faces along can make no difference)
         final = true;
@@ -218,6 +218,7 @@ internal static class MovedThrough
         final = false;
         var swept = new List<Swept>();
         var beside = new List<(Face Face, Surface Surface)>();
+        var stands = new List<(Face Face, Surface Surface)>();
         var passages = new List<Passage>();
         foreach ((List<Face> faces, Surface from, Surface to) in groups)
         {
@@ -238,6 +239,11 @@ internal static class MovedThrough
                     return "a face beside a moved one lies on its surface and stays";
                 }
                 beside.Add((other, surface));
+                // (a face along the pull is crossed by what goes in sideways, not under: a pocket's wall that reaches a slot's corner)
+                if (pull is { } up && surface is PlaneSurface end && Math.Abs(up.Dot(new Vector3D(end.Axis.Direction))) > 0.5 * up.Magnitude)
+                {
+                    stands.Add((other, surface));
+                }
                 if (!cutters.Any(c => SameSurface(c.Surface, surface)))
                 {
                     if (CarriedOn(other, surface, middle, 8 * size, next ? solid : null) is not { } wide)
@@ -282,7 +288,7 @@ internal static class MovedThrough
                     cells = [.. clear, .. split.Shape.AllSolids().Where(c => next || c.AllFaces().Any(f => StandsOn(f, from, faces, solid)))];
                 }
                 List<Solid> taken = [.. cells.Where(c => c.AllFaces().Any(f => StandsOn(f, from, faces, solid)))];
-                if (next && taken.Count > 0 && Spread(solid, cells, taken, from, faces, adds, neighbours, moved, undercuts ? beside : []) is { } ledge)
+                if (next && taken.Count > 0 && Spread(solid, cells, taken, from, faces, adds, neighbours, moved, stands) is { } ledge)
                 {
                     return ledge;
                 }
@@ -308,15 +314,15 @@ internal static class MovedThrough
         {
             return "a moved face passes through nothing";
         }
-        if (Hopeless(solid, moved, passages, [.. groups.Select(static g => g.To)], undercuts ? beside : [], neighbours, out bool either) is { } hopeless)
+        if (Hopeless(solid, moved, passages, [.. groups.Select(static g => g.To)], stands, neighbours, out bool either) is { } hopeless)
         {
             final = either;
             return hopeless;
         }
         Outcome made = Made(solid, swept, [.. groups.Select(static g => ((IReadOnlyList<Face>)g.Faces, g.From, g.To))], (at, outward) =>
                 beside.Any(b => Distance(b.Surface, at) <= Near && Outward(b.Face, at) is { } own
-                                && (own.Dot(outward) > 0.5 || undercuts && b.Surface is PlaneSurface && swept.TrueForAll(static s => !s.Adds))));
-        return made.Solid is not null && LeftStanding(solid, made.Divided, passages, to: [.. groups.Select(static g => g.To)], undercuts ? beside : [], judged: next) is { } left ? left : made;
+                                && (own.Dot(outward) > 0.5 || stands.Any(t => t.Face.IsSame(b.Face)) && swept.TrueForAll(static s => !s.Adds))));
+        return made.Solid is not null && LeftStanding(solid, made.Divided, passages, to: [.. groups.Select(static g => g.To)], stands, judged: next) is { } left ? left : made;
     }
 
     // Takes what else goes with the pieces taken, or says why none of them can be. "Open" is solid where the layer is taken away and empty where
