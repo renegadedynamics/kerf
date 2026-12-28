@@ -91,13 +91,13 @@ public class FilletBossFootTests
     }
 
     [Fact]
-    public void Walls_that_lean_are_refused_at_the_corner_and_the_advice_given_works()
+    public void Walls_that_lean_are_refused_at_the_corner_without_advice_and_build_with_every_upright_rounded()
     {
         Part boss = Boss(Square, lean: 5);
         Result<Part> refused = Fillet(boss, Foot(boss), 1);
         Assert.True(refused.IsFailure);
         Assert.Contains("two of its edges meet at the foot of a sharp edge", refused.Error!.Message);
-        Assert.Contains("round the sharp edge first", refused.Error.Message);
+        Assert.EndsWith("room on that face for the round.", refused.Error.Message); // a smaller radius, or one upright rounded, mostly didn't build
 
         Edge[] uprights = [.. boss.Edges().Where(e => Math.Abs(e.TangentAt(0.5).Z) > 0.9 && e.PositionAt(0.5).Z > 0)];
         Assert.Equal(4, uprights.Length);

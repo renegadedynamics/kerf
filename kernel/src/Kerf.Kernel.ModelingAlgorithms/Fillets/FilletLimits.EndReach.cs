@@ -16,7 +16,8 @@ namespace Kerf.Fillets;
 internal static partial class FilletLimits
 {
     /// <summary>How near something else on a face beside the edges comes, where that is within the blend's reach of them; else null. The edges
-    /// that lead away from the blend's ends don't count, nor do convex straight edges, whose blends are held to their own figure.</summary>
+    /// that lead away from the blend's ends don't count, nor do convex straight edges, whose blends are held to their own figure. Another edge
+    /// blended counts where it is in another run, not joined to this one by the edges blended, and the two blends together span the gap.</summary>
     /// <param name="shape">The shape.</param>
     /// <param name="chain">Every edge blended.</param>
     /// <param name="size">The radius, or the longest length.</param>
@@ -25,9 +26,26 @@ internal static partial class FilletLimits
     {
         var neighbours = new Neighbours(shape);
         double? nearest = null;
-        foreach (Edge edge in chain)
+        int[] runs = Runs(chain);
+        double Reach(Edge edge)
+        {
+            IReadOnlyList<Face> faces = neighbours.Faces(edge);
+            if (chamfer || faces.Count != 2)
+            {
+                return size;
+            }
+            Tool.Range(edge, out double a, out double b);
+            return Enumerable.Range(0, 9).Max(i =>
+            {
+                double t = a + (b - a) * i / 8;
+                Vector3D n1 = OutwardAt(faces[0], edge, t), n2 = OutwardAt(faces[1], edge, t);
+                return size * Math.Tan(Math.Min(Math.Atan2(n1.Cross(n2).Magnitude, n1.Dot(n2)), 0.95 * Math.PI) / 2);
+            });
+        }
+        for (int at = 0; at < chain.Count; at++)
         {
             Cancellation.ThrowIfRequested();
+            Edge edge = chain[at];
             IReadOnlyList<Face> faces = neighbours.Faces(edge);
             bool concave = IsConcave(neighbours, edge);
             if (faces.Count != 2 || (!concave && new EdgeCurveAdaptor(edge).GetType() == CurveKind.Line))
@@ -35,12 +53,8 @@ internal static partial class FilletLimits
                 continue;
             }
             Tool.Range(edge, out double a, out double b);
-            double reach = chamfer ? size : Enumerable.Range(0, 9).Max(i =>
-            {
-                double t = a + (b - a) * i / 8;
-                Vector3D n1 = OutwardAt(faces[0], edge, t), n2 = OutwardAt(faces[1], edge, t);
-                return size * Math.Tan(Math.Min(Math.Atan2(n1.Cross(n2).Magnitude, n1.Dot(n2)), 0.95 * Math.PI) / 2);
-            });
+            double reach = Reach(edge);
+            Edge[] run = [.. chain.Where((_, i) => runs[i] == runs[at])];
             Point3D on = new EdgeCurveAdaptor(edge).Value((a + b) / 2);
             for (int side = 0; side < 2; side++)
             {
@@ -49,12 +63,16 @@ internal static partial class FilletLimits
                 HashSet<Shape>? leading = null;
                 foreach (Edge other in neighbours.Edges(faces[side]))
                 {
-                    if (Tool.Degenerated(other) || chain.Any(e => e.IsSame(other)) || Gap(other, edge) is not { } gap || gap >= reach - Tolerance)
+                    if (Tool.Degenerated(other) || run.Any(e => e.IsSame(other)))
+                    {
+                        continue;
+                    }
+                    if (chain.Any(e => e.IsSame(other)) || Gap(other, edge) is not { } gap || gap >= reach - Tolerance)
                     {
                         continue;
                     }
                     if ((off is { } up && Points(other).All(p => new Vector3D(on, p).Dot(up) <= Tolerance))
-                        || (leading ??= WaysOut([.. neighbours.Edges(faces[side])], chain, reach)).Contains(other))
+                        || (leading ??= WaysOut([.. neighbours.Edges(faces[side])], run, reach)).Contains(other))
                     {
                         continue;
                     }
@@ -65,6 +83,24 @@ internal static partial class FilletLimits
         return nearest;
     }
 
+    // Which run each edge is in: edges that share a vertex, directly or through others
+    private static int[] Runs(IReadOnlyList<Edge> edges)
+    {
+        int[] run = [.. Enumerable.Range(0, edges.Count)];
+        var first = new Dictionary<Shape, int>(ShapeHasher.Instance);
+        for (int i = 0; i < edges.Count; i++)
+        {
+            foreach (Vertex vertex in edges[i].AllVertices())
+            {
+                if (!first.TryAdd(vertex, i) && run[first[vertex]] is var to && run[i] is var from && to != from)
+                {
+                    run = [.. run.Select(r => r == from ? to : r)];
+                }
+            }
+        }
+        return run;
+    }
+
     private static Point3D[] Points(Edge edge)
     {
         Tool.Range(edge, out double from, out double to);
@@ -73,12 +109,12 @@ internal static partial class FilletLimits
     }
 
     // The edges of a face that lead from the blend's ends out of its reach: each goes away all along, and the next goes on from it where it
-    // ends within the reach still. The last doesn't come back
-    private static HashSet<Shape> WaysOut(Edge[] own, IReadOnlyList<Edge> chain, double reach)
+    // ends within the reach still. The last doesn't come back, but to an end of the same run, straight as it left
+    private static HashSet<Shape> WaysOut(Edge[] own, IReadOnlyList<Edge> run, double reach)
     {
         var found = new HashSet<Shape>(ShapeHasher.Instance);
-        var chained = new HashSet<Shape>(chain.SelectMany(static e => e.AllVertices()).Select(static v => (Shape)v), ShapeHasher.Instance);
-        Edge[] others = [.. own.Where(e => !Tool.Degenerated(e) && !chain.Any(c => c.IsSame(e)))];
+        var chained = new HashSet<Shape>(run.SelectMany(static e => e.AllVertices()).Select(static v => (Shape)v), ShapeHasher.Instance);
+        Edge[] others = [.. own.Where(e => !Tool.Degenerated(e) && !run.Any(c => c.IsSame(e)))];
         foreach ((Shape start, int first) in chained.SelectMany(v => Enumerable.Range(0, others.Length).Where(i => others[i].AllVertices().Any(w => w.IsSame(v))).Select(i => (v, i))))
         {
             Shape at = start;
@@ -87,7 +123,7 @@ internal static partial class FilletLimits
             {
                 goesOn = false;
                 int place = at.IsSame(start) ? first : Array.FindIndex(others, e => !found.Contains(e) && e.AllVertices().Any(v => v.IsSame(at)));
-                if (place < 0 || others[place].AllVertices().Where(v => !v.IsSame(at)).ToArray() is not [Vertex end, ..] || chained.Contains(end))
+                if (place < 0 || others[place].AllVertices().Where(v => !v.IsSame(at)).ToArray() is not [Vertex end, ..])
                 {
                     break;
                 }
@@ -98,9 +134,12 @@ internal static partial class FilletLimits
                 {
                     Array.Reverse(points);
                 }
-                double[] away = [.. points.Select(p => chain.Min(e => Gap(new MakeVertex(p).Vertex(), e) ?? 0))];
+                double[] away = [.. points.Select(p => run.Min(e => Gap(new MakeVertex(p).Vertex(), e) ?? 0))];
                 int clear = Array.FindIndex(away, d => d >= reach - Tolerance), until = clear < 0 ? away.Length - 1 : clear;
-                if (away[0] < last - Tolerance || !Enumerable.Range(1, until).All(i => away[i] >= away[i - 1] - Tolerance) || !away.Skip(until + 1).All(d => d >= reach - Tolerance))
+                bool back = chained.Contains(end);
+                int stays = back ? Array.FindLastIndex(away, d => d >= reach - Tolerance) : away.Length - 1;
+                if ((back && clear < 0) || away[0] < last - Tolerance || !Enumerable.Range(1, until).All(i => away[i] >= away[i - 1] - Tolerance)
+                    || (clear >= 0 && !(away[clear..(stays + 1)].All(d => d >= reach - Tolerance) && Enumerable.Range(stays + 1, away.Length - 1 - stays).All(i => away[i] <= away[i - 1] + Tolerance))))
                 {
                     break;
                 }
@@ -116,7 +155,7 @@ internal static partial class FilletLimits
     /// <summary>The failure where something else is within the blend's reach and the blend couldn't be built there (decision 88709).</summary>
     public static Diagnostic WithinReachFailure(Edge[] edges, double size, double gap, string what, string measure) =>
         Diagnostic.Error(FilletDiagnostics.OffRound, FormattableString.Invariant(
-                $"The {what} with a {measure} of {size:G6} on {Edges(edges)} reaches something else on a face beside {(edges.Length == 1 ? "it" : "them")}, another edge {gap:G6} away, and it couldn't be built there. ")
+                $"The {what} with a {measure} of {size:G6} on {Edges(edges)} reaches something else on a face beside {(edges.Length == 1 ? "it" : "them")}, {(gap < Tolerance ? "another edge that meets " + (edges.Length == 1 ? "it" : "them") : FormattableString.Invariant($"another edge {gap:G6} away"))}, and it couldn't be built there. ")
                 + $"Try a smaller {measure}.")
             .WithShapes(edges.Select(static e => (Shape)e));
 

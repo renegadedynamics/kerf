@@ -49,7 +49,8 @@ public static class FilletDiagnostics
     /// <summary>
     /// The result passes the validity check with two of its edges crossing, so the fillet or chamfer's surfaces run through
     /// each other (OCCT #1570; decision 2123): <c>fillet.self-intersecting</c>. The failure carries the result and names the
-    /// edges; the message says where they cross.
+    /// edges; the message says where they cross. Also where a face it made passes through another part of the solid, crossing an edge
+    /// (decision 3175) or, with no edge there, the middle of a face (decision 88711): the shapes are then the two that cross.
     /// </summary>
     public static DiagnosticCode SelfIntersecting { get; } = new("fillet.self-intersecting");
 

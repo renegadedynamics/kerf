@@ -23,7 +23,9 @@
   sharp upright were refused at every radius. Now the round turns about the upright, a part of a ring, as the ball does: a 30 x 20 boss on a
   plate gains 21.761369 at radius 1, which is the figure by hand. For walls square to the face they stand on and one radius, whatever the
   outline, and for all of the edges or some (174 tried, all right).
-- **Where walls lean or the radii differ it is still refused, and the message now names the corner and says what helps** (decision 88708):
-  round the upright first, by a little.
+- **Where walls lean or the radii differ it is still refused, and the message now names the corner and says what Kerf can build there** (decision 88708).
 - **Fixed: a top edge that ends on the round at a boss's foot now builds where the body came from a file or was cleaned** (decision 88706).
   The same body as first built was already right.
+- **Results change: a fillet or chamfer that runs into a face with no edge near is refused** (`fillet.self-intersecting`, decision 88711). A
+  rod passing just over the flat at a boss's foot was run into, valid and without a warning: a chamfer of 2 on a wide plate added 108.909 for
+  106.767.

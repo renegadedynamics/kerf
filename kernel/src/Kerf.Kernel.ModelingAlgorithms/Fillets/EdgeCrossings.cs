@@ -46,7 +46,9 @@ internal static class EdgeCrossings
     /// <param name="result">What it made.</param>
     /// <param name="what">What to call the result (<c>The fillet's result</c>).</param>
     /// <param name="code">The error's code.</param>
-    public static Diagnostic? Problem(Shape input, Shape result, string what, DiagnosticCode code)
+    /// <param name="reaches">The edges blended and how far from each its blend can go, to look too for a face within reach that a face made
+    /// crosses in the middle of both, with no edge there (decision 88711); null not to look.</param>
+    public static Diagnostic? Problem(Shape input, Shape result, string what, DiagnosticCode code, Func<IReadOnlyList<(Edge Edge, double Reach)>>? reaches = null)
     {
         if (result.IsDefault || input.IsDefault)
         {
@@ -58,7 +60,7 @@ internal static class EdgeCrossings
         {
             // Edges first, as before; then a made face that an edge passes through (decision 3175)
             var known = new Known();
-            found = Find(input, result, null, known) ?? ThroughFace(input, result, known);
+            found = Find(input, result, null, known) ?? ThroughFace(input, result, known) ?? (reaches is null ? null : InsideFaces(input, result, reaches(), known));
         }
         catch (Exception e) when (Refusal.IsFailure(e))
         {
@@ -71,6 +73,11 @@ internal static class EdgeCrossings
         }
 
         Point3D p = crossing.Point;
+        if (!crossing.Other.IsDefault)
+        {
+            return Diagnostic.Error(code, FormattableString.Invariant(
+                $"{what} isn't reliable: a face it made passes through another part of it, crossing a face at {LocalFrame.Said(p, "G6")}.")).WithShapes(crossing.Face, crossing.Other);
+        }
         if (!crossing.Face.IsDefault)
         {
             return Diagnostic.Error(code, FormattableString.Invariant(
@@ -85,9 +92,9 @@ internal static class EdgeCrossings
     /// <summary>Two edges that cross, where, and at what parameter of each (<paramref name="Parameter1"/>,
     /// <paramref name="Parameter2"/>), or run along each other (<paramref name="Along"/>, with no parameters).
     /// <paramref name="Face"/>, where it's set, is a face the operation made that <paramref name="Edge1"/> passes through
-    /// (<paramref name="Edge2"/> is then empty).</summary>
+    /// (<paramref name="Edge2"/> is then empty), or that crosses the face <paramref name="Other"/> (both edges are then empty).</summary>
     internal readonly record struct Crossing(Edge Edge1, Edge Edge2, Point3D Point, bool Along, double Parameter1 = double.NaN, double Parameter2 = double.NaN,
-                                             Face Face = default);
+                                             Face Face = default, Face Other = default);
 
     /// <summary>Every crossing <see cref="Problem"/> would find, for tests and probes; the check itself stops at the first.</summary>
     internal static IReadOnlyList<Crossing> All(Shape input, Shape result)
@@ -108,6 +115,9 @@ internal static class EdgeCrossings
         public int Settled { get; set; }
 
         public int Intersections { get; set; }
+
+        /// <summary>Blends' faces asked against another face for a loop inside both (decision 88711).</summary>
+        public int FacePairs { get; set; }
 
         /// <summary>Edges asked against a made face (decision 3175).</summary>
         public int FaceIntersections { get; set; }
@@ -133,6 +143,177 @@ internal static class EdgeCrossings
             s_counts = outer;
         }
         return counts;
+    }
+
+    /// <summary>
+    /// A blend's face that crosses another face of the part in the middle of both, along a loop that meets no edge, which is all
+    /// <see cref="ThroughFace"/> leaves (decision 88711): a rod passing just over the flat at a boss's foot, say. The faces asked are those within
+    /// the blend's reach of an edge blended, by boxes and then by distance, that share no vertex with the blend's face.
+    /// </summary>
+    private static Crossing? InsideFaces(Shape input, Shape result, IReadOnlyList<(Edge Edge, double Reach)> reaches, Known known)
+    {
+        // The input's faces, with their boxes and their vertices
+        var faces = new List<(Face Face, Box Box, HashSet<TShape> Vertices)>();
+        for (var exp = new Explorer(input, ShapeKind.Face); exp.More(); exp.Next())
+        {
+            Face face = ShapeCasts.Face(exp.Current());
+            faces.Add((face, Boxed(face), VerticesOf(face)));
+        }
+        var near = new HashSet<int>();
+        foreach ((Edge edge, double reach) in reaches)
+        {
+            if (Tool.Degenerated(edge))
+            {
+                continue;
+            }
+            bool all = !double.IsFinite(reach);
+            Box around = new();
+            if (!all)
+            {
+                Bounds.Add(edge, ref around, false);
+                around = around.Enlarged(reach);
+            }
+            HashSet<TShape> ends = VerticesOf(edge);
+            for (int i = 0; i < faces.Count; i++)
+            {
+                if (near.Contains(i) || (!all && (faces[i].Box.IsOut(around) || faces[i].Vertices.Overlaps(ends))))
+                {
+                    continue;
+                }
+                if (all || !(Kerf.Measurement.MeasureOperations.Distance(edge, faces[i].Face).TryGetValue(out var off) && off.Value >= reach))
+                {
+                    near.Add(i);
+                }
+            }
+        }
+        if (near.Count == 0)
+        {
+            return null;
+        }
+
+        // The blends' faces: neither the input's nor on a surface of its
+        HashSet<TShape> inputFaces = InputFaces(input, known);
+        (Surface? Surface, Placement At)[] surfaces = [.. faces.Select(static f => (Tool.Surface(f.Face, out Placement at), at))];
+        var planes = new List<Plane3D>();
+        foreach ((Surface? surface, Placement at) in surfaces)
+        {
+            if (surface is PlaneSurface plane)
+            {
+                planes.Add(plane.Plane.Transformed(at.Transform));
+            }
+        }
+        var made = new List<Face>();
+        var others = new List<Face>();
+        for (var exp = new Explorer(result, ShapeKind.Face); exp.More(); exp.Next())
+        {
+            Face face = ShapeCasts.Face(exp.Current());
+            Surface? on = Tool.Surface(face, out Placement at);
+            if (near.Any(i => ReferenceEquals(faces[i].Face.TShape(), face.TShape()) || (ReferenceEquals(surfaces[i].Surface, on) && surfaces[i].At.Equals(at))))
+            {
+                others.Add(face);
+            }
+            else if (!(face.TShape() is { } tShape && inputFaces.Contains(tShape)) && !surfaces.Any(s => ReferenceEquals(s.Surface, on) && s.At.Equals(at))
+                     && !OnInputPlane(face, planes))
+            {
+                made.Add(face);
+            }
+        }
+        if (made.Count == 0 || others.Count == 0)
+        {
+            return null;
+        }
+
+        var context = new IntersectionContext();
+        (Face Face, Box Box, HashSet<TShape> Vertices)[] beside = [.. others.Select(static f => (f, Boxed(f), VerticesOf(f)))];
+        foreach (Face face in made)
+        {
+            Cancellation.ThrowIfRequested();
+            Box box = Boxed(face);
+            HashSet<TShape> own = VerticesOf(face);
+            bool flat = Tool.Surface(face, out _) is PlaneSurface;
+            foreach ((Face other, Box otherBox, HashSet<TShape> vertices) in beside)
+            {
+                // Two planes' line leaves the faces at an edge
+                if (otherBox.IsOut(box) || vertices.Overlaps(own) || (flat && Tool.Surface(other, out _) is PlaneSurface))
+                {
+                    continue;
+                }
+                if (s_counts is { } counts)
+                {
+                    counts.FacePairs++;
+                }
+                if (CrossInside(face, other, context) is { } point)
+                {
+                    return new Crossing(default, default, point, false, Face: face, Other: other);
+                }
+            }
+        }
+        return null;
+
+        static Box Boxed(Face face)
+        {
+            var box = new Box();
+            Bounds.Add(face, ref box, false);
+            return box;
+        }
+
+        static HashSet<TShape> VerticesOf(Shape shape)
+        {
+            var found = new HashSet<TShape>(ReferenceEqualityComparer.Instance);
+            for (var exp = new Explorer(shape, ShapeKind.Vertex); exp.More(); exp.Next())
+            {
+                if (exp.Current().TShape() is { } vertex)
+                {
+                    found.Add(vertex);
+                }
+            }
+            return found;
+        }
+    }
+
+    // A point where the two faces cross, inside both and not merely touching there
+    private static Point3D? CrossInside(Face one, Face other, IntersectionContext context)
+    {
+        const int samples = 16;
+        const double touching = 1e-4; // radians between the faces: under it they touch
+        var intersection = new FaceFace();
+        intersection.SetContext(context);
+        intersection.Perform(one, other);
+        if (!intersection.IsDone)
+        {
+            return null;
+        }
+        NCollection_Sequence<IntersectionCurve> lines = intersection.InternalLines();
+        for (int c = 1; c <= lines.Length(); c++)
+        {
+            IntersectionCurve line = lines.Value(c);
+            double first = 0, last = 0;
+            Point3D from = default, to = default;
+            if (!line.HasBounds() || !line.Bounds(ref first, ref last, ref from, ref to))
+            {
+                continue;
+            }
+            double tolerance = Math.Max(line.Tolerance(), Precision.Confusion());
+            for (int k = 0; k <= samples; k++)
+            {
+                Point3D point = default;
+                if (line.D0(first + (last - first) * k / samples, ref point) && context.IsPointInFace(point, one, tolerance) && context.IsPointInFace(point, other, tolerance)
+                    && Normal(one, point, context) is { } n1 && Normal(other, point, context) is { } n2 && n1.Cross(n2).Magnitude > touching)
+                {
+                    return point;
+                }
+            }
+        }
+        return null;
+
+        static Vector3D? Normal(Face face, Point3D point, IntersectionContext context)
+        {
+            context.ProjPS(face).Perform(point);
+            context.ProjPS(face).LowerDistanceParameters(out double u, out double v);
+            new FaceSurfaceAdaptor(face, false).D1(u, v, out _, out Vector3D du, out Vector3D dv);
+            Vector3D normal = du.Cross(dv);
+            return normal.Magnitude > 0 ? normal / normal.Magnitude : null;
+        }
     }
 
     // An edge of the result with what the check needs of it, found when first asked

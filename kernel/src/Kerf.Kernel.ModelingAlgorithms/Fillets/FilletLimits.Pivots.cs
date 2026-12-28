@@ -123,7 +123,7 @@ internal static partial class FilletLimits
         {
             return Diagnostic.Error(FilletDiagnostics.Failed, FormattableString.Invariant(
                               $"The fillet couldn't be built at {LocalFrame.Said(p, Tidy)}, where two of its edges meet at the foot of a sharp edge that the ball has to turn about. ")
-                              + "It builds there with one radius on both edges, walls square to the face they stand on, and room on that face for the round. Otherwise, try a smaller radius, or round the sharp edge first, by a little, and then these edges.")
+                              + "Kerf turns it only with one radius on both edges, walls square to the face they stand on, and room on that face for the round.")
                           .WithShapes([one, other]).WithValue("radius", specs.First(s => s.Edge.IsSame(one)).Radius);
         }
         return Diagnostic.Error(FilletDiagnostics.Failed, FormattableString.Invariant(
