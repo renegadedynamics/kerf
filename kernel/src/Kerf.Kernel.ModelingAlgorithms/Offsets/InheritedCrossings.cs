@@ -35,7 +35,8 @@ internal enum CrossingFrom
 /// with itself, have a point in common within reach of it, inside both and at an angle, where they lie as the result's two do.</para>
 /// <para>An operation may have moved an input too. The place is taken back through each move that carries a face of an input to one with the
 /// same data in the crossing body, and, where that body has as many faces and corners as one of an input, through the affine map that takes
-/// its corners to that one's, if one does (a scaled, mirrored or stretched copy, whose data is new).</para>
+/// its corners to that one's, if one does (a scaled, mirrored or stretched
+    /// copy, whose data is new). Where none does, for want of corners, the faces in the same places in the two bodies' lists are asked at the same parameters.</para>
 /// </remarks>
 internal sealed class InheritedCrossings
 {
@@ -127,10 +128,23 @@ internal sealed class InheritedCrossings
             return CrossingFrom.Operation;
         }
         // Two sheets it was given that cross, and are in the result as they were
-        CrossingFrom least = Given.TryGetValue(a, out (int[] Bodies, bool Loose) one) && one.Loose && Given.TryGetValue(b, out (int[] Bodies, bool Loose) two) && two.Loose
+        CrossingFrom least = Given.TryGetValue(a, out (int[] Bodies, bool Loose) its) && its.Loose && Given.TryGetValue(b, out (int[] Bodies, bool Loose) other) && other.Loose
             ? CrossingFrom.NearInput : CrossingFrom.Operation;
         try
         {
+            foreach ((int input, int body, int i, int j) in Fellows(a, b))
+            {
+                (CrossingFaces.Side one, CrossingFaces.Side two) = (_inputs[input].Side(body, i), _inputs[input].Side(body, j));
+                if (CrossingFaces.Shared(one, two, new CrossingFaces.Seed(p, q, 0), size, out Point2D x, out Point2D y, out _, out double sine)
+                    && sine >= CrossingFaces.LeastCrossing && one.Holds(x) && two.Holds(y) && one.Near(p, x, NearPlace * size) && two.Near(q, y, NearPlace * size))
+                {
+                    least = CrossingFrom.NearInput;
+                    if (one.Near(p, x, SamePlace * size) && two.Near(q, y, SamePlace * size))
+                    {
+                        return CrossingFrom.Input;
+                    }
+                }
+            }
             return Normal(new FaceSurfaceAdaptor((Face)a), p) is { } n && Normal(new FaceSurfaceAdaptor((Face)b), q) is { } m
                 ? (CrossingFrom)Math.Max((int)least, (int)Around(a, b, at, n, m, size)) : least;
         }
@@ -170,6 +184,14 @@ internal sealed class InheritedCrossings
                             return CrossingFrom.Input;
                         }
                     }
+                }
+            }
+            foreach ((int i, int body, int face, int through) in Fellows(fault.Face, fault.Through))
+            {
+                (Shape one, Shape two) = (_inputs[i].Bodies[body][face], _inputs[i].Bodies[body][through]);
+                if (_inputs[i].AtEdges!.Any(its => its.Face.IsSame(one) && its.Through.IsSame(two) || its.Face.IsSame(two) && its.Through.IsSame(one)))
+                {
+                    return CrossingFrom.Input;
                 }
             }
             return _inputs.Length == 0 ? CrossingFrom.Operation : Around(fault.Face, fault.Through, fault.At, fault.FaceNormal, fault.ThroughNormal, size);
@@ -283,6 +305,37 @@ internal sealed class InheritedCrossings
             }
         }
         return _maps[(body, input)] = maps;
+    }
+
+    // The two faces of a body of an input in the places of two of the result's, where the body has as many but no map takes one's corners to the other's,
+    // for want of them: a ball or a ring in another, stretched. Its faces' parameters stay about what they were
+    private IEnumerable<(int Input, int Body, int A, int B)> Fellows(Shape a, Shape b)
+    {
+        foreach (List<Shape> own in _bodies)
+        {
+            int i = own.FindIndex(f => f.IsSame(a)), j = own.FindIndex(f => f.IsSame(b));
+            for (int input = 0; i >= 0 && j >= 0 && input < _inputs.Length; input++)
+            {
+                for (int body = 0; body < _inputs[input].Bodies.Count; body++)
+                {
+                    List<Shape> theirs = _inputs[input].Bodies[body];
+                    if (theirs.Count == own.Count && Edges(own[i]) == Edges(theirs[i]) && Edges(own[j]) == Edges(theirs[j]) && Between(own, theirs) is null)
+                    {
+                        yield return (input, body, i, j);
+                    }
+                }
+            }
+        }
+
+        static int Edges(Shape face)
+        {
+            int count = 0;
+            for (var edges = new Explorer(face, ShapeKind.Edge); edges.More(); edges.Next())
+            {
+                count++;
+            }
+            return count;
+        }
     }
 
     // The affine map that takes each corner of one body to the one in its place in the other's list, or null where none does

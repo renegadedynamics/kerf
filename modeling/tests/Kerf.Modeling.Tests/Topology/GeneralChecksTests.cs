@@ -525,15 +525,34 @@ public class GeneralChecksTests
         var refused = new List<string>();
         void Try(string what, Func<object> make)
         {
-            var done = Failures.Try(() => { make(); return 0; });
-            if (done.Diagnostics.Any(d => d.Code.Value == Cross && d.IsError))
-                refused.Add($"{what}: {done.Error!.Message}");
+            // Not inside another step, whose inputs would be what is judged
+            try
+            {
+                make();
+            }
+            catch (ModelingException e) when (e.Diagnostics.Any(static d => d.Code.Value == Cross))
+            {
+                refused.Add($"{what}: {e.Message}");
+            }
         }
         foreach (var some in new[] { list[..2], list })
         {
             Try("scaled", () => Scale(some, 2));
             Try("stretched", () => Scale(some, new Vector3D(1, 2, 1)));
             Try("mirrored", () => Mirror(some, Frame3D.YZ));
+        }
+        // Bodies with next to no corners, which no map can be fitted to once stretched
+        (string Name, Shape Shape)[] round =
+        [
+            ("ball in ball", Voided(new Sphere(40), new Sphere(8).Moved(At(0, 0, 38)))), ("ball in ring", Voided(new Torus(60, 25), new Sphere(8).Moved(At(60, 0, 23)))),
+            ("ring in bar", Voided(new Cylinder(25, 100), new Torus(9, 3).Moved(At(23, 0, 17)))), ("ring in ball", Voided(new Sphere(40), new Torus(9, 3).Moved(At(0, 0, 38)))),
+        ];
+        foreach (var (name, shape) in round)
+        {
+            Assert.Equal(CheckOutcome.Failed, CrossingOf(shape).Outcome);
+            foreach (var by in new[] { new Vector3D(1, 1, 1.5), new Vector3D(2, 3, 0.5) })
+                Try($"{name} stretched", () => Scale(new Part(shape), by));
+            Try($"{name} mirrored", () => Mirror(new Part(shape), new Frame3D(new Point3D(3, 4, 5), new Direction3D(1, 2, 3))));
         }
         Assert.True(refused.Count == 0, string.Join('\n', refused));
     }
