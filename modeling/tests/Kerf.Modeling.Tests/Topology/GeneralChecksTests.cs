@@ -663,6 +663,23 @@ public class GeneralChecksTests
     }
 
     [Fact]
+    public void One_parts_crossing_doesnt_excuse_the_same_made_in_another_at_its_place()
+    {
+        Part tool = new Cylinder(3, 10).Moved(At(-30, 0, -45)), same = new Cylinder(3, 10).Moved(At(-30, 0, -45));
+        Part block = new Box(100, 100, 90), drum = new Cylinder(60, 90);
+        Shape bad = Voided(block, tool), good = Voided(drum, new Sphere(4).Moved(At(10, 10, 0))), made = Voided(drum, new Sphere(4).Moved(At(10, 10, 0)), same);
+        Assert.True(CrossingOf(made, good).Diagnostic!.IsError);
+        Assert.True(CrossingOf(made, bad, good).Diagnostic!.IsError);
+        Assert.True(CrossingOf(Compound.Create([bad.Moved(At(300, 0, 0)), made]), bad, good).Diagnostic!.IsError);
+        // Its own, whichever came first
+        Assert.False(CrossingOf(new Part(bad).Mirrored(Frame3D.YZ).Shape, good, bad).Diagnostic!.IsError);
+        // Nor when a part joined on gives the face its surface
+        Shape beside = new Box(100, 100, 90).Moved(At(100, 0, 0)).Shape;
+        Assert.NotEqual(true, CrossingOf((new Part(bad) + new Part(beside)).Shape, beside, bad).Diagnostic?.IsError);
+        Assert.NotEqual(true, CrossingOf((new Part(beside) + new Part(bad)).Shape, bad, beside).Diagnostic?.IsError);
+    }
+
+    [Fact]
     public void The_walls_of_a_bored_turned_part_and_a_gear_are_told_apart_without_a_mesh()
     {
         Part turned = new Cylinder(20, 10);

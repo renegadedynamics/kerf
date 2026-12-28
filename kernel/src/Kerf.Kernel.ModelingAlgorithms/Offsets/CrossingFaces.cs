@@ -265,7 +265,7 @@ internal static class CrossingFaces
         if (!(size < MostSize))
         {
             // Every distance here goes by it
-            return Undecided("one of its faces has no box, so its size isn't known");
+            return Undecided("one of its faces has no end that is known, or none within 1e9, so there is no size to go by");
         }
         string? why = null;
         Found? theirs = null;

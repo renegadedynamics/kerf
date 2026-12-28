@@ -54,6 +54,9 @@ internal sealed class InheritedCrossings
     private readonly Dictionary<(int Body, int Input), List<Map>> _maps = [];
     private int _work;
 
+    // Which bodies of the inputs have a face on each surface: a face an operation cuts keeps its surface
+    private readonly Dictionary<Surface, HashSet<int>> _surfaces = new(ReferenceEqualityComparer.Instance);
+
     internal InheritedCrossings(Shape result, IReadOnlyList<Shape> inputs)
     {
         _bodies = Bodies(result, out _);
@@ -62,10 +65,19 @@ internal sealed class InheritedCrossings
         int body = 0;
         foreach (Input input in _inputs)
         {
+            input.First = body;
             foreach (List<Shape> faces in input.Bodies)
             {
                 foreach (Shape face in faces)
                 {
+                    if (Tool.Surface((Face)face, out _) is { } surface)
+                    {
+                        if (!_surfaces.TryGetValue(surface, out HashSet<int>? holders))
+                        {
+                            _surfaces[surface] = holders = [];
+                        }
+                        holders.Add(body);
+                    }
                     Given.TryGetValue(face, out (int[] Bodies, bool Loose) had);
                     Given[face] = ([.. had.Bodies ?? [], body], !input.Solid && (had.Bodies is null || had.Loose));
                 }
@@ -85,6 +97,8 @@ internal sealed class InheritedCrossings
         private CrossingFaces.Side?[][]? _sides;
 
         internal Shape Shape { get; } = shape;
+        // The number of its first body among all the inputs'
+        internal int First { get; set; }
         internal bool Solid { get; } = new Explorer(shape, ShapeKind.Solid).More();
         internal List<List<Shape>> Bodies => _bodies;
         internal BoundingBox[][] Boxes => _boxes ??= [.. _bodies.Select(static b => b.Select(static f => f.BoundsOrThrow(optimal: false)).ToArray())];
@@ -173,22 +187,24 @@ internal sealed class InheritedCrossings
         {
             double same = SamePlace * size + Tool.Tolerance(fault.Edge);
             TShape? edge = fault.Edge.TShape();
+            HashSet<int>? from = From(fault.Face, fault.Through);
             for (int i = 0; i < _inputs.Length; i++)
             {
                 Input input = _inputs[i];
                 input.AtEdges ??= EdgeCrossings.Of(input.Shape);
-                if (input.AtEdges.Count == 0)
+                List<EdgeCrossings.Fault> faults = from is null ? input.AtEdges : input.AtEdges.FindAll(its => IsOf(its.Face, from) || IsOf(its.Through, from));
+                if (faults.Count == 0)
                 {
                     continue;
                 }
-                if (input.AtEdges.Any(its => ReferenceEquals(its.Edge.TShape(), edge)))
+                if (faults.Any(its => ReferenceEquals(its.Edge.TShape(), edge)))
                 {
                     return CrossingFrom.Input;
                 }
                 foreach (Map map in Maps(fault.Face, fault.Through, i))
                 {
                     Point3D place = map.At(fault.At);
-                    foreach (EdgeCrossings.Fault its in input.AtEdges)
+                    foreach (EdgeCrossings.Fault its in faults)
                     {
                         if (Distance(place, its.Edge) <= same * map.Stretch)
                         {
@@ -200,7 +216,8 @@ internal sealed class InheritedCrossings
             foreach ((int i, int body, int face, int through) in Fellows(fault.Face, fault.Through))
             {
                 (Shape one, Shape two) = (_inputs[i].Bodies[body][face], _inputs[i].Bodies[body][through]);
-                if (_inputs[i].AtEdges!.Any(its => its.Face.IsSame(one) && its.Through.IsSame(two) || its.Face.IsSame(two) && its.Through.IsSame(one)))
+                (int, int) place = (Place(fault.Face, fault.Edge), Place(fault.Through, fault.Edge));
+                if (_inputs[i].AtEdges!.Any(its => (its.Face.IsSame(one) && its.Through.IsSame(two) || its.Face.IsSame(two) && its.Through.IsSame(one)) && (Place(one, its.Edge), Place(two, its.Edge)) == place))
                 {
                     return CrossingFrom.Input;
                 }
@@ -210,6 +227,20 @@ internal sealed class InheritedCrossings
         catch (Exception e) when (ExpectedFailures.Is(e) || Refusal.IsFailure(e))
         {
             return CrossingFrom.Operation;
+        }
+
+        // Which edge of a face it is
+        static int Place(Shape face, Edge edge)
+        {
+            int at = 0;
+            for (var edges = new Explorer(face, ShapeKind.Edge); edges.More(); edges.Next(), at++)
+            {
+                if (edges.Current().IsSame(edge))
+                {
+                    return at;
+                }
+            }
+            return -1;
         }
 
         static double Distance(in Point3D point, Edge edge)
@@ -257,6 +288,24 @@ internal sealed class InheritedCrossings
         }
         return faces;
     }
+
+    // The bodies of the inputs that two faces of the result came from, or null where none has the surface of either: a part's crossing doesn't excuse
+    // one that an operation made in another drawn at the same place. The bodies of both faces, not those they share: a join may give the one face
+    // the surface of the part joined on
+    private HashSet<int>? From(Shape a, Shape b)
+    {
+        HashSet<int>? from = null;
+        foreach (Shape face in new[] { a, b })
+        {
+            if (Tool.Surface((Face)face, out _) is { } surface && _surfaces.TryGetValue(surface, out HashSet<int>? holders))
+            {
+                (from ??= []).UnionWith(holders);
+            }
+        }
+        return from;
+    }
+
+    private bool IsOf(Shape face, HashSet<int> bodies) => Given.TryGetValue(face, out (int[] Bodies, bool Loose) given) && given.Bodies.Any(bodies.Contains);
 
     // The maps that may take a place in the result back to an input: none, each move of a face of it into a body with the two faces, and
     // the map between two bodies that are alike
@@ -318,6 +367,7 @@ internal sealed class InheritedCrossings
     // for want of them: a ball or a ring in another, stretched. Its faces' parameters stay about what they were
     private IEnumerable<(int Input, int Body, int A, int B)> Fellows(Shape a, Shape b)
     {
+        HashSet<int>? from = From(a, b);
         foreach (List<Shape> own in _bodies)
         {
             int i = own.FindIndex(f => f.IsSame(a)), j = own.FindIndex(f => f.IsSame(b));
@@ -326,7 +376,7 @@ internal sealed class InheritedCrossings
                 for (int body = 0; body < _inputs[input].Bodies.Count; body++)
                 {
                     List<Shape> theirs = _inputs[input].Bodies[body];
-                    if (theirs.Count == own.Count && Edges(own[i]) == Edges(theirs[i]) && Edges(own[j]) == Edges(theirs[j]) && Between(own, theirs) is null)
+                    if (from?.Contains(_inputs[input].First + body) != false && theirs.Count == own.Count && Edges(own[i]) == Edges(theirs[i]) && Edges(own[j]) == Edges(theirs[j]) && Between(own, theirs) is null)
                     {
                         yield return (input, body, i, j);
                     }
@@ -420,6 +470,7 @@ internal sealed class InheritedCrossings
     // Whether two faces of an input cross at a place, taken back through each map, or near it
     private CrossingFrom Around(Shape a, Shape b, in Point3D at, in Vector3D one, in Vector3D two, double size)
     {
+        HashSet<int>? from = From(a, b);
         foreach (double share in new[] { SamePlace, NearPlace })
         {
             for (int i = 0; i < _inputs.Length; i++)
@@ -427,7 +478,7 @@ internal sealed class InheritedCrossings
                 foreach (Map map in Maps(a, b, i))
                 {
                     double stretched = size * map.Stretch;
-                    if (Crosses(_inputs[i], map.At(at), map.Square(one), map.Square(two), share * stretched, stretched, share == SamePlace))
+                    if (Crosses(_inputs[i], from, map.At(at), map.Square(one), map.Square(two), share * stretched, stretched, share == SamePlace))
                     {
                         return share == SamePlace ? CrossingFrom.Input : CrossingFrom.NearInput;
                     }
@@ -441,10 +492,14 @@ internal sealed class InheritedCrossings
         return CrossingFrom.Operation;
     }
 
-    private bool Crosses(Input input, Point3D at, Vector3D one, Vector3D two, double reach, double size, bool same)
+    private bool Crosses(Input input, HashSet<int>? from, Point3D at, Vector3D one, Vector3D two, double reach, double size, bool same)
     {
         for (int body = 0; body < input.Bodies.Count; body++)
         {
+            if (from?.Contains(input.First + body) == false)
+            {
+                continue;
+            }
             var ones = new List<Foot>();
             var twos = new List<Foot>();
             BoundingBox[] boxes = input.Boxes[body];
