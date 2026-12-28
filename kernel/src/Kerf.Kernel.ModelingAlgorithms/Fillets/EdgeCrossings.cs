@@ -331,15 +331,26 @@ internal static class EdgeCrossings
             _size = Math.Max(0.0, new Vector3D(x1 - x0 - 2 * grown, y1 - y0 - 2 * grown, z1 - z0 - 2 * grown).Magnitude);
         }
 
+        private bool IsSpline => _surface?.GetType() == SurfaceKind.BSplineSurface;
+
         public static Piece Of(Face face)
         {
             BrepTools.UVBounds(face, out double u0, out double u1, out double v0, out double v1);
             var surface = new FaceSurfaceAdaptor(face);
-            BSplineSurface? patch = surface.GetType() == SurfaceKind.BSplineSurface && surface.BSpline() is { IsUPeriodic: false, IsVPeriodic: false } spline ? spline : null;
+            BSplineSurface? patch = surface.GetType() == SurfaceKind.BSplineSurface ? (BSplineSurface)surface.BSpline().Copy() : null;
             if (patch is not null)
             {
+                // One that closes on itself is opened at its seam, where a face that goes round it has its ends
+                if (patch.IsUPeriodic)
+                {
+                    patch.SetUNotPeriodic();
+                }
+                if (patch.IsVPeriodic)
+                {
+                    patch.SetVNotPeriodic();
+                }
                 patch.ParameterBounds(out double a0, out double a1, out double b0, out double b1);
-                patch = a0 <= u0 && u1 <= a1 && b0 <= v0 && v1 <= b1 ? (BSplineSurface)patch.Copy() : null;
+                patch = a0 <= u0 && u1 <= a1 && b0 <= v0 && v1 <= b1 ? patch : null;
             }
             return new Piece(surface, null, u0, u1, v0, v1, Tool.Tolerance(face), patch, Outline.Of(face));
         }
@@ -354,7 +365,7 @@ internal static class EdgeCrossings
         public static bool Meet(Piece one, Piece other)
         {
             const double fine = 1.0 / 64.0; // of the smaller whole
-            int left = 2000;
+            int left = one.IsSpline || other.IsSpline ? 30 : 2000; // a spline's halves cost more, and the exact answer less than 30 of them
             double smallest = fine * Math.Min(one._size, other._size);
             return Halved(one, other);
 
@@ -394,30 +405,41 @@ internal static class EdgeCrossings
     // A face's edges in its surface's parameters, as chords: which patches lie wholly outside them
     private sealed class Outline
     {
-        private readonly List<(Point2D From, Point2D To)> _chords;
+        // By wire, with how far right and how far down and up each goes: a face of many holes has thousands of chords
+        private readonly List<(double Right, double Low, double High, List<(Point2D From, Point2D To)> Chords)> _wires;
 
-        private Outline(List<(Point2D From, Point2D To)> chords) => _chords = chords;
+        private Outline(List<(double Right, double Low, double High, List<(Point2D From, Point2D To)> Chords)> wires) => _wires = wires;
 
         public static Outline? Of(Face face)
         {
             const int pieces = 48;
-            var chords = new List<(Point2D From, Point2D To)>();
-            for (var exp = new Explorer(face, ShapeKind.Edge); exp.More(); exp.Next())
+            var wires = new List<(double Right, double Low, double High, List<(Point2D From, Point2D To)> Chords)>();
+            for (var own = new Explorer(face, ShapeKind.Wire); own.More(); own.Next())
             {
-                if (Tool.CurveOnSurface(ShapeCasts.Edge(exp.Current()), face, out double a, out double b) is not { } curve)
+                var chords = new List<(Point2D From, Point2D To)>();
+                double right = double.NegativeInfinity, low = double.PositiveInfinity, high = double.NegativeInfinity;
+                for (var exp = new Explorer(own.Current(), ShapeKind.Edge); exp.More(); exp.Next())
                 {
-                    return null;
+                    if (Tool.CurveOnSurface(ShapeCasts.Edge(exp.Current()), face, out double a, out double b) is not { } curve)
+                    {
+                        return null;
+                    }
+                    Point2D last = curve.Value(a);
+                    Reach(last);
+                    int count = curve is LineCurve2D ? 1 : pieces;
+                    for (int i = 1; i <= count; i++)
+                    {
+                        Point2D next = curve.Value(a + (b - a) * i / count);
+                        chords.Add((last, next));
+                        Reach(next);
+                        last = next;
+                    }
                 }
-                Point2D last = curve.Value(a);
-                int count = curve is LineCurve2D ? 1 : pieces;
-                for (int i = 1; i <= count; i++)
-                {
-                    Point2D next = curve.Value(a + (b - a) * i / count);
-                    chords.Add((last, next));
-                    last = next;
-                }
+                wires.Add((right, low, high, chords));
+
+                void Reach(Point2D p) => (right, low, high) = (Math.Max(right, p.X), Math.Min(low, p.Y), Math.Max(high, p.Y));
             }
-            return chords.Count == 0 ? null : new Outline(chords);
+            return wires.Count == 0 ? null : new Outline(wires);
         }
 
         /// <summary>Whether none of a patch, nor of half as much again on each side of it for the chords' bend, is on the face.</summary>
@@ -425,15 +447,22 @@ internal static class EdgeCrossings
         {
             double um = (u0 + u1) / 2, vm = (v0 + v1) / 2, wide = u1 - u0, high = v1 - v0;
             bool inside = false;
-            foreach ((Point2D p, Point2D q) in _chords)
+            foreach ((double right, double low, double top, List<(Point2D From, Point2D To)> chords) in _wires)
             {
-                if (Math.Max(p.X, q.X) >= um - wide && Math.Min(p.X, q.X) <= um + wide && Math.Max(p.Y, q.Y) >= vm - high && Math.Min(p.Y, q.Y) <= vm + high && Reaches(p, q))
+                if (right < um - wide || top < vm - high || low > vm + high)
                 {
-                    return false;
+                    continue; // neither in the patch nor to the right of its middle
                 }
-                if (p.Y > vm != q.Y > vm && um < p.X + (vm - p.Y) / (q.Y - p.Y) * (q.X - p.X))
+                foreach ((Point2D p, Point2D q) in chords)
                 {
-                    inside = !inside;
+                    if (Math.Max(p.X, q.X) >= um - wide && Math.Min(p.X, q.X) <= um + wide && Math.Max(p.Y, q.Y) >= vm - high && Math.Min(p.Y, q.Y) <= vm + high && Reaches(p, q))
+                    {
+                        return false;
+                    }
+                    if (p.Y > vm != q.Y > vm && um < p.X + (vm - p.Y) / (q.Y - p.Y) * (q.X - p.X))
+                    {
+                        inside = !inside;
+                    }
                 }
             }
             return !inside;

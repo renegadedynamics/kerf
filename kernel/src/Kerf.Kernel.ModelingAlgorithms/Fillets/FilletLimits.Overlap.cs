@@ -171,7 +171,7 @@ internal static partial class FilletLimits
                 bool shared = foot.Faces.Any(f => rim.Faces.Any(g => g.IsSame(f)));
                 if (!shared)
                 {
-                    on ??= GoingOn(neighbours, foot, 2 * (foot.Most + most), rolls ? OverlapRolls : OverlapSmooth);
+                    on ??= GoingOn(neighbours, foot, 2 * (foot.Most + most), rolls ? OverlapRolls : OverlapSmooth, boxes);
                     if (!rim.Faces.Any(g => on.Contains(g)))
                     {
                         continue;
@@ -197,7 +197,7 @@ internal static partial class FilletLimits
                 if (concave[i] == kind && strips[i] is { } one)
                 {
                     Corners(i);
-                    if (RunsOver(neighbours, one, asked, GoingOn(neighbours, one, 2 * one.Most, OverlapRolls).Select(static f => ShapeCasts.Face(f)), boxes, touching(one.Most)))
+                    if (RunsOver(neighbours, one, asked, GoingOn(neighbours, one, 2 * one.Most, OverlapRolls, boxes).Select(static f => ShapeCasts.Face(f)), boxes, touching(one.Most)))
                     {
                         return true;
                     }
@@ -238,13 +238,7 @@ internal static partial class FilletLimits
                 {
                     continue;
                 }
-                if (!boxes.TryGetValue(edge, out Box box))
-                {
-                    box = new Box();
-                    Bounds.Add(edge, ref box, false);
-                    boxes[edge] = box;
-                }
-                if (near.IsOut(box) || edge.AllVertices().Any(v => blend.Vertices.Any(w => w.IsSame(v))) || IsConcave(neighbours, edge))
+                if (near.IsOut(Boxed(edge, boxes)) || edge.AllVertices().Any(v => blend.Vertices.Any(w => w.IsSame(v))) || IsConcave(neighbours, edge))
                 {
                     continue;
                 }
@@ -258,8 +252,19 @@ internal static partial class FilletLimits
         return false;
     }
 
+    private static Box Boxed(Edge edge, Dictionary<Shape, Box> known)
+    {
+        if (!known.TryGetValue(edge, out Box box))
+        {
+            box = new Box();
+            Bounds.Add(edge, ref box, false);
+            known[edge] = box;
+        }
+        return box;
+    }
+
     // The faces that go smoothly on from those beside an edge, one after another, as far as its blend and another could reach together
-    private static HashSet<Shape> GoingOn(Neighbours neighbours, BlendedEdge from, double reach, double smooth)
+    private static HashSet<Shape> GoingOn(Neighbours neighbours, BlendedEdge from, double reach, double smooth, Dictionary<Shape, Box> boxes)
     {
         var found = new HashSet<Shape>(from.Faces.Select(static f => (Shape)f), ShapeHasher.Instance);
         Box within = from.Box.Enlarged(reach);
@@ -277,19 +282,13 @@ internal static partial class FilletLimits
                         continue;
                     }
                     Face next = sides[0].IsSame(face) ? sides[1] : sides[0];
-                    if (seen.Contains(next))
+                    if (seen.Contains(next) || within.IsOut(Boxed(edge, boxes)))
                     {
                         continue;
                     }
                     Tool.Range(edge, out double a, out double b);
                     Vector3D n1 = Unit(OutwardAt(face, edge, (a + b) / 2)), n2 = Unit(OutwardAt(next, edge, (a + b) / 2));
                     if (n1.Dot(n2) <= 0 || n1.Cross(n2).Magnitude > smooth)
-                    {
-                        continue;
-                    }
-                    var box = new Box();
-                    Bounds.Add(edge, ref box, false);
-                    if (within.IsOut(box))
                     {
                         continue;
                     }
