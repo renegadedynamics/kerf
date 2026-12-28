@@ -570,7 +570,15 @@ internal static class MovedThrough
             return true;
         }
         Vector3D axis = new(round.Axis.Direction), there = Away(at);
-        return face.AllVertices().Select(static v => v.Point).Concat(PointsOf(face)).Any(p => Away(p).Dot(there) > 0);
+        // (its edges round the moved face are what comes nearest)
+        return face.AllEdges().Where(static e => !e.IsDegenerate).SelectMany(Along).Concat(PointsOf(face)).Any(p => Away(p).Dot(there) > 0);
+
+        static IEnumerable<Point3D> Along(Edge edge)
+        {
+            const int parts = 12;
+            var curve = new EdgeCurveAdaptor(edge);
+            return Enumerable.Range(0, parts + 1).Select(i => curve.Value(curve.FirstParameter() + (curve.LastParameter() - curve.FirstParameter()) * i / parts));
+        }
 
         Vector3D Away(Point3D p)
         {

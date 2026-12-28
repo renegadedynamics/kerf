@@ -336,6 +336,20 @@ public class FacesThroughTests(ITestOutputHelper output)
         Assert.True(made.IsFailure || Volume(Cut(probe, made.Value.Shape)) > 0.99 * Volume(probe), made.IsFailure ? "" : "the corner is left");
     }
 
+    // A hole through a cone breaks out of its side, a narrow strip of which lies beyond the hole: the side is still beside the hole all round
+    [Fact]
+    public void A_hole_that_breaks_out_of_a_cone_s_side_is_drafted()
+    {
+        const double half = 4.34766, x = -9.25519, y = 8.68333, r = 1.60083;
+        double slope = Math.Tan(5.911 * Math.PI / 180);
+        Shape Cone(double x, double y, double middle, double slope, double half) =>
+            Solid.Cone(middle - slope * half, middle + slope * half, 2 * half, new Frame3D(new Point3D(x, y, -half), Direction3D.UnitZ)).Value.Shape;
+        Shape cone = Cut(Cone(0, 0, 13.4287, -0.361805, half), Upright(-13.5658, -7.63633, 2.24693, 34, 2.3498));
+        Shape part = Cut(cone, Upright(x, y, -34, 34, r));
+        Shape made = Drafted(part, [Round(part, SurfaceKind.Cylinder, r)], 5.911, half).Value.Shape;
+        Assert.Equal(Volume(Cut(cone, Cone(x, y, r - slope * half, slope, half + 0.5))), Volume(made), 1e-4);
+    }
+
     // (past a small hole, which OCCT's draft can't be) The two halves of a wall drafted together are each the face made of it, not both of both
     [Fact]
     public void Walls_moved_together_keep_their_own_faces()
