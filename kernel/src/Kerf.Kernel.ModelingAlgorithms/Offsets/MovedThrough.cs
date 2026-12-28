@@ -54,12 +54,12 @@ internal static class MovedThrough
     {
         private readonly System.Diagnostics.Stopwatch _spent = new();
 
-        internal static readonly TimeSpan Most = TimeSpan.FromSeconds(20);
+        internal static TimeSpan Most { get; set; } = TimeSpan.FromSeconds(20);
 
         /// <summary>What <paramref name="make"/> gives, or that nothing was made in the time.</summary>
         public Outcome Within(Func<Outcome> make)
         {
-            const string over = "what the moved faces pass through couldn't be worked out in 20 seconds";
+            string over = FormattableString.Invariant($"what the moved faces pass through couldn't be worked out in {Most.TotalSeconds:0} seconds");
             TimeSpan left = Most - _spent.Elapsed;
             if (left <= TimeSpan.Zero)
             {
@@ -157,7 +157,7 @@ internal static class MovedThrough
                 foreach ((Edge edge, Face beside, bool level) in around)
                 {
                     if (MeasureOperations.DistanceBetween(edge, place).TryGetValue(out DistanceResult? d) && d.Value <= Near + Tool.Tolerance(edge)
-                        && (level || Outward(beside, foot) is { } out1 && out1.Dot(outward) > 0.5))
+                        && (level || Outward(beside, foot) is { } there && there.Dot(outward) > 0.5))
                     {
                         return true;
                     }
@@ -320,7 +320,7 @@ internal static class MovedThrough
             return hopeless;
         }
         Outcome made = Made(solid, swept, [.. groups.Select(static g => ((IReadOnlyList<Face>)g.Faces, g.From, g.To))], (at, outward) =>
-                beside.Any(b => Distance(b.Surface, at) <= Near && Outward(b.Face, at) is { } own
+                beside.Any(b => Distance(b.Surface, at) <= Near && Outward(b.Face, at) is { } own && groups.Exists(g => Faces(g.From, b.Face, at))
                                 && (own.Dot(outward) > 0.5 || stands.Any(t => t.Face.IsSame(b.Face)) && swept.TrueForAll(static s => !s.Adds))));
         return made.Solid is not null && LeftStanding(solid, made.Divided, passages, to: [.. groups.Select(static g => g.To)], stands, judged: next) is { } left ? left : made;
     }
@@ -404,7 +404,7 @@ internal static class MovedThrough
                     continue;
                 }
                 // (out of the result: into what goes where that is taken away, and into what isn't filled where it is added)
-                if (Carries(own, read[wall].At, goes ^ adds ? side : -side) != goes)
+                if (Carries(own, from, read[wall].At, goes ^ adds ? side : -side) != goes)
                 {
                     return false;
                 }
@@ -558,8 +558,26 @@ internal static class MovedThrough
     }
 
     // Whether a wall at a place would carry on one of the solid's faces, its material on the same side
-    private static bool Carries(Face[] own, Point3D at, Vector3D outward) =>
-        own.Any(f => Basis(Tool.Surface(f)) is { } surface && Distance(surface, at) <= Near && Outward(f, at) is { } its && its.Dot(outward) > 0.5);
+    private static bool Carries(Face[] own, Surface from, Point3D at, Vector3D outward) =>
+        own.Any(f => Basis(Tool.Surface(f)) is { } surface && Distance(surface, at) <= Near && Outward(f, at) is { } its && its.Dot(outward) > 0.5 && Faces(from, f, at));
+
+    // Whether a face is on the same side of a round surface as a place its own surface is carried on to: a pin's side goes on right through the
+    // solid, and comes out of the far side as nothing of the pin's
+    private static bool Faces(Surface from, Face face, Point3D at)
+    {
+        if (from is PlaneSurface || from is not ElementarySurface round)
+        {
+            return true;
+        }
+        Vector3D axis = new(round.Axis.Direction), there = Away(at);
+        return face.AllVertices().Select(static v => v.Point).Concat(PointsOf(face)).Any(p => Away(p).Dot(there) > 0);
+
+        Vector3D Away(Point3D p)
+        {
+            var d = new Vector3D(round.Origin, p);
+            return d - axis * d.Dot(axis);
+        }
+    }
 
     // Whether a solid's box lies to one side of a plane
     private static bool Clear(Solid piece, PlaneSurface plane)
@@ -614,7 +632,7 @@ internal static class MovedThrough
                     }
                     // A wall will be there, which must carry on a face the solid has
                     Vector3D outward = adds ? side : -side;
-                    if (!Carries(own, p, outward) && !(!adds && stands.Any(b => b.Surface is PlaneSurface && Distance(b.Surface, p) <= Near)))
+                    if (!Carries(own, from, p, outward) && !(!adds && stands.Any(b => b.Surface is PlaneSurface && Distance(b.Surface, p) <= Near)))
                     {
                         rule ??= new Rule(solid, moved, neighbours, from, faces, through);
                         either = rule.Of(p - side * off) == Fate.Goes && rule.Of(p + side * off) is Fate.Stays or Fate.Ledge;

@@ -309,6 +309,21 @@ public class FacesThroughTests(ITestOutputHelper output)
         Assert.True(made.IsFailure || Math.Abs(Volume(made.Value.Shape) - Volume(part) - Integral(z => 36 * (16.7 - z + 15.3), 4.3, 4.3 + by) + notch) < 1e-4);
     }
 
+    // A cone's side drafted in behind a pad, with a pin on its far side whose cylinder, carried on through the part, comes up through the pad's
+    // underside: a lens of it was left on the pad (the reviewer's random parts, 192.0)
+    [Fact]
+    public void A_pin_s_side_isn_t_carried_on_to_the_far_side()
+    {
+        double Before(double z) => 14.489 - 0.3954 * z;
+        double After(double z) => 10.5686 + 0.103708 * z;
+        Shape pin = Solid.Cylinder(1.07204, 19.1, new Frame3D(new Point3D(0, 4.69522, -0.913116), Direction3D.UnitX)).Value.Shape;
+        Shape part = Fuse(Fuse(Solid.Cone(Before(-7.854), Before(7.854), 15.708, new Frame3D(new Point3D(0, 0, -7.854), Direction3D.UnitZ)).Value.Shape, Box(-15.67, 1.744, 0, -10.346, 7.294, 13.24)), pin);
+        Result<ShapeWithHistory<Shape>> made = Drafted(part, [Round(part, SurfaceKind.Cone)], -Math.Atan(0.103708) * 180 / Math.PI, 7.854);
+        Assert.True(After(0) < 10.6);
+        Shape lens = Box(-10.3, 4.6, 0.02, -10, 4.8, 0.1);
+        Assert.True(made.IsFailure || Volume(Cut(lens, made.Value.Shape)) > 0.99 * Volume(lens));
+    }
+
     // A pocket's round side drafted out past the corner of a slot that cuts it: the solid at the corner was left standing in the pocket, 0.3 of
     // volume, as if it stood on the slot's wall (found by the reviewer's random parts, 515.1)
     [Fact]
@@ -360,7 +375,7 @@ public class FacesThroughTests(ITestOutputHelper output)
     {
         var budget = new MovedThrough.Budget();
         Assert.Null(budget.Within(static () => default).Why);
-        Assert.Contains("20 seconds", budget.Within(static () => throw new OperationCanceledException()).Why, StringComparison.Ordinal);
+        Assert.Contains("seconds", budget.Within(static () => throw new OperationCanceledException()).Why, StringComparison.Ordinal);
         using var source = new CancellationTokenSource();
         source.Cancel();
         using (Cancellation.Use(source.Token))
