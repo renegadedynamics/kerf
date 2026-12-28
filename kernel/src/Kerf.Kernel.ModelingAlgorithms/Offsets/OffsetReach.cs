@@ -1,6 +1,7 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using System.Globalization;
+using Kerf.Engine.Classification;
 using Kerf.Engine.Fillets;
 using Kerf.Engine.Fillets.Data;
 using Kerf.Engine.Intersection.CurveSurface;
@@ -72,6 +73,9 @@ internal static class OffsetReach
 
         /// <summary>Moved inwards, a point the distance from every face of the input isn't in the result.</summary>
         Missing,
+
+        /// <summary>A point past a wall's thickness from every face kept is in the result.</summary>
+        Extra,
     }
 
     /// <summary>A face or edge of the input at which the result was found wrong, how far along the segment, and how.</summary>
@@ -141,6 +145,8 @@ internal static class OffsetReach
         string from = first.Depth > 0 ? $"{Number(first.Depth)} from {which}" : $"next to {which}";
         string why = (first.Fault, kind) switch
         {
+            (Fault.Extra, Kind.Offset) => $"it has material {Number(first.Depth)} from {which}, though that is further than the {asked} it was moved outwards from every face of the input",
+            (Fault.Extra, _) => $"it has material {Number(first.Depth)} from {which}, though that is further than its thickness of {asked} from every face kept",
             (Fault.Missing, _) => $"it lacks material {Number(first.Depth)} in from {which}, though that is further than the {asked} it was moved inwards from every face of the input",
             (Fault.WrongSide, Kind.Wall) => $"it has material just behind {which}, on the side away from its wall",
             (Fault.WrongSide, Kind.Thickening) => $"it has material just behind {which}, on the side it wasn't thickened",
@@ -151,6 +157,7 @@ internal static class OffsetReach
         };
         string left = first.Fault == Fault.Missing
             ? "so material an offset keeps is missing"
+            : first.Fault == Fault.Extra ? "so it is filled in where it should be hollow"
             : missed.Count > 1 ? "so their offsets were left out"
             : first.Shape.Type == ShapeKind.Edge ? "so that edge's offset was left out" : "so that face's offset was left out";
         return Diagnostic.Error(OffsetDiagnostics.FaceLeftOut, $"{what} is wrong: {why}, {left}.").WithShapes(new ReadOnlySpan<Shape>(shapes));
@@ -181,10 +188,11 @@ internal static class OffsetReach
             return (missed, $"the distance of {Number(asked)} is too small beside the faces' tolerance of {Number(tolerance)}", []);
         }
         var edges = kind == Kind.Offset ? EdgesBetweenFaces(input) : [];
-        // Inwards the material the distance from every face must be kept: with round joins always, with mitred joins where no
-        // edge is concave (a mitre takes more away only at a concave edge)
-        bool keeps = kind == Kind.Offset && distance < 0 && (join == JoinKind.Arc || !AnyConcave(edges));
-        var judge = new Judge(kind, distance, start, length, margin, tolerance, result, input, keeps);
+        // Inwards the material the distance from every face must be kept, but with mitred joins near a concave edge, where the
+        // mitre takes more away (decision 87905)
+        bool keeps = kind == Kind.Offset && distance < 0;
+        var judge = new Judge(kind, distance, start, length, margin, tolerance, result, input, keeps,
+                              kind == Kind.Thickening ? null : new OffsetWalls(input, [.. input.AllFaces().Where(f => !openings.Any(o => o.IsSame(f)))], openings, distance, join));
         // Outwards a wall stops at its openings, where the offset faces are cut by each opening's surface, extended (OCCT
         // intersects them with the faces removed, kept in place): a segment that crosses that surface proves nothing. A planar
         // opening's surface is its whole plane, so a segment clear of the plane is tried however near the opening; any other
@@ -374,24 +382,11 @@ internal static class OffsetReach
 
     // Whether an edge between two faces is concave, or can't be shown convex or smooth: faces whose normals are nearly opposed
     // (a slit or a knife's edge, which the concavity's test calls convex either way) count as concave
-    private static bool AnyConcave(List<EdgeOfFaces> edges)
-    {
-        foreach (var edge in edges)
-        {
-            for (int k = 0; k < EdgePoints; k++)
-            {
-                if (edge.Sum[k].Magnitude <= 0.1)
-                {
-                    return true;
-                }
-            }
-            if (ChFi3d.DefineConnectType(edge.Edge, edge.First, edge.Second, 1e-6, false) is not (TypeOfConcavity.Convex or TypeOfConcavity.Tangential))
-            {
-                return true;
-            }
-        }
-        return false;
-    }
+    internal static bool AnyConcave(Shape input) => EdgesBetweenFaces(input).Exists(static e => Concave(e));
+
+    private static bool Concave(EdgeOfFaces edge) =>
+        Array.Exists(edge.Sum, static s => s.Magnitude <= 0.1)
+        || ChFi3d.DefineConnectType(edge.Edge, edge.First, edge.Second, 1e-6, false) is not (TypeOfConcavity.Convex or TypeOfConcavity.Tangential);
 
     // Whether the result is right at the points of a face, or wrong, with the depth along a segment from it at which that was
     // found; unjudged where no point could be tried
@@ -543,9 +538,12 @@ internal static class OffsetReach
         private readonly Shape _input;
         private Crossings? _inputFaces;
         private readonly FaceReach[]? _reach;
+        private readonly OffsetWalls? _walls;
+        private FaceDistances? _measured;
 
-        public Judge(Kind kind, double distance, double start, double length, double margin, double tolerance, Shape result, Shape input, bool keeps)
+        public Judge(Kind kind, double distance, double start, double length, double margin, double tolerance, Shape result, Shape input, bool keeps, OffsetWalls? walls)
         {
+            _walls = walls;
             (_kind, _distance, _start, _length, _margin, _tolerance, _result, _input) = (kind, distance, start, length, margin, tolerance, result, input);
             _keptAt = Math.Abs(distance) + 2 * margin;
             _resultFaces = new Crossings(result, tolerance);
@@ -571,8 +569,10 @@ internal static class OffsetReach
             depth = 0;
             fault = Fault.Crossed;
             // Inwards, the point a little past the distance must be kept where it's shown to be that far from every face
-            bool keep = face is { } sampled && _reach is not null && FarFromEveryFace(line, sampled);
-            double reach = keep ? _keptAt : length;
+            bool unsure = false, keep = face is { } sampled && _reach is not null && FarFromEveryFace(line, sampled, out unsure);
+            // A wall ends at its thickness, so a little past it nothing may be left (decision 87907)
+            bool ends = face is not null && _walls is not null && _reach is null && length >= _length;
+            double reach = keep || ends ? _keptAt : length;
             // The start is outside the result if it's outside the result's box. Otherwise its side is that of the nearest crossing
             // of the result past it (going in, it's outside): the segment is carried on by the distance again, where a right
             // result's face is met, and only if nothing is met that far on to the box's edge
@@ -614,8 +614,8 @@ internal static class OffsetReach
             }
             // The side of the point to keep from either side of the start, then the start's side, which may need the line
             // carried on, replacing the hits
-            Side keptIfOut = keep ? Onwards(Side.Out, hits, -start, _keptAt) : Side.Unknown;
-            Side keptIfIn = keep ? Onwards(Side.In, hits, -start, _keptAt) : Side.Unknown;
+            Side keptIfOut = keep || ends ? Onwards(Side.Out, hits, -start, _keptAt) : Side.Unknown;
+            Side keptIfIn = keep || ends ? Onwards(Side.In, hits, -start, _keptAt) : Side.Unknown;
             Side atStart = startOutside ? Side.Out : Nearest(hits);
             if (!startOutside && hits.Count == 0)
             {
@@ -635,7 +635,23 @@ internal static class OffsetReach
                 fault = Fault.WrongSide;
                 return Verdict.Wrong;
             }
-            if (atKept == Side.Out && Confirmed(line.Origin.Translated(new Vector3D(line.Direction) * _keptAt), Side.Out))
+            if (ends)
+            {
+                Point3D past = line.Origin.Translated(new Vector3D(line.Direction) * _keptAt);
+                if (atKept == Side.In && _walls!.Beyond(past, _margin) is not null && Confirmed(past, Side.In)
+                    // An offset outwards holds the solid too, and a point across a gap may be in that
+                    && (_kind != Kind.Offset || KeptClassifiers.Decided(_input, past, _tolerance) == Containment.Out))
+                {
+                    depth = _keptAt;
+                    fault = Fault.Extra;
+                    return Verdict.Wrong;
+                }
+                return Verdict.Right;
+            }
+            if (atKept == Side.Out && line.Origin.Translated(new Vector3D(line.Direction) * _keptAt) is var missing && (!unsure || Deep(missing))
+                // A mitre at a concave edge takes more away, where the walls of its faces both reach (decision 87905)
+                && _walls!.Beyond(missing, _margin) is not null
+                && Confirmed(missing, Side.Out))
             {
                 depth = _keptAt;
                 fault = Fault.Missing;
@@ -644,6 +660,9 @@ internal static class OffsetReach
             return Verdict.Right;
         }
 
+        // Whether the point is further than the distance from every face of the input, measured (decision 87908)
+        private bool Deep(Point3D p) => (_measured ??= new FaceDistances(_input.AllFaces())).To(p) > Math.Abs(_distance) + _margin;
+
         // A depth along the segment, or 0 where it's behind the start and too small to measure
         private static double Measurable(double w, double start) => w > start ? w : 0;
 
@@ -651,7 +670,7 @@ internal static class OffsetReach
         // called wrong: the rays above can miss where faces don't quite meet. A point it can't decide fails the offset with
         // its code (decision 2941): it can neither confirm the fault nor clear it
         private bool Confirmed(in Point3D point, Side side) =>
-            global::Kerf.Engine.Classification.KeptClassifiers.Decided(_result, point, _tolerance) == (side == Side.In ? Containment.In : Containment.Out);
+            KeptClassifiers.Decided(_result, point, _tolerance) == (side == Side.In ? Containment.In : Containment.Out);
 
         private static bool Holds(in BoundingBox box, in Point3D p) =>
             !box.IsEmpty && p.X >= box.Minimum.X && p.X <= box.Maximum.X && p.Y >= box.Minimum.Y && p.Y <= box.Maximum.Y && p.Z >= box.Minimum.Z && p.Z <= box.Maximum.Z;
@@ -684,16 +703,22 @@ internal static class OffsetReach
 
         // Whether the point a little past the distance along the line is shown to be further than the distance plus the margin
         // from every face of the input, with none of them between it and the face it starts from: then it's in the input,
-        // and in any offset inwards
-        private bool FarFromEveryFace(in Line3D line, in Face face)
+        // and in any offset inwards. Unsure where a face of another kind, which only its box bounds here, could be nearer: that
+        // is measured only if the point turns out to be missing
+        private bool FarFromEveryFace(in Line3D line, in Face face, out bool unsure)
         {
+            unsure = false;
             Point3D kept = line.Origin.Translated(new Vector3D(line.Direction) * _keptAt);
             double need = Math.Abs(_distance) + _margin;
             foreach (var reach in _reach!)
             {
                 if (reach.AtLeast(kept) < need)
                 {
-                    return false;
+                    if (!reach.BoxOnly)
+                    {
+                        return false;
+                    }
+                    unsure = true;
                 }
             }
             // A face crossing the line between the two is nearer the point than the margin past it: only so near the start
@@ -765,6 +790,9 @@ internal static class OffsetReach
 
         private static FaceReach From(BoundingBox box, SurfaceKind kind, in Axis3D axis, double a, double b) =>
             new(box, kind, axis.Origin, new Vector3D(axis.Direction), a, b);
+
+        // Whether only its box says how near it can be
+        public bool BoxOnly => _kind == SurfaceKind.OtherSurface;
 
         // At least how far the face is from the point
         public double AtLeast(in Point3D p)
