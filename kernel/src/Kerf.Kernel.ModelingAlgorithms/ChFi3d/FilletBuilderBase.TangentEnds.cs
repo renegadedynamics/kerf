@@ -115,6 +115,14 @@ internal abstract partial class FilletBuilderBase
         return found;
     }
 
+    // Whether a last piece of a fillet is only the ball rolling on over the face the fillet ends at, about the edge or vertex where its other
+    // contact stopped (decision 88706)
+    private bool RunsOnEnd(SurfData data, Face end)
+    {
+        int over = data.IndexOfS1() == 0 ? data.IndexOfS2() : data.IndexOfS2() == 0 ? data.IndexOfS1() : 0;
+        return over > 0 && _ds.ChangeDS().Shape(over) is { IsDefault: false, Type: ShapeKind.Face } face && face.IsSame(end);
+    }
+
     // The vertices where an end was settled so
     private readonly HashSet<Shape> _tangentEnds = new(ShapeHasher.Instance);
 

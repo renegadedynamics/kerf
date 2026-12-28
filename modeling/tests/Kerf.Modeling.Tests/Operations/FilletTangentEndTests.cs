@@ -7,7 +7,7 @@ namespace Kerf.Modeling.Tests.Operations;
 
 /// <summary>
 /// Lane RCF: a bar with a round boss as wide as the bar, whose sides run tangent into the boss (cause F1 of the rig: 32 fillets SolidCore builds and
-/// Kerf refused). Kernel decisions 88701 to 88705. Every volume is worked out by slices of the round, apart from the kernel.
+/// Kerf refused). Kernel decisions 88701 to 88706. Every volume is worked out by slices of the round, apart from the kernel.
 /// </summary>
 public class FilletTangentEndTests
 {
@@ -153,4 +153,25 @@ public class FilletTangentEndTests
     }
 
     private static Result<Part> Made(Part part, IEnumerable<Edge> edges, double size, bool chamfer) => chamfer ? Chamfer(part, edges, size) : Fillet(part, edges, size);
+
+    // A bar 100 x 30 x 10 with a boss of 20 at its end, its foot rounded 2: the bar's top edge ends on that round, tangent to where it ends on the
+    // bar's side, and the round of the edge runs on along it to the boss's wall. By hand: the highest a ball can reach at each place on the
+    // bar, its centre the radius inside the side and under the top and the foot's round; past the wall the boss stands whole
+    // (SolidCore: 49712.428168 and 49780.532198). In one piece, as read from a file, the upright line there was refused (kernel decision 88706)
+    [Theory]
+    [InlineData(2.0, false, 49712.428155)]
+    [InlineData(2.0, true, 49712.428155)]
+    [InlineData(0.5, false, 49780.532201)]
+    [InlineData(0.5, true, 49780.532201)]
+    public void A_top_edge_that_ends_on_the_foots_round_runs_on_along_it_to_the_boss(double radius, bool clean, double volume)
+    {
+        Part bar = (Part)(Placement.Translation(0, -15, 0) * (Part)new Box(100, 30, 10, align: Min3)) + (Part)new Cylinder(20, 20, align: CenterCenterMin);
+        Part rounded = Fillet(bar, bar.Edges().Where(e => e.GeometryKind == GeometryKind.Circle && Math.Abs(e.PositionAt(0.5).Z - 10) < 1e-6 && e.PositionAt(0.5).X > 0), 2).Value;
+        rounded = clean ? rounded.Clean() : rounded;
+        foreach (double y in new[] { -15.0, 15 })
+        {
+            Edge top = rounded.Edges().Single(e => e.GeometryKind == GeometryKind.Line && Math.Abs(e.PositionAt(0.5).Y - y) < 1e-6 && Math.Abs(e.PositionAt(0.5).Z - 10) < 1e-6 && e.Length > 50);
+            Is(Fillet(rounded, [top], radius), volume);
+        }
+    }
 }

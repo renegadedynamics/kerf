@@ -3868,6 +3868,12 @@ internal partial class FilletBuilderBase
 
         oksurf = false;
 
+        // Kerf (decision 88706): the walk went on past the end over the end face itself. That is surplus, which PerformOneCorner removes
+        if (nbsurf != 1 && inters && RunsOnEnd(fd, fv))
+        {
+            return false;
+        }
+
         if (nbsurf != 1 && inters)
         {
 
