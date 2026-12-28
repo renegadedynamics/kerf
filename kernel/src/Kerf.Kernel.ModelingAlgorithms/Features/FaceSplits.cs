@@ -73,10 +73,12 @@ public static class FaceSplits
         {
             throw new KernelArgumentException("The shape to split by has neither faces nor curves.", nameof(by));
         }
-        return InexactFits.Watched(() => Split(shape, all, chosen, by, [.. lines.SelectMany(Uncrossed)]));
+        // Curves beside the faces to split by, on none of them
+        Edge[] free = curves ? [] : [.. by.AllEdges().Where(static e => !e.IsDegenerate && e.TryGetCurve(out _, out _)).Except(by.AllFaces().SelectMany(static f => f.AllEdges()), ShapeComparer<Edge>.Same)];
+        return InexactFits.Watched(() => Split(shape, all, chosen, by, [.. lines.SelectMany(Uncrossed)], free));
     }
 
-    private static Result<ShapeWithHistory<Shape>> Split(Shape shape, Face[] all, List<Face> chosen, Shape by, Edge[] lines)
+    private static Result<ShapeWithHistory<Shape>> Split(Shape shape, Face[] all, List<Face> chosen, Shape by, Edge[] lines, Edge[] free)
     {
         // What of the cut lies on the faces given, those alone: the cut may go on over their neighbors
         Shape[] on = [Compound.Create(chosen.Select(static f => (Shape)f))];
@@ -138,21 +140,15 @@ public static class FaceSplits
         {
             return Refused(WhyNothing(chosen, by, lines, along, touching || met?.Shape.AllVertices().Length > 0), [.. chosen, by]);
         }
-        if (lines.Length > 0 && Astray(lines, all, chosen, places) is { } astray)
+        if (lines.Length + free.Length > 0 && Astray(lines.Length > 0 ? lines : free, all, chosen, places) is { } astray)
         {
             return Result<ShapeWithHistory<Shape>>.Failure(astray);
         }
 
-        // A crossing known only roughly makes slivers, or pieces that lie on both sides of what splits them
-        foreach ((Edge edge, List<int> holders) in tools.Length > 0 ? cut : [])
+        double given = tools.Length > 0 ? tools.Max(static t => t.Tolerance) : lines.Max(static l => l.Tolerance);
+        if (cut.FirstOrDefault(c => IsRough(c.Edge, given, chosen[c.Faces[0]])) is { Edge.IsDefault: false } rough)
         {
-            Face face = chosen[holders[0]];
-            double known = Math.Max(1e-5, 5e-5 * Size(face)) + 10 * Math.Max(face.Tolerance, tools.Max(static t => t.Tolerance));
-            if (edge.Tolerance > known)
-            {
-                return Refused(string.Create(CultureInfo.InvariantCulture, $"The face can't be split so: the crossing at {Text(Middle(edge))} was found only to within {edge.Tolerance:G3}, too roughly for the pieces to be right. ")
-                               + "Split it by smaller faces, or by curves drawn on it.", [.. chosen, by, edge]);
-            }
+            return Rough(rough.Edge, rough.Edge.Tolerance, rough.Faces);
         }
         if (tools.Length > 0 && Lost(chosen, places, tools, [.. met!.Shape.AllEdges().Where(static e => !e.IsDegenerate && e.TryGetCurve(out _, out _))]) is { } lost)
         {
@@ -160,12 +156,19 @@ public static class FaceSplits
                            + "Split it in two steps, by smaller faces, or by curves drawn on it.", [.. chosen, by]);
         }
 
-        Result<ShapeWithHistory<Shape>> splitting = BooleanOperations.Split([shape], [.. cut.Select(static c => (Shape)c.Edge)], Apart);
+        Result<ShapeWithHistory<Shape>> splitting = Apiece(shape, chosen, cut, onSeams);
         if (!splitting.TryGetValue(out ShapeWithHistory<Shape>? built))
         {
             return splitting;
         }
         var warnings = new List<Diagnostic>(splitting.Diagnostics);
+        foreach ((Edge edge, List<int> holders) in cut)
+        {
+            if (built.History.Modified(edge).Select(static e => e.As<Edge>()).FirstOrDefault(e => IsRough(e, given, chosen[holders[0]])) is { IsDefault: false } image)
+            {
+                return Rough(edge, image.Tolerance, holders);
+            }
+        }
 
         // Pieces that meet along a seam the cut doesn't cover are one piece
         List<Edge> joints = Joints(built, chosen, onSeams);
@@ -200,7 +203,92 @@ public static class FaceSplits
                 .WithShapes([chosen[i]]));
         }
         return Result<ShapeWithHistory<Shape>>.Success(built, [.. warnings]);
+
+        Result<ShapeWithHistory<Shape>> Rough(Edge edge, double within, List<int> holders) => Refused(string.Create(CultureInfo.InvariantCulture,
+            $"The face at {At(chosen[holders[0]])} can't be split so: the cut at {Text(Middle(edge))} is known only to within {within:G3}, too roughly for the pieces to be right. ")
+            + "Split it by smaller faces, or by curves drawn on it more finely.", [.. chosen, by, edge]);
     }
+
+    // The shape split by the cut, each body of it that a cut is on apart from the others. Bodies that only touch share no edge or corner, and
+    // splitting one would put the cut in the faces of the other where they lie together
+    private static Result<ShapeWithHistory<Shape>> Apiece(Shape shape, List<Face> chosen, List<(Edge Edge, List<int> Faces)> cut, List<Edge> onSeams)
+    {
+        var units = new List<Shape>();
+        Unpack(shape, units);
+        // The least unit each is joined to
+        int[] body = [.. Enumerable.Range(0, units.Count)];
+        var corners = new Dictionary<Shape, int>(ShapeComparer.Same);
+        for (int i = 0; i < units.Count; i++)
+        {
+            foreach (Vertex corner in units[i].AllVertices())
+            {
+                if (!corners.TryAdd(corner, i) && body[corners[corner]] != body[i])
+                {
+                    (int one, int other) = (Math.Min(body[corners[corner]], body[i]), Math.Max(body[corners[corner]], body[i]));
+                    body = [.. body.Select(k => k == other ? one : k)];
+                }
+            }
+        }
+        if (body.All(static k => k == 0))
+        {
+            return BooleanOperations.Split([shape], [.. cut.Select(static c => (Shape)c.Edge)], Apart);
+        }
+        int[] bodyOf = [.. chosen.Select(f => body[units.FindIndex(u => u.AllFaces().Any(o => o.IsSame(f)))])];
+        // A cut on two bodies is a cut of each
+        for (int k = cut.Count - 1; k >= 0; k--)
+        {
+            (Edge edge, List<int> faces) = cut[k];
+            int[][] apart = [.. faces.GroupBy(i => bodyOf[i]).Select(static g => g.ToArray())];
+            cut[k] = (edge, [.. apart[0]]);
+            foreach (int[] others in apart.Skip(1))
+            {
+                Edge copy = FaceLoops.Copied(edge);
+                copy.TShape()?.FreezeGraph();
+                cut.Add((copy, [.. others]));
+                if (onSeams.Contains(edge))
+                {
+                    onSeams.Add(copy);
+                }
+            }
+        }
+        var made = units.Select(static u => (List<Shape>)[u]).ToList();
+        ShapeHistory history = ShapeHistory.Empty;
+        var said = new List<Diagnostic>();
+        foreach (IGrouping<int, Edge> edges in cut.GroupBy(c => bodyOf[c.Faces[0]], static c => c.Edge).ToArray())
+        {
+            int[] own = [.. Enumerable.Range(0, units.Count).Where(i => body[i] == edges.Key)];
+            Result<ShapeWithHistory<Shape>> split = BooleanOperations.Split([own.Length == 1 ? units[own[0]] : Compound.Create(own.Select(i => units[i]))], [.. edges.Select(static e => (Shape)e)], Apart);
+            if (!split.TryGetValue(out ShapeWithHistory<Shape>? one))
+            {
+                return split;
+            }
+            said.AddRange(split.Diagnostics);
+            foreach (int i in own)
+            {
+                made[i] = [];
+            }
+            Unpack(one.Shape, made[own[0]]);
+            history = history.Then(one.History);
+        }
+        return Result<ShapeWithHistory<Shape>>.Success(new ShapeWithHistory<Shape>(Compound.Create(made.SelectMany(static m => m)), history), [.. said]);
+
+        static void Unpack(Shape shape, List<Shape> into)
+        {
+            if (shape.Type != ShapeKind.Compound)
+            {
+                into.Add(shape);
+                return;
+            }
+            foreach (Shape child in shape.Children)
+            {
+                Unpack(child, into);
+            }
+        }
+    }
+
+    // Whether a piece of the cut is known too roughly for the size of the face it is in: such a one makes slivers, or pieces that lie on both
+    // sides of what splits them
+    private static bool IsRough(Edge now, double given, Face face) => now.Tolerance > Math.Max(1e-5, 5e-5 * Size(face)) + 10 * Math.Max(face.Tolerance, given);
 
     // Every piece of the cut divides the faces it is inside: on its two sides are pieces that no seam joins again. Else why not
     private static Diagnostic? Loose(List<Face> chosen, Place[] places, List<(Edge Edge, List<int> Faces)> cut, List<Edge> onSeams, ShapeWithHistory<Shape> built, List<Edge> joints)
@@ -301,8 +389,11 @@ public static class FaceSplits
             if (each.All(static e => e is not null))
             {
                 double sum = each.Sum(static e => e!.Value.Area), off = 1e-6 * Math.Abs(all.Area) + all.Slack + each.Sum(static e => e!.Value.Slack);
-                return Math.Abs(sum - all.Area) <= off ? null : Diagnostic.Error(DiagnosticCode.InvalidResult, string.Create(CultureInfo.InvariantCulture,
-                    $"The split shape is wrong: the {(pieces.Count == 1 ? "face" : $"{pieces.Count} pieces of the face")} at {At(face)} cover {sum / all.Area:P4} of it.")).WithShapes([face]);
+                if (Math.Abs(sum - all.Area) <= off)
+                {
+                    return null;
+                }
+                // An outline whose ends don't quite meet, as an imported one's, measures otherwise once it is moved by a period: the areas decide
             }
         }
         double before = face.IntegrateAreaOrThrow(), after = pieces.Sum(static p => p.IntegrateAreaOrThrow());
@@ -862,7 +953,7 @@ public static class FaceSplits
                 if (over >= 0 && !all.Any(f => DistanceTo(f, p) <= near + f.Tolerance))
                 {
                     return Diagnostic.Error(FeatureDiagnostics.NotSplit, string.Create(CultureInfo.InvariantCulture,
-                        $"The face at {At(chosen[over])} can't be split so: a curve given to split by passes over it without lying on it, being {DistanceTo(chosen[over], p):G4} away at {Text(p)}. {OwnCurve}; a curve off the face can be projected onto it first."))
+                        $"The face at {At(chosen[over])} can't be split so: a curve given to split by passes over it without lying on it, being {DistanceTo(chosen[over], p):G4} away at {Text(p)}. {OwnCurve}; a curve off the face can be projected onto it first, to within 1e-6."))
                         .WithShapes([chosen[over], line]);
                 }
             }
@@ -979,7 +1070,7 @@ public static class FaceSplits
             string reach = touches ? "the curve only touches or crosses it at a point"
                 : off <= 1e-6 ? "the curve lies on it, but no part of it was found inside it"
                 : string.Create(CultureInfo.InvariantCulture, $"the curve doesn't lie on it, being up to {off:G4} away");
-            return $"{which} divided: {reach}. {OwnCurve}; a curve off the face can be projected onto it first.";
+            return $"{which} divided: {reach}. {OwnCurve}; a curve off the face can be projected onto it first, to within 1e-6.";
         }
         double gap = Compound.Create(chosen.Select(static f => (Shape)f)).Distance(by).TryGetValue(out DistanceResult? far) ? far.Value : double.NaN;
         return touches || gap <= Tolerances.Linear
@@ -1014,6 +1105,9 @@ public static class FaceSplits
         private readonly Edge[] _seams = Seams(face);
         private readonly FaceParameterClassifier _classifier = face.ParameterClassifier();
 
+        // The face's edges, each with a box that has all points on it
+        private readonly (Edge Edge, BoundingBox Box)[] _edges = [.. face.AllEdges().Where(static e => !e.IsDegenerate).Select(static e => (e, e.BoundsOrThrow(optimal: false).Enlarged(e.Tolerance + 1e-6)))];
+
         private readonly BoundingBox _box = face.BoundsOrThrow(optimal: false).Enlarged(1e-5 + face.Tolerance);
 
         // Whether the edge's points are where the face is, before anything dearer is asked
@@ -1036,7 +1130,7 @@ public static class FaceSplits
             }
             // On a surface with hills the place found can be on another one than the point's; the distance to the face itself is surer
             return face.TryGetSurface(out Surface? surface) && surface is not ElementarySurface && DistanceTo(face, point) <= 1e-5 + face.Tolerance
-                   && !face.AllEdges().Any(e => !e.IsDegenerate && DistanceTo(e, point) <= e.Tolerance);
+                   && !OnEdge(point);
         }
 
         // Whether a point is off the face by more than a gap, and over the inside of it
@@ -1047,11 +1141,13 @@ public static class FaceSplits
             return off > gap + face.Tolerance && Holds(at, surface!.Evaluate(at.X, at.Y));
         }
 
+        private bool OnEdge(Point3D point) => _edges.Any(e => e.Box.Contains(point) && DistanceTo(e.Edge, point) <= e.Edge.Tolerance);
+
         private bool Holds(Point2D at, Point3D point)
         {
             return _classifier.Classify(at).TryGetValue(out Containment where) && where == Containment.In
                    // On an edge in space, whatever the parameters' tolerance says
-                   && !face.AllEdges().Any(e => !e.IsDegenerate && DistanceTo(e, point) <= e.Tolerance);
+                   && !OnEdge(point);
         }
     }
 }

@@ -166,6 +166,18 @@ internal static class FaceLoops
         return holes.Count < loops.Count ? holes : [];
     }
 
+    /// <summary>A forward edge of the same curves and corners as another, not yet frozen.</summary>
+    internal static Edge Copied(Edge edge)
+    {
+        var builder = new BrepBuilder();
+        Edge copy = ShapeCasts.Edge(As(edge, false).EmptyCopied());
+        foreach (Shape vertex in new Iterates(As(edge, false)))
+        {
+            builder.Add(copy, vertex);
+        }
+        return copy;
+    }
+
     // ---- holes a seam crosses ----
 
     /// <summary>
@@ -513,12 +525,7 @@ internal static class FaceLoops
         {
             if (!copies.TryGetValue(edge, out Edge copy))
             {
-                copy = ShapeCasts.Edge(As(edge, false).EmptyCopied());
-                foreach (Shape vertex in new Iterates(As(edge, false)))
-                {
-                    builder.Add(copy, vertex);
-                }
-                copies[edge] = copy;
+                copies[edge] = copy = Copied(edge);
             }
             Curve2D? forward = null, reversed = null;
             foreach (var (use, curve, _, _) in left.Where(l => l.Use.IsSame(edge)))

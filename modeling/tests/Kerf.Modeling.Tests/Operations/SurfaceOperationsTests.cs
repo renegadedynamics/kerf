@@ -765,6 +765,60 @@ public class SurfaceOperationsTests
         }
     }
 
+    // A neighbour that shares only the edge's corner is met by the strip close to the edge
+    [Theory]
+    [InlineData(40)]
+    [InlineData(1)]
+    public void A_strip_doesnt_run_through_a_face_that_shares_its_corner(double distance)
+    {
+        Face square = Get(FillOutline(Of(Line(0, 0, 0, 10, 0, 0), Line(10, 0, 0, 10, 10, 0), Line(10, 10, 0, 0, 10, 0), Line(0, 10, 0, 0, 0, 0)))).Faces()[0];
+        Face leaf = Get(FillOutline(Of(Line(10, 10, 0, 0, 10.02, 3), Line(0, 10.02, 3, 0, 10.02, -3), Line(0, 10.02, -3, 10, 10, 0)))).Faces()[0];
+        Shape joined = Kerf.Booleans.BooleanOperations.Fuse([square], [leaf], new() { Simplify = false }).Value.Shape;
+        Sketch sheet = new([.. joined.AllFaces().Select(static f => (Shape)f)]);
+        Edge top = NearestTo(sheet, 5, 10, 0);
+        Assert.Equal(1, sheet.Faces().Count(f => f.Edges().Any(e => e.IsSame(top))));
+        Refused(ExtendSheet(sheet, top, distance), ConstructionDiagnostics.ExtendFailed, "meet");
+    }
+
+    // A body that only touches the face split is left as it was, corner for corner
+    [Fact]
+    public void A_body_beside_the_cut_is_left_alone()
+    {
+        Part two = new([Block().Solids()[0], (At(4, 0, 10) * (Part)new Box(6, 12, 10, align: Align.Minimum)).Solids()[0]]);
+        Face top = two.Faces().Single(f => Math.Abs(f.Center().Z - 10) < 1e-9 && f.Area > 1000);
+        Part split = Get(SplitFaces(two, [top], Of(Line(-20, 5, 10, 60, 5, 10))));
+        Assert.Equal(13, split.Faces().Count);
+        Assert.Equal(two.Solids()[1].Edges().Count, split.Solids()[1].Edges().Count);
+        Assert.True(split.Solids()[1].IsSame(two.Solids()[1]));
+        Near(two.Volume, split.Volume, 1e-6);
+        // Both touching faces given: each is divided
+        Face under = two.Faces().Single(f => Math.Abs(f.Center().Z - 10) < 1e-9 && f.Area < 1000);
+        Assert.Equal(14, Get(SplitFaces(two, [top, under], Of(Line(-20, 5, 10, 60, 5, 10)))).Faces().Count);
+    }
+
+    [Fact]
+    public void A_curve_beside_a_splitting_face_isnt_dropped()
+    {
+        Part block = Block();
+        Sketch wall = At(12, 15, 10) * (Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(90), Angle.FromDegrees(0)) * (Sketch)new Rectangle(90, 90));
+        Shape Both(double z) => Compound.Create([(Shape)wall, (Shape)Ring(25, 15, z, 5)]);
+        Refused(SplitFaces(block, [Top(block)], new Curve([Ring(25, 15, 12, 5)])), ModelingDiagnostics.NotSplit, "lie on it");
+        Refused(SplitFaces(block, [Top(block)], new Sketch([.. Both(12).AllFaces().Select(static f => (Shape)f), .. Both(12).AllEdges().Where(static e => e.ToCurve().Length > 31 && e.ToCurve().Length < 32).Select(static e => (Shape)e)])),
+            ModelingDiagnostics.NotSplit, "passes over it without lying on it");
+    }
+
+    // The axis is the limit however much more is asked for
+    [Theory]
+    [InlineData(29)]
+    [InlineData(30)]
+    [InlineData(100)]
+    public void The_limit_at_the_axis_is_the_same_whatever_is_asked(double distance)
+    {
+        var line = BSplineCurve3D.Interpolate([new(20, 0, 0), new(5, 0, 15), new(-10, 0, 30)]).Value;
+        Sketch sheet = new([Face.FromSurface(new RevolutionSurface(line, Axis3D.ZAxis), (new Interval(0, 2 * Math.PI), new Interval(0, 1.0 / 3))).Value]);
+        Near(20 * Math.Sqrt(2) - line.Evaluate(1.0 / 3).DistanceTo(line.Evaluate(0)), Limit(ExtendSheet(sheet, sheet.Edges().MaxBy(e => e.Center().Z), distance)), 1e-4);
+    }
+
     // What doesn't split a face is never dropped beside what does: along the face's own seam, or passing over it
     [Fact]
     public void A_stray_beside_a_good_cut_is_refused()

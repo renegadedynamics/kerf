@@ -179,25 +179,37 @@ public static class SurfaceExtend
             }
         }
 
-        // The strip meets the sheet in the edge and nowhere else. A face that has a corner of the edge is asked of the strip from a
-        // little way out, as it meets the strip there; any other of all of it
+        // The strip meets the sheet in the edge and nowhere else. The face itself is asked in its own parameters, and from a little way out. Another
+        // face that has a corner of the edge meets the strip there: it is asked of all the strip but a small box at that corner
         double loose = Math.Max(tolerance, Math.Max(first.Tolerance, last.Tolerance));
-        double little = Math.Min(distance / 2, Math.Max(Math.Max(1e-5, 4 * loose), 1e-3 * distance)), near = Math.Min(MeetingGap, little / 4);
+        double little = Math.Min(distance / 2, Math.Max(Math.Max(1e-5, 4 * loose), 1e-3 * distance)), near = Math.Min(MeetingGap, little / 100);
+        double box = Math.Min(distance / 2, Math.Max(1e-5, 4 * loose));
         Face strip = Patch(forward, reach, 0), beyond = Patch(forward, reach, little / distance);
+        if (OutlineIn(forward, reach, edge))
+        {
+            return Crossing(edge, face, distance);
+        }
         foreach (Face other in sheet.AllFaces())
         {
-            bool beside = other.AllVertices().Any(v => v.IsSame(first) || v.IsSame(last));
-            // Within a few tolerances of the edge there is no telling what meets what, but for the face itself, asked in its own parameters
-            if (beside && !other.IsSame(face) && distance >= 1e-5 && distance < 10 * loose)
+            bool atFirst = other.AllVertices().Any(v => v.IsSame(first)), atLast = other.AllVertices().Any(v => v.IsSame(last)), own = other.IsSame(face);
+            // Within a few tolerances of the edge there is no telling what meets what
+            if ((atFirst || atLast) && distance < 10 * loose)
             {
+                if (own || distance < 1e-5)
+                {
+                    continue;
+                }
                 return Result<ShapeWithHistory<Shape>>.Failure(Diagnostic.Error(ConstructionDiagnostics.ExtendFailed, string.Create(CultureInfo.InvariantCulture,
                     $"The face can't be extended by {distance:G6} at this edge: its corners are known only to within {loose:G3}, and whether the sheet's other face there is met can't be told. Extend it by {10 * loose:G3} or more.")).WithShapes([edge, face, other]));
             }
-            if (beside && distance < 10 * loose && other.IsSame(face) && OutlineIn(forward, reach, edge))
+            // The face itself lies in the strip's surface, so there it is only how near it comes
+            if (own ? Nears(Patch(forward, reach, box / distance), other, box / 1000) || (!IsSimple(face) && Meets(beyond, other, near))
+                : atFirst || atLast ? Meets(beyond, other, near) : Meets(strip, other, MeetingGap))
             {
                 return Crossing(edge, face, distance);
             }
-            if (!(beside && distance < 10 * loose) && Meets(beside ? beyond : strip, other, beside ? near : MeetingGap))
+            if (!own && (atFirst || atLast) && (Nears(Patch(forward, reach, box / distance), other, box / 1000)
+                || Nears(Patch(forward, reach, 0, atFirst ? Little(forward, reach.First, reach.Last, box) : 0, atLast ? 1 - Little(forward, reach.Last, reach.First, box) : 1), other, box / 1000)))
             {
                 return Crossing(edge, face, distance);
             }
@@ -290,10 +302,12 @@ public static class SurfaceExtend
     }
 
     // What is added past the edge, from a part of the way out
-    private static Face Patch(Face forward, Reach reach, double from)
+    private static Face Patch(Face forward, Reach reach, double from, double start = 0, double end = 1)
     {
         forward.TryGetSurface(out Surface? surface);
-        Point2D[] corners = [reach.First + reach.Way * from, reach.Last + reach.Way * from, reach.Last + reach.Way, reach.First + reach.Way];
+        Vector2D along = reach.Last - reach.First;
+        (Point2D first, Point2D last) = (start > 0 ? reach.First + along * start : reach.First, end < 1 ? reach.First + along * end : reach.Last);
+        Point2D[] corners = [first + reach.Way * from, last + reach.Way * from, last + reach.Way, first + reach.Way];
         if (surface is PlaneSurface)
         {
             return Wire.Polygon([.. corners.Select(c => surface.Evaluate(c.X, c.Y))], closed: true).TryGetValue(out Wire outline)
@@ -303,6 +317,23 @@ public static class SurfaceExtend
         return Face.FromSurface(surface!, (Range(static c => c.X), Range(static c => c.Y))).TryGetValue(out Face made)
             ? made : throw new InvalidOperationException("A patch of the surface couldn't be made.");
     }
+
+    // The part of an edge, from one of its ends towards the other, that is a length away in space; no more than half of it
+    private static double Little(Face forward, Point2D from, Point2D to, double length)
+    {
+        forward.TryGetSurface(out Surface? surface);
+        Point3D corner = surface!.Evaluate(from.X, from.Y);
+        double part = 1e-9;
+        while (part < 0.5 && (from + (to - from) * part) is var p && surface.Evaluate(p.X, p.Y).DistanceTo(corner) < length)
+        {
+            part *= 1.5;
+        }
+        return Math.Min(part, 0.5);
+    }
+
+    // Whether two faces come within a gap of each other by their distance alone, however shallow the angle between them
+    private static bool Nears(Face a, Face b, double gap) =>
+        a.BoundsOrThrow(optimal: false).Enlarged(1e-6 + gap).Intersects(b.BoundsOrThrow(optimal: false)) && (!a.Distance(b).TryGetValue(out DistanceResult? apart) || apart.Value <= gap);
 
     private static double DistanceTo(Edge edge, Point3D point) =>
         edge.Distance(Vertex.VertexAt(point)).TryGetValue(out DistanceResult? found) ? found.Value : double.PositiveInfinity;
@@ -354,9 +385,13 @@ public static class SurfaceExtend
         double Free() => FreeRound(forward, edge, alongU, start, way, low, high, alongU ? surface.VPeriod : surface.UPeriod);
 
         bool atAxis = false;
-        (double End, double Most) ToAxis(RevolutionSurface turned, (double End, double Most) along, double from, int out1)
+        (double End, double Most) ToAxis(RevolutionSurface turned, double from, int out1)
         {
-            if (AxisMet(turned, from, out1, along.End) is not { } met)
+            double? round = turned.IsVPeriodic ? Free() : null;
+            (double End, double Most) along = Along(turned.BasisCurve, round, from, out1, distance);
+            // Asked for more than all there is of the curve, all of that is looked over
+            double far = along.End == from && along.Most > 0 && double.IsFinite(along.Most) ? Along(turned.BasisCurve, round, from, out1, along.Most * (1 - 1e-9)).End : along.End;
+            if (AxisMet(turned, from, out1, far) is not { } met)
             {
                 return along;
             }
@@ -370,7 +405,7 @@ public static class SurfaceExtend
             SphericalSurface sphere => (start + way * distance / sphere.Radius, (Math.PI / 2 - way * start) * sphere.Radius),
             ToroidalSurface torus => (start + way * distance / torus.MinorRadius, Free() * torus.MinorRadius),
             ExtrusionSurface => (start + way * distance, double.PositiveInfinity),
-            RevolutionSurface turned => ToAxis(turned, Along(turned.BasisCurve, turned.IsVPeriodic ? Free() : null, start, way, distance), start, way),
+            RevolutionSurface turned => ToAxis(turned, start, way),
             _ => null,
         } : surface switch
         {
