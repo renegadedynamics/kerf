@@ -12,10 +12,15 @@ internal sealed partial class MeasurementGauss
     // The least intervals an arc has, all told and for each V span of the surface, to be taken in runs
     private const int CrowdedFrom = 256, CrowdedForEachSpan = 8;
 
-    // The most intervals in a run; how many points the lines over the whole face have past the face's own order, and gain at each
-    // try; and how much of a U span a run may cover from its first point
-    private const int LongestRun = 64, MorePoints = 3;
+    // The most intervals in a run, and how much of a U span a run may cover from its first point
+    private const int LongestRun = 64;
     private const double RunReach = 0.25;
+
+    // How often an interval that misses its share is halved
+    private const int MostHalvings = 8;
+
+    // How many more points a short line, and the arc, may have than the least
+    private const int MostMorePoints = 3;
 
     // For the tests: arcs taken in runs on this thread (counted while s_counting is set), and whether none is
     [ThreadStatic]
@@ -27,75 +32,195 @@ internal sealed partial class MeasurementGauss
     /// The part of the figure the arc loaded gives, taken in runs of its intervals (decision 89217). The integral over the arc of
     /// F(u, v) dv, F being the integral along U from the face's first, is over a run that of F(u0, v) dv, which depends only on
     /// the run's ends, and that of F(u, v) - F(u0, v), whose lines reach only from u0 to the arc. So the lines over the whole
-    /// face are drawn for each run, not for each interval, while every interval still has points of its own. Each integral is
-    /// taken at two orders, and the differences summed are the error; both orders rise with the precision asked, so a finer
-    /// integration is never the same points again.
+    /// face are drawn for each run, not for each interval, while every interval still has points of its own. Each part is
+    /// taken at an order and at half as many points again, and the differences summed are the error: of the mass and of the
+    /// moments, these against the face's reach. The orders differ from
+    /// one precision to the next finer, so a confirming integration isn't the same points again. Not on a plane, cylinder, cone,
+    /// sphere or torus: a point on one costs less than one on the arc, so runs gain nothing, and no finer integration confirms it.
     /// </summary>
-    /// <returns>False where the precision isn't met: nothing is to be taken from it.</returns>
+    /// <returns>False where the precision isn't met, or not in three quarters of the evaluations the ordinary integration would take: nothing
+    /// is to be taken from it.</returns>
     private bool TryCrowdedArc(FaceIntegrand surface, NCollection_Array1<double> lKnots, double l1, double l2, double[] uSpans,
-                               double[] vSpans, double narrowU, int uOrder, in Point3D location, double epsilon, double least,
-                               ReadOnlySpan<double> coeff, bool isByPoint, out Inertia part, out double error)
+                               double[] vSpans, double narrowU, int uOrder, int lOrder, double share, in Point3D location, double epsilon,
+                               double least, ReadOnlySpan<double> coeff, bool isByPoint, out Inertia part, out double error)
     {
         part = default;
         error = 0.0;
         int intervals = lKnots.Length() - 1;
-        if (_isInf || s_neverCrowded || intervals < CrowdedFrom || intervals < CrowdedForEachSpan * (vSpans.Length - 1) || !surface.ArcIsSpline
+        if (_isInf || s_neverCrowded || surface.IsElementary || intervals < CrowdedFrom || intervals < CrowdedForEachSpan * (vSpans.Length - 1) || !surface.ArcIsSpline
             || lKnots.First() != l1 || lKnots.Last() != l2)
         {
             return false;
         }
 
-        // From 1e-6 one point more for each figure asked
-        int finer = Math.Clamp(RealToInt(Math.Ceiling(-Math.Log10(epsilon) - 1e-9)) - 5, 0, 7);
-        surface.Bounds(out double u1, out double u2, out double v1, out double v2);
-        var runs = new Runs
+        // What each way costs, in evaluations of the surface: the ordinary one at least its two orders on every interval that moves
+        // in V, over as many U spans as its lines cross; first by a few points of the arc
+        int odd = RealToInt(Math.Ceiling(-Math.Log10(epsilon) - 1e-9)) % 2, order = uOrder + 2 + odd;
+        int along = Math.Max(2, surface.ArcDegree + odd), near = 2;
+        double perSpan = (lOrder + RealToInt(Math.Ceiling(ERROR_ALGEBR_RATIO * lOrder))) * (double)(uOrder + RealToInt(Math.Ceiling(ERROR_ALGEBR_RATIO * uOrder)));
+        double perLine = order * (double)order + Half(order) * (double)Half(order);
+        if (Half(order) > Gpm || Half(along + MostMorePoints) > Gpm || !WorthRuns(surface, lKnots, uSpans, perSpan, PerInterval(along, near), perLine))
         {
-            Surface = surface, L = lKnots, USpans = uSpans, VSpans = vSpans, NarrowU = narrowU, Location = location, IsByPoint = isByPoint,
-            U1 = u1, U2 = u2, V1 = v1, V2 = v2,
-            Along = GaussRule.Pair(surface.ArcDegree + finer - 1, surface.ArcDegree + finer),
-            Short = GaussRule.Pair(2 + finer, 3 + finer),
-        };
-
-        // The short lines, which every interval has
-        var ends = new List<(int From, int To, double U0)>();
-        double close = 0.0;
-        for (int i = 1; i <= intervals;)
-        {
-            int to = runs.End(i, Math.Min(intervals + 1, i + LongestRun));
-            double u0 = runs.At((i + to) / 2).X;
-            ends.Add((i, to, u0));
-            close += FromItsLine(runs, i, to, u0, coeff, ref part);
-            i = to;
+            return false;
         }
 
-        // The long ones, a few for each run: of more points until the precision is met
-        for (int order = uOrder + MorePoints + finer; ; order += MorePoints)
+        var runs = new Runs(surface, lKnots, uSpans, vSpans, narrowU, location, isByPoint, coeff,
+                            GaussRule.Of(along), GaussRule.Of(Half(along)), GaussRule.Of(near), GaussRule.Of(Half(near)));
+        List<(int From, int To, double U0)> ends = runs.Ends();
+
+        double ordinary = 0.0, longSpans = 0.0;
+        for (int i = 1; i <= intervals; i++)
         {
-            if (order + 2 > Gpm)
+            ordinary += runs.Moves(i) ? perSpan * runs.SpansTo(runs.Knots[i - 1].X) : 0.0;
+        }
+
+        foreach ((int _, int _, double u0) in ends)
+        {
+            longSpans += runs.SpansTo(u0);
+        }
+
+        double room = 0.75 * ordinary, spent = longSpans * perLine;
+        if (intervals * PerInterval(along, near) + spent > 0.5 * ordinary)
+        {
+            return false;
+        }
+
+        // How large the figure is, by a few points of the long lines; and by a few of the intervals, how few points do for the short
+        // lines, which every interval has: where it would take too many that is found out here, for little
+        Inertia lines = default;
+        foreach ((int From, int To, double U0) run in ends)
+        {
+            AddAndRestoreInertia(OfItsLine(runs, GaussRule.Of(3), run), ref lines);
+        }
+
+        double enough = 0.25 * share * Math.Max(least, Math.Abs(lines.Mass) * epsilon);
+        int samples = Math.Min(32, intervals / 16);
+        for (int more = 0; Sampled(runs, ends, samples) > enough;)
+        {
+            spent += samples * PerInterval(along, near);
+            (along, near) = more % 2 == 0 ? (along, near + 1) : (along + 1, near);
+            if (++more > 2 * MostMorePoints || spent + intervals * PerInterval(along, near) > 0.5 * ordinary)
             {
                 return false;
             }
 
-            GaussRule[] rules = GaussRule.Pair(order, order + 2);
-            Inertia lines = default;
-            error = close;
-            foreach ((int From, int To, double U0) run in ends)
+            runs = runs.With(GaussRule.Of(along), GaussRule.Of(Half(along)), GaussRule.Of(near), GaussRule.Of(Half(near)));
+        }
+
+        double perInterval = PerInterval(along, near);
+        spent += (samples + intervals) * perInterval;
+        var pieces = new List<(double From, double To, double U0, int Halved, Inertia Part, double Error)>(intervals);
+        foreach ((int from, int to, double u0) in ends)
+        {
+            for (int i = from; i < to; i++)
             {
-                error += OfItsLine(runs, rules, run.From, run.To, run.U0, coeff, ref lines);
+                Inertia piece = FromItsLine(runs, lKnots[i], lKnots[i + 1], u0, out double off);
+                pieces.Add((lKnots[i], lKnots[i + 1], u0, 0, piece, off));
+            }
+        }
+
+        // The long lines, a few for each run, of half as many points again until each run meets its share
+        var last = new Inertia[ends.Count];
+        var misses = new double[ends.Count];
+        Array.Fill(misses, double.PositiveInfinity);
+        double fair = 0.0;
+        for (int i = 0; i < ends.Count; i++)
+        {
+            last[i] = OfItsLine(runs, GaussRule.Of(order), ends[i]);
+        }
+
+        while (true)
+        {
+            order = Half(order);
+            GaussRule rule = GaussRule.Of(order);
+            double far = 0.0, close = 0.0;
+            Inertia whole = default;
+            for (int i = 0; i < ends.Count; i++)
+            {
+                if (misses[i] > fair)
+                {
+                    Inertia run = OfItsLine(runs, rule, ends[i]);
+                    misses[i] = Off(run, last[i], runs.Reach);
+                    last[i] = run;
+                }
+
+                far += misses[i];
+                AddAndRestoreInertia(last[i], ref whole);
             }
 
-            double sum = part.Mass + lines.Mass;
-            double allowed = 0.9 * Math.Max(least, Math.Abs(sum) * epsilon);
-            if (!double.IsFinite(error) || close > allowed)
+            foreach ((double _, double _, double _, int _, Inertia piece, double off) in pieces)
+            {
+                AddAndRestoreInertia(piece, ref whole);
+                close += off;
+            }
+
+            double allowed = share * Math.Max(least, Math.Abs(whole.Mass) * epsilon);
+            if (!double.IsFinite(far + close))
             {
                 return false;
             }
 
-            if (error <= allowed)
+            // An interval long beside the rest, or a bend in the arc, in halves
+            while (close > 0.5 * allowed)
             {
-                AddAndRestoreInertia(lines, ref part);
+                double each = 0.25 * allowed / pieces.Count;
+                int count = pieces.Count;
+                bool halved = false;
+                close = 0.0;
+                for (int i = 0; i < count; i++)
+                {
+                    var (from, to, u0, halvings, piece, off) = pieces[i];
+                    if (off > each && halvings < MostHalvings)
+                    {
+                        spent += 2 * perInterval;
+                        if (spent > room)
+                        {
+                            return false;
+                        }
+
+                        halved = true;
+                        double middle = 0.5 * (from + to);
+                        Inertia first = FromItsLine(runs, from, middle, u0, out double e1), second = FromItsLine(runs, middle, to, u0, out double e2);
+                        pieces[i] = (from, middle, u0, halvings + 1, first, e1);
+                        pieces.Add((middle, to, u0, halvings + 1, second, e2));
+                        off = e1 + e2;
+                    }
+
+                    close += off;
+                }
+
+                if (!halved)
+                {
+                    return false;
+                }
+            }
+
+            if (far + close <= allowed)
+            {
+                error = far + close;
                 break;
             }
+
+            fair = 0.5 * allowed / ends.Count;
+            for (int i = 0; i < ends.Count; i++)
+            {
+                spent += misses[i] > fair ? runs.SpansTo(ends[i].U0) * (double)Half(order) * Half(order) : 0.0;
+            }
+
+            if (Half(order) > Gpm || spent > room)
+            {
+                return false;
+            }
+        }
+
+        foreach (Inertia run in last)
+        {
+            AddAndRestoreInertia(run, ref part);
+        }
+
+        foreach ((double _, double _, double _, int _, Inertia piece, double _) in pieces)
+        {
+            AddAndRestoreInertia(piece, ref part);
         }
 
         if (s_counting)
@@ -106,165 +231,295 @@ internal sealed partial class MeasurementGauss
         return true;
     }
 
-    // Two Gauss rules, the second of more points
-    private readonly record struct GaussRule(math_Vector Points, math_Vector Weights, int Order)
+    // Whether runs would take under half the evaluations of the ordinary integration, by a few points along the arc: most arcs that
+    // aren't worth it are told here, for less than the arc's own points cost
+    private static bool WorthRuns(FaceIntegrand surface, NCollection_Array1<double> lKnots, double[] uSpans, double perSpan, double perInterval, double perLine)
     {
-        public static GaussRule[] Pair(int first, int second) => [Of(first), Of(second)];
-
-        private static GaussRule Of(int order)
+        const int Samples = 32;
+        int intervals = lKnots.Length() - 1, step = intervals / Samples;
+        surface.Bounds(out double u1, out double u2, out _, out _);
+        double ordinary = 0.0, lines = 0.0, travel = 0.0, before = double.NaN;
+        for (int i = 1; i <= Samples; i++)
         {
-            var rule = new GaussRule(new math_Vector(1, order), new math_Vector(1, order), order);
-            NumericTables.GaussPoints(order, rule.Points);
-            NumericTables.GaussWeights(order, rule.Weights);
-            return rule;
+            int at = 1 + (i - 1) * step;
+            surface.D12d(0.5 * (lKnots[at] + lKnots[at + 1]), out Point2D p, out Vector2D d);
+            double u = Math.Clamp(p.X, u1, u2);
+            int spans = Runs.Cell(uSpans, u) - Runs.Cell(uSpans, u1) + 1;
+            ordinary += Math.Abs(d.Y) > Runs.Still ? spans * perSpan : 0.0;
+            lines += spans * perLine;
+            int cell = Runs.Cell(uSpans, u);
+            travel += double.IsNaN(before) ? 0.0 : Math.Abs(u - before) / (RunReach * (uSpans[cell + 1] - uSpans[cell]));
+            before = u;
+        }
+
+        double runs = Math.Max(travel, intervals / (double)LongestRun);
+        return intervals * perInterval + runs * lines / Samples <= 0.5 * intervals * ordinary / Samples;
+    }
+
+    // What the short lines of so many of the intervals miss, for all of them; the few worst left out, as those are halved
+    private double Sampled(in Runs runs, List<(int From, int To, double U0)> ends, int samples)
+    {
+        var misses = new double[samples];
+        int intervals = runs.L.Length() - 1, run = 0;
+        for (int k = 0; k < samples; k++)
+        {
+            int i = 1 + (int)((k + 0.5) * intervals / samples);
+            while (i >= ends[run].To)
+            {
+                run++;
+            }
+
+            FromItsLine(runs, runs.L[i], runs.L[i + 1], ends[run].U0, out misses[k]);
+        }
+
+        Array.Sort(misses);
+        return misses.AsSpan(0, samples - samples / 16).ToArray().Sum() * intervals / samples;
+    }
+
+    // The evaluations of the surface an interval's short lines take, at both orders
+    private static double PerInterval(int along, int near) => along * near + Half(along) * (double)Half(near);
+
+    // Half as many points again
+    private static int Half(int order) => (3 * order + 1) / 2;
+
+    // How far one figure is from another: its mass, and its moments against the reach they are taken over
+    private static double Off(in Inertia a, in Inertia b, double reach)
+    {
+        double first = Math.Max(Math.Abs(a.Ix - b.Ix), Math.Max(Math.Abs(a.Iy - b.Iy), Math.Abs(a.Iz - b.Iz)));
+        double second = Math.Max(Math.Max(Math.Abs(a.Ixx - b.Ixx), Math.Max(Math.Abs(a.Iyy - b.Iyy), Math.Abs(a.Izz - b.Izz))),
+                                 Math.Max(Math.Abs(a.Ixy - b.Ixy), Math.Max(Math.Abs(a.Ixz - b.Ixz), Math.Abs(a.Iyz - b.Iyz))));
+        double mass = Math.Abs(a.Mass - b.Mass);
+        return reach > 0 ? Math.Max(mass, Math.Max(first / reach, second / reach / reach)) : mass;
+    }
+
+    /// <summary>
+    /// Adds what a face integrated across gets where one arc of its boundary doesn't quite start at the last one's end (decision
+    /// 89216): the line at the step between them, by its length, which the integration along takes as nothing. Its error.
+    /// </summary>
+    private double Joined(FaceIntegrand surface, double[] uSpans, int order, in Point3D location, ReadOnlySpan<double> coeff, bool isByPoint, ref Inertia inertia)
+    {
+        double error = 0.0;
+        surface.Bounds(out double u1, out double u2, out double v1, out double v2);
+        foreach ((Point2D middle, double step) in surface.Joins)
+        {
+            double u = Math.Clamp(middle.X, u1, u2), v = Math.Clamp(middle.Y, v1, v2);
+            Inertia line = Line(surface, uSpans, location, isByPoint, coeff, GaussRule.Of(Math.Min(Half(order), Gpm)), u1, u, v);
+            error += Math.Abs(step * (line.Mass - Line(surface, uSpans, location, isByPoint, coeff, GaussRule.Of(order), u1, u, v).Mass));
+            MultAndRestoreInertia(step, ref line);
+            AddAndRestoreInertia(line, ref inertia);
+        }
+
+        return error;
+    }
+
+    // Points and weights from -1 to 1
+    private readonly record struct GaussRule(double[] Points, double[] Weights)
+    {
+        private static readonly GaussRule[] s_rules = new GaussRule[NumericTables.GaussPointsMax() + 1];
+
+        public int Order => Points.Length;
+
+        public static GaussRule Of(int order)
+        {
+            lock (s_rules)
+            {
+                if (s_rules[order].Points is null)
+                {
+                    var points = new math_Vector(1, order);
+                    var weights = new math_Vector(1, order);
+                    NumericTables.GaussPoints(order, points);
+                    NumericTables.GaussWeights(order, weights);
+                    s_rules[order] = new GaussRule([.. Enumerable.Range(1, order).Select(i => points.Value(i))],
+                                                   [.. Enumerable.Range(1, order).Select(i => weights.Value(i))]);
+                }
+
+                return s_rules[order];
+            }
         }
     }
 
     // What every run of an arc needs
-    private sealed class Runs
+    private readonly ref struct Runs
     {
-        public required FaceIntegrand Surface;
-        public required NCollection_Array1<double> L;
-        public required double[] USpans, VSpans;
-        public required GaussRule[] Along, Short;
-        public double NarrowU, U1, U2, V1, V2;
-        public Point3D Location;
-        public bool IsByPoint;
+        // An arc slower than this in V is left out by the ordinary integration as nought (EPS_PARAM)
+        public const double Still = 1e-12;
 
-        public Point2D At(int knot)
-        {
-            Surface.D12d(L[knot], out Point2D p, out _);
-            return new Point2D(Math.Clamp(p.X, U1, U2), Math.Clamp(p.Y, V1, V2));
-        }
+        public readonly FaceIntegrand Surface;
+        public readonly NCollection_Array1<double> L;
+        public readonly double[] USpans, VSpans;
+        public readonly double NarrowU, U1, U2, V1, V2, Reach;
+        public readonly Point3D Location;
+        public readonly bool IsByPoint;
+        public readonly ReadOnlySpan<double> Coeff;
+        public readonly GaussRule Along, AlongMore, Near, NearMore;
 
-        // Where the run from a knot ends, at most `most`: within one V span, and near its first point in U
-        public int End(int from, int most)
+        // The arc's points at its knots and between them, within the face's bounds
+        public readonly Point2D[] Knots, Middles;
+        private readonly bool[] _moves;
+
+        public Runs(FaceIntegrand surface, NCollection_Array1<double> l, double[] uSpans, double[] vSpans, double narrowU, in Point3D location,
+                    bool isByPoint, ReadOnlySpan<double> coeff, GaussRule along, GaussRule alongMore, GaussRule near, GaussRule nearMore)
         {
-            double u = At(from).X, reach = RunReach * Span(USpans, u);
-            int cell = Cell(VSpans, At(from, from + 1).Y);
-            for (int to = from + 1; to < most; to++)
+            (Surface, L, USpans, VSpans, NarrowU, Location, IsByPoint) = (surface, l, uSpans, vSpans, narrowU, location, isByPoint);
+            Coeff = coeff;
+            (Along, AlongMore, Near, NearMore) = (along, alongMore, near, nearMore);
+            surface.Bounds(out U1, out U2, out V1, out V2);
+            int intervals = l.Length() - 1;
+            Knots = new Point2D[intervals + 1];
+            Middles = new Point2D[intervals];
+            _moves = new bool[intervals];
+            for (int i = 0; i <= intervals; i++)
             {
-                if (Math.Abs(At(to).X - u) > reach || Cell(VSpans, At(to, to + 1).Y) != cell)
+                Kerf.Cancellation.ThrowIfRequested();
+                Knots[i] = Inside(l[i + 1], out Vector2D d);
+                bool moves = Math.Abs(d.Y) > Still;
+                if (i < intervals)
                 {
-                    return to;
+                    Middles[i] = Inside(0.5 * (l[i + 1] + l[i + 2]), out d);
+                    _moves[i] = moves || Math.Abs(d.Y) > Still;
                 }
             }
 
-            return most;
+            // How far the face goes from the point its moments are about
+            Reach = 0.0;
+            for (int i = 0; i <= intervals; i += Math.Max(1, intervals / 16))
+            {
+                for (int k = 0; k <= 2; k++)
+                {
+                    surface.Normal(U1 + 0.5 * k * (Knots[i].X - U1), Knots[i].Y, out Point3D p, out _);
+                    Reach = Math.Max(Reach, p.DistanceTo(location));
+                }
+            }
         }
 
-        private Point2D At(int knot, int next)
+        private Runs(Runs from, GaussRule along, GaussRule alongMore, GaussRule near, GaussRule nearMore)
         {
-            Surface.D12d(0.5 * (L[knot] + L[next]), out Point2D p, out _);
-            return p;
+            this = from;
+            (Along, AlongMore, Near, NearMore) = (along, alongMore, near, nearMore);
         }
 
-        private static double Span(double[] spans, double at)
+        // The same with other orders on the short lines
+        public Runs With(GaussRule along, GaussRule alongMore, GaussRule near, GaussRule nearMore) => new(this, along, alongMore, near, nearMore);
+
+        public Point2D Inside(double l, out Vector2D d)
         {
-            int cell = Cell(spans, at);
-            return spans[cell + 1] - spans[cell];
+            Surface.D12d(l, out Point2D p, out d);
+            return new Point2D(Math.Clamp(p.X, U1, U2), Math.Clamp(p.Y, V1, V2));
         }
 
-        private static int Cell(double[] spans, double at)
+        // Whether the interval from knot i, counted from 1, moves in V
+        public bool Moves(int i) => _moves[i - 1];
+
+        // The U spans a line from the face's first U to u goes over
+        public int SpansTo(double u) => u - U1 < NarrowU ? 0 : Cell(USpans, u) - Cell(USpans, U1) + 1;
+
+        // The runs, by their first and last knots counted from 1, and the line of each: within one V span, and near their first point
+        // in U
+        public List<(int From, int To, double U0)> Ends()
+        {
+            var ends = new List<(int, int, double)>();
+            int intervals = Middles.Length;
+            for (int from = 0; from < intervals;)
+            {
+                double u = Knots[from].X;
+                int span = Cell(USpans, u), cell = Cell(VSpans, Middles[from].Y), to = from + 1;
+                double reach = RunReach * (USpans[span + 1] - USpans[span]);
+                while (to < intervals && to - from < LongestRun && Math.Abs(Knots[to].X - u) <= reach && Math.Abs(Knots[to + 1].X - u) <= reach
+                       && Cell(VSpans, Middles[to].Y) == cell)
+                {
+                    to++;
+                }
+
+                ends.Add((from + 1, to + 1, Knots[(from + to) / 2].X));
+                from = to;
+            }
+
+            return ends;
+        }
+
+        public static int Cell(double[] spans, double at)
         {
             int found = Array.BinarySearch(spans, at);
             return Math.Clamp(found >= 0 ? found : ~found - 1, 0, spans.Length - 2);
         }
     }
 
-    // Adds one run's part from its line u0 to the arc; its error
-    private double FromItsLine(Runs runs, int from, int to, double u0, ReadOnlySpan<double> coeff, ref Inertia part)
+    // An interval's part from its run's line u0 to the arc
+    private Inertia FromItsLine(in Runs runs, double from, double to, double u0, out double error)
     {
-        double error = 0.0;
-        for (int i = from; i < to; i++)
+        Kerf.Cancellation.ThrowIfRequested();
+        Inertia less = Taken(runs, runs.Along, runs.Near), more = Taken(runs, runs.AlongMore, runs.NearMore);
+        error = Off(more, less, runs.Reach);
+        return more;
+
+        Inertia Taken(in Runs runs, in GaussRule along, in GaussRule near)
         {
-            Kerf.Cancellation.ThrowIfRequested();
-            double middle = 0.5 * (runs.L[i + 1] + runs.L[i]), half = 0.5 * (runs.L[i + 1] - runs.L[i]), coarse = 0.0, fine = 0.0, within = 0.0;
-            for (int k = 0; k < 2; k++)
+            Inertia part = default;
+            double middle = 0.5 * (from + to), half = 0.5 * (to - from);
+            for (int g = 0; g < along.Order; g++)
             {
-                GaussRule rule = runs.Along[k];
-                for (int g = 1; g <= rule.Order; g++)
+                Point2D p = runs.Inside(middle + half * along.Points[g], out Vector2D d);
+                double w = d.Y * half * along.Weights[g];
+                if (w == 0.0)
                 {
-                    runs.Surface.D12d(middle + half * rule.Points.Value(g), out Point2D p, out Vector2D d);
-                    double w = d.Y * half * rule.Weights.Value(g);
-                    double u = Math.Clamp(p.X, runs.U1, runs.U2), v = Math.Clamp(p.Y, runs.V1, runs.V2);
-                    if (k == 0)
-                    {
-                        coarse += Line(runs, runs.Short[1], u0, u, v, coeff).Mass * w;
-                        continue;
-                    }
-
-                    Inertia line = Line(runs, runs.Short[1], u0, u, v, coeff);
-                    within += Math.Abs(w * (line.Mass - Line(runs, runs.Short[0], u0, u, v, coeff).Mass));
-                    fine += line.Mass * w;
-                    MultAndRestoreInertia(w, ref line);
-                    AddAndRestoreInertia(line, ref part);
-                }
-            }
-
-            error += Math.Abs(fine - coarse) + within;
-        }
-
-        return error;
-    }
-
-    // Adds one run's part from the face's first U to its line u0; its error
-    private double OfItsLine(Runs runs, GaussRule[] rules, int from, int to, double u0, ReadOnlySpan<double> coeff, ref Inertia part)
-    {
-        double va = runs.At(from).Y, vb = runs.At(to).Y;
-        if (va == vb || u0 - runs.U1 < runs.NarrowU)
-        {
-            return 0.0;
-        }
-
-        // Across, D12d gives the boundary's step the other way round, as its loop runs in the parameters changed over
-        double way = runs.Surface.Across ? -1.0 : 1.0;
-        double middle = 0.5 * (va + vb), half = 0.5 * (vb - va), coarse = 0.0, fine = 0.0, within = 0.0;
-        for (int k = 0; k < 2; k++)
-        {
-            GaussRule rule = rules[k];
-            for (int g = 1; g <= rule.Order; g++)
-            {
-                double v = middle + half * rule.Points.Value(g), w = way * half * rule.Weights.Value(g);
-                Inertia line = Line(runs, rules[1], runs.U1, u0, v, coeff);
-                if (k == 0)
-                {
-                    coarse += line.Mass * w;
                     continue;
                 }
 
-                within += Math.Abs(w * (line.Mass - Line(runs, rules[0], runs.U1, u0, v, coeff).Mass));
-                fine += line.Mass * w;
+                Inertia line = Line(runs.Surface, runs.USpans, runs.Location, runs.IsByPoint, runs.Coeff, near, u0, p.X, p.Y);
                 MultAndRestoreInertia(w, ref line);
                 AddAndRestoreInertia(line, ref part);
             }
+
+            return part;
+        }
+    }
+
+    // A run's part from the face's first U to its line
+    private Inertia OfItsLine(in Runs runs, in GaussRule rule, (int From, int To, double U0) run)
+    {
+        Inertia part = default;
+        double va = runs.Knots[run.From - 1].Y, vb = runs.Knots[run.To - 1].Y;
+        if (va == vb || run.U0 - runs.U1 < runs.NarrowU)
+        {
+            return part;
         }
 
-        return Math.Abs(fine - coarse) + within;
+        // Across, D12d gives the boundary's step the other way round, as its loop runs in the parameters changed over
+        double middle = 0.5 * (va + vb), half = 0.5 * (vb - va), way = runs.Surface.Across ? -half : half;
+        for (int g = 0; g < rule.Order; g++)
+        {
+            Kerf.Cancellation.ThrowIfRequested();
+            Inertia line = Line(runs.Surface, runs.USpans, runs.Location, runs.IsByPoint, runs.Coeff, rule, runs.U1, run.U0, middle + half * rule.Points[g]);
+            MultAndRestoreInertia(way * rule.Weights[g], ref line);
+            AddAndRestoreInertia(line, ref part);
+        }
+
+        return part;
     }
 
     // The integral along U from ua to ub at v, broken at the surface's U spans
-    private Inertia Line(Runs runs, in GaussRule rule, double ua, double ub, double v, ReadOnlySpan<double> coeff)
+    private Inertia Line(FaceIntegrand surface, double[] uSpans, in Point3D location, bool isByPoint, ReadOnlySpan<double> coeff, in GaussRule rule,
+                         double ua, double ub, double v)
     {
         Inertia line = default;
         double lo = Math.Min(ua, ub), hi = Math.Max(ua, ub), a = lo;
-        int next = Array.BinarySearch(runs.USpans, lo);
+        int next = Array.BinarySearch(uSpans, lo);
         next = next >= 0 ? next + 1 : ~next;
         while (a < hi)
         {
-            double b = next < runs.USpans.Length ? Math.Min(runs.USpans[next++], hi) : hi;
+            double b = next < uSpans.Length ? Math.Min(uSpans[next++], hi) : hi;
             double middle = 0.5 * (a + b), half = 0.5 * (b - a), signed = ub < ua ? -half : half;
-            for (int g = 1; g <= rule.Order; g++)
+            for (int g = 0; g < rule.Order; g++)
             {
-                runs.Surface.Normal(middle + half * rule.Points.Value(g), v, out Point3D point, out Vector3D normal);
-                double w = signed * rule.Weights.Value(g);
+                surface.Normal(middle + half * rule.Points[g], v, out Point3D point, out Vector3D normal);
+                double w = signed * rule.Weights[g];
                 if (_type == BRepGProp_GaussType.Vinert)
                 {
-                    ComputeVInertiaOfElementaryPart(point, normal, runs.Location, w, coeff, runs.IsByPoint, ref line);
+                    ComputeVInertiaOfElementaryPart(point, normal, location, w, coeff, isByPoint, ref line);
                 }
                 else
                 {
-                    ComputeSInertiaOfElementaryPart(point, normal, runs.Location, w, ref line);
+                    ComputeSInertiaOfElementaryPart(point, normal, location, w, ref line);
                 }
             }
 

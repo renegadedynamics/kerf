@@ -13,11 +13,9 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 /// </summary>
 public class GaussCancelTests
 {
-    // z = sin(9 u) sin(9 v) over the unit square, counting its evaluations and calling back at one of them
-    private sealed class CountedWaves(int at, Action then) : Surface
+    // z = sin(w u) sin(w v) over the unit square, counting its evaluations and calling back at one of them
+    private sealed class CountedWaves(int at, Action then, double w = 9) : Surface
     {
-        private const double W = 9;
-
         public int Evaluations { get; private set; }
 
         private void Count()
@@ -63,14 +61,14 @@ public class GaussCancelTests
         internal override Point3D EvalD0(double U, double V)
         {
             Count();
-            return new Point3D(U, V, Math.Sin(W * U) * Math.Sin(W * V));
+            return new Point3D(U, V, Math.Sin(w * U) * Math.Sin(w * V));
         }
 
         internal override ResD1 EvalD1(double U, double V) => new()
         {
             Point = EvalD0(U, V),
-            D1U = new Vector3D(1, 0, W * Math.Cos(W * U) * Math.Sin(W * V)),
-            D1V = new Vector3D(0, 1, W * Math.Sin(W * U) * Math.Cos(W * V)),
+            D1U = new Vector3D(1, 0, w * Math.Cos(w * U) * Math.Sin(w * V)),
+            D1V = new Vector3D(0, 1, w * Math.Sin(w * U) * Math.Cos(w * V)),
         };
 
         internal override ResD2 EvalD2(double U, double V) => throw new NotSupportedException();
@@ -106,5 +104,38 @@ public class GaussCancelTests
         // What is left is at most the line across the face at one boundary point
         Assert.True(stopped.Evaluations - 1000 < whole.Evaluations / 10,
                     $"{stopped.Evaluations - 1000} evaluations after the cancel, of {whole.Evaluations} in all");
+    }
+
+    /// <summary>The same where the boundary is one arc of very many spans, taken in runs (decision 89217), wherever the cancel falls.</summary>
+    [Fact]
+    public void An_arc_taken_in_runs_stops_at_the_next_line_when_cancelled()
+    {
+        double Crowded(CountedWaves surface)
+        {
+            MeasurementGauss.s_counting = true;
+            var properties = new Sinert();
+            properties.SetLocation(new Point3D());
+            Face face = AcrossMeasureTests.Of(surface, AcrossMeasureTests.Ring(0.5, 0.5, 0.4, 600));
+            int before = MeasurementGauss.s_crowded;
+            properties.Perform(new FaceIntegrand(face), new Domain(face), 1e-6);
+            Assert.True(MeasurementGauss.s_crowded > before);
+            return properties.Mass();
+        }
+
+        var whole = new CountedWaves(0, () => { }, w: 2);
+        Assert.True(Crowded(whole) > 0.5);
+        Assert.True(whole.Evaluations > 10_000, $"{whole.Evaluations} evaluations in all");
+        for (int k = 0; k < 20; k++)
+        {
+            int at = 1000 + k * (whole.Evaluations - 2000) / 20;
+            using var source = new CancellationTokenSource();
+            var stopped = new CountedWaves(at, source.Cancel, w: 2);
+            using (Cancellation.Use(source.Token))
+            {
+                Assert.Throws<OperationCanceledException>(() => Crowded(stopped));
+            }
+
+            Assert.InRange(stopped.Evaluations - at, 0, 400);
+        }
     }
 }
