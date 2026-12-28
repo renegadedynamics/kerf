@@ -1,7 +1,10 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
+using Kerf.Engine.Construction.Api;
 using Kerf.Engine.Foundation;
 using Kerf.Engine.Topology;
+using Kerf.Engine.Topology.Adaptors;
+using Kerf.Engine.Topology.Brep;
 using Kerf.Topology;
 
 namespace Kerf.Fillets;
@@ -99,12 +102,15 @@ internal static partial class FilletLimits
         var next = new List<T>();
         foreach (T spec in concave)
         {
-            IReadOnlyList<Shape> images = history.Modified(edge(spec));
-            if (images.Count == 0 && history.IsRemoved(edge(spec)))
+            Shape[] images = [.. history.Modified(edge(spec))];
+            if (images.Length == 0 && history.IsRemoved(edge(spec)))
             {
                 return null;
             }
-            foreach (Shape image in images.Count > 0 ? images : [edge(spec)])
+            // With every piece of an edge the convex edges' blends cut in several, which the history can leave out, in the shape's order
+            images = images.Length == 0 ? [edge(spec)]
+                : images.All(own.Contains) ? [.. middle.AllEdges().Where(e => images.Any(i => i.IsSame(e)) || LiesAlong(e, edge(spec))).Select(static e => (Shape)e)] : images;
+            foreach (Shape image in images)
             {
                 if (!own.Contains(image) || moved(spec, ShapeCasts.Edge(image), history) is not { } there)
                 {
@@ -121,6 +127,22 @@ internal static partial class FilletLimits
         Shape result = done.Value.Shape;
         return new EngineOutcome(true, () => result, history, Valid: true, Warnings: [.. first.Diagnostics, .. done.Diagnostics]);
     }
+
+    // Whether an edge lies on another all along
+    private static bool LiesAlong(Edge piece, Edge whole)
+    {
+        if (Tool.Degenerated(piece) || Tool.Degenerated(whole))
+        {
+            return false;
+        }
+        Tool.Range(piece, out double a, out double b);
+        var curve = new EdgeCurveAdaptor(piece);
+        return Enumerable.Range(1, 5).All(i => Gap(new MakeVertex(curve.Value(a + (b - a) * i / 6)).Vertex(), whole) is { } off && off < Tolerance);
+    }
+
+    /// <summary>The convex edges built, and then the concave ones, by the public operation; null where one doesn't build.</summary>
+    public static EngineOutcome? ConvexEdgesFirst<T>(Shape shape, T[] specs, Func<T, Edge> edge, Func<T, Edge, History, T?> moved, Func<Shape, T[], Result<ShapeWithHistory<Shape>>> build)
+        where T : struct => Safely(() => ConvexThenConcave(shape, specs, edge, moved, build));
 
     // The face of a later shape a face became: itself, or what it was modified to where the edge lies on it; null where it's gone
     private static Face? Became(Face face, Edge beside, History history)

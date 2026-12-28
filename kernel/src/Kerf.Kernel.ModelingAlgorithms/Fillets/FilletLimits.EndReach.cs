@@ -1,6 +1,8 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using Kerf.Engine.Construction.Api;
+using Kerf.Engine.Geometry.Bounds;
+using Kerf.Engine.Measurement;
 using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Adaptors;
 using Kerf.Engine.Topology.Brep;
@@ -27,21 +29,6 @@ internal static partial class FilletLimits
         var neighbours = new Neighbours(shape);
         double? nearest = null;
         int[] runs = Runs(chain);
-        double Reach(Edge edge)
-        {
-            IReadOnlyList<Face> faces = neighbours.Faces(edge);
-            if (chamfer || faces.Count != 2)
-            {
-                return size;
-            }
-            Tool.Range(edge, out double a, out double b);
-            return Enumerable.Range(0, 9).Max(i =>
-            {
-                double t = a + (b - a) * i / 8;
-                Vector3D n1 = OutwardAt(faces[0], edge, t), n2 = OutwardAt(faces[1], edge, t);
-                return size * Math.Tan(Math.Min(Math.Atan2(n1.Cross(n2).Magnitude, n1.Dot(n2)), 0.95 * Math.PI) / 2);
-            });
-        }
         for (int at = 0; at < chain.Count; at++)
         {
             Cancellation.ThrowIfRequested();
@@ -53,7 +40,7 @@ internal static partial class FilletLimits
                 continue;
             }
             Tool.Range(edge, out double a, out double b);
-            double reach = Reach(edge);
+            double reach = Reach(neighbours, edge, size, chamfer);
             Edge[] run = [.. chain.Where((_, i) => runs[i] == runs[at])];
             Point3D on = new EdgeCurveAdaptor(edge).Value((a + b) / 2);
             for (int side = 0; side < 2; side++)
@@ -82,6 +69,120 @@ internal static partial class FilletLimits
         }
         return nearest;
     }
+
+    // How far a blend's contact is from its edge, at the most: a chamfer's length, or what the angle between the faces makes of the radius
+    private static double Reach(Neighbours neighbours, Edge edge, double size, bool chamfer)
+    {
+        IReadOnlyList<Face> faces = neighbours.Faces(edge);
+        if (chamfer || faces.Count != 2)
+        {
+            return size;
+        }
+        Tool.Range(edge, out double a, out double b);
+        return Enumerable.Range(0, 9).Max(i =>
+        {
+            double t = a + (b - a) * i / 8;
+            Vector3D n1 = OutwardAt(faces[0], edge, t), n2 = OutwardAt(faces[1], edge, t);
+            return size * Math.Tan(Math.Min(Math.Atan2(n1.Cross(n2).Magnitude, n1.Dot(n2)), 0.95 * Math.PI) / 2);
+        });
+    }
+
+    /// <summary>How near a convex edge and a concave one that don't meet come on a face they share, or on two that go smoothly on from one
+    /// another, where that is less than their rounds reach together; else null. The one round takes the flat the other's ball rests on there,
+    /// and rounds worked out each on the shape as it was are wrong, by ChFi3d or by anything after it (decision 88712).</summary>
+    /// <param name="shape">The shape.</param>
+    /// <param name="chain">Every edge rounded, and its largest radius.</param>
+    public static double? RoundsOverlap(Shape shape, IReadOnlyList<(Edge Edge, double Radius)> chain)
+    {
+        // Contacts that overlap by d on a flat lift the second ball by d^2 / 2 (r1 + r2): under the tolerance they only touch
+        return Overlap(shape, [.. chain.Select(static c => c.Edge)],
+                       neighbours =>
+                       {
+                           double[] reach = [.. chain.Select(c => Reach(neighbours, c.Edge, c.Radius, false))];
+                           return (i, _) => reach[i];
+                       },
+                       static sum => Math.Sqrt(2 * Tolerance * sum));
+    }
+
+    /// <summary>As <see cref="RoundsOverlap"/>, for chamfers, each by its length on the face.</summary>
+    /// <param name="shape">The shape.</param>
+    /// <param name="chain">Every edge chamfered, with what was asked of its chain and the face the first length is measured on.</param>
+    /// <param name="throat">Whether the lengths are throats, from the edge to the chamfer.</param>
+    public static double? ChamfersOverlap(Shape shape, IReadOnlyList<(Edge Edge, EdgeChamfer Spec, Face On)> chain, bool throat) =>
+        Overlap(shape, [.. chain.Select(static c => c.Edge)],
+                neighbours => (i, face) =>
+                {
+                    (Edge edge, EdgeChamfer spec, Face on) = chain[i];
+                    double first = spec.Distance, second = spec.SecondDistance ?? first;
+                    if (throat || spec.Angle is not null)
+                    {
+                        IReadOnlyList<Face> beside = neighbours.Faces(edge);
+                        Tool.Range(edge, out double a, out double b);
+                        double between = beside.Count == 2 ? OutwardAt(beside[0], edge, (a + b) / 2).AngleRadiansTo(OutwardAt(beside[1], edge, (a + b) / 2)) : Math.PI / 2;
+                        if (throat)
+                        {
+                            return Math.Max(first, second) / Math.Max(Math.Sin(between / 2), 0.05);
+                        }
+                        double angle = spec.Angle!.Value.Radians, left = Math.Sin(between - angle);
+                        second = left > 0.05 ? first * Math.Sin(angle) / left : first;
+                    }
+                    // Further along the chain which side is which isn't said: the longer
+                    return edge.IsSame(spec.Edge) ? face.IsSame(on) ? first : second : Math.Max(first, second);
+                },
+                static _ => Tolerance);
+
+    // Each concave edge against each convex one: their boxes first, then whether they share a face, and only then the distance
+    private static double? Overlap(Shape shape, Edge[] chain, Func<Neighbours, Func<int, Face, double>> reaches, Func<double, double> touching)
+    {
+        if (chain.Length < 2)
+        {
+            return null;
+        }
+        var neighbours = new Neighbours(shape);
+        bool[] concave = [.. chain.Select(e => IsConcave(neighbours, e))];
+        if (concave.All(static c => c) || !concave.Any(static c => c))
+        {
+            return null;
+        }
+        Func<int, Face, double> reach = reaches(neighbours);
+        double[] most = [.. chain.Select((e, i) => neighbours.Faces(e).Select(f => reach(i, f)).DefaultIfEmpty(0.0).Max())];
+        Box[] boxes = [.. chain.Select(static e =>
+        {
+            var box = new Box();
+            Bounds.Add(e, ref box, false);
+            return box;
+        })];
+        double? nearest = null;
+        for (int i = 0; i < chain.Length; i++)
+        {
+            Cancellation.ThrowIfRequested();
+            for (int j = 0; concave[i] && j < chain.Length; j++)
+            {
+                if (concave[j] || boxes[i].Enlarged(most[i] + most[j]).IsOut(boxes[j]) || chain[i].AllVertices().Any(v => chain[j].AllVertices().Any(w => w.IsSame(v))))
+                {
+                    continue;
+                }
+                double sum = neighbours.Faces(chain[i]).SelectMany(f => neighbours.Faces(chain[j]).Where(g => GoesOn(neighbours, f, g)).Select(g => reach(i, f) + reach(j, g))).DefaultIfEmpty(0.0).Max();
+                if (sum > 0 && Gap(chain[i], chain[j]) is { } gap && gap < sum - touching(sum))
+                {
+                    nearest = Math.Min(nearest ?? double.PositiveInfinity, gap);
+                }
+            }
+        }
+        return nearest;
+    }
+
+    // Whether two faces are one, or meet smoothly at an edge
+    private static bool GoesOn(Neighbours neighbours, Face one, Face other) => one.IsSame(other) || neighbours.Edges(one).Any(e =>
+    {
+        if (Tool.Degenerated(e) || !neighbours.Faces(e).Any(f => f.IsSame(other)))
+        {
+            return false;
+        }
+        Tool.Range(e, out double a, out double b);
+        Vector3D n1 = OutwardAt(one, e, (a + b) / 2), n2 = OutwardAt(other, e, (a + b) / 2);
+        return n1.Dot(n2) > 0 && n1.Cross(n2).Magnitude <= 1e-4 * n1.Magnitude * n2.Magnitude;
+    });
 
     // Which run each edge is in: edges that share a vertex, directly or through others
     private static int[] Runs(IReadOnlyList<Edge> edges)
@@ -157,6 +258,19 @@ internal static partial class FilletLimits
         Diagnostic.Error(FilletDiagnostics.OffRound, FormattableString.Invariant(
                 $"The {what} with a {measure} of {size:G6} on {Edges(edges)} reaches something else on a face beside {(edges.Length == 1 ? "it" : "them")}, {(gap < Tolerance ? "another edge that meets " + (edges.Length == 1 ? "it" : "them") : FormattableString.Invariant($"another edge {gap:G6} away"))}, and it couldn't be built there. ")
                 + $"Try a smaller {measure}.")
+            .WithShapes(edges.Select(static e => (Shape)e));
+
+    /// <summary>The failure where a convex edge and a concave one are so near that their blends overlap, and couldn't be built one kind after the
+    /// other (decision 88712).</summary>
+    /// <param name="edges">The edges asked for.</param>
+    /// <param name="gap">How near they come.</param>
+    /// <param name="what">What was asked.</param>
+    /// <param name="measure">What its size is called.</param>
+    /// <param name="convexFirst">Whether the convex edges and then the others were found to build.</param>
+    public static Diagnostic OverlapFailure(Edge[] edges, double gap, string what, string measure, bool convexFirst = false) =>
+        Diagnostic.Error(FilletDiagnostics.OffRound, FormattableString.Invariant(
+                $"The {what} on {Edges(edges)} has a convex edge and a concave one {gap:G6} apart on one face, nearer than their two {what}s reach together, ")
+                + (convexFirst ? $"and it couldn't be built in one step. It builds in two: {what} the convex edges first, and then the others." : $"and it couldn't be built there. Try a smaller {measure}."))
             .WithShapes(edges.Select(static e => (Shape)e));
 
     /// <summary>Whether a convex edge and a concave one meet where the faces beside them touch and go on smoothly, as at a round boss in the middle of a

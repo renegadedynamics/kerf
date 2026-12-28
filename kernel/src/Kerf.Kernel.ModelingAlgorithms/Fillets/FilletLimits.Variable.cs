@@ -690,6 +690,9 @@ internal static partial class FilletLimits
 
         /// <summary>Whether <see cref="FilletLimits.AtTangentEnds"/> built it, a concave edge's ball then rolling on over the convex edges' rounds.</summary>
         public bool AtTangentEnds { get; set; }
+
+        /// <summary>Whether it was built one kind after the other because the rounds overlap (decision 88712).</summary>
+        public bool OneByOne { get; set; }
     }
 
     // One chain's round to measure: its radius over the chain's stations, and what it is called
@@ -706,7 +709,7 @@ internal static partial class FilletLimits
                 yield return new RolledChain(rolling, chain.Edges, chain.Given, Of(law), chain.Law.Size, $"radius law {chain.Law}", law.Cuts(), chain.WidthOff, chain.Asked.Size);
             }
         }
-        if (!options.MeasureRounds || settled.Built is not { } fillet)
+        if (!options.MeasureRounds || settled.OneByOne || settled.Built is not { } fillet)
         {
             yield break;
         }

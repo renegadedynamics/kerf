@@ -29,3 +29,9 @@
 - **Results change: a fillet or chamfer that runs into a face with no edge near is refused** (`fillet.self-intersecting`, decision 88711). A
   rod passing just over the flat at a boss's foot was run into, valid and without a warning: a chamfer of 2 on a wide plate added 108.909 for
   106.767.
+- **Fixed: a boss's foot and the edge of its plate rounded together, nearer than the two rounds reach** (decision 88712). The two were built as if
+  each were alone: at radius 5, 6 apart, 140.759 was added for 91.104, valid and without a warning. **Results change:** a convex and a
+  concave edge of one face that near are now rounded one kind after the other, the convex first, or refused (`fillet.off-round`). Chamfers
+  there are refused, and the message says so where chamfering the convex edges first builds.
+- **Results change: a fillet or chamfer that swallows a rod running along inside it is refused** (`fillet.self-intersecting`, decision 88711). The rod
+  was counted twice.

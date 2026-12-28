@@ -625,6 +625,28 @@ public static class FilletOperations
                         return new EngineOutcome(false, static () => default, Failure: passedOver, MoreFailures: [passedOver]);
                     }
 
+                    // A convex edge and a concave one so near that their rounds overlap on a face: one kind after the other, or a failure saying
+                    // so, before anything is built each on the shape as it was (decision 88712)
+                    if (options.CheckResult && specs.Length > 1 && FilletLimits.RoundsOverlap(solid, Sized()) is { } apart)
+                    {
+                        Diagnostic both = FilletLimits.OverlapFailure([.. specs.Select(static s => s.Edge)], apart, "fillet", "radius");
+                        EngineOutcome? oneByOne = FilletLimits.ConvexEdgesFirst(solid, specs, static s => s.Edge, FilletLimits.Moved,
+                                                                         (shape, edges) => shape.Fillet(edges, options with { MeasureRounds = options.MeasureRounds && shape.IsSame(solid) }, null, cancellationToken));
+                        // The convex edges' rounds are measured as they are made, before the others cover some of them, and nothing of the whole
+                        laws.OneByOne = oneByOne is not null;
+                        return oneByOne is { } made
+                            ? made with { Warnings = [.. made.Warnings.Where(static w => w.Code != FilletDiagnostics.RoundMeasured)] }
+                            : new EngineOutcome(false, static () => default, Failure: both, MoreFailures: [both]);
+                    }
+
+                    // Every edge of the contours, with the largest radius asked for on its own
+                    (Edge Edge, double Radius)[] Sized() => [.. Enumerable.Range(1, fillet.ContourCount).SelectMany(c =>
+                    {
+                        Edge[] own = [.. Enumerable.Range(1, fillet.NbEdges(c)).Select(j => fillet.Edge(c, j))];
+                        double radius = specs.Where(s => own.Any(e => e.IsSame(s.Edge))).Select(static s => s.Largest).DefaultIfEmpty(specs.Max(static s => s.Largest)).Max();
+                        return own.Select(e => (e, radius));
+                    })];
+
                     // Where a contour bends in a plane beside it, past where the ball's contact there closes to a point no fillet fits
                     // (decision 2974): refused before ChFi3d, which built valid solids that were wrong. Each contour by its own radius;
                     // within the band above its limit, the limit, where ChFi3d is right (it was wrong at the band's edge)
@@ -1273,6 +1295,25 @@ public static class FilletOperations
                     {
                         return new EngineOutcome(false, static () => default, Failure: passedOver, MoreFailures: [passedOver]);
                     }
+
+                    // A convex edge and a concave one so near that their chamfers overlap on a face, as for a fillet (decision 88712)
+                    if (options.CheckResult && specs.Length > 1 && FilletLimits.ChamfersOverlap(solid, Asked(), options.Mode != ChamferMode.ByDistances) is { } apart)
+                    {
+                        Diagnostic both = FilletLimits.OverlapFailure([.. specs.Select(static s => s.Edge)], apart, "chamfer", "length", ConvexFirstBuilds());
+                        return new EngineOutcome(false, static () => default, Failure: both, MoreFailures: [both]);
+                    }
+
+                    // Every edge of the contours, with its own spec, or its chain's
+                    (Edge Edge, EdgeChamfer Spec, Face On)[] Asked() => [.. Enumerable.Range(1, chamfer.ContourCount).SelectMany(c =>
+                    {
+                        Edge[] own = [.. Enumerable.Range(1, chamfer.NbEdges(c)).Select(j => chamfer.Edge(c, j))];
+                        return own.Select(e =>
+                        {
+                            int at = Array.FindIndex(specs, s => s.Edge.IsSame(e));
+                            at = at < 0 ? Math.Max(0, Array.FindIndex(specs, s => own.Any(o => o.IsSame(s.Edge)))) : at;
+                            return (e, specs[at], faces[at]);
+                        });
+                    })];
 
                     // Where the contour bends in a plane beside it, past its tightest radius nothing valid can be built (decision 1985):
                     // refused before ChFi3d, which otherwise made something broken, or wrong. The contours are found by now, without building
