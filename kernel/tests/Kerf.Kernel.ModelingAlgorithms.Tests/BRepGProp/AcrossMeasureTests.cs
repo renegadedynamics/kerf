@@ -595,19 +595,19 @@ public class AcrossMeasureTests(ITestOutputHelper output)
     [Fact]
     public void Slow_arcs_count()
     {
-        // The plane z = 0 as a spline over 30 spans of U in 1e-8, 60 by 4; the face a strip of it with a wavy side
+        // The plane z = 0 as a spline over 60 spans of U in 1e-8, 60 by 4; the face a strip of it with a wavy side
         const double Range = 1e-8, Long = 1e6;
-        double[] knots = [.. Knots(30, "even").Select(t => Range * t)], at = Greville(knots, 3);
+        double[] knots = [.. Knots(60, "even").Select(t => Range * t)], at = Greville(knots, 3);
         var poles = new NCollection_Array2<Point3D>(1, at.Length, 1, 2);
         for (int i = 0; i < at.Length; i++)
         {
             (poles[i + 1, 1], poles[i + 1, 2]) = (new Point3D(60 * at[i] / Range, 0, 0), new Point3D(60 * at[i] / Range, 4, 0));
         }
 
-        var plane = new BSplineSurface(poles, Array(knots), Array([0, 1]), Mults(31, 3), Mults(2, 1), 3, 1);
-        double[] side = [.. Knots(20, "even").Select(t => Long * t)], along = Greville(side, 3);
+        var plane = new BSplineSurface(poles, Array(knots), Array([0, 1]), Mults(61, 3), Mults(2, 1), 3, 1);
+        double[] side = [.. Knots(60, "even").Select(t => Long * t)], along = Greville(side, 3);
         double[] heights = [.. along.Select(t => 0.2 + 0.05 * Math.Sin(9 * t / Long))];
-        var low = new BSplineCurve2D(NCollection_Array1<Point2D>.From([.. along.Select((t, i) => new Point2D(Range * t / Long, heights[i]))]), Array(side), Mults(21, 3), 3);
+        var low = new BSplineCurve2D(NCollection_Array1<Point2D>.From([.. along.Select((t, i) => new Point2D(Range * t / Long, heights[i]))]), Array(side), Mults(61, 3), 3);
         BSplineCurve2D Side(double u0, double v0, double u1, double v1) =>
             new(NCollection_Array1<Point2D>.From([new Point2D(u0, v0), new Point2D(u1, v1)]), Array([0, Long]), Mults(2, 1), 1);
         Face face = Of(plane, low, Side(Range, heights[^1], Range, 0.8), Side(Range, 0.8, 0, 0.8), Side(0, 0.8, 0, heights[0]));

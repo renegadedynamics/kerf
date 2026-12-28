@@ -8,7 +8,7 @@
 - The results of these are the same to the bit.
 - **Faster and closer: the area and volume of long spline faces, and of faces whose boundary has very many knot spans**
   (decisions 89216 and 89217). A long face is integrated across, in work that grows with its spans and not their square; a
-  boundary curve fitted with hundreds to tens of thousands of spans, as a Boolean's is, is taken in runs. Their figures move
+  boundary curve fitted with hundreds to tens of thousands of spans, as a Boolean's is, is taken in runs. The notch above then takes 37 to 42 s. Their figures move
   in the last digits, at most 1.3e-6 of themselves at the default 1e-6 on the faces tried, toward the right value. Others
   are the same to the bit.
 - **A cancel or time limit is heard sooner** while faces are united, edges measured, curves fitted and points placed
