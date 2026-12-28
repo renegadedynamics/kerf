@@ -19,7 +19,7 @@ public class FacesThroughReview3Tests
     private static Frame3D At(double z) => new(new Point3D(0, 0, z), Direction3D.UnitZ);
 
     // A slot right along a wall, or a groove round a shaft, whose floor slopes. The drafted wall crosses the floor between the slot's sides: on one side of
-    // there the slot is still there, on the other nothing of it is. The floor was given standing out of the wall as a ledge, up to 0.7 wide, valid and with
+    // there the slot is still there, on the other nothing of it is. The floor was given standing out of the wall as a ledge, valid and with
     // no warning; with a floor that doesn't slope it isn't. (The base refuses all of these.)
     [Theory]
     [InlineData(false, -5.73, 2.24, 2.49, -0.33, -7.82, 10)]
