@@ -426,8 +426,10 @@ public static partial class Shape3DExtensions
                 if (!(solid.IsValid ? (Shape)solid : Failures.Uncarried(() => TopoUtil.Fix(solid))).TryAs(out Solid whole))
                     throw Failures.Expected(ModelingDiagnostics.OffsetFailed,
                         $"The hollow solid couldn't be built: its inner and outer sides don't bound one solid. Where the thickness is the radius of a rounding, one a little more or less than {Formatting.Number(Math.Abs(thickness))} may work.");
-                // Outwards, an offset whose sides miss one another can be closed inside out, and pass every other check
-                if (thickness > 0 && TopoUtil.VolumeAtHome(whole) is var volume && !(volume > 0))
+                // An offset whose sides miss one another can be closed inside out, and pass every other check: outwards the wall's volume
+                // is then negative, and inwards more than the solid's
+                double volume = TopoUtil.VolumeAtHome(whole);
+                if (!(volume > 0) || thickness < 0 && !(volume < TopoUtil.VolumeAtHome(target)))
                     throw Failures.Expected(ModelingDiagnostics.OffsetFailed,
                         $"The hollow solid is wrong: it came out inside out, with a volume of {Formatting.Number(volume)}. " + OtherJoin(target, faceList.Count > 0, join, "An alternative kind may resolve this error."),
                         shapes: [whole]);

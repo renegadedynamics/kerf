@@ -2,6 +2,7 @@
 
 using System.Globalization;
 using Kerf.Construction;
+using Kerf.Engine.Classification;
 using Kerf.Engine.Fillets;
 using Kerf.Engine.Fillets.Data;
 using Kerf.Engine.Intersection.CurveSurface;
@@ -145,6 +146,7 @@ internal static class OffsetReach
         string from = first.Depth > 0 ? $"{Number(first.Depth)} from {which}" : $"next to {which}";
         string why = (first.Fault, kind) switch
         {
+            (Fault.Extra, Kind.Offset) => $"it has material {Number(first.Depth)} from {which}, though that is further than the {asked} it was moved outwards from every face of the input",
             (Fault.Extra, _) => $"it has material {Number(first.Depth)} from {which}, though that is further than its thickness of {asked} from every face kept",
             (Fault.Missing, _) => $"it lacks material {Number(first.Depth)} in from {which}, though that is further than the {asked} it was moved inwards from every face of the input",
             (Fault.WrongSide, Kind.Wall) => $"it has material just behind {which}, on the side away from its wall",
@@ -192,7 +194,7 @@ internal static class OffsetReach
         bool keeps = kind == Kind.Offset && distance < 0;
         var judge = new Judge(kind, distance, start, length, margin, tolerance, result, input, keeps,
                               keeps && join != JoinKind.Arc ? [.. edges.Where(static e => Concave(e))] : [],
-                              kind != Kind.Wall ? null : new OffsetWalls([.. input.AllFaces().Where(f => !openings.Any(o => o.IsSame(f)))], openings, distance, join));
+                              kind != Kind.Wall && !(kind == Kind.Offset && distance > 0) ? null : new OffsetWalls([.. input.AllFaces().Where(f => !openings.Any(o => o.IsSame(f)))], openings, distance, join));
         // Outwards a wall stops at its openings, where the offset faces are cut by each opening's surface, extended (OCCT
         // intersects them with the faces removed, kept in place): a segment that crosses that surface proves nothing. A planar
         // opening's surface is its whole plane, so a segment clear of the plane is tried however near the opening; any other
@@ -639,7 +641,9 @@ internal static class OffsetReach
             if (ends)
             {
                 Point3D past = line.Origin.Translated(new Vector3D(line.Direction) * _keptAt);
-                if (atKept == Side.In && _walls!.Beyond(past, _margin) is not null && Confirmed(past, Side.In))
+                if (atKept == Side.In && _walls!.Beyond(past, _margin) is not null && Confirmed(past, Side.In)
+                    // An offset outwards holds the solid too, and a point across a gap may be in that
+                    && (_kind != Kind.Offset || KeptClassifiers.Decided(_input, past, _tolerance) == Containment.Out))
                 {
                     depth = _keptAt;
                     fault = Fault.Extra;
@@ -676,7 +680,7 @@ internal static class OffsetReach
         // called wrong: the rays above can miss where faces don't quite meet. A point it can't decide fails the offset with
         // its code (decision 2941): it can neither confirm the fault nor clear it
         private bool Confirmed(in Point3D point, Side side) =>
-            global::Kerf.Engine.Classification.KeptClassifiers.Decided(_result, point, _tolerance) == (side == Side.In ? Containment.In : Containment.Out);
+            KeptClassifiers.Decided(_result, point, _tolerance) == (side == Side.In ? Containment.In : Containment.Out);
 
         private static bool Holds(in BoundingBox box, in Point3D p) =>
             !box.IsEmpty && p.X >= box.Minimum.X && p.X <= box.Maximum.X && p.Y >= box.Minimum.Y && p.Y <= box.Maximum.Y && p.Z >= box.Minimum.Z && p.Z <= box.Maximum.Z;
