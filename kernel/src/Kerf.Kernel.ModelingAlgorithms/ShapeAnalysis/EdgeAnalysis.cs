@@ -622,16 +622,41 @@ internal sealed class EdgeAnalysis
             return false;
         }
 
-        if (!curveLoc.IsIdentity)
+        // The adaptor for the curve, placed, made at the first deviation worked out: the kept ones (KeptDeviations, decision
+        // 88501) need none
+        KeptDeviations.Table? kept = KeptDeviations.Current;
+        bool isAnyKept = false;
+        CurveAdaptor? gac = null;
+        double placedFirst = first, placedLast = last;
+        CurveAdaptor Reference()
         {
-            Transform3D trsf = curveLoc.Transform;
-            c3D = (Curve3D)c3D.Transformed(trsf);
-            first = c3D.TransformedParameter(first, trsf);
-            last = c3D.TransformedParameter(last, trsf);
+            if (gac is null)
+            {
+                Curve3D placed = c3D;
+                if (!curveLoc.IsIdentity)
+                {
+                    Transform3D trsf = curveLoc.Transform;
+                    placed = (Curve3D)c3D.Transformed(trsf);
+                    placedFirst = placed.TransformedParameter(first, trsf);
+                    placedLast = placed.TransformedParameter(last, trsf);
+                }
+                gac = new CurveAdaptor(placed, placedFirst, placedLast);
+            }
+            return gac;
         }
 
-        // Create adaptor for the curve
-        var gac = new CurveAdaptor(c3D, first, last);
+        // Takes a deviation (as BRepLib_ValidateEdge's UpdateTolerance and IsDone give it) into the largest and the status
+        void Take(double deviation, bool isDone, ref double largest)
+        {
+            if (deviation > largest)
+            {
+                largest = deviation;
+            }
+            if (!isDone)
+            {
+                _status |= global::Kerf.Engine.Healing.Extend.ShapeExtend.EncodeStatus(ExtendStatus.FAIL2);
+            }
+        }
 
         Surface? faceSurf = null;
         Placement faceLoc = new Placement();
@@ -671,48 +696,50 @@ internal sealed class EdgeAnalysis
 
             isPCurveFound = true;
 
-            // Apply transformations for the surface
-            Surface st = (Surface)s!.Transformed(loc.Transform);
-
-            // Compute deviation between curves
-            var ghpc = new CurveAdaptor2D(pc, f, l);
-            var gahs = new SurfaceAdaptor(st);
-
-            var acs = new CurveOnSurface(ghpc, gahs);
-
-            var validateEdge = new ValidateEdge(gac, acs, sameParameter);
-            validateEdge.SetControlPointsNumber(nbControl - 1);
-            validateEdge.Process();
-            validateEdge.UpdateTolerance(ref maxdev);
-            if (!validateEdge.IsDone)
+            var key = new KeptDeviations.Key(KeptDeviations.Key.Sampled(nbControl, sameParameter), c3D, curveLoc, first, last, pc, f, l, s!, loc);
+            if (kept is not null && kept.TryGet(key, out double deviation, out bool isDone))
             {
-                _status |= global::Kerf.Engine.Healing.Extend.ShapeExtend.EncodeStatus(ExtendStatus.FAIL2);
+                isAnyKept = true;
             }
+            else
+            {
+                // Apply transformations for the surface
+                Surface st = (Surface)s!.Transformed(loc.Transform);
+
+                // Compute deviation between curves
+                var acs = new CurveOnSurface(new CurveAdaptor2D(pc, f, l), new SurfaceAdaptor(st));
+                (deviation, isDone) = Deviation(Reference(), acs, sameParameter, nbControl);
+                kept?.Add(key, deviation, isDone);
+            }
+            Take(deviation, isDone, ref maxdev);
         }
 
         // For the planar face and non-existing  2d curve
         // check the deviation for the projection of the 3d curve on plane
         if (!isPCurveFound && faceSurf is not null)
         {
-            Curve2D? pc = Tool.CurveOnPlane(edge, faceSurf, faceLoc, out _, out _);
-            if (pc is not null)
+            var key = new KeptDeviations.Key(KeptDeviations.Key.Sampled(nbControl, sameParameter), c3D, curveLoc, first, last, null, first, last, faceSurf, faceLoc);
+            if (kept is not null && kept.TryGet(key, out double deviation, out bool isDone))
             {
-                var ghpc = new CurveAdaptor2D(pc, first, last);
-
-                Surface st = (Surface)faceSurf.Transformed(faceLoc.Transform);
-                var gahs = new SurfaceAdaptor(st);
-
-                var acs = new CurveOnSurface(ghpc, gahs);
-
-                var validateEdgeOnPlane = new ValidateEdge(gac, acs, sameParameter);
-                validateEdgeOnPlane.SetControlPointsNumber(nbControl - 1);
-                validateEdgeOnPlane.Process();
-                validateEdgeOnPlane.UpdateTolerance(ref maxdev);
-                if (!validateEdgeOnPlane.IsDone)
-                {
-                    _status |= global::Kerf.Engine.Healing.Extend.ShapeExtend.EncodeStatus(ExtendStatus.FAIL2);
-                }
+                isAnyKept = true;
+                Take(deviation, isDone, ref maxdev);
             }
+            else if (Tool.CurveOnPlane(edge, faceSurf, faceLoc, out _, out _) is { } onPlane)
+            {
+                // The projection's range is the placed curve's, which the reference works out
+                CurveAdaptor reference = Reference();
+                Surface st = (Surface)faceSurf.Transformed(faceLoc.Transform);
+                var acs = new CurveOnSurface(new CurveAdaptor2D(onPlane, placedFirst, placedLast), new SurfaceAdaptor(st));
+                (deviation, isDone) = Deviation(reference, acs, sameParameter, nbControl);
+                kept?.Add(key, deviation, isDone);
+                Take(deviation, isDone, ref maxdev);
+            }
+        }
+
+        if (!isAnyKept)
+        {
+            // An edge with nothing to compare still throws for a curve and range no adaptor takes, as OCCT's does
+            Reference();
         }
 
         if (maxdev > te.Tolerance())
@@ -726,6 +753,15 @@ internal sealed class EdgeAnalysis
         }
 
         return Status(ExtendStatus.Done);
+    }
+
+    // BRepLib_ValidateEdge's distance at the control points (as it raises a tolerance to it), and whether every one was found
+    private static (double Deviation, bool IsDone) Deviation(CurveAdaptor reference, CurveOnSurface onSurface, bool sameParameter, int nbControl)
+    {
+        var validateEdge = new ValidateEdge(reference, onSurface, sameParameter);
+        validateEdge.SetControlPointsNumber(nbControl - 1);
+        validateEdge.Process();
+        return (validateEdge.GetMaxDistance(), validateEdge.IsDone);
     }
 
     /// <summary>
@@ -762,6 +798,7 @@ internal sealed class EdgeAnalysis
         {
             faceSurf = Tool.Surface(face, out faceLoc);
         }
+        KeptDeviations.Table? kept = KeptDeviations.Current;
         CurveAdaptor? gac = null;
         CurveAdaptorBase? gacMoved = null;
         double largest = 0.0;
@@ -782,20 +819,32 @@ internal sealed class EdgeAnalysis
                 continue;
             }
             isPCurveFound = true;
-            double d;
-            if (loc.IsEqual(curveLoc))
+            // Both in the same place: measured where they are defined, the distance scaled as the placement scales it. So it is
+            // kept unscaled and by no placement, the one figure for the edge wherever an assembly places it (decision 88501)
+            bool isTogether = loc.IsEqual(curveLoc);
+            var key = new KeptDeviations.Key(KeptDeviations.Key.Measure, c3D, isTogether ? default : curveLoc, first, last, pc, f, l, s!, isTogether ? default : loc);
+            if (kept is null || !kept.TryGet(key, out double d, out pastBound))
             {
-                // Both in the same place: measured where they are defined, the distance scaled as the placement scales it
-                gac ??= new CurveAdaptor(c3D, first, last);
-                double scale = curveLoc.IsIdentity ? 1.0 : Math.Abs(curveLoc.Transform.ScaleFactor);
-                d = scale * Kerf.Engine.Approximation.SameParameterDeviation.Of(gac, new CurveAdaptor2D(pc, f, l), new SurfaceAdaptor(s!), first, last, out _, out pastBound);
+                if (isTogether)
+                {
+                    gac ??= new CurveAdaptor(c3D, first, last);
+                    d = Kerf.Engine.Approximation.SameParameterDeviation.Of(gac, new CurveAdaptor2D(pc, f, l), new SurfaceAdaptor(s!), first, last, out _, out pastBound);
+                }
+                else
+                {
+                    // Each placed point by point, as BRepAdaptor reads them, at the edge's own parameter: a placed copy of a line,
+                    // a parabola or a plane runs at another parameter under a placement that scales (lane KMU)
+                    gacMoved ??= Placed(c3D, first, last, curveLoc);
+                    d = Kerf.Engine.Approximation.SameParameterDeviation.Of(gacMoved, new CurveAdaptor2D(pc, f, l), Placed(s!, loc), first, last, out _, out pastBound);
+                }
+                if (d < global::Kerf.Engine.Foundation.Precision.Infinite() || pastBound)
+                {
+                    kept?.Add(key, d, pastBound);
+                }
             }
-            else
+            if (isTogether && !curveLoc.IsIdentity)
             {
-                // Each placed point by point, as BRepAdaptor reads them, at the edge's own parameter: a placed copy of a line,
-                // a parabola or a plane runs at another parameter under a placement that scales (lane KMU)
-                gacMoved ??= Placed(c3D, first, last, curveLoc);
-                d = Kerf.Engine.Approximation.SameParameterDeviation.Of(gacMoved, new CurveAdaptor2D(pc, f, l), Placed(s!, loc), first, last, out _, out pastBound);
+                d = Math.Abs(curveLoc.Transform.ScaleFactor) * d;
             }
             if (!(d < global::Kerf.Engine.Foundation.Precision.Infinite()))
             {
@@ -804,12 +853,24 @@ internal sealed class EdgeAnalysis
             largest = Math.Max(largest, d);
         }
         // A plane given without a stored curve on it: the edge lies on it by its projection (as CheckSameParameter checks)
-        if (!isPCurveFound && faceSurf is not null && Tool.CurveOnPlane(edge, faceSurf, faceLoc, out _, out _) is { } onPlane)
+        if (!isPCurveFound && faceSurf is not null)
         {
-            // The curve on the plane is read at the edge's own parameter (Tool.CurveOnPlane), each placed point by point
-            gacMoved ??= Placed(c3D, first, last, curveLoc);
-            double d = Kerf.Engine.Approximation.SameParameterDeviation.Of(gacMoved, new CurveAdaptor2D(onPlane, first, last),
-                                                                           Placed(faceSurf, faceLoc), first, last, out _, out pastBound);
+            var key = new KeptDeviations.Key(KeptDeviations.Key.Measure, c3D, curveLoc, first, last, null, first, last, faceSurf, faceLoc);
+            if (kept is null || !kept.TryGet(key, out double d, out pastBound))
+            {
+                if (Tool.CurveOnPlane(edge, faceSurf, faceLoc, out _, out _) is not { } onPlane)
+                {
+                    return largest;
+                }
+                // The curve on the plane is read at the edge's own parameter (Tool.CurveOnPlane), each placed point by point
+                gacMoved ??= Placed(c3D, first, last, curveLoc);
+                d = Kerf.Engine.Approximation.SameParameterDeviation.Of(gacMoved, new CurveAdaptor2D(onPlane, first, last),
+                                                                        Placed(faceSurf, faceLoc), first, last, out _, out pastBound);
+                if (d < global::Kerf.Engine.Foundation.Precision.Infinite() || pastBound)
+                {
+                    kept?.Add(key, d, pastBound);
+                }
+            }
             if (!(d < global::Kerf.Engine.Foundation.Precision.Infinite()))
             {
                 return global::Kerf.Engine.Foundation.Precision.Infinite();
