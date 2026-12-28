@@ -2032,6 +2032,29 @@ pin lower than the boss takes the pin in. Where Kerf can't tell whether two face
 tolerances, 2e-7 on most parts, of each other), or whether a feature that is gone was passed over whole, the part carries an
 `offset.unverified` warning naming the faces.
 
+**Faces divided, extended and untrimmed.** `SplitFaces(part, faces, by)` divides the faces given and changes nothing
+else, neither shape nor volume: by curves lying on them, or by the faces of anything else, where they meet as they stand.
+A curve must run right across a face or close on itself; one that ends inside it is refused (`modeling.not-split`),
+saying where. A given face that isn't divided while another is keeps whole, with the warning `modeling.face-not-split`.
+Where a round face's seam lies makes no difference: one line along a tube doesn't divide its side, two do.
+
+`ExtendSheet(sheet, edge, distance)` moves a free edge of a sheet out, its face going on along its own surface: a
+cylinder's end along its axis, its side round it. It takes the edges all of whose points can go the same length: a
+straight edge of a plane, an edge round the axis of a round surface, one along a cylinder, and an end or a side of a
+surface extruded square to its section. `UntrimFace(sheet, face)` fills a face's holes along its surface, all of them or
+those with an edge given. A hole whose edge another face uses, as every hole of a solid is, can't be filled in place:
+`UntrimFace(face)` gives a copy of the face on its own, filled.
+
+```csharp
+Part block = new Box(40, 30, 10, align: Align.Minimum);
+Face top = block.Faces().OrderBy(Axis3D.ZAxis).Last();
+Part marked = SplitFaces(block, [top], Placement.At(new Point3D(20, 15, 10)) * new Curve(new Circle(5).Edges())).Value;   // 7 faces, 12000
+Sketch sheet = new Rectangle(20, 10);
+Sketch longer = ExtendSheet(sheet, sheet.Edges().OrderBy(Axis3D.XAxis).Last(), 5).Value;                 // area 250
+Sketch holed = new Rectangle(20, 20).Subtract(new Circle(5)).Value;
+Sketch whole = UntrimFace(holed, holed.Faces()[0]).Value;                                           // area 400
+```
+
 **A curved face can't be thickened past the centre it curves about.** Thickening a cylinder's round face inwards by
 its radius or more would carry it through its axis, where it turns inside out, and OCCT (and build123d) quietly made a
 tube of the wrong size from that. `Thicken` refuses it at once, saying what fits (`modeling.thicken-failed`, with the

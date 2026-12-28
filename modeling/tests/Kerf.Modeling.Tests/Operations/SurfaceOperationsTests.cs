@@ -1,0 +1,505 @@
+using Kerf.Construction;
+using Kerf.Geometry;
+using Kerf.Topology;
+using static Kerf.Modeling.Operations;
+
+namespace Kerf.Modeling.Tests.Operations;
+
+/// <summary>
+/// Faces split by curves and by other shapes' faces, a sheet extended past an edge, a face's holes filled (kernel decisions 89501 to
+/// 89503): volumes, areas and counts against closed forms, what is refused, tags, and all of it far from the origin.
+/// </summary>
+public class SurfaceOperationsTests
+{
+    private const double Tol = 1e-6;
+
+    private static Placement At(double x, double y, double z) => Placement.At(new Point3D(x, y, z));
+    private static T Get<T>(Result<T> r) => r.IsSuccess ? r.Value : throw new Xunit.Sdk.XunitException(r.Error!.ToString());
+    private static Edge Line(double x0, double y0, double z0, double x1, double y1, double z1) => Edge.Line(new(x0, y0, z0), new(x1, y1, z1)).Value;
+    private static Edge Ring(double x, double y, double z, double r) => Edge.FromCurve(new CircleCurve3D(new Frame3D(new Point3D(x, y, z), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0)), r)).Value;
+    private static Curve Of(params Edge[] edges) => new(edges);
+
+    // 40 x 30 x 10, from the origin
+    private static Part Block() => new Box(40, 30, 10, align: Align.Minimum);
+    private static Face Top(ModelShape p) => p.Faces().MaxBy(f => f.Center().Z);
+
+    // A tube's side as a sheet: radius 10, 0 to 20 high, over an angle
+    private static Sketch Side(double from = 0, double to = 2 * Math.PI, double radius = 10, double height = 20) =>
+        new([Face.FromSurface(new CylindricalSurface(new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0)), radius), (new Interval(from, to), new Interval(0, height))).Value]);
+
+    // A sheet with a window through it by a part standing across it
+    private static Sketch Holed(Sketch sheet, Part by) => Get(sheet.Subtract(by));
+
+    // The pieces at the top are one face each, and nothing else changed
+    private static void Divided(ModelShape before, ModelShape after, int faces, double? volume = null)
+    {
+        Assert.True(after.IsValid);
+        Assert.Equal(faces, after.Faces().Count);
+        Assert.Equal(before.Area, after.Area, Tol);
+        if (volume is { } v)
+            Assert.Equal(v, after.Volume, Tol);
+    }
+
+    private static double Limit<T>(Result<T> made) => Convert.ToDouble(made.Error!.Values.Single(v => v.Name == DiagnosticValue.Limit).Value, System.Globalization.CultureInfo.InvariantCulture);
+
+    private static void Refused<T>(Result<T> made, DiagnosticCode code, string says)
+    {
+        Assert.True(made.IsFailure, "it was built");
+        Assert.Equal(code, made.Error!.Code);
+        Assert.Contains(says, made.Error.Message, StringComparison.Ordinal);
+    }
+
+    // ---- split ----
+
+    [Fact]
+    public void A_circle_on_a_blocks_top_makes_a_disc_and_the_face_round_it()
+    {
+        Part block = Block();
+        Part made = Get(SplitFaces(block, [Top(block)], Of(Ring(20, 15, 10, 5))));
+        Divided(block, made, 7, 12000);
+        Assert.Equal(13, made.Edges().Count);
+        Assert.Contains(made.Faces(), f => Math.Abs(f.Area - 25 * Math.PI) < Tol);
+        Assert.Contains(made.Faces(), f => Math.Abs(f.Area - (1200 - 25 * Math.PI)) < Tol);
+        // The other five are the same faces
+        Assert.Equal(5, made.Faces().Count(f => block.Faces().Any(o => o.IsSame(f))));
+    }
+
+    [Fact]
+    public void Another_parts_faces_split_where_they_meet_a_face_as_they_stand()
+    {
+        Part block = Block();
+        // Standing on it, and going through it: only the top is divided
+        foreach (double z in new[] { 10.0, 5.0, -5.0 })
+        {
+            Part post = At(20, 15, z) * (Part)new Cylinder(5, 20, align: new Alignment(Align.Center, Align.Center, Align.Minimum));
+            if (z + 20 <= 10)
+                continue;
+            Divided(block, Get(SplitFaces(block, [Top(block)], post)), 7, 12000);
+        }
+        // Not reaching it: refused, saying how far
+        Part above = At(20, 15, 12) * (Part)new Cylinder(5, 20, align: new Alignment(Align.Center, Align.Center, Align.Minimum));
+        Refused(SplitFaces(block, [Top(block)], above), ModelingDiagnostics.NotSplit, "2 away");
+    }
+
+    public static TheoryData<string, int> Cuts => new()
+    {
+        { "right across", 7 }, { "past the edges", 7 }, { "corner to corner", 7 }, { "from a corner to a side", 7 },
+        { "a circle touching a side inside", 7 }, { "a square with a side on the edge", 7 }, { "a triangle at a corner", 7 },
+        { "two lines crossing", 9 }, { "a circle half off", 7 }, { "a circle about a corner", 7 }, { "two circles side by side", 8 },
+        { "a circle touching a corner's two sides", 8 }, { "a circle in a circle", 8 }, { "an arc from side to side", 7 },
+    };
+
+    [Theory]
+    [MemberData(nameof(Cuts))]
+    public void A_top_split_by_curves_that_touch_run_along_or_leave_it(string cut, int faces)
+    {
+        Part block = Block();
+        Curve by = cut switch
+        {
+            "right across" => Of(Line(15, 0, 10, 15, 30, 10)),
+            "past the edges" => Of(Line(15, -7, 10, 18, 44, 10)),
+            "corner to corner" => Of(Line(0, 0, 10, 40, 30, 10)),
+            "from a corner to a side" => Of(Line(0, 0, 10, 40, 12, 10)),
+            "a circle touching a side inside" => Of(Ring(5, 15, 10, 5)),
+            "a square with a side on the edge" => Of(Line(0, 10, 10, 8, 10, 10), Line(8, 10, 10, 8, 20, 10), Line(8, 20, 10, 0, 20, 10), Line(0, 20, 10, 0, 10, 10)),
+            "a triangle at a corner" => Of(Line(9, 0, 10, 0, 6, 10)),
+            "two lines crossing" => Of(Line(15, 0, 10, 15, 30, 10), Line(0, 12, 10, 40, 12, 10)),
+            "a circle half off" => Of(Ring(0, 15, 10, 6)),
+            "a circle about a corner" => Of(Ring(40, 30, 10, 6)),
+            "two circles side by side" => Of(Ring(10, 15, 10, 4), Ring(30, 15, 10, 4)),
+            "a circle touching a corner's two sides" => Of(Ring(5, 5, 10, 5)),
+            "a circle in a circle" => Of(Ring(20, 15, 10, 8), Ring(20, 15, 10, 4)),
+            _ => Of(Edge.Arc(new Circle3D(new Frame3D(new Point3D(20, 0, 10), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0)), 9), Angle.FromRadians(0), Angle.FromRadians(Math.PI)).Value),
+        };
+        Divided(block, Get(SplitFaces(block, [Top(block)], by)), faces, 12000);
+    }
+
+    [Fact]
+    public void A_curve_that_bounds_nothing_is_refused()
+    {
+        Part block = Block();
+        Refused(SplitFaces(block, [Top(block)], Of(Line(0, 15, 10, 20, 15, 10))), ModelingDiagnostics.NotSplit, "ends inside the face, at (20, 15, 10)");
+        // One that crosses and one that doesn't: the stray one isn't dropped
+        Refused(SplitFaces(block, [Top(block)], Of(Line(10, 0, 10, 10, 30, 10), Line(20, 5, 10, 30, 9, 10))), ModelingDiagnostics.NotSplit, "ends inside the face");
+        Refused(SplitFaces(block, [Top(block)], Of(Line(0, 0, 10, 40, 0, 10))), ModelingDiagnostics.NotSplit, "along edges");
+        Refused(SplitFaces(block, [Top(block)], Of(Line(5, 5, 10.5, 30, 5, 10.5))), ModelingDiagnostics.NotSplit, "0.5 away");
+        Refused(SplitFaces(block, [Top(block)], Of(Line(5, 5, 0, 5, 5, 20))), ModelingDiagnostics.NotSplit, "doesn't lie on it, being up to 10 away");
+        // From the outline to a hole
+        Part holed = Get(block.Subtract(At(20, 15, 5) * (Part)new Cylinder(5, 30)));
+        Refused(SplitFaces(holed, [Top(holed)], Of(Line(0, 15, 10, 15, 15, 10))), ModelingDiagnostics.NotSplit, "to a hole");
+        // And right past it, which divides
+        Divided(holed, Get(SplitFaces(holed, [Top(holed)], Of(Line(0, 15, 10, 40, 15, 10)))), 8, 12000 - 250 * Math.PI);
+    }
+
+    [Theory]
+    [InlineData("unreached")]
+    [InlineData("along its edge")]
+    [InlineData("at a point")]
+    public void A_face_given_that_isnt_divided_while_another_is_is_warned_of(string how)
+    {
+        Part block = Block();
+        Face top = Top(block), side = block.Faces().MinBy(f => f.Center().Y), far = block.Faces().MaxBy(f => f.Center().Y);
+        (Curve by, Face left) = how switch
+        {
+            "unreached" => (Of(Ring(20, 15, 10, 5)), side),
+            // A square on the top with a side along the edge it shares with the side face
+            "along its edge" => (Of(Line(10, 0, 10, 10, 8, 10), Line(10, 8, 10, 20, 8, 10), Line(20, 8, 10, 20, 0, 10), Line(20, 0, 10, 10, 0, 10)), side),
+            // Across the top, ending on the far face's edge
+            _ => (Of(Line(10, 30, 10, 0, 12, 10)), far),
+        };
+        Result<Part> made = SplitFaces(block, [top, left], by);
+        Divided(block, Get(made), 7, 12000);
+        Diagnostic warning = Assert.Single(made.Diagnostics, d => d.Severity == Severity.Warning);
+        Assert.Equal(ModelingDiagnostics.FaceNotSplit, warning.Code);
+        Assert.True(Assert.Single(warning.Shapes).IsSame(left));
+        // The two codes are never one
+        Assert.NotEqual(ModelingDiagnostics.NotSplit, ModelingDiagnostics.FaceNotSplit);
+    }
+
+    // A curve from one face onto the next divides each given, and only those
+    [Fact]
+    public void A_curve_over_an_edge_divides_the_faces_given()
+    {
+        Part block = Block();
+        Face top = Top(block), side = block.Faces().MinBy(f => f.Center().Y);
+        Curve over = Of(Line(12, 30, 10, 12, 0, 10), Line(12, 0, 10, 12, 0, 0));
+        Divided(block, Get(SplitFaces(block, [top, side], over)), 8, 12000);
+        Divided(block, Get(SplitFaces(block, [top], over)), 7, 12000);
+    }
+
+    // Where a cylinder's seam lies is no matter: every answer the same whatever the angle
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(Math.PI)]
+    [InlineData(6)]
+    public void A_seam_is_no_cut(double angle)
+    {
+        Part rod = new Cylinder(10, 20, align: new Alignment(Align.Center, Align.Center, Align.Minimum));
+        Face side = rod.Faces().Where(GeometryKind.Cylinder).Single();
+        Edge Up(double a) => Line(10 * Math.Cos(a), 10 * Math.Sin(a), 0, 10 * Math.Cos(a), 10 * Math.Sin(a), 20);
+        // One line along it doesn't divide a tube; two do, a ring does
+        Assert.Equal(ModelingDiagnostics.NotSplit, SplitFaces(rod, [side], Of(Up(angle))).Error?.Code);
+        Divided(rod, Get(SplitFaces(rod, [side], Of(Up(angle), Up(angle + 2)))), 4, 2000 * Math.PI);
+        Divided(rod, Get(SplitFaces(rod, [side], Of(Ring(0, 0, 7, 10)))), 4, 2000 * Math.PI);
+        // A round window across the seam or away from it: the same two pieces
+        Part post = Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(90), Angle.FromDegrees(0)) * (Part)new Cylinder(3, 20, align: new Alignment(Align.Center, Align.Center, Align.Minimum));
+        post = Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(0), Angle.FromRadians(angle)) * (At(0, 0, 10) * post);
+        Part window = Get(SplitFaces(rod, [side], post));
+        Divided(rod, window, 4, 2000 * Math.PI);
+    }
+
+    [Fact]
+    public void A_sheet_is_split_as_a_part_is()
+    {
+        Sketch sheet = Side(0, Math.PI / 2);
+        Sketch made = Get(SplitFaces(sheet, sheet.Faces(), Of(Edge.FromCurve(new CircleCurve3D(new Frame3D(new Point3D(0, 0, 5), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0)), 10), new Interval(0, Math.PI / 2)).Value)));
+        Divided(sheet, made, 2);
+        Assert.Contains(made.Faces(), f => Math.Abs(f.Area - 25 * Math.PI) < Tol);
+    }
+
+    [Fact]
+    public void Pieces_keep_the_faces_tags_and_the_rest_theirs()
+    {
+        Part block = Block();
+        block = (Part)block.WithTag("top", Top(block)).WithTag("foot", block.Faces().MinBy(f => f.Center().Z));
+        Result<Part> made = SplitFaces(block, [Top(block)], Of(Ring(20, 15, 10, 5)));
+        Assert.Equal(2, Get(made).Tagged("top").Value.Count);
+        Assert.Single(Get(made).Tagged("foot").Value);
+        Assert.DoesNotContain(made.Diagnostics, d => d.Severity == Severity.Warning);
+    }
+
+    [Fact]
+    public void Faces_of_another_part_and_nothing_to_split_by_are_the_callers_fault()
+    {
+        Part block = Block(), other = Block();
+        Assert.Equal(ModelingDiagnostics.ForeignSelection, SplitFaces(block, [Top(other)], Of(Ring(20, 15, 10, 5))).Error?.Code);
+        Assert.ThrowsAny<ArgumentException>(() => SplitFaces(block, [], Of(Ring(20, 15, 10, 5))));
+        Assert.ThrowsAny<ArgumentException>(() => SplitFaces(block, [Top(block)], new Curve()));
+    }
+
+    // ---- extend ----
+
+    private static Edge NearestTo(ModelShape s, double x, double y, double z) => s.Edges().MinBy(e => e.DistanceTo(new Point3D(x, y, z)));
+
+    [Fact]
+    public void A_quarter_cylinder_goes_on_along_its_axis_and_round_it()
+    {
+        Sketch sheet = Side(0, Math.PI / 2);
+        Edge arc = NearestTo(sheet, 10 * Math.Cos(0.7), 10 * Math.Sin(0.7), 20), side = NearestTo(sheet, 0, 10, 10);
+        Sketch up = Get(ExtendSheet(sheet, arc, 5));
+        Assert.Equal(Math.PI / 2 * 10 * 25, up.Area, Tol);
+        Assert.Equal((1, 4), (up.Faces().Count, up.Edges().Count));
+        Assert.Equal(GeometryKind.Cylinder, up.Faces()[0].GeometryKind);
+        Sketch round = Get(ExtendSheet(sheet, side, 5));
+        Assert.Equal((Math.PI / 2 * 10 + 5) * 20, round.Area, Tol);
+        Assert.Equal((1, 4), (round.Faces().Count, round.Edges().Count));
+        // All the way round is 3/4 of the turn, 47.12: past it is refused, naming it, and just short of it builds
+        Result<Sketch> far = ExtendSheet(sheet, side, 48);
+        Refused(far, ConstructionDiagnostics.ExtendFailed, "all the way round");
+        Assert.Equal(15 * Math.PI, Limit(far), Tol);
+        Assert.Equal(20 * (20 * Math.PI - 0.1), Get(ExtendSheet(sheet, side, 15 * Math.PI - 0.1)).Area, Tol);
+    }
+
+    [Fact]
+    public void A_tubes_end_goes_on()
+    {
+        Sketch tube = Side();
+        Sketch made = Get(ExtendSheet(tube, NearestTo(tube, 0, 10, 20), 4));
+        Assert.Equal(20 * Math.PI * 24, made.Area, Tol);
+        Assert.Single(made.Faces());
+        Refused(ExtendSheet(tube, tube.Edges().Single(e => e.GeometryKind == GeometryKind.Line), 4), ConstructionDiagnostics.ExtendFailed, "seam");
+    }
+
+    [Fact]
+    public void A_flat_sheet_goes_on_square_to_a_straight_edge()
+    {
+        Sketch square = new Rectangle(20, 10);
+        Sketch made = Get(ExtendSheet(square, NearestTo(square, 10, 0, 0), 5));
+        Assert.Equal(250, made.Area, Tol);
+        Assert.Equal((1, 4), (made.Faces().Count, made.Edges().Count));
+        // Facing down it goes the same way
+        Sketch down = new([(Face)(-square.Faces()[0])]);
+        made = Get(ExtendSheet(down, NearestTo(down, 10, 0, 0), 5));
+        Assert.Equal(250, made.Area, Tol);
+        Assert.Equal(15, made.Bounds().Value.Maximum.X, Tol);
+        Assert.True(made.Faces()[0].NormalAt().Z < -0.99);
+        // A triangle's side: square to it, a rectangle on it
+        Sketch triangle = Get(FillOutline(Of(Line(0, 0, 0, 12, 0, 0), Line(12, 0, 0, 0, 9, 0), Line(0, 9, 0, 0, 0, 0))));
+        Assert.Equal(54 + 15 * 2, Get(ExtendSheet(triangle, NearestTo(triangle, 6, 4.5, 0), 2)).Area, Tol);
+        // A round edge has no sides to go on by
+        Sketch disc = new Circle(5);
+        Refused(ExtendSheet(disc, disc.Edges()[0], 1), ConstructionDiagnostics.ExtendFailed, "isn't straight");
+    }
+
+    [Fact]
+    public void A_cone_stops_at_its_tip_and_a_sphere_at_its_pole()
+    {
+        var frame = new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0));
+        // A cone of 45 degrees, radius 10 at the foot, 5 at the top: the tip is 5 sqrt 2 further along it
+        var cone = new ConicalSurface(frame, Angle.FromRadians(-Math.PI / 4), 10);
+        Sketch sheet = new([Face.FromSurface(cone, (new Interval(0, 2), new Interval(0, 5 * Math.Sqrt(2)))).Value]);
+        Edge top = NearestTo(sheet, 5 * Math.Cos(1), 5 * Math.Sin(1), 5);
+        double reach = 3;
+        double r = 5 - reach / Math.Sqrt(2);
+        Assert.Equal((10 + r) / 2 * (5 * Math.Sqrt(2) + reach) * 2, Get(ExtendSheet(sheet, top, reach)).Area, Tol);
+        Result<Sketch> past = ExtendSheet(sheet, top, 8);
+        Refused(past, ConstructionDiagnostics.ExtendFailed, "tip");
+        Assert.Equal(5 * Math.Sqrt(2), Limit(past), Tol);
+        Refused(ExtendSheet(sheet, NearestTo(sheet, 7.5, 0, 2.5), 1), ConstructionDiagnostics.ExtendFailed, "different distances");
+
+        // A band of a sphere of 10 from its equator to 30 degrees, and on to 60: Archimedes
+        var ball = new SphericalSurface(frame, 10);
+        Sketch band = new([Face.FromSurface(ball, (new Interval(0, 2), new Interval(0, Math.PI / 6))).Value]);
+        Edge edge = NearestTo(band, 10 * Math.Cos(Math.PI / 6) * Math.Cos(1), 10 * Math.Cos(Math.PI / 6) * Math.Sin(1), 5);
+        Assert.Equal(2 * 100 * Math.Sin(Math.PI / 3), Get(ExtendSheet(band, edge, 10 * Math.PI / 6)).Area, Tol);
+        Refused(ExtendSheet(band, edge, 11), ConstructionDiagnostics.ExtendFailed, "pole");
+    }
+
+    [Fact]
+    public void An_extruded_curve_stops_where_the_curve_does()
+    {
+        var spline = new BSplineCurve3D([new(0, 0, 0), new(5, 8, 0), new(12, -3, 0), new(20, 4, 0)], [0, 1], [4, 4], 3);
+        var drawn = new ExtrusionSurface(spline, new Direction3D(0, 0, 1));
+        Sketch sheet = new([Face.FromSurface(drawn, (new Interval(0, 0.6), new Interval(0, 10))).Value]);
+        double whole = Edge.FromCurve(spline).Value.ToCurve().Length, had = Edge.FromCurve(spline, new Interval(0, 0.6)).Value.ToCurve().Length;
+        Point3D at = spline.Evaluate(0.6), mid = spline.Evaluate(0.3);
+        Edge side = NearestTo(sheet, at.X, at.Y, 5), top = NearestTo(sheet, mid.X, mid.Y, 10);
+        Assert.Equal((had + 2) * 10, Get(ExtendSheet(sheet, side, 2)).Area, 1e-5);
+        Assert.Equal(had * 13, Get(ExtendSheet(sheet, top, 3)).Area, 1e-5);
+        Result<Sketch> past = ExtendSheet(sheet, side, whole);
+        Refused(past, ConstructionDiagnostics.ExtendFailed, "end of the surface's own curve");
+        Assert.Equal(whole - had, Limit(past), 1e-5);
+    }
+
+    [Fact]
+    public void A_sheet_that_would_meet_itself_isnt_extended()
+    {
+        // A U: its inner side moved across the gap meets the other leg, 10 away
+        Sketch u = Get(new Rectangle(30, 30).Subtract(At(0, 5, 0) * (Sketch)new Rectangle(10, 20)));
+        Edge inner = NearestTo(u, -5, 6, 0);
+        Refused(ExtendSheet(u, inner, 12), ConstructionDiagnostics.ExtendFailed, "meet the sheet away from the edge");
+        // Within the gap it still runs along the gap's foot
+        Refused(ExtendSheet(u, inner, 3), ConstructionDiagnostics.ExtendFailed, "running along another of its edges");
+        // A free edge of an L of two faces, and the edge they share
+        Part box = new Box(10, 10, 10, align: Align.Minimum);
+        Sketch corner = Get(Sew([.. box.Faces().Where(f => f.Center().Z < 1e-6 || f.Center().X < 1e-6).Select(f => (IShape)f)]));
+        Assert.Equal(2, corner.Faces().Count);
+        Refused(ExtendSheet(corner, NearestTo(corner, 0, 5, 0), 3), ConstructionDiagnostics.ExtendFailed, "a face on each side");
+        Sketch longer = Get(ExtendSheet(corner, NearestTo(corner, 10, 5, 0), 3));
+        Assert.Equal(230, longer.Area, Tol);
+        Assert.Equal((2, 7), (longer.Faces().Count, longer.Edges().Count));
+    }
+
+    [Fact]
+    public void A_holes_edge_isnt_extended()
+    {
+        Sketch holed = Get(new Rectangle(30, 30).Subtract(new Rectangle(8, 8)));
+        Refused(ExtendSheet(holed, NearestTo(holed, 4, 0, 0), 2), ConstructionDiagnostics.ExtendFailed, "The edge is a hole's");
+        Assert.Equal(900 - 64 + 30 * 6, Get(ExtendSheet(holed, NearestTo(holed, 15, 0, 0), 6)).Area, Tol);
+    }
+
+    [Fact]
+    public void An_extended_face_and_its_edge_keep_their_tags()
+    {
+        Sketch sheet = Side(0, Math.PI / 2);
+        Edge arc = NearestTo(sheet, 10 * Math.Cos(0.7), 10 * Math.Sin(0.7), 20);
+        sheet = (Sketch)sheet.WithTag("side", sheet.Faces()[0]).WithTag("rim", arc);
+        Result<Sketch> made = ExtendSheet(sheet, arc, 5);
+        Assert.Single(Get(made).Tagged("side").Value);
+        Assert.Equal(25, Get(made).TaggedEdge("rim").Value.Center().Z, Tol);
+        Assert.DoesNotContain(made.Diagnostics, d => d.Severity == Severity.Warning);
+        Assert.ThrowsAny<ArgumentException>(() => ExtendSheet(sheet, arc, 0));
+        Assert.ThrowsAny<ArgumentException>(() => ExtendSheet(sheet, arc, double.NaN));
+        Assert.Equal(ModelingDiagnostics.ForeignSelection, ExtendSheet(sheet, Side().Edges()[0], 1).Error?.Code);
+    }
+
+    // ---- untrim ----
+
+    [Fact]
+    public void A_flat_sheets_holes_are_filled_all_or_one()
+    {
+        Sketch sheet = Get(new Rectangle(20, 20).Subtract([(IShape)(At(4, 0, 0) * (Sketch)new Circle(3)), At(-5, 0, 0) * (Sketch)new Rectangle(4, 4)]));
+        Sketch whole = Get(UntrimFace(sheet, sheet.Faces()[0]));
+        Assert.Equal(400, whole.Area, Tol);
+        Assert.Equal((1, 4), (whole.Faces().Count, whole.Edges().Count));
+        Sketch one = Get(UntrimFace(sheet, sheet.Faces()[0], [sheet.Edges().Single(e => e.GeometryKind == GeometryKind.Circle)]));
+        Assert.Equal(400 - 16, one.Area, Tol);
+        Refused(UntrimFace(whole, whole.Faces()[0]), ConstructionDiagnostics.UntrimFailed, "no holes");
+        Refused(UntrimFace(sheet, sheet.Faces()[0], [NearestTo(sheet, 10, 0, 0)]), ConstructionDiagnostics.UntrimFailed, "isn't on a hole");
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(45)]
+    [InlineData(170)]
+    public void A_cylinders_window_is_filled_whether_or_not_it_crosses_the_seam(double degrees)
+    {
+        // Through one wall only, at any angle to the seam
+        Part bar = Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(0), Angle.FromDegrees(degrees)) * (At(10, 0, 10) * (Part)new Box(10, 6, 6));
+        foreach (Sketch sheet in new[] { Side(), Side(-1, Math.PI + 1) })
+        {
+            Sketch holed = Holed(sheet, bar);
+            Assert.True(holed.Area < sheet.Area - 30);
+            Assert.Single(holed.Faces());
+            Sketch made = Get(UntrimFace(holed, holed.Faces()[0]));
+            Assert.Equal(sheet.Area, made.Area, Tol);
+            Assert.True(made.IsValid);
+            Assert.Equal(sheet.Edges().Count, made.Edges().Count);
+        }
+    }
+
+    // Windows up a tube, two of them across its seam: filled one by one or all at once
+    [Fact]
+    public void Windows_across_a_seam_are_filled_one_by_one()
+    {
+        Sketch tube = Side();
+        Part Bar(double z, double degrees) => Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(0), Angle.FromDegrees(degrees)) * (At(10, 0, z) * (Part)new Box(10, 4, 3));
+        Sketch holed = Get(tube.Subtract([(IShape)Bar(4, 0), Bar(10, 5), Bar(16, 180)]));
+        Assert.Single(holed.Faces());
+        // Each is as wide as the bar on the circle: 2 asin(4 / 20) of a turn of radius 10
+        double window = 3 * 10 * 2 * Math.Asin(0.2);
+        Assert.Equal(400 * Math.PI - 3 * window, holed.Area, Tol);
+        Sketch whole = Get(UntrimFace(holed, holed.Faces()[0]));
+        Assert.Equal((400 * Math.PI, 3), (Math.Round(whole.Area, 6) == Math.Round(400 * Math.PI, 6) ? 400 * Math.PI : whole.Area, whole.Edges().Count));
+        foreach (double z in new[] { 4.0, 10, 16 })
+        {
+            Edge of = holed.Edges().Where(GeometryKind.Circle).MinBy(e => Math.Abs(e.Center().Z - (z + 1.5)));
+            Sketch one = Get(UntrimFace(holed, holed.Faces()[0], [of]));
+            Assert.Equal(400 * Math.PI - 2 * window, one.Area, Tol);
+            Assert.True(one.IsValid);
+            Refused(ExtendSheet(holed, of, 1), ConstructionDiagnostics.ExtendFailed, "The edge is a hole's");
+        }
+    }
+
+    [Fact]
+    public void A_solids_face_is_copied_out_and_not_filled_in_place()
+    {
+        Part block = Get(((Part)new Box(20, 20, 10, align: Align.Minimum)).Subtract(At(10, 10, 5) * (Part)new Cylinder(4, 30)));
+        Sketch lid = Get(UntrimFace(Top(block)));
+        Assert.Equal(400, lid.Area, Tol);
+        Assert.Equal((1, 4), (lid.Faces().Count, lid.Edges().Count));
+        Assert.Equal(4000 - 160 * Math.PI, block.Volume, Tol);
+        Sketch shell = new(block.Faces());
+        Refused(UntrimFace(shell, Top(shell)), ConstructionDiagnostics.UntrimFailed, "another face uses its edge");
+        // A tube's rings go round it: outlines, not holes
+        Refused(UntrimFace(Side().Faces()[0]), ConstructionDiagnostics.UntrimFailed, "no holes");
+    }
+
+    [Fact]
+    public void A_hole_another_face_stands_in_isnt_filled()
+    {
+        Sketch plate = Get(new Rectangle(20, 20).Subtract(new Circle(5)));
+        // A post's side through the hole, clear of its edge; a disc lying in it; and one well above it
+        Sketch post = new([Face.FromSurface(new CylindricalSurface(new CoordinateSystem(new Point3D(0, 0, -5), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0)), 2), (new Interval(0, 2 * Math.PI), new Interval(0, 10))).Value]);
+        foreach (Sketch other in new[] { post, new Circle(2) })
+        {
+            Sketch both = new([.. plate.Faces(), .. other.Faces()]);
+            Refused(UntrimFace(both, both.Faces().First(f => f.InnerWires().Count > 0)), ConstructionDiagnostics.UntrimFailed, "another face of the sheet");
+        }
+        Sketch clear = new([.. plate.Faces(), .. (At(0, 0, 3) * (Sketch)new Circle(2)).Faces()]);
+        Assert.Equal(400 + 4 * Math.PI, Get(UntrimFace(clear, clear.Faces().First(f => f.InnerWires().Count > 0))).Area, Tol);
+    }
+
+    // The guide's and the skill's examples
+    [Fact]
+    public void The_guides_examples_build()
+    {
+        Part block = new Box(40, 30, 10, align: Align.Minimum);
+        Face top = block.Faces().OrderBy(Axis3D.ZAxis).Last();
+        Part marked = SplitFaces(block, [top], Placement.At(new Point3D(20, 15, 10)) * new Curve(new Circle(5).Edges())).Value;
+        Assert.Equal((7, 12000), (marked.Faces().Count, Math.Round(marked.Volume, 6)));
+        Sketch sheet = new Rectangle(20, 10);
+        Sketch longer = ExtendSheet(sheet, sheet.Edges().OrderBy(Axis3D.XAxis).Last(), 5).Value;
+        Assert.Equal(250, longer.Area, Tol);
+        Sketch holed = new Rectangle(20, 20).Subtract(new Circle(5)).Value;
+        Assert.Equal(400, UntrimFace(holed, holed.Faces()[0]).Value.Area, Tol);
+    }
+
+    // ---- far from the origin ----
+
+    public static TheoryData<double, double, double> FarPlaces => new() { { 3e5, -2e5, 1e5 }, { 1e6, 1e6, 0 }, { -4e6, 3e6, 2e6 }, { 1.1e7, 7, -3 } };
+
+    /// <summary>The same part 0.4 to 11 km out (in millimetres), turned: volume, area, tags and refusals are the near one's.</summary>
+    [Theory]
+    [MemberData(nameof(FarPlaces))]
+    public void Far_from_the_origin_all_is_as_near_it(double x, double y, double z)
+    {
+        Placement far = At(x, y, z) * Placement.Rotation(Angle.FromDegrees(20), Angle.FromDegrees(35), Angle.FromDegrees(50));
+        // Coordinates at this distance are rounded to about 1e-9, and an area by that along its edges
+        double within = 1e-4;
+
+        Part block = Block();
+        block = (Part)block.WithTag("top", Top(block)).WithTag("foot", block.Faces().MinBy(f => f.Center().Z));
+        Part away = (Part)block.Moved(far);
+        Part post = At(20, 15, 2) * (Part)new Cylinder(5, 20);
+        foreach (IShape by in new IShape[] { new Curve(Of(Ring(20, 15, 10, 5)).Shape.Moved(far)), new Curve(Of(Line(0, 0, 10, 40, 30, 10)).Shape.Moved(far)), new Part(post.Shape.Moved(far)) })
+        {
+            Result<Part> made = SplitFaces(away, [away.TaggedFace("top").Value], by);
+            Assert.Equal(12000, Get(made).Volume, within);
+            Assert.Equal(3800, Get(made).Area, within);
+            Assert.Equal(7, Get(made).Faces().Count);
+            Assert.Equal(2, Get(made).Tagged("top").Value.Count);
+            Assert.Single(Get(made).Tagged("foot").Value);
+            Assert.DoesNotContain(made.Diagnostics, d => d.Severity == Severity.Warning);
+        }
+
+        Sketch sheet = Side(0, Math.PI / 2);
+        sheet = (Sketch)sheet.WithTag("side", sheet.Faces()[0]).WithTag("rim", NearestTo(sheet, 10 * Math.Cos(0.7), 10 * Math.Sin(0.7), 20));
+        Sketch quarter = (Sketch)sheet.Moved(far);
+        Sketch up = Get(ExtendSheet(quarter, quarter.TaggedEdge("rim").Value, 5));
+        Assert.Equal(125 * Math.PI, up.Area, within);
+        Assert.Equal((1, 4), (up.Faces().Count, up.Edges().Count));
+        Assert.Single(up.Tagged("side").Value);
+        Assert.Single(up.Tagged("rim").Value);
+
+        Sketch holed = Get(new Rectangle(20, 20).Subtract(new Circle(4)));
+        holed = (Sketch)((Sketch)holed.WithTag("plate", holed.Faces()[0])).Moved(far);
+        foreach (Sketch whole in new[] { Get(UntrimFace(holed, holed.Faces()[0])), Get(UntrimFace(holed.Faces()[0])) })
+        {
+            Assert.Equal(400, whole.Area, within);
+            Assert.Equal((1, 4), (whole.Faces().Count, whole.Edges().Count));
+        }
+        Assert.Single(Get(UntrimFace(holed, holed.Faces()[0])).Tagged("plate").Value);
+    }
+}

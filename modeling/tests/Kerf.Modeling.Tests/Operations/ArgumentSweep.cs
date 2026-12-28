@@ -543,7 +543,10 @@ internal static class ArgumentSweep
             Add($"Offset a square by {bad}", () => A(Offset(square, bad)), bad == 0 ? 100 : null);
             Add($"Hollow by {bad}", () => V(Hollow(box, bad)), null);
             Add($"OffsetFaces by {bad}", () => V(OffsetFaces(box, [box.Faces()[0]], bad)), null);
+            Add($"ExtendSheet by {bad}", () => A(ExtendSheet(square, square.Edges()[0], bad)), null);
         }
+        foreach (var by in new[] { 1e-3, 3, 1e5 })
+            Add($"ExtendSheet a square by {by}", () => A(ExtendSheet(square, square.Edges()[0], by)), 100 + 10 * by);
         var sharp = new ModelOffsetOptions { Join = JoinKind.Intersection };
         foreach (var (by, exists) in new[] { (1.0, true), (-1, true), (-4.999, true), (-5, false), (-5.001, false), (-20, false) })
         {
