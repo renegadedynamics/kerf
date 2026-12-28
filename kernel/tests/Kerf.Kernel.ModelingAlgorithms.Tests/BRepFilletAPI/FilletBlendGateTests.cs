@@ -176,4 +176,52 @@ public class FilletBlendGateTests(ITestOutputHelper output)
             output.WriteLine($"{how} {deep}: {Volume(part) - Volume(made.Value.Shape):F5} taken; {string.Join(", ", made.Diagnostics.Select(static d => d.Code))}");
         }
     }
+
+    /// <summary>Round corners of a chain: each edge's end is where the next one goes on, not something passed.</summary>
+    [Fact]
+    public void A_chain_round_corners_says_nothing()
+    {
+        Shape part = Face.FromWire(Wire.Polygon([new(0, 0, 0), new(60, 0, 0), new(60, 25, 0), new(25, 25, 0), new(25, 60, 0), new(0, 60, 0)], closed: true).Value).Value.Extrude(new Vector3D(0, 0, 20)).Value.Shape;
+        Edge[] top = [.. part.AllEdges().Distinct().Where(static e => e.AllVertices().All(static v => Math.Abs(Kerf.Engine.Topology.Brep.Tool.Pnt(v).Z - 20) < 1e-9))];
+        Assert.Equal(6, top.Length);
+        foreach (double size in new[] { 1.0, 6 })
+        {
+            foreach (Result<ShapeWithHistory<Shape>> made in new[] { part.Fillet([.. top.Select(e => new EdgeFillet(e, size))]), part.Chamfer([.. top.Select(e => EdgeChamfer.Symmetric(e, size))]) })
+            {
+                Assert.True(made.IsSuccess, made.Error?.Message);
+                Assert.DoesNotContain(made.Diagnostics, static d => d.Code == FilletDiagnostics.PastEdgeEnd);
+            }
+        }
+    }
+
+    /// <summary>A narrow strip beside the edge that runs on smoothly into a face curving up from it: a round wider than the strip rests on that face, and what it
+    /// takes there isn't behind the strip's plane.</summary>
+    [Theory]
+    [InlineData("fillet")]
+    [InlineData("chamfer")]
+    public void One_wider_than_a_strip_that_curves_up_is_built(string how)
+    {
+        var up = new Circle3D(new Frame3D(new Point3D(2, 0, 70), new Direction3D(0, -1, 0), Direction3D.UnitX), 30);
+        Point3D top = new(2 + 30 * Math.Sin(0.6), 0, 70 - 30 * Math.Cos(0.6));
+        Shape part = Face.FromWire(Wire.FromEdges([Edge.Line(new(0, 0, 0), new(0, 0, 40)).Value, Edge.Line(new(0, 0, 40), new(2, 0, 40)).Value,
+            Edge.Arc(up, Angle.FromRadians(-Math.PI / 2), Angle.FromRadians(0.6 - Math.PI / 2)).Value, Edge.Line(top, new(top.X, 0, 0)).Value, Edge.Line(new(top.X, 0, 0), new(0, 0, 0)).Value]).Value).Value.Extrude(new Vector3D(0, 60, 0)).Value.Shape;
+        Result<ShapeWithHistory<Shape>> made = Blended(part, new Point3D(0, 30, 40), 5, how);
+        output.WriteLine($"{how}: {made.Error?.Message ?? $"{Volume(part) - Volume(made.Value.Shape):F4} taken"}");
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.InRange(Volume(part) - Volume(made.Value.Shape), 100, 1500);
+    }
+
+    /// <summary>Solids of a compound that overlap: a face of one that lay inside the other all along wasn't buried by the blend.</summary>
+    [Theory]
+    [InlineData("fillet")]
+    [InlineData("chamfer")]
+    public void One_on_a_solid_that_overlaps_another_is_built(string how)
+    {
+        Shape first = Block(0, 0, 0, 40, 40, 40), second = Block(25, 10, 10, 70, 30, 60), both = Compound.Create([first, second]);
+        Result<ShapeWithHistory<Shape>> alone = Blended(first, new Point3D(0, 20, 40), 4, how), made = Blended(both, new Point3D(0, 20, 40), 4, how);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Equal(Volume(alone.Value.Shape) + Volume(second), Volume(made.Value.Shape), 1e-5);
+        made = Blended(both, new Point3D(20, 0, 40), 4, how); // Its faces go into the other solid
+        Assert.True(made.IsSuccess, made.Error?.Message);
+    }
 }

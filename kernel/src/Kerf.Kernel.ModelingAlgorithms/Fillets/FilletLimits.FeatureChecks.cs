@@ -23,6 +23,39 @@ internal static partial class FilletLimits
     private static bool IsElementary(FaceSurfaceAdaptor surface) =>
         surface.GetType() is SurfaceKind.Plane or SurfaceKind.Cylinder or SurfaceKind.Cone or SurfaceKind.Sphere or SurfaceKind.Torus;
 
+    // Points' feet on a surface that isn't elementary. Its projector keeps its grid of samples from one point to the next (decision 84202), and the same
+    // point is asked about for several blended edges with a face in common
+    private sealed class SurfaceFeet(Surface surface)
+    {
+        private readonly Dictionary<Point3D, (double U, double V)?> _known = [];
+        private readonly Kerf.Engine.Geometry.Api.ProjectPointOnSurface _projector = Of(surface);
+
+        public (double U, double V)? Nearest(in Point3D at)
+        {
+            if (!_known.TryGetValue(at, out (double U, double V)? known))
+            {
+                _projector.Perform(at);
+                if (_projector.NbPoints() > 0)
+                {
+                    _projector.LowerDistanceParameters(out double u, out double v);
+                    known = (u, v);
+                }
+                _known[at] = known;
+            }
+            return known;
+        }
+
+        private static Kerf.Engine.Geometry.Api.ProjectPointOnSurface Of(Surface surface)
+        {
+            surface.ParameterBounds(out double u1, out double u2, out double v1, out double v2);
+            var projector = new Kerf.Engine.Geometry.Api.ProjectPointOnSurface();
+            projector.Init(surface, u1, u2, v1, v2, Kerf.Engine.Foundation.Precision.Confusion());
+            return projector;
+        }
+    }
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<FaceSurfaceAdaptor, SurfaceFeet> FeetOn = [];
+
     // The foot of the perpendicular from a point on a face's surface, taken whole where it's elementary, and the surface's normal there, not
     // turned as the face is. False where there's none
     private static bool Foot(FaceSurfaceAdaptor surface, in Point3D at, out Point2D uv, out Point3D foot, out Vector3D normal)
@@ -47,12 +80,11 @@ internal static partial class FilletLimits
                 ElSLib.Parameters(surface.Torus(), at, out u, out v);
                 break;
             default:
-                var nearest = new Kerf.Engine.Geometry.Api.ProjectPointOnSurface(at, Tool.Surface(surface.Face())!);
-                if (nearest.NbPoints() == 0)
+                if (FeetOn.GetValue(surface, static s => new SurfaceFeet(Tool.Surface(s.Face())!)).Nearest(at) is not { } nearest)
                 {
                     return false;
                 }
-                nearest.LowerDistanceParameters(out u, out v);
+                (u, v) = nearest;
                 break;
         }
         uv = new Point2D(u, v);
