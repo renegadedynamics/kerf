@@ -1,3 +1,4 @@
+using Kerf.Booleans;
 using Kerf.Fillets;
 using Kerf.Geometry;
 using Kerf.Modeling;
@@ -16,6 +17,15 @@ public class FilletOverlapTests
 
     private static Edge[] At(Part part, double z, Func<Point3D, bool> on) =>
         [.. part.Edges().Where(e => new[] { 0.0, 0.31, 0.5 }.All(t => Math.Abs(e.PositionAt(t).Z - z) < 1e-6 && on(e.PositionAt(t))))];
+
+    private static Result<Part> Chamfered(Part part, params EdgeChamfer[] specs)
+    {
+        var made = ((Shape)part).Chamfer(specs);
+        return made.IsSuccess ? Result<Part>.Success(new Part(made.Value.Shape)) : Result<Part>.Failure(made.Error!);
+    }
+
+    // The two in one, their faces left split
+    private static Part Joined(Part a, Part b) => new(((Shape)a).Fuse((Shape)b, new BooleanOptions { Simplify = false }).Value.Shape);
 
     private static double Fits(double r) => (1 - Math.PI / 4) * r * r;
 
@@ -85,21 +95,127 @@ public class FilletOverlapTests
         }
     }
 
-    // Chamfers there give another solid in the one order than in the other, so are refused, with what builds. On 5.7 the first of 3 leaves too little
-    // flat for the second; a hair under 6 the second fits
+    // Chamfers there give another solid in the one order than in the other, so are refused
     [Theory]
-    [InlineData(5.7, false)]
-    [InlineData(5.997, true)]
-    public void Chamfers_that_overlap_are_refused_and_what_the_message_says_builds(double gap, bool inTwo)
+    [InlineData(5.7)]
+    [InlineData(5.997)]
+    public void Chamfers_that_overlap_are_refused_and_a_smaller_length_builds(double gap)
     {
         Part part = Block(0, -14, 0, gap + 40, 14, 12) + Boss(gap + 8, 0, 12, 8, 15);
         bool Foot(Point3D p) => Math.Abs(p.DistanceTo(new Point3D(gap + 8, 0, 12)) - 8) < 1e-6;
         Edge end = At(part, 12, static p => Math.Abs(p.X) < 1e-6).Single();
         Result<Part> made = Chamfer(part, [end, .. At(part, 12, Foot)], 3);
         Assert.True(made.IsFailure);
-        Assert.Contains(inTwo ? "chamfer the convex edges first, and then the others" : "Try a smaller length", made.Error!.Message, StringComparison.Ordinal);
-        Part first = Chamfer(part, [end], 3).Value;
-        Assert.Equal(inTwo, Chamfer(first, At(first, 12, Foot), 3).IsSuccess);
+        Assert.Contains("Try a smaller length", made.Error!.Message, StringComparison.Ordinal);
         Assert.True(Chamfer(part, [end, .. At(part, 12, Foot)], 2.8).IsSuccess);
+    }
+
+    // Near through space, but not across the face: the edge is off the end of the other, or faces away from it, or a hole is between. Each adds what
+    // the two add alone
+    [Theory]
+    [InlineData("rib end on", 1.2, 1.0)]
+    [InlineData("rib end on", 1.7, 1.5)]
+    [InlineData("rib's far foot", 1.7, 1.5)]
+    [InlineData("slot's far rim", 2.0, 1.5)]
+    public void Edges_that_are_near_only_through_space_are_blended_together(string shape, double gap, double size)
+    {
+        (Part part, Func<Point3D, bool> rim, Func<Point3D, bool> foot) = shape switch
+        {
+            "rib end on" => (Block(0, 0, 0, 40, 30, 12) + Block(gap, 10, 12, 30, 20, 25), (Func<Point3D, bool>)(static p => Math.Abs(p.X) < 1e-6),
+                             (Func<Point3D, bool>)(static p => p.X is > 0.1 and < 39 && (Math.Abs(p.Y - 10) < 1e-6 || Math.Abs(p.Y - 20) < 1e-6))),
+            "rib's far foot" => (Block(0, 0, 0, 40, 30, 12) + Block(gap, 6, 12, gap + 1, 24, 25), static p => Math.Abs(p.X) < 1e-6, p => Math.Abs(p.X - gap - 1) < 1e-6),
+            _ => (Block(-20, 0, 0, 40, 40, 12) + Block(-20, 0, 12, 0, 40, 30) - Block(gap - 1, 8, 6, gap, 32, 13), p => Math.Abs(p.X - gap) < 1e-6, static p => Math.Abs(p.X) < 1e-6),
+        };
+        Edge[] rims = At(part, 12, rim), feet = At(part, 12, foot);
+        Assert.NotEmpty(rims);
+        Assert.NotEmpty(feet);
+        double foots = shape == "slot's far rim" ? 0.8 : size;
+        foreach (bool chamfer in new[] { false, true })
+        {
+            double Added(params (Edge[] Edges, double Size)[] sets)
+            {
+                var specs = sets.SelectMany(static s => s.Edges.Select(e => (Edge: e, s.Size)));
+                return (chamfer ? Chamfered(part, [.. specs.Select(static s => EdgeChamfer.Symmetric(s.Edge, s.Size))]) : Fillet(part, [.. specs.Select(static s => new EdgeFillet(s.Edge, s.Size))])).Value.Volume - part.Volume;
+            }
+            Assert.Equal(Added((rims, size)) + Added((feet, foots)), Added((rims, size), (feet, foots)), 1e-5);
+        }
+    }
+
+    // The longer length is on top of the pocket, and the shorter faces its floor's foot, all along the chain and not only on the edge asked for
+    [Fact]
+    public void A_chamfers_shorter_length_is_carried_along_its_chain()
+    {
+        const double h = 2.3;
+        Part part = Block(-40, -30, 0, 40, 30, 10 + h) - Placement.Translation(0, 0, 10) * (Part)Extrude((Sketch)new RectangleRounded(40, 24, 6), 30).Value;
+        Edge[] At12(double z) => At(part, z, static p => Math.Abs(p.Y - 12) < 1e-6);
+        Edge rim = At12(10 + h).Single(), foot = At12(10).Single();
+        Face top = part.Faces().Single(f => f.Edges().Any(e => e.IsSame(rim)) && Math.Abs(f.NormalAt(rim.PositionAt(0.5)).Z) > 0.5);
+        Part made = Chamfered(part, EdgeChamfer.Distances(rim, 3, 1, top), EdgeChamfer.Symmetric(foot, 1)).Value;
+        Assert.Equal(-128.171, made.Volume - part.Volume, 1e-2);
+        Assert.True(Chamfered(part, EdgeChamfer.Distances(rim, 1, 3, top), EdgeChamfer.Symmetric(foot, 1)).IsFailure);
+    }
+
+    // A radius is held to what it is beside the other edge: the foot's comes to 4 only far from the plate's edge
+    [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    public void A_radius_that_varies_is_held_to_what_it_is_where_the_edges_are_near(double gap)
+    {
+        Part part = Block(0, 0, 0, 50, 60, 12) + Placement.Translation(0, 0, 12) * (Part)Extrude(new Sketch(FillOutline(new Polyline([new(gap, 0, 0), new(gap + 6, 60, 0), new(30, 60, 0), new(30, 0, 0)], true).Edges()).Value), 15).Value;
+        Edge rim = At(part, 12, static p => Math.Abs(p.X) < 1e-6).Single(), foot = At(part, 12, p => Math.Abs(p.X - gap - p.Y / 10) < 1e-6).Single();
+        bool forward = foot.PositionAt(0).Y < 1;
+        Part made = Fillet(part, [new EdgeFillet(rim, 1), new EdgeFillet(foot, forward ? 0.5 : 4, forward ? 4 : 0.5)]).Value;
+        Assert.Equal(65.4525, made.Volume - part.Volume, 1e-2);
+    }
+
+    // A flat in strips, as an import can have it, is one flat still
+    [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(5)]
+    public void A_flat_split_in_strips_between_the_edges_is_one_flat(int strips)
+    {
+        const double gap = 4.5, r = 3;
+        Part Made(int count)
+        {
+            Part part = Block(0.6 * gap, -14, 0, gap + 30, 14, 12) + Boss(gap + 8, 0, 12, 8, 15);
+            double[] cuts = [.. Enumerable.Range(0, count).Select(i => i * 0.6 * gap / (count - 1))];
+            for (int i = 1; i < count; i++)
+            {
+                part = Joined(part, Block(cuts[i - 1], -14, 0, cuts[i], 14, 12));
+            }
+            return part;
+        }
+        double Added(Part part) => Fillet(part, [.. At(part, 12, static p => Math.Abs(p.X) < 1e-6), .. At(part, 12, static p => Math.Abs(p.DistanceTo(new Point3D(gap + 8, 0, 12)) - 8) < 1e-6)], r).Value.Volume - part.Volume;
+        Assert.Equal(48.798, Added(Made(strips)), 1e-2);
+    }
+
+    // Two edges that meet, of two radii, on a block whose walls are split at a level. Where the larger uses up the upper part ChFi3d doesn't build
+    // it, and the way round took the first radius for both: refused now
+    [Theory]
+    [InlineData(5.0, true)]
+    [InlineData(10.0, false)]
+    public void Two_radii_at_a_corner_of_a_block_in_two_parts_are_each_their_own(double split, bool builds)
+    {
+        Part part = Joined(Block(-20, -20, 0, 20, 20, split), Block(-20, -20, split, 20, 20, 12));
+        Edge one = At(part, 12, static p => Math.Abs(p.X + 20) < 1e-6).Single(), two = At(part, 12, static p => Math.Abs(p.Y + 20) < 1e-6).Single();
+        Result<Part> made = Fillet(part, [new EdgeFillet(one, 1), new EdgeFillet(two, 2)]);
+        Assert.Equal(builds, made.IsSuccess);
+        if (made.IsSuccess)
+        {
+            Assert.Equal(-42.67, made.Value.Volume - part.Volume, 0.05);
+        }
+    }
+
+    // Terraces and pockets whose chamfers overlap all round their corners: said at once, and not after minutes on what might build instead
+    [Fact]
+    public void Chamfers_that_overlap_round_a_terrace_are_refused_before_anything_is_built()
+    {
+        Part Rounded(double w, double d, double r, double h) => (Part)Extrude((Sketch)new RectangleRounded(w, d, r), h).Value;
+        Part part = Rounded(60, 40, 8, 10) + Rounded(57.6, 37.6, 6.8, 25);
+        Result<Part> made = Chamfer(part, At(part, 10, static _ => true), 1);
+        Assert.True(made.IsFailure);
+        Assert.Contains("Try a smaller length", made.Error!.Message, StringComparison.Ordinal);
     }
 }

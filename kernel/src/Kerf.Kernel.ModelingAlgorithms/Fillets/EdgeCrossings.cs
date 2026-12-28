@@ -167,7 +167,7 @@ internal static class EdgeCrossings
             }
         }
         var made = new List<Face>();
-        var remade = new List<Face>(); // flats of the input's cut or carried on, the blends' ends among them
+        var remade = new List<Face>(); // faces of the input's cut or carried on, the blends' ends among them
         var others = new List<(Face Face, int[] From)>();
         for (var exp = new Explorer(result, ShapeKind.Face); exp.More(); exp.Next())
         {
@@ -182,11 +182,11 @@ internal static class EdgeCrossings
             {
                 continue;
             }
-            if (OnInputPlane(face, planes))
+            if (from.Length > 0 || OnInputPlane(face, planes))
             {
                 remade.Add(face);
             }
-            else if (from.Length == 0)
+            else
             {
                 made.Add(face);
             }
@@ -196,7 +196,7 @@ internal static class EdgeCrossings
             return null;
         }
 
-        // Which meet a blend's face, or a flat that ends one (a rod inside the blend goes out through those), by their boxes and share no
+        // Which meet a blend's face, or a face that ends one (a rod inside the blend goes out through those), by their boxes and share no
         // vertex with it, before anything is measured: few do
         var context = new IntersectionContext();
         (Face Face, int[] From, Box Box, HashSet<TShape> Vertices)[] beside = [.. others.Select(static f => (f.Face, f.From, Boxed(f.Face), VerticesOf(f.Face)))];
@@ -205,7 +205,7 @@ internal static class EdgeCrossings
         var candidates = new Dictionary<int, (Edge Edge, double Reach)[]>();
         (Edge Edge, double Reach, Piece Around, HashSet<TShape> Ends)[]? blended = null;
         var blends = new HashSet<TShape>(made.SelectMany(static f => VerticesOf(f)), ReferenceEqualityComparer.Instance);
-        foreach (Face face in made.Concat(remade.Where(f => VerticesOf(f).Overlaps(blends))))
+        foreach ((Face face, bool end) in made.Select(static f => (f, false)).Concat(remade.Where(f => VerticesOf(f).Overlaps(blends)).Select(static f => (f, true))))
         {
             Cancellation.ThrowIfRequested();
             Box box = Boxed(face);
@@ -213,8 +213,8 @@ internal static class EdgeCrossings
             bool flat = Tool.Surface(face, out _) is PlaneSurface;
             foreach ((Face other, int[] from, Box otherBox, HashSet<TShape> vertices) in beside)
             {
-                // Two planes' line leaves the faces at an edge
-                if (otherBox.IsOut(box) || vertices.Overlaps(own) || (flat && Tool.Surface(other, out _) is PlaneSurface) || !Piece.Meet(Whole(face), Whole(other))
+                // Two planes' line leaves the faces at an edge, which the edges' own check asks of a blend's face, but not of one that ends it
+                if (otherBox.IsOut(box) || vertices.Overlaps(own) || (flat && !end && Tool.Surface(other, out _) is PlaneSurface) || !Piece.Meet(Whole(face), Whole(other))
                     || !from.Any(MayBeNear))
                 {
                     continue;
@@ -224,10 +224,9 @@ internal static class EdgeCrossings
                     counts.FacePairs++;
                 }
 
-                // The distance from a circle to a round wall about its axis takes 40 ms, their intersection far less: asked last, of a crossing
-                // found, but for the surfaces that are slow to intersect
-                bool plain = IsPlain(face) && IsPlain(other);
-                if ((plain || from.Any(Near)) && CrossInside(face, other, context) is { } point && (!plain || from.Any(Near)))
+                // The exact distance from an edge to a face takes longer than the two faces' intersection, up to 50 ms for a circle and a round
+                // wall about its axis: asked last, of a crossing found
+                if (CrossInside(face, other, context) is { } point && from.Any(Near))
                 {
                     return new Crossing(default, default, point, false, Face: face, Other: other);
                 }
@@ -256,8 +255,6 @@ internal static class EdgeCrossings
         // Whether it is, by the distance
         bool Near(int i) => near.TryGetValue(i, out bool known) ? known
             : near[i] = Candidates(i).Any(e => !double.IsFinite(e.Reach) || !(Kerf.Measurement.MeasureOperations.Distance(e.Edge, faces[i].Face).TryGetValue(out var off) && off.Value >= e.Reach));
-
-        static bool IsPlain(Face face) => new FaceSurfaceAdaptor(face).GetType() is SurfaceKind.Plane or SurfaceKind.Cylinder or SurfaceKind.Cone or SurfaceKind.Sphere or SurfaceKind.Torus;
 
         static Box Boxed(Face face)
         {
@@ -289,13 +286,34 @@ internal static class EdgeCrossings
         private readonly double _u0, _u1, _v0, _v1, _grown;
         private readonly Box _box;
         private readonly double _size;
+        private readonly BSplineSurface? _patch; // a spline's own part here, whose poles close in on it as it is halved
+        private readonly Outline? _outline;
+        private readonly bool _outside; // of the face's edges, so none of the face
         private Piece[]? _halves;
 
-        private Piece(FaceSurfaceAdaptor? surface, EdgeCurveAdaptor? curve, double u0, double u1, double v0, double v1, double grown)
+        private Piece(FaceSurfaceAdaptor? surface, EdgeCurveAdaptor? curve, double u0, double u1, double v0, double v1, double grown, BSplineSurface? patch = null, Outline? outline = null)
         {
-            (_surface, _curve, _u0, _u1, _v0, _v1, _grown) = (surface, curve, u0, u1, v0, v1, grown);
+            (_surface, _curve, _u0, _u1, _v0, _v1, _grown, _outline) = (surface, curve, u0, u1, v0, v1, grown, outline);
+            if (outline is not null && outline.IsOutside(u0, u1, v0, v1))
+            {
+                _outside = true;
+                return;
+            }
             var box = new Box();
-            if (surface is not null)
+            if (patch is not null)
+            {
+                patch.Segment(u0, u1, v0, v1);
+                _patch = patch;
+                for (int i = 1; i <= patch.UControlPointCount; i++)
+                {
+                    for (int j = 1; j <= patch.VControlPointCount; j++)
+                    {
+                        box.Add(patch.InternalPoles()[i, j]);
+                    }
+                }
+                box.Enlarge(grown);
+            }
+            else if (surface is not null)
             {
                 AddSurface.Add(surface, u0, u1, v0, v1, grown, ref box);
             }
@@ -316,7 +334,14 @@ internal static class EdgeCrossings
         public static Piece Of(Face face)
         {
             BrepTools.UVBounds(face, out double u0, out double u1, out double v0, out double v1);
-            return new Piece(new FaceSurfaceAdaptor(face), null, u0, u1, v0, v1, Tool.Tolerance(face));
+            var surface = new FaceSurfaceAdaptor(face);
+            BSplineSurface? patch = surface.GetType() == SurfaceKind.BSplineSurface && surface.BSpline() is { IsUPeriodic: false, IsVPeriodic: false } spline ? spline : null;
+            if (patch is not null)
+            {
+                patch.ParameterBounds(out double a0, out double a1, out double b0, out double b1);
+                patch = a0 <= u0 && u1 <= a1 && b0 <= v0 && v1 <= b1 ? (BSplineSurface)patch.Copy() : null;
+            }
+            return new Piece(surface, null, u0, u1, v0, v1, Tool.Tolerance(face), patch, Outline.Of(face));
         }
 
         public static Piece Of(Edge edge, double reach)
@@ -335,7 +360,7 @@ internal static class EdgeCrossings
 
             bool Halved(Piece a, Piece b)
             {
-                if (!a._box.IsVoid && !b._box.IsVoid && a._box.IsOut(b._box))
+                if (a._outside || b._outside || (!a._box.IsVoid && !b._box.IsVoid && a._box.IsOut(b._box)))
                 {
                     return false;
                 }
@@ -357,10 +382,69 @@ internal static class EdgeCrossings
             double um = (_u0 + _u1) / 2, vm = (_v0 + _v1) / 2;
             bool alongU = _surface is not { } s || Along(s.Value(_u0, vm), s.Value(um, vm), s.Value(_u1, vm)) >= Along(s.Value(um, _v0), s.Value(um, vm), s.Value(um, _v1));
             return _halves = alongU
-                ? [new Piece(_surface, _curve, _u0, um, _v0, _v1, _grown), new Piece(_surface, _curve, um, _u1, _v0, _v1, _grown)]
-                : [new Piece(_surface, _curve, _u0, _u1, _v0, vm, _grown), new Piece(_surface, _curve, _u0, _u1, vm, _v1, _grown)];
+                ? [Half(_u0, um, _v0, _v1), Half(um, _u1, _v0, _v1)]
+                : [Half(_u0, _u1, _v0, vm), Half(_u0, _u1, vm, _v1)];
+
+            Piece Half(double u0, double u1, double v0, double v1) => new(_surface, _curve, u0, u1, v0, v1, _grown, (BSplineSurface?)_patch?.Copy(), _outline);
 
             static double Along(Point3D a, Point3D b, Point3D c) => a.DistanceTo(b) + b.DistanceTo(c);
+        }
+    }
+
+    // A face's edges in its surface's parameters, as chords: which patches lie wholly outside them
+    private sealed class Outline
+    {
+        private readonly List<(Point2D From, Point2D To)> _chords;
+
+        private Outline(List<(Point2D From, Point2D To)> chords) => _chords = chords;
+
+        public static Outline? Of(Face face)
+        {
+            const int pieces = 48;
+            var chords = new List<(Point2D From, Point2D To)>();
+            for (var exp = new Explorer(face, ShapeKind.Edge); exp.More(); exp.Next())
+            {
+                if (Tool.CurveOnSurface(ShapeCasts.Edge(exp.Current()), face, out double a, out double b) is not { } curve)
+                {
+                    return null;
+                }
+                Point2D last = curve.Value(a);
+                int count = curve is LineCurve2D ? 1 : pieces;
+                for (int i = 1; i <= count; i++)
+                {
+                    Point2D next = curve.Value(a + (b - a) * i / count);
+                    chords.Add((last, next));
+                    last = next;
+                }
+            }
+            return chords.Count == 0 ? null : new Outline(chords);
+        }
+
+        /// <summary>Whether none of a patch, nor of half as much again on each side of it for the chords' bend, is on the face.</summary>
+        public bool IsOutside(double u0, double u1, double v0, double v1)
+        {
+            double um = (u0 + u1) / 2, vm = (v0 + v1) / 2, wide = u1 - u0, high = v1 - v0;
+            bool inside = false;
+            foreach ((Point2D p, Point2D q) in _chords)
+            {
+                if (Math.Max(p.X, q.X) >= um - wide && Math.Min(p.X, q.X) <= um + wide && Math.Max(p.Y, q.Y) >= vm - high && Math.Min(p.Y, q.Y) <= vm + high && Reaches(p, q))
+                {
+                    return false;
+                }
+                if (p.Y > vm != q.Y > vm && um < p.X + (vm - p.Y) / (q.Y - p.Y) * (q.X - p.X))
+                {
+                    inside = !inside;
+                }
+            }
+            return !inside;
+
+            // Whether the chord comes into the patch so widened: not where all four corners are on one side of it
+            bool Reaches(Point2D p, Point2D q)
+            {
+                double Side(double x, double y) => (q.X - p.X) * (y - p.Y) - (q.Y - p.Y) * (x - p.X);
+                double s1 = Side(um - wide, vm - high), s2 = Side(um + wide, vm - high), s3 = Side(um - wide, vm + high), s4 = Side(um + wide, vm + high);
+                return !((s1 > 0 && s2 > 0 && s3 > 0 && s4 > 0) || (s1 < 0 && s2 < 0 && s3 < 0 && s4 < 0));
+            }
         }
     }
 

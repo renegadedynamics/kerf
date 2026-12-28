@@ -639,12 +639,16 @@ public static class FilletOperations
                             : new EngineOutcome(false, static () => default, Failure: both, MoreFailures: [both]);
                     }
 
-                    // Every edge of the contours, with the largest radius asked for on its own
-                    (Edge Edge, double Radius)[] Sized() => [.. Enumerable.Range(1, fillet.ContourCount).SelectMany(c =>
+                    // Every edge of the contours, with its radius along it: the chain's law, or the largest asked for on the chain
+                    (Edge Edge, Func<double, double> Radius)[] Sized() => [.. Enumerable.Range(1, fillet.ContourCount).SelectMany(c =>
                     {
                         Edge[] own = [.. Enumerable.Range(1, fillet.NbEdges(c)).Select(j => fillet.Edge(c, j))];
+                        if (laws.Laws.Chains.FirstOrDefault(l => l.Edges.Any(e => e.IsSame(own[0]))) is { } law)
+                        {
+                            return own.Select(e => (e, FilletLimits.RadiusAlong(law, e)));
+                        }
                         double radius = specs.Where(s => own.Any(e => e.IsSame(s.Edge))).Select(static s => s.Largest).DefaultIfEmpty(specs.Max(static s => s.Largest)).Max();
-                        return own.Select(e => (e, radius));
+                        return own.Select(e => (e, new Func<double, double>(_ => radius)));
                     })];
 
                     // Where a contour bends in a plane beside it, past where the ball's contact there closes to a point no fillet fits
@@ -1299,20 +1303,15 @@ public static class FilletOperations
                     // A convex edge and a concave one so near that their chamfers overlap on a face, as for a fillet (decision 88712)
                     if (options.CheckResult && specs.Length > 1 && FilletLimits.ChamfersOverlap(solid, Asked(), options.Mode != ChamferMode.ByDistances) is { } apart)
                     {
-                        Diagnostic both = FilletLimits.OverlapFailure([.. specs.Select(static s => s.Edge)], apart, "chamfer", "length", ConvexFirstBuilds());
+                        Diagnostic both = FilletLimits.OverlapFailure([.. specs.Select(static s => s.Edge)], apart, "chamfer", "length");
                         return new EngineOutcome(false, static () => default, Failure: both, MoreFailures: [both]);
                     }
 
-                    // Every edge of the contours, with its own spec, or its chain's
+                    // Every edge of the contours, with its own spec, or its chain's, and the face its first length is on
                     (Edge Edge, EdgeChamfer Spec, Face On)[] Asked() => [.. Enumerable.Range(1, chamfer.ContourCount).SelectMany(c =>
                     {
                         Edge[] own = [.. Enumerable.Range(1, chamfer.NbEdges(c)).Select(j => chamfer.Edge(c, j))];
-                        return own.Select(e =>
-                        {
-                            int at = Array.FindIndex(specs, s => s.Edge.IsSame(e));
-                            at = at < 0 ? Math.Max(0, Array.FindIndex(specs, s => own.Any(o => o.IsSame(s.Edge)))) : at;
-                            return (e, specs[at], faces[at]);
-                        });
+                        return FilletLimits.SidesAlong(solid, own, specs, faces).Select((s, i) => (own[i], specs[s.Spec], s.On));
                     })];
 
                     // Where the contour bends in a plane beside it, past its tightest radius nothing valid can be built (decision 1985):

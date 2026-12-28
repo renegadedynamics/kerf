@@ -30,6 +30,27 @@ public class FilletTangentEndReview3Tests
         }
     }
 
+    // The same with a square rod, whose flats cross only the flats that end the blend, and with ends that are round and not flat
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void A_square_rod_or_a_round_end_changes_nothing_of_that(bool round, bool chamfer)
+    {
+        Part bar = Block(-20, -30, -8, 40, 30, 0) + Block(-20, -30, -8, 0, 30, 20);
+        if (round)
+        {
+            bar = bar & (Placement.Translation(0, 0, -20) * new Cylinder(32, 60, align: new Alignment(Align.Center, Align.Center, Align.Minimum)));
+        }
+        Part stand = Block(-3, -44, -8, 6, -36, 12) + Block(-3, 36, -8, 6, 44, 12) + Block(-20, -44, -14, 40, 44, -10) + Block(-3, -44, -14, 6, -36, -8) + Block(-3, 36, -14, 6, 44, -8);
+        Part part = bar + stand + Block(0.8, -40, 0.8, 1.4, 40, 1.4);
+        Edge foot = part.Edges().Single(e => e.DistanceTo(new Point3D(0, 0, 0)) < 1e-6);
+        Result<Part> made = chamfer ? Chamfer(part, [foot], 5) : Fillet(part, [foot], 5);
+        Assert.True(made.IsFailure);
+        Assert.Contains("passes through another part", made.Error!.Message, StringComparison.Ordinal);
+    }
+
     // A boss's foot and the edge of its wide plate, nearer than the two rounds together. ChFi3d bridges them by a patch, with no crossing and no warning
     [Theory]
     [InlineData(5.0, 6.0)]

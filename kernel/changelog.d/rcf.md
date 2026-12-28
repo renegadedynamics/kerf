@@ -31,7 +31,9 @@
   106.767.
 - **Fixed: a boss's foot and the edge of its plate rounded together, nearer than the two rounds reach** (decision 88712). The two were built as if
   each were alone: at radius 5, 6 apart, 140.759 was added for 91.104, valid and without a warning. **Results change:** a convex and a
-  concave edge of one face that near are now rounded one kind after the other, the convex first, or refused (`fillet.off-round`). Chamfers
-  there are refused, and the message says so where chamfering the convex edges first builds.
+  concave edge whose blends overlap on a face are now rounded one kind after the other, the convex first, or refused (`fillet.off-round`).
+  Chamfers there are refused.
 - **Results change: a fillet or chamfer that swallows a rod running along inside it is refused** (`fillet.self-intersecting`, decision 88711). The rod
   was counted twice.
+- **Fixed: two radii at the corner of a block whose walls are split into several faces** (decision 88713). Both edges got the first radius:
+  1 and 2 on a block of 40 took off 17.07 for 42.67, valid and without a warning. Where nothing else builds it, it is refused.

@@ -352,6 +352,11 @@ internal static partial class FilletLimits
     // them. So the same, on the shape with them gone, each edge now being all of what it was part of
     private static EngineOutcome? BuildCornersOnUnified(Shape shape, EdgeFillet[] specs)
     {
+        // One radius, as the corners are built with; two were both built with the first
+        if (specs.Any(s => s.Varies || s.Radius != specs[0].Radius))
+        {
+            return null;
+        }
         var unifier = new UnifySameDomain(shape, true, true, true);
         unifier.SetSafeInputMode(true);
         unifier.AllowInternalEdges(false);
