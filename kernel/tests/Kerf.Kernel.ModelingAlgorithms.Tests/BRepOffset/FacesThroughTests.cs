@@ -297,6 +297,18 @@ public class FacesThroughTests(ITestOutputHelper output)
         Assert.Equal(volume, Volume(made), 1e-4);
     }
 
+    // A top moved up between a chamfer that leans over it and a boss it swallows, with a notch at the corner: it was filled past the chamfer as far as
+    // the notch's wall (the reviewer's random parts, 483.4)
+    [Fact]
+    public void A_top_moved_up_ends_at_the_chamfer_beside_it()
+    {
+        Shape wedge = Face.FromWire(Wire.Polygon([new Point3D(12.4, -30, 4.3), new Point3D(40, -30, -23.3), new Point3D(40, -30, 40), new Point3D(-23.3, -30, 40)], closed: true).Value).Value.Extrude(new Vector3D(0, 60, 0)).Value.Shape;
+        Shape part = Cut(Box(-15.3, -18, -4.3, 15.3, 18, 4.3), wedge, Box(10.4, 13.8, -10, 20, 20, 10));
+        double by = 2.8, notch = Integral(z => 4.2 * Math.Max(0, Math.Min(15.3, 16.7 - z) - 10.4), 4.3, 4.3 + by);
+        Result<ShapeWithHistory<Shape>> made = part.OffsetFaces([On(part, static p => Is(p.Z, 4.3))], by);
+        Assert.True(made.IsFailure || Math.Abs(Volume(made.Value.Shape) - Volume(part) - Integral(z => 36 * (16.7 - z + 15.3), 4.3, 4.3 + by) + notch) < 1e-4);
+    }
+
     // A pocket's round side drafted out past the corner of a slot that cuts it: the solid at the corner was left standing in the pocket, 0.3 of
     // volume, as if it stood on the slot's wall (found by the reviewer's random parts, 515.1)
     [Fact]
@@ -309,11 +321,11 @@ public class FacesThroughTests(ITestOutputHelper output)
         Assert.True(made.IsFailure || Volume(Cut(probe, made.Value.Shape)) > 0.99 * Volume(probe), made.IsFailure ? "" : "the corner is left");
     }
 
-    // The two halves of a wall drafted together are each the face made of it, not both of both
+    // (past a small hole, which OCCT's draft can't be) The two halves of a wall drafted together are each the face made of it, not both of both
     [Fact]
     public void Walls_moved_together_keep_their_own_faces()
     {
-        Shape part = Cut(Box(0, 0, 0, 40, 40, 20), Box(36, 17, -1, 41, 23, 21));
+        Shape part = Cut(Box(0, 0, 0, 40, 40, 20), Box(36, 17, -1, 41, 23, 21), Upright(38.7, 8, 10, 25, 0.6));
         Face low = On(part, static p => Is(p.X, 40) && p.Y < 20), high = On(part, static p => Is(p.X, 40) && p.Y > 20);
         ShapeWithHistory<Shape> made = Drafted(part, [low, high], 8, 0).Value;
         Assert.All(Assert.Single(made.History.Modified(low)).AllVertices(), static v => Assert.True(v.Point.Y < 20));

@@ -657,7 +657,7 @@ internal static class MovedThrough
                         break;
                     }
                     Vector3D left = adds ? outward : -outward;
-                    if (!Follows(p, surface, wall) && !(judged && Edge(p, surface, wall)) && !Straight(p + left * off)
+                    if (!Follows(p, surface, wall) && !(judged && (Edge(p, surface, wall) || !adds && Under(p + left * off, left))) && !Straight(p + left * off)
                         && !(stands.Any(b => b.Surface is PlaneSurface && Distance(b.Surface, p) <= Near) && Hangs(p + left * off, left)))
                     {
                         return $"the moved faces would leave a face beside them standing on its own, by {LocalFrame.Said(p, "G6")}";
@@ -738,6 +738,19 @@ internal static class MovedThrough
             }
 
             bool Straight(Point3D p) => Foot(from, p) is { } foot && new Rays(solid, through).Leaves(p, foot, 2 * off) is null;
+
+            // Whether what lies there leads out past the old surface from further in: a pocket's floor beyond a hole across it, whose solid goes on
+            // under the hole
+            bool Under(Point3D p, Vector3D away)
+            {
+                if (Foot(from, p) is not { } foot)
+                {
+                    return false;
+                }
+                double way = p.DistanceTo(foot);
+                var rays = new Rays(solid, through);
+                return new[] { 0.5, 1, 2, 4 }.Any(by => p + away * (by * way) is var deep && rays.Leaves(p, deep, 0) is null && Was(deep) && Straight(deep));
+            }
 
             // Away from what was taken, out of the result: there the solid ended before too
             bool Hangs(Point3D p, Vector3D away)

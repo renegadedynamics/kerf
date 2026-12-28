@@ -130,13 +130,13 @@ public static class FeatureOperations
             bool paired = solids.Length == after.Length;
             for (int i = 0; i < after.Length; i++)
             {
-                if (Near([.. after[i].AllFaces()]) is null)
+                if (Near(list, done, [.. after[i].AllFaces()]) is null)
                 {
                     continue;
                 }
                 if (!paired)
                 {
-                    return Unchecked([.. after[i].AllFaces()]);
+                    return Unchecked(list, done, [.. after[i].AllFaces()], made);
                 }
                 Face[] own = [.. solids[i].AllFaces()], drafted = [.. list.Select(static p => p.Face).Where(f => own.Any(o => o.IsSame(f)))];
                 if (Offsets.MovedFacesMeet.Problem(solids[i], solids[i], drafted, 1, after[i], done.History, cancellationToken, limits: false) is { IsError: true } met)
@@ -146,38 +146,39 @@ public static class FeatureOperations
                 }
             }
             Face[] loose = [.. done.Shape.AllFaces().Where(f => !after.Any(o => o.AllFaces().Any(g => g.IsSame(f))))];
-            return Near(loose) is not null ? Unchecked(loose) : made;
+            return Unchecked(list, done, loose, made);
         }
         catch (Exception e) when (ExpectedFailures.Is(e) || Refusal.IsFailure(e))
         {
             return made;
         }
+    }
 
-        // Two faces that may meet, with no corner in common, one of them drafted or beside a drafted one
-        (Face One, Face Two)? Near(Face[] after)
+    private static Result<ShapeWithHistory<Shape>> Unchecked((Face Face, double Angle)[] list, ShapeWithHistory<Shape> done, Face[] faces, Result<ShapeWithHistory<Shape>> made) => Near(list, done, faces) is not { } two
+        ? made
+        : Result<ShapeWithHistory<Shape>>.Success(done, [.. made.Diagnostics, Diagnostic.Warning(FeatureDiagnostics.Unverified,
+            "The draft may pass through itself: two of its faces, one of them drafted or beside a drafted one, come together where they share no corner, and only a solid's draft is checked for that.")
+                .WithShapes([two.One, two.Two])]);
+
+    // Two faces that may meet, with no corner in common, one of them drafted or beside a drafted one
+    private static (Face One, Face Two)? Near((Face Face, double Angle)[] list, ShapeWithHistory<Shape> done, Face[] after)
+    {
+        var corners = new HashSet<Shape>(list.SelectMany(p => done.History.Modified(p.Face).Concat(done.History.Generated(p.Face)).Append(p.Face)).SelectMany(static f => f.AllVertices()).Select(static v => (Shape)v),
+                                         ShapeComparer<Shape>.Same);
+        bool[] changed = [.. after.Select(f => f.AllVertices().Any(v => corners.Contains(v)))];
+        BoundingBox[] boxes = [.. after.Select(Offsets.MovedFacesMeet.BoxOf)];
+        for (int i = 0; i < after.Length; i++)
         {
-            var corners = new HashSet<Shape>(list.SelectMany(p => done.History.Modified(p.Face).Concat(done.History.Generated(p.Face)).Append(p.Face)).SelectMany(static f => f.AllVertices()).Select(static v => (Shape)v),
-                                             ShapeComparer<Shape>.Same);
-            bool[] changed = [.. after.Select(f => f.AllVertices().Any(v => corners.Contains(v)))];
-            BoundingBox[] boxes = [.. after.Select(Offsets.MovedFacesMeet.BoxOf)];
-            for (int i = 0; i < after.Length; i++)
+            for (int j = 0; changed[i] && j < after.Length; j++)
             {
-                for (int j = 0; changed[i] && j < after.Length; j++)
+                if (j != i && !(changed[j] && j < i) && boxes[i].Intersects(boxes[j]) && !Offsets.MovedFacesMeet.SharesVertex(after[i], after[j])
+                    && Offsets.MovedFacesMeet.Between(after[i], after[j]) != Offsets.MovedFacesMeet.Meeting.Apart)
                 {
-                    if (j != i && !(changed[j] && j < i) && boxes[i].Intersects(boxes[j]) && !Offsets.MovedFacesMeet.SharesVertex(after[i], after[j])
-                        && Offsets.MovedFacesMeet.Between(after[i], after[j]) != Offsets.MovedFacesMeet.Meeting.Apart)
-                    {
-                        return (after[i], after[j]);
-                    }
+                    return (after[i], after[j]);
                 }
             }
-            return null;
         }
-
-        Result<ShapeWithHistory<Shape>> Unchecked(Face[] faces) => Near(faces) is not { } two ? made
-            : Result<ShapeWithHistory<Shape>>.Success(done, [.. made.Diagnostics, Diagnostic.Warning(FeatureDiagnostics.Unverified,
-                "The draft may pass through itself: two of its faces, one of them drafted or beside a drafted one, come together where they share no corner, and only a solid's draft is checked for that.")
-                    .WithShapes([two.One, two.Two])]);
+        return null;
     }
 
     // The draft made by what its faces turn through, added or taken away: for one whose solid gains or loses faces, edges or corners (decision 88302)
