@@ -129,66 +129,66 @@ public static class FeatureOperations
         {
             return made;
         }
-        CancellationToken cancellationToken = Cancellation.Effective(default);
         return new WorkBudget(most).Within(() =>
         {
             using InexactFits.Scope fits = InexactFits.Watch();
             try
             {
-                return Checked();
+                return Checked(s, list, made, done);
             }
             catch (Exception e) when (ExpectedFailures.Is(e) || Refusal.IsFailure(e))
             {
-                return Unsettled("the check failed", []);
+                return Unsettled(made, "the check failed", []);
             }
-        }, why => Unsettled(why, []));
+        }, why => Unsettled(made, why, []));
+    }
 
-        Result<ShapeWithHistory<Shape>> Checked()
+    private static Result<ShapeWithHistory<Shape>> Checked(Shape s, (Face Face, double Angle)[] list, Result<ShapeWithHistory<Shape>> made, ShapeWithHistory<Shape> done)
+    {
+        // First whether a face drafted, or beside one, comes near any it shares no corner with: most drafts end here, for next to nothing
+        Solid[] solids = [.. s.AllSolids()], after = [.. done.Shape.AllSolids()];
+        for (int i = 0; i < after.Length; i++)
         {
-            // First whether a face drafted, or beside one, comes near any it shares no corner with: most drafts end here, for next to nothing
-            Solid[] solids = [.. s.AllSolids()], after = [.. done.Shape.AllSolids()];
-            for (int i = 0; i < after.Length; i++)
+            Face[] now = [.. after[i].AllFaces()];
+            if (Near(list, done, now) is not { } two)
             {
-                Face[] now = [.. after[i].AllFaces()];
-                if (Near(list, done, now) is not { } two)
-                {
-                    continue;
-                }
-                if (solids.Length != after.Length)
-                {
-                    return Unchecked(two);
-                }
-                // Two that cross and didn't are enough. Any other pair, and how the rest of the faces lie, is told by the whole check
-                Face[] own = [.. solids[i].AllFaces()], drafted = [.. list.Select(static p => p.Face).Where(f => own.Any(o => o.IsSame(f)))];
-                Face? Was(Face face) => own.FirstOrDefault(o => o.IsSame(face) || done.History.Modified(o).Any(m => m.IsSame(face))) is { IsDefault: false } was ? was : null;
-                if (two.Meeting == Meeting.Crossing && Was(two.One) is { } one && Was(two.Two) is { } other && MovedFacesMeet.Between(one, other, quick: true) is Meeting.Apart or Meeting.Touching)
-                {
-                    return Crossed([one, other]);
-                }
-                switch (MovedFacesMeet.Problem(solids[i], solids[i], drafted, 1, after[i], done.History, cancellationToken, limits: false, quick: true))
-                {
-                    case { IsError: true } met:
-                        return Crossed(met.Shapes);
-                    case { } unsure:
-                        return Unsettled("two of its faces come too near to tell", unsure.Shapes);
-                }
+                continue;
             }
-            Face[] loose = [.. done.Shape.AllFaces().Where(f => !after.Any(o => o.AllFaces().Any(g => g.IsSame(f))))];
-            return Near(list, done, loose) is { } pair ? Unchecked(pair) : made;
+            if (solids.Length != after.Length)
+            {
+                return Unchecked(two);
+            }
+            // Two that cross and didn't are enough. Any other pair, and how the rest of the faces lie, is told by the whole check
+            Face[] own = [.. solids[i].AllFaces()], drafted = [.. list.Select(static p => p.Face).Where(f => own.Any(o => o.IsSame(f)))];
+            Face? Was(Face face) => own.FirstOrDefault(o => o.IsSame(face) || done.History.Modified(o).Any(m => m.IsSame(face))) is { IsDefault: false } was ? was : null;
+            if (two.Meeting == Meeting.Crossing && Was(two.One) is { } one && Was(two.Two) is { } other && MovedFacesMeet.Between(one, other, quick: true) is Meeting.Apart or Meeting.Touching)
+            {
+                return Crossed([one, other]);
+            }
+            switch (MovedFacesMeet.Problem(solids[i], solids[i], drafted, 1, after[i], done.History, Cancellation.Effective(default), limits: false, quick: true))
+            {
+                case { IsError: true } met:
+                    return Crossed(met.Shapes);
+                case { } unsure:
+                    return Unsettled(made, "two of its faces come too near to tell", unsure.Shapes);
+            }
         }
+        Face[] loose = [.. done.Shape.AllFaces().Where(f => !after.Any(o => o.AllFaces().Any(g => g.IsSame(f))))];
+        return Near(list, done, loose) is { } pair ? Unchecked(pair) : made;
 
         static Result<ShapeWithHistory<Shape>> Crossed(IEnumerable<Shape> faces) => Result<ShapeWithHistory<Shape>>.Failure([Diagnostic.Error(FeatureDiagnostics.DraftFaceFailed,
             "The draft couldn't be built: at this angle two of the solid's faces, one of them drafted or beside a drafted one, would meet where they didn't.").WithShapes(faces)]);
 
-        Result<ShapeWithHistory<Shape>> Unsettled(string why, IEnumerable<Shape> faces) => Warned($"Whether the draft passes through itself couldn't be settled: {why}.", faces);
-
-        Result<ShapeWithHistory<Shape>> Unchecked((Face One, Face Two, Meeting Meeting) pair) => Warned(
+        Result<ShapeWithHistory<Shape>> Unchecked((Face One, Face Two, Meeting Meeting) pair) => Warned(made,
             "The draft may pass through itself: two of its faces, one of them drafted or beside a drafted one, come together where they share no corner, and only a solid's draft is checked for that.",
             [pair.One, pair.Two]);
-
-        Result<ShapeWithHistory<Shape>> Warned(string what, IEnumerable<Shape> faces) =>
-            Result<ShapeWithHistory<Shape>>.Success(done, [.. made.Diagnostics, Diagnostic.Warning(FeatureDiagnostics.Unverified, what).WithShapes(faces)]);
     }
+
+    private static Result<ShapeWithHistory<Shape>> Unsettled(Result<ShapeWithHistory<Shape>> made, string why, IEnumerable<Shape> faces) =>
+        Warned(made, $"Whether the draft passes through itself couldn't be settled: {why}.", faces);
+
+    private static Result<ShapeWithHistory<Shape>> Warned(Result<ShapeWithHistory<Shape>> made, string what, IEnumerable<Shape> faces) =>
+        Result<ShapeWithHistory<Shape>>.Success(made.Value, [.. made.Diagnostics, Diagnostic.Warning(FeatureDiagnostics.Unverified, what).WithShapes(faces)]);
 
     // Two faces that may meet, with no corner in common, one of them drafted or beside a drafted one: two that cross, if any do
     private static (Face One, Face Two, Meeting Meeting)? Near((Face Face, double Angle)[] list, ShapeWithHistory<Shape> done, Face[] after)

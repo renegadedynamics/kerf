@@ -9,4 +9,4 @@
 - **A drafted outline keeps its top's and floor's tags**, and walls moved as one each keep their own (kernel decision 88306). A whole
   outline that can't be drafted says why.
 - **Changed: the search for the greatest angle a refused `Draft` allows is limited by counted work**, not by two seconds, so the message is
-  the same on a busy machine, and says so where the limit ended it (kernel decision 88307).
+  the same on a busy machine. Where the limit ends it, the message gives the angles it lies between (kernel decision 88307).

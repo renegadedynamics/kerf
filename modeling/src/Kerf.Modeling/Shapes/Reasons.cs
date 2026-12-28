@@ -116,40 +116,54 @@ internal static class Reasons
         return null;
     }
 
-    // The share of the work one draft may do that the search for the greatest angle may
-    private const double MostDraftWork = 0.1;
+    // The share of the work one draft may do that the search for the greatest angle may: about what it did in the two seconds it had. And
+    // what one try counts for at the least, and one made with other faces, edges or corners, which takes that long and doesn't say so
+    private const double MostDraftWork = 0.05, LeastTry = 0.0005, OtherwiseMade = 0.01;
+
+    // The last guard, for tries that take far longer than such work does (4 s each was seen)
+    private static readonly TimeSpan MostDraftTime = TimeSpan.FromSeconds(5);
 
     /// <summary>
     /// The most of an angle refused that <paramref name="can"/> be drafted, as a sentence, found by halving to a hundredth of
-    /// a degree; nothing where even that can't. The tries together may do as much work as one draft may (kernel decision 88307), by
-    /// count and not by the clock, so that the answer doesn't depend on how busy the machine is; past it, that is said.
+    /// a degree; nothing where not even one can. The work the tries may do together is bounded (kernel decision 88307), by count and
+    /// not by the clock, so that the answer doesn't depend on how busy the machine is; past it, or past a last guard by the clock, the most found is given as that, with which of the two it was.
     /// </summary>
     /// <param name="degrees">The angle refused.</param>
-    /// <param name="can">Null where an angle can be drafted, or the error where it can't.</param>
-    internal static string MostDraft(double degrees, Func<double, Diagnostic?> can)
+    /// <param name="can">Whether an angle can be drafted, and the share of the work one draft may do that finding out took.</param>
+    internal static string MostDraft(double degrees, Func<double, (bool Can, double Work)> can)
     {
-        const double step = 0.01, least = 0.002;
+        const double step = 0.01;
         double work = 0;
+        var watch = System.Diagnostics.Stopwatch.StartNew();
         var sign = Math.Sign(degrees);
         // In steps: the most that can and the least that can't
         long made = 0, not = (long)Math.Ceiling(Math.Min(Math.Abs(degrees), 90) / step);
         while (not - made > 1)
         {
-            if (work > MostDraftWork)
-                return " The most these faces can be drafted about this plane wasn't looked for to the end: that took more work than one draft may.";
+            if (work > MostDraftWork || (made > 0 && watch.Elapsed > MostDraftTime))
+                return $" These faces can be drafted about this plane to {Said(made)}, and not to {Said(not)}: the most between wasn't looked for to the end, for the {(work > MostDraftWork ? "work" : "time")} it takes.";
             // The first tried is the least: refused too, the angle isn't what is wrong
             var next = made == 0 ? Math.Min(1, not - 1) : (made + not) / 2;
-            var refused = can(sign * next * step);
-            work += refused is not null && refused.TryGetValue("work", out var share) ? Math.Max(least, share) : least;
-            if (refused is null)
+            var (drafted, took) = can(sign * next * step);
+            work += Math.Max(LeastTry, took);
+            if (drafted)
                 made = next;
             else if (made == 0)
                 return "";
             else
                 not = next;
         }
-        return made == 0 ? "" : $" The most these faces can be drafted about this plane is about {Formatting.Number(Math.Round(sign * made * step, 2))}°.";
+        return made == 0 ? "" : $" The most these faces can be drafted about this plane is about {Said(made)}.";
+
+        string Said(long steps) => $"{Formatting.Number(Math.Round(sign * steps * step, 2))}°";
     }
+
+    /// <summary>What <see cref="MostDraft"/> is to know of a try at drafting <paramref name="solid"/>.</summary>
+    internal static (bool Can, double Work) Tried(Shape solid, Result<ShapeWithHistory<Shape>> drafted) =>
+        drafted.Error is { } refused ? (false, refused.TryGetValue("work", out var share) ? share : 0)
+        : (true, Count(drafted.Value.Shape) == Count(solid) ? 0 : OtherwiseMade);
+
+    private static (int, int, int) Count(Shape solid) => (solid.AllFaces().Length, solid.AllEdges().Length, solid.AllVertices().Length);
 
     /// <summary>Why a face can't be revolved about an axis: the axis, in the face's plane, runs through it.</summary>
     internal static string? CrossesAxis(Face profile, Axis3D axis)
