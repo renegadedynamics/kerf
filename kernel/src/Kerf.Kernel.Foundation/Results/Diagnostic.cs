@@ -63,6 +63,14 @@ public readonly partial record struct DiagnosticCode
     /// </summary>
     public static DiagnosticCode InvalidResult { get; } = new("kerf.invalid-result");
 
+    /// <summary>
+    /// A warning: a result's loosest edge or corner is looser than a thousandth of its size and than ten times the loosest of
+    /// what it was made from (decision 88202): <c>kerf.tolerance-grown</c>. Its values: <c>largest</c>, the result's largest
+    /// tolerance, and <c>inputs</c>, the largest of what it was made from. An operation whose own check says it with more to go on
+    /// (<c>boolean.tolerance-grown</c>, <c>offset.tolerance-grown</c>) says that instead.
+    /// </summary>
+    public static DiagnosticCode ToleranceGrown { get; } = new("kerf.tolerance-grown");
+
     /// <summary>The code's text.</summary>
     public override string ToString() => Value ?? "";
 

@@ -356,13 +356,22 @@ public static partial class Operations
     private static Shape Given(IShape target)
     {
         LayerArgumentNullException.ThrowIfNull(target);
-        return target.AsShape();
+        return Noted(target);
+    }
+
+    // A shape given, a kernel shape noted as one the operation was given (an object's is noted as its shape is read)
+    private static Shape Noted(IShape given)
+    {
+        var shape = given.AsShape();
+        if (given is not ModelShape)
+            WarningLog.ReadKernelShape(shape);
+        return shape;
     }
 
     private static IEnumerable<Shape> Shapes<T>(IEnumerable<T> shapes) where T : IShape
     {
         LayerArgumentNullException.ThrowIfNull(shapes);
-        return shapes.Select(s => s is null ? throw new LayerArgumentNullException(nameof(shapes), "A shape is null.") : s.AsShape());
+        return shapes.Select(s => s is null ? throw new LayerArgumentNullException(nameof(shapes), "A shape is null.") : Noted(s));
     }
 
     /// <summary>

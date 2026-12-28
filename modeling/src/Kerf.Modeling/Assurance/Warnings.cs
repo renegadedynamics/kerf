@@ -266,6 +266,26 @@ internal static class WarningLog
     }
 
     /// <summary>
+    /// Notes that the step running took in an object holding <paramref name="shape"/>, made within the step <paramref name="madeIn"/> or
+    /// outside any (null): the general checks compare what a step gives with what it was given (<see cref="GeneralChecks"/>).
+    /// </summary>
+    internal static void ReadShape(Shape shape, Place madeIn)
+    {
+        if (Collector.Live(Current.Value) is { } step)
+            step.AddInputShape(shape, madeIn.Step);
+    }
+
+    /// <summary>
+    /// Notes a kernel shape the step running was given: only the outermost step's are its caller's, as one given to a step
+    /// inside it may have been made on the way.
+    /// </summary>
+    internal static void ReadKernelShape(Shape shape)
+    {
+        if (Collector.Live(Current.Value) is { } step && Collector.Live(step.Parent) is null)
+            step.AddInputShape(shape, null);
+    }
+
+    /// <summary>
     /// The failure for a warning raised where nothing carries it: an error with the warning's code, words and shapes, so the
     /// figure or shape it qualifies is never given without it.
     /// </summary>
@@ -280,6 +300,28 @@ internal static class WarningLog
         return errors.IsEmpty
             ? throw new LayerFaultException("Only infos were raised, and an info is never a failure: nothing to say as one.")
             : Failures.Failed(errors);
+    }
+
+    /// <summary>The step an object was made in, null outside any.</summary>
+    internal readonly record struct Place(StepToken? Step);
+
+    /// <summary>Where an object made now is made.</summary>
+    internal static Place Here => new(CurrentToken);
+
+    /// <summary>
+    /// Makes the general checks (<see cref="GeneralChecks"/>) of what the outermost step made, <paramref name="shape"/>, once that step has
+    /// ended: what they found is <paramref name="log"/>'s, its warnings among the step's own. Nothing is asked of a step inside another,
+    /// whose result is only on the way, nor of one that only keeps its input's geometry, whose object keeps what is known
+    /// of it (kernel decision 88203).
+    /// </summary>
+    internal static void CheckResult(Shape shape, Collector log)
+    {
+        if (IsCarried || log.Stated is { OnlyKeeps: true })
+            return;
+        var found = GeneralChecks.Of(shape, log);
+        log.General = found;
+        foreach (var warning in found.Warnings)
+            log.AddAtEnd(warning);
     }
 
     /// <summary>The step running's token, or null where none runs.</summary>
@@ -307,6 +349,8 @@ internal static class WarningLog
         private AssuranceStatements? _stated;
         private List<ShapeAssurance>? _assuranceInputs;
         private HashSet<ShapeAssurance>? _assuranceSeen;
+        // The shapes of the objects taken in, each once, with the step each object was made in
+        private Dictionary<Shape, StepToken?>? _shapes;
         private bool _handOn;
         // A trial kept (Stands): its warnings must reach a step round it
         private bool _stands;
@@ -479,6 +523,31 @@ internal static class WarningLog
                     (_assuranceInputs ??= []).Add(assurance);
         }
 
+        /// <summary>The shapes taken in so far that were made before the step, each once.</summary>
+        internal IReadOnlyList<Shape> InputShapes
+        {
+            get
+            {
+                lock (_raised)
+                    return _shapes is null ? [] : [.. _shapes.Keys];
+            }
+        }
+
+        internal void AddInputShape(Shape shape, StepToken? madeIn)
+        {
+            if (shape.IsDefault || madeIn?.IsWithin(Token) == true)
+                return;
+            lock (_raised)
+                if (!_ended)
+                    (_shapes ??= new(ShapeComparer.Same)).TryAdd(shape, madeIn);
+        }
+
+        /// <summary>What the general checks found of the step's result, made as the step ended; null where they weren't made.</summary>
+        internal GeneralChecks.Verdict? General { get; set; }
+
+        /// <summary>What the general checks refuse the step's result for, with the result; null for none.</summary>
+        internal (Shape Shape, Diagnostic Error)? Refusal => General is { Refusal: { } error } found ? (found.Shape, error) : null;
+
         internal void AddTagged(ModelShape tagged)
         {
             lock (_raised)
@@ -504,6 +573,7 @@ internal static class WarningLog
             List<ModelShape>? tagged;
             List<ShapeAssurance>? assurances;
             AssuranceStatements? stated;
+            KeyValuePair<Shape, StepToken?>[] shapes;
             lock (_raised)
             {
                 if (_ended)
@@ -514,6 +584,7 @@ internal static class WarningLog
                 tagged = _tagged is null ? null : [.. _tagged];
                 assurances = _assuranceInputs is null ? null : [.. _assuranceInputs];
                 stated = _stated;
+                shapes = _shapes is null ? [] : [.. _shapes];
             }
             Ended(this);
             if (Frame is { } frame)
@@ -534,6 +605,8 @@ internal static class WarningLog
                 // The objects taken in are the outer step's too; what this step stated is its own object's, not handed on
                 foreach (var assurance in assurances ?? [])
                     outer.AddAssuranceInput(assurance);
+                foreach (var (shape, madeIn) in shapes)
+                    outer.AddInputShape(shape, madeIn);
             }
             // Tagged objects are handed on even from a trial: what the step makes may come of them, and saying so can only
             // refuse a tag, never give a wrong one

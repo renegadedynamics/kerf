@@ -97,9 +97,20 @@ public static class MeshDiagnostics
     /// ellipses 5 × 0.5 meshed 7.86% short, every point within 0.90 of the deflection). A shortfall past <c>bound</c> means
     /// the mesh is off its surface; within it, that the deflection is coarse for the part. Only forward and reversed faces
     /// count, as in the solid's volume. Open shells, solids with a face not meshed, and solids whose volume can't be
-    /// measured aren't compared; a mesh holding more than its solid isn't warned of.
+    /// measured aren't compared; a mesh holding more than its solid is <see cref="VolumeMismatch"/>'s to say.
     /// </summary>
     public static DiagnosticCode VolumeShort { get; } = new("mesh.volume-short");
+
+    /// <summary>
+    /// A closed solid's mesh holds more or less than the solid by more than a mesh within its deflection could:
+    /// <c>mesh.volume-mismatch</c> (decision 88206), a warning naming the solid (<c>Shapes</c>), where it is off by more than half as much
+    /// again as its area times the deflection. Either the mesh is off the solid's faces somewhere, or the solid itself is wrong (a
+    /// face folded over, or faces that pass through each other), as its volume isn't what its faces enclose. Its values:
+    /// <c>volume</c> (the solid's), <c>mesh-volume</c>, <c>deflection</c> (relative where the mesh's is), <c>bound</c> (that area times the
+    /// deflection, as a share of the solid's volume) and <c>solid</c> (its place among the shape's solids, from 0). Not said beside
+    /// <see cref="VolumeShort"/> or <see cref="Open"/> of the same solid, which say more.
+    /// </summary>
+    public static DiagnosticCode VolumeMismatch { get; } = new("mesh.volume-mismatch");
 
     /// <summary>
     /// No default deflection can be had: <c>mesh.deflection-unknown</c> (decision 2680), an error where no finite box is

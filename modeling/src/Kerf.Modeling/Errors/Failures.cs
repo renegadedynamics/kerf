@@ -440,6 +440,8 @@ internal static class Failures
         }
         value = Carried(value, log);
         raised = log.Raised;
+        if (log.Refusal is { } wrong)
+            return FoundWrong<T>(wrong, raised);
         // A result weaker than the assurance required is refused (decision 3430)
         if (WarningLog.RequiredRefusal(value) is { } refused)
             return Refused(value, raised, refused);
@@ -449,6 +451,15 @@ internal static class Failures
     // The refusal of a result weaker than required: its warnings, then the error
     private static Result<T> Refused<T>(T value, IReadOnlyList<Diagnostic> raised, Diagnostic refused) =>
         Result<T>.Failure(WithWarnings(raised, [refused]));
+
+    // The refusal of a result the general checks found wrong (GeneralChecks): its warnings, then the error, carrying the shape as
+    // any failure carries one
+    private static Result<T> FoundWrong<T>((Shape Shape, Diagnostic Error) wrong, IReadOnlyList<Diagnostic> raised)
+    {
+        var failed = TryCore<T>(() => throw Wrong(wrong.Shape, wrong.Error));
+        var diagnostics = WithWarnings(raised, failed.Diagnostics);
+        return failed.TryGetInvalid(out var invalid) ? Result<T>.Invalid(invalid, diagnostics) : Result<T>.Failure(diagnostics);
+    }
 
     /// <summary>
     /// An operation that builds its own result as a step (decision 3032): the warnings it raises and those its result
@@ -475,6 +486,8 @@ internal static class Failures
         {
             value = Carried(value, log);
             raised = log.Raised;
+            if (log.Refusal is { } wrong)
+                return FoundWrong<T>(wrong, raised);
             if (WarningLog.RequiredRefusal(value) is { } refused)
                 return Refused(value, raised, refused);
             return Result<T>.Success(value, [.. raised]);
@@ -498,6 +511,8 @@ internal static class Failures
             return (T)swept.Carrying(shape => Carried(shape, log));
         if (value is not ModelShape made)
             return value;
+        // The general checks, of what the outermost step gives alone
+        WarningLog.CheckResult(made.ShapeHeld, log);
         // Its tags as the step leaves them (decision 77001); the outermost step's caller is warned of those lost or unknown, so
         // that what a trial or a stage inside it lost is said only if the result lacks it
         made = made.TagsAfterStep(log.Tagged, WarningLog.IsCarried ? null : log.AddAtEnd);
@@ -506,6 +521,18 @@ internal static class Failures
         // How sure it is: what the step stated, above what it took in (decision 3430)
         var assurance = ShapeAssurance.AfterStep(log, made.AssuranceHeld);
         return (T)(object)made.WithWarnings(history).WithAssurance(assurance);
+    }
+
+    /// <summary>
+    /// The general checks of a shape a constructor built as the outermost step, which collected in <paramref name="log"/>
+    /// (<see cref="WarningLog.CheckResult"/>).
+    /// </summary>
+    /// <exception cref="ModelingException">The shape is proved wrong; it is carried.</exception>
+    internal static void CheckAsBuilt(Shape shape, WarningLog.Collector log)
+    {
+        WarningLog.CheckResult(shape, log);
+        if (log.Refusal is { } wrong)
+            throw Wrong(wrong.Shape, wrong.Error).WithWarnings(log.Raised, WithWarnings);
     }
 
     // Warnings, then a failure's diagnostics, each once
@@ -593,6 +620,8 @@ internal static class Failures
         if (made is not ModelShape && !outer && WarningLog.NeedAttention(log.Raised))
             throw WarningLog.NotCarried(log.Raised);
         var carried = Carried(made, log);
+        if (log.Refusal is { } wrong)
+            throw Wrong(wrong.Shape, wrong.Error).WithWarnings(log.Raised, WithWarnings);
         // A shorthand's result weaker than the assurance required is refused, thrown (decision 3430)
         if (WarningLog.RequiredRefusal(carried) is { } refused)
             throw Failed(WithWarnings(log.Raised, [refused]));

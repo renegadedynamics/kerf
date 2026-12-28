@@ -2550,6 +2550,29 @@ foreach (var edge in audit.Value.Edges)
     Console.WriteLine(edge.Distance);                // "1.0E-07 (Proved)" ...
 ```
 
+**The general checks** (kernel decisions 88201 to 88205). Besides an operation's own checks, a few that suit any result are made
+on what the outermost operation gives:
+
+| Code | Looks for | If found |
+|---|---|---|
+| `kerf.invalid-result` | a face whose outline doesn't close, or two faces of a solid that go through each other along an edge dividing neither (which `Validate()` passes) | the operation fails, with the shape attached (`TryGetInvalid`) |
+| `kerf.tolerance-grown` | edges or corners looser than a thousandth of the part's size and than ten times those of what it was made from | a warning |
+| `mesh.volume-mismatch` | a mesh that holds more or less than its deflection allows; asked when the part is meshed | a warning on the mesh |
+
+A fault that what you gave already had is never the operation's failure: it is a warning, said once. `Assurance.Checks` lists those
+passed, and `Assurance.NotChecked` the rest, each an `AssuranceNotChecked` with a `Reason` and a `Kind`: `NotRun` (nobody looked),
+`Undecided` (Kerf looked and couldn't tell) or `NotNeeded` (how the shape was made can't give the fault). One that found something is
+in neither: the part's `Warnings` say it. A rigid move or an even scale keeps its part's lists; a shape no operation made
+(`new Part(solid)`) has all of them `NotRun`.
+
+```csharp
+var bracket = new Box(20, 20, 10).Subtract(new Cylinder(4, 30)).Value;
+foreach (var check in bracket.Assurance.Checks)
+    Console.WriteLine($"{check.Code}: passed ({check.Basis})");
+foreach (var check in bracket.Assurance.NotChecked)
+    Console.WriteLine($"{check.Code}: {check.Kind}, {check.Reason}");
+```
+
 **`Verify()`** proves every edge's distance from its faces (Taylor models, decision 3434) where it models the curves
 and surfaces (the kinds listed under "How sure a stated figure is" above), measures the rest on every knot span (and says so: `modeling.assurance-downgraded` gives how many edges
 weren't proved and why, a near-tangent section, a surface the proof doesn't model, a spent budget), and measures every face figure again by other code. It covers every edge of the shape that bounds a face with a surface and has a 3D curve; an edge on no face (a wire),

@@ -48,6 +48,11 @@ public sealed record Kerf.Modeling.AssuranceCheck : IEquatable<AssuranceCheck>
   public AssuranceCheck(string Code, CheckBasis Basis)
   public CheckBasis Basis { get; init; }
   public string Code { get; init; }
+public sealed record Kerf.Modeling.AssuranceNotChecked : IEquatable<AssuranceNotChecked>
+  public AssuranceNotChecked(string Code, NotCheckedKind Kind, string Reason)
+  public NotCheckedKind Kind { get; init; }
+  public string Code { get; init; }
+  public string Reason { get; init; }
 public sealed record Kerf.Modeling.AssuranceOptions : IEquatable<AssuranceOptions>
   public AssuranceOptions()
   public AssuranceClass? Require { get; init; }
@@ -1334,6 +1339,10 @@ public sealed record Kerf.Modeling.NetworkSurfaceReport : IEquatable<NetworkSurf
   public bool SectionsClosed { get; init; }
   public double CornerGap { get; init; }
   public int PoleCount { get; init; }
+public enum Kerf.Modeling.NotCheckedKind
+  NotRun = 1
+  Undecided = 2
+  NotNeeded = 3
 public enum Kerf.Modeling.NumberDisplay
   Decimal = 0
   Fraction = 1
@@ -1929,6 +1938,7 @@ public sealed class Kerf.Modeling.ShapeAssurance
   public AssuranceClass StepClass { get; }
   public ImmutableArray<AppliedTolerance> Tolerances { get; }
   public ImmutableArray<AssuranceCheck> Checks { get; }
+  public ImmutableArray<AssuranceNotChecked> NotChecked { get; }
   public ImmutableArray<EdgeFigure> Edges { get; }
   public ImmutableArray<FaceFigure> Faces { get; }
   public ImmutableArray<ShapeAssurance> Inputs { get; }
