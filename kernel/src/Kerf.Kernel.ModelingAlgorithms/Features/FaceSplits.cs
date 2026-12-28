@@ -108,6 +108,12 @@ public static class FaceSplits
                 touching = true;
                 continue;
             }
+            if (inside.Count + seamed.Count > 0 && tools.Length > 0
+                && Grazed(edge, chosen[inside.Count > 0 ? inside[0] : seamed[0]], tools, boxes) is { } graze)
+            {
+                return Refused($"The face can't be split so: what splits it also touches it at {Text(graze)}, on the way of a crossing, and which way the crossing goes from there "
+                               + "can't be told. Move one of them a little, so that they cross there or stay clear.", [.. chosen, by]);
+            }
             if (inside.Count > 0)
             {
                 cut.Add((edge, inside));
@@ -413,6 +419,59 @@ public static class FaceSplits
             }
         }
         return found;
+    }
+
+    // Where along a crossing, but at its ends, the two surfaces have one normal, if anywhere: the crossing meets itself there or turns
+    // back, and a section that made no corner of it took one way of two. Measured on a ball of radius 10 and a post that touches it from
+    // inside: where they touch exactly, the section keeps a sine of up to 0.0012 between the normals, and 1e-4 off that, 0.0046
+    private static Point3D? Grazed(Edge edge, Face face, Face[] tools, BoundingBox[] boxes)
+    {
+        const int steps = 32;
+        const double least = 3e-3;
+        face.TryGetSurface(out Surface? surface);
+        double near = edge.Tolerance + Tolerances.Linear;
+        for (int i = 0; i < tools.Length; i++)
+        {
+            Face tool = tools[i];
+            tool.TryGetSurface(out Surface? other);
+            Point3D[] points = [PointAt(edge, 0.25), Middle(edge), PointAt(edge, 0.75)];
+            if ((surface is PlaneSurface && other is PlaneSurface) || !points.All(boxes[i].Contains) || points.Any(p => DistanceTo(tool, p) > near + tool.Tolerance))
+            {
+                continue;
+            }
+            // Along the tool's own edge it is that edge that cuts
+            Edge[] seams = Seams(tool);
+            if (tool.AllEdges().Any(e => !e.IsDegenerate && !seams.Any(s => s.IsSame(e)) && points.All(p => DistanceTo(e, p) <= near + e.Tolerance)))
+            {
+                continue;
+            }
+            double Sine(double part)
+            {
+                Point3D p = PointAt(edge, part);
+                return Normal(face, p) is { } a && Normal(tool, p) is { } b ? a.Cross(b).Magnitude : 1;
+            }
+            double[] sines = [.. Enumerable.Range(0, steps + 1).Select(k => Sine((double)k / steps))];
+            for (int k = 1; k < steps; k++)
+            {
+                if (sines[k] > 0.5 || sines[k] > sines[k - 1] || sines[k] > sines[k + 1])
+                {
+                    continue;
+                }
+                double low = (k - 1.0) / steps, high = (k + 1.0) / steps;
+                for (int n = 0; n < 40; n++)
+                {
+                    double third = (high - low) / 3;
+                    (low, high) = Sine(low + third) < Sine(high - third) ? (low, high - third) : (low + third, high);
+                }
+                double at = (low + high) / 2;
+                Point3D found = PointAt(edge, at);
+                if (Sine(at) < least && !edge.AllVertices().Any(v => v.Point.DistanceTo(found) <= v.Tolerance + near))
+                {
+                    return found;
+                }
+            }
+        }
+        return null;
     }
 
     private static Vector3D? Normal(Face face, Point3D point)

@@ -481,6 +481,72 @@ public class SurfaceOperationsTests
         Assert.Equal(ModelingDiagnostics.NotSplit, SplitFaces(ball, ball.Faces(), Of(half)).Error?.Code);
     }
 
+    // A post that touches a ball from inside, moved in and out: three pieces, two, or refused; never two where there are three
+    [Fact]
+    public void A_cut_that_touches_itself_is_right_or_refused()
+    {
+        double lune = 100 * (Math.PI - 2);
+        foreach (double seam in new[] { 0.0, -10, -90, 40, 75, 133 })
+            foreach (Placement place in new[] { Placement.Translation(0, 0, 0), At(1.2e6, 3.4e6, -0.7e6) * Placement.Rotation(Angle.FromDegrees(17), Angle.FromDegrees(-33), Angle.FromDegrees(59)) })
+            {
+                Part ball = place * (Turned(seam) * (Part)new Sphere(10));
+                Part post = place * (At(5, 0, -20) * (Part)new Cylinder(5, 40, align: new Alignment(Align.Center, Align.Center, Align.Minimum)));
+                Result<Part> made = SplitFaces(ball, ball.Faces(), post);
+                if (made.IsSuccess)
+                    Pieces(ball, made.Value, lune, lune, 400 * Math.PI - 2 * lune);
+                else
+                    Refused(made, ModelingDiagnostics.NotSplit, "touches it at");
+            }
+    }
+
+    // A piece that keeps its seam and bulges out over it, beside a neck and through a mouth; and what is built on it after
+    [Theory]
+    [InlineData(-10)]
+    [InlineData(20)]
+    [InlineData(25)]
+    [InlineData(100)]
+    [InlineData(150)]
+    public void A_piece_that_bulges_over_its_seam_can_be_built_on(double seam)
+    {
+        Part ball = Turned(seam) * (Part)new Sphere(10);
+        Part post = At(5.1, 0, -20) * (Part)new Cylinder(5, 40, align: new Alignment(Align.Center, Align.Center, Align.Minimum));
+        Part necked = Get(SplitFaces(ball, ball.Faces(), post));
+        Assert.Equal(2, necked.Faces().Count);
+        Assert.Equal(ball.Area, necked.Area, 1e-3);
+
+        Part rod = Turned(seam) * (Part)new Cylinder(10, 20, align: new Alignment(Align.Center, Align.Center, Align.Minimum));
+        Edge Round(double z, double from, double to) => Edge.FromCurve(new CircleCurve3D(new Frame3D(new Point3D(0, 0, z), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0)), 10), new Interval(from, to)).Value;
+        Edge Up(double a, double from, double to) => Line(10 * Math.Cos(a), 10 * Math.Sin(a), from, 10 * Math.Cos(a), 10 * Math.Sin(a), to);
+        Curve hook = Of(Round(5, -0.2, 2.8), Up(2.8, 5, 7), Round(7, -0.1, 2.8), Up(-0.1, 7, 13), Round(13, -0.1, 2.8), Up(2.8, 13, 15), Round(15, -0.2, 2.8), Up(-0.2, 5, 15));
+        Part marked = Get(SplitFaces(rod, [rod.Faces().Where(GeometryKind.Cylinder).Single()], hook));
+        double piece = 10 * (3 * 10 - 2.9 * 6);
+        Pieces(rod, marked, 100 * Math.PI, 100 * Math.PI, piece, 400 * Math.PI - piece);
+        foreach ((Part whole, Part split) in new[] { (ball, necked), (rod, marked) })
+            foreach (Part cut in new[] { At(25, 0, 0) * (Part)new Box(50, 50, 50), At(9, 1, 9) * (Part)new Box(6, 6, 6), At(-9, 1, 3) * (Part)new Box(6, 6, 6) })
+            {
+                Part left = Get(split.Subtract(cut));
+                Assert.True(left.IsValid);
+                Assert.Equal(Get(whole.Subtract(cut)).Volume, left.Volume, 1e-3);
+            }
+    }
+
+    // One that winds past a turn is refused: a Boolean couldn't cut it after
+    [Fact]
+    public void A_piece_that_winds_more_than_a_turn_is_refused()
+    {
+        Part rod = new Cylinder(10, 20, align: new Alignment(Align.Center, Align.Center, Align.Minimum));
+        Face side = rod.Faces().Where(GeometryKind.Cylinder).Single();
+        Curve Two(double turns)
+        {
+            Edge Helix(double from) => Edge.FromCurve(new LineCurve2D(new Point2D(from, 0), new Direction2D(2 * Math.PI * turns, 20)),
+                new CylindricalSurface(new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0)), 10),
+                new Interval(0, Math.Sqrt(4 * Math.PI * Math.PI * turns * turns + 400))).Value;
+            return Of(Helix(0), Helix(Math.PI));
+        }
+        Assert.Equal(4, Get(SplitFaces(rod, [side], Two(0.4))).Faces().Count);
+        Assert.Contains("wind round it more than once", SplitFaces(rod, [side], Two(1)).Error?.Message, StringComparison.Ordinal);
+    }
+
     [Theory]
     [MemberData(nameof(Seams))]
     public void A_cone_and_a_ring_are_split_alike_wherever_their_seams_are(double seam)
@@ -530,7 +596,7 @@ public class SurfaceOperationsTests
     {
         Part block = Block();
         // A loop in the middle of a line right across: the two sides and the loop
-        Edge loop = Edge.FromCurve(BSplineCurve3D.Interpolate([new(0, 5, 10), new(24, 8, 10), new(28, 20, 10), new(14, 20, 10), new(18, 8, 10), new(40, 5, 10)]).Value).Value;
+        Edge loop = Edge.FromCurve(new BSplineCurve3D([new(0, 5, 10), new(60, 35, 10), new(-20, 35, 10), new(40, 5, 10)], [0, 1], [4, 4], 3)).Value;
         Divided(block, Get(SplitFaces(block, [Top(block)], Of(loop))), 8, 12000);
     }
 
@@ -584,6 +650,8 @@ public class SurfaceOperationsTests
         // From the step's own edge, which faces the far end alone
         Edge step = NearestTo(side, 10 * Math.Cos(cut), 10 * Math.Sin(cut), 15);
         Assert.Equal(10 * (2 * Math.PI - (2 - cut)), Limit(ExtendSheet(side, step, 60)), 1e-5);
+        // By less it runs along the step's foot
+        Refused(ExtendSheet(side, step, 3), ConstructionDiagnostics.ExtendFailed, "running along another of its edges");
     }
 
     [Fact]

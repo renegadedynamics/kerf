@@ -351,13 +351,16 @@ internal static class FaceLoops
 
     // ---- pieces that meet along a seam ----
 
+    // How far round a face with a seam may go, bulging out over it: it is cut and meshed rightly to at least 1.4 turns (decision 89501)
+    private const double MostTurns = 1.5;
+
     /// <summary>
     /// Pieces of one face, each turned forward, made one where they meet along <paramref name="joints"/>: their edges' curves moved by whole periods
     /// of the surface, so that the pieces lie side by side in its parameters, and the joints gone. A joint they still meet at a period apart,
     /// all the way round, stays as the new face's seam. The face is on a copy of the surface, since an edge between it and a piece that
     /// isn't moved has another curve there; its edges are new ones, in <paramref name="copies"/>.
     /// </summary>
-    /// <returns>The face; or null where the surface isn't periodic across a joint, or the pieces go more than once round it.</returns>
+    /// <returns>The face; or null where the surface isn't periodic across a joint, or the pieces wind more than once round it.</returns>
     internal static Face? Glued(Face[] pieces, IReadOnlyList<Edge> joints, Dictionary<Shape, Edge> copies)
     {
         Surface surface = Tool.Surface(pieces[0], out Placement placed)!;
@@ -416,6 +419,7 @@ internal static class FaceLoops
 
         // The edges left, where they are now
         var left = new List<(Edge Use, Curve2D Curve, Point2D Start, Point2D End)>();
+        var ranges = new Dictionary<Shape, (double First, double Last)>(ShapeComparer.Same);
         double lowU = double.PositiveInfinity, highU = double.NegativeInfinity, lowV = lowU, highV = highU;
         for (int i = 0; i < pieces.Length; i++)
         {
@@ -426,6 +430,7 @@ internal static class FaceLoops
                     return null;
                 }
                 var moved = (Curve2D)curve.Translated(shifts[i]!.Value);
+                ranges[use] = (first, last);
                 bool back = use.Orientation == Orientation.Reversed;
                 left.Add((use, moved, moved.Evaluate(back ? last : first), moved.Evaluate(back ? first : last)));
                 for (int k = 0; k <= 32; k++)
@@ -435,7 +440,11 @@ internal static class FaceLoops
                 }
             }
         }
-        if ((periodU > 0 && highU - lowU > periodU * (1 + 1e-6)) || (periodV > 0 && highV - lowV > periodV * (1 + 1e-6)))
+        // A piece that winds round the surface is refused past one turn: a Boolean can't cut it after. One that keeps a seam and only
+        // bulges out over it can be more than a turn across
+        bool seamed = left.Any(l => !l.Use.IsDegenerate && left.Count(o => o.Use.IsSame(l.Use)) > 1);
+        double most = seamed ? MostTurns : 1 + 1e-6;
+        if ((periodU > 0 && highU - lowU > periodU * most) || (periodV > 0 && highV - lowV > periodV * most))
         {
             return null;
         }
@@ -474,6 +483,11 @@ internal static class FaceLoops
             else
             {
                 builder.UpdateEdge(copy, forward ?? reversed, on, placed, edge.Tolerance);
+            }
+            // A pole has no curve in space for the new one to take its range from
+            if (edge.IsDegenerate)
+            {
+                builder.Range(copy, on, placed, ranges[edge].First, ranges[edge].Last);
             }
         }
 

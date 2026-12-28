@@ -392,7 +392,7 @@ public static class SurfaceExtend
     }
 
     // How far round, in the parameter across an edge, the surface is free from it to the face again: to the first of the face's other edges
-    // that has a point between the edge's two ends' lines, or the whole period
+    // that has a point between the edge's two ends' lines, or the whole period. One that only runs along such a line doesn't face the edge
     private static double FreeRound(Face face, Edge edge, bool alongU, double start, int way, double low, double high, double period)
     {
         double free = period, slack = 1e-9 * Math.Max(1, high - low);
@@ -413,14 +413,14 @@ public static class SurfaceExtend
                     double from = 0, to = 1, rise = b.at - a.at;
                     if (Math.Abs(rise) < 1e-15)
                     {
-                        if (a.at + turn < low - slack || a.at + turn > high + slack)
+                        if (a.at + turn < low + slack || a.at + turn > high - slack)
                         {
                             continue;
                         }
                     }
                     else
                     {
-                        double p = (low - slack - turn - a.at) / rise, q = (high + slack - turn - a.at) / rise;
+                        double p = (low + slack - turn - a.at) / rise, q = (high - slack - turn - a.at) / rise;
                         (from, to) = (Math.Max(0, Math.Min(p, q)), Math.Min(1, Math.Max(p, q)));
                         if (from > to)
                         {

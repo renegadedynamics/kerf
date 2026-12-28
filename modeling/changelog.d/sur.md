@@ -16,5 +16,5 @@
 - **Where a round surface's seam lies makes no difference** to what is split or filled, but for the limits below.
 - **Limits, each refused with a message** (kernel decisions 89501 to 89503): splitting a round face so that a piece winds
   more than once about it (two helices round a tube); a ring through a sphere's pole that runs along the seam there; a
-  crossing that comes within about 1e-3 of touching itself without doing so; and filling a hole that a seam crosses more
+  crossing that all but touches itself (on a part of size 10, within about 1e-2); and filling a hole that a seam crosses more
   than once, or a torus's over both its seams.
