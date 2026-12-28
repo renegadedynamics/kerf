@@ -90,8 +90,116 @@ internal sealed class FaceIntegrand
         _vCrossings = null;
     }
 
+    // ---- Kerf: the other way round (decision 89216) ----
+
+    private bool _across;
+
+    /// <summary>
+    /// Whether the integration sees the face with its U and V changed over, so that its inner integral runs along V: what
+    /// Green's form then gives is the same figure, as the boundary's step is turned a quarter with them. Set for one
+    /// adaptive integration at a time (<see cref="RunsAcross"/>); the normal is the face's own either way.
+    /// </summary>
+    internal bool Across
+    {
+        get => _across;
+        set
+        {
+            if (_across != value)
+            {
+                _across = value;
+                _vCrossings = null;
+            }
+        }
+    }
+
+    // The least U spans, and how many times the work across, for the face to be integrated across; and how far apart its boundary's
+    // arcs may end, of its U range and of its V range
+    private const int LeastSpansAcross = 8, WorthAcross = 4;
+    private const double ClosedInU = 1e-6, ClosedInV = 1e-3;
+    private const int MostArcsAcross = 1000;
+
+    /// <summary>
+    /// Whether the face bounded by <paramref name="domain"/> is integrated in much less work across (decision 89216). Green's form
+    /// integrates along U, from the face's first, for each point of its boundary, so a long face whose long sides aren't
+    /// exact isolines costs the square of its U spans; across, each point costs only its V spans. Only where the boundary
+    /// closes in the face's parameters, as a gap along U is nothing to the one form and all the face to the other.
+    /// Leaves the domain at its start.
+    /// </summary>
+    internal bool RunsAcross(Domain domain, int uSpans, int vSpans)
+    {
+        if (IsElementary || uSpans < LeastSpansAcross || uSpans < WorthAcross * vSpans)
+        {
+            return false;
+        }
+
+        double u = _surface.LastUParameter() - _surface.FirstUParameter(), v = _surface.LastVParameter() - _surface.FirstVParameter();
+        if (!(double.IsFinite(u) && double.IsFinite(v) && u > 0 && v > 0))
+        {
+            return false;
+        }
+
+        double along = 0, across = 0;
+        var starts = new List<Point2D>();
+        var ends = new List<Point2D>();
+        bool usable = true;
+        for (; usable && domain.More(); domain.Next())
+        {
+            if (starts.Count == MostArcsAcross || !Load(domain.Value()))
+            {
+                usable = false;
+                break;
+            }
+
+            double first = _curve.FirstParameter(), last = _curve.LastParameter();
+            int samples = Math.Clamp(2 * LIntSubs(), 4, 32);
+            double du = 0, dv = 0, step = (last - first) / samples;
+            bool uMoves = false, vMoves = false;
+            for (int i = 0; i < samples; i++)
+            {
+                // Off the middles, where a symmetric arc's derivative may be nought
+                _curve.D1(first + (i + 0.37) * step, out _, out Vector2D d);
+                (du, dv) = (du + Math.Abs(d.X * step), dv + Math.Abs(d.Y * step));
+                uMoves |= Math.Abs(d.X) > IsolineSpeed;
+                vMoves |= Math.Abs(d.Y) > IsolineSpeed;
+            }
+
+            along += vMoves ? (LIntSubs() + dv / v * vSpans) * uSpans : 0;
+            across += uMoves ? (LIntSubs() + du / u * uSpans) * vSpans : 0;
+            starts.Add(_curve.Value(first));
+            ends.Add(_curve.Value(last));
+        }
+
+        domain.Init();
+        return usable && along > WorthAcross * across && Closes(starts, ends, ClosedInU * u, ClosedInV * v);
+    }
+
+    // The boundary's speed across an isoline that MeasurementGauss leaves out as nought (EPS_PARAM)
+    private const double IsolineSpeed = 1e-12;
+
+    // Whether each arc's end is another's start
+    private static bool Closes(List<Point2D> starts, List<Point2D> ends, double withinU, double withinV)
+    {
+        foreach (Point2D end in ends)
+        {
+            int next = starts.FindIndex(start => Math.Abs(start.X - end.X) <= withinU && Math.Abs(start.Y - end.Y) <= withinV);
+            if (next < 0)
+            {
+                return false;
+            }
+
+            starts.RemoveAt(next);
+        }
+
+        return true;
+    }
+
     /// <summary>The number of points for an accurate integration in the U direction.</summary>
-    public int UIntegrationOrder()
+    public int UIntegrationOrder() => _across ? OrderInV() : OrderInU();
+
+    /// <summary>The number of points for an accurate integration in the V direction.</summary>
+    public int VIntegrationOrder() => _across ? OrderInU() : OrderInV();
+
+    private int OrderInU()
     {
         int nu;
         switch (_surface.GetType())
@@ -123,8 +231,7 @@ internal sealed class FaceIntegrand
         return Max(8, 2 * nu);
     }
 
-    /// <summary>The number of points for an accurate integration in the V direction.</summary>
-    public int VIntegrationOrder()
+    private int OrderInV()
     {
         int nv;
         switch (_surface.GetType())
@@ -215,6 +322,10 @@ internal sealed class FaceIntegrand
         u2 = _surface.LastUParameter();
         v1 = _surface.FirstVParameter();
         v2 = _surface.LastVParameter();
+        if (_across)
+        {
+            (u1, u2, v1, v2) = (v1, v2, u1, u2);
+        }
     }
 
     /// <summary>Loads the boundary arc of the edge; false if the edge has no pcurve on the face.</summary>
@@ -252,7 +363,7 @@ internal sealed class FaceIntegrand
         {
             return;
         }
-        _surface.D1(u, v, out p, out Vector3D d1U, out Vector3D d1V);
+        _surface.D1(_across ? v : u, _across ? u : v, out p, out Vector3D d1U, out Vector3D d1V);
         vNor = d1U.Cross(d1V);
         if (_sReverse)
         {
@@ -465,6 +576,20 @@ internal sealed class FaceIntegrand
     /// <summary>The number of Gauss points along the current boundary curve for the relative precision <paramref name="eps"/>.</summary>
     public int LIntOrder(double eps)
     {
+        if (_across)
+        {
+            // Kerf (decision 89216): the arc is broken at every span of the surface it crosses, so each piece needs the order
+            // of one span and of its own degree, not of all the spans the arc goes over
+            int own = _curve.GetType() switch
+            {
+                Line => 1,
+                BezierCurve => ((BezierCurve2D)_curve.Curve()!).Degree,
+                BSplineCurve => ((BSplineCurve2D)_curve.Curve()!).Degree,
+                _ => 9,
+            };
+            return Min(RealToInt(Math.Ceiling(LCoeff(eps) * (Max(own, IntegrationSIntOrder(1.0)) + 1))), NumericTables.GaussPointsMax());
+        }
+
         Box2d box = new();
 
         Add2dCurve.Add(_curve, 1.0e-7, ref box);
@@ -614,10 +739,10 @@ internal sealed class FaceIntegrand
 
     /// <summary>The U bounds of the surface's spans for the adaptive integration: <see cref="UKnots"/>, with every knot of
     /// the surface or its basis and the graded breaks of its rational spans (decision 2978).</summary>
-    public double[] IntegrationUKnots() => IntegrationKnots(isU: true);
+    public double[] IntegrationUKnots() => IntegrationKnots(isU: !_across);
 
     /// <summary>The V bounds of the surface's spans for the adaptive integration (see <see cref="IntegrationUKnots"/>).</summary>
-    public double[] IntegrationVKnots() => IntegrationKnots(isU: false);
+    public double[] IntegrationVKnots() => IntegrationKnots(isU: _across);
 
     private double[] IntegrationKnots(bool isU)
     {
@@ -675,6 +800,14 @@ internal sealed class FaceIntegrand
     /// whole, whatever its spans (decision 3092).</summary>
     public bool ArcIsSpline => _curve.GetType() is BSplineCurve or BezierCurve;
 
+    /// <summary>The degree of the current arc, a <see cref="ArcIsSpline">spline</see>, plus one where it's rational.</summary>
+    public int ArcDegree => _curve.Curve() switch
+    {
+        BSplineCurve2D c => c.Degree + (c.IsRational ? 1 : 0),
+        BezierCurve2D c => c.Degree + (c.IsRational ? 1 : 0),
+        _ => 9,
+    };
+
     /// <summary>
     /// The bounds of the current boundary arc's subintervals for the adaptive integration (decision 2978): <see cref="LKnots"/>,
     /// the arc's own knots and graded rational spans, and the parameters where it crosses one of the surface's V spans, so
@@ -701,11 +834,12 @@ internal sealed class FaceIntegrand
         {
             // v is linear along a line: exactly
             _curve.D1(first, out Point2D p0, out Vector2D d);
-            if (Math.Abs(d.Y) > 0)
+            (double start, double speed) = _across ? (p0.X, d.X) : (p0.Y, d.Y);
+            if (Math.Abs(speed) > 0)
             {
                 foreach (double vk in crossings)
                 {
-                    double t = first + (vk - p0.Y) / d.Y;
+                    double t = first + (vk - start) / speed;
                     if (t > first && t < last)
                     {
                         at.Add(t);
@@ -725,10 +859,10 @@ internal sealed class FaceIntegrand
                     continue;
                 }
 
-                double ta = a, va = _curve.Value(a).Y;
+                double ta = a, va = Outer(a);
                 for (int k = 1; k <= Samples; k++)
                 {
-                    double tb = k == Samples ? b : a + (b - a) * k / Samples, vb = _curve.Value(tb).Y;
+                    double tb = k == Samples ? b : a + (b - a) * k / Samples, vb = Outer(tb);
                     foreach (double vk in crossings)
                     {
                         if ((va - vk) * (vb - vk) < 0)
@@ -757,11 +891,14 @@ internal sealed class FaceIntegrand
         return IntegrationSpans.Merge(own, at.ToArray()[1..^1], Math.Min(ownApart, atApart));
     }
 
+    // The coordinate the boundary integral runs over, V, or U across
+    private double Outer(double t) => _across ? _curve.Value(t).X : _curve.Value(t).Y;
+
     private double Bisect(double a, double b, double fa, double vk)
     {
         for (int i = 0; i < 60 && b - a > 1e-15 * Math.Max(1, Math.Abs(a)); i++)
         {
-            double m = 0.5 * (a + b), fm = _curve.Value(m).Y - vk;
+            double m = 0.5 * (a + b), fm = Outer(m) - vk;
             if ((fa < 0) == (fm < 0))
             {
                 (a, fa) = (m, fm);
@@ -785,7 +922,7 @@ internal sealed class FaceIntegrand
             }
             else
             {
-                double[] spans = SpansOf(isU: false);
+                double[] spans = SpansOf(isU: _across);
                 _vCrossings = spans.Length > 2 ? spans[1..^1] : [];
             }
         }
@@ -800,7 +937,15 @@ internal sealed class FaceIntegrand
     public double LastParameter() => _curve.LastParameter();
 
     /// <summary>The point of parameter U of the current boundary curve and the first derivative there.</summary>
-    public void D12d(double u, out Point2D p, out Vector2D v1) => _curve.D1(u, out p, out v1);
+    public void D12d(double u, out Point2D p, out Vector2D v1)
+    {
+        _curve.D1(u, out p, out v1);
+        if (_across)
+        {
+            // The loop runs the other way round in the parameters changed over
+            (p, v1) = (new Point2D(p.Y, p.X), new Vector2D(v1.Y, -v1.X));
+        }
+    }
 
     /// <summary>
     /// Loads a side of the UV rectangle of the face as the current arc: with <see cref="IsoU"/> the left
