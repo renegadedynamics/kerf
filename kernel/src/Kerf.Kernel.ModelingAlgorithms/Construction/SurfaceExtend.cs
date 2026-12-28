@@ -306,6 +306,16 @@ public static class SurfaceExtend
         double low = Math.Min(first, last), high = Math.Max(first, last);
         double Free() => FreeRound(forward, edge, alongU, start, way, low, high, alongU ? surface.VPeriod : surface.UPeriod);
 
+        bool atAxis = false;
+        (double End, double Most) ToAxis(RevolutionSurface turned, (double End, double Most) along, double from, int out1)
+        {
+            if (AxisMet(turned, from, out1, along.End) is not { } met)
+            {
+                return along;
+            }
+            atAxis = true;
+            return (from, Math.Min(along.Most, met));
+        }
         (double end, double most)? reached = alongU ? surface switch
         {
             CylindricalSurface => (start + way * distance, double.PositiveInfinity),
@@ -313,7 +323,7 @@ public static class SurfaceExtend
             SphericalSurface sphere => (start + way * distance / sphere.Radius, (Math.PI / 2 - way * start) * sphere.Radius),
             ToroidalSurface torus => (start + way * distance / torus.MinorRadius, Free() * torus.MinorRadius),
             ExtrusionSurface => (start + way * distance, double.PositiveInfinity),
-            RevolutionSurface turned => Along(turned.BasisCurve, turned.IsVPeriodic ? Free() : null, start, way, distance),
+            RevolutionSurface turned => ToAxis(turned, Along(turned.BasisCurve, turned.IsVPeriodic ? Free() : null, start, way, distance), start, way),
             _ => null,
         } : surface switch
         {
@@ -335,6 +345,7 @@ public static class SurfaceExtend
                 ConicalSurface => "the cone's tip",
                 SphericalSurface => "the sphere's pole",
                 CylindricalSurface or ToroidalSurface => "the face again, round its surface",
+                RevolutionSurface when atAxis => "the surface's axis",
                 ExtrusionSurface { IsUPeriodic: true } or RevolutionSurface { IsVPeriodic: true } => "the face again, round its surface",
                 _ => "the end of the surface's own curve",
             };
@@ -342,12 +353,19 @@ public static class SurfaceExtend
                 $"The face can't be extended by {distance:G6} at this edge: that reaches {what}; {limit}.")).WithValue("limit", Math.Max(0, go.most)));
         }
         double nearest = Math.Min(start, go.end), far = Math.Max(start, go.end);
-        // The lines across are square to those along, everywhere on the strip, and don't run into the axis
-        for (int i = 0; i <= 8; i++)
+        // The lines across are square to those along, everywhere on the strip, and don't run into the axis: asked at enough places of
+        // each span of the surface's own curve that a polynomial square at them all is square everywhere
+        double[] ones = alongU && surface is ExtrusionSurface top ? Places(top.BasisCurve, low, high) : Even(low, high);
+        double[] others = surface switch
         {
-            for (int j = 0; j <= 8; j++)
+            RevolutionSurface turned when alongU => Places(turned.BasisCurve, nearest, far),
+            ExtrusionSurface drawn when !alongU => Places(drawn.BasisCurve, nearest, far),
+            _ => Even(nearest, far),
+        };
+        foreach (double a in ones)
+        {
+            foreach (double b in others)
             {
-                double a = low + (high - low) * i / 8, b = nearest + (far - nearest) * j / 8;
                 SurfaceDerivatives d = alongU ? surface.Derivatives(a, b, 1) : surface.Derivatives(b, a, 1);
                 double du = d.DerivativeU.Magnitude, dv = d.DerivativeV.Magnitude;
                 if (!(du > 1e-9 && dv > 1e-9))
@@ -389,6 +407,69 @@ public static class SurfaceExtend
             steps = Math.Max(steps, 16 * spline.ControlPointCount);
         }
         return Enumerable.Range(0, steps + 1).All(k => keeps(curve.Evaluate(first + (last - first) * k / steps)));
+    }
+
+    private static double[] Even(double from, double to) => [.. Enumerable.Range(0, 9).Select(i => from + (to - from) * i / 8)];
+
+    // Parameters along part of a curve, in each span of it more than a polynomial of its degree (twice that where it is rational) can be
+    // 0 at without being 0
+    private static double[] Places(Curve3D curve, double from, double to)
+    {
+        while (curve is TrimmedCurve3D trimmed)
+        {
+            curve = trimmed.BasisCurve;
+        }
+        var ends = new List<double> { from };
+        int each = 64;
+        if (curve is BSplineCurve3D spline)
+        {
+            // A periodic one's spans come again each period
+            double period = spline.IsPeriodic ? spline.Period : 0;
+            for (int turn = period > 0 ? (int)Math.Floor((from - spline.LastParameter) / period) : 0; turn <= (period > 0 ? (int)Math.Ceiling((to - spline.FirstParameter) / period) : 0); turn++)
+            {
+                ends.AddRange(spline.Knots.Select(k => k + turn * period).Where(k => k > from && k < to));
+            }
+            ends.Sort();
+            each = (spline.IsRational ? 2 : 1) * spline.Degree + 2;
+        }
+        ends.Add(to);
+        return [.. Enumerable.Range(1, ends.Count - 1).SelectMany(i => Enumerable.Range(0, each).Select(k => ends[i - 1] + (ends[i] - ends[i - 1]) * (k + 0.5) / each)), from, to];
+    }
+
+    // How far along a revolved surface's curve it meets the axis, up to a parameter, if it does
+    private static double? AxisMet(RevolutionSurface surface, double from, int way, double to)
+    {
+        double reach = to == from ? way * 1.0 : to - from;
+        double Off(double t)
+        {
+            Point3D p = surface.BasisCurve.Evaluate(t);
+            return (p - surface.Axis.Origin).Cross(surface.Axis.Direction.ToVector()).Magnitude;
+        }
+        if (to == from)
+        {
+            return null;
+        }
+        const int steps = 256;
+        double[] off = [.. Enumerable.Range(0, steps + 1).Select(k => Off(from + reach * k / steps))];
+        for (int k = 1; k <= steps; k++)
+        {
+            if (off[k] > off[k - 1] || (k < steps && off[k] > off[k + 1]))
+            {
+                continue;
+            }
+            double low = k - 1, high = Math.Min(steps, k + 1);
+            for (int n = 0; n < 80; n++)
+            {
+                double third = (high - low) / 3;
+                (low, high) = Off(from + reach * (low + third) / steps) < Off(from + reach * (high - third) / steps) ? (low, high - third) : (low + third, high);
+            }
+            double at = from + reach * (low + high) / 2 / steps;
+            if (Off(at) < Tolerances.Linear)
+            {
+                return Math.Abs(CurveMeasures.Length(new CurveAdaptor(surface.BasisCurve), from, at));
+            }
+        }
+        return null;
     }
 
     // How far round, in the parameter across an edge, the surface is free from it to the face again: to the first of the face's other edges

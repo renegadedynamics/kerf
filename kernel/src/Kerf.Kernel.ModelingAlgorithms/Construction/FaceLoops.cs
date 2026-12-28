@@ -102,6 +102,40 @@ internal static class FaceLoops
         static double Nearest(double gap, double period) => period > 0 ? Math.Round(gap / period) * period : 0;
     }
 
+    /// <summary>
+    /// The area of a forward face in its surface's parameters, by its edges' curves alone, and how far their tolerances let it be off; null where an edge has no
+    /// curve on it. The curves of a seam count one against the other, so what the pieces of a face sum to is the face's.
+    /// </summary>
+    internal static (double Area, double Slack)? ParameterArea(Face face)
+    {
+        double area = 0, slack = 0;
+        foreach (Edge use in Loops(face).SelectMany(w => Walk(w, face)))
+        {
+            if (Along(use, face, out double first, out double last) is not { } curve)
+            {
+                return null;
+            }
+            // Gauss's three points in each of many parts: u dv round the outline
+            const int parts = 128;
+            double sum = 0, length = 0, step = (last - first) / parts;
+            for (int k = 0; k < parts; k++)
+            {
+                double middle = first + (k + 0.5) * step;
+                foreach ((double at, double weight) in (ReadOnlySpan<(double, double)>)[(-0.7745966692414834, 5.0 / 18), (0, 8.0 / 18), (0.7745966692414834, 5.0 / 18)])
+                {
+                    double t = middle + at * step / 2;
+                    Vector2D d = curve.Derivative(t, 1);
+                    sum += weight * step * curve.Evaluate(t).X * d.Y;
+                    length += weight * step * d.Magnitude;
+                }
+            }
+            area += use.Orientation == Orientation.Reversed ? -sum : sum;
+            double inSpace = use.IsDegenerate ? 0 : use.ToCurve().Length;
+            slack += inSpace > 0 ? use.Tolerance * length * length / inSpace : 0;
+        }
+        return (area, slack);
+    }
+
     /// <summary>The loops of a face that are holes, and all its loops; none are where no loop would be left as the outline.</summary>
     internal static List<Wire> Holes(Face face, out List<Wire> loops)
     {
@@ -521,10 +555,32 @@ internal static class FaceLoops
                 loop.Add(next[0]);
                 left.RemoveAt(left.FindIndex(l => l.Use.Equals(next[0].Use)));
             }
-            OnePole(loop);
-            builder.Add(face, WireOf(builder, loop.Select(l => As(copies[l.Use], l.Use.Orientation == Orientation.Reversed))));
+            foreach (var simple in Simple(loop))
+            {
+                OnePole(simple);
+                builder.Add(face, WireOf(builder, simple.Select(l => As(copies[l.Use], l.Use.Orientation == Orientation.Reversed))));
+            }
         }
         return face;
+
+        // A loop that comes back to a corner of its own, as where a hole touches the outline, in loops that don't
+        static List<List<(Edge Use, Curve2D Curve, Point2D Start, Point2D End)>> Simple(List<(Edge Use, Curve2D Curve, Point2D Start, Point2D End)> loop)
+        {
+            var simple = new List<List<(Edge Use, Curve2D Curve, Point2D Start, Point2D End)>>();
+            var open = new List<(Edge Use, Curve2D Curve, Point2D Start, Point2D End)>();
+            foreach (var part in loop)
+            {
+                int back = open.FindIndex(o => Exploration.FirstVertex(o.Use, true).IsSame(Exploration.FirstVertex(part.Use, true)) && o.Start.DistanceTo(part.Start) <= 1e-6);
+                if (back >= 0)
+                {
+                    simple.Add(open.GetRange(back, open.Count - back));
+                    open.RemoveRange(back, open.Count - back);
+                }
+                open.Add(part);
+            }
+            simple.Add(open);
+            return simple;
+        }
 
         // A pole's edges that come one after the other made one: a face has one edge at each time it comes to a pole
         void OnePole(List<(Edge Use, Curve2D Curve, Point2D Start, Point2D End)> loop)

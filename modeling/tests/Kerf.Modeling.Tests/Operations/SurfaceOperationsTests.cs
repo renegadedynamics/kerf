@@ -564,6 +564,64 @@ public class SurfaceOperationsTests
         Assert.Equal(ModelingDiagnostics.NotSplit, SplitFaces(ring, ring.Faces(), Of(Circle(10, 0, 0, 3, 0, 1, 0))).Error?.Code);
     }
 
+    // A cut that touches a hole at one point, with a seam to close: the hole stays a loop of its own
+    [Theory]
+    [InlineData(0)]
+    [InlineData(25)]
+    [InlineData(90)]
+    public void A_cut_that_touches_a_hole_is_made(double seam)
+    {
+        Sketch tube = Get((Turned(seam) * Side()).Subtract(At(0, 0, 10) * Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(90), Angle.FromDegrees(0)) * (Part)new Cylinder(3, 50)));
+        foreach (double y in new[] { -3.0, 3, -2, 0, 5 })
+        {
+            Sketch made = Get(SplitFaces(tube, tube.Faces(), At(0, y, 5) * Placement.Rotation(Angle.FromDegrees(90), Angle.FromDegrees(0), Angle.FromDegrees(0)) * (Sketch)new Rectangle(90, 90)));
+            Assert.Equal(2, made.Faces().Count);
+            Assert.Equal(tube.Area, made.Area, 1e-5);
+            Assert.True(made.IsValid);
+        }
+    }
+
+    // A fitted sheet that runs steeply near its sides, where the post passes through it five times and the section finds two: refused,
+    // where it gave three pieces in silence. Six is right, should the section come to find them all
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    public void A_crossing_the_section_loses_is_refused(double radius)
+    {
+        const int n = 25;
+        var points = new Point3D[n * n];
+        for (int i = 0; i < n; i++)
+            for (int j = 0; j < n; j++)
+            {
+                double x = 20.0 * i / (n - 1), y = 20.0 * j / (n - 1);
+                points[i * n + j] = new Point3D(x, y, Math.Sin(0.6 * x + 0.3) * Math.Sin(0.6 * y + 0.7));
+            }
+        Sketch sheet = new([Face.FromSurface(BSplineSurface.Approximate(new Grid<Point3D>(points, n, n)).Value).Value]);
+        Result<Sketch> made = SplitFaces(sheet, sheet.Faces(), At(10, 9, -10) * (Part)new Cylinder(radius, 20, align: new Alignment(Align.Center, Align.Center, Align.Minimum)));
+        if (made.IsSuccess)
+            Assert.Equal(6, made.Value.Faces().Count);
+        else
+            Refused(made, ModelingDiagnostics.NotSplit, "that part of the crossing wasn't found");
+    }
+
+    // Nor is a crossing that was found whole taken for a lost one: free-form sheets by a level plane, with the pieces a fine grid counts
+    [Theory]
+    [InlineData(3, 9, -0.9, 7)]
+    [InlineData(6, 8, -0.9, 5)]
+    [InlineData(9, 7, 0.4, 5)]
+    public void A_crossing_found_whole_is_not_refused(int seed, int n, double level, int pieces)
+    {
+        var random = new Random(seed);
+        var poles = new Point3D[n * n];
+        double[] heights = [.. Enumerable.Range(0, n * n).Select(_ => random.NextDouble() * 5 - 2.5)];
+        for (int i = 0; i < n * n; i++)
+            poles[i] = new Point3D(20.0 * (i / n) / (n - 1), 20.0 * (i % n) / (n - 1), heights[i]);
+        double[] knots = [.. Enumerable.Range(0, n - 2).Select(i => i / (n - 3.0))];
+        int[] times = [.. Enumerable.Range(0, n - 2).Select(i => i == 0 || i == n - 3 ? 4 : 1)];
+        Sketch sheet = new([Face.FromSurface(new BSplineSurface(new Grid<Point3D>(poles, n, n), knots, knots, times, times, 3, 3)).Value]);
+        Assert.Equal(pieces, SplitFaces(sheet, sheet.Faces(), At(10, 10, level) * (Sketch)new Rectangle(60, 60)).Value.Faces().Count);
+    }
+
     // What doesn't split a face is never dropped beside what does: along the face's own seam, or passing over it
     [Fact]
     public void A_stray_beside_a_good_cut_is_refused()
@@ -680,6 +738,37 @@ public class SurfaceOperationsTests
         var spline = new BSplineCurve3D(poles, [.. Enumerable.Range(0, 321).Select(i => (double)i)], [.. Enumerable.Range(0, 321).Select(i => i is 0 or 320 ? 2 : 1)], 1);
         Sketch sheet = Get(FillOutline(Of(Edge.FromCurve(spline).Value, Line(20, 0, 0, 20, 10, 0), Line(20, 10, 0, 0, 10, 0), Line(0, 10, 0, 0, 0, 0))));
         Refused(ExtendSheet(sheet, NearestTo(sheet, 4, 0, 0), 2), ConstructionDiagnostics.ExtendFailed, "isn't straight");
+    }
+
+    // Level at every eighth of its length, where the check once looked
+    [Theory]
+    [InlineData(4)]
+    [InlineData(8)]
+    [InlineData(16)]
+    public void An_edge_that_waves_isnt_square_to_its_lines(int spans)
+    {
+        double third = 20.0 / spans / 3;
+        List<Point3D> poles = [new(0, 0, 0)];
+        for (int i = 0; i < spans; i++)
+        {
+            Point3D from = new(20.0 * i / spans, 0, i % 2), to = new(20.0 * (i + 1) / spans, 0, (i + 1) % 2);
+            poles.AddRange([from + new Vector3D(third, 0, 0), to - new Vector3D(third, 0, 0), to]);
+        }
+        var wave = new BSplineCurve3D([.. poles], [.. Enumerable.Range(0, spans + 1).Select(i => (double)i)], [.. Enumerable.Range(0, spans + 1).Select(i => i == 0 || i == spans ? 4 : 3)], 3);
+        Sketch sheet = new([Face.FromSurface(new ExtrusionSurface(wave, new Direction3D(0, 0, 1)), (new Interval(0, spans), new Interval(0, 10))).Value]);
+        Refused(ExtendSheet(sheet, sheet.Edges().MaxBy(e => e.Center().Z), 4), ConstructionDiagnostics.ExtendFailed, "aren't square to the edge");
+    }
+
+    [Fact]
+    public void A_revolved_line_stops_at_its_axis()
+    {
+        var turned = new RevolutionSurface(new LineCurve3D(new Point3D(10, 0, 0), new Direction3D(-1, 0, 1)), new Axis3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)));
+        Sketch sheet = new([Face.FromSurface(turned, (new Interval(0, 2), new Interval(0, 5))).Value]);
+        Edge top = sheet.Edges().MaxBy(e => e.Center().Z);
+        Result<Sketch> made = ExtendSheet(sheet, top, 9.3);
+        Refused(made, ConstructionDiagnostics.ExtendFailed, "the surface's axis");
+        Assert.Equal(10 * Math.Sqrt(2) - 5, Limit(made), Tol);
+        Assert.Equal(2 * 14.1 * (10 - 14.1 / Math.Sqrt(2) / 2), Get(ExtendSheet(sheet, top, 9.1)).Area, Tol);
     }
 
     // The least there is to go, and the same edge again and again

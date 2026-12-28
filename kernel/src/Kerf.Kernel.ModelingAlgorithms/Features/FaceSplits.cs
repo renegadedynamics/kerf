@@ -101,8 +101,9 @@ public static class FaceSplits
             {
                 continue;
             }
-            List<int> inside = [.. Enumerable.Range(0, places.Length).Where(i => places[i].HoldsInside(edge))];
-            List<int> seamed = inside.Count > 0 ? [] : [.. Enumerable.Range(0, places.Length).Where(i => places[i].HasOnSeam(edge))];
+            int[] near = [.. Enumerable.Range(0, places.Length).Where(i => places[i].IsNear(edge))];
+            List<int> inside = [.. near.Where(i => places[i].HoldsInside(edge))];
+            List<int> seamed = inside.Count > 0 ? [] : [.. near.Where(i => places[i].HasOnSeam(edge))];
             if (inside.Count + seamed.Count > 0 && tools.Length > 0 && OnlyTouches(edge, chosen[inside.Count > 0 ? inside[0] : seamed[0]], tools, boxes))
             {
                 touching = true;
@@ -123,9 +124,14 @@ public static class FaceSplits
                 cut.Add((edge, seamed));
                 onSeams.Add(edge);
             }
-            else
+            else if (chosen.Any(f => f.AllEdges().Any(e => !e.IsDegenerate && new[] { 0.25, 0.5, 0.75 }.All(t => DistanceTo(e, PointAt(edge, t)) <= 1e-5 + e.Tolerance + edge.Tolerance))))
             {
                 along.Add(edge);
+            }
+            else if (tools.Length == 0 || near.Length > 0)
+            {
+                // Of a crossing that is on neither the inside nor the edges of a face there is no saying what it does
+                return Refused($"The face can't be split so: whether the crossing at {Text(Middle(edge))} is inside it or along its edge can't be told.", [.. chosen, by, edge]);
             }
         }
         if (cut.Count == 0)
@@ -135,6 +141,12 @@ public static class FaceSplits
         if (lines.Length > 0 && Astray(lines, all, chosen, places) is { } astray)
         {
             return Result<ShapeWithHistory<Shape>>.Failure(astray);
+        }
+
+        if (tools.Length > 0 && Lost(chosen, places, tools, [.. met!.Shape.AllEdges().Where(static e => !e.IsDegenerate && e.TryGetCurve(out _, out _))]) is { } lost)
+        {
+            return Refused($"The face can't be split so: what splits it crosses it at {Text(lost)}, and that part of the crossing wasn't found, so the pieces would be wrong. "
+                           + "Split it in two steps, by smaller faces, or by curves drawn on it.", [.. chosen, by]);
         }
 
         Result<ShapeWithHistory<Shape>> splitting = BooleanOperations.Split([shape], [.. cut.Select(static c => (Shape)c.Edge)], Apart);
@@ -163,7 +175,9 @@ public static class FaceSplits
         }
 
         Diagnostic? problem = Problem(shape, all, chosen, places, cut, onSeams, built, out List<int> whole);
-        problem ??= Validity.Problem(built.Shape, "The split shape") ?? FeatureVolumes.SplitProblem(shape, built.Shape, "The split shape");
+        problem ??= Validity.Problem(built.Shape, "The split shape");
+        // Without a solid there is no volume, and the faces' areas have been compared already
+        problem ??= shape.AllSolids().Length > 0 ? FeatureVolumes.SplitProblem(shape, built.Shape, "The split shape") : null;
         if (problem is not null)
         {
             return Result<ShapeWithHistory<Shape>>.Invalid(built, problem, [.. warnings]);
@@ -181,8 +195,13 @@ public static class FaceSplits
     private static Diagnostic? Loose(List<Face> chosen, Place[] places, List<(Edge Edge, List<int> Faces)> cut, List<Edge> onSeams, ShapeWithHistory<Shape> built, List<Edge> joints)
     {
         var present = new HashSet<Shape>(built.Shape.AllFaces().Select(static f => (Shape)f), ShapeComparer.Same);
+        ILookup<int, Edge> cuts = cut.SelectMany(static c => c.Faces.Select(f => (Face: f, c.Edge))).ToLookup(static c => c.Face, static c => c.Edge);
         for (int i = 0; i < chosen.Count; i++)
         {
+            if (!cuts.Contains(i))
+            {
+                continue;
+            }
             List<Face> pieces = Pieces(built, chosen[i], present);
             Edge[][] edges = [.. pieces.Select(static p => p.AllEdges().ToArray())];
             // The least of the pieces each is one with
@@ -194,7 +213,7 @@ public static class FaceSplits
                 int[] joined = [.. beside.Select(k => one[k])];
                 one = [.. one.Select(k => joined.Contains(k) ? least : k)];
             }
-            foreach ((Edge edge, List<int> faces) in cut.Where(c => c.Faces.Contains(i)))
+            foreach (Edge edge in cuts[i])
             {
                 IReadOnlyList<Shape> images = built.History.Modified(edge);
                 if (onSeams.Contains(edge))
@@ -264,6 +283,17 @@ public static class FaceSplits
 
     private static Diagnostic? AreaProblem(Face face, List<Face> pieces)
     {
+        // A free-form face's pieces are measured in its parameters, along their outlines: as sure, and thousands of times quicker
+        if (face.TryGetSurface(out Surface? surface) && surface is not ElementarySurface && FaceLoops.ParameterArea(FaceLoops.Forward(face)) is { } all)
+        {
+            (double Area, double Slack)?[] each = [.. pieces.Select(static p => FaceLoops.ParameterArea(FaceLoops.Forward(p)))];
+            if (each.All(static e => e is not null))
+            {
+                double sum = each.Sum(static e => e!.Value.Area), off = 1e-6 * Math.Abs(all.Area) + all.Slack + each.Sum(static e => e!.Value.Slack);
+                return Math.Abs(sum - all.Area) <= off ? null : Diagnostic.Error(DiagnosticCode.InvalidResult, string.Create(CultureInfo.InvariantCulture,
+                    $"The split shape is wrong: the {(pieces.Count == 1 ? "face" : $"{pieces.Count} pieces of the face")} at {At(face)} cover {sum / all.Area:P4} of it.")).WithShapes([face]);
+            }
+        }
         double before = face.IntegrateAreaOrThrow(), after = pieces.Sum(static p => p.IntegrateAreaOrThrow());
         // An area moves by an edge's tolerance along it, and is measured to about a millionth
         double slack = 1e-6 * before + pieces.SelectMany(static p => p.AllEdges()).Where(static e => !e.IsDegenerate).Sum(static e => e.Tolerance * e.ToCurve().Length);
@@ -445,10 +475,11 @@ public static class FaceSplits
             {
                 continue;
             }
+            var (mine, its) = (new Follower(face), new Follower(tool));
             double Sine(double part)
             {
                 Point3D p = PointAt(edge, part);
-                return Normal(face, p) is { } a && Normal(tool, p) is { } b ? a.Cross(b).Magnitude : 1;
+                return mine.Normal(p) is { } a && its.Normal(p) is { } b ? a.Cross(b).Magnitude : 1;
             }
             double[] sines = [.. Enumerable.Range(0, steps + 1).Select(k => Sine((double)k / steps))];
             for (int k = 1; k < steps; k++)
@@ -476,11 +507,241 @@ public static class FaceSplits
 
     private static Vector3D? Normal(Face face, Point3D point)
     {
-        (Point2D at, _) = face.ParametersOf(point);
+        (Point2D at, double gap) = face.ParametersOf(point);
         face.TryGetSurface(out Surface? surface);
-        SurfaceDerivatives d = surface!.Derivatives(at.X, at.Y, 1);
+        return gap <= 1e-3 + face.Tolerance ? NormalAt(surface!, at) : null;
+    }
+
+    private static Vector3D? NormalAt(Surface surface, Point2D at)
+    {
+        SurfaceDerivatives d = surface.Derivatives(at.X, at.Y, 1);
         Vector3D normal = d.DerivativeU.Cross(d.DerivativeV);
         return normal.Magnitude > 1e-12 * d.DerivativeU.Magnitude * d.DerivativeV.Magnitude && normal.Magnitude > 0 ? normal / normal.Magnitude : null;
+    }
+
+    // A face's normals at points of it one near the next: on a free-form surface each is found from the last, not over the whole surface
+    private sealed class Follower(Face face)
+    {
+        private readonly Surface _surface = face.TryGetSurface(out Surface? surface) ? surface! : throw new InvalidOperationException("The face has no surface.");
+        private Point2D? _last;
+
+        internal Vector3D? Normal(Point3D point)
+        {
+            if (_last is { } last && _surface is not ElementarySurface && Near(last, point) is { } found)
+            {
+                _last = found;
+                return NormalAt(_surface, found);
+            }
+            (Point2D at, double gap) = face.ParametersOf(point);
+            if (gap > 1e-3 + face.Tolerance)
+            {
+                return null;
+            }
+            _last = at;
+            return NormalAt(_surface, at);
+        }
+
+        // Gauss and Newton's steps from a place near by; null where they don't come to the point
+        private Point2D? Near(Point2D at, Point3D point)
+        {
+            for (int n = 0; n < 12; n++)
+            {
+                Vector3D gap = point - _surface.Evaluate(at.X, at.Y);
+                SurfaceDerivatives d = _surface.Derivatives(at.X, at.Y, 1);
+                double a = d.DerivativeU.Dot(d.DerivativeU), b = d.DerivativeU.Dot(d.DerivativeV), c = d.DerivativeV.Dot(d.DerivativeV), det = a * c - b * b;
+                if (!(det > 1e-20 * a * c))
+                {
+                    return null;
+                }
+                double p = d.DerivativeU.Dot(gap), q = d.DerivativeV.Dot(gap);
+                var step = new Vector2D((p * c - q * b) / det, (q * a - p * b) / det);
+                at += step;
+                if (!_surface.Bounds.U.Contains(at.X) || !_surface.Bounds.V.Contains(at.Y))
+                {
+                    return null;
+                }
+                if (Math.Sqrt(step.X * step.X * a + step.Y * step.Y * c) < 1e-9)
+                {
+                    return gap.Magnitude < 1e-4 ? at : null;
+                }
+            }
+            return null;
+        }
+    }
+
+    // ---- crossings the section lost ----
+
+    // Which side of an elementary surface a point is, and how far off it near by; null of any other surface
+    private static Func<Point3D, double>? Side(Surface surface)
+    {
+        if (surface is not ElementarySurface round)
+        {
+            return null;
+        }
+        Point3D origin = round.Origin;
+        Vector3D axis = round.Axis.Direction.ToVector();
+        double Along(Point3D p) => (p - origin).Dot(axis);
+        double Off(Point3D p) => (p - origin).Cross(axis).Magnitude;
+        switch (round)
+        {
+            case PlaneSurface:
+                return Along;
+            case CylindricalSurface cylinder:
+                return p => Off(p) - cylinder.Radius;
+            case SphericalSurface sphere:
+                return p => p.DistanceTo(origin) - sphere.Radius;
+            case ConicalSurface cone:
+                double tan = Math.Tan(cone.SemiAngle.Radians), cos = Math.Cos(cone.SemiAngle.Radians);
+                return p => (Off(p) - Math.Abs(cone.ReferenceRadius + Along(p) * tan)) * cos;
+            case ToroidalSurface torus:
+                return p => Math.Sqrt(Math.Pow(Off(p) - torus.MajorRadius, 2) + Math.Pow(Along(p), 2)) - torus.MinorRadius;
+            default:
+                return null;
+        }
+    }
+
+    // Where a free-form face goes through a plane or round one, looked for on a grid of the free-form one, and none of the crossings found
+    // runs: a section of such faces starts from meshes of them, and can miss a loop whole. The grid is a 64th of the smaller face's size;
+    // a loop finer than that isn't seen
+    private static Point3D? Lost(List<Face> chosen, Place[] places, Face[] tools, Edge[] found)
+    {
+        BoundingBox[] boxes = [.. tools.Select(static t => t.BoundsOrThrow(optimal: false).Enlarged(1e-5))];
+        (Edge Edge, Point3D[] Points)[]? lines = null;
+        for (int i = 0; i < chosen.Count; i++)
+        {
+            chosen[i].TryGetSurface(out Surface? own);
+            for (int j = 0; j < tools.Length; j++)
+            {
+                tools[j].TryGetSurface(out Surface? other);
+                bool mine = own is not ElementarySurface;
+                if (mine == other is not ElementarySurface || !places[i].IsNear(boxes[j]) || Side(mine ? other! : own!) is not { } side)
+                {
+                    continue;
+                }
+                lines ??= [.. found.Select(static e => (e, Enumerable.Range(0, 257).Select(k => PointAt(e, k / 256.0)).ToArray()))];
+                (Face free, Face plain) = mine ? (chosen[i], tools[j]) : (tools[j], chosen[i]);
+                FaceParameterClassifier? inside = null;
+                foreach ((Point2D at, Point3D p) in Changes(free, side, Math.Min(Size(free), Size(plain)) / 64))
+                {
+                    if (lines.Any(l => IsOn(l.Edge, l.Points, p)))
+                    {
+                        continue;
+                    }
+                    inside ??= free.ParameterClassifier();
+                    if (inside.Classify(at).TryGetValue(out Containment where) && where == Containment.In && DistanceTo(plain, p) <= Tolerances.Linear + plain.Tolerance
+                        && free.AllEdges().Concat(plain.AllEdges()).All(e => e.IsDegenerate || DistanceTo(e, p) > 1e-3)
+                        && Normal(free, p) is { } a && Normal(plain, p) is { } b && a.Cross(b).Magnitude > 0.02)
+                    {
+                        return p;
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    private static double Size(Face face) => face.BoundsOrThrow(optimal: false).Size.Magnitude;
+
+    // Whether a point is on an edge, as near as a crossing at a small angle is known: asked of every stretch between the samples that
+    // could reach it, as the nearest sample needn't be beside the nearest point where the samples are uneven
+    private static bool IsOn(Edge edge, Point3D[] points, Point3D p)
+    {
+        double near = Math.Max(1e-3, 20 * edge.Tolerance);
+        for (int k = 1; k < points.Length; k++)
+        {
+            double length = points[k].DistanceTo(points[k - 1]);
+            if (points[k].DistanceTo(p) > near + 2 * length)
+            {
+                continue;
+            }
+            double low = (k - 1) / (points.Length - 1.0), high = k / (points.Length - 1.0);
+            for (int n = 0; n < 40; n++)
+            {
+                double third = (high - low) / 3;
+                (low, high) = PointAt(edge, low + third).DistanceTo(p) < PointAt(edge, high - third).DistanceTo(p) ? (low, high - third) : (low + third, high);
+            }
+            if (PointAt(edge, (low + high) / 2).DistanceTo(p) <= near)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Where a face's surface changes side, between neighbors on a grid over the face
+    private static IEnumerable<(Point2D At, Point3D Point)> Changes(Face face, Func<Point3D, double> side, double cell)
+    {
+        Face forward = FaceLoops.Forward(face);
+        forward.TryGetSurface(out Surface? surface);
+        Point2D[] outline = [.. FaceLoops.Loops(forward).SelectMany(w => FaceLoops.Walk(w, forward)).SelectMany(e => FaceLoops.Sampled(e, forward, 32) ?? [])];
+        if (outline.Length == 0)
+        {
+            yield break;
+        }
+        (double u0, double u1, double v0, double v1) = (outline.Min(static p => p.X), outline.Max(static p => p.X), outline.Min(static p => p.Y), outline.Max(static p => p.Y));
+        (double[] us, double[] vs) = (Lines(true), Lines(false));
+        (int nu, int nv) = (us.Length - 1, vs.Length - 1);
+        Point2D Place(int i, int j) => new(us[i], vs[j]);
+
+        // The grid's lines one way: no more than a cell apart anywhere in space, however the parameters run
+        double[] Lines(bool inU)
+        {
+            const int across = 32, most = 1024;
+            (double from, double to, double low, double high) = inU ? (u0, u1, v0, v1) : (v0, v1, u0, u1);
+            int start = 32;
+            if (surface is BSplineSurface spline)
+            {
+                start = Math.Clamp(2 * (inU ? spline.UKnotCount : spline.VKnotCount), 32, 256);
+            }
+            var lines = new List<double> { from };
+            for (int k = 1; k <= start; k++)
+            {
+                double a = from + (to - from) * (k - 1) / start, b = from + (to - from) * k / start;
+                double longest = Enumerable.Range(0, across + 1).Max(n =>
+                {
+                    double other = low + (high - low) * n / across, length = 0;
+                    Point3D before = On(a, other);
+                    for (int m = 1; m <= 4; m++)
+                    {
+                        Point3D here = On(a + (b - a) * m / 4, other);
+                        length += here.DistanceTo(before);
+                        before = here;
+                    }
+                    return length;
+                });
+                int parts = Math.Clamp((int)Math.Ceiling(longest / cell), 1, Math.Max(1, most / start));
+                lines.AddRange(Enumerable.Range(1, parts).Select(m => a + (b - a) * m / parts));
+            }
+            return [.. lines];
+
+            Point3D On(double along, double other) => inU ? surface!.Evaluate(along, other) : surface!.Evaluate(other, along);
+        }
+
+        double At(Point2D p) => side(surface!.Evaluate(p.X, p.Y));
+        var before = new double[nv + 1];
+        for (int i = 0; i <= nu; i++)
+        {
+            double last = 0;
+            for (int j = 0; j <= nv; j++)
+            {
+                double here = At(Place(i, j));
+                foreach ((int di, int dj, double there) in ((int, int, double)[])[(0, 1, last), (1, 0, before[j])])
+                {
+                    if (i < di || j < dj || there > 0 == here > 0)
+                    {
+                        continue;
+                    }
+                    Point2D low = Place(i - di, j - dj), high = Place(i, j);
+                    for (int n = 0; n < 40; n++)
+                    {
+                        Point2D middle = low + (high - low) / 2;
+                        (low, high) = At(middle) > 0 == there > 0 ? (middle, high) : (low, middle);
+                    }
+                    yield return (low, surface!.Evaluate(low.X, low.Y));
+                }
+                last = before[j] = here;
+            }
+        }
     }
 
     // A curve that passes over a given face without lying on it, nor on another face of the shape: not a cut, and not left out
@@ -633,6 +894,13 @@ public static class FaceSplits
         private readonly Edge[] _seams = Seams(face);
         private readonly FaceParameterClassifier _classifier = face.ParameterClassifier();
 
+        private readonly BoundingBox _box = face.BoundsOrThrow(optimal: false).Enlarged(1e-5 + face.Tolerance);
+
+        // Whether the edge's points are where the face is, before anything dearer is asked
+        internal bool IsNear(Edge edge) => new[] { 0.25, 0.5, 0.75 }.Any(t => _box.Contains(PointAt(edge, t)));
+
+        internal bool IsNear(BoundingBox other) => _box.Intersects(other);
+
         // Any of three points inside the face: one of them may be where the edge touches the face's boundary
         internal bool HoldsInside(Edge edge) => Holds(PointAt(edge, 0.5)) || Holds(PointAt(edge, 0.25)) || Holds(PointAt(edge, 0.75));
 
@@ -642,7 +910,13 @@ public static class FaceSplits
         internal bool Holds(Point3D point)
         {
             (Point2D at, double gap) = face.ParametersOf(point);
-            return gap <= 1e-5 + face.Tolerance && Holds(at, point);
+            if (gap <= 1e-5 + face.Tolerance)
+            {
+                return Holds(at, point);
+            }
+            // On a surface with hills the place found can be on another one than the point's; the distance to the face itself is surer
+            return face.TryGetSurface(out Surface? surface) && surface is not ElementarySurface && DistanceTo(face, point) <= 1e-5 + face.Tolerance
+                   && !face.AllEdges().Any(e => !e.IsDegenerate && DistanceTo(e, point) <= e.Tolerance);
         }
 
         // Whether a point is off the face by more than a gap, and over the inside of it
