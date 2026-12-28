@@ -385,7 +385,7 @@ public static partial class OffsetOperations
             return Result<ShapeWithHistory<T>>.Success(other, [.. retried.Diagnostics, JoinWarning(wrong ?? made.Error!), .. Warned(otherUnverified)]);
         }
         // Decision 87904: the same solid by round joins, so nothing is said of the join
-        if (RoundInstead(input, distance, options, cancellationToken) is { } round
+        if (RoundInstead(input, openings, distance, options, cancellationToken) is { } round
             && Build(round, null) is var rounded
             && rounded.TryGetValue(out ShapeWithHistory<T>? same)
             && Wrong(same, round.Join, out Diagnostic? sameUnverified) is null)
@@ -946,10 +946,11 @@ public static partial class OffsetOperations
             ? options with { Join = JoinKind.Intersection }
             : null;
 
-    // Moved inwards, a solid with no concave edge has the same offset by either join (decision 87904): the options to try again with
-    // where mitred joins failed or came out wrong, or null
-    private static OffsetOptions? RoundInstead(Shape s, double distance, OffsetOptions options, CancellationToken cancellationToken) =>
-        options.Join == JoinKind.Intersection && distance < 0 && !cancellationToken.IsCancellationRequested && s.AllSolids().Length > 0 && !OffsetReach.AnyConcave(s)
+    // Moved inwards, a solid with no concave edge has the same offset by either join (decision 87904), but where a curved face's wall is
+    // carried on to an opening, as a mitre carries it straight: the options to try again with where mitred joins failed or came out
+    // wrong, or null
+    private static OffsetOptions? RoundInstead(Shape s, IReadOnlyCollection<Face> openings, double distance, OffsetOptions options, CancellationToken cancellationToken) =>
+        options.Join == JoinKind.Intersection && distance < 0 && !cancellationToken.IsCancellationRequested && s.AllSolids().Length > 0 && !OffsetReach.AnyConcave(s) && !OffsetWalls.Curves(s.AllFaces(), openings)
             ? options with { Join = JoinKind.Arc }
             : null;
 

@@ -181,6 +181,14 @@ internal sealed class OffsetWalls(Shape input, Face[] kept, IReadOnlyCollection<
             v => lids.GetValueOrDefault(v, []).Any(lid => Normal(face, v.Point) is { } a && Normal(lid, v.Point) is { } b && a.Cross(b).Magnitude < Sliver && a.Dot(b) > 0)));
     }
 
+    /// <summary>Whether a face that isn't flat meets an opening, at an edge or a corner.</summary>
+    public static bool Curves(IEnumerable<Face> faces, IReadOnlyCollection<Face> openings)
+    {
+        Dictionary<Shape, List<Face>> lids = Around(openings);
+        return openings.Count > 0 && faces.Any(face => !openings.Any(o => o.IsSame(face)) && new FaceSurfaceAdaptor(face, false).GetType() != SurfaceKind.Plane
+                                                       && face.AllVertices().Any(v => lids.ContainsKey(v)));
+    }
+
     /// <summary>How far a point is from the nearest kept face, or null where that can't be measured.</summary>
     public double? From(Point3D p) => _from.To(p);
 
