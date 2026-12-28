@@ -1,0 +1,10 @@
+### Added: chamfers as wide as the face beside them (lane CRN)
+
+- **A chamfer that uses a face up exactly now builds** (decision 89601): round or along the rim of a pocket or basin as wide as the rim, down to a
+  pocket's floor or the plate a boss stands on, two chamfers that meet in the middle of a face, and an arc's chamfer the whole height of its wall. The
+  face is gone from the result, with no strip left.
+- **Chamfers round a basin whose walls lean differently now build at every corner**, also where its walls are flat splines, as a ruled loft makes them
+  (decision 89603). The chamfered part then has planes where those walls were.
+- **A refusal of one length gives the most that fits in more cases** (decision 89604), and that length builds.
+- **Results change:** a chamfer within the tolerance of its limit on an arc's wall gave a strip less than 1e-7 wide, and now gives none.
+- **Not changed:** past the end of a face a chamfer is refused, except where it was built before (decision 89602).

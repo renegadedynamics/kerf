@@ -1,0 +1,218 @@
+// Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
+
+using Kerf.Booleans;
+using Kerf.Construction;
+using Kerf.Engine.Topology;
+using Kerf.Fillets;
+using Kerf.Geometry;
+using Kerf.Measurement;
+using Kerf.Topology;
+
+namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepFilletAPI;
+
+/// <summary>
+/// Chamfers as wide as a face beside them, and at corners whose walls lean differently, cut as the region they take (lane CRN; decisions 89601
+/// to 89604). Volumes are closed forms, or of convex cells counted apart from Kerf.
+/// </summary>
+public class ChamferRegionTests
+{
+    private static Shape Block(double x0, double y0, double z0, double x1, double y1, double z1) => Solid.Box(new Point3D(x0, y0, z0), new Point3D(x1, y1, z1)).Value.Shape;
+
+    private static Wire Rectangle(double x0, double y0, double x1, double y1, double z) =>
+        Wire.Polygon([new(x0, y0, z), new(x1, y0, z), new(x1, y1, z), new(x0, y1, z)], closed: true).Value;
+
+    // A 100 x 60 x 30 slab with a basin 20 deep, its mouth (20, rim) to (80, 50) and its floor the rectangle given. Lofted: its walls and their edges
+    // are splines, though flat and straight, as SolidCore's cases 1080 and 5835 have them
+    private static Shape Basin(double rim, double x0, double y0, double x1, double y1, bool lofted)
+    {
+        Shape hollow;
+        if (lofted)
+        {
+            hollow = Sweeps.Loft([Rectangle(x0, y0, x1, y1, 10), Rectangle(20, rim, 80, 50, 30)], new LoftOptions { Ruled = true }).Value.Shape;
+        }
+        else
+        {
+            Point3D[] p = [new(x0, y0, 10), new(x1, y0, 10), new(x1, y1, 10), new(x0, y1, 10), new(20, rim, 30), new(80, rim, 30), new(80, 50, 30), new(20, 50, 30)];
+            hollow = ChamferConvexTests.Polyhedron(p, [0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]);
+        }
+        return Block(0, 0, 0, 100, 60, 30).Cut(hollow).Value.Shape;
+    }
+
+    private static Edge At(Shape shape, double x, double y, double z) =>
+        shape.AllEdges().First(e => e.AllVertices() is [var a, var b] && Math.Abs(((a.Point.X + b.Point.X) / 2) - x) < 1e-6 && Math.Abs(((a.Point.Y + b.Point.Y) / 2) - y) < 1e-6
+                                    && Math.Abs(((a.Point.Z + b.Point.Z) / 2) - z) < 1e-6);
+
+    private static Edge[] Rim(Shape basin, double rim, string which) =>
+        [.. which.Select(c => c switch { 'f' => At(basin, 50, rim, 30), 'r' => At(basin, 80, (rim + 50) / 2, 30), 'b' => At(basin, 50, 50, 30), _ => At(basin, 20, (rim + 50) / 2, 30) })];
+
+    private static Shape Right(Result<ShapeWithHistory<Shape>> made, double volume, int faces, double tolerance = 1e-6)
+    {
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Shape shape = made.Value.Shape;
+        Assert.True(new Kerf.Engine.Healing.Checks.Analyzer(shape).IsValid());
+        Assert.Single(shape.AllSolids());
+        Assert.Equal(volume, shape.IntegrateVolume().Value, tolerance);
+        Assert.Equal(faces, shape.AllFaces().Length);
+
+        // No sliver where a face went
+        Assert.All(shape.AllEdges().Where(static e => e.AllVertices().Length == 2), e => Assert.True(e.AllVertices()[0].Point.DistanceTo(e.AllVertices()[1].Point) > 1e-3));
+        return shape;
+    }
+
+    private static void Refused(Shape shape, Edge[] edges, double length, double fits)
+    {
+        Result<ShapeWithHistory<Shape>> past = shape.Chamfer(edges, length);
+        Assert.True(past.IsFailure);
+        Assert.Equal(FilletDiagnostics.TooLarge, past.Error!.Code);
+        Assert.True(past.Error.TryGetValue(DiagnosticValue.Limit, out double limit));
+        Assert.Equal(fits, limit, 1e-7);
+        Assert.True(shape.Chamfer(edges, limit).IsSuccess);
+    }
+
+    // rim, floor, edges, length, volume, faces: SolidCore's cases 1080 and 5835 and their neighbours, by the prisms and mitres each chamfer takes
+    [Theory]
+    [InlineData(1, 30, 20, 70, 40, "f", 1, 144511.670954, 12)]
+    [InlineData(1, 30, 20, 70, 40, "frbl", 0.5, 144510.166177, 15)]
+    [InlineData(1, 30, 20, 70, 40, "fr", 1, 144489.686266, 13)]
+    [InlineData(1, 30, 20, 70, 40, "frbl", 1, 144440.405811, 15)]
+    [InlineData(1, 30, 11, 70, 40, "frbl", 1, 140235.181533, 15)]
+    [InlineData(4, 30, 20, 70, 40, "fr", 2, 145957.326945, 13)]
+    [InlineData(4, 30, 20, 70, 40, "fr", 4, 145429.248461, 13)]
+    public void A_sloped_basins_rim_is_chamfered_up_to_its_width_whether_its_walls_are_planes_or_flat_splines(double rim, double x0, double y0, double x1, double y1, string edges, double length,
+                                                                                                                double volume, int faces)
+    {
+        foreach (bool lofted in new[] { false, true })
+        {
+            Shape basin = Basin(rim, x0, y0, x1, y1, lofted);
+            Right(basin.Chamfer(Rim(basin, rim, edges), length), volume, faces);
+        }
+    }
+
+    [Fact]
+    public void A_hair_off_the_rims_width_is_the_width_within_the_tolerance_and_past_it_is_refused_with_what_fits()
+    {
+        Shape basin = Basin(1, 30, 20, 70, 40, lofted: false);
+        Edge[] front = Rim(basin, 1, "f");
+        foreach (double hair in new[] { -5e-8, -1e-9, 1e-9, 5e-8 })
+        {
+            Right(basin.Chamfer(front, 1 + hair), 144511.670954, 12, 5e-6);
+        }
+        Refused(basin, front, 1 + 2e-7, 1);
+        Refused(basin, front, 1.001, 1);
+    }
+
+    // Past a rim that ends at a convex edge, at corners, leaning walls or a shared face: what's right there isn't decided, and 3183 doesn't cover it (decision 89602).
+    // The region would build each of these by itself
+    [Theory]
+    [InlineData(1, 30, 20, 70, 40, "f", 2)]
+    [InlineData(1, 30, 11, 70, 40, "frbl", 2)]
+    [InlineData(1, 30, 20, 70, 40, "fr", 2)]
+    [InlineData(4, 30, 20, 70, 40, "frbl", 5)]
+    public void Past_the_rims_width_it_stays_refused_and_what_it_says_fits_does(double rim, double x0, double y0, double x1, double y1, string edges, double length)
+    {
+        foreach (bool lofted in new[] { false, true })
+        {
+            Shape basin = Basin(rim, x0, y0, x1, y1, lofted);
+            Refused(basin, Rim(basin, rim, edges), length, rim);
+        }
+    }
+
+    // A 60 x 40 x 10 plate, a 30 x 20 pocket 5 deep: a chamfer d long takes d²/2 along each edge and a corner of d³/3 at each corner of two
+    [Theory]
+    [InlineData(4, 19583.333333333333)]
+    [InlineData(1, 20625)]
+    [InlineData(2, 20333.333333333333)]
+    public void A_pockets_rim_is_chamfered_down_to_its_floor_and_not_past_it(int count, double volume)
+    {
+        Shape plate = Block(0, 0, 0, 60, 40, 10).Cut(Block(15, 10, 5, 45, 30, 11)).Value.Shape;
+        Edge[] rim = [.. new[] { At(plate, 30, 10, 10), At(plate, 45, 20, 10), At(plate, 30, 30, 10), At(plate, 15, 20, 10) }.Take(count)];
+        Shape made = Right(plate.Chamfer(rim, 5), volume, 11);
+        Assert.Equal(volume, made.IntegrateVolume().Value, 1e-7);
+
+        // Past the floor, a concave edge: refused, with the most that fits (the owner's ruling, 28 December 2026; decision 89602)
+        Refused(plate, rim, 5.5, 5);
+        Refused(plate, rim, 5 + 1e-6, 5);
+    }
+
+    [Fact]
+    public void Two_chamfers_that_use_up_the_face_between_them_are_built()
+    {
+        // SolidCore's 20450: rails 2 high, their end faces' long edges chamfered 1
+        Shape block = Block(-5, -20, 0, 5, 20, 8).Cut(Block(-5, -20, 2, -3, 20, 6)).Value.Shape.Cut(Block(3, -20, 2, 5, 20, 6)).Value.Shape.Cut(Block(4.9, -20, 0, 5, 20, 2)).Value.Shape
+            .Cut(Block(4.9, -20, 6, 5, 20, 8)).Value.Shape;
+        Right(block.Chamfer([At(block, 4.9, 0, 8), At(block, 4.9, 0, 6), At(block, 4.9, 0, 2), At(block, 4.9, 0, 0)], 1), 2464, 16);
+    }
+
+    // SolidCore's 1113: a plate with a concave wall of radius 21, square to its front and running out tangent to its back, its arc chamfered the wall's whole
+    // height. The volume by the shells it takes at each radius, integrated in the angle
+    [Theory]
+    [InlineData(10, 8287.993768)]
+    [InlineData(4, 3613.777627)]
+    public void An_arcs_chamfer_down_the_whole_of_its_wall_is_built_without_a_sliver(double height, double volume)
+    {
+        const double width = 62.0 + (1.0 / 6);
+        Shape plate = Block(0, -21, 0, width, 0, height).Cut(Solid.Cylinder(21, height, new Frame3D(new Point3D(width, -21, 0), new Direction3D(0, 0, 1))).Value.Shape).Value.Shape;
+        Edge arc = plate.AllEdges().Single(e => e.AllVertices() is [var a, var b] && a.Point.Z == height && b.Point.Z == height && Math.Abs(a.Point.X - b.Point.X) > 1 && Math.Abs(a.Point.Y - b.Point.Y) > 1);
+        foreach (double hair in new[] { 0, -5e-8, -1e-9, 1e-9, 5e-8 })
+        {
+            Right(plate.Chamfer([arc], height + hair), volume, 6, 1e-5);
+        }
+        Assert.True(plate.Chamfer([arc], height + 0.01).IsFailure);
+    }
+
+    // A rounded rectangle's loop, 20 x 14 with corners of radius 2, 1.5 high: at a depth t the section is stepped in (a boss) or out (a pocket) by 1.5 - t, and its area
+    // changes by the perimeter times that and the corners' part, which adds up to one circle
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_rounded_loop_is_chamfered_the_whole_height_of_its_wall(bool boss)
+    {
+        const double r = 2, high = 1.5;
+        double area = (20 * 14) - ((4 - Math.PI) * r * r), round = 68 - ((8 - (2 * Math.PI)) * r);
+        var up = new Direction3D(0, 0, 1);
+        Edge Arc(double x, double y, double from) => Edge.Arc(new Circle3D(new Frame3D(new Point3D(x, y, 0), up, new Direction3D(1, 0, 0)), r), Angle.FromRadians(from), Angle.FromRadians(from + (Math.PI / 2))).Value;
+        Edge Line(double x0, double y0, double x1, double y1) => Edge.Line(new Point3D(x0, y0, 0), new Point3D(x1, y1, 0)).Value;
+        Shape pad = Face.FromWire(Wire.FromEdges([Line(r, 0, 20 - r, 0), Arc(20 - r, r, -Math.PI / 2), Line(20, r, 20, 14 - r), Arc(20 - r, 14 - r, 0), Line(20 - r, 14, r, 14),
+                                                  Arc(r, 14 - r, Math.PI / 2), Line(0, 14 - r, 0, r), Arc(r, r, Math.PI)]).Value, planarOnly: true).Value.Extrude(new Vector3D(0, 0, high)).Value.Shape;
+        Shape part = boss ? Block(-10, -10, -5, 30, 24, 0).Fuse(pad).Value.Shape : Block(-10, -10, -5, 30, 24, high).Cut(pad).Value.Shape;
+        Edge[] loop = [.. part.AllEdges().Where(e => e.AllVertices().All(v => Math.Abs(v.Point.Z - high) < 1e-9 && v.Point.X is > -1 and < 21 && v.Point.Y is > -1 and < 15))];
+        Assert.Equal(8, loop.Length);
+        double step = high * high / 2, corners = Math.PI * high * high * high / 3;
+        double volume = boss ? (40 * 34 * 5) + (area * high) - (round * step) + corners : (40 * 34 * (5 + high)) - (area * high) - (round * step) - corners;
+        Right(part.Chamfer(loop, high), volume, 15, 1e-5);
+    }
+
+    [Fact]
+    public void A_pin_on_the_rim_is_never_cut_under()
+    {
+        // The front rim, 3 wide, chamfered its whole width with a pin on it: nothing right is there to build, and the pin mustn't go
+        Shape basin = Basin(3, 30, 20, 70, 40, lofted: false);
+        Shape part = basin.Fuse(Block(45, 1, 30, 47, 2, 34)).Value.Shape;
+        Result<ShapeWithHistory<Shape>> made = part.Chamfer(Rim(part, 3, "f"), 3);
+        Assert.True(made.IsFailure);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_history_names_each_chamfer_and_what_became_of_each_face(bool lofted)
+    {
+        Shape basin = Basin(1, 30, 20, 70, 40, lofted);
+        Edge[] edges = Rim(basin, 1, "fr");
+        ShapeWithHistory<Shape> made = basin.Chamfer(edges, 1).Value;
+        foreach (Edge edge in edges)
+        {
+            Assert.Contains(Assert.Single(made.History.Generated(edge)), made.Shape.AllFaces().Select(static f => (Shape)f), ShapeHasher.Instance);
+            Assert.True(made.History.IsRemoved(edge));
+        }
+
+        // Every other face is one of the part's: itself, or what became of it
+        var known = new HashSet<Shape>(edges.SelectMany(e => made.History.Generated(e)), ShapeHasher.Instance);
+        foreach (Face face in basin.AllFaces())
+        {
+            known.Add(face);
+            known.UnionWith(made.History.Modified(face));
+        }
+        Assert.All(made.Shape.AllFaces(), f => Assert.Contains(f, known));
+    }
+}

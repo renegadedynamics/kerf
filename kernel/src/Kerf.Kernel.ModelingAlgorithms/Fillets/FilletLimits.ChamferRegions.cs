@@ -1,0 +1,943 @@
+// Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
+
+using Kerf.Engine.Classification;
+using Kerf.Engine.Construction.Api;
+using Kerf.Engine.Fillets.Api;
+using Kerf.Engine.Foundation;
+using Kerf.Engine.Healing.Upgrade;
+using Kerf.Engine.Topology;
+using Kerf.Engine.Topology.Adaptors;
+using Kerf.Engine.Topology.Brep;
+using Kerf.Geometry;
+using Kerf.Topology;
+using EngineCommon = Kerf.Engine.Booleans.Api.Common;
+using EngineCut = Kerf.Engine.Booleans.Api.Cut;
+using EngineFuse = Kerf.Engine.Booleans.Api.Fuse;
+
+namespace Kerf.Fillets;
+
+// Chamfers cut as the region they take (lane CRN; decisions 89601 to 89604): what ChFi3d and the constructions before this refuse where a
+// chamfer uses up a face beside it, or meets others at a corner of sharp edges whose walls lean differently. Past a face's end it stays refused (89602).
+//
+// The region. A chamfer on a convex straight edge between two planes takes the wedge between them and its own plane, as far along as
+// the edge goes: to the plane of the third face at each end, on the side of it the edge is on. Where two chamfered edges meet, the
+// edge between their other faces says how they combine: convex, each takes its wedge as far as the other's far face, and the two
+// overlap; concave, they also take, beyond both walls, what is past both their planes: a mitre. Where all three edges of a convex corner are
+// chamfered, the triangle across it (CornerPlane) goes too. Every piece is a convex cell, a list of half-spaces. On an arc between a plane
+// and a wall turned about its axis it is the same section turned from one end of the arc to the other; a chain of straight edges and arcs that
+// run on smoothly is joined where they meet, square to the edges.
+//
+// The acceptance test is Accepted, all of it in one place.
+internal static partial class FilletLimits
+{
+    // The least sine between an edge and the face it ends at
+    private const double LeastEndSine = 1e-3;
+
+    // How many lengths a refusal tries to find the most that fits
+    private const int MostTries = 6;
+
+    // A chamfered edge, its lengths on its two faces, and its plane, facing away from the material
+    private sealed record Bevel(Cutter Cut, HalfSpace Plane, double Turn = 0)
+    {
+        public Corner Corner => Cut.Corner;
+
+        // An arc's chamfer: a cone, not a plane
+        public bool IsArc => Cut.Rim is not null;
+
+        // Whether a face lies on the chamfer, facing out of what's left
+        public bool Holds(Face face, double tolerance) => IsArc ? Cut.IsNewFace(face) : Plane.Holds(face, tolerance);
+
+        public Side Of(int side) => side == 0 ? Corner.One : Corner.Two;
+
+        public double On(int side) => side == 0 ? Cut.On1 : Cut.On2;
+
+        public Point3D ContactAt(int side, double place)
+        {
+            Point3D at = IsArc ? Corner.Start : Corner.Start.Translated(new Vector3D(Corner.Along) * place); // an arc's section at its start
+            return side == 0 ? Cut.Contact1(at) : Cut.Contact2(at);
+        }
+    }
+
+    // A convex piece of what's taken: the half-spaces it lies in, the chamfers it belongs to, and the convex corners it shares with other pieces
+    // Solid: an arc's piece, which isn't a cell of half-spaces
+    private sealed record TakenCell(HalfSpace[] Planes, int[] Bevels, List<Shape> SharedAt, Shape Solid = default);
+
+    // The whole of what some chamfers take
+    private sealed class TakenRegion
+    {
+        public required Bevel[] Bevels { get; init; }
+
+        public required List<TakenCell> Cells { get; init; }
+
+        // The pairs that run on smoothly into each other
+        public required List<(int One, int Two)> Joints { get; init; }
+
+        // The triangles across corners of three
+        public required List<(HalfSpace Plane, Vertex At)> Triangles { get; init; }
+
+        // The walls edges end at, facing the edge: a chamfer ended by one has that wall carried on beside it
+        public required List<HalfSpace> Walls { get; init; }
+    }
+
+    /// <summary>The chamfer cut as its region, where the edges are convex and straight between planes, each end a corner of three planar
+    /// faces, and the result passes <see cref="Accepted"/>; null otherwise. Only asked where the chamfer has been refused.</summary>
+    internal static EngineOutcome? ChamferByRegion(Shape shape, EdgeChamfer[] specs, Face[] referenceFaces, ChamferOptions options)
+    {
+        if (options.Mode != ChamferMode.ByDistances || shape.AllSolids() is not [var only] || only.AllFaces().Length != shape.AllFaces().Length || only.AllEdges().Length != shape.AllEdges().Length)
+        {
+            return null;
+        }
+        return Safely(() =>
+        {
+            if (WithChains(shape, specs, referenceFaces) is not { } chains)
+            {
+                return null;
+            }
+            (Shape part, EdgeChamfer[] own, Face[] faces) = (shape, chains.Specs, chains.Faces);
+
+            // Walls that are flat but splines, as a loft makes them, read as planes (89603)
+            var flat = FlatSplines.Read(shape, own.Select(static s => s.Edge));
+            if (flat is { } read)
+            {
+                part = read.Shape;
+                own = [.. own.Select(s => s with { Edge = ShapeCasts.Edge(read.Of(s.Edge)), ReferenceFace = s.ReferenceFace is { IsDefault: false } face ? ShapeCasts.Face(read.Of(face)) : s.ReferenceFace })];
+                faces = [.. faces.Select(f => ShapeCasts.Face(read.Of(f)))];
+            }
+            if (ReadBevels(part, own, faces) is not { } bevels || TakenBy(bevels.Neighbours, bevels.Bevels) is not { } region
+                || CutRegion(part, bevels.Neighbours, region) is not { IsDone: true } made)
+            {
+                return null;
+            }
+            if (flat is { } first)
+            {
+                first.History.Merge(made.History, keepsMakers: true);
+                return made with { History = first.History };
+            }
+            return made;
+        });
+    }
+
+    /// <summary>Whether a chamfer is asked for as its region: it was refused, but not for its work limit or an edge left out, or it was built with an
+    /// edge shorter than the tolerance, the strip of a face used up but for a hair.</summary>
+    internal static bool RegionAsked(Shape shape, Result<ShapeWithHistory<Shape>> chamfered)
+    {
+        if (chamfered.IsFailure)
+        {
+            return !chamfered.Diagnostics.Any(static d => d.Code == FilletDiagnostics.WorkLimitReached || d.Code == FilletDiagnostics.NotRounded);
+        }
+        var known = new HashSet<Shape>(shape.AllEdges().Select(static e => (Shape)e), ShapeHasher.Instance);
+        return chamfered.Value.Shape.AllEdges().Any(e => !known.Contains(e) && !Tool.Degenerated(e) && e.AllVertices() is [var one, var two] && Tool.Pnt(one).DistanceTo(Tool.Pnt(two)) <= Tolerance);
+    }
+
+    private static HalfSpace Turned(in HalfSpace plane) => new(plane.Normal * -1, plane.On);
+
+    // The edges asked and those that run on smoothly from them, which a chamfer follows: null where one it runs on to can't be given a length, the lengths
+    // of its chain not being one
+    private static (EdgeChamfer[] Specs, Face[] Faces)? WithChains(Shape shape, EdgeChamfer[] specs, Face[] referenceFaces)
+    {
+        var maker = new MakeChamfer(shape);
+        foreach (EdgeChamfer spec in specs)
+        {
+            maker.Add(1, spec.Edge);
+        }
+        List<EdgeChamfer> all = [.. specs];
+        List<Face> faces = [.. referenceFaces];
+        for (int contour = 1; contour <= maker.ContourCount; contour++)
+        {
+            Edge[] chain = [.. Enumerable.Range(1, maker.NbEdges(contour)).Select(k => maker.Edge(contour, k))];
+            EdgeChamfer[] own = [.. specs.Where(s => chain.Any(e => e.IsSame(s.Edge)))];
+            foreach (Edge edge in chain.Where(e => !specs.Any(s => s.Edge.IsSame(e))))
+            {
+                if (own.Length == 0 || own.Any(s => s.Angle is not null || (s.SecondDistance ?? s.Distance) != s.Distance || s.Distance != own[0].Distance))
+                {
+                    return null;
+                }
+                all.Add(EdgeChamfer.Symmetric(edge, own[0].Distance));
+                faces.Add(shape.AllFaces().First(f => f.AllEdges().Any(e => e.IsSame(edge))));
+            }
+        }
+        return ([.. all], [.. faces]);
+    }
+
+    private static (Neighbours Neighbours, Bevel[] Bevels)? ReadBevels(Shape shape, EdgeChamfer[] specs, Face[] referenceFaces)
+    {
+        if (ChamferSizes(shape, specs) is not { } sizes)
+        {
+            return null;
+        }
+        Neighbours neighbours = new(shape);
+        Neighbours? own = neighbours;
+        var corners = new Corner[specs.Length];
+        var on = new double[specs.Length, 2];
+        var seen = new HashSet<Shape>(ShapeHasher.Instance);
+        for (int i = 0; i < specs.Length; i++)
+        {
+            Cancellation.ThrowIfRequested();
+            if (!seen.Add(specs[i].Edge) || (Read(neighbours, specs[i].Edge) ?? ReadRim(neighbours, specs[i].Edge, arc: true)) is not { IsConvex: true } corner)
+            {
+                return null;
+            }
+            corners[i] = corner;
+            if (corner.Length > 0 && (neighbours.Normal(corner.One.Face) is null || neighbours.Normal(corner.Two.Face) is null))
+            {
+                return null;
+            }
+            bool referenceIsOne = corner.One.Face.IsSame(referenceFaces[i]);
+            (on[i, 0], on[i, 1]) = referenceIsOne ? (sizes[i].Sizes.A, sizes[i].Sizes.B) : (sizes[i].Sizes.B, sizes[i].Sizes.A);
+            // Onto a face tangent to this one the faces go on as a chain, and "as if the face went on" isn't the answer (3197, 3200)
+            if (OffFaceWidth(shape, corner.Edge, corner.One.Face, on[i, 0], ref own, outerOnly: true) is not null
+                || OffFaceWidth(shape, corner.Edge, corner.Two.Face, on[i, 1], ref own, outerOnly: true) is not null)
+            {
+                return null;
+            }
+        }
+        if (!Snapped(neighbours, corners, on))
+        {
+            return null;
+        }
+        var bevels = new Bevel[specs.Length];
+        for (int i = 0; i < specs.Length; i++)
+        {
+            if (corners[i].Length == 0)
+            {
+                var curve = new EdgeCurveAdaptor(specs[i].Edge);
+                Circle3D rim = curve.Circle();
+                Vector3D out1 = new Vector3D(rim.Origin, corners[i].Start) * (1 / rim.Radius);
+                // Neither contact may reach the axis, where the arc's chamfer closes up
+                if (new[] { (corners[i].One, on[i, 0]), (corners[i].Two, on[i, 1]) }.Any(s => rim.Radius + (new Vector3D(s.Item1.Inward).Dot(out1) * s.Item2) <= TooNarrow * Tolerance))
+                {
+                    return null;
+                }
+                bevels[i] = new Bevel(new Cutter(corners[i], on[i, 0], on[i, 1], null, rim), default, curve.LastParameter() - curve.FirstParameter());
+                continue;
+            }
+            var cut = new Cutter(corners[i], on[i, 0], on[i, 1], null);
+            Point3D p1 = cut.Contact1(corners[i].Start), p2 = cut.Contact2(corners[i].Start);
+            Vector3D normal = new Vector3D(corners[i].Along).Cross(new Vector3D(p1, p2));
+            if (normal.Magnitude <= 1e-12)
+            {
+                return null;
+            }
+            normal *= 1 / normal.Magnitude;
+            bevels[i] = new Bevel(cut, new HalfSpace(normal.Dot(new Vector3D(p1, corners[i].Start)) < 0 ? normal * -1 : normal, p1));
+        }
+        return (neighbours, bevels);
+    }
+
+    // How far the corners of a face beside an edge are from the edge, square to it: where a contact on the face can meet its end. Beside an arc, as
+    // turned about its axis into the section through its start
+    private static IEnumerable<double> Depths(Corner corner, Side side)
+    {
+        Circle3D? rim = corner.Length > 0 ? null : new EdgeCurveAdaptor(corner.Edge).Circle();
+        foreach (Vertex vertex in side.Face.AllVertices())
+        {
+            Point3D point = Tool.Pnt(vertex);
+            if (rim is { } circle)
+            {
+                Vector3D axis = new(circle.Axis.Direction), from = new(circle.Origin, point);
+                double height = from.Dot(axis), across = (from - (axis * height)).Magnitude;
+                point = circle.Origin.Translated((axis * height) + (new Vector3D(circle.Origin, corner.Start) * (across / circle.Radius)));
+            }
+            yield return new Vector3D(corner.Start, point).Dot(new Vector3D(side.Inward));
+        }
+    }
+
+    /// <summary>The error for one length that was refused past what fits: the most that does, where a contact meets the end of its face or another
+    /// chamfer's, which is built here to be sure of it, and a thousandth more isn't. Null where that isn't found, or the failure says it already.</summary>
+    internal static Diagnostic? MostByRegion(Shape shape, EdgeChamfer[] specs, Face[] referenceFaces, ChamferOptions options, Result<ShapeWithHistory<Shape>> refused)
+    {
+        double length = specs[0].Distance;
+        if (options.Mode != ChamferMode.ByDistances || specs.Any(s => s.Angle is not null || s.Distance != length || (s.SecondDistance ?? length) != length)
+            || refused.Diagnostics.Any(static d => d.Code == FilletDiagnostics.TooLarge || d.Code == FilletDiagnostics.ReachesFeature || d.Code == FilletDiagnostics.WorkLimitReached || d.Code == FilletDiagnostics.NotRounded))
+        {
+            return null;
+        }
+        Fit? found = Quietly(() =>
+        {
+            if (WithChains(shape, specs, referenceFaces) is not { } chains)
+            {
+                return null;
+            }
+            (Shape part, Edge[] edges) = FlatSplines.Read(shape, chains.Specs.Select(static s => s.Edge)) is { } flat
+                ? (flat.Shape, [.. chains.Specs.Select(s => ShapeCasts.Edge(flat.Of(s.Edge)))]) : (shape, (Edge[])[.. chains.Specs.Select(static s => s.Edge)]);
+            var neighbours = new Neighbours(part);
+            Corner[] corners = [.. edges.Select(e => Read(neighbours, e) ?? ReadRim(neighbours, e, arc: true)).OfType<Corner>()];
+            double[] meets = [.. corners.SelectMany(c => Depths(c, c.One).Concat(Depths(c, c.Two))).SelectMany(static d => new[] { d, d / 2 })
+                                        .Where(d => d > TooNarrow * Tolerance && d < length - Tolerance).OrderDescending()];
+            double last = double.PositiveInfinity;
+            int tries = 0;
+            foreach (double most in meets)
+            {
+                Cancellation.ThrowIfRequested();
+                if (last - most <= TooNarrow * Tolerance)
+                {
+                    continue;
+                }
+                last = most;
+                if (Built(most))
+                {
+                    return Built(most * 1.001) ? null : new Fit(most, true, false, [.. specs.Select(static s => s.Edge)], Tolerance);
+                }
+                if (++tries == MostTries)
+                {
+                    return null;
+                }
+            }
+            return null;
+        });
+        return found is { } fit ? TooLarge(fit, specs) : null;
+
+        bool Built(double size) => ChamferByRegion(shape, [.. specs.Select(s => s with { Distance = size, SecondDistance = null })], referenceFaces, options) is { IsDone: true };
+    }
+
+    // A contact within the shape's tolerance of a corner of its face, or of an opposite chamfer's contact, is on it (decisions 1898 and
+    // 2523), so that nothing narrower than the tolerance is left or taken. False where one is nearer than TooNarrow tolerances and not
+    // on it: too fine for a Boolean to be relied on
+    private static bool Snapped(Neighbours neighbours, Corner[] corners, double[,] on)
+    {
+        for (int i = 0; i < corners.Length; i++)
+        {
+            for (int side = 0; side < 2; side++)
+            {
+                Side own = side == 0 ? corners[i].One : corners[i].Two;
+                double tolerance = Math.Max(own.Tolerance, Tool.Tolerance(own.Face));
+                double? nearest = null;
+                foreach (double depth in Depths(corners[i], own))
+                {
+                    if (nearest is not { } known || Math.Abs(depth - on[i, side]) < Math.Abs(known - on[i, side]))
+                    {
+                        nearest = depth;
+                    }
+                }
+                if (nearest is not { } at || Math.Abs(at - on[i, side]) > TooNarrow * tolerance)
+                {
+                    continue;
+                }
+                if (Math.Abs(at - on[i, side]) > tolerance)
+                {
+                    return false;
+                }
+                on[i, side] = at;
+            }
+        }
+        for (int i = 0; i < corners.Length; i++)
+        {
+            for (int j = i + 1; j < corners.Length; j++)
+            {
+                for (int a = 0; a < 2; a++)
+                {
+                    for (int b = 0; b < 2; b++)
+                    {
+                        Side one = a == 0 ? corners[i].One : corners[i].Two, two = b == 0 ? corners[j].One : corners[j].Two;
+                        if (corners[i].Length == 0 || corners[j].Length == 0 || !one.Face.IsSame(two.Face) || one.Inward.Dot(two.Inward) > -1 + 1e-12)
+                        {
+                            continue;
+                        }
+                        double width = new Vector3D(corners[i].Start, corners[j].Start).Dot(new Vector3D(one.Inward)), demand = on[i, a] + on[j, b];
+                        double tolerance = Math.Max(one.Tolerance, two.Tolerance);
+                        if (width <= 0 || Math.Abs(demand - width) > TooNarrow * tolerance)
+                        {
+                            continue;
+                        }
+                        if (Math.Abs(demand - width) > tolerance)
+                        {
+                            return false;
+                        }
+                        on[i, a] *= width / demand;
+                        on[j, b] = width - on[i, a];
+                    }
+                }
+            }
+        }
+        return true;
+    }
+
+    // What the chamfers take, as convex cells; null where a corner isn't one this knows
+    private static TakenRegion? TakenBy(Neighbours neighbours, Bevel[] bevels)
+    {
+        var ends = new List<HalfSpace>[bevels.Length];
+        var shared = new List<Shape>[bevels.Length];
+        var at = new Dictionary<Shape, List<int>>(ShapeHasher.Instance);
+        for (int i = 0; i < bevels.Length; i++)
+        {
+            (ends[i], shared[i]) = ([], []);
+            foreach (Vertex vertex in bevels[i].Corner.Edge.AllVertices())
+            {
+                (at.TryGetValue(vertex, out List<int>? own) ? own : at[vertex] = []).Add(i);
+            }
+        }
+        var region = new TakenRegion { Bevels = bevels, Cells = [], Joints = [], Triangles = [], Walls = [] };
+        foreach ((Shape key, List<int> here) in at)
+        {
+            Cancellation.ThrowIfRequested();
+            Vertex vertex = ShapeCasts.Vertex(key);
+            Point3D point = Tool.Pnt(vertex);
+            IReadOnlyList<Face> faces = neighbours.Faces(vertex);
+            IReadOnlyList<Edge> edges = neighbours.Edges(vertex);
+            if (faces.Count != 3 || edges.Count(static e => !Tool.Degenerated(e)) != 3)
+            {
+                return null;
+            }
+
+            // Two that run on smoothly into each other, on one face of both: each ends square to the edges there, and they join
+            var away = new Vector3D[here.Count];
+            for (int k = 0; k < here.Count; k++)
+            {
+                away[k] = Leaving(bevels[here[k]].Corner.Edge, vertex);
+            }
+            if (here.Count == 2 && away[0].Dot(away[1]) < 0 && away[0].Cross(away[1]).Magnitude <= 1e-9)
+            {
+                ends[here[0]].Add(new HalfSpace(away[0] * -1, point));
+                ends[here[1]].Add(new HalfSpace(away[1] * -1, point));
+                region.Joints.Add((here[0], here[1]));
+                continue;
+            }
+            if (faces.Any(f => neighbours.Normal(f) is null) && !(here.Count == 1 && bevels[here[0]].IsArc))
+            {
+                return null;
+            }
+
+            // Each edge's own end: the plane of the face there it isn't on, on the side the edge comes from
+            var other = new HalfSpace[here.Count];
+            var sine = new double[here.Count];
+            for (int k = 0; k < here.Count; k++)
+            {
+                Corner corner = bevels[here[k]].Corner;
+                Face[] third = [.. faces.Where(f => !f.IsSame(corner.One.Face) && !f.IsSame(corner.Two.Face))];
+                if (third.Length != 1)
+                {
+                    return null;
+                }
+                if (neighbours.Normal(third[0]) is not { } normal)
+                {
+                    return null;
+                }
+                other[k] = new HalfSpace(new Vector3D(normal), point);
+                sine[k] = other[k].Normal.Dot(away[k]);
+                if (Math.Abs(sine[k]) < LeastEndSine && !bevels[here[k]].IsArc)
+                {
+                    return null;
+                }
+            }
+            if (here.Count == 1)
+            {
+                // The end face's own way out, or a wall the edge runs into (87801): the chamfer stops at its plane either way. An arc is turned only
+                // as far as its ends, so its wall has to be square to it, and an end that leans has to lean over it (Accepted finds any that doesn't)
+                bool wall = sine[0] > LeastEndSine;
+                if (bevels[here[0]].IsArc && wall && Math.Abs(sine[0]) < 1 - 1e-9)
+                {
+                    return null;
+                }
+                ends[here[0]].Add(wall ? Turned(other[0]) : other[0]);
+                if (wall)
+                {
+                    region.Walls.Add(other[0]);
+                }
+                continue;
+            }
+
+            if (here.Any(i => bevels[i].IsArc))
+            {
+                return null; // a mitre of cones, or of a cone and a plane
+            }
+            Edge[] free = [.. edges.Where(e => !here.Any(i => bevels[i].Corner.Edge.IsSame(e)))];
+            if (here.Count == 2)
+            {
+                if (free.Length != 1 || Read(neighbours, free[0]) is not { } between)
+                {
+                    return null;
+                }
+                for (int k = 0; k < 2; k++)
+                {
+                    // Convex: the material is behind the other chamfer's far face, and so is the edge; concave: before it
+                    if (sine[k] < 0 != between.IsConvex)
+                    {
+                        return null;
+                    }
+                    ends[here[k]].Add(between.IsConvex ? other[k] : Turned(other[k]));
+                }
+                if (between.IsConvex)
+                {
+                    shared[here[0]].Add(vertex);
+                    shared[here[1]].Add(vertex);
+                }
+                else
+                {
+                    // The mitre: behind all three faces, beyond both chamfers' planes
+                    region.Cells.Add(new TakenCell([.. faces.Select(f => new HalfSpace(new Vector3D(neighbours.Normal(f)!.Value), point)),
+                                                    Turned(bevels[here[0]].Plane), Turned(bevels[here[1]].Plane)], [.. here], []));
+
+                    // Where the walls lean differently one chamfer reaches further down than the other, and stops at the other's wall, carried on
+                    region.Walls.AddRange(other);
+                }
+                continue;
+            }
+
+            // All three edges, convex, of one length: with the triangle across the corner
+            double length = bevels[here[0]].On(0);
+            if (here.Count != 3 || sine.Any(static s => s > 0) || here.Any(i => bevels[i].On(0) != length || bevels[i].On(1) != length)
+                || CornerPlane(neighbours, vertex, length) is not { } across)
+            {
+                return null;
+            }
+            for (int k = 0; k < 3; k++)
+            {
+                ends[here[k]].Add(other[k]);
+                shared[here[k]].Add(vertex);
+            }
+            region.Triangles.Add((across, vertex));
+            region.Cells.Add(new TakenCell([.. other, Turned(across)], [.. here], [vertex]));
+        }
+        for (int i = 0; i < bevels.Length; i++)
+        {
+            Corner corner = bevels[i].Corner;
+            if (bevels[i].IsArc)
+            {
+                region.Cells.Add(new TakenCell([.. ends[i]], [i], shared[i], ArcPiece(bevels[i])));
+                continue;
+            }
+            region.Cells.Add(new TakenCell([new HalfSpace(new Vector3D(corner.One.Normal), corner.Start), new HalfSpace(new Vector3D(corner.Two.Normal), corner.Start),
+                                            Turned(bevels[i].Plane), .. ends[i]], [i], shared[i]));
+        }
+        return region;
+    }
+
+    // The unit direction an edge leaves one of its ends by
+    private static Vector3D Leaving(Edge edge, Vertex from)
+    {
+        var curve = new EdgeCurveAdaptor(edge);
+        double first = curve.FirstParameter(), last = curve.LastParameter();
+        bool atFirst = curve.Value(first).DistanceTo(Tool.Pnt(from)) <= curve.Value(last).DistanceTo(Tool.Pnt(from));
+        curve.D1(atFirst ? first : last, out _, out Vector3D tangent);
+        return tangent * ((atFirst ? 1 : -1) / tangent.Magnitude);
+    }
+
+    // The section of an arc's chamfer, the triangle of the edge and its two contacts, turned from one end of the arc to the other
+    private static Shape ArcPiece(Bevel bevel)
+    {
+        Point3D at = bevel.Corner.Start, p1 = bevel.Cut.Contact1(at), p2 = bevel.Cut.Contact2(at);
+        Circle3D rim = bevel.Cut.Rim!.Value;
+        var wire = new MakeWire();
+        wire.Add(new MakeEdge(p1, p2).Edge());
+        wire.Add(new MakeEdge(p2, at).Edge());
+        wire.Add(new MakeEdge(at, p1).Edge());
+        Direction3D normal = new(new Vector3D(rim.Axis.Direction).Cross(new Vector3D(rim.Origin, at)));
+        return new ApiMakeRevol(new MakeFace(new Plane3D(at, normal), wire.Wire()).Face(), rim.Axis, bevel.Turn).Shape();
+    }
+
+    // Where a line along a chamfer's edge is in a cell, as places along the edge, or null
+    private static (double From, double To)? Along(TakenCell cell, Bevel bevel, int side, double slack)
+    {
+        Point3D origin = bevel.ContactAt(side, 0);
+        Vector3D along = new(bevel.Corner.Along), face = new(bevel.Of(side).Normal);
+        double from = double.NegativeInfinity, to = double.PositiveInfinity;
+        foreach (HalfSpace plane in cell.Planes)
+        {
+            double height = plane.Height(origin) - slack, rate = plane.Normal.Dot(along);
+            if (Math.Abs(rate) < 1e-12)
+            {
+                // The face's own plane holds the line, whichever way the slack goes
+                if (height > 0 && !(plane.Normal.Dot(face) > 1 - 1e-9 && Math.Abs(plane.Height(origin)) <= Math.Abs(slack)))
+                {
+                    return null;
+                }
+                continue;
+            }
+            double place = -height / rate;
+            (from, to) = rate > 0 ? (from, Math.Min(to, place)) : (Math.Max(from, place), to);
+        }
+        return to > from && double.IsFinite(from) && double.IsFinite(to) ? (from, to) : null;
+    }
+
+    // The stretches of these less those
+    private static List<(double From, double To)> Without(IEnumerable<(double From, double To)> these, IEnumerable<(double From, double To)> those)
+    {
+        List<(double From, double To)> left = [.. these];
+        foreach ((double from, double to) in those)
+        {
+            left = [.. left.SelectMany(s => new[] { (s.From, To: Math.Min(s.To, from)), (From: Math.Max(s.From, to), s.To) }).Where(static s => s.To > s.From)];
+        }
+        return left;
+    }
+
+    // Where a chamfer should meet one of its faces, or the face's plane past its end: its own cells' reach along its contact line, less what the
+    // others take of it
+    private static List<(double From, double To)> Contact(TakenRegion region, int bevel, int side, double tolerance)
+    {
+        var own = new List<(double From, double To)>();
+        Face face = region.Bevels[bevel].Of(side).Face;
+        foreach (TakenCell cell in region.Cells.Where(c => c.Bevels.Contains(bevel)))
+        {
+            // A mitre is on the face its two chamfers share, behind the other's wall
+            if (cell.Bevels.Length == 2 && cell.Bevels.Any(b => !region.Bevels[b].Corner.One.Face.IsSame(face) && !region.Bevels[b].Corner.Two.Face.IsSame(face)))
+            {
+                continue;
+            }
+            if (Along(cell, region.Bevels[bevel], side, tolerance) is { } stretch)
+            {
+                own = [.. Without(own, [stretch]), stretch];
+            }
+        }
+        return Without(own, region.Cells.Where(c => c.Solid.IsDefault && (!c.Bevels.Contains(bevel) || c.Bevels.Length == 3)).Select(c => Along(c, region.Bevels[bevel], side, -tolerance))
+                                        .OfType<(double, double)>());
+    }
+
+    // The region's cells as tools, those that touch at corners joined, their faces whole
+    private static Shape[]? Tools(TakenRegion region, in Point3D low, in Point3D high)
+    {
+        int[] group = [.. Enumerable.Range(0, region.Bevels.Length)];
+        int Root(int i) => group[i] == i ? i : group[i] = Root(group[i]);
+        foreach (TakenCell cell in region.Cells)
+        {
+            foreach (int i in cell.Bevels)
+            {
+                group[Root(i)] = Root(cell.Bevels[0]);
+            }
+        }
+        foreach ((int one, int two) in region.Joints)
+        {
+            group[Root(one)] = Root(two);
+        }
+        foreach (Shape corner in region.Cells.SelectMany(static c => c.SharedAt))
+        {
+            int[] there = [.. region.Cells.Where(c => c.SharedAt.Any(v => v.IsSame(corner))).Select(static c => c.Bevels[0])];
+            foreach (int i in there)
+            {
+                group[Root(i)] = Root(there[0]);
+            }
+        }
+        var tools = new List<Shape>();
+        foreach (IGrouping<int, TakenCell> together in region.Cells.GroupBy(c => Root(c.Bevels[0])))
+        {
+            var cells = new List<Shape>();
+            foreach (TakenCell cell in together)
+            {
+                if ((cell.Solid.IsDefault ? Polytope.Solid(cell.Planes, low, high) : cell.Solid) is not { } solid)
+                {
+                    return null;
+                }
+                cells.Add(solid);
+            }
+            if (cells.Count == 1)
+            {
+                tools.Add(cells[0]);
+                continue;
+            }
+            Shape? joined = Boolean(new EngineFuse(), cells[0], cells.Skip(1), out _, simplify: true);
+            if (joined is null || joined.Value.AllSolids().Length == 0)
+            {
+                return null;
+            }
+            tools.AddRange(joined.Value.AllSolids().Select(static s => (Shape)s));
+        }
+        return [.. tools];
+    }
+
+    private static EngineOutcome? CutRegion(Shape shape, Neighbours neighbours, TakenRegion region)
+    {
+        // Room for every cell: they reach past the shape by no more than the chamfers' own size over their corners' angles
+        Point3D[] points = [.. shape.AllVertices().Select(static v => Tool.Pnt(v))];
+        Point3D low = new(points.Min(static p => p.X), points.Min(static p => p.Y), points.Min(static p => p.Z));
+        Point3D high = new(points.Max(static p => p.X), points.Max(static p => p.Y), points.Max(static p => p.Z));
+        double reach = low.DistanceTo(high) + 4 * region.Bevels.Max(static b => Math.Max(b.On(0), b.On(1)));
+        (low, high) = (low.Translated(new Vector3D(-reach, -reach, -reach)), high.Translated(new Vector3D(reach, reach, reach)));
+
+        // Two pieces that overlap other than at a corner of their own: chamfers that meet over a face between them, where nothing says which is
+        // cut (as 3183)
+        (Vector3D Low, Vector3D High)?[] spans = [.. region.Cells.Select(c => Span(c, low, high))];
+        for (int i = 0; i < region.Cells.Count; i++)
+        {
+            Cancellation.ThrowIfRequested();
+            for (int j = i + 1; j < region.Cells.Count; j++)
+            {
+                if (spans[i] is { } a && spans[j] is { } b && (a.Low.X > b.High.X || b.Low.X > a.High.X || a.Low.Y > b.High.Y || b.Low.Y > a.High.Y || a.Low.Z > b.High.Z || b.Low.Z > a.High.Z))
+                {
+                    continue;
+                }
+                Cancellation.ThrowIfRequested();
+                TakenCell one = region.Cells[i], two = region.Cells[j];
+                if (!one.Solid.IsDefault || !two.Solid.IsDefault)
+                {
+                    if (Overlap(one, two, low, high))
+                    {
+                        return null;
+                    }
+                    continue;
+                }
+                if (!one.SharedAt.Any(v => two.SharedAt.Any(w => w.IsSame(v))) && Polytope.Of([.. one.Planes, .. two.Planes], low, high) is { } both
+                    && both.Volume > 2 * Tolerance * both.Area)
+                {
+                    return null;
+                }
+            }
+        }
+        if (Tools(region, low, high) is not { } tools || Boolean(new EngineCut(), shape, tools, out History? made) is not { } cut || cut.AllSolids().Length != 1
+            || Boolean(new EngineCommon(), shape, tools, out _) is not { } taken || taken.AllSolids().Length == 0)
+        {
+            return null;
+        }
+        return Accepted(shape, neighbours, region, cut.AllSolids()[0], made ?? new History(), taken);
+    }
+
+    // The box round a cell of half-spaces, from the middle of all; null for an arc's piece
+    private static (Vector3D Low, Vector3D High)? Span(TakenCell cell, in Point3D low, in Point3D high)
+    {
+        if (!cell.Solid.IsDefault || Polytope.Clip(cell.Planes, low, high) is not { Count: > 0 } polygons)
+        {
+            return null;
+        }
+        Vector3D[] points = [.. polygons.SelectMany(static p => p.Polygon)];
+        return (new Vector3D(points.Min(static p => p.X), points.Min(static p => p.Y), points.Min(static p => p.Z)), new Vector3D(points.Max(static p => p.X), points.Max(static p => p.Y), points.Max(static p => p.Z)));
+    }
+
+    // Whether two pieces, one or both an arc's, share more than their faces: a Boolean that fails counts as an overlap
+    private static bool Overlap(TakenCell one, TakenCell two, in Point3D low, in Point3D high)
+    {
+        if ((one.Solid.IsDefault ? Polytope.Solid(one.Planes, low, high) : one.Solid) is not { } a || (two.Solid.IsDefault ? Polytope.Solid(two.Planes, low, high) : two.Solid) is not { } b)
+        {
+            return true;
+        }
+        var boxes = new Kerf.Engine.Geometry.Bounds.Box[2];
+        Kerf.Engine.Measurement.Bounds.Add(a, ref boxes[0]);
+        Kerf.Engine.Measurement.Bounds.Add(b, ref boxes[1]);
+        if (boxes[0].Distance(boxes[1]) > Tolerance)
+        {
+            return false;
+        }
+        return Boolean(new EngineCommon(), a, [b], out _) is not { } common || (common.AllSolids().Length > 0 && Integral.Volume(common) > 2 * Tolerance * Integral.Area(common));
+    }
+
+    /// <summary>
+    /// The one test of the cut, on the result and not on how it was made; null where any part of it fails:
+    /// <list type="number">
+    /// <item>Every face the cut made lies on a chamfer's plane, a corner's triangle or a wall its edge ends at, facing out of the material that is
+    /// left. A face on the plane of a face beside the edge facing the other way is material the chamfer has cut under: something standing on
+    /// the face, or whatever the face runs down to where it ends at a concave edge.</item>
+    /// <item>Every chamfer meets both its faces all along its contacts, which haven't closed up. A contact may lie on a face's far edge, but not
+    /// past it: the half-spaces would build that as if the face went on, and past what 3183 covers that isn't decided (89602).</item>
+    /// <item>Every piece taken away meets a chamfered edge.</item>
+    /// <item>The volume left and the volume taken, by a second Boolean, make up the shape's, and the result is valid (Checked).</item>
+    /// </list>
+    /// </summary>
+    private static EngineOutcome? Accepted(Shape shape, Neighbours neighbours, TakenRegion region, Shape solid, History history, Shape taken)
+    {
+        double tolerance = Tolerance;
+        foreach (Bevel bevel in region.Bevels)
+        {
+            tolerance = Math.Max(tolerance, Math.Max(bevel.Corner.One.Tolerance, bevel.Corner.Two.Tolerance));
+        }
+
+        // 1. The faces made
+        var kept = new HashSet<Shape>(ShapeHasher.Instance);
+        foreach (Face face in shape.AllFaces())
+        {
+            kept.Add(face);
+            kept.UnionWith(history.Modified(face));
+        }
+        var chamfers = new List<Face>[region.Bevels.Length];
+        for (int i = 0; i < chamfers.Length; i++)
+        {
+            chamfers[i] = [];
+        }
+        var walls = new List<Face>();
+        foreach (Face face in solid.AllFaces())
+        {
+            if (kept.Contains(face))
+            {
+                continue;
+            }
+            bool known = false;
+            for (int i = 0; i < chamfers.Length; i++)
+            {
+                if (region.Bevels[i].Holds(face, 10 * tolerance))
+                {
+                    chamfers[i].Add(face);
+                    known = true;
+                }
+            }
+            if (!known && region.Walls.Any(w => w.Holds(face, 10 * tolerance)))
+            {
+                walls.Add(face);
+                known = true;
+            }
+            if (!known && !region.Triangles.Any(t => t.Plane.Holds(face, 10 * tolerance)))
+            {
+                return null;
+            }
+        }
+
+        // 2. The contacts
+        for (int i = 0; i < chamfers.Length; i++)
+        {
+            Bevel bevel = region.Bevels[i];
+            if (bevel.IsArc)
+            {
+                if (!OnContacts(chamfers[i], bevel, neighbours, 10 * tolerance))
+                {
+                    return null;
+                }
+                continue;
+            }
+            for (int side = 0; side < 2; side++)
+            {
+                List<(double From, double To)> asked = Contact(region, i, side, tolerance);
+                if (asked.Sum(static s => s.To - s.From) <= TooNarrow * tolerance
+                    || Without(asked, Met(chamfers[i], bevel, side, 10 * tolerance)).Any(s => s.To - s.From > TooNarrow * tolerance))
+                {
+                    return null;
+                }
+            }
+        }
+
+        // 3. The pieces taken
+        Cutter[] cuts = [.. region.Bevels.Select(static b => b.Cut)];
+        if (!EachMeets(taken, region.Bevels))
+        {
+            return null;
+        }
+
+        // 4. The volume, once a wall carried on is one face with the wall
+        if (walls.Count > 0)
+        {
+            (solid, History joined) = WithWalls(solid, walls);
+            history.Merge(joined, keepsMakers: true);
+        }
+        var sources = new List<(Shape Source, Func<Face, bool> IsNew)>();
+        foreach (Bevel bevel in region.Bevels)
+        {
+            sources.Add((bevel.Corner.Edge, f => bevel.Holds(f, 10 * tolerance)));
+        }
+        foreach ((HalfSpace plane, Vertex vertex) in region.Triangles)
+        {
+            sources.Add((vertex, f => plane.Holds(f, 10 * tolerance)));
+        }
+        if (Checked(shape, solid, history, -Integral.Volume(taken), null, [.. sources], ownSize: true) is not { IsDone: true } done)
+        {
+            return null;
+        }
+
+        // Into a space behind a wall (3185 builds that on straight chamfers with square ends, and only there): refused here
+        Face[] own = [.. taken.AllFaces().Where(f => !region.Triangles.Any(t => Turned(t.Plane).Holds(f, 10 * tolerance)))];
+        return Opens(shape, Faces([.. own]), cuts) ? null : done;
+    }
+
+    // Whether every solid taken has a chamfered edge on it, at a quarter, half or three quarters of its length
+    private static bool EachMeets(Shape taken, Bevel[] bevels)
+    {
+        Point3D[] points = [.. bevels.SelectMany(static b =>
+        {
+            var curve = new EdgeCurveAdaptor(b.Corner.Edge);
+            double first = curve.FirstParameter(), length = curve.LastParameter() - first;
+            return Enumerable.Range(1, 3).Select(k => curve.Value(first + (length * k / 4)));
+        })];
+        foreach (Shape solid in taken.AllSolids())
+        {
+            Cancellation.ThrowIfRequested();
+            var classifier = new SolidClassifier(solid);
+            var box = new Kerf.Engine.Geometry.Bounds.Box();
+            Kerf.Engine.Measurement.Bounds.Add(solid, ref box);
+            if (!points.Any(p =>
+                {
+                    if (box.IsOut(p))
+                    {
+                        return false;
+                    }
+                    classifier.Perform(p, 10 * Tolerance);
+                    return classifier.State() != Containment.Out;
+                }))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // Whether an arc's chamfer is bounded only by its contacts and its ends, with something of each contact: no hole, nothing standing on its
+    // faces and no face's end is in it, as past those an arc isn't cut
+    private static bool OnContacts(List<Face> chamfer, Bevel bevel, Neighbours neighbours, double tolerance)
+    {
+        Circle3D rim = bevel.Cut.Rim!.Value;
+        var axis = new Line3D(rim.Axis);
+        Vector3D up = new(rim.Axis.Direction);
+        var contacts = new (double Radius, double Height)[2];
+        var met = new bool[2];
+        for (int side = 0; side < 2; side++)
+        {
+            Point3D p = bevel.ContactAt(side, 0);
+            contacts[side] = (axis.DistanceTo(p), new Vector3D(rim.Origin, p).Dot(up));
+        }
+        Plane3D[] ends = [.. bevel.Corner.Edge.AllVertices().SelectMany(v => neighbours.Faces(v)).Where(f => !f.IsSame(bevel.Corner.One.Face) && !f.IsSame(bevel.Corner.Two.Face))
+                                  .Where(f => neighbours.Normal(f) is not null).Select(static f => new FaceSurfaceAdaptor(f).Plane()),
+                              .. bevel.Corner.Edge.AllVertices().Select(v => new Plane3D(Tool.Pnt(v), new Direction3D(Leaving(bevel.Corner.Edge, v))))];
+        foreach (Edge edge in chamfer.SelectMany(static f => f.AllEdges()).Where(static e => !Tool.Degenerated(e)))
+        {
+            var curve = new EdgeCurveAdaptor(edge);
+            double first = curve.FirstParameter(), length = curve.LastParameter() - first;
+            Point3D[] points = [.. Enumerable.Range(0, 9).Select(k => curve.Value(first + (length * k / 8)))];
+            bool on = false;
+            for (int side = 0; side < 2; side++)
+            {
+                (double radius, double height) = contacts[side];
+                if (points.All(p => Math.Abs(axis.DistanceTo(p) - radius) <= tolerance && Math.Abs(new Vector3D(rim.Origin, p).Dot(up) - height) <= tolerance))
+                {
+                    met[side] = on = true;
+                }
+            }
+            if (!on && !ends.Any(plane => points.All(p => plane.DistanceTo(p) <= tolerance)))
+            {
+                return false;
+            }
+        }
+        return met[0] && met[1];
+    }
+
+    // The stretches of a chamfer's contact line on one side that its faces have an edge along
+    private static List<(double From, double To)> Met(List<Face> chamfer, Bevel bevel, int side, double tolerance)
+    {
+        var line = new Line3D(bevel.ContactAt(side, 0), bevel.Corner.Along);
+        var met = new List<(double From, double To)>();
+        foreach (Edge edge in chamfer.SelectMany(static f => f.AllEdges()))
+        {
+            Point3D[] ends = [.. edge.AllVertices().Select(static v => Tool.Pnt(v))];
+            if (ends.Length != 2 || ends.Any(p => line.DistanceTo(p) > tolerance) || new EdgeCurveAdaptor(edge).GetType() != CurveKind.Line)
+            {
+                continue;
+            }
+            double a = new Vector3D(line.Origin, ends[0]).Dot(new Vector3D(line.Direction)), b = new Vector3D(line.Origin, ends[1]).Dot(new Vector3D(line.Direction));
+            met.Add((Math.Min(a, b), Math.Max(a, b)));
+        }
+        return met;
+    }
+
+    // Each wall carried on beside a chamfer made one face with the wall it carries on, and the edges along it that then run straight on made one;
+    // nothing else of the shape is joined
+    private static (Shape Solid, History Joined) WithWalls(Shape solid, List<Face> walls)
+    {
+        var own = new HashSet<Shape>(walls.SelectMany(static w => w.AllEdges()).Select(static e => (Shape)e), ShapeHasher.Instance);
+        var corners = new HashSet<Shape>(walls.SelectMany(static w => w.AllVertices()).Select(static v => (Shape)v), ShapeHasher.Instance);
+        var neighbours = new Neighbours(solid);
+        var join = new UnifySameDomain(solid, true, true, false);
+        join.SetSafeInputMode(true);
+        join.AllowInternalEdges(false);
+        foreach (Edge edge in solid.AllEdges())
+        {
+            // An edge that runs on from one of a wall's may be made one with it, so it isn't kept, unless its faces are in one plane and would join
+            if (!own.Contains(edge) && !(edge.AllVertices().Any(v => corners.Contains(v)) && !InOnePlane(neighbours, edge)))
+            {
+                join.KeepShape(edge);
+            }
+        }
+        foreach (Vertex vertex in solid.AllVertices())
+        {
+            if (!corners.Contains(vertex))
+            {
+                join.KeepShape(vertex);
+            }
+        }
+        join.Build();
+        return (join.InternalShape(), join.InternalHistory()!);
+    }
+
+    private static bool InOnePlane(Neighbours neighbours, Edge edge) =>
+        neighbours.Faces(edge) is not [var one, var two] || neighbours.Normal(one) is not { } a || neighbours.Normal(two) is not { } b || Math.Abs(a.Dot(b)) > 1 - 1e-9;
+}
