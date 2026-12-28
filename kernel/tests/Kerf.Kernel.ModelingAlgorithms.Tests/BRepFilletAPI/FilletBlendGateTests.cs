@@ -229,19 +229,28 @@ public class FilletBlendGateTests(ITestOutputHelper output)
         Assert.Equal(Volume(alone.Value.Shape) + Volume(over), Volume(made.Value.Shape), 1e-5);
     }
 
-    /// <summary>OCCT's part whose fillet leaves a tolerance of 7.5: the Boolean that puts the bore back was tried with a fuzzy value of 75, on a part 7 thick, and didn't end (decision 88405).</summary>
-    [Fact]
-    public void One_that_leaves_a_great_tolerance_ends()
+    /// <summary>OCCT's own parts. The first's fillet leaves a tolerance of 7.5: the Boolean that puts the bore back was tried with a fuzzy value of 75, on a part 7 thick, and didn't end
+    /// (decision 88405). The second's ends where six edges meet, in a loose patch, which is said (it was refused, for a face made again as it was; decision 88404).</summary>
+    [Theory]
+    [InlineData("buc60127-part.rle", 5, 1.1312, true)]
+    [InlineData("CFI_13_g1ffo.rle", 14, 2.5398, false)]
+    public void One_that_leaves_a_great_tolerance_ends_and_is_said(string file, int edge, double radius, bool refused)
     {
         string path = Path.Combine(typeof(FilletBlendGateTests).Assembly.GetCustomAttributes(typeof(System.Reflection.AssemblyMetadataAttribute), false)
-                                       .Cast<System.Reflection.AssemblyMetadataAttribute>().Single(static a => a.Key == "OcctTestDataDir").Value.InThisCheckout()!, "brep", "buc60127-part.rle");
+                                       .Cast<System.Reflection.AssemblyMetadataAttribute>().Single(static a => a.Key == "OcctTestDataDir").Value.InThisCheckout()!, "brep", file);
         if (!File.Exists(path))
         {
             return;
         }
         Assert.True(Kerf.Engine.Topology.Tools.BrepTools.Read(out Shape part, path));
-        Result<ShapeWithHistory<Shape>> made = part.Fillet([new EdgeFillet(part.AllEdges()[5], 1.1312)]);
+        Result<ShapeWithHistory<Shape>> made = part.Fillet([new EdgeFillet(part.AllEdges()[edge], radius)]);
         output.WriteLine(made.Error?.Message ?? "built");
-        Assert.Equal(FilletDiagnostics.ReachesFeature, made.Error?.Code);
+        if (refused)
+        {
+            Assert.Equal(FilletDiagnostics.ReachesFeature, made.Error?.Code);
+            return;
+        }
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Contains(made.Diagnostics, static d => d.Code == FilletDiagnostics.CornerPatched);
     }
 }

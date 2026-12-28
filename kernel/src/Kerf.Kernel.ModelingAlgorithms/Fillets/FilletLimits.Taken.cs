@@ -502,7 +502,7 @@ internal static partial class FilletLimits
         public bool Passed(Neighbours neighbours, in Point3D at, double near)
         {
             // One nearer the edge's other end is past that or neither: a face reached from this end may stand anywhere back along the edge
-            if ((at - end).Magnitude <= 2 * near || (Nearest(wedge.Edge, _edge, at) is var by && (by - end).Magnitude > (by - other).Magnitude))
+            if ((at - end).Magnitude <= 100 * Tolerance || (Nearest(wedge.Edge, _edge, at) is var by && (by - end).Magnitude > (by - other).Magnitude))
             {
                 return false;
             }
