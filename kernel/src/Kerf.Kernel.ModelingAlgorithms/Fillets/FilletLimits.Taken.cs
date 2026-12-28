@@ -379,7 +379,7 @@ internal static partial class FilletLimits
         }
 
         // An edge's own faces go on past its end where that leans, and what it takes from them there is its own
-        bool ByAnother(Face face, Spot spot, int way) => closers.Any(c => Anothers(c, face) && Takes(c, spot, way, out _) == Taken.Over);
+        bool ByAnother(Face face, Spot spot, int way) => closers.Any(c => Anothers(c, face) && Takes(c, spot, way, out _, on: true) == Taken.Over);
 
         static bool Anothers(Closer closer, Face face) => !closer.Wedges.Any(w => w.Sides.Any(s => s.Face.IsSame(face)));
 
@@ -447,7 +447,8 @@ internal static partial class FilletLimits
                 .WithShapes([.. blend.Edges.Select(static e => (Shape)e), face]);
 
         // Whether a point is in a wedge the face closes. way: 1 where it was buried, −1 where it was taken off, 0 on a border the blend cut
-        Taken Takes(Closer closer, in Spot spot, int way, out bool within)
+        // on: a border has to be on the closer's own face, and not on another's under it
+        Taken Takes(Closer closer, in Spot spot, int way, out bool within, bool on = false)
         {
             within = false;
             Point3D at = spot.At;
@@ -466,8 +467,8 @@ internal static partial class FilletLimits
                     looked = true;
                     if (Foot(closer.Surface, at, out Point2D uv, out Point3D foot, out Vector3D normal))
                     {
-                        // What was taken off is over the blend's face, and what was buried under it; a border is on it, if it's this one's
-                        int off = way != 0 ? way : closer.Wedges.All(w => w.Turn == wedge.Turn) ? wedge.Turn : 0;
+                        // What was taken off is over the blend's face, and what was buried under it
+                        int off = way != 0 ? way : on && closer.Wedges.All(w => w.Turn == wedge.Turn) ? wedge.Turn : 0;
                         if (off * (at - foot).Dot(Outward(closer.Face, normal)) > near)
                         {
                             return Taken.No;
@@ -598,13 +599,14 @@ internal static partial class FilletLimits
                 double slack = near + Tool.Tolerance(face);
                 FaceSurfaceAdaptor surface = _surfaces[i] ??= SurfaceOf(face);
                 double side = Side(at);
-                // The edge goes out by a face that looks out of its end, so what is past one that isn't at the end itself is before it
-                if (Math.Abs(side) <= slack || side * Side(inner) >= 0 || (blended && side * wedge.Turn > 0) || (!here && side < 0))
+                // The edge would go out by a face that looks out of its end, so what is past one that isn't at the end itself is before it. Nor is one its end that the edge itself has gone past,
+                // as a pocket's wall further back, or the part's end where a lug flush with both the edge's faces goes on
+                if (Math.Abs(side) <= slack || side * Side(inner) >= 0 || (blended && side * wedge.Turn > 0) || (!here && (side < 0 || Side(end) > slack)))
                 {
                     continue;
                 }
-                // One that isn't at the edge's end itself has to look out of it: a hollow's walls lie along the way in. Nor is it an end where the edge itself goes on through, along a lug flush with both its faces
-                if (Crossing(at, side) is { } crossing && (here || (wedge.Off(crossing) > slack && Foot(surface, crossing, out _, out _, out Vector3D up) && Outward(face, up).Dot(along) > Leaves))
+                // One that isn't at the edge's end itself has to look out of it: a hollow's walls lie along the way in.
+                if (Crossing(at, side) is { } crossing && (here || (Foot(surface, crossing, out _, out _, out Vector3D up) && Outward(face, up).Dot(along) > Leaves))
                     && GoesOn(neighbours, i, surface, crossing, slack) && (here || Ours(i)))
                 {
                     return true;
@@ -677,12 +679,13 @@ internal static partial class FilletLimits
                     int turn = Turn(neighbours, edge);
                     _goesOn[(i, edge)] = on = turn == 1 || (turn == 0 && neighbours.Faces(edge).Any(f => !f.IsSame(face) && Rises(face, edge, f)));
                 }
-                if (on)
+                // Off a corner, one of a face's edges can lead up and the next down: a face that isn't at the end itself then has nothing standing on it there
+                if (on == here)
                 {
-                    return true;
+                    return on;
                 }
             }
-            return false;
+            return !here && off.Length > 0;
         }
     }
 

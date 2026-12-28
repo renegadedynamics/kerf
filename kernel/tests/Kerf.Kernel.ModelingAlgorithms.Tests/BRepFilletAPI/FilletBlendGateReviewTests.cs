@@ -235,6 +235,29 @@ public class FilletBlendGateReviewTests
         Assert.Equal(taken, Volume(cup) - Volume(made.Value.Shape), 1e-3);
     }
 
+    /// <summary>A pocket well away from the edge, whose faces the blend makes again as they were, doesn't bring out a warning that the part without it doesn't get.</summary>
+    [Theory]
+    [InlineData("fillet")]
+    [InlineData("chamfer")]
+    public void A_pocket_far_off_changes_nothing_that_is_said(string how)
+    {
+        Shape part = Block(0, 0, 0, 80, 30, 40).Fuse(Solid.Cylinder(3, 20, new Frame3D(new Point3D(80, 0, 30), Direction3D.UnitZ, Direction3D.UnitX)).Value.Shape).Value.Shape, pocketed = part.Cut(Block(74, 25, 36, 77, 28, 50)).Value.Shape;
+        Result<ShapeWithHistory<Shape>> plain = Blended(part, how, 5, new Point3D(20, 0, 40)), made = Blended(pocketed, how, 5, new Point3D(20, 0, 40));
+        Assert.True(plain.IsSuccess && made.IsSuccess, made.Error?.Message);
+        Assert.Equal(plain.Diagnostics.Select(static d => d.Code), made.Diagnostics.Select(static d => d.Code));
+        Assert.Equal(Volume(part) - Volume(plain.Value.Shape), Volume(pocketed) - Volume(made.Value.Shape), 1e-5);
+    }
+
+    /// <summary>A blind hole that just touches the end face, under a round that takes some of its rim: the border on its wall lies under the round, not on it, and the hole was taken for lost.</summary>
+    [Fact]
+    public void A_hole_that_touches_the_end_is_cut_through_by_the_round()
+    {
+        Shape body = Block(0, 0, 0, 80, 60, 40), hole = Solid.Cylinder(0.825, 3, new Frame3D(new Point3D(0.825, 3.75, 39), Direction3D.UnitZ, Direction3D.UnitX)).Value.Shape;
+        Result<ShapeWithHistory<Shape>> made = Blended(body.Cut(hole).Value.Shape, "fillet", 6.19, new Point3D(40, 0, 40)), plain = Blended(body, "fillet", 6.19, new Point3D(40, 0, 40));
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Equal(Volume(plain.Value.Shape.Cut(hole).Value.Shape), Volume(made.Value.Shape), 1e-5);
+    }
+
     /// <summary>A pin across the end of an edge that the blend goes on to from the one picked, over a smooth join: no size keeps clear of it, so none is advised.</summary>
     [Fact]
     public void No_smaller_size_is_advised_where_the_edge_goes_on_to_the_pin()
