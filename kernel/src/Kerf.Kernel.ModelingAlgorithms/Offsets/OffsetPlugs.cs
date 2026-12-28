@@ -269,7 +269,7 @@ internal static class OffsetPlugs
     private static IEnumerable<Shape> After(IEnumerable<ShapeHistory> steps, IEnumerable<Shape> of) =>
         steps.Aggregate(of, static (shapes, step) => [.. shapes.SelectMany(x => After(step, x))]);
 
-    private static IEnumerable<Shape> After(ShapeHistory step, Shape of) => step.IsRemoved(of) ? [] : step.Modified(of) is { Count: > 0 } parts ? parts : [of];
+    internal static IEnumerable<Shape> After(ShapeHistory step, Shape of) => step.IsRemoved(of) ? [] : step.Modified(of) is { Count: > 0 } parts ? parts : [of];
 
     // Whether a face runs on smoothly from an opening, at one of its rounded edges or at a corner of it
     private static bool RunsOnFrom(Face opening, Face face, List<Edge> rounded)
@@ -534,7 +534,8 @@ internal static class OffsetPlugs
         return false;
     }
 
-    private static Vector3D? NormalAt(Edge edge, Face face, double at)
+    /// <summary>A face's outward unit normal at a point of an edge of it.</summary>
+    internal static Vector3D? NormalAt(Edge edge, Face face, double at)
     {
         if (Tool.CurveOnSurface(edge, face, out _, out _) is not { } curve)
         {
@@ -548,7 +549,7 @@ internal static class OffsetPlugs
 
     // The solid's own faces, edges and vertices, whole or cut; the inside's as made from the faces they are the offset of, as the
     // engine records a wall; and the walls of an opening that go straight in from its edge as made from the opening
-    private static ShapeHistory Recorded(Shape input, IReadOnlyList<Face> openings, Func<Shape, IEnumerable<Shape>> offset, List<(Face Opening, Face Floor, ShapeWithHistory<Shape> Plug)> plugs,
+    internal static ShapeHistory Recorded(Shape input, IReadOnlyList<Face> openings, Func<Shape, IEnumerable<Shape>> offset, List<(Face Opening, Face Floor, ShapeWithHistory<Shape> Plug)> plugs,
                                          List<ShapeHistory> joined, ShapeHistory cut, Shape result, double wall)
     {
         var present = new HashSet<Shape>(ShapeComparer.Same);
@@ -585,30 +586,30 @@ internal static class OffsetPlugs
                 }
             }
         }
-        foreach (IGrouping<Shape, (Face Opening, Face Floor, ShapeWithHistory<Shape> Plug)> of in plugs.GroupBy(static p => (Shape)p.Opening, ShapeComparer.Same))
+        foreach (Shape key in openings.Select(static o => (Shape)o).Distinct(ShapeComparer.Same))
         {
-            Shape[] straight = [.. of.SelectMany(static p => p.Plug.Shape.AllFaces()).SelectMany(f => Inside(f)).Distinct(ShapeComparer.Same).Where(x => !said.Contains(x) && !OnOpening((Face)x))];
+            Shape[] straight = [.. plugs.Where(p => p.Opening.IsSame(key)).SelectMany(static p => p.Plug.Shape.AllFaces()).SelectMany(f => Inside(f)).Distinct(ShapeComparer.Same).Where(x => !said.Contains(x) && !OnOpening((Face)x))];
             if (straight.Length > 0)
             {
-                entries.Add(new ShapeHistoryEntry(of.Key, ShapeHistoryKind.Generated, [.. straight]));
+                entries.Add(new ShapeHistoryEntry(key, ShapeHistoryKind.Generated, [.. straight]));
                 said.UnionWith(straight);
             }
             // The rim's inner edges and corners: each made from the opening's own that the offset's below it was made from, as the
             // engine records them, or where the round took that one with it, from the opening
-            (Shape From, Shape Under)[] below = [.. of.Key.AllEdges().Select(static e => (Shape)e).Concat(of.Key.AllVertices().Select(static v => (Shape)v))
+            (Shape From, Shape Under)[] below = [.. key.AllEdges().Select(static e => (Shape)e).Concat(key.AllVertices().Select(static v => (Shape)v))
                 .SelectMany(x => offset(x).Where(y => y.Type == x.Type).Select(y => (x, y)))];
-            Vector3D rise = Normal((Face)of.Key) * wall;
-            foreach (Shape inner in cut.Modified(of.Key).Where(present.Contains).SelectMany(static f => f.AllEdges().Select(static e => (Shape)e).Concat(f.AllVertices().Select(static v => (Shape)v))).Distinct(ShapeComparer.Same))
+            Vector3D rise = Normal((Face)key) * wall;
+            foreach (Shape inner in cut.Modified(key).Where(present.Contains).SelectMany(static f => f.AllEdges().Select(static e => (Shape)e).Concat(f.AllVertices().Select(static v => (Shape)v))).Distinct(ShapeComparer.Same))
             {
                 if (said.Add(inner))
                 {
                     Shape from = below.FirstOrDefault(x => x.Under.Type == inner.Type && Middle(x.Under) is { } low && Middle(inner) is { } high && (low + rise).DistanceTo(high) <= 1e-5 + Tolerances.Linear).From;
-                    entries.Add(new ShapeHistoryEntry(from.IsDefault ? of.Key : from, ShapeHistoryKind.Generated, [inner]));
+                    entries.Add(new ShapeHistoryEntry(from.IsDefault ? key : from, ShapeHistoryKind.Generated, [inner]));
                 }
             }
 
             // The rim is the opening's, said above
-            bool OnOpening(Face x) => cut.Modified(of.Key).Contains(x, ShapeComparer.Same);
+            bool OnOpening(Face x) => cut.Modified(key).Contains(x, ShapeComparer.Same);
         }
         return ShapeHistory.Create(entries);
 
@@ -627,7 +628,8 @@ internal static class OffsetPlugs
     private static Point3D? Middle(Shape of) =>
         of.Type == ShapeKind.Vertex ? ((Vertex)of).Point : Tool.Curve((Edge)of, out double first, out double last) is { } curve ? curve.Value((first + last) / 2) : null;
 
-    private static Dictionary<Shape, List<Face>> Beside(Shape shape)
+    /// <summary>The faces at each edge of a shape.</summary>
+    internal static Dictionary<Shape, List<Face>> Beside(Shape shape)
     {
         var beside = new Dictionary<Shape, List<Face>>(ShapeComparer.Same);
         foreach (Face face in shape.AllFaces())
@@ -755,7 +757,8 @@ internal static class OffsetPlugs
         return along.All(p => kept.To(p) is { } below && kept.To(p + rise) is { } above && above <= Math.Max(below, rise.Magnitude) * (1 + 1e-3) + tolerance);
     }
 
-    private static Vector3D Normal(Face plane)
+    /// <summary>A flat face's outward unit normal.</summary>
+    internal static Vector3D Normal(Face plane)
     {
         FaceSurfaceAdaptor surface = new(plane, false);
         BrepTools.UVBounds(plane, out double u0, out double u1, out double v0, out double v1);

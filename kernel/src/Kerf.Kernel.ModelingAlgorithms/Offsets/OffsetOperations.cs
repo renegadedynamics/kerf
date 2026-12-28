@@ -392,6 +392,15 @@ public static partial class OffsetOperations
         {
             return Result<ShapeWithHistory<T>>.Success(same, [.. rounded.Diagnostics, .. Warned(sameUnverified)]);
         }
+        // Decision 89302: opened at flat faces, the wall has another way to be made, tried where the engine's own came to nothing or came out wrong
+        if (isWall && distance < 0 && openings.Length > 0
+            && EngineOperation.Run<T>(_ => OffsetSlabs.Open(input, openings, distance, options, cancellationToken)
+                                           ?? new EngineOutcome(false, static () => default, Failure: NoShape), Failure, null, cancellationToken, what) is var laid
+            && laid.TryGetValue(out ShapeWithHistory<T>? opened)
+            && Wrong(opened, options.Join, out Diagnostic? openedUnverified) is null)
+        {
+            return Result<ShapeWithHistory<T>>.Success(opened, [.. laid.Diagnostics, .. Warned(openedUnverified)]);
+        }
         // Decision 3631: a small part that failed for a reason of accuracy is made again on a copy scaled up by a power of two,
         // its result scaled back and checked here, at the caller's size, as the first was; where that fails too, the first
         // failure stands, with a note that the retry was made. Not where faces facing each other meet: that is the failure's
@@ -801,8 +810,15 @@ public static partial class OffsetOperations
             {
                 return new EngineOutcome(false, static () => default, Failure: notExact);
             }
-            return Made(offset, s, () => StatusDiagnostics.ToDiagnostic(offset.MakeOffset().Error()));
+            return Whole(Made(offset, s, () => StatusDiagnostics.ToDiagnostic(offset.MakeOffset().Error())), offset.MakeOffset(), s, [], distance, options, "The offset's result");
         }, Failure, progress, cancellationToken, options.CheckResult ? "The offset's result" : null);
+
+    // Decision 89303: what was made, or a failure where a room was lost with the shells the engine threw away
+    private static EngineOutcome Whole(EngineOutcome made, MakeOffset offset, Shape s, Face[] openings, double distance, OffsetOptions options, string what) =>
+        options.CheckResult && made.IsDone && offset.DroppedFaces.Count > 0
+        && OffsetRooms.Lost(s, openings, distance, options.Join, offset.DroppedFaces, made.Shape(), isWall: openings.Length > 0, what) is { } lost
+            ? new EngineOutcome(false, static () => default, Failure: lost)
+            : made;
 
     // OCCT's thick solid, of the type asked for: a hollow solid is a solid, a thick solid whatever OCCT makes
     private static Result<ShapeWithHistory<T>> Thick<T>(Shape s, NCollection_List<Shape> faces, double thickness, OffsetOptions options, string what,
@@ -833,7 +849,8 @@ public static partial class OffsetOperations
             }
             // Decision 3740: an opening the engine left shut by a lid of no thickness is opened, or the wall refused
             return OffsetLids.Open(Made(thick, s, () => OpenShell(thick.MakeOffset(), what) ?? GaveItsInput(thick.MakeOffset(), what) ?? Unbuilt(thick.MakeOffset())), s,
-                                   [.. faces.Select(static f => (Face)f)], thickness, options.Join, what);
+                                   [.. faces.Select(static f => (Face)f)], thickness, options.Join, what) is var wall
+                ? Whole(wall, thick.MakeOffset(), s, [.. faces.Select(static f => (Face)f)], thickness, options, what) : wall;
         }, Failure, progress, cancellationToken, options.CheckResult ? what : null);
 
     // Decision 3555: a thick solid the engine couldn't build for no reason it names (offset.failed) says which of the offset's

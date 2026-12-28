@@ -482,7 +482,10 @@ internal sealed class Offset
             }
         }
 
-        Surface theSurf = global::Kerf.Engine.Offsets.BRepOffset.Surface(s, myOffset, out _status);
+        // Kerf (decision 89301): one that is only C0 by its knots, and smooth across them, is offset as any smooth one
+        BrepTools.UVBounds(face, out double us, out double ue, out double vs, out double ve);
+        bool smooth = s.Continuity == global::Kerf.Geometry.Continuity.C0 && (myOffset == 0 || BRepOffset.SmoothAcross(s, us, ue, vs, ve, myOffset));
+        Surface theSurf = global::Kerf.Engine.Offsets.BRepOffset.Surface(s, myOffset, out _status, smooth);
 
         // processing offsets of faces with possible degenerated edges
         bool uminDegen = false;
