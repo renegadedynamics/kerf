@@ -228,4 +228,20 @@ public class FilletBlendGateTests(ITestOutputHelper output)
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.Equal(Volume(alone.Value.Shape) + Volume(over), Volume(made.Value.Shape), 1e-5);
     }
+
+    /// <summary>OCCT's part whose fillet leaves a tolerance of 7.5: the Boolean that puts the bore back was tried with a fuzzy value of 75, on a part 7 thick, and didn't end (decision 88405).</summary>
+    [Fact]
+    public void One_that_leaves_a_great_tolerance_ends()
+    {
+        string path = Path.Combine(typeof(FilletBlendGateTests).Assembly.GetCustomAttributes(typeof(System.Reflection.AssemblyMetadataAttribute), false)
+                                       .Cast<System.Reflection.AssemblyMetadataAttribute>().Single(static a => a.Key == "OcctTestDataDir").Value.InThisCheckout()!, "brep", "buc60127-part.rle");
+        if (!File.Exists(path))
+        {
+            return;
+        }
+        Assert.True(Kerf.Engine.Topology.Tools.BrepTools.Read(out Shape part, path));
+        Result<ShapeWithHistory<Shape>> made = part.Fillet([new EdgeFillet(part.AllEdges()[5], 1.1312)]);
+        output.WriteLine(made.Error?.Message ?? "built");
+        Assert.Equal(FilletDiagnostics.ReachesFeature, made.Error?.Code);
+    }
 }

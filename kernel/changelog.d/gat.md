@@ -7,3 +7,8 @@
   past a notch over the notch's far side. It now says so (`fillet.past-edge-end`), as fillets of varying radius did. Kerf can't tell a step meant to be
   rounded from a lug that isn't. A fill in an inside edge says so where it goes on over a lug flush with the floor.
 - **Fixed: a slanted hole across an edge's end could be filled in** where most of it, not all, was in the round. Refused.
+- **Also with more than one edge asked:** a second edge that meets the first at a corner doesn't hide what the first takes past its other end. A gusset
+  whose slope starts at the edge's own end is said to be cut where it's narrower than the blend. A wider one is a slanted end, and the blend goes through it with
+  no warning (decision 88404).
+- **Fixed: a fillet could run for minutes and not stop when cancelled**, where the Boolean that puts a hole or a pin back on the blended part was tried with a
+  fuzzy value nearly as large as the part. That is no longer more than a hundredth of the size of the shapes, and the loop, and the walks along a blend, stop when cancelled (decision 88405).

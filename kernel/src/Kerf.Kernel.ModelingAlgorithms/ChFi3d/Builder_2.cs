@@ -1210,6 +1210,7 @@ internal partial class FilletBuilderBase
         int intf = 0, intl = 0;
         while (!fini)
         {
+            Kerf.Cancellation.ThrowIfRequested(); // Kerf: OCCT walks on whatever is asked (decision 88405)
             // are these the ends (no extension on periodic).
             ok1 = true;
             ok2 = true;

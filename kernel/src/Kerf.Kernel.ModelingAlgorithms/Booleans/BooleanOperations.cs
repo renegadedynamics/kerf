@@ -1273,6 +1273,10 @@ public static partial class BooleanOperations
     // A later step's fuzzy value isn't tried past this share of the largest input's size (its box's diagonal)
     private const double FuzzyOfSize = 1e-5;
 
+    // Nor the first past this one: over a hundredth of the size it joins what is plainly apart. A fillet left with a tolerance of 7.5 was tried at 75, on a part
+    // 7 thick, and each point of a line was then every other: 207,765 of them, for minutes on end (decision 88405)
+    private const double LargestFuzzyOfSize = 1e-2;
+
     // A Boolean still proved wrong is tried with a fuzzy value of ten times the inputs' largest tolerance, and kept if that passes the
     // same check. OCCT #1629's thread ends tangent to its core's end, which leaves a face of the tool joined across the bore's wall
     // by a neck about 1e-5 wide; the exact intersections don't split it there, so the faces' classification carries the state of
@@ -1295,16 +1299,13 @@ public static partial class BooleanOperations
             {
                 continue;
             }
-            if (times > FuzzyOfTolerance[0])
+            if (size < 0)
             {
-                if (size < 0)
-                {
-                    size = arguments.Concat(tools).Max(static s => s.BoundsOrThrow(optimal: false) is { IsEmpty: false } box ? box.Minimum.DistanceTo(box.Maximum) : 0);
-                }
-                if (!(fuzzy <= FuzzyOfSize * size))
-                {
-                    break;
-                }
+                size = arguments.Concat(tools).Max(static s => s.BoundsOrThrow(optimal: false) is { IsEmpty: false } box ? box.Minimum.DistanceTo(box.Maximum) : 0);
+            }
+            if (!(fuzzy <= (times > FuzzyOfTolerance[0] ? FuzzyOfSize : LargestFuzzyOfSize) * size))
+            {
+                break;
             }
 
             BooleanOperation again = rule switch

@@ -400,6 +400,7 @@ internal static partial class Builder_0
         double step = 0.1;
         for (;;)
         {
+            Kerf.Cancellation.ThrowIfRequested(); // Kerf: OCCT walks on whatever is asked (decision 88405)
             // Attention the parameters of arrow for the path and
             // the tolerance for the approximation can't be taken as those of the
             // Builder, so they are reestimated as much as possible.

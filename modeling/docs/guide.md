@@ -1847,7 +1847,9 @@ its limit the wall's distance from the edge.
 the edge runs into most squarely. Beside some walls it can't be stopped yet, as one that reaches less far down beside the
 edge than the chamfer does: it runs on past, with the warning `fillet.past-edge-end`. Fillets and
 chamfers give the same warning where they are deeper than a step past the edge's end, or a lug there flush with a face
-beside the edge, and go on over it. What would be gone whole there is refused.
+beside the edge, and go on over it. What would be gone whole there is refused. A gusset whose slope starts at the edge's own
+end gives the warning where it's narrower than the blend; a wider one is a slanted end, which the blend runs out through with no
+warning.
 
 **A fillet or chamfer that reaches something on a face beside its edges**: a pocket or a hole is cut through it, as if
 drilled after it. A pin or a boss has no such answer, and fails, the message naming it and, where the faces are flat or

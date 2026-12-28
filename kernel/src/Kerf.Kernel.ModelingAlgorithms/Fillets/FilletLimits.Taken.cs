@@ -1,5 +1,6 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
+using Kerf.Booleans;
 using Kerf.Engine.Geometry;
 using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Adaptors;
@@ -80,6 +81,12 @@ internal static partial class FilletLimits
         {
             return null;
         }
+        // A blend built another way makes every face again, and one that is as it was but for that hasn't changed
+        changed = [.. changed.Where(f => !made.Again(f))];
+        if (changed.Length == 0)
+        {
+            return null;
+        }
         Wedge[] wedges = [.. blend.Reaches.Select(r => WedgeOf(neighbours, r.Edge))];
         var beside = new HashSet<Shape>(wedges.SelectMany(static w => w.Sides).Select(static s => (Shape)s.Face), ShapeHasher.Instance);
         var corners = new HashSet<Shape>(wedges.SelectMany(static w => w.Edge.AllVertices()).Select(static v => (Shape)v), ShapeHasher.Instance);
@@ -103,6 +110,7 @@ internal static partial class FilletLimits
         var stops = new Dictionary<Wedge, Stop[]>(ReferenceEqualityComparer.Instance);
         var runsOn = new Dictionary<(Shape Side, Shape Face), bool>();
         Solid[]? solids = null;
+        bool? sliver = null;
         var rests = new Dictionary<(Closer, Shape), (Face Face, FaceSurfaceAdaptor Surface)[]>();
         var asked = new Dictionary<(Shape Face, Point3D At, double Tolerance, int Way), (Taken Best, bool Within)>();
         if (adjoining && ends.Length == 0)
@@ -136,6 +144,11 @@ internal static partial class FilletLimits
                 Taken taken = Best(spot, way, out _);
                 if (taken == Taken.No || (taken == Taken.Over && whole && !GoesIn(neighbours, beside, Gone(), [face])))
                 {
+                    if (blend.By == Judged.Constant && !whole && only != 0 && way == -only && Sliver())
+                    {
+                        over = Said(face, spot.At, way == 1);
+                        break;
+                    }
                     if (blend.By != Judged.TwoRadii)
                     {
                         return Lost(face, spot.At, way == 1);
@@ -151,6 +164,19 @@ internal static partial class FilletLimits
             }
         }
         return null;
+
+        // What a blend that only takes away has filled in, or one that only fills has taken away, is a wrong of the algorithm's. Where all of it is within what two volumes
+        // that should be the same may differ by (a hundredth of a per cent of what the blend changes), it's said, and the blend isn't refused for it
+        bool Sliver()
+        {
+            if (sliver is not { } known)
+            {
+                Shape after = result.Shape;
+                Result<ShapeWithHistory<Shape>> wrong = BooleanOperations.Cut([only < 0 ? after : shape], [only < 0 ? shape : after], AsItIs);
+                sliver = known = wrong.IsSuccess && shape.AllSolids().Any() && Math.Abs(BooleanVolumes.VolumeOf(wrong.Value.Shape)) <= 1e-4 * Math.Abs(BooleanVolumes.VolumeOf(shape) - BooleanVolumes.VolumeOf(after));
+            }
+            return known;
+        }
 
         HashSet<Shape> Gone() => gone ??= new HashSet<Shape>(changed.Where(f => !beside.Contains(f) && !made.Left(f).Any()).Select(static f => (Shape)f), ShapeHasher.Instance);
 
@@ -373,8 +399,8 @@ internal static partial class FilletLimits
             return best;
         }
 
-        // Past the blend's face's border: over a hole through it, or where the wedge goes on to a face it ends on that leans out over it, or to where
-        // another blend's begins
+        // Past the blend's face's border: over a hole through it, or where the wedge goes on to a face it ends on that leans out over it, or in a gap
+        // between it and another blend's face, that neither has the point over
         bool Beyond(Closer closer, Shape on, in Point3D at, in Point3D from, double near, int way)
         {
             Point3D there = from, here = at;
@@ -383,12 +409,33 @@ internal static partial class FilletLimits
             foreach ((double distance, int i) in off.Where(o => o.Off <= least + near))
             {
                 var end = closer.Ends[i];
-                if (end.Hole || (end.Next is { } next ? distance <= near || next.Wedges.Any(w => Between(next, w, on, here, near, way)) : !end.Contact || distance <= near))
+                if (end.Hole || (end.Next is { } next ? distance <= near || (next.Wedges.Any(w => Between(next, w, on, here, near, way)) && Gap(closer, next, here)) : !end.Contact || distance <= near))
                 {
                     return true;
                 }
             }
             return false;
+        }
+
+        // Whether no blend's face has the point over it or ends at the part by it, going from each to the one across its nearest border and coming round again. One that has
+        // is asked about the point itself, by its own edge's ends: taken as in this wedge here, a lug past the end of one edge went by way of another that meets it at a corner (88404)
+        bool Gap(Closer from, Closer to, Point3D at)
+        {
+            var seen = new HashSet<Closer> { from };
+            for (Closer? here = to; here is not null && seen.Add(here);)
+            {
+                if (here.Ends.Count == 0 || !Foot(here.Surface, at, out Point2D uv, out Point3D foot, out _) || here.Inside.Value.Perform(uv) != Containment.Out)
+                {
+                    return false;
+                }
+                int nearest = Enumerable.Range(0, here.Ends.Count).MinBy(i => Off(here.Ends[i].Edge, here.Curves[i], foot));
+                here = here.Ends[nearest].Hole ? null : here.Ends[nearest].Next;
+                if (here is null)
+                {
+                    return false;
+                }
+            }
+            return true;
         }
 
         // Behind both faces of a convex edge, or before both of a concave one. A face that one of them runs on into smoothly is as that one, but
@@ -442,7 +489,7 @@ internal static partial class FilletLimits
         private const int Steps = 8;
 
         // The cosine between the edge's way out and a face's normal over which the face looks out of the end
-        private const double Leaves = 0.1;
+        public const double Leaves = 0.1;
 
         private readonly EdgeCurveAdaptor _edge = new(wedge.Edge);
         private readonly FaceSurfaceAdaptor?[] _surfaces = new FaceSurfaceAdaptor?[faces.Length];
@@ -455,7 +502,7 @@ internal static partial class FilletLimits
         public bool Passed(Neighbours neighbours, in Point3D at, double near)
         {
             // One nearer the edge's other end is past that or neither: a face reached from this end may stand anywhere back along the edge
-            if (Nearest(wedge.Edge, _edge, at) is var by && (by - end).Magnitude > (by - other).Magnitude)
+            if ((at - end).Magnitude <= 2 * near || (Nearest(wedge.Edge, _edge, at) is var by && (by - end).Magnitude > (by - other).Magnitude))
             {
                 return false;
             }
@@ -582,10 +629,16 @@ internal static partial class FilletLimits
                 {
                     foreach (Face other in neighbours.Faces(edge).Where(f => among.Contains(f) && !found.Contains(f)))
                     {
-                        if (Turn(neighbours, edge) != 1)
+                        bool on = Turn(neighbours, edge) != 1;
+                        // A gusset that starts at the edge's own end hides the end it stands on, which is the face behind it that the edge would end at without it
+                        if (on || (SurfaceOf(other) is var behind && Foot(behind, end, out _, out Point3D foot, out Vector3D up)
+                            && (foot - end).Magnitude <= 10 * Tolerance + Tool.Tolerance(vertex) + Tool.Tolerance(other) && Outward(other, up).Dot(way / along.Magnitude * along) > Stop.Leaves))
                         {
                             found.Add(other);
                             faces.Add((other, false, false));
+                        }
+                        if (on)
+                        {
                             ask.Enqueue(other);
                         }
                     }

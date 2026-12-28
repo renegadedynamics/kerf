@@ -134,6 +134,8 @@ public static class FilletDiagnostics
     /// it, its <see cref="DiagnosticValue.Limit"/>, where the faces are planes or square to one another; the diagnostic's
     /// shapes are the edges asked, then the feature's faces. A fillet over that size still builds where its ball can rest against
     /// the foot of what stands there (decision 86105): the limit is the size that is clear, not the largest that builds.
+    /// It's a warning where the blend is built and has only filled in, or taken away, a sliver of what is beside it: no more than a hundredth of a per cent of the volume
+    /// it changes (decision 88404).
     /// </summary>
     public static DiagnosticCode ReachesFeature { get; } = new("fillet.reaches-feature");
 

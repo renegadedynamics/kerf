@@ -169,6 +169,33 @@ internal static partial class FilletLimits
             return false;
         }
 
+        // Whether the result has a face as it was but made again: with edges of the same ends and middles, and its surface through the same points
+        public bool Again(Face face)
+        {
+            _again ??= [.. shape.AllFaces().Select(static f => (f, Marks(f), SurfaceOf(f)))];
+            Point3D[] marks = Marks(face);
+            foreach ((Face own, Point3D[] others, FaceSurfaceAdaptor surface) in _again)
+            {
+                if (others.Length == marks.Length && marks.All(m => others.Any(o => Near(m, o)))
+                    && SpotsOn(face, new HashSet<Shape>(ShapeHasher.Instance)) is { Count: > 0 } spots && spots.All(s => Foot(surface, s.At, out Point2D uv, out Point3D foot, out _) && Near(s.At, foot)))
+                {
+                    return true;
+                }
+            }
+            return false;
+
+            static bool Near(in Point3D a, in Point3D b) => a.DistanceTo(b) <= 10 * Tolerance;
+
+            static Point3D[] Marks(Face face) => [.. face.AllEdges().Where(static e => !Tool.Degenerated(e)).SelectMany(static e =>
+            {
+                Tool.Range(e, out double first, out double last);
+                var curve = new EdgeCurveAdaptor(e);
+                return new[] { curve.Value(first), curve.Value((first + last) / 2), curve.Value(last) };
+            })];
+        }
+
+        private (Face Face, Point3D[] Marks, FaceSurfaceAdaptor Surface)[]? _again;
+
         // What the result has of a face
         public IEnumerable<Face> Left(Face face) => Under(face, out Placement place).Where(f => f.At.Equals(place)).Select(static f => f.Face);
 
