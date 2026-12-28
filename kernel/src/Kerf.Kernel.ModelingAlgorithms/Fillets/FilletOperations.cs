@@ -1304,7 +1304,11 @@ public static class FilletOperations
                     if (options.CheckResult && specs.Length > 1 && FilletLimits.ChamfersOverlap(solid, Asked(), options.Mode != ChamferMode.ByDistances) is { } apart)
                     {
                         Diagnostic both = FilletLimits.OverlapFailure([.. specs.Select(static s => s.Edge)], apart, "chamfer", "length");
-                        return new EngineOutcome(false, static () => default, Failure: both, MoreFailures: [both]);
+
+                        // Past a face's width as well, that and the most that fits come first
+                        return FilletLimits.Judge(solid, specs, options) is { Above: true } past && FilletLimits.TooLarge(past, specs) is { } wide
+                            ? new EngineOutcome(false, static () => default, Failure: wide, MoreFailures: [wide, both])
+                            : new EngineOutcome(false, static () => default, Failure: both, MoreFailures: [both]);
                     }
 
                     // Every edge of the contours, with its own spec, or its chain's, and the face its first length is on
