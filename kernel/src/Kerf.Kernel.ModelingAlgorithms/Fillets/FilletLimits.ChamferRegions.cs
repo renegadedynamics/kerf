@@ -175,7 +175,7 @@ internal static partial class FilletLimits
 
     /// <summary>What a chamfer comes to where its region doesn't build it, and null where the region isn't asked for. It's asked for where the chamfer was
     /// refused, but not for its work limit or an edge left out; where it was built with an edge shorter than the tolerance, the strip of a face used
-    /// up but for a hair; and where it was built with a corner it takes away left standing, which is wrong, so that comes to a refusal (89605).</summary>
+    /// up but for a hair; where it runs on past its edge's end into a wall, which the region stops at (87801, 87802); and where it was built with a corner it takes away left standing, which is wrong, so that comes to a refusal (89605).</summary>
     internal static Result<ShapeWithHistory<Shape>>? RegionAsked(Shape shape, EdgeChamfer[] specs, Result<ShapeWithHistory<Shape>> chamfered)
     {
         if (chamfered.IsFailure)
@@ -185,6 +185,10 @@ internal static partial class FilletLimits
         if (LeavesCorner(shape, specs, chamfered.Value.Shape))
         {
             return Result<ShapeWithHistory<Shape>>.Failure([Diagnostic.Error(FilletDiagnostics.Failed, "The chamfer couldn't be built: a corner of the part where its edges end was left standing.")]);
+        }
+        if (chamfered.Diagnostics.Any(static d => d.Code == FilletDiagnostics.PastEdgeEnd))
+        {
+            return chamfered;
         }
         var known = new HashSet<Shape>(shape.AllEdges().Select(static e => (Shape)e), ShapeHasher.Instance);
         return chamfered.Value.Shape.AllEdges().Any(e => !known.Contains(e) && ShortEdge(e, Tolerance)) ? chamfered : default(Result<ShapeWithHistory<Shape>>?);
@@ -890,7 +894,7 @@ internal static partial class FilletLimits
             bool known = false;
             for (int i = 0; i < chamfers.Length; i++)
             {
-                if (region.Bevels[i].Holds(face, 10 * tolerance))
+                if (Owns(region, i, face, 10 * tolerance))
                 {
                     chamfers[i].Add(face);
                     known = true;
@@ -950,9 +954,10 @@ internal static partial class FilletLimits
             history.Merge(joined, keepsMakers: true);
         }
         var sources = new List<(Shape Source, Func<Face, bool> IsNew)>();
-        foreach (Bevel bevel in region.Bevels)
+        for (int i = 0; i < region.Bevels.Length; i++)
         {
-            sources.Add((bevel.Corner.Edge, f => bevel.Holds(f, 10 * tolerance)));
+            int bevel = i;
+            sources.Add((region.Bevels[i].Corner.Edge, f => Owns(region, bevel, f, 10 * tolerance)));
         }
         foreach ((HalfSpace plane, Vertex vertex) in region.Triangles)
         {
@@ -966,6 +971,45 @@ internal static partial class FilletLimits
         // Into a space behind a wall (3185 builds that on straight chamfers with square ends, and only there): refused here
         Face[] own = [.. taken.AllFaces().Where(f => !region.Triangles.Any(t => Turned(t.Plane).Holds(f, 10 * tolerance)))];
         return Opens(shape, Faces([.. own]), cuts) ? null : done;
+    }
+
+    // Whether a face is a chamfer's. Arcs of one circle chamfered alike share a cone, so there the face has a contact along the arc's own piece too
+    private static bool Owns(TakenRegion region, int bevel, Face face, double tolerance)
+    {
+        Bevel own = region.Bevels[bevel];
+        if (!own.Holds(face, tolerance) || !own.IsArc || !region.Bevels.Where((other, i) => i != bevel && other.IsArc && other.Holds(face, tolerance)).Any())
+        {
+            return own.Holds(face, tolerance);
+        }
+        var classifier = new SolidClassifier(region.Cells.First(c => !c.Solid.IsDefault && c.Bevels[0] == bevel).Solid);
+        foreach (Edge edge in face.AllEdges().Where(static e => !Tool.Degenerated(e)))
+        {
+            var curve = new EdgeCurveAdaptor(edge);
+            double first = curve.FirstParameter(), length = curve.LastParameter() - first;
+            Point3D[] points = [.. Enumerable.Range(1, 7).Select(k => curve.Value(first + (length * k / 8)))];
+            if (!points.All(p => OnContact(own, 0, p, tolerance)) && !points.All(p => OnContact(own, 1, p, tolerance)))
+            {
+                continue;
+            }
+            foreach (Point3D point in points)
+            {
+                classifier.Perform(point, tolerance);
+                if (classifier.State() != Containment.Out)
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    // Whether a point is on the circle an arc's chamfer meets one of its faces along
+    private static bool OnContact(Bevel arc, int side, in Point3D point, double tolerance)
+    {
+        Circle3D rim = arc.Cut.Rim!.Value;
+        var axis = new Line3D(rim.Axis);
+        Point3D contact = arc.ContactAt(side, 0);
+        return Math.Abs(axis.DistanceTo(point) - axis.DistanceTo(contact)) <= tolerance && Math.Abs(new Vector3D(contact, point).Dot(new Vector3D(rim.Axis.Direction))) <= tolerance;
     }
 
     // Whether a stretch of a contact is on the face it's meant to meet, as it was, to within the tolerance
@@ -1019,16 +1063,7 @@ internal static partial class FilletLimits
     // faces and no face's end is in it, as past those an arc isn't cut
     private static bool OnContacts(List<Face> chamfer, Bevel bevel, Neighbours neighbours, double tolerance)
     {
-        Circle3D rim = bevel.Cut.Rim!.Value;
-        var axis = new Line3D(rim.Axis);
-        Vector3D up = new(rim.Axis.Direction);
-        var contacts = new (double Radius, double Height)[2];
         var met = new bool[2];
-        for (int side = 0; side < 2; side++)
-        {
-            Point3D p = bevel.ContactAt(side, 0);
-            contacts[side] = (axis.DistanceTo(p), new Vector3D(rim.Origin, p).Dot(up));
-        }
         Plane3D[] ends = [.. bevel.Corner.Edge.AllVertices().SelectMany(v => neighbours.Faces(v)).Where(f => !f.IsSame(bevel.Corner.One.Face) && !f.IsSame(bevel.Corner.Two.Face))
                                   .Where(f => neighbours.Normal(f) is not null).Select(static f => new FaceSurfaceAdaptor(f).Plane()),
                               .. bevel.Corner.Edge.AllVertices().Select(v => new Plane3D(Tool.Pnt(v), new Direction3D(Leaving(bevel.Corner.Edge, v))))];
@@ -1040,8 +1075,7 @@ internal static partial class FilletLimits
             bool on = false;
             for (int side = 0; side < 2; side++)
             {
-                (double radius, double height) = contacts[side];
-                if (points.All(p => Math.Abs(axis.DistanceTo(p) - radius) <= tolerance && Math.Abs(new Vector3D(rim.Origin, p).Dot(up) - height) <= tolerance))
+                if (points.All(p => OnContact(bevel, side, p, tolerance)))
                 {
                     met[side] = on = true;
                 }

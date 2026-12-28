@@ -1146,10 +1146,10 @@ public static class FilletOperations
             using Kerf.Engine.Construction.Surfaces.ConstrainedFilling.Remembering corners = Kerf.Engine.Construction.Surfaces.ConstrainedFilling.Remember();
             Result<ShapeWithHistory<Shape>> chamfered = Chamfered(solid, given, faces, () => cut = true);
             using Cancellation.Scope heeded = Cancellation.Enter(Cancellation.Effective(cancellationToken)); // for the checks, as a fillet's
-            Result<ShapeWithHistory<Shape>> held = Held(chamfered, cut);
+            Result<ShapeWithHistory<Shape>> held = Held(given, chamfered, cut);
             return options.CheckResult && FilletLimits.RegionAsked(solid, given, held) is { } otherwise ? ByRegion(otherwise) : held;
 
-            Result<ShapeWithHistory<Shape>> Held(Result<ShapeWithHistory<Shape>> made, bool cut) => !options.CheckResult ? made
+            Result<ShapeWithHistory<Shape>> Held(EdgeChamfer[] given, Result<ShapeWithHistory<Shape>> made, bool cut) => !options.CheckResult ? made
                 : FilletLimits.WithFeatures(solid, made, new FilletLimits.Asked(
                     [.. given.Select(static s => s.Edge)],
                     new FilletLimits.ChamferKind(solid, given, options),
@@ -1166,18 +1166,26 @@ public static class FilletOperations
             // CRN; decisions 89601 and 89604)
             Result<ShapeWithHistory<Shape>> ByRegion(Result<ShapeWithHistory<Shape>> refused)
             {
+                if (Region(given) is { IsSuccess: true } built)
+                {
+                    return built;
+                }
+
+                // The most that fits is said only where that length passes every check too
+                return refused.IsSuccess || FilletLimits.MostByRegion(solid, given, faces, options, refused) is not { } tooLarge || !tooLarge.TryGetValue(DiagnosticValue.Limit, out double most)
+                    || Region([.. given.Select(s => s with { Distance = most, SecondDistance = null })]).IsFailure ? refused
+                    : refused.TryGetInvalid(out ShapeWithHistory<Shape>? broken) ? Result<ShapeWithHistory<Shape>>.Invalid(broken, [tooLarge, .. refused.Diagnostics])
+                    : Result<ShapeWithHistory<Shape>>.Failure([tooLarge, .. refused.Diagnostics]);
+            }
+
+            Result<ShapeWithHistory<Shape>> Region(EdgeChamfer[] given)
+            {
                 Result<ShapeWithHistory<Shape>> region = EngineOperation.Run<Shape>(_ => FilletLimits.ChamferByRegion(solid, given, faces, options) ?? new EngineOutcome(false, static () => default), ChamferFailureDefault,
                     progress, cancellationToken, "The chamfer's result",
                     made => Validity.ToleranceProblem(made, ToleranceLimit(solid, given.Max(static s => Math.Max(s.Distance, s.SecondDistance ?? 0.0))), "The chamfer's result")
                             ?? EdgeCrossings.Problem(solid, made, "The chamfer's result", FilletDiagnostics.SelfIntersecting)
                             ?? FilletLimits.VolumeChangeProblem(solid, made, FilletLimits.ChamferReaches(solid, given, options), "The chamfer's result", "a chamfer of these lengths", flatFacesOnly: true));
-                if (region.IsSuccess && Held(region, true) is { IsSuccess: true } built)
-                {
-                    return built;
-                }
-                return refused.IsSuccess || FilletLimits.MostByRegion(solid, given, faces, options, refused) is not { } tooLarge ? refused
-                    : refused.TryGetInvalid(out ShapeWithHistory<Shape>? broken) ? Result<ShapeWithHistory<Shape>>.Invalid(broken, [tooLarge, .. refused.Diagnostics])
-                    : Result<ShapeWithHistory<Shape>>.Failure([tooLarge, .. refused.Diagnostics]);
+                return region.IsSuccess ? Held(given, region, true) : region;
             }
 
             // The chamfer by ChFi3d and Kerf's constructions beside it. volume: the shape's, where it's known. regionCut: called where its own region is cut from the shape, as a

@@ -8,4 +8,5 @@
 - **A refusal of one length gives the most that fits in more cases** (decision 89604), and that length builds.
 - **Results change:** a chamfer within the tolerance of its limit on an arc's wall gave a strip less than 1e-7 wide, and now gives none. Two chamfers a hair
   past where they reach a leaning face's corner could leave that corner standing, a wrong part; they now give the right one or are refused (decision 89605).
+  Some chamfers that ran on past their edge's end into a wall, with a warning, as in lofted pockets with a sloping floor, now stop at it (decision 89606).
 - **Not changed:** past the end of a face a chamfer is refused, except where it was built before (decision 89602).

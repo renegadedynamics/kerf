@@ -330,4 +330,70 @@ public class ChamferRegionTests
         Edge arc = disc.AllEdges().Single(e => e.AllVertices().All(static v => v.Point.Z == 1) && new Kerf.Engine.Topology.Adaptors.EdgeCurveAdaptor(e).GetType() == CurveKind.Circle);
         Assert.True(disc.Chamfer([arc], 1).IsFailure);
     }
+
+    // A 10 x 10 pocket with upright walls and a floor that slopes, 1.5 deep at y = 5 and 2.5 at y = -5: the chamfer ends at the walls (87801). With the walls splines
+    // it ran on past the edge's end into the block, 9 too much, and the refusal of 1.7 sent the caller there (attack 2)
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_chamfer_down_to_a_sloping_floors_high_corner_stops_at_the_walls(bool lofted)
+    {
+        Point3D[] p = [new(-5, -5, 7.5), new(5, -5, 7.5), new(5, 5, 8.5), new(-5, 5, 8.5), new(-5, -5, 10), new(5, -5, 10), new(5, 5, 10), new(-5, 5, 10)];
+        Shape hollow = lofted
+            ? Sweeps.Loft([Wire.Polygon(p[..4], closed: true).Value, Wire.Polygon(p[4..], closed: true).Value], new LoftOptions { Ruled = true }).Value.Shape
+            : ChamferConvexTests.Polyhedron(p, [0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]);
+        Shape part = Block(-12, -12, 0, 12, 12, 10).Cut(hollow).Value.Shape;
+        Edge[] rim = [At(part, 5, 0, 10)];
+        Assert.Equal(5548.75, part.Chamfer(rim, 1.5).Value.Shape.IntegrateVolume().Value, 1e-6);
+        Assert.Empty(part.Chamfer(rim, 1.5).Diagnostics);
+        if (lofted)
+        {
+            Refused(part, rim, 1.7, 1.5); // between planes 1.7 was built before, as far as the floor, and still is
+        }
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void The_arcs_of_one_circle_are_chamfered_each_to_its_own_ends(double d)
+    {
+        // A disc of radius 10, 2 high, cut square at 7.5: each arc's cut by shells
+        Shape part = Solid.Cylinder(10, 2, new Frame3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1))).Value.Shape;
+        foreach (Shape off in new[] { Block(7.5, -20, -1, 20, 20, 3), Block(-20, -20, -1, -7.5, 20, 3), Block(-20, 7.5, -1, 20, 20, 3), Block(-20, -20, -1, 20, -7.5, 3) })
+        {
+            part = part.Cut(off).Value.Shape;
+        }
+        double whole = 2 * ((100 * Math.PI) - (4 * ((100 * Math.Acos(0.75)) - (7.5 * Math.Sqrt(100 - 56.25))))), one = 0;
+        const int n = 20000;
+        for (int i = 0; i < n; i++)
+        {
+            double u = d * (i + 0.5) / n, at = 10 - u;
+            one += (d - u) * ((Math.PI / 2) - (2 * Math.Acos(7.5 / at))) * at * d / n;
+        }
+        Edge[] arcs = [.. part.AllEdges().Where(e => e.AllVertices().All(static v => v.Point.Z == 2) && new Kerf.Engine.Topology.Adaptors.EdgeCurveAdaptor(e).GetType() == CurveKind.Circle)];
+        foreach (int count in new[] { 1, 2, 4 }.Where(k => k <= arcs.Length))
+        {
+            Assert.Equal(whole - (count * one), part.Chamfer(arcs[..count], d).Value.Shape.IntegrateVolume().Value, 1e-5);
+        }
+    }
+
+    [Theory]
+    [InlineData(2.5)]
+    [InlineData(3)]
+    [InlineData(4)]
+    public void An_arc_past_the_end_of_its_wall_is_refused_beside_another_of_its_circle_that_fits(double d)
+    {
+        // A disc 4 high between two planes that meet under its left arc, whose wall is 2 deep there
+        Shape part = Solid.Cylinder(10, 4, new Frame3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1))).Value.Shape;
+        foreach (int side in new[] { 1, -1 })
+        {
+            Point3D At(double x, double z, double? y = null) => new(x, side * (y ?? ((0.5 * z) + (0.1 * x))), z);
+            Point3D[] p = [At(-20, -1), At(20, -1), At(20, -1, 40), At(-20, -1, 40), At(-20, 5), At(20, 5), At(20, 5, 40), At(-20, 5, 40)];
+            int[][] faces = [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]];
+            part = part.Cut(ChamferConvexTests.Polyhedron(p, side > 0 ? faces : [.. faces.Select(static f => f.Reverse().ToArray())])).Value.Shape;
+        }
+        Edge[] arcs = [.. part.AllEdges().Where(e => e.AllVertices().All(static v => Math.Abs(v.Point.Z - 4) < 1e-9) && new Kerf.Engine.Topology.Adaptors.EdgeCurveAdaptor(e).GetType() == CurveKind.Circle)];
+        Assert.True(arcs.Length >= 2);
+        Assert.True(part.Chamfer(arcs, d).IsFailure);
+    }
 }
