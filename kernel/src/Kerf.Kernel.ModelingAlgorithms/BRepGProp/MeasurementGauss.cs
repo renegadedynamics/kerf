@@ -75,6 +75,9 @@ internal sealed partial class MeasurementGauss
     // Kerf (decision 89216): the most splits of an arc past its own intervals, if it has fewer, and of a line, across
     private const int SplitsAcross = 32;
 
+    // And how many lines may miss for all that before the face is integrated along
+    private const int MostLost = 8;
+
     // For the tests (decision 3091), on this thread, counted only while s_counting is set (a static read, nothing else, in
     // production): the passes whose target the face's own size raised and kept, the passes integrated again unseeded, and
     // the boundary intervals integrated in all
@@ -772,7 +775,15 @@ internal sealed partial class MeasurementGauss
         // So that their sum meets the precision, each arc is held to its share of it, and the lines to a tenth, against the largest
         // line met, by the sum over their own intervals. Where that takes many splits the face is integrated along, as before
         bool summed = surface.Across, missed = false;
+        int lost = 0;
         double withinLines = 0.0, errorSum = 0.0, largestLine = 0.0, share = summed ? 0.9 / Max(1, surface.ArcCount) : 0.9;
+        for (int part = 1; summed && part <= 3; part++)
+        {
+            // From the first line on: an arc beside the face's first V, met first, was held to the size of its own lines, nought
+            Inertia line = Line(surface, uSpans, location, isByPoint, coeff, GaussRule.Of(nbUGaussP[0]), bu1, bu2, bv1 + 0.25 * part * (bv2 - bv1));
+            largestLine = Max(largestLine, Math.Abs(line.Mass));
+        }
+
 
         // Kerf (decision 3091): whether the face's own size has been worked out for the least error target of its arcs, and
         // the fixed figure that raised the target (0 where it didn't)
@@ -1005,7 +1016,7 @@ internal sealed partial class MeasurementGauss
 
                                     if (summed)
                                     {
-                                        uMaxSubs = Min(uMaxSubs, iUSubEnd + SplitsAcross);
+                                        uMaxSubs = Min(uMaxSubs, iUSubEnd + (lost > MostLost ? 1 : SplitsAcross));
                                     }
 
                                     MeasurementGauss.InitMass(0.0, 1, uMaxSubs, inertiaU);
@@ -1041,6 +1052,8 @@ internal sealed partial class MeasurementGauss
                                                 --ju;
                                                 if (summed)
                                                 {
+                                                    // Lines no splitting brings within: the rest are not split
+                                                    lost++;
                                                     break;
                                                 }
 
@@ -1318,7 +1331,9 @@ internal sealed partial class MeasurementGauss
                             epsL = share * Eps;
                         }
                     }
-                } while ((errorL - epsL > 0.0 && isVerifyComputation) || kLEnd == 1);
+                } while ((errorL - epsL > 0.0 && isVerifyComputation && lost <= MostLost) || kLEnd == 1);
+
+                missed |= lost > MostLost;
 
                 for (i = 1; i <= jl; i++)
                 {

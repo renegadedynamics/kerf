@@ -17,7 +17,7 @@ internal sealed partial class MeasurementGauss
     private const double RunReach = 0.25;
 
     // How often an interval that misses its share is halved
-    private const int MostHalvings = 8;
+    private const int MostHalvings = 16;
 
     // How many more points a short line, and the arc, may have than the least
     private const int MostMorePoints = 3;
@@ -95,7 +95,7 @@ internal sealed partial class MeasurementGauss
 
         double enough = 0.25 * share * Math.Max(least, Math.Abs(lines.Mass) * epsilon);
         int samples = Math.Min(32, intervals / 16);
-        for (int more = 0; Sampled(runs, ends, samples) > enough;)
+        for (int more = 0; !Sampled(runs, ends, samples, enough);)
         {
             spent += samples * PerInterval(along, near);
             (along, near) = more % 2 == 0 ? (along, near + 1) : (along + 1, near);
@@ -160,38 +160,41 @@ internal sealed partial class MeasurementGauss
                 return false;
             }
 
-            // An interval long beside the rest, or a bend in the arc, in halves
-            while (close > 0.5 * allowed)
+            // An interval long beside the rest, or a bend in the arc, in halves: the furthest off first, no more than need be
+            while (close > 0.8 * allowed)
             {
-                double each = 0.25 * allowed / pieces.Count;
-                int count = pieces.Count;
-                bool halved = false;
-                close = 0.0;
-                for (int i = 0; i < count; i++)
+                pieces.Sort((x, y) => y.Error.CompareTo(x.Error));
+                int halve = 0;
+                double left = close;
+                for (; halve < pieces.Count && left > 0.4 * allowed; halve++)
                 {
-                    var (from, to, u0, halvings, piece, off) = pieces[i];
-                    if (off > each && halvings < MostHalvings)
-                    {
-                        spent += 2 * perInterval;
-                        if (spent > room)
-                        {
-                            return false;
-                        }
-
-                        halved = true;
-                        double middle = 0.5 * (from + to);
-                        Inertia first = FromItsLine(runs, from, middle, u0, out double e1), second = FromItsLine(runs, middle, to, u0, out double e2);
-                        pieces[i] = (from, middle, u0, halvings + 1, first, e1);
-                        pieces.Add((middle, to, u0, halvings + 1, second, e2));
-                        off = e1 + e2;
-                    }
-
-                    close += off;
+                    left -= pieces[halve].Error;
                 }
 
-                if (!halved)
+                spent += 2 * halve * perInterval;
+                if (spent > room)
                 {
                     return false;
+                }
+
+                for (int i = 0; i < halve; i++)
+                {
+                    (double from, double to, double u0, int halvings, _, _) = pieces[i];
+                    if (halvings == MostHalvings)
+                    {
+                        return false;
+                    }
+
+                    double middle = 0.5 * (from + to);
+                    Inertia first = FromItsLine(runs, from, middle, u0, out double e1), second = FromItsLine(runs, middle, to, u0, out double e2);
+                    pieces[i] = (from, middle, u0, halvings + 1, first, e1);
+                    pieces.Add((middle, to, u0, halvings + 1, second, e2));
+                }
+
+                close = 0.0;
+                foreach (var piece in pieces)
+                {
+                    close += piece.Error;
                 }
             }
 
@@ -256,8 +259,8 @@ internal sealed partial class MeasurementGauss
         return intervals * perInterval + runs * lines / Samples <= 0.5 * intervals * ordinary / Samples;
     }
 
-    // What the short lines of so many of the intervals miss, for all of them; the few worst left out, as those are halved
-    private double Sampled(in Runs runs, List<(int From, int To, double U0)> ends, int samples)
+    // Whether the short lines miss no more than that, by so many of the intervals; four times that with the few worst, as those are halved
+    private bool Sampled(in Runs runs, List<(int From, int To, double U0)> ends, int samples, double enough)
     {
         var misses = new double[samples];
         int intervals = runs.L.Length() - 1, run = 0;
@@ -273,7 +276,8 @@ internal sealed partial class MeasurementGauss
         }
 
         Array.Sort(misses);
-        return misses.AsSpan(0, samples - samples / 16).ToArray().Sum() * intervals / samples;
+        double each = enough * samples / intervals;
+        return misses.Take(samples - samples / 16).Sum() <= each && misses.Sum() <= 4 * each;
     }
 
     // The evaluations of the surface an interval's short lines take, at both orders
