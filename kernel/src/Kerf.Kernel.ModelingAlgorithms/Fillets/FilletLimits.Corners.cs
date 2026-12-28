@@ -234,16 +234,24 @@ internal static partial class FilletLimits
         return new MakeSolid(shell).Shape();
     }
 
-    /// <summary>The ball pivoting on a re-entrant edge, between two selected edges whose sides are square to their common face: the
-    /// section of either, turned about the edge through the angle outside the corner.</summary>
-    private sealed record Pivot(Vertex Vertex, Point3D At, Direction3D Up, Direction3D StartOut, double Turn, double R)
+    /// <summary>The ball pivoting on an edge, between two selected edges whose sides are square to their common face: the section of
+    /// either, turned about the edge through the angle outside the corner. The ball is under the face at a re-entrant corner of it, where
+    /// what is outside the ball goes, and on it at the foot of a wall's sharp edge, where that is added (decision 88707).</summary>
+    /// <param name="Vertex">The corner.</param>
+    /// <param name="At">Where it is.</param>
+    /// <param name="Away">Along the edge turned about, from the ball's side of the common face to the other.</param>
+    /// <param name="StartOut">From the corner across the one edge's section, on the common face.</param>
+    /// <param name="Turn">The angle turned through, about <paramref name="Away"/>.</param>
+    /// <param name="R">The radius.</param>
+    /// <param name="Adds">Whether it is added.</param>
+    private sealed record Pivot(Vertex Vertex, Point3D At, Direction3D Away, Direction3D StartOut, double Turn, double R, bool Adds)
     {
         // A section r by r, with the corner on the axis
         public double Volume => Turn * R * R * R * (5.0 / 6 - Math.PI / 4);
 
         public double AreaChange => Turn * R * R * (Math.PI / 2 - 1 - 0.5);
 
-        private Point3D Centre => At.Translated(new Vector3D(StartOut) * R + new Vector3D(Up) * -R);
+        private Point3D Centre => At.Translated(new Vector3D(StartOut) * R + new Vector3D(Away) * -R);
 
         public bool IsNewFace(FaceSurfaceAdaptor surface)
         {
@@ -252,25 +260,33 @@ internal static partial class FilletLimits
                 return false;
             }
             Torus3D torus = surface.Torus();
-            Point3D foot = At.Translated(new Vector3D(Up) * -R);
+            Point3D foot = At.Translated(new Vector3D(Away) * -R);
             return Math.Abs(torus.MinorRadius - R) <= Tolerance && Math.Abs(torus.MajorRadius - R) <= Tolerance && torus.Origin.DistanceTo(foot) <= Tolerance;
         }
 
         public Shape Tool()
         {
-            Vector3D up = new(Up), start = new(StartOut);
+            Vector3D up = new(Away), start = new(StartOut);
             Point3D below = At.Translated(up * -R), onTop = At.Translated(start * R), above = onTop.Translated(up * R), overAxis = At.Translated(up * R);
             Point3D centre = Centre;
             var wire = new MakeWire();
-            wire.Add(ArcOnTorusFrame(centre, StartOut, Up, R, onTop, below));
-            wire.Add(new MakeEdge(below, overAxis).Edge());
-            wire.Add(new MakeEdge(overAxis, above).Edge());
-            wire.Add(new MakeEdge(above, onTop).Edge());
-            Direction3D normal = new(new Vector3D(Up).Cross(start));
+            wire.Add(ArcOnTorusFrame(centre, StartOut, Away, R, onTop, below));
+            if (Adds) // flush with the common face
+            {
+                wire.Add(new MakeEdge(below, At).Edge());
+                wire.Add(new MakeEdge(At, onTop).Edge());
+            }
+            else
+            {
+                wire.Add(new MakeEdge(below, overAxis).Edge());
+                wire.Add(new MakeEdge(overAxis, above).Edge());
+                wire.Add(new MakeEdge(above, onTop).Edge());
+            }
+            Direction3D normal = new(up.Cross(start));
             Face section = new MakeFace(new Plane3D(At, normal), wire.Wire()).Face();
-            var axis = new Axis3D(At, Up);
+            var axis = new Axis3D(At, Away);
             Shape tool = new ApiMakeRevol(section, axis, Turn).Shape();
-            return PutOnTorus(tool, below, Up, StartOut, R, R);
+            return PutOnTorus(tool, below, Away, StartOut, R, R);
         }
     }
 
@@ -279,7 +295,8 @@ internal static partial class FilletLimits
     /// <param name="On">The contact's distance on their common face.</param>
     /// <param name="Dihedral">The angle of each corner.</param>
     /// <param name="Crossing">The angle between the edges on that face.</param>
-    private sealed record Mitre(double R, double On, double Dihedral, double Crossing)
+    /// <param name="Adds">Whether the prisms are added.</param>
+    private sealed record Mitre(double R, double On, double Dihedral, double Crossing, bool Adds)
     {
         // Gauss-Legendre on [-1, 1]. Strips of depth t overlap in a parallelogram of their two widths: a smooth integrand by the arc's angle
         private static readonly double[] Nodes = [0.1252334085114689, 0.3678314989981802, 0.5873179542866175, 0.7699026741943047, 0.9041172563704749, 0.9815606342467192];
@@ -429,7 +446,8 @@ internal static partial class FilletLimits
         }
 
         double volume = prisms.Where(static p => !p.IsEmpty).Sum(static p => (p.Cut.Corner.IsConvex ? -1 : 1) * p.Volume)
-                        - balls.Values.Sum(static b => b.Volume) - pivots.Values.Sum(static p => p.Volume) + mitres.Values.Sum(static m => m.Volume);
+                        - balls.Values.Sum(static b => b.Volume) + pivots.Values.Sum(static p => p.Adds ? p.Volume : -p.Volume)
+                        + mitres.Values.Sum(static m => m.Adds ? -m.Volume : m.Volume);
         double area = prisms.Sum(static p => p.AreaChange) // With no length left, there's still what a free end's face loses
                       + balls.Values.Sum(static b => b.AreaChange) + pivots.Values.Sum(static p => p.AreaChange) + mitres.Values.Sum(static m => m.AreaChange);
 
@@ -477,8 +495,8 @@ internal static partial class FilletLimits
         // All that's cut, then all that's added, as they stand on what the other left. These two Booleans are nearly all of the
         // construction's cost (over 90% of its bytes where the ball pivots, unit 19F), so they run in parallel, which gives the same
         // result; a corner's tool is small, and is made serially
-        Shape[] cuts = [.. prisms.Where(static p => !p.IsEmpty && p.Cut.Corner.IsConvex).Select(static p => p.Tool()), .. balls.Values.Select(static b => b.Tool()), .. pivots.Values.Select(static p => p.Tool())];
-        Shape[] adds = [.. prisms.Where(static p => !p.IsEmpty && !p.Cut.Corner.IsConvex).Select(static p => p.Tool())];
+        Shape[] cuts = [.. prisms.Where(static p => !p.IsEmpty && p.Cut.Corner.IsConvex).Select(static p => p.Tool()), .. balls.Values.Select(static b => b.Tool()), .. pivots.Values.Where(static p => !p.Adds).Select(static p => p.Tool())];
+        Shape[] adds = [.. prisms.Where(static p => !p.IsEmpty && !p.Cut.Corner.IsConvex).Select(static p => p.Tool()), .. pivots.Values.Where(static p => p.Adds).Select(static p => p.Tool())];
         Shape result = shape;
         History history = new();
         if (cuts.Length > 0)
@@ -544,7 +562,7 @@ internal static partial class FilletLimits
             case 2:
             {
                 Corner other = selected.First(c => !c.Edge.IsSame(own));
-                if (!corner.IsConvex || !other.IsConvex)
+                if (corner.IsConvex != other.IsConvex)
                 {
                     return null;
                 }
@@ -571,21 +589,25 @@ internal static partial class FilletLimits
                     {
                         // From the one edge's section to the other's, on the side the material is: the turn outside the corner
                         double turn = common.Inward.AngleRadiansTo(otherCommon.Inward);
-                        Direction3D up = common.Normal;
+                        Direction3D up = corner.IsConvex ? common.Normal : common.Normal.Reversed();
                         Direction3D start = common.Inward;
                         Vector3D swung = new Vector3D(up).Cross(new Vector3D(start));
                         if (swung.Dot(new Vector3D(otherCommon.Inward)) < 0)
                         {
                             start = otherCommon.Inward;
                         }
-                        pivots[vertex] = new Pivot(vertex, here, up, start, turn, r);
+                        pivots[vertex] = new Pivot(vertex, here, up, start, turn, r, Adds: !corner.IsConvex);
                     }
                     return new PrismEnd(EndKind.Square, at, along);
+                }
+                if (!corner.IsConvex && Math.Abs(otherBeside.Normal.Dot(along)) < 1 - 1e-9)
+                {
+                    return null; // What's added ends square
                 }
                 if (!mitres.ContainsKey(vertex))
                 {
                     double crossing = new Direction3D(runs).AngleTo(new Direction3D(new Vector3D(here, corner.Start.DistanceTo(here) < corner.End.DistanceTo(here) ? corner.End : corner.Start))).Radians;
-                    mitres[vertex] = new Mitre(r, r * corner.ContactPerRadius, corner.Angle, crossing);
+                    mitres[vertex] = new Mitre(r, r * corner.ContactPerRadius, corner.Angle, crossing, Adds: !corner.IsConvex);
                 }
                 _ = beside;
                 return new PrismEnd(EndKind.Mitre, at, otherBeside.Normal);

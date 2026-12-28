@@ -13,3 +13,14 @@
   a bore.
 - **Chamfers of a convex and a concave edge that end together there are refused** (`fillet.tangent-end`), and the
   message says to chamfer the convex edge first: the two orders give different solids.
+
+### Fixed: the foot of a square boss, and a top edge that runs on along a foot's round (lane RCF, round 2)
+
+- **Fixed: the foot of a boss with sharp uprights is rounded all the way round** (issue 211; kernel decision 88707). Two foot edges that meet at a
+  sharp upright were refused at every radius. Now the round turns about the upright, a part of a ring, as the ball does: a 30 x 20 boss on a
+  plate gains 21.761369 at radius 1, which is the figure by hand. For walls square to the face they stand on and one radius, whatever the
+  outline (128 tried, all right).
+- **Where walls lean or the radii differ it is still refused, and the message now names the corner and says what helps** (kernel decision 88708):
+  round the upright first, by a little.
+- **Fixed: a top edge that ends on the round at a boss's foot now builds where the body came from a file or was cleaned** (kernel decision 88706).
+  The same body as first built was already right.

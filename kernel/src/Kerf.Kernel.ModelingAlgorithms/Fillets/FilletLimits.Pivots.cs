@@ -70,16 +70,27 @@ internal static partial class FilletLimits
         }
         if (pivots.Count > 0)
         {
-            refused = PivotRefusal(pivots[0], specs);
+            refused = PivotRefusal(shape, pivots[0], specs);
         }
         return null;
     }
 
     /// <summary>Where ChFi3d has refused edges of which two meet round a re-entrant corner, along edges that are straight though held as splines,
-    /// as a loft's: the reason, which is the one the same body of planes and lines gets; else null (decision 87311).</summary>
-    public static Diagnostic? RefusedAtPivot(Shape shape, EdgeFillet[] specs) =>
-        Safely(() => specs.Length > 1 && ReentrantPairs(shape, specs, asSplines: true).Find(static p => new[] { p.One, p.Other }.Any(static e => new EdgeCurveAdaptor(e).GetType() != CurveKind.Line)) is { One.IsDefault: false } first
-            ? new EngineOutcome(false, static () => default, Failure: PivotRefusal(first, specs)) : null)?.Failure;
+    /// as a loft's: the reason, which is the one the same body of planes and lines gets; else null (decision 87311). And where the edges are the
+    /// foot of a wall's sharp edge, as a square boss's, straight or held as splines (decision 88707).</summary>
+    public static Diagnostic? RefusedAtPivot(Shape shape, EdgeFillet[] specs) => Safely(() =>
+    {
+        if (specs.Length < 2)
+        {
+            return null;
+        }
+        var neighbours = new Neighbours(shape);
+        return ReentrantPairs(shape, specs, asSplines: true).Find(p => AtFoot(neighbours, p) || new[] { p.One, p.Other }.Any(static e => new EdgeCurveAdaptor(e).GetType() != CurveKind.Line)) is { One.IsDefault: false } first
+            ? new EngineOutcome(false, static () => default, Failure: PivotRefusal(shape, first, specs)) : null;
+    })?.Failure;
+
+    // Whether the ball that turns there stands on the face, not under it
+    private static bool AtFoot(Neighbours neighbours, (Point3D At, Edge One, Edge Other) pair) => IsConcave(neighbours, pair.One) && IsConcave(neighbours, pair.Other);
 
     /// <summary>A warning for each re-entrant corner that ChFi3d mitred along edges straight but held as splines: along lines it is refused or
     /// built by Kerf (decision 2559), but these have always been built, so they are, and said (decision 87311).</summary>
@@ -105,9 +116,16 @@ internal static partial class FilletLimits
         return warnings.ToImmutable();
     }
 
-    private static Diagnostic PivotRefusal((Point3D At, Edge One, Edge Other) pivot, EdgeFillet[] specs)
+    private static Diagnostic PivotRefusal(Shape shape, (Point3D At, Edge One, Edge Other) pivot, EdgeFillet[] specs)
     {
         (Point3D p, Edge one, Edge other) = pivot;
+        if (AtFoot(new Neighbours(shape), pivot))
+        {
+            return Diagnostic.Error(FilletDiagnostics.Failed, FormattableString.Invariant(
+                              $"The fillet couldn't be built at {LocalFrame.Said(p, Tidy)}, where two of its edges meet at the foot of a sharp edge that the ball has to turn about. ")
+                              + "It builds there with one radius on both edges, walls square to the face they stand on, and room on that face for the round. Otherwise, try a smaller radius, or round the sharp edge first, by a little, and then these edges.")
+                          .WithShapes([one, other]).WithValue("radius", specs.First(s => s.Edge.IsSame(one)).Radius);
+        }
         return Diagnostic.Error(FilletDiagnostics.Failed, FormattableString.Invariant(
                           $"The fillet couldn't be built: two of its edges meet round a re-entrant corner at {LocalFrame.Said(p, Tidy)}, ")
                           + "where the ball has to pivot, and OCCT's fillet mitres them there instead, taking off too much, while Kerf's construction "
