@@ -197,7 +197,49 @@ internal static partial class FilletLimits
         private (Face Face, Point3D[] Marks, FaceSurfaceAdaptor Surface)[]? _again;
 
         // What the result has of a face
-        public IEnumerable<Face> Left(Face face) => Under(face, out Placement place).Where(f => f.At.Equals(place)).Select(static f => f.Face);
+        public IReadOnlyList<Face> Left(Face face)
+        {
+            if (!_left.TryGetValue(face, out Face[]? left))
+            {
+                left = [.. Under(face, out Placement place).Where(f => f.At.Equals(place)).Select(static f => f.Face)];
+                _left[face] = left = left.Length > 0 ? left : [.. Remade(face)];
+            }
+            return left;
+        }
+
+        private readonly Dictionary<Shape, Face[]> _left = new(ShapeHasher.Instance);
+
+        // The same where a feature was put back with its surfaces made again: a face through the same points, some of it in the face as it was (decision 88406)
+        private IEnumerable<Face> Remade(Face face)
+        {
+            FaceSurfaceAdaptor surface = SurfaceOf(face);
+            Lazy<FClass2d> inside = new(() => new FClass2d(ShapeCasts.Face(face.Oriented(Orientation.Forward)), 1e-9), LazyThreadSafetyMode.None);
+            _spots ??= [.. shape.AllFaces().Select(static f => (f, SurfaceOf(f).GetType(), new Lazy<List<Spot>?>(() => SpotsOn(f, new HashSet<Shape>(ShapeHasher.Instance)), LazyThreadSafetyMode.None)))];
+            foreach ((Face own, SurfaceKind kind, Lazy<List<Spot>?> spots) in _spots)
+            {
+                if (kind == surface.GetType() && spots.Value is { Count: > 0 } on && Within(on))
+                {
+                    yield return own;
+                }
+            }
+
+            // The first point off the surface settles most
+            bool Within(List<Spot> on)
+            {
+                bool within = false;
+                foreach (Spot spot in on)
+                {
+                    if (!Foot(surface, spot.At, out Point2D uv, out Point3D foot, out _) || foot.DistanceTo(spot.At) > 10 * Tolerance)
+                    {
+                        return false;
+                    }
+                    within = within || inside.Value.Perform(uv) == Containment.In;
+                }
+                return within;
+            }
+        }
+
+        private (Face Face, SurfaceKind Kind, Lazy<List<Spot>?> Spots)[]? _spots;
 
         // The faces in the same surface
         private List<(Face Face, Placement At, Lazy<FClass2d> Inside)> Under(Face face, out Placement place)
@@ -537,7 +579,7 @@ internal static partial class FilletLimits
 
         Diagnostic Gone(Face face, in Point3D at, string what) =>
             Diagnostic.Error(FilletDiagnostics.ReachesFeature,
-                $"{Start(blend)}: {what} at {At(at)} would be left with part or all of its foot gone. A smaller {SizeName(blend)} may keep clear of it.")
+                $"{Start(blend)}: {what} at {At(at)} would be left with part or all of its foot gone.{KeepsClear(blend, at)}")
                 .WithShapes([.. blend.Edges.Select(static e => (Shape)e), face]);
 
         // Where the face stood on one beside the edges, if it did: at a concave edge, or as part of something that stands there
@@ -624,7 +666,7 @@ internal static partial class FilletLimits
                     if (made.State(new Spot(edge, at, Math.Max(Tolerance, Tool.Tolerance(edge)))) == Containment.Out)
                     {
                         return Diagnostic.Error(FilletDiagnostics.ReachesFeature,
-                            $"{Start(blend)}: the one standing on it at {At(at)} would be left with part or all of its foot gone. A smaller {SizeName(blend)} may keep clear of it.")
+                            $"{Start(blend)}: the one standing on it at {At(at)} would be left with part or all of its foot gone.{KeepsClear(blend, at)}")
                             .WithShapes([.. blend.Edges.Select(static e => (Shape)e), support]);
                     }
                 }
@@ -669,6 +711,19 @@ internal static partial class FilletLimits
         new BrepBuilder().MakeVertex(ref vertex, at, Tolerance);
         var distance = new DistanceShapeShape(vertex, edge);
         return distance.IsDone ? distance.Value() : 0;
+    }
+
+    // Nothing keeps clear of what comes to the edge itself
+    private static string KeepsClear(Asked blend, in Point3D at)
+    {
+        foreach (Edge edge in blend.Edges)
+        {
+            if (Distance(at, edge) <= 10 * Tolerance)
+            {
+                return "";
+            }
+        }
+        return $" A smaller {SizeName(blend)} may keep clear of it.";
     }
 
     private static string SizeName(Asked blend) => blend.What == "fillet" ? "radius" : "length";
@@ -1273,7 +1328,7 @@ internal static partial class FilletLimits
             ? $"and the {blend.What} {Overlapping}" : "would be left with part or all of its foot gone");
         bool known = limit is { } l && double.IsFinite(l) && l > Tolerance;
         // Above it a round can still build, its ball resting against the foot of what stands there (decisions 3186 and 86105)
-        said += !known ? $". A smaller {size} may keep clear of it."
+        said += !known ? $".{(limit is not <= Tolerance ? KeepsClear(blend, at) : "")}"
             : overlaps ? $". A {size} under {limit:G6} keeps clear of it."
             : blend.What == "fillet" && nearest.Stands ? $". A {size} under {limit:G6} keeps clear of it; one above that may still build where the round can rest against its foot."
             : $". A {size} under {limit:G6} keeps clear of it.";

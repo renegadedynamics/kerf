@@ -120,6 +120,20 @@ public class FilletBlendGateReviewTests
                 return (block, Solid.Cylinder(0.43, 1.72, new Frame3D(new Point3D(80, 0.86, 39.269), Direction3D.UnitX, Direction3D.UnitY)).Value.Shape, [(new(40, 0, 40), 1.72)]);
             case "plate over an inside edge, its end picked":
                 return (Prism(80, Corners((0, 0), (45, 0), (45, 12), (14, 12), (14, 45), (0, 45))), Block(14.5, 9, 79, 40, 12, 86), [(new(14, 12, 40), 4), (new(45, 5, 80), 1)]);
+            case "pin, an edge that meets the edge picked":
+                return (block, Solid.Cylinder(0.445, 2.48, new Frame3D(new Point3D(80, 0.8, 39.555), Direction3D.UnitX, Direction3D.UnitY)).Value.Shape, [(new(40, 0, 40), 1.16), (new(0, 0, 20), 1.16)]);
+            case "lug and a hole, three edges of a corner":
+                return (block.Cut(Solid.Cylinder(0.825, 8, new Frame3D(new Point3D(0, 1.58, 39.1), Direction3D.UnitX, Direction3D.UnitY)).Value.Shape).Value.Shape, Block(0, 30, 37.52, 1.53, 30.48, 39.06),
+                    [(new(0, 15, 40), 1.1), (new(0, 0, 20), 1.1), (new(40, 0, 40), 1.1)]);
+            case "low lug, two of its own edges picked":
+                return (block, Block(79, 0, 33, 86, 3.5, 38), [top, (new(83, 0, 33), 0.2), (new(86, 3.5, 35), 0.2)]);
+            case "level lug, two of its own edges picked":
+                return (block, Block(79, 2, 34, 86, 5, 40), [top, (new(83, 5, 40), 0.2), (new(86, 3, 34), 0.2)]);
+            case "small edge on an inside edge's lug":
+                return (Prism(80, Corners((0, 0), (60, 0), (60, 12), (14, 12), (14, 40), (0, 40))), Block(14, 8, 79, 18, 12, 84), [(new(14, 12, 40), 3), (new(14, 10, 80), 0.5)]);
+            case "small edge on a ledge past a rim":
+                return (Solid.Cylinder(30, 30, new Frame3D(new Point3D(0, 0, 0), Direction3D.UnitZ, Direction3D.UnitX)).Value.Shape.Cut(Block(18, -50, -1, 60, 50, 31)).Value.Shape,
+                    Block(17, -24, 0, 20, -18, 30), [(new(-30, 0, 30), 4), (new(19, -18, 30), 0.2)]);
             default:
                 throw new ArgumentOutOfRangeException(nameof(what));
         }
@@ -135,6 +149,10 @@ public class FilletBlendGateReviewTests
     [InlineData("ball")]
     [InlineData("pin")]
     [InlineData("plate over an inside edge, its end picked")]
+    [InlineData("pin, an edge that meets the edge picked")]
+    [InlineData("lug and a hole, three edges of a corner")]
+    [InlineData("low lug, two of its own edges picked")]
+    [InlineData("level lug, two of its own edges picked")]
     public void What_stands_past_an_end_doesnt_hide(string what)
     {
         (Shape body, Shape standing, (Point3D At, double Size)[] edges) = Case(what);
@@ -166,7 +184,8 @@ public class FilletBlendGateReviewTests
                 said++;
             }
         }
-        Assert.True(said > 0, "none built");
+        // The algorithm builds none of this one, with the second edge or without, and a cut would go on into the lug (88407)
+        Assert.True(said > 0 || what == "lug, its own edge picked", "none built");
     }
 
     /// <summary>The same parts with a blend that stays clear of what stands there say nothing.</summary>
@@ -175,6 +194,8 @@ public class FilletBlendGateReviewTests
     [InlineData("lug, its own edge picked", 1.5)]
     [InlineData("ball", 0.05)]
     [InlineData("pin", 0.05)]
+    [InlineData("small edge on an inside edge's lug", 3)]
+    [InlineData("small edge on a ledge past a rim", 4)]
     public void A_blend_clear_of_what_stands_past_its_end_says_nothing(string what, double size)
     {
         (Shape body, Shape standing, (Point3D At, double Size)[] edges) = Case(what);
@@ -182,5 +203,24 @@ public class FilletBlendGateReviewTests
         Result<ShapeWithHistory<Shape>> made = part.Fillet([.. edges.Select((e, i) => new EdgeFillet(EdgeAt(part, e.At), i == 0 ? size : e.Size))]);
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.DoesNotContain(made.Diagnostics, static d => d.Code == FilletDiagnostics.PastEdgeEnd);
+    }
+    /// <summary>A small edge on a lug past the end of a large one, not meeting it: the blend cut as a region took a notch of 6 x 6 x 6 from the block and the lug's end with it, as each edge's tool was let go on
+    /// past its end wherever that was behind the other's faces (decision 88407).</summary>
+    [Theory]
+    [InlineData("fillet")]
+    [InlineData("chamfer")]
+    public void One_edges_tool_isnt_let_go_on_behind_anothers_faces(string how)
+    {
+        Shape body = Block(0, 0, 0, 80, 30, 40), lug = how == "fillet" ? Block(79, 0.4, 36, 86, 3.5, 39.5) : Block(79, 1.5, 39, 83, 7, 40), part = body.Fuse(lug).Value.Shape.Simplify().Value.Shape;
+        Edge large = EdgeAt(part, new Point3D(40, 0, 40)), small = EdgeAt(part, how == "fillet" ? new Point3D(83, 3.5, 36) : new Point3D(81.5, 7, 39));
+        Result<ShapeWithHistory<Shape>> made = how == "fillet" ? part.Fillet([new EdgeFillet(large, 4), new EdgeFillet(small, 0.2)]) : part.Chamfer([EdgeChamfer.Symmetric(large, 4), EdgeChamfer.Symmetric(small, 0.2)]);
+        if (made.IsFailure)
+        {
+            // Neither is built by the algorithm
+            return;
+        }
+        double own = how == "fillet" ? (1 - Math.PI / 4) * 16 * 80 : 8 * 80, taken = Volume(part) - Volume(made.Value.Shape);
+        Assert.InRange(taken, 0.99 * own, own + 1 + Volume(lug.Cut(body).Value.Shape));
+        Assert.True(taken < own + 0.1 || made.Diagnostics.Any(static d => d.Code == FilletDiagnostics.PastEdgeEnd), $"{taken - own:G4} gone without a word");
     }
 }

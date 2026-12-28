@@ -1179,6 +1179,18 @@ internal static partial class FilletLimits
             return side * Math.Sign(edge) >= -tolerance * normal.Magnitude;
         }
 
+        // Whether a point behind both faces is in the section the cut takes, wherever along the edge: on the edge's side of the line between the contacts, and outside the round
+        public bool InSection(in Point3D p, double tolerance)
+        {
+            Point3D c1 = Contact1(Corner.Start), c2 = Contact2(Corner.Start), middle = Radius is null ? c1 : Centre(Corner.Start);
+            Direction3D across = new(new Vector3D(c1, c2)), along = Corner.Along;
+            bool turned = Rim is not null;
+            Vector3D In(in Vector3D v) => turned ? v : v - new Vector3D(along) * v.Dot(new Vector3D(along));
+            Vector3D towards = In(new Vector3D(c1, Corner.Start));
+            towards -= new Vector3D(across) * towards.Dot(new Vector3D(across));
+            return In(new Vector3D(c1, p)).Dot(towards) >= -tolerance * towards.Magnitude && (Radius is not { } r || In(new Vector3D(middle, p)).Magnitude >= r - tolerance);
+        }
+
         /// <summary>Whether a face of the result lies on the fillet's cylinder, or the chamfer's plane.</summary>
         public bool IsNewFace(Face face)
         {

@@ -52,6 +52,23 @@ internal static partial class FilletLimits
 
         private EdgeCurveAdaptor[]? _curves;
 
+        // How far from a wedge's edge any of what the face closes can be, with half as much again to spare: between two faces and this one, nothing is further off than the face's own border
+        public double Reach(Wedge wedge)
+        {
+            if (!_reaches.TryGetValue(wedge, out double reach))
+            {
+                foreach (EdgeCurveAdaptor curve in Curves)
+                {
+                    double first = curve.FirstParameter(), last = curve.LastParameter();
+                    reach = Math.Max(reach, Math.Max(Distance(curve.Value(first), wedge.Edge), Math.Max(Distance(curve.Value((first + last) / 2), wedge.Edge), Distance(curve.Value(last), wedge.Edge))));
+                }
+                _reaches[wedge] = reach = 1.5 * reach;
+            }
+            return reach;
+        }
+
+        private readonly Dictionary<Wedge, double> _reaches = new(ReferenceEqualityComparer.Instance);
+
         public Lazy<FClass2d> Inside { get; } = new(() => new FClass2d(ShapeCasts.Face(face.Oriented(Orientation.Forward)), 1e-9), LazyThreadSafetyMode.None);
     }
 
@@ -121,7 +138,7 @@ internal static partial class FilletLimits
             return null;
         }
 
-        List<Closer> closers = Closers(shape, neighbours, result, blend, wedges);
+        List<Closer> closers = Closers(shape, neighbours, result, blend, wedges, new HashSet<Shape>(all.SelectMany(made.Left).Select(static f => (Shape)f), ShapeHasher.Instance));
         over = FillsPast();
         if (adjoining && !stands && shown.Length == 0)
         {
@@ -441,7 +458,7 @@ internal static partial class FilletLimits
                         (under, within) = (foot, closer.Inside.Value.Perform(uv) != Containment.Out);
                     }
                 }
-                Taken here = !within && !Beyond(closer, spot.Face, at, under ?? at, near, way) ? Taken.No : Past(wedge, at, near) ? Taken.Over : Taken.Yes;
+                Taken here = (!within && !Beyond(closer, spot.Face, at, under ?? at, near, way)) || Distance(at, wedge.Edge) > closer.Reach(wedge) + near ? Taken.No : Past(wedge, at, near) ? Taken.Over : Taken.Yes;
                 best = here > best ? here : best;
                 if (best == Taken.Yes)
                 {
@@ -570,7 +587,7 @@ internal static partial class FilletLimits
                 }
                 // One that isn't at the edge's end itself has to look out of it: a hollow's walls lie along the way in
                 if (Crossing(at, side) is { } crossing && (here || (Foot(surface, crossing, out _, out _, out Vector3D up) && Outward(face, up).Dot(along) > Leaves))
-                    && GoesOn(neighbours, i, surface, crossing, slack))
+                    && GoesOn(neighbours, i, surface, crossing, slack) && (here || Ours(i)))
                 {
                     return true;
                 }
@@ -617,6 +634,11 @@ internal static partial class FilletLimits
             }
             return false;
         }
+
+        // Whether a face reached from this end is nearer it than the edge's other end: from the end of an edge that runs out along a lug, the way round leads back to the foot
+        private bool Ours(int i) => _ours[i] ??= Distance(end, faces[i].Face) <= Distance(other, faces[i].Face) + 10 * Tolerance;
+
+        private readonly bool?[] _ours = new bool?[faces.Length];
 
         private bool GoesOn(Neighbours neighbours, int i, FaceSurfaceAdaptor surface, in Point3D at, double slack)
         {
@@ -828,12 +850,13 @@ internal static partial class FilletLimits
         Edge[]? outer = null;
         foreach (Edge foot in changed.SelectMany(f => neighbours.Edges(f)))
         {
-            if (!seen.Add(foot) || blended.Contains(foot) || Tool.Degenerated(foot) || neighbours.Faces(foot) is not { Count: 2 } two || !two.All(f => among.Contains(f)) || Turn(neighbours, foot) == -1)
+            if (!seen.Add(foot) || blended.Contains(foot) || Tool.Degenerated(foot) || neighbours.Faces(foot) is not { Count: 2 } two || !two.All(f => among.Contains(f)) || Turn(neighbours, foot) is not (0 or 1))
             {
                 continue;
             }
             outer ??= [.. blended.Select(static e => ShapeCasts.Edge(e)).Where(e => Turn(neighbours, e) != 1)];
-            if (outer.Any(e => !neighbours.Faces(e).Any(s => two.Any(f => f.IsSame(s))) && e.AllVertices().Any(v => Distance(Tool.Pnt(v), foot) <= ByEnd * size)))
+            if (outer.Any(e => !neighbours.Faces(e).Any(s => two.Any(f => f.IsSame(s))) && e.AllVertices().Any(v => Distance(Tool.Pnt(v), foot) <= ByEnd * size))
+                && (Turn(neighbours, foot) == 1 || Rises(two[0], foot, two[1]) || Rises(two[1], foot, two[0])))
             {
                 return true;
             }
@@ -850,7 +873,7 @@ internal static partial class FilletLimits
     private static Wedge WedgeOf(Neighbours neighbours, Edge edge) => new(edge, Turn(neighbours, edge), [.. neighbours.Faces(edge).Select(static f => (f, SurfaceOf(f)))]);
 
     // The faces the blend made, each with the wedges it closes
-    private static List<Closer> Closers(Shape shape, Neighbours neighbours, ShapeWithHistory<Shape> result, Asked blend, Wedge[] wedges)
+    private static List<Closer> Closers(Shape shape, Neighbours neighbours, ShapeWithHistory<Shape> result, Asked blend, Wedge[] wedges, HashSet<Shape> left)
     {
         var before = new HashSet<Surface?>(shape.AllFaces().Select(static f => Tool.Surface(f, out _)), ReferenceEqualityComparer.Instance);
         var of = new Dictionary<Shape, List<Wedge>>(ShapeHasher.Instance);
@@ -872,12 +895,25 @@ internal static partial class FilletLimits
         // What it fits is off by the tolerance asked, and more on a large ball
         double fit = Math.Max(blend.ReachesOf is RoundKind kind ? kind.Options.Tolerances.Approximation3D : 0, FitOff * blend.Largest);
         var closers = new Dictionary<Shape, Closer>(ShapeHasher.Instance);
-        foreach (Face face in result.Shape.AllFaces().Where(f => !before.Contains(Tool.Surface(f, out _))))
+        Face[] made = [.. result.Shape.AllFaces().Where(f => !before.Contains(Tool.Surface(f, out _)) && (of.ContainsKey(f) || !left.Contains(f)))];
+        var after = new Neighbours(result.Shape);
+        // A face that no edge is said to have made, as the flat one a blend stops at inside a feature, is of the edges whose faces it borders
+        for (bool more = of.Count > 0; more;)
+        {
+            var found = made.Where(f => !of.ContainsKey(f))
+                .Select(f => (Face: f, Of: after.Edges(f).SelectMany(e => after.Faces(e)).Where(o => of.ContainsKey(o)).SelectMany(o => of[o]).Distinct(ReferenceEqualityComparer.Instance).Cast<Wedge>().ToList()))
+                .Where(static f => f.Of.Count > 0).ToArray();
+            foreach ((Face face, List<Wedge> own) in found)
+            {
+                of[face] = own;
+            }
+            more = found.Length > 0;
+        }
+        foreach (Face face in made)
         {
             bool exact = SurfaceOf(face).GetType() is SurfaceKind.Plane or SurfaceKind.Cylinder or SurfaceKind.Cone or SurfaceKind.Sphere or SurfaceKind.Torus;
             closers[face] = new Closer(face, of.TryGetValue(face, out List<Wedge>? own) ? [.. own] : wedges, exact ? Tool.Tolerance(face) : Math.Max(fit, Tool.Tolerance(face)));
         }
-        var after = new Neighbours(result.Shape);
         foreach (Closer closer in closers.Values)
         {
             Wire outer = Kerf.Engine.Topology.Tools.BrepTools.OuterWire(closer.Face);
@@ -943,6 +979,7 @@ internal static partial class FilletLimits
     private static IEnumerable<Spot> Borders(Face face, Made made, HashSet<Shape> edges)
     {
         FClass2d? was = null;
+        FaceSurfaceAdaptor? remade = null;
         Face[] pieces = [.. made.Left(face)];
         foreach (Face left in pieces)
         {
@@ -958,7 +995,13 @@ internal static partial class FilletLimits
                 for (int i = 0; i < BorderSamples; i++)
                 {
                     double t = first + (last - first) * (i + 0.5) / BorderSamples;
-                    if (was.Perform(along.Value(t)) == Containment.In)
+                    // One made again has parameters of its own
+                    Point2D uv = along.Value(t);
+                    if (!ReferenceEquals(Tool.Surface(left, out _), Tool.Surface(face, out _)) && !Foot(remade ??= SurfaceOf(face), curve.Value(t), out uv, out _, out _))
+                    {
+                        continue;
+                    }
+                    if (was.Perform(uv) == Containment.In)
                     {
                         yield return new Spot(face, curve.Value(t), Math.Max(Tolerance, Tool.Tolerance(edge)));
                     }
