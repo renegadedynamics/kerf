@@ -6,7 +6,7 @@ ShapeAnalysis, ShapeUpgrade, ShapeCustom, ShapeBuild, ShapeConstruct, ShapeExten
 ## Main types
 
 New: `HealingOperations`, `FixOptions`, `SewOptions`, `SimplifyOptions`, `BSplineConversionOptions`, `ValidationReport`,
-`ShapeProblem`.
+`ShapeProblem`, `ResultChecks`, `GeneralCheck`, `CheckOutcome`.
 
 ```csharp
 public static class HealingOperations   // extension members on Shape
@@ -69,7 +69,12 @@ public sealed record SimplifyOptions
   edge, and drawings give it as `LineKind.Smooth`, or `Seam` between two pieces of one surface. That it is smooth all along is
   proved, span by span, not sampled, for planes, cylinders, cones, spheres, and B-spline faces whose edge runs along a line of
   their parameters, as a loft's do. An edge beside any other surface (a torus, say), or not proved, stays unmarked.
-- **Diagnostics:** `kerf.invalid-result`, `healing.sewing-failed`, `healing.simplify-failed`,
+- **`ResultChecks.CheckResult(result, inputs)` makes the checks that suit any operation's result** (provisional decisions 88201 to 88205),
+  of what the operation made against what it was given: outlines that close, tolerances not grown, faces of one solid that
+  don't pass through each other. Each comes back as a `GeneralCheck`, passed, failed, undecided or not run, with how it was decided or why it wasn't, and
+  the `Diagnostic` to report, an error only for a fault that is proved and the inputs didn't have. The kernel's operations don't make them; Kerf.Modeling
+  does, on everything its operations give.
+- **Diagnostics:** `kerf.invalid-result`, `kerf.tolerance-grown`, `kerf.faces-cross`, `kerf.crossing-undecided`, `healing.sewing-failed`, `healing.simplify-failed`,
   `healing.shell-not-closed`; `ShapeProblem` codes from `BRepCheck_Status` by name (`check.not-closed`,
   `check.self-intersecting-wire`, `check.bad-orientation`…).
 
@@ -78,6 +83,11 @@ public sealed record SimplifyOptions
 ```csharp
 var report = shape.Validate();
 if (!report.IsValid) shape = shape.Fix().Value;
+```
+
+```csharp
+foreach (var check in ResultChecks.CheckResult(result, [part, tool]))
+    if (check.Diagnostic is { } said) Console.WriteLine(said);
 ```
 
 ```csharp

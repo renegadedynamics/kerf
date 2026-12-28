@@ -10,6 +10,7 @@ using Kerf.Engine.Topology.Adaptors;
 using Kerf.Engine.Topology.Brep;
 using Kerf.Geometry;
 using Kerf.Measurement;
+using Kerf.Offsets;
 using Kerf.Topology;
 
 namespace Kerf.Healing;
@@ -56,6 +57,9 @@ public sealed record GeneralCheck(DiagnosticCode Code, CheckOutcome Outcome, Fig
 /// an edge lying inside it, dividing nothing, where another face goes through it. An error.</para>
 /// <para><b>Tolerance grown</b> (<see cref="DiagnosticCode.ToleranceGrown"/>): the loosest edge or corner is looser than a thousandth of the
 /// result's size and than ten times the loosest of what it was made from. A warning.</para>
+/// <para><b>Faces cross</b> (<see cref="DiagnosticCode.FacesCross"/>): two faces of one solid go through each other, at least one of them
+/// not among those it was made from. An error; a warning in a sheet that is in no solid, which may be meant to cross itself. Where it couldn't be told,
+/// a warning, <see cref="DiagnosticCode.CrossingUndecided"/>.</para>
 /// </remarks>
 public static class ResultChecks
 {
@@ -80,7 +84,7 @@ public static class ResultChecks
         Shape[] given = [.. inputs.Where(static s => !s.IsDefault)];
         GeneralCheck outlines = Outlines(result, given, out double loosest);
         cancellationToken.ThrowIfCancellationRequested();
-        return [outlines, Tolerance(result, given, loosest)];
+        return [outlines, Tolerance(result, given, loosest), Crossing(result, given, cancellationToken)];
     }
 
     /// <summary>Whether a shape has a face, and so anything for these checks to look at.</summary>
@@ -115,8 +119,8 @@ public static class ResultChecks
     /// number of times, each edge as often as the outline lists it, so that a slit, passed along both ways, counts twice.
     /// </summary>
     /// <remarks>
-    /// Edges of no length and those that only lie in the face (its internal ones, <paramref name="inside"/>) bound nothing and are passed
-    /// over; an outline with an edge that has no end somewhere (an endless plane's) isn't asked. The validity check asks the same, of
+    /// An edge of no length counts only where it joins two corners; those that only lie in the face (its internal ones,
+    /// <paramref name="inside"/>) bound nothing and are passed over; an outline with an edge that has no end somewhere (an endless plane's) isn't asked. The validity check asks the same, of
     /// the results it is run on.
     /// </remarks>
     internal static (Shape Face, Point3D At)? OpenOutline(Shape shape, out double loosest, out bool inside)
@@ -149,8 +153,22 @@ public static class ResultChecks
                 for (var edges = new Iterator(wire); edges.More(); edges.Next())
                 {
                     Shape edge = edges.Value();
-                    if (edge.Type != ShapeKind.Edge || Tool.Degenerated((Edge)edge))
+                    if (edge.Type != ShapeKind.Edge)
                     {
+                        continue;
+                    }
+                    if (Tool.Degenerated((Edge)edge))
+                    {
+                        // At a cone's tip it may join two corners that lie at one place, and then the outline goes on from the other
+                        if (edge.Orientation is Orientation.Forward or Orientation.Reversed)
+                        {
+                            Shape[] tips = [.. Corners(edge)];
+                            if (tips.Length == 2 && !tips[0].IsSame(tips[1]))
+                            {
+                                Count(tips[0]);
+                                Count(tips[1]);
+                            }
+                        }
                         continue;
                     }
                     loosest = Math.Max(loosest, Tool.Tolerance((Edge)edge));
@@ -167,7 +185,7 @@ public static class ResultChecks
                         loosest = Math.Max(loosest, Tool.Tolerance((Vertex)corner));
                         if (bounds && corner.Orientation is Orientation.Forward or Orientation.Reversed)
                         {
-                            ends[corner] = ends.GetValueOrDefault(corner) + 1;
+                            Count(corner);
                             met++;
                         }
                     }
@@ -188,6 +206,19 @@ public static class ResultChecks
             }
         }
         return open;
+
+        void Count(Shape corner) => ends[corner] = ends.GetValueOrDefault(corner) + 1;
+
+        static IEnumerable<Shape> Corners(Shape edge)
+        {
+            for (var corners = new Iterator(edge); corners.More(); corners.Next())
+            {
+                if (corners.Value() is { Type: ShapeKind.Vertex, Orientation: Orientation.Forward or Orientation.Reversed } corner)
+                {
+                    yield return corner;
+                }
+            }
+        }
     }
 
     // The least sine of the angle two faces are taken to cross at: two that only touch along a line come to within a few ten-thousandths
@@ -308,6 +339,38 @@ public static class ResultChecks
         }
     }
 
+    // Two faces that go through each other, one of them the operation's
+    private static GeneralCheck Crossing(Shape result, Shape[] inputs, CancellationToken cancellationToken)
+    {
+        var unchanged = new HashSet<Shape>(ShapeComparer.Same);
+        foreach (Shape input in inputs)
+        {
+            for (var faces = new Explorer(input, ShapeKind.Face); faces.More(); faces.Next())
+            {
+                unchanged.Add(faces.Current());
+            }
+        }
+        CrossingFaces.Found found = CrossingFaces.Check(result, unchanged, cancellationToken);
+        var check = new GeneralCheck(DiagnosticCode.FacesCross, found.Outcome, found.Basis, found.Reason);
+        if (found.Outcome == CheckOutcome.Undecided)
+        {
+            return check with { Diagnostic = Diagnostic.Warning(DiagnosticCode.CrossingUndecided, $"Whether faces of the result pass through each other couldn't be told: {found.Reason}.") };
+        }
+        if (found.Outcome != CheckOutcome.Failed)
+        {
+            return check;
+        }
+        // An input that crossed itself already may have given the result its crossing, a face of it cut or carried on
+        bool theirs = inputs.Any(i => CrossingFaces.Check(i, new HashSet<Shape>(ShapeComparer.Same), cancellationToken).Outcome is CheckOutcome.Failed or CheckOutcome.Undecided);
+        string said = $"Two faces of the result pass through each other near {LocalFrame.Said(found.At, "G6")}{(found.InSolid ? ", so it isn't a proper solid" : "")}{(theirs ? "; what it was made from may have been so already" : "")}.";
+        return check with
+        {
+            // A sheet may be meant to cross itself: a wire that does, extruded
+            Diagnostic = (found.InSolid && !theirs ? Diagnostic.Error(DiagnosticCode.FacesCross, said) : Diagnostic.Warning(DiagnosticCode.FacesCross, said))
+                .WithShapes([found.A, found.B]),
+        };
+    }
+
     // The loosest edge or corner against the size and the inputs'. The size and the inputs are only measured for a loose one
     private static GeneralCheck Tolerance(Shape result, Shape[] inputs, double loosest)
     {
@@ -322,11 +385,18 @@ public static class ResultChecks
             return passed;
         }
         inputsLoosest = inputs.Select(Validity.LargestTolerance).Append(inputsLoosest).Max();
-        if (loosest <= LooseGrowth * inputsLoosest)
+        // The box of the corners is no larger than the shape's, and costs next to nothing where a fitted surface's box doesn't
+        if (loosest <= LooseGrowth * inputsLoosest || loosest <= LooseShare * CornerSpan(result))
         {
             return passed;
         }
-        if (!result.Bounds().TryGetValue(out BoundingBox box))
+        BoundingBox box;
+        try
+        {
+            // The loose box, which is never measured from a mesh: one a little large only lets a little more pass
+            box = result.BoundsOrThrow(optimal: false);
+        }
+        catch (Exception e) when (ExpectedFailures.Is(e) || Refusal.IsFailure(e))
         {
             return new GeneralCheck(DiagnosticCode.ToleranceGrown, CheckOutcome.Undecided, null, "the result's size couldn't be measured");
         }
@@ -340,5 +410,15 @@ public static class ResultChecks
                     $"The result's edges and corners meet its faces only to within {loosest:G3}, where those of what it was made from do to {inputsLoosest:G3}: a Boolean or a measure of it is sure only to that, and it may be wrong there."))
                 .WithValue("largest", loosest).WithValue("inputs", inputsLoosest),
         };
+    }
+
+    private static double CornerSpan(Shape shape)
+    {
+        BoundingBox box = BoundingBox.Empty;
+        for (var corners = new Explorer(shape, ShapeKind.Vertex); corners.More(); corners.Next())
+        {
+            box = box.Including(Tool.Pnt((Vertex)corners.Current()));
+        }
+        return box.IsEmpty ? 0 : box.Minimum.DistanceTo(box.Maximum);
     }
 }

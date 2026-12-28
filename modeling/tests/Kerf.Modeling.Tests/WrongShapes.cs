@@ -28,6 +28,16 @@ internal static partial class WrongShapes
         return Brep.Read(stream).Value;
     }
 
+    /// <summary>
+    /// A block with a floor moved past the bottom as version 0.13.0 moved it (issue 192): the floor's faces go through the
+    /// bottom, where nothing divides them; the validity check passes it.
+    /// </summary>
+    internal static Shape WithFloorThrough()
+    {
+        using Stream stream = typeof(WrongShapes).Assembly.GetManifestResourceStream("Topology.Issues.192-floor-through.brep")!;
+        return Brep.Read(stream).Value;
+    }
+
     /// <summary>The shape with every corner loosened to <paramref name="tolerance"/>.</summary>
     internal static Shape Loosened(Shape shape, double tolerance) =>
         Edited(shape, text => Corners().Replace(text, "Ve\n" + tolerance.ToString("R", CultureInfo.InvariantCulture)));

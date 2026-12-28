@@ -512,7 +512,7 @@ internal static class Failures
         if (value is not ModelShape made)
             return value;
         // The general checks, of what the outermost step gives alone
-        WarningLog.CheckResult(made.ShapeHeld, log);
+        WarningLog.CheckResult(made.ShapeHeld, log, made.AssuranceHeld);
         // Its tags as the step leaves them (decision 77001); the outermost step's caller is warned of those lost or unknown, so
         // that what a trial or a stage inside it lost is said only if the result lacks it
         made = made.TagsAfterStep(log.Tagged, WarningLog.IsCarried ? null : log.AddAtEnd);

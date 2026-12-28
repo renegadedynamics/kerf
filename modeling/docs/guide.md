@@ -2557,11 +2557,13 @@ on what the outermost operation gives:
 |---|---|---|
 | `kerf.invalid-result` | a face whose outline doesn't close, or two faces of a solid that go through each other along an edge dividing neither (which `Validate()` passes) | the operation fails, with the shape attached (`TryGetInvalid`) |
 | `kerf.tolerance-grown` | edges or corners looser than a thousandth of the part's size and than ten times those of what it was made from | a warning |
+| `kerf.faces-cross` | two faces of one solid that pass through each other, at least one of them new; `kerf.crossing-undecided` where it can't be told | the operation fails, with the shape attached; undecided, or in a sheet that bounds no solid, a warning |
 | `mesh.volume-mismatch` | a mesh that holds more or less than its deflection allows; asked when the part is meshed | a warning on the mesh |
 
 A fault that what you gave already had is never the operation's failure: it is a warning, said once. `Assurance.Checks` lists those
 passed, and `Assurance.NotChecked` the rest, each an `AssuranceNotChecked` with a `Reason` and a `Kind`: `NotRun` (nobody looked),
-`Undecided` (Kerf looked and couldn't tell) or `NotNeeded` (how the shape was made can't give the fault). One that found something is
+`Undecided` (Kerf looked and couldn't tell) or `NotNeeded` (how the shape was made can't give the fault: a box, a whole
+cylinder, cone, ball or ring, a rectangle, circle or ellipse, and a straight extrusion of one of those three, at sizes from 0.001 to 100,000). One that found something is
 in neither: the part's `Warnings` say it. A rigid move or an even scale keeps its part's lists; a shape no operation made
 (`new Part(solid)`) has all of them `NotRun`.
 

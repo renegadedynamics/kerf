@@ -254,7 +254,9 @@ public sealed record Kerf.Diagnostic : IEquatable<Diagnostic>
 public readonly record struct Kerf.DiagnosticCode : IEquatable<DiagnosticCode>
   public DiagnosticCode(string value)
   public static DiagnosticCode Canceled { get; }
+  public static DiagnosticCode CrossingUndecided { get; }
   public static DiagnosticCode EngineFault { get; }
+  public static DiagnosticCode FacesCross { get; }
   public static DiagnosticCode InvalidArgument { get; }
   public static DiagnosticCode InvalidInput { get; }
   public static DiagnosticCode InvalidResult { get; }

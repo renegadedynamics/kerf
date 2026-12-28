@@ -234,6 +234,12 @@ public static partial class Operations
         // Kernel faces given carry no class: the extrusion is no surer than Unverified then
         if (made.Exact)
             Assured.Inputs(given);
+        // A straight prism of a profile that is itself right by construction: each edge of its outline gives one flat or round wall,
+        // square to the profile, so two walls meet only where their edges do, and the caps are the profile and its copy, an ordinary
+        // height apart (kernel decision 88207)
+        if (made.OnePrism && ShapeBuilders.OrdinarySizes(Math.Abs(amount!.Value)) && given?.Take(2).ToList() is [ModelShape profile]
+            && GeneralChecks.ByConstruction(profile.AssuranceHeld) is not null)
+            WarningLog.ByConstruction("it is a straight extrusion of a plain outline, which how it is built can't give the fault");
         return (Part)made.Object();
     }
 
@@ -319,6 +325,10 @@ public static partial class Operations
         // A prism of the faces along a line, untapered and not fused, is exact by representation: its walls the profile's curves
         // extruded, its caps the faces moved (decision 3430); a taper, an extrusion up to a shape and two halves fused state nothing
         bool twoWays = both || options.SecondAmount > 0;
+        bool plain = faces.Count == 1 && walled is null && !sided && !both && dir is null && amount is not null && taper == 0
+                     && (!clean || TopoUtil.NothingToCleanAfterExtruding(faces[0], normals[0]))
+                     // A profile scaled since it was made is ordinary only if it is so still
+                     && faces[0].Edges().All(e => ShapeBuilders.OrdinarySizes(e.Length));
         bool prisms = sided ? sidesPrism && (!twoWays || newSolids.Count == 1) : amount is not null && taper == 0 && (!both || onePrism);
         if (prisms)
         {
@@ -356,7 +366,7 @@ public static partial class Operations
             (record, partial) = (null, record);
         return new Made(newSolids, static s => new Part(new ShapeList<Shape>(s).Solids()), record, CreditRule.ConsumeAll, "Extrude")
         {
-            Trust = TagTrust.Replaces, Partial = partial, Exact = prisms,
+            Trust = TagTrust.Replaces, Partial = partial, Exact = prisms, OnePrism = plain,
         };
     }
 

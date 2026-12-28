@@ -5,7 +5,7 @@ using Kerf.Healing;
 namespace Kerf.Modeling;
 
 /// <summary>
-/// The checks that suit any operation's result (the kernel's <see cref="ResultChecks"/>, its decisions 88201 to 88203), made once on what the
+/// The checks that suit any operation's result (the kernel's <see cref="ResultChecks"/>, its decisions 88201 to 88205), made once on what the
 /// outermost step gives, against the objects that step took in: a step inside another isn't asked, as what it makes is only
 /// on the way. What each found is on the result's assurance (<see cref="ShapeAssurance.Checks"/>,
 /// <see cref="ShapeAssurance.NotChecked"/>), a warning on the result, or the refusal of it.
@@ -18,7 +18,7 @@ internal static class GeneralChecks
 
     // Every check there is, in the order listed
     private static readonly ImmutableArray<string> Codes =
-        [DiagnosticCode.InvalidResult.Value, DiagnosticCode.ToleranceGrown.Value];
+        [DiagnosticCode.InvalidResult.Value, DiagnosticCode.ToleranceGrown.Value, DiagnosticCode.FacesCross.Value, Kerf.Meshing.MeshDiagnostics.VolumeMismatch.Value];
 
     // The warnings of operations that look at their own tolerances with more to go on: said, the general one isn't
     private static readonly ImmutableArray<DiagnosticCode> OwnToleranceWarnings =
@@ -37,9 +37,48 @@ internal static class GeneralChecks
 
     private static readonly ImmutableArray<AssuranceNotChecked> NoFaces = NoneMade("it has no faces");
 
-    /// <summary>The checks of <paramref name="shape"/>, which the step that collected in <paramref name="log"/> made.</summary>
-    internal static Verdict Of(Shape shape, WarningLog.Collector log)
+    // The mesh's volume can only be compared once there is a mesh, whose own warnings then say it
+    private static readonly AssuranceNotChecked AtMeshing =
+        new(Kerf.Meshing.MeshDiagnostics.VolumeMismatch.Value, NotCheckedKind.NotRun, "it is made when the shape is meshed, and said of the mesh");
+
+    /// <summary>Whether an object's checks weren't needed, right by construction, and why; null for none.</summary>
+    internal static string? ByConstruction(ShapeAssurance? held) =>
+        held?.NotChecked.FirstOrDefault(c => c.Kind == NotCheckedKind.NotNeeded)?.Reason;
+
+    // The checks not needed, with why: every one but the mesh's, which is of the mesh as much as of the shape
+    private static Verdict NotNeeded(Shape shape, string reason) =>
+        new(shape, [], [.. Codes.Where(c => c != AtMeshing.Code).Select(c => new AssuranceNotChecked(c, NotCheckedKind.NotNeeded, reason)), AtMeshing], [], null);
+
+    private static readonly AsyncLocal<bool> SkipsNothing = new();
+
+    /// <summary>
+    /// Until disposed, the checks are made of a shape right by construction too: for the tests that show the argument for each skip
+    /// holds, which nothing would otherwise show wrong.
+    /// </summary>
+    internal static IDisposable WithoutSkips() => new Everything();
+
+    private sealed class Everything : IDisposable
     {
+        private readonly bool _was = SkipsNothing.Value;
+
+        internal Everything() => SkipsNothing.Value = true;
+
+        public void Dispose() => SkipsNothing.Value = _was;
+    }
+
+    /// <summary>
+    /// What is known of a shape made inside another step, where nothing is checked: that it needs none, if so. The outer
+    /// step's result may be that very object.
+    /// </summary>
+    internal static Verdict? OnTheWay(Shape shape, WarningLog.Collector log) =>
+        log.Stated?.ByConstruction is { } reason && !SkipsNothing.Value ? NotNeeded(shape, reason) : null;
+
+    /// <summary>The checks of <paramref name="shape"/>, which the step that collected in <paramref name="log"/> made;
+    /// <paramref name="held"/> is what the object made held of itself already, null for none.</summary>
+    internal static Verdict Of(Shape shape, WarningLog.Collector log, ShapeAssurance? held = null)
+    {
+        if ((log.Stated?.ByConstruction ?? ByConstruction(held)) is { } reason && !SkipsNothing.Value)
+            return NotNeeded(shape, reason);
         bool fromFile = log.Stated is { FromFile: true };
         // A file is its own input: what is wrong in it was so before, so it is said and never refused
         var inputs = fromFile ? [shape] : log.InputShapes;
@@ -55,6 +94,12 @@ internal static class GeneralChecks
             if (fromFile && check.Code == DiagnosticCode.ToleranceGrown)
             {
                 not.Add(new(check.Code.Value, NotCheckedKind.NotRun, "its tolerances are the file's own, warned of as it was read"));
+                continue;
+            }
+            if (fromFile && check.Code == DiagnosticCode.FacesCross)
+            {
+                // Every face is the file's own, and none an operation's, so there was nothing for it to look at
+                not.Add(new(check.Code.Value, NotCheckedKind.NotRun, "its faces are the file's own"));
                 continue;
             }
             switch (check.Outcome)
@@ -76,11 +121,12 @@ internal static class GeneralChecks
             else if (!IsSaid(said.Code, log))
                 warnings.Add(said);
         }
+        not.Add(AtMeshing);
         return new(shape, passed.ToImmutable(), not.ToImmutable(), warnings.ToImmutable(), refusal);
     }
 
     // Whether the step's own warnings say it already, or its inputs' do, whose fault it then is
     private static bool IsSaid(DiagnosticCode code, WarningLog.Collector log) =>
         code == DiagnosticCode.ToleranceGrown && log.Raised.Any(d => OwnToleranceWarnings.Contains(d.Code))
-        || code == DiagnosticCode.InvalidResult && log.Inputs.Any(i => i.All().Any(d => d.Code == code));
+        || (code == DiagnosticCode.InvalidResult || code == DiagnosticCode.FacesCross) && log.Inputs.Any(i => i.All().Any(d => d.Code == code));
 }

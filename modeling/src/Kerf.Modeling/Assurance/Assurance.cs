@@ -463,6 +463,9 @@ internal sealed class AssuranceStatements
 
     internal List<AppliedTolerance> Tolerances { get; } = [];
 
+    /// <summary>Why the general checks aren't needed of what the step makes (kernel decision 88207); null where they are.</summary>
+    internal string? ByConstruction { get; set; }
+
     /// <summary>Whether the step read its shape from a file.</summary>
     internal bool FromFile { get; set; }
 
@@ -498,6 +501,7 @@ internal sealed class AssuranceStatements
         Reason ??= more.Reason;
         Keeps |= more.Keeps;
         FromFile |= more.FromFile;
+        ByConstruction ??= more.ByConstruction;
         if (more._figures is { } f)
             _figures = _figures is { } g ? ShapeAssurance.Weaker(f, g) : f;
         Faces.AddRange(more.Faces);
@@ -524,7 +528,7 @@ internal sealed class AssuranceStatements
 
     internal AssuranceStatements Copy()
     {
-        var copy = new AssuranceStatements { Floor = Floor, Reason = Reason, Keeps = Keeps, SettledByEdges = SettledByEdges, FromFile = FromFile, _figures = _figures };
+        var copy = new AssuranceStatements { Floor = Floor, Reason = Reason, Keeps = Keeps, SettledByEdges = SettledByEdges, FromFile = FromFile, ByConstruction = ByConstruction, _figures = _figures };
         copy.Faces.AddRange(Faces);
         copy.Checks.AddRange(Checks);
         copy.Tolerances.AddRange(Tolerances);

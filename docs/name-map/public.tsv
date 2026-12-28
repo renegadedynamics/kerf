@@ -500,8 +500,10 @@ Kerf.Diagnostic.WithIds			member
 Kerf.Diagnostic.WithValue			member	
 Kerf.DiagnosticCode			type	
 Kerf.DiagnosticCode.Canceled			diagnostic	code kerf.canceled; was Kerf.DiagnosticCode.Cancelled
+Kerf.DiagnosticCode.CrossingUndecided			diagnostic	code kerf.crossing-undecided; new in 0.14.0 (decision 88205)
 Kerf.DiagnosticCode.EngineFault			diagnostic	code kerf.engine-fault; to fill
 Kerf.DiagnosticCode.Equals			member	to fill
+Kerf.DiagnosticCode.FacesCross			diagnostic	code kerf.faces-cross; new in 0.14.0 (decision 88205)
 Kerf.DiagnosticCode.GetHashCode			member	to fill
 Kerf.DiagnosticCode.InvalidArgument		kernel_invalid_argument	diagnostic	code kerf.invalid-argument; b123d derived (verify); was Kerf.Modeling.ModelingDiagnostics.KernelInvalidArgument
 Kerf.DiagnosticCode.InvalidInput			diagnostic	code kerf.invalid-input

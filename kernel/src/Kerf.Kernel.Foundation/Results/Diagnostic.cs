@@ -71,6 +71,18 @@ public readonly partial record struct DiagnosticCode
     /// </summary>
     public static DiagnosticCode ToleranceGrown { get; } = new("kerf.tolerance-grown");
 
+    /// <summary>
+    /// Two faces of one solid of a result go through each other, where the operation changed at least one of them (decision 88205):
+    /// <c>kerf.faces-cross</c>, naming both; a warning in a sheet that is in no solid. The validity check looks at each face by itself and passes them.
+    /// </summary>
+    public static DiagnosticCode FacesCross { get; } = new("kerf.faces-cross");
+
+    /// <summary>
+    /// A warning: whether faces of a result go through each other couldn't be told (decision 88205): <c>kerf.crossing-undecided</c>. The
+    /// message says why: they lie too close together, a face couldn't be meshed to look, or there are too many to look at each.
+    /// </summary>
+    public static DiagnosticCode CrossingUndecided { get; } = new("kerf.crossing-undecided");
+
     /// <summary>The code's text.</summary>
     public override string ToString() => Value ?? "";
 
