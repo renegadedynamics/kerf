@@ -16,9 +16,15 @@ internal static class GeneralChecks
     internal readonly record struct Verdict(Shape Shape, ImmutableArray<AssuranceCheck> Passed, ImmutableArray<AssuranceNotChecked> NotMade,
                                             ImmutableArray<Diagnostic> Warnings, Diagnostic? Refusal);
 
+    /// <summary>That a shape is right by construction (kernel decision 88207): why, and the least and the most of the sizes it was built to.</summary>
+    internal sealed record Plain(string Reason, double Least, double Most)
+    {
+        internal Plain Scaled(double factor) => this with { Least = Least * factor, Most = Most * factor };
+    }
+
     // Every check there is, in the order listed
     private static readonly ImmutableArray<string> Codes =
-        [DiagnosticCode.InvalidResult.Value, DiagnosticCode.ToleranceGrown.Value, DiagnosticCode.FacesCross.Value, Kerf.Meshing.MeshDiagnostics.VolumeMismatch.Value];
+        [DiagnosticCode.OutlineOpen.Value, DiagnosticCode.ToleranceGrown.Value, DiagnosticCode.FacesCross.Value, Kerf.Meshing.MeshDiagnostics.VolumeMismatch.Value];
 
     // The warnings of operations that look at their own tolerances with more to go on: said, the general one isn't
     private static readonly ImmutableArray<DiagnosticCode> OwnToleranceWarnings =
@@ -35,6 +41,9 @@ internal static class GeneralChecks
     /// <summary>None of them made, as no step of Kerf's made the shape.</summary>
     internal static ImmutableArray<AssuranceNotChecked> Unmade { get; } = NoneMade("no operation of Kerf's made the shape, so none has checked it");
 
+    /// <summary>None of them made of what only holds other objects.</summary>
+    internal static ImmutableArray<AssuranceNotChecked> Holding { get; } = NoneMade("it only holds objects made before it, and each says its own");
+
     private static readonly ImmutableArray<AssuranceNotChecked> NoFaces = NoneMade("it has no faces");
 
     // The mesh's volume can only be compared once there is a mesh, whose own warnings then say it
@@ -42,12 +51,25 @@ internal static class GeneralChecks
         new(Kerf.Meshing.MeshDiagnostics.VolumeMismatch.Value, NotCheckedKind.NotRun, "it is made when the shape is meshed, and said of the mesh");
 
     /// <summary>Whether an object's checks weren't needed, right by construction, and why; null for none.</summary>
-    internal static string? ByConstruction(ShapeAssurance? held) =>
-        held?.NotChecked.FirstOrDefault(c => c.Kind == NotCheckedKind.NotNeeded)?.Reason;
+    internal static Plain? ByConstruction(ShapeAssurance? held) =>
+        held?.NotChecked.FirstOrDefault(c => c.Kind == NotCheckedKind.NotNeeded)?.Plain;
+
+    /// <summary>
+    /// What is known of the checks of a shape scaled by <paramref name="factor"/>: the same, but that one right by construction is so only at
+    /// the sizes its argument holds at.
+    /// </summary>
+    internal static ImmutableArray<AssuranceNotChecked> Scaled(ImmutableArray<AssuranceNotChecked> known, double factor)
+    {
+        if (!known.Any(static c => c.Plain is not null))
+            return known;
+        return [.. known.Select(c => c.Plain is not { } plain ? c
+            : plain.Scaled(factor) is var scaled && ShapeBuilders.OrdinarySizes(scaled.Least, scaled.Most) ? c with { Plain = scaled }
+            : new AssuranceNotChecked(c.Code, NotCheckedKind.NotRun, "it was scaled past the sizes at which how it was built shows it right"))];
+    }
 
     // The checks not needed, with why: every one but the mesh's, which is of the mesh as much as of the shape
-    private static Verdict NotNeeded(Shape shape, string reason) =>
-        new(shape, [], [.. Codes.Where(c => c != AtMeshing.Code).Select(c => new AssuranceNotChecked(c, NotCheckedKind.NotNeeded, reason)), AtMeshing], [], null);
+    private static Verdict NotNeeded(Shape shape, Plain plain) =>
+        new(shape, [], [.. Codes.Where(c => c != AtMeshing.Code).Select(c => new AssuranceNotChecked(c, NotCheckedKind.NotNeeded, plain.Reason) { Plain = plain }), AtMeshing], [], null);
 
     private static readonly AsyncLocal<bool> SkipsNothing = new();
 
@@ -71,14 +93,14 @@ internal static class GeneralChecks
     /// step's result may be that very object.
     /// </summary>
     internal static Verdict? OnTheWay(Shape shape, WarningLog.Collector log) =>
-        log.Stated?.ByConstruction is { } reason && !SkipsNothing.Value ? NotNeeded(shape, reason) : null;
+        log.Stated?.ByConstruction is { } plain && !SkipsNothing.Value ? NotNeeded(shape, plain) : null;
 
     /// <summary>The checks of <paramref name="shape"/>, which the step that collected in <paramref name="log"/> made;
     /// <paramref name="held"/> is what the object made held of itself already, null for none.</summary>
     internal static Verdict Of(Shape shape, WarningLog.Collector log, ShapeAssurance? held = null)
     {
-        if ((log.Stated?.ByConstruction ?? ByConstruction(held)) is { } reason && !SkipsNothing.Value)
-            return NotNeeded(shape, reason);
+        if ((log.Stated?.ByConstruction ?? ByConstruction(held)) is { } plain && !SkipsNothing.Value)
+            return NotNeeded(shape, plain);
         bool fromFile = log.Stated is { FromFile: true };
         // A file is its own input: what is wrong in it was so before, so it is said and never refused
         var inputs = fromFile ? [shape] : log.InputShapes;
@@ -91,12 +113,12 @@ internal static class GeneralChecks
         Diagnostic? refusal = null;
         foreach (var check in checks)
         {
-            if (fromFile && check.Code == DiagnosticCode.ToleranceGrown)
+            if (fromFile && check.Outcome != CheckOutcome.NotRun && check.Code == DiagnosticCode.ToleranceGrown)
             {
                 not.Add(new(check.Code.Value, NotCheckedKind.NotRun, "its tolerances are the file's own, warned of as it was read"));
                 continue;
             }
-            if (fromFile && check.Code == DiagnosticCode.FacesCross)
+            if (fromFile && check.Outcome != CheckOutcome.NotRun && check.Code == DiagnosticCode.FacesCross)
             {
                 // Every face is the file's own, and none an operation's, so there was nothing for it to look at
                 not.Add(new(check.Code.Value, NotCheckedKind.NotRun, "its faces are the file's own"));
@@ -105,7 +127,7 @@ internal static class GeneralChecks
             switch (check.Outcome)
             {
                 case CheckOutcome.Passed:
-                    passed.Add(new AssuranceCheck(check.Code.Value, check.Basis is FigureBasis.Exact or FigureBasis.Proved ? CheckBasis.Proved : CheckBasis.Sampled));
+                    passed.Add(new AssuranceCheck(check.Code.Value, check.Basis is FigureBasis.Exact or FigureBasis.Proved ? CheckBasis.Proved : CheckBasis.Sampled) { Note = check.Reason });
                     break;
                 case CheckOutcome.Undecided:
                     not.Add(new(check.Code.Value, NotCheckedKind.Undecided, check.Reason));
@@ -118,15 +140,15 @@ internal static class GeneralChecks
                 continue;
             if (said.IsError)
                 refusal ??= said;
-            else if (!IsSaid(said.Code, log))
+            else if (!IsSaid(said.Code, check.AlreadyInInput, log))
                 warnings.Add(said);
         }
         not.Add(AtMeshing);
         return new(shape, passed.ToImmutable(), not.ToImmutable(), warnings.ToImmutable(), refusal);
     }
 
-    // Whether the step's own warnings say it already, or its inputs' do, whose fault it then is
-    private static bool IsSaid(DiagnosticCode code, WarningLog.Collector log) =>
+    // Whether the step's own warnings say it already, or its inputs' do: of a fault, only where it is the very one they had
+    private static bool IsSaid(DiagnosticCode code, bool wasSo, WarningLog.Collector log) =>
         code == DiagnosticCode.ToleranceGrown && log.Raised.Any(d => OwnToleranceWarnings.Contains(d.Code))
-        || (code == DiagnosticCode.InvalidResult || code == DiagnosticCode.FacesCross) && log.Inputs.Any(i => i.All().Any(d => d.Code == code));
+        || (wasSo || code == DiagnosticCode.CrossingUndecided) && log.Inputs.Any(i => i.All().Any(d => d.Code == code));
 }

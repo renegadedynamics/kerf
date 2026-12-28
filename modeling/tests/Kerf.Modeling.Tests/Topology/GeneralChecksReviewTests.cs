@@ -8,7 +8,7 @@ namespace Kerf.Modeling.Tests.Topology;
 
 public class GeneralChecksReviewTests
 {
-    private const string Outline = "kerf.invalid-result", Cross = "kerf.faces-cross";
+    private const string Outline = "kerf.outline-open", Cross = "kerf.faces-cross";
 
     private static readonly double Reach = 3 * Math.Sqrt(2);
 

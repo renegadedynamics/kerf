@@ -261,6 +261,7 @@ public readonly record struct Kerf.DiagnosticCode : IEquatable<DiagnosticCode>
   public static DiagnosticCode InvalidInput { get; }
   public static DiagnosticCode InvalidResult { get; }
   public static DiagnosticCode NotConverged { get; }
+  public static DiagnosticCode OutlineOpen { get; }
   public static DiagnosticCode ToleranceGrown { get; }
   public static DiagnosticCode UninitializedResult { get; }
   public string Value { get; }
@@ -2833,6 +2834,7 @@ public sealed record Kerf.Healing.GeneralCheck : IEquatable<GeneralCheck>
   public Diagnostic? Diagnostic { get; init; }
   public DiagnosticCode Code { get; init; }
   public FigureBasis? Basis { get; init; }
+  public bool AlreadyInInput { get; init; }
   public string Reason { get; init; }
 public static class Kerf.Healing.HealingDiagnostics
   public static DiagnosticCode ConversionFailed { get; }

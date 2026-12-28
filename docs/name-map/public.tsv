@@ -509,6 +509,7 @@ Kerf.DiagnosticCode.InvalidArgument		kernel_invalid_argument	diagnostic	code ker
 Kerf.DiagnosticCode.InvalidInput			diagnostic	code kerf.invalid-input
 Kerf.DiagnosticCode.InvalidResult			diagnostic	code kerf.invalid-result
 Kerf.DiagnosticCode.NotConverged			diagnostic	code kerf.not-converged
+Kerf.DiagnosticCode.OutlineOpen			diagnostic	code kerf.outline-open; new in 0.14.0 (decision 88201)
 Kerf.DiagnosticCode.ToString			member	to fill
 Kerf.DiagnosticCode.ToleranceGrown			diagnostic	code kerf.tolerance-grown; new in 0.14.0 (decision 88202)
 Kerf.DiagnosticCode.UninitializedResult			diagnostic	code kerf.uninitialized-result; was Kerf.DiagnosticCode.DefaultResult
@@ -3161,6 +3162,7 @@ Kerf.Healing.FixOptions.MinTolerance			member
 Kerf.Healing.FixOptions.ToString			member	to fill
 Kerf.Healing.FixOptions.Tolerance			member	was Kerf.Healing.FixOptions.Precision
 Kerf.Healing.GeneralCheck			type	new in 0.14.0 (decision 88201)
+Kerf.Healing.GeneralCheck.AlreadyInInput			member	new in 0.14.0 (decision 88201)
 Kerf.Healing.GeneralCheck.Basis			member	new in 0.14.0 (decision 88201)
 Kerf.Healing.GeneralCheck.Code			member	new in 0.14.0 (decision 88201)
 Kerf.Healing.GeneralCheck.Deconstruct			member	new in 0.14.0 (decision 88201)
@@ -3584,6 +3586,7 @@ Kerf.Modeling.AssuranceCheck.Code			member	new in 0.13.0 (decision 3430)
 Kerf.Modeling.AssuranceCheck.Deconstruct			member	new in 0.13.0 (decision 3430)
 Kerf.Modeling.AssuranceCheck.Equals			member	new in 0.13.0 (decision 3430)
 Kerf.Modeling.AssuranceCheck.GetHashCode			member	new in 0.13.0 (decision 3430)
+Kerf.Modeling.AssuranceCheck.Note			member	new in 0.14.0 (decision 88204)
 Kerf.Modeling.AssuranceCheck.ToString			member	new in 0.13.0 (decision 3430)
 Kerf.Modeling.AssuranceNotChecked			type	new in 0.14.0 (decision 88204)
 Kerf.Modeling.AssuranceNotChecked.Code			member	new in 0.14.0 (decision 88204)

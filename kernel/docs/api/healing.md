@@ -72,9 +72,9 @@ public sealed record SimplifyOptions
 - **`ResultChecks.CheckResult(result, inputs)` makes the checks that suit any operation's result** (provisional decisions 88201 to 88205),
   of what the operation made against what it was given: outlines that close, tolerances not grown, faces of one solid that
   don't pass through each other. Each comes back as a `GeneralCheck`, passed, failed, undecided or not run, with how it was decided or why it wasn't, and
-  the `Diagnostic` to report, an error only for a fault that is proved and the inputs didn't have. The kernel's operations don't make them; Kerf.Modeling
+  the `Diagnostic` to report, an error only for a fault that is proved and the inputs didn't have. `AlreadyInInput` is true of one they had at that very place. The kernel's operations don't make them; Kerf.Modeling
   does, on everything its operations give.
-- **Diagnostics:** `kerf.invalid-result`, `kerf.tolerance-grown`, `kerf.faces-cross`, `kerf.crossing-undecided`, `healing.sewing-failed`, `healing.simplify-failed`,
+- **Diagnostics:** `kerf.invalid-result`, `kerf.outline-open`, `kerf.tolerance-grown`, `kerf.faces-cross`, `kerf.crossing-undecided`, `healing.sewing-failed`, `healing.simplify-failed`,
   `healing.shell-not-closed`; `ShapeProblem` codes from `BRepCheck_Status` by name (`check.not-closed`,
   `check.self-intersecting-wire`, `check.bad-orientation`…).
 

@@ -3,10 +3,8 @@
 using System.Collections.Immutable;
 using System.Globalization;
 using Kerf.Construction;
-using Kerf.Engine.Booleans.Tools;
 using Kerf.Engine.Foundation;
 using Kerf.Engine.Topology;
-using Kerf.Engine.Topology.Adaptors;
 using Kerf.Engine.Topology.Brep;
 using Kerf.Geometry;
 using Kerf.Measurement;
@@ -37,7 +35,7 @@ public enum CheckOutcome
 /// <param name="Outcome">What became of it.</param>
 /// <param name="Basis">How it was decided, where it was: exact from the shape's own data, proved, or looked for at places
 /// (<see cref="FigureBasis.AtLeast"/>), so that a fault between them can be missed. Null where it wasn't.</param>
-/// <param name="Reason">Why it wasn't made or couldn't tell, in plain English; empty for one that passed or failed.</param>
+/// <param name="Reason">Why it wasn't made or couldn't tell, in plain English, or what one that passed didn't ask; empty for one that failed.</param>
 public sealed record GeneralCheck(DiagnosticCode Code, CheckOutcome Outcome, FigureBasis? Basis, string Reason)
 {
     /// <summary>
@@ -45,6 +43,9 @@ public sealed record GeneralCheck(DiagnosticCode Code, CheckOutcome Outcome, Fig
     /// couldn't tell; null where there is nothing to say.
     /// </summary>
     public Diagnostic? Diagnostic { get; init; }
+
+    /// <summary>Whether the fault found was in what the result was made from already, at that very place: whoever has said it of that needn't say it again.</summary>
+    public bool AlreadyInInput { get; init; }
 }
 
 /// <summary>
@@ -53,13 +54,15 @@ public sealed record GeneralCheck(DiagnosticCode Code, CheckOutcome Outcome, Fig
 /// operations can make the same ones here.
 /// </summary>
 /// <remarks>
-/// <para><b>An outline is open</b> (<see cref="DiagnosticCode.InvalidResult"/>): a face whose boundary doesn't close, or a face of a solid with
-/// an edge lying inside it, dividing nothing, where another face goes through it. An error.</para>
+/// <para><b>An outline is open</b> (<see cref="DiagnosticCode.OutlineOpen"/>): a face whose boundary doesn't close. An error.</para>
 /// <para><b>Tolerance grown</b> (<see cref="DiagnosticCode.ToleranceGrown"/>): the loosest edge or corner is looser than a thousandth of the
 /// result's size and than ten times the loosest of what it was made from. A warning.</para>
 /// <para><b>Faces cross</b> (<see cref="DiagnosticCode.FacesCross"/>): two faces of one solid go through each other, at least one of them
-/// not among those it was made from. An error; a warning in a sheet that is in no solid, which may be meant to cross itself. Where it couldn't be told,
-/// a warning, <see cref="DiagnosticCode.CrossingUndecided"/>.</para>
+/// not among those it was made from, or do so along an edge that divides neither. An error; a warning in a sheet that is in no solid, which may be meant to
+/// cross itself. Where it couldn't be told, a warning, <see cref="DiagnosticCode.CrossingUndecided"/>. Each solid is asked by
+/// itself, and two faces that share a corner aren't asked of each other.</para>
+/// <para>A fault the result was given is a warning, never an error: a crossing where what it was made from had one, at that place or
+/// near it.</para>
 /// </remarks>
 public static class ResultChecks
 {
@@ -81,59 +84,65 @@ public static class ResultChecks
         {
             return [];
         }
+        // Heard by what they call on too (the mesher)
+        using Cancellation.Scope? heard = cancellationToken.CanBeCanceled && cancellationToken != Cancellation.Current ? Cancellation.Use(cancellationToken) : null;
         Shape[] given = [.. inputs.Where(static s => !s.IsDefault)];
-        GeneralCheck outlines = Outlines(result, given, out double loosest);
+        GeneralCheck outlines = Outlines(result, given, out double loosest, out bool inside);
         cancellationToken.ThrowIfCancellationRequested();
-        return [outlines, Tolerance(result, given, loosest), Crossing(result, given, cancellationToken)];
+        return [outlines, Tolerance(result, given, loosest), Crossing(result, given, inside, cancellationToken)];
     }
+
+    private static GeneralCheck NotRun(DiagnosticCode code, string why) => new(code, CheckOutcome.NotRun, null, why);
 
     /// <summary>Whether a shape has a face, and so anything for these checks to look at.</summary>
     internal static bool HasFaces(Shape shape) => !shape.IsDefault && new Explorer(shape, ShapeKind.Face).More();
 
-    // Every face's outlines close, and the loosest edge or corner of the faces, met on the way
-    private static GeneralCheck Outlines(Shape result, Shape[] inputs, out double loosest)
+    // Every face's outlines close, and the loosest edge or corner of the faces, met on the way, and whether an edge lies inside one
+    private static GeneralCheck Outlines(Shape result, Shape[] inputs, out double loosest, out bool inside)
     {
-        (Shape[] Faces, Point3D At, string What, FigureBasis Basis) found;
-        if (OpenOutline(result, out loosest, out bool inside) is { } open)
+        List<(Shape Face, Shape Corner)> open = OpenOutlines(result, out loosest, out inside, out bool any);
+        if (!any)
         {
-            found = ([open.Face], open.At, "the outline of a face doesn't close, at", FigureBasis.Exact);
+            return NotRun(DiagnosticCode.OutlineOpen, "none of its faces has an outline");
         }
-        else if (inside && Undivided(result) is { } crossed)
+        if (open.Count == 0)
         {
-            found = ([crossed.Face, crossed.Through], crossed.At, "two faces go through each other along an edge that doesn't divide them, at", FigureBasis.AtLeast);
+            return new GeneralCheck(DiagnosticCode.OutlineOpen, CheckOutcome.Passed, FigureBasis.Exact, "");
         }
-        else
+        // One of the inputs came with such a fault: the operation isn't refused for it, but what it made is still said to be damaged.
+        // One that is none of theirs is named before one that is
+        List<(Shape Face, Shape Corner)> theirs = [.. inputs.SelectMany(static i => OpenOutlines(i, out _, out _, out _))];
+        var faces = new HashSet<TShape>(theirs.Select(static t => t.Face.TShape()!), ReferenceEqualityComparer.Instance);
+        var corners = new HashSet<TShape>(theirs.Select(static t => t.Corner.TShape()!), ReferenceEqualityComparer.Instance);
+        int own = theirs.Count == 0 ? 0 : open.FindIndex(o => !faces.Contains(o.Face.TShape()!) && !corners.Contains(o.Corner.TShape()!));
+        (Shape face, Shape corner) = open[Math.Max(own, 0)];
+        string said = $"the outline of a face doesn't close, at {LocalFrame.Said(Tool.Pnt((Vertex)corner), "G6")}.";
+        Diagnostic diagnostic = theirs.Count > 0
+            ? Diagnostic.Warning(DiagnosticCode.OutlineOpen, $"The shape isn't valid: {said} What it was made from {(own < 0 ? "already had" : "had")} such a fault{(own < 0 ? "" : " too")}.")
+            : Diagnostic.Error(DiagnosticCode.OutlineOpen, $"What the operation made isn't valid: {said}");
+        return new GeneralCheck(DiagnosticCode.OutlineOpen, CheckOutcome.Failed, FigureBasis.Exact, "")
         {
-            return new GeneralCheck(DiagnosticCode.InvalidResult, CheckOutcome.Passed, inside ? FigureBasis.AtLeast : FigureBasis.Exact, "");
-        }
-        // One of the inputs came with such a fault: the operation isn't refused for it, but what it made is still said to be damaged
-        string said = $"{found.What} {LocalFrame.Said(found.At, "G6")}.";
-        Diagnostic diagnostic = inputs.Any(static i => OpenOutline(i, out _, out bool within) is not null || within && Undivided(i) is not null)
-            ? Diagnostic.Warning(DiagnosticCode.InvalidResult, $"The shape isn't valid: {said} What it was made from already had such a fault.")
-            : Diagnostic.Error(DiagnosticCode.InvalidResult, $"What the operation made isn't valid: {said}");
-        return new GeneralCheck(DiagnosticCode.InvalidResult, CheckOutcome.Failed, found.Basis, "") { Diagnostic = diagnostic.WithShapes(found.Faces) };
+            Diagnostic = diagnostic.WithShapes([face]),
+            AlreadyInInput = theirs.Count > 0 && own < 0,
+        };
     }
 
     /// <summary>
-    /// The first face with an outline that doesn't close, and the corner where, or null: a corner an outline's edges end at an odd
+    /// Each face with an outline that doesn't close, and the corner where: a corner an outline's edges end at an odd
     /// number of times, each edge as often as the outline lists it, so that a slit, passed along both ways, counts twice.
     /// </summary>
     /// <remarks>
     /// An edge of no length counts only where it joins two corners; those that only lie in the face (its internal ones,
     /// <paramref name="inside"/>) bound nothing and are passed over; an outline with an edge that has no end somewhere (an endless plane's) isn't asked. The validity check asks the same, of
-    /// the results it is run on.
+    /// the results it is run on. <paramref name="any"/> is whether there was an outline to ask: a mesh's face has none.
     /// </remarks>
-    internal static (Shape Face, Point3D At)? OpenOutline(Shape shape, out double loosest, out bool inside)
+    private static List<(Shape Face, Shape Corner)> OpenOutlines(Shape shape, out double loosest, out bool inside, out bool any)
     {
         loosest = 0;
-        inside = false;
-        if (shape.IsDefault)
-        {
-            return null;
-        }
+        inside = any = false;
+        var open = new List<(Shape, Shape)>();
         var seen = new HashSet<TShape>(ReferenceEqualityComparer.Instance);
         var ends = new Dictionary<Shape, int>(ShapeComparer.Same);
-        (Shape, Point3D)? open = null;
         for (var faces = new Explorer(shape, ShapeKind.Face); faces.More(); faces.Next())
         {
             Shape face = faces.Current();
@@ -157,6 +166,7 @@ public static class ResultChecks
                     {
                         continue;
                     }
+                    any = true;
                     if (Tool.Degenerated((Edge)edge))
                     {
                         // At a cone's tip it may join two corners that lie at one place, and then the outline goes on from the other
@@ -191,7 +201,7 @@ public static class ResultChecks
                     }
                     endless |= bounds && met < 2;
                 }
-                if (open is not null || endless)
+                if (endless)
                 {
                     continue;
                 }
@@ -199,7 +209,7 @@ public static class ResultChecks
                 {
                     if (times % 2 != 0)
                     {
-                        open = (face, Tool.Pnt((Vertex)corner));
+                        open.Add((face, corner));
                         break;
                     }
                 }
@@ -221,136 +231,32 @@ public static class ResultChecks
         }
     }
 
-    // The least sine of the angle two faces are taken to cross at: two that only touch along a line come to within a few ten-thousandths
-    // of parallel where their edge was found
-    private const double LeastCrossing = 1e-2;
-
-    /// <summary>
-    /// The first face of a solid with an edge lying inside it, not dividing it, along which another face goes through it, or null: a
-    /// Boolean that lost part of a crossing leaves both faces whole there (issues 207 and 236), and the validity check passes them.
-    /// </summary>
-    /// <remarks>
-    /// An edge inside a face is right where two faces touch: a cylinder lying on a plane, a box standing on its edge. Neither goes
-    /// through the other. One does where the edge lies inside it too and the two aren't parallel there, or where it bounds
-    /// faces that leave it to both sides. Only faces that bound a solid are asked: a sheet cut partly into a solid rightly ends in it.
-    /// </remarks>
-    internal static (Shape Face, Shape Through, Point3D At)? Undivided(Shape shape)
-    {
-        // Each edge that lies inside a face, with every use of it by the solids' faces
-        var uses = new Dictionary<Shape, List<(Face Face, Edge Edge)>>(ShapeComparer.Same);
-        foreach (bool lying in new[] { true, false })
-        {
-            var seen = new HashSet<Shape>(ShapeComparer.Same);
-            for (var solids = new Explorer(shape, ShapeKind.Solid); solids.More(); solids.Next())
-            {
-                for (var faces = new Explorer(solids.Current(), ShapeKind.Face); faces.More(); faces.Next())
-                {
-                    Shape face = faces.Current();
-                    if (face.Orientation is not (Orientation.Forward or Orientation.Reversed) || !seen.Add(face))
-                    {
-                        continue;
-                    }
-                    for (var edges = new Explorer(face, ShapeKind.Edge); edges.More(); edges.Next())
-                    {
-                        Shape edge = edges.Current();
-                        if (Bounds(edge) == lying || Tool.Degenerated((Edge)edge))
-                        {
-                            continue;
-                        }
-                        if (lying)
-                        {
-                            uses.TryAdd(edge, []);
-                        }
-                        if (uses.TryGetValue(edge, out List<(Face Face, Edge Edge)>? its))
-                        {
-                            its.Add(((Face)face, (Edge)edge));
-                        }
-                    }
-                }
-            }
-        }
-        foreach (List<(Face Face, Edge Edge)> its in uses.Values)
-        {
-            foreach ((Face face, Edge edge) in its)
-            {
-                if (!Bounds(edge) && Through(face, edge, its) is { } through)
-                {
-                    return (face, through.Face, through.At);
-                }
-            }
-        }
-        return null;
-
-        static bool Bounds(Shape edge) => edge.Orientation is Orientation.Forward or Orientation.Reversed;
-
-        // Which of the faces at an edge inside a face goes through it there
-        static (Shape Face, Point3D At)? Through(Face face, Edge edge, List<(Face Face, Edge Edge)> its)
-        {
-            try
-            {
-                var curve = new EdgeCurveAdaptor((Edge)edge.Oriented(Orientation.Forward));
-                double middle = AlgoTools2D.IntermediatePoint(curve.FirstParameter(), curve.LastParameter());
-                curve.D1(middle, out Point3D at, out Vector3D along);
-                AlgoTools3D.GetNormalToFaceOnEdge(edge, face, middle, out Direction3D square);
-                var normal = new Vector3D(square);
-                Shape above = default, below = default;
-                foreach ((Face other, Edge side) in its)
-                {
-                    if (other.IsSame(face))
-                    {
-                        continue;
-                    }
-                    AlgoTools3D.GetNormalToFaceOnEdge(side, other, middle, out Direction3D own);
-                    // Into the other face from the edge: to the left of it, seen from outside
-                    Vector3D inward = new Vector3D(own).Cross(along.Normalized());
-                    double rises = inward.Dot(normal);
-                    if (Math.Abs(rises) < LeastCrossing)
-                    {
-                        continue;
-                    }
-                    if (!Bounds(side))
-                    {
-                        return (other, at);
-                    }
-                    if ((side.Orientation == Orientation.Reversed) != (other.Orientation == Orientation.Reversed))
-                    {
-                        rises = -rises;
-                    }
-                    if (rises > 0)
-                    {
-                        above = other;
-                    }
-                    else
-                    {
-                        below = other;
-                    }
-                    if (!above.IsDefault && !below.IsDefault)
-                    {
-                        return (other, at);
-                    }
-                }
-                return null;
-            }
-            catch (Exception e) when (ExpectedFailures.Is(e) || Refusal.IsFailure(e))
-            {
-                // No direction there to tell by
-                return null;
-            }
-        }
-    }
-
     // Two faces that go through each other, one of them the operation's
-    private static GeneralCheck Crossing(Shape result, Shape[] inputs, CancellationToken cancellationToken)
+    private static GeneralCheck Crossing(Shape result, Shape[] inputs, bool inside, CancellationToken cancellationToken)
     {
-        var unchanged = new HashSet<Shape>(ShapeComparer.Same);
-        foreach (Shape input in inputs)
+        if (!HasSurface(result))
         {
-            for (var faces = new Explorer(input, ShapeKind.Face); faces.More(); faces.Next())
+            return NotRun(DiagnosticCode.FacesCross, "none of its faces has a surface");
+        }
+        var inherited = new InheritedCrossings(result, inputs);
+        CrossingFaces.Found found = AlongEdges(result, inside, inherited);
+        if (found is not { Outcome: CheckOutcome.Failed, From: CrossingFrom.Operation })
+        {
+            var unchanged = new HashSet<Shape>(ShapeComparer.Same);
+            foreach (Shape input in inputs)
             {
-                unchanged.Add(faces.Current());
+                for (var faces = new Explorer(input, ShapeKind.Face); faces.More(); faces.Next())
+                {
+                    unchanged.Add(faces.Current());
+                }
+            }
+            CrossingFaces.Found elsewhere = CrossingFaces.Check(result, unchanged, inherited, cancellationToken);
+            // The worse of the two: a crossing before a doubt, and one the operation made before one it was given
+            if (Worse(elsewhere) >= Worse(found))
+            {
+                found = elsewhere;
             }
         }
-        CrossingFaces.Found found = CrossingFaces.Check(result, unchanged, cancellationToken);
         var check = new GeneralCheck(DiagnosticCode.FacesCross, found.Outcome, found.Basis, found.Reason);
         if (found.Outcome == CheckOutcome.Undecided)
         {
@@ -360,25 +266,92 @@ public static class ResultChecks
         {
             return check;
         }
-        // An input that crossed itself already may have given the result its crossing, a face of it cut or carried on
-        bool theirs = inputs.Any(i => CrossingFaces.Check(i, new HashSet<Shape>(ShapeComparer.Same), cancellationToken).Outcome is CheckOutcome.Failed or CheckOutcome.Undecided);
-        string said = $"Two faces of the result pass through each other near {LocalFrame.Said(found.At, "G6")}{(found.InSolid ? ", so it isn't a proper solid" : "")}{(theirs ? "; what it was made from may have been so already" : "")}.";
+        string theirs = found.From switch
+        {
+            CrossingFrom.Input => "; what it was made from was so already",
+            CrossingFrom.NearInput => "; what it was made from may have been so already",
+            _ => "",
+        };
+        string said = $"Two faces of the result pass through each other near {LocalFrame.Said(found.At, "G6")}{(found.InSolid ? ", so it isn't a proper solid" : "")}{theirs}.";
         return check with
         {
             // A sheet may be meant to cross itself: a wire that does, extruded
-            Diagnostic = (found.InSolid && !theirs ? Diagnostic.Error(DiagnosticCode.FacesCross, said) : Diagnostic.Warning(DiagnosticCode.FacesCross, said))
+            Diagnostic = (found.InSolid && found.From == CrossingFrom.Operation ? Diagnostic.Error(DiagnosticCode.FacesCross, said) : Diagnostic.Warning(DiagnosticCode.FacesCross, said))
                 .WithShapes([found.A, found.B]),
+            AlreadyInInput = found.From == CrossingFrom.Input,
         };
+
+        static int Worse(in CrossingFaces.Found found) => found.Outcome switch
+        {
+            CheckOutcome.Failed => found.From switch { CrossingFrom.Operation => 4, CrossingFrom.NearInput => 3, _ => 2 },
+            CheckOutcome.Undecided => 1,
+            _ => 0,
+        };
+    }
+
+    // The same along an edge that lies inside a face and divides nothing. The faces at it share its corners, so nothing else asks them
+    private static CrossingFaces.Found AlongEdges(Shape result, bool inside, InheritedCrossings inherited)
+    {
+        var worst = new CrossingFaces.Found(CheckOutcome.Passed, null, "", default, default, default);
+        if (!inside)
+        {
+            return worst;
+        }
+        double size = -1;
+        foreach (EdgeCrossings.Fault fault in EdgeCrossings.Of(result))
+        {
+            if (size < 0)
+            {
+                BoundingBox box = result.BoundsOrThrow(optimal: false);
+                size = box.Minimum.DistanceTo(box.Maximum);
+            }
+            CrossingFrom from = inherited.Of(fault, size);
+            if (fault.Proved)
+            {
+                if (worst.Outcome != CheckOutcome.Failed || from < worst.From)
+                {
+                    worst = new CrossingFaces.Found(CheckOutcome.Failed, FigureBasis.AtLeast, "", fault.Face, fault.Through, fault.At, true, from);
+                }
+                if (from == CrossingFrom.Operation)
+                {
+                    break;
+                }
+            }
+            else if (worst.Outcome == CheckOutcome.Passed && from != CrossingFrom.Input)
+            {
+                worst = new CrossingFaces.Found(CheckOutcome.Undecided, null,
+                    $"two of its faces seem to go through each other along part of an edge near {LocalFrame.Said(fault.At, "G6")}", default, default, default);
+            }
+        }
+        return worst;
+    }
+
+    private static bool HasSurface(Shape shape)
+    {
+        for (var faces = new Explorer(shape, ShapeKind.Face); faces.More(); faces.Next())
+        {
+            if (Tool.Surface((Face)faces.Current()) is not null)
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     // The loosest edge or corner against the size and the inputs'. The size and the inputs are only measured for a loose one
     private static GeneralCheck Tolerance(Shape result, Shape[] inputs, double loosest)
     {
+        bool any = false;
         for (var edges = new Explorer(result, ShapeKind.Edge, ShapeKind.Face); edges.More(); edges.Next())
         {
+            any = true;
             loosest = Math.Max(loosest, Tool.Tolerance((Edge)edges.Current()));
         }
         GeneralCheck passed = new(DiagnosticCode.ToleranceGrown, CheckOutcome.Passed, FigureBasis.Exact, "");
+        if (!any && !new Explorer(result, ShapeKind.Edge).More())
+        {
+            return NotRun(DiagnosticCode.ToleranceGrown, "it has no edges");
+        }
         double inputsLoosest = Tolerances.Linear;
         if (loosest <= LooseGrowth * inputsLoosest)
         {

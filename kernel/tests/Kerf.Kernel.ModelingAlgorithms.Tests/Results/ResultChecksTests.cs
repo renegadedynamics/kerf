@@ -24,7 +24,7 @@ public class ResultChecksTests
     }
 
     private static CheckOutcome Outline(Shape shape) =>
-        ResultChecks.CheckResult(shape, []).Single(c => c.Code == DiagnosticCode.InvalidResult).Outcome;
+        ResultChecks.CheckResult(shape, []).Single(c => c.Code == DiagnosticCode.OutlineOpen).Outcome;
 
     private static Face Side(Shape cone)
     {

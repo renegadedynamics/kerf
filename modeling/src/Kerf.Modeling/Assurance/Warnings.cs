@@ -307,7 +307,10 @@ internal static class WarningLog
     /// needed: <paramref name="reason"/> is the argument, which must hold for every shape it is said of, from the inputs alone.
     /// A record of trials without a fault isn't one. Said by the step that makes the shape, once nothing more is done to it.
     /// </summary>
-    internal static void ByConstruction(string reason) => State(s => s.ByConstruction = reason);
+    /// <param name="reason">The argument, in words that follow "because".</param>
+    /// <param name="least">The least of the sizes the shape is built to: a scale may take it past those the argument holds at.</param>
+    /// <param name="most">The most of them.</param>
+    internal static void ByConstruction(string reason, double least, double most) => State(s => s.ByConstruction = new(reason, least, most));
 
     /// <summary>The step an object was made in, null outside any.</summary>
     internal readonly record struct Place(StepToken? Step);

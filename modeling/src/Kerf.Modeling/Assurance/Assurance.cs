@@ -65,7 +65,11 @@ public sealed record FaceFigure(Face Face, Figure Deviation, FigureReference Aga
 /// <summary>A check a result passed, named by the diagnostic code it refuses with, and how it was decided (decision 3430).</summary>
 /// <param name="Code">The check, as the code of the failure it gives when it fails (<c>modeling.patch-inexact</c>).</param>
 /// <param name="Basis">Proved, measured, sampled, or a refutation.</param>
-public sealed record AssuranceCheck(string Code, CheckBasis Basis);
+public sealed record AssuranceCheck(string Code, CheckBasis Basis)
+{
+    /// <summary>What the check didn't ask, in plain English ("faces that share a corner weren't asked"); empty where it asked all it looks for.</summary>
+    public string Note { get; init; } = "";
+}
 
 /// <summary>Why a check isn't among those a result passed (<see cref="AssuranceNotChecked"/>).</summary>
 /// <remarks>Not 0: <c>default</c> is no reason.</remarks>
@@ -85,7 +89,11 @@ public enum NotCheckedKind
 /// <param name="Code">The check, as the code of what it says when it fails (<c>kerf.faces-cross</c>).</param>
 /// <param name="Kind">Not run, undecided, or not needed.</param>
 /// <param name="Reason">Why, in words that follow "because".</param>
-public sealed record AssuranceNotChecked(string Code, NotCheckedKind Kind, string Reason);
+public sealed record AssuranceNotChecked(string Code, NotCheckedKind Kind, string Reason)
+{
+    // Where it isn't needed, the sizes the argument was made at
+    internal GeneralChecks.Plain? Plain { get; init; }
+}
 
 /// <summary>
 /// How sure a shape is, and why (decision 3430; the guide, "How sure is a result"): its class, the step that made it's
@@ -167,7 +175,7 @@ public sealed class ShapeAssurance
 
     /// <summary>
     /// The checks the step passed, each with how it was decided: its own, and the general ones made on what an operation gives
-    /// (<c>kerf.invalid-result</c>: every face's outline closes; <c>kerf.tolerance-grown</c>).
+    /// (<c>kerf.outline-open</c>: every face's outline closes; <c>kerf.tolerance-grown</c>; <c>kerf.faces-cross</c>).
     /// </summary>
     /// <remarks>A general check that found something is in neither this nor <see cref="NotChecked"/>: the object's
     /// <see cref="ModelShape.Warnings"/> say it, under the check's code, or, for an operation with a check of its own for the same,
@@ -310,7 +318,7 @@ public sealed class ShapeAssurance
         if (all.Length == 1)
             return ReferenceEquals(all[0], Unstated) ? null : all[0];
         return new ShapeAssurance(AssuranceClass.Exact, AssuranceClass.Exact, "holds shapes as they are", [], [], [], [], [.. all],
-                                  settledByEdges: false, isVerified: false);
+                                  settledByEdges: false, isVerified: false) { NotChecked = GeneralChecks.Holding };
     }
 
     /// <summary>As <see cref="Around(IReadOnlyList{ModelShape}?)"/>, of a list of shapes, by the objects they were selected from.</summary>
@@ -430,7 +438,7 @@ public sealed class ShapeAssurance
                                             [], node.Checks, [.. node.Inputs.Select(i => done[i])], node.SettledByEdges, isVerified: false)
             {
                 Origin = node.Origin,
-                NotChecked = node.NotChecked,
+                NotChecked = GeneralChecks.Scaled(node.NotChecked, factor),
             };
         }
         return done[this];
@@ -464,7 +472,7 @@ internal sealed class AssuranceStatements
     internal List<AppliedTolerance> Tolerances { get; } = [];
 
     /// <summary>Why the general checks aren't needed of what the step makes (kernel decision 88207); null where they are.</summary>
-    internal string? ByConstruction { get; set; }
+    internal GeneralChecks.Plain? ByConstruction { get; set; }
 
     /// <summary>Whether the step read its shape from a file.</summary>
     internal bool FromFile { get; set; }
@@ -894,6 +902,8 @@ public sealed record AssuranceOptions
                 return (model.Assurance.Class, model.Assurance.Reason);
             case LoftedPart lofted:
                 return ClassOfValue(lofted.Part, depth);
+            case LoftedSurface lofted:
+                return ClassOfValue(lofted.Surface, depth);
             case ISwept swept:
                 return ClassOfValue(swept.Made, depth);
             case IShape:

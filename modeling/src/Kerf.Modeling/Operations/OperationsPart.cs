@@ -238,8 +238,9 @@ public static partial class Operations
         // square to the profile, so two walls meet only where their edges do, and the caps are the profile and its copy, an ordinary
         // height apart (kernel decision 88207)
         if (made.OnePrism && ShapeBuilders.OrdinarySizes(Math.Abs(amount!.Value)) && given?.Take(2).ToList() is [ModelShape profile]
-            && GeneralChecks.ByConstruction(profile.AssuranceHeld) is not null)
-            WarningLog.ByConstruction("it is a straight extrusion of a plain outline, which how it is built can't give the fault");
+            && GeneralChecks.ByConstruction(profile.AssuranceHeld) is { } plain)
+            WarningLog.ByConstruction("it is a straight extrusion of a plain outline, which how it is built can't give the fault",
+                                      Math.Min(plain.Least, Math.Abs(amount.Value)), Math.Max(plain.Most, Math.Abs(amount.Value)));
         return (Part)made.Object();
     }
 

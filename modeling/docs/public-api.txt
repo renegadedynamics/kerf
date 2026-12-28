@@ -48,6 +48,7 @@ public sealed record Kerf.Modeling.AssuranceCheck : IEquatable<AssuranceCheck>
   public AssuranceCheck(string Code, CheckBasis Basis)
   public CheckBasis Basis { get; init; }
   public string Code { get; init; }
+  public string Note { get; init; }
 public sealed record Kerf.Modeling.AssuranceNotChecked : IEquatable<AssuranceNotChecked>
   public AssuranceNotChecked(string Code, NotCheckedKind Kind, string Reason)
   public NotCheckedKind Kind { get; init; }

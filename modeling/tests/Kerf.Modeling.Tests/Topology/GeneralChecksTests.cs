@@ -1,5 +1,6 @@
 // The general checks of what an operation gives (kernel decisions 88201 to 88204): each fault made by hand, as a step of the
 // layer would give it, and what a result says of the checks it passed and those not made.
+using Kerf.Construction;
 using Kerf.Healing;
 using static Kerf.Modeling.Operations;
 
@@ -7,7 +8,7 @@ namespace Kerf.Modeling.Tests.Topology;
 
 public class GeneralChecksTests
 {
-    private const string Outline = "kerf.invalid-result", Loose = "kerf.tolerance-grown";
+    private const string Outline = "kerf.outline-open", Loose = "kerf.tolerance-grown";
 
     private static Shape Box() => new Box(10, 20, 30).Shape;
 
@@ -21,7 +22,7 @@ public class GeneralChecksTests
         Shape wrong = WrongShapes.WithOpenOutline(Box());
         var made = Failures.Try(() => new Part(wrong));
         Assert.True(made.IsFailure);
-        Assert.Equal(DiagnosticCode.InvalidResult, made.Error!.Code);
+        Assert.Equal(DiagnosticCode.OutlineOpen, made.Error!.Code);
         Assert.Contains("doesn't close, at (", made.Error!.Message, StringComparison.Ordinal);
         Assert.Equal(ShapeKind.Face, Assert.Single(made.Error!.Shapes).Type);
         Assert.True(made.TryGetInvalid(out var carried));
@@ -29,7 +30,7 @@ public class GeneralChecksTests
 
         // The shorthands throw the same
         var thrown = Assert.Throws<ModelingException>(() => Failures.Step(() => new Part(wrong)));
-        Assert.Equal(DiagnosticCode.InvalidResult, thrown.Diagnostics.Single(d => d.IsError).Code);
+        Assert.Equal(DiagnosticCode.OutlineOpen, thrown.Diagnostics.Single(d => d.IsError).Code);
         Assert.NotNull(Failures.InvalidOf(thrown));
     }
 
@@ -41,13 +42,13 @@ public class GeneralChecksTests
         Assert.True(wrong.Validate().IsValid);
         var made = Failures.Try(() => new Part(wrong));
         Assert.True(made.IsFailure);
-        Assert.Equal(DiagnosticCode.InvalidResult, made.Error!.Code);
-        Assert.Contains("go through each other along an edge that doesn't divide them, at (", made.Error!.Message, StringComparison.Ordinal);
+        Assert.Equal(Cross, made.Error!.Code.Value);
+        Assert.Contains("pass through each other near (", made.Error!.Message, StringComparison.Ordinal);
         Assert.Equal(2, made.Error!.Shapes.Length);
         Assert.True(made.TryGetInvalid(out _));
 
         // As it was given, it is no operation's fault
-        Assert.False(ResultChecks.CheckResult(wrong, [wrong]).Single(c => c.Code == DiagnosticCode.InvalidResult).Diagnostic!.IsError);
+        Assert.False(ResultChecks.CheckResult(wrong, [wrong]).Single(c => c.Code.Value == Cross).Diagnostic!.IsError);
     }
 
     [Fact]
@@ -71,6 +72,68 @@ public class GeneralChecksTests
         });
     }
 
+    // Part of a round bar with a point, its tip on the Y axis: the sector of a circle from one angle to another
+    private static (Part Body, double Area) Sector(double from, double to, double radius)
+    {
+        (double sin, double cos) = Math.SinCos((to - from) / 2 * Math.PI / 180);
+        var tip = new Polyline(new Point3D(radius * cos, radius * sin, 0), new Point3D(0, 0, 0), new Point3D(radius * cos, -radius * sin, 0));
+        var arc = new ThreePointArc(new Point3D(radius * cos, -radius * sin, 0), new Point3D(radius, 0, 0), new Point3D(radius * cos, radius * sin, 0));
+        Part body = Extrude(FaceExtensions.MakeFromWires(ShapeFactory.FromEdgesInAnyOrder([.. tip.Shape.Edges(), .. arc.Shape.Edges()]).Value, null, null), 8, new ModelExtrudeOptions { BothDirections = true }).Value;
+        // Z to -Y keeps X, and Y goes up
+        return (body.Rotated(Axis3D.XAxis, Angle.FromDegrees(90)).Rotated(Axis3D.YAxis, Angle.FromDegrees(-(from + to) / 2)), radius * radius * (to - from) / 2 * Math.PI / 180);
+    }
+
+    private static (Part Body, double Area) Lying(double radius, bool above) =>
+        (new Cylinder(radius, 16).Rotated(Axis3D.XAxis, Angle.FromDegrees(90)).Moved(Placement.Translation(new Vector3D(0, 0, above ? radius : -radius))), Math.PI * radius * radius);
+
+    // Any number of bosses and voids whose tips, or sides, come to one line of a block's top: the volume is the sum, and nothing goes through
+    [Fact]
+    public void Bodies_that_meet_along_one_line_of_a_face_inside_and_out_are_right()
+    {
+        double[][] above = [[], [70, 110], [20, 60], [15, 40, 80, 120], [10, 30, 50, 70, 100, 165], [2, 30, 150, 178]];
+        var wrong = new List<string>();
+        int edges = 0;
+        foreach (int up in Enumerable.Range(0, above.Length + 1))
+            foreach (int down in Enumerable.Range(0, above.Length + 1))
+                foreach (double along in new[] { 0.0, 3 })
+                {
+                    if (up == 0 && down == 0)
+                        continue;
+                    var bosses = Bodies(up, false);
+                    var voids = Bodies(down, true);
+                    // Some first one way and some the other, and the voids moved along the line
+                    var made = Result<Part>.Success(new Box(30, 30, 20).Moved(Placement.Translation(new Vector3D(0, 0, -10))));
+                    foreach (var step in along == 0 ? voids.Concat(bosses) : bosses.Concat(voids))
+                        if (made.IsSuccess)
+                            made = step.Void ? made.Value.Subtract(step.Body.Moved(Placement.Translation(new Vector3D(0, along, 0)))) : made.Value.Add(step.Body);
+                    string name = $"{up} above, {down} below, {along} along";
+                    if (made.IsFailure)
+                    {
+                        wrong.Add($"{name}: {made.Error!.Message}");
+                        continue;
+                    }
+                    double volume = 18000 + 16 * (bosses.Sum(b => b.Area) - voids.Sum(b => b.Area));
+                    if (Math.Abs(made.Value.Volume - volume) > 1e-3 || made.Value.Assurance.Checks.All(c => c.Code != Cross))
+                        wrong.Add($"{name}: {made.Value.Volume} for {volume}; {string.Join("; ", made.Value.Warnings.Select(w => w.Message))}");
+                    edges += made.Value.Shape.Faces().Sum(f => ((Shape)f).Edges().Count(e => e.Orientation is Orientation.Internal));
+                }
+        Assert.True(wrong.Count == 0, string.Join('\n', wrong));
+        Assert.True(edges > 50, $"{edges}");
+
+        List<(Part Body, double Area, bool Void)> Bodies(int which, bool below)
+        {
+            if (which == above.Length)
+                return [(Lying(4, !below).Body, 16 * Math.PI, below)];
+            var bodies = new List<(Part, double, bool)>();
+            for (int i = 0; i < above[which].Length; i += 2)
+            {
+                var (body, area) = Sector(above[which][i] + (below ? 180 : 0), above[which][i + 1] + (below ? 180 : 0), 9);
+                bodies.Add((body, area, below));
+            }
+            return bodies;
+        }
+    }
+
     [Fact]
     public void The_place_an_outline_is_open_is_said_where_the_part_is()
     {
@@ -86,14 +149,14 @@ public class GeneralChecksTests
         var wrong = new Part(WrongShapes.WithOpenOutline(Box()));
         var turned = Failures.Try(() => new Part(wrong.Shape.Reversed()));
         Assert.True(turned.IsSuccess, turned.IsFailure ? turned.Error!.Message : "");
-        var said = Assert.Single(turned.Diagnostics, d => d.Code == DiagnosticCode.InvalidResult);
+        var said = Assert.Single(turned.Diagnostics, d => d.Code == DiagnosticCode.OutlineOpen);
         Assert.Equal(Severity.Warning, said.Severity);
         Assert.DoesNotContain(turned.Value.Assurance.Checks, c => c.Code == Outline);
 
         // Once said, it isn't said again by each operation after
         var again = Failures.Try(() => new Part(turned.Value.Shape.Reversed()));
         Assert.True(again.IsSuccess);
-        Assert.DoesNotContain(again.Diagnostics, d => d.Code == DiagnosticCode.InvalidResult);
+        Assert.DoesNotContain(again.Diagnostics, d => d.Code == DiagnosticCode.OutlineOpen);
         Assert.Contains(again.Value.Warnings, d => ReferenceEquals(d, said));
     }
 
@@ -106,7 +169,7 @@ public class GeneralChecksTests
         {
             var read = Importers.ImportBrep(path);
             Assert.True(read.IsSuccess);
-            Assert.Contains(read.Diagnostics, d => d.Code == DiagnosticCode.InvalidResult && d.Severity == Severity.Warning);
+            Assert.Contains(read.Diagnostics, d => d.Code == DiagnosticCode.OutlineOpen && d.Severity == Severity.Warning);
         }
         finally
         {
@@ -205,7 +268,7 @@ public class GeneralChecksTests
         // Not where what it was made from had it already, here in faces since moved
         var theirs = ResultChecks.CheckResult(wrong.Moved(Placement.Translation(new Vector3D(1, 2, 3))), [wrong]).Single(c => c.Code.Value == Cross);
         Assert.Equal((CheckOutcome.Failed, Severity.Warning), (theirs.Outcome, theirs.Diagnostic!.Severity));
-        Assert.Contains("may have been so already", theirs.Diagnostic!.Message, StringComparison.Ordinal);
+        Assert.Contains("was so already", theirs.Diagnostic!.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -257,11 +320,71 @@ public class GeneralChecksTests
         Assert.Single(again.Value.Warnings, d => d.Code.Value == Cross);
     }
 
+    // A block with round voids that come out of its top, each at a place
+    private static Shape WithVoidsOut(params double[] places) =>
+        ShapeFactory.FromShells([new Box(100, 20, 20).Shape.Shells().Single(),
+            .. places.Select(x => (Shell)((Shape)new Sphere(4, placement: Placement.Translation(new Vector3D(x, 0, 7)) * Placement.Rotation(Angle.FromDegrees(80), Angle.FromDegrees(30), default)).Shape.Shells().Single()).Reversed())],
+            checkResult: false).Value;
+
+    [Fact]
+    public void A_crossing_an_operation_made_isnt_excused_by_another_it_was_given()
+    {
+        Shape one = WithVoidsOut(-30), both = WithVoidsOut(-30, 30);
+        GeneralCheck Crossing(Shape result, params Shape[] inputs) => ResultChecks.CheckResult(result, inputs).Single(c => c.Code.Value == Cross);
+        foreach (Shape result in new[] { both, WithVoidsOut(30, -30) })
+        {
+            var found = Crossing(result, one).Diagnostic!;
+            Assert.True(found.IsError);
+            Assert.DoesNotContain("already", found.Message, StringComparison.Ordinal);
+            Assert.Matches(@"near \((2[6-9]|3[0-4])", found.Message);
+        }
+        // Each given, as they are, moved, mirrored, stretched and cut
+        Part given = new(both);
+        var known = Failures.Try(() => new Part(both.Reversed().Reversed()));
+        Assert.True(known.IsFailure);
+        foreach (Shape result in new[]
+                 {
+                     WithVoidsOut(-30, 30), both.Moved(Placement.Translation(new Vector3D(5, 6, 7)) * Placement.Rotation(Angle.FromDegrees(10), Angle.FromDegrees(20), Angle.FromDegrees(30))),
+                     given.Mirrored(Frame3D.YZ).Shape, given.Mirrored(new Frame3D(new Point3D(3, 4, 5), new Direction3D(1, 2, 3))).Shape,
+                 })
+            Assert.Contains("was so already", Crossing(result, both).Diagnostic!.Message, StringComparison.Ordinal);
+        foreach (var made in new[] { given.Intersect(new Box(60, 40, 40).Moved(Placement.Translation(new Vector3D(30, 0, 0)))), Failures.Try(() => (Part)Scale(given, new Vector3D(1, 2, 3))) })
+        {
+            Assert.True(made.IsSuccess, made.IsFailure ? made.Error!.Message : "");
+            Assert.Equal(Severity.Warning, Assert.Single(made.Diagnostics, d => d.Code.Value == Cross).Severity);
+        }
+    }
+
+    [Fact]
+    public void A_crossing_that_couldnt_be_told_isnt_said_by_each_operation_after()
+    {
+        var first = Failures.Try(() => new Part(Zigzag())).Value;
+        Assert.Single(first.Warnings, d => d.Code.Value == Untold);
+        var again = Failures.Try(() => new Part(first.Shape.Moved(Placement.Translation(new Vector3D(1, 2, 3)))));
+        Assert.Empty(again.Diagnostics);
+        Assert.Contains(Assurance(again.Value).NotChecked, c => c.Code == Cross && c.Kind == NotCheckedKind.Undecided);
+    }
+
+    [Fact]
+    public void What_a_passed_check_didnt_ask_is_said()
+    {
+        AssuranceCheck Of(Part part) => Assurance(part).Checks.Single(c => c.Code == Cross);
+        // Round walls about one axis are told apart, and nothing else is in reach
+        Assert.Equal((CheckBasis.Proved, ""), (Of(new Cylinder(5, 10).Subtract(new Cylinder(3, 10)).Value).Basis, Of(new Cylinder(5, 10).Subtract(new Cylinder(3, 10)).Value).Note));
+        // A slanted hole's wall shares corners with a face no plane tells it from
+        var holed = new Cylinder(5, 10).Subtract(new Cylinder(1, 30).Rotated(Axis3D.XAxis, Angle.FromDegrees(90))).Value;
+        Assert.Equal((CheckBasis.Sampled, "faces that share a corner weren't asked"), (Of(holed).Basis, Of(holed).Note));
+        var two = new Box(1, 1, 1).Add(new Box(1, 1, 1).Moved(Placement.Translation(new Vector3D(5, 0, 0)))).Value;
+        Assert.Equal("its solids weren't asked of each other", Of(two).Note);
+    }
+
+    // Slanted, so that no wall's plane has another's whole box on one side
+    private static Shape Zigzag() => Strip(10, [.. Enumerable.Range(0, 340).Select(i => i % 2 == 0 ? (i * 0.01, 0.0) : (10 + i * 0.01, 10.0))]);
+
     [Fact]
     public void Too_much_to_look_at_is_undecided_and_says_so()
     {
-        // A close zigzag: slanted, so that no wall's plane has another's whole box on one side
-        Shape shell = Strip(10, [.. Enumerable.Range(0, 340).Select(i => i % 2 == 0 ? (i * 0.01, 0.0) : (10 + i * 0.01, 10.0))]);
+        Shape shell = Zigzag();
         var check = ResultChecks.CheckResult(shell, []).Single(c => c.Code.Value == Cross);
         Assert.Equal(CheckOutcome.Undecided, check.Outcome);
         Assert.Equal((Untold, false), (check.Diagnostic!.Code.Value, check.Diagnostic.IsError));
@@ -271,7 +394,7 @@ public class GeneralChecksTests
     // ---- Checks not needed ----
 
     // What the skips are said of, and near what they are said of, at sizes and places from one end to the other
-    private static IEnumerable<(string Name, Func<ModelShape> Make)> PlainShapes()
+    private static IEnumerable<(string Name, Func<ModelShape> Make, double Holds)> PlainShapes()
     {
         // Not to the largest: an outline is measured by its length
         double[] sizes = [1e-3, 0.02, 1, 7.3, 250, 1e4];
@@ -280,34 +403,34 @@ public class GeneralChecksTests
             foreach (double a in sizes)
                 foreach (double b in sizes)
                 {
-                    yield return ($"box {a} {b}", () => new Box(a, b, 3, place));
-                    yield return ($"box {a} {b} {b}", () => new Box(a, b, b, place));
-                    yield return ($"cylinder {a} {b}", () => new Cylinder(a, b, null, place));
+                    yield return ($"box {a} {b}", () => new Box(a, b, 3, place), a * b * 3);
+                    yield return ($"box {a} {b} {b}", () => new Box(a, b, b, place), a * b * b);
+                    yield return ($"cylinder {a} {b}", () => new Cylinder(a, b, null, place), Math.PI * a * a * b);
                     if (a != b)
                     {
-                        yield return ($"cone {a} {b}", () => new Cone(a, b, 5, null, place));
-                        yield return ($"cone {a} {b} {a}", () => new Cone(a, b, a, null, place));
+                        yield return ($"cone {a} {b}", () => new Cone(a, b, 5, null, place), Math.PI * 5 / 3 * (a * a + a * b + b * b));
+                        yield return ($"cone {a} {b} {a}", () => new Cone(a, b, a, null, place), Math.PI * a / 3 * (a * a + a * b + b * b));
                     }
-                    yield return ($"rectangle {a} {b}", () => place * new Rectangle(a, b, Angle.FromDegrees(17)));
-                    yield return ($"ellipse {a} {b}", () => place * new Ellipse(a, b));
+                    yield return ($"rectangle {a} {b}", () => place * new Rectangle(a, b, Angle.FromDegrees(17)), a * b);
+                    yield return ($"ellipse {a} {b}", () => place * new Ellipse(a, b), Math.PI * a * b);
                     if (a > b)
-                        yield return ($"torus {a} {b}", () => new Torus(a, b, placement: place));
+                        yield return ($"torus {a} {b}", () => new Torus(a, b, placement: place), 2 * Math.PI * Math.PI * a * b * b);
                     foreach (double h in new[] { 1e-3, 40, -1e5 })
                     {
-                        yield return ($"extruded rectangle {a} {b} {h}", () => Extrude(place * new Rectangle(a, b), h).Value);
-                        yield return ($"extruded ellipse {a} {b} {h}", () => Extrude(place * new Ellipse(a, b), h, new ModelExtrudeOptions { Clean = false }).Value);
+                        yield return ($"extruded rectangle {a} {b} {h}", () => Extrude(place * new Rectangle(a, b), h).Value, a * b * Math.Abs(h));
+                        yield return ($"extruded ellipse {a} {b} {h}", () => Extrude(place * new Ellipse(a, b), h, new ModelExtrudeOptions { Clean = false }).Value, Math.PI * a * b * Math.Abs(h));
                     }
                 }
-        yield return ("the largest box", () => new Box(1e5, 1e5, 1e5));
-        yield return ("the largest ball", () => new Sphere(1e5));
-        yield return ("the largest cylinder", () => new Cylinder(1e5, 1e5));
+        yield return ("the largest box", () => new Box(1e5, 1e5, 1e5), 1e15);
+        yield return ("the largest ball", () => new Sphere(1e5), 4e15 * Math.PI / 3);
+        yield return ("the largest cylinder", () => new Cylinder(1e5, 1e5), 1e15 * Math.PI);
         foreach (double r in sizes)
         {
-            yield return ($"sphere {r}", () => new Sphere(r));
-            yield return ($"circle {r}", () => new Circle(r));
-            yield return ($"torus {r + 1e-3} {r}", () => new Torus(r + 1.001e-3, r));
-            yield return ($"extruded circle {r}", () => Extrude(new Circle(r), 3).Value);
-            yield return ($"extruded circle, moved {r}", () => Extrude(new Circle(r).Moved(Placement.Translation(new Vector3D(5, 6, 7))), 3).Value);
+            yield return ($"sphere {r}", () => new Sphere(r), 4 * Math.PI / 3 * r * r * r);
+            yield return ($"circle {r}", () => new Circle(r), Math.PI * r * r);
+            yield return ($"torus {r + 1e-3} {r}", () => new Torus(r + 1.001e-3, r), 2 * Math.PI * Math.PI * (r + 1.001e-3) * r * r);
+            yield return ($"extruded circle {r}", () => Extrude(new Circle(r), 3).Value, 3 * Math.PI * r * r);
+            yield return ($"extruded circle, moved {r}", () => Extrude(new Circle(r).Moved(Placement.Translation(new Vector3D(5, 6, 7))), 3).Value, 3 * Math.PI * r * r);
         }
     }
 
@@ -316,7 +439,7 @@ public class GeneralChecksTests
     {
         var wrong = new List<string>();
         int skipped = 0;
-        foreach (var (name, make) in PlainShapes())
+        foreach (var (name, make, holds) in PlainShapes())
         {
             var plain = make();
             if (GeneralChecks.ByConstruction(plain.Assurance) is null)
@@ -325,6 +448,10 @@ public class GeneralChecksTests
                 continue;
             }
             skipped++;
+            // Most have no two faces the check of crossings asks of each other: that they hold what the formula says shows it another way
+            double held = plain is Part part ? part.Volume : plain.Shape.Area;
+            if (!(Math.Abs(held - holds) <= 1e-6 * holds))
+                wrong.Add($"{name}: holds {held:R}, not {holds:R}");
             Assert.All(plain.Assurance.NotChecked, c => Assert.Equal(c.Code == "mesh.volume-mismatch" ? NotCheckedKind.NotRun : NotCheckedKind.NotNeeded, c.Kind));
             Assert.Empty(plain.Assurance.Checks.Where(c => GeneralChecks.IsGeneral(c.Code)));
             using (GeneralChecks.WithoutSkips())
@@ -438,8 +565,8 @@ public class GeneralChecksTests
     {
         Shape box = Box(), wrong = WrongShapes.WithOpenOutline(box);
         Assert.All(ResultChecks.CheckResult(box, []), c => Assert.Null(c.Diagnostic));
-        Assert.True(ResultChecks.CheckResult(wrong, [box]).Single(c => c.Code == DiagnosticCode.InvalidResult).Diagnostic!.IsError);
-        Assert.False(ResultChecks.CheckResult(wrong, [wrong]).Single(c => c.Code == DiagnosticCode.InvalidResult).Diagnostic!.IsError);
+        Assert.True(ResultChecks.CheckResult(wrong, [box]).Single(c => c.Code == DiagnosticCode.OutlineOpen).Diagnostic!.IsError);
+        Assert.False(ResultChecks.CheckResult(wrong, [wrong]).Single(c => c.Code == DiagnosticCode.OutlineOpen).Diagnostic!.IsError);
         Assert.Equal(CheckOutcome.Failed, ResultChecks.CheckResult(WrongShapes.Loosened(box, 0.5), [box]).Single(c => c.Code == DiagnosticCode.ToleranceGrown).Outcome);
         Assert.Empty(ResultChecks.CheckResult(box.Edges()[0], []));
     }

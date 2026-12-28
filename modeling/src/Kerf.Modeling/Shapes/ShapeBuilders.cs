@@ -37,7 +37,12 @@ internal static class ShapeBuilders
     internal static T Plainly<T>(this T made, string what, params ReadOnlySpan<double> sizes)
     {
         if (OrdinarySizes(sizes))
-            WarningLog.ByConstruction($"it is {what}, which how it is built can't give the fault");
+        {
+            (double least, double most) = (double.PositiveInfinity, 0.0);
+            foreach (double size in sizes)
+                (least, most) = (Math.Min(least, size), Math.Max(most, size));
+            WarningLog.ByConstruction($"it is {what}, which how it is built can't give the fault", least, most);
+        }
         return made;
     }
 
