@@ -396,4 +396,67 @@ public class ChamferRegionTests
         Assert.True(arcs.Length >= 2);
         Assert.True(part.Chamfer(arcs, d).IsFailure);
     }
+
+    private static Edge[] Arcs(Shape shape, double radius, double z) =>
+        [.. shape.AllEdges().Where(e => e.AllVertices().All(v => Math.Abs(v.Point.Z - z) < 1e-9 && Math.Abs(Math.Sqrt((v.Point.X * v.Point.X) + (v.Point.Y * v.Point.Y)) - radius) < 1e-7)
+                                        && new Kerf.Engine.Topology.Adaptors.EdgeCurveAdaptor(e).GetType() == CurveKind.Circle)];
+
+    // A disc of radius 10, 2 high, cut by a plane through y = 5 at its bottom, upright or leaning, its arc chamfered 2, the wall's whole height: a flat, a cone, the top and the
+    // bottom, and nothing between them, also far from the origin (attack 3)
+    [Theory]
+    [InlineData(0)]
+    [InlineData(0.1)]
+    [InlineData(-0.1)]
+    [InlineData(0.3)]
+    [InlineData(-0.3)]
+    public void An_arcs_chamfer_leaves_no_seams_where_it_goes_on_to_its_end(double lean)
+    {
+        Point3D[] p = [new(-40, 5 - lean, -1), new(40, 5 - lean, -1), new(40, 40, -1), new(-40, 40, -1), new(-40, 5 + (3 * lean), 3), new(40, 5 + (3 * lean), 3), new(40, 40, 3), new(-40, 40, 3)];
+        Shape part = Solid.Cylinder(10, 2, new Frame3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1), new Direction3D(Math.Cos(1.2), -Math.Sin(1.2), 0))).Value.Shape
+            .Cut(ChamferConvexTests.Polyhedron(p, [0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7])).Value.Shape;
+        var far = new Vector3D(1e5, -7e4, 3e4);
+        Edge arc = Assert.Single(Arcs(part, 10, 2));
+        int at = Array.FindIndex([.. part.AllEdges()], e => e.IsSame(arc));
+        Shape moved = part.Transformed(Transform3D.Translation(far)).Value.Shape;
+        double volume = 0;
+        const int n = 400;
+        for (int i = 0; i < n; i++)
+        {
+            // The section at each height: a circle's segment
+            double z = 2 * (i + 0.5) / n, r = 10 - z, c = 5 + (lean * z), half = Math.Acos(-c / r);
+            volume += ((r * r * half) + (c * Math.Sqrt((r * r) - (c * c)))) * 2 / n;
+        }
+        foreach ((Shape shape, Edge edge) in new[] { (part, arc), (moved, moved.AllEdges()[at]) })
+        {
+            Shape made = shape.Chamfer([edge], 2).Value.Shape;
+            Assert.Equal((4, 6, 4), (made.AllFaces().Length, made.AllEdges().Length, made.AllVertices().Length));
+            Assert.Equal(volume, made.IntegrateVolume().Value, 1e-3);
+        }
+    }
+
+    // The same cone cut from two shapes with a slot 2 wide from x = -5 out: a disc's rim 2 high chamfered 2, its cylinder's seam anywhere and its faces split there, and two
+    // steps' rims chamfered 1 each
+    [Theory]
+    [InlineData(0.3)]
+    [InlineData(1)]
+    [InlineData(0)]
+    [InlineData(-1)]
+    [InlineData(-2)]
+    public void Arcs_that_share_a_cone_are_chamfered_together(double seam)
+    {
+        Shape Cylinder(double r, double z, double h) => Solid.Cylinder(r, h, new Frame3D(new Point3D(0, 0, z), new Direction3D(0, 0, 1), new Direction3D(Math.Cos(seam), Math.Sin(seam), 0))).Value.Shape;
+        Shape slot = Block(-20, -1, -1, -5, 1, 3);
+        Shape disc = Cylinder(10, 0, 2).Cut(slot, new Kerf.Booleans.BooleanOptions { Simplify = false }).Value.Shape;
+        Shape steps = Cylinder(10, 0, 1).Fuse(Cylinder(9, 1, 1)).Value.Shape.Cut(slot).Value.Shape;
+        double volume = 0;
+        const int n = 20000;
+        for (int i = 0; i < n; i++)
+        {
+            // By rings, each with the slot's share out: full height inside radius 8, falling to none at 10
+            double r = 10 * (i + 0.5) / n, free = r * r <= 26 ? (r <= 5 ? 0 : 2 * Math.Acos(5 / r)) : 2 * Math.Asin(1 / r);
+            volume += ((2 * Math.PI) - free) * r * Math.Min(2, 10 - r) * 10 / n;
+        }
+        Assert.Equal(volume, disc.Chamfer(Arcs(disc, 10, 2), 2).Value.Shape.IntegrateVolume().Value, 1e-4);
+        Assert.Equal(volume, steps.Chamfer([.. Arcs(steps, 10, 1), .. Arcs(steps, 9, 2)], 1).Value.Shape.IntegrateVolume().Value, 1e-4);
+    }
 }

@@ -619,40 +619,50 @@ internal static partial class FilletLimits
     }
 
     // The section of an arc's chamfer, the triangle of the edge and its two contacts, turned from one end of the arc to the other, and on from an end
-    // whose face leans away under the chamfer as far as that face's plane; null where the chamfer runs beside the plane and never leaves by it
+    // whose face leans away under the chamfer till it's past that face's plane, where what is beyond the plane is cut off again; null where the chamfer
+    // runs beside the plane and never leaves by it, or the whole goes round to where it began
     private static Shape? ArcPiece(Bevel bevel, List<HalfSpace> ends)
     {
+        const double step = Math.PI / 180;
         Point3D at = bevel.Corner.Start;
         Circle3D rim = bevel.Cut.Rim!.Value;
         Point3D[] section = [at, bevel.Cut.Contact1(at), bevel.Cut.Contact2(at)];
-        Shape piece = Turning(section, rim.Axis, bevel.Turn);
+        Point3D[] By(double angle) => [.. section.Select(p => p.Rotated(rim.Axis, Angle.FromRadians(angle)))];
+        Vector3D Along(double angle) // the way round, at an angle from the arc's start
+        {
+            Vector3D along = new Vector3D(rim.Axis.Direction).Cross(new Vector3D(rim.Origin, at.Rotated(rim.Axis, Angle.FromRadians(angle))));
+            return along * (1 / along.Magnitude);
+        }
         double size = rim.Radius + bevel.On(0) + bevel.On(1);
+        Vector3D reach = new(3 * size, 3 * size, 3 * size);
+        double from = 0, to = bevel.Turn;
+        var beyond = new List<Shape>();
         foreach (bool last in new[] { false, true })
         {
-            Point3D[] there = [.. section.Select(p => last ? p.Rotated(rim.Axis, Angle.FromRadians(bevel.Turn)) : p)];
+            double place = last ? bevel.Turn : 0;
+            int way = last ? 1 : -1;
+            Point3D[] there = By(place);
             foreach (HalfSpace end in ends.Where(e => Math.Abs(e.Height(there[0])) <= 10 * Tolerance && there.Any(p => e.Height(p) < -Tolerance)).DistinctBy(static e => e.Normal))
             {
-                const int steps = 90;
-                Point3D[] On(int step) => [.. there.Select(p => p.Rotated(rim.Axis, Angle.FromRadians((last ? 1 : -1) * step * Math.PI / (2 * steps))))];
-                int past = Enumerable.Range(1, steps).FirstOrDefault(k => On(k).All(p => end.Height(p) > TooNarrow * Tolerance));
-                if (past == 0)
-                {
-                    return null;
-                }
+                int past = Enumerable.Range(1, 90).FirstOrDefault(k => By(place + (way * k * step)).All(p => end.Height(p) > TooNarrow * Tolerance));
 
-                // Only this side of the plane: across a slot there may be more of the part
-                double turn = past * Math.PI / (2 * steps);
-                Vector3D reach = new(3 * size, 3 * size, 3 * size);
-                if (Polytope.Solid([end], rim.Origin.Translated(reach * -1), rim.Origin.Translated(reach)) is not { } side
-                    || Boolean(new EngineCommon(), Turning(last ? there : On(past), rim.Axis, turn), [side], out _) is not { } on || on.AllSolids().Length != 1
-                    || Boolean(new EngineFuse(), piece, [on.AllSolids()[0]], out _, simplify: true) is not { } joined || joined.AllSolids().Length != 1)
+                // Between where the section is all this side of the plane and where it's all past it: across a slot there may be more of the part
+                int before = Enumerable.Range(0, 80).FirstOrDefault(k => By(place - (way * k * step)).All(p => end.Height(p) < -TooNarrow * Tolerance));
+                if (past == 0 || Polytope.Solid([Turned(end), new HalfSpace(Along(place - (way * before * step)) * -way, rim.Origin), new HalfSpace(Along(place + (way * (past + 0.5) * step)) * way, rim.Origin)],
+                                                rim.Origin.Translated(reach * -1), rim.Origin.Translated(reach)) is not { } off)
                 {
                     return null;
                 }
-                piece = joined.AllSolids()[0];
+                beyond.Add(off);
+                (from, to) = last ? (from, Math.Max(to, place + (past * step))) : (Math.Min(from, -past * step), to);
             }
         }
-        return piece;
+        if (to - from >= (2 * Math.PI) - 1e-3 && beyond.Count > 0)
+        {
+            return null;
+        }
+        Shape piece = Turning(By(from), rim.Axis, to - from);
+        return beyond.Count == 0 ? piece : Boolean(new EngineCut(), piece, beyond, out _) is { } left && left.AllSolids() is [var one] ? one : null;
     }
 
     private static Shape Turning(Point3D[] section, Axis3D axis, double turn)
@@ -914,24 +924,9 @@ internal static partial class FilletLimits
         // 2. The contacts
         for (int i = 0; i < chamfers.Length; i++)
         {
-            Bevel bevel = region.Bevels[i];
-            if (bevel.IsArc)
+            if (!StaysOnFaces(region, i, chamfers, neighbours, tolerance))
             {
-                if (!OnContacts(chamfers[i], bevel, neighbours, 10 * tolerance))
-                {
-                    return null;
-                }
-                continue;
-            }
-            for (int side = 0; side < 2; side++)
-            {
-                List<(double From, double To)> asked = Contact(region, i, side, tolerance);
-                if (asked.Sum(static s => s.To - s.From) <= TooNarrow * tolerance
-                    || Without(asked, Met(chamfers[i], bevel, side, 2 * tolerance)).Any(s => s.To - s.From > 2 * tolerance)
-                    || asked.Any(s => !OnFace(bevel, side, s, tolerance)))
-                {
-                    return null;
-                }
+                return null;
             }
         }
 
@@ -973,7 +968,8 @@ internal static partial class FilletLimits
         return Opens(shape, Faces([.. own]), cuts) ? null : done;
     }
 
-    // Whether a face is a chamfer's. Arcs of one circle chamfered alike share a cone, so there the face has a contact along the arc's own piece too
+    // Whether a face is a chamfer's. Arcs chamfered alike share a cone, as two of one circle do, or one above the other: there the middle of the arc's own
+    // section has to be on the face, at some place along its contacts
     private static bool Owns(TakenRegion region, int bevel, Face face, double tolerance)
     {
         Bevel own = region.Bevels[bevel];
@@ -981,7 +977,11 @@ internal static partial class FilletLimits
         {
             return own.Holds(face, tolerance);
         }
-        var classifier = new SolidClassifier(region.Cells.First(c => !c.Solid.IsDefault && c.Bevels[0] == bevel).Solid);
+        Circle3D rim = own.Cut.Rim!.Value;
+        Vector3D axis = new(rim.Axis.Direction), middle = (new Vector3D(rim.Origin, own.ContactAt(0, 0)) + new Vector3D(rim.Origin, own.ContactAt(1, 0))) * 0.5;
+        double height = middle.Dot(axis), radius = (middle - (axis * height)).Magnitude;
+        var piece = new SolidClassifier(region.Cells.First(c => !c.Solid.IsDefault && c.Bevels[0] == bevel).Solid);
+        var on = new FaceClassifier();
         foreach (Edge edge in face.AllEdges().Where(static e => !Tool.Degenerated(e)))
         {
             var curve = new EdgeCurveAdaptor(edge);
@@ -993,8 +993,15 @@ internal static partial class FilletLimits
             }
             foreach (Point3D point in points)
             {
-                classifier.Perform(point, tolerance);
-                if (classifier.State() != Containment.Out)
+                Vector3D way = new Vector3D(rim.Origin, point) - (axis * new Vector3D(rim.Origin, point).Dot(axis));
+                Point3D there = rim.Origin.Translated((axis * height) + (way * (radius / way.Magnitude)));
+                piece.Perform(there, tolerance);
+                if (piece.State() == Containment.Out)
+                {
+                    continue;
+                }
+                on.Perform(face, there, tolerance);
+                if (on.State() != Containment.Out)
                 {
                     return true;
                 }
@@ -1010,6 +1017,31 @@ internal static partial class FilletLimits
         var axis = new Line3D(rim.Axis);
         Point3D contact = arc.ContactAt(side, 0);
         return Math.Abs(axis.DistanceTo(point) - axis.DistanceTo(contact)) <= tolerance && Math.Abs(new Vector3D(contact, point).Dot(new Vector3D(rim.Axis.Direction))) <= tolerance;
+    }
+
+    // Whether a chamfer meets both its faces all along its contacts, on them as they were to within the tolerance. This is the one place that decides what is done
+    // past the end of a face: it refuses. The region itself would build that, as if the face went on; whether it may, and when, is the owner's to say
+    // (89602, question 2), and would be switched here
+    private static bool StaysOnFaces(TakenRegion region, int i, List<Face>[] chamfers, Neighbours neighbours, double tolerance)
+    {
+        Bevel bevel = region.Bevels[i];
+        if (bevel.IsArc)
+        {
+            // Arcs that run on into each other may come out as one face
+            Edge[] arcs = [.. region.Bevels.Where((b, j) => b.IsArc && chamfers[j].Any(f => chamfers[i].Any(g => g.IsSame(f)))).Select(static b => b.Corner.Edge)];
+            return OnContacts(chamfers[i], bevel, arcs, neighbours, 10 * tolerance);
+        }
+        for (int side = 0; side < 2; side++)
+        {
+            List<(double From, double To)> asked = Contact(region, i, side, tolerance);
+            if (asked.Sum(static s => s.To - s.From) <= TooNarrow * tolerance
+                || Without(asked, Met(chamfers[i], bevel, side, 2 * tolerance)).Any(s => s.To - s.From > 2 * tolerance)
+                || asked.Any(s => !OnFace(bevel, side, s, tolerance)))
+            {
+                return false;
+            }
+        }
+        return true;
     }
 
     // Whether a stretch of a contact is on the face it's meant to meet, as it was, to within the tolerance
@@ -1061,12 +1093,12 @@ internal static partial class FilletLimits
 
     // Whether an arc's chamfer is bounded only by its contacts and its ends, with something of each contact: no hole, nothing standing on its
     // faces and no face's end is in it, as past those an arc isn't cut
-    private static bool OnContacts(List<Face> chamfer, Bevel bevel, Neighbours neighbours, double tolerance)
+    private static bool OnContacts(List<Face> chamfer, Bevel bevel, Edge[] arcs, Neighbours neighbours, double tolerance)
     {
         var met = new bool[2];
-        Plane3D[] ends = [.. bevel.Corner.Edge.AllVertices().SelectMany(v => neighbours.Faces(v)).Where(f => !f.IsSame(bevel.Corner.One.Face) && !f.IsSame(bevel.Corner.Two.Face))
+        Plane3D[] ends = [.. arcs.SelectMany(static a => a.AllVertices()).SelectMany(v => neighbours.Faces(v)).Where(f => !f.IsSame(bevel.Corner.One.Face) && !f.IsSame(bevel.Corner.Two.Face))
                                   .Where(f => neighbours.Normal(f) is not null).Select(static f => new FaceSurfaceAdaptor(f).Plane()),
-                              .. bevel.Corner.Edge.AllVertices().Select(v => new Plane3D(Tool.Pnt(v), new Direction3D(Leaving(bevel.Corner.Edge, v))))];
+                              .. arcs.SelectMany(static a => a.AllVertices().Select(v => new Plane3D(Tool.Pnt(v), new Direction3D(Leaving(a, v)))))];
         foreach (Edge edge in chamfer.SelectMany(static f => f.AllEdges()).Where(static e => !Tool.Degenerated(e)))
         {
             var curve = new EdgeCurveAdaptor(edge);
