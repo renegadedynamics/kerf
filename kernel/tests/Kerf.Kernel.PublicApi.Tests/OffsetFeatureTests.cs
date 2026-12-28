@@ -103,7 +103,7 @@ public class OffsetFeatureTests
         // OCCT's status name, "The draft failed (EdgeRecomputation)." (decision 2883)
         Solid box = Solid.Box(10, 10, 10).Value;
         Face side = box.AllFaces().First(f => f.AllVertices().All(v => Math.Abs(v.Point.X) < 1e-9));
-        var tooFar = Compound.Create([box, Solid.Box(new Point3D(20, 0, 0), new Point3D(30, 10, 10)).Value]).Draft([side], Direction3D.UnitZ, Angle.FromRadians(60 * Math.PI / 180), new Plane3D(Point3D.Origin, Direction3D.UnitZ));
+        var tooFar = Compound.Create([box, Solid.Box(new Point3D(20, 0, 0), new Point3D(30, 10, 10)).Value.Shape]).Draft([side], Direction3D.UnitZ, Angle.FromRadians(60 * Math.PI / 180), new Plane3D(Point3D.Origin, Direction3D.UnitZ));
         Assert.True(tooFar.IsFailure);
         Assert.Equal(FeatureDiagnostics.DraftFaceFailed, tooFar.Error!.Code);
         Assert.Equal("The draft couldn't be built: where a drafted face meets a face beside it, the new edge between them couldn't be computed. This "
