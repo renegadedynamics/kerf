@@ -232,6 +232,22 @@ public class FacesThroughFloorsTests
         Assert.True(made.IsFailure || Math.Abs(Volume(made.Value.Shape) - 22282.60288) < 0.001, "wrong");
     }
 
+    // A shaft's two lands, on one cone, drafted out about its foot. The groove between them widens as it goes up, and carried on it comes out at
+    // the top inside the new wall: the top land closes up, by the same rule as a land between two slots, and the history has it gone
+    [Fact]
+    public void A_land_that_the_groove_beside_it_closes_up_is_gone()
+    {
+        Shape Cone(double from, double to, double z0, double z1) => Solid.Cone(from, to, z1 - z0, new Frame3D(new Point3D(0, 0, z0), Direction3D.UnitZ)).Value.Shape;
+        double Frustum(double a, double b, double h) => Math.PI * h * (a * a + a * b + b * b) / 3;
+        Shape part = Cone(21.5, 21.47, 0, 0.2).Fuse(Cone(16.888, 19.1, 0.2, 16)).Value.Shape.Fuse(Cone(19.1, 18.5, 16, 20)).Value.Shape.AllSolids().Single();
+        Face[] lands = [.. part.AllFaces().Where(static f => f.AllVertices().Select(static v => Math.Round(v.Point.Z, 6)).Distinct().Order().ToArray() is [0, 0.2] or [16, 20])];
+        Assert.Equal(2, lands.Length);
+        Result<ShapeWithHistory<Shape>> made = part.Draft(lands, -Direction3D.UnitZ, Angle.FromDegrees(-1), new Plane3D(Point3D.Origin, Direction3D.UnitZ));
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Equal(Frustum(21.5, 21.5 - 0.2 * Math.Tan(Math.PI / 180), 0.2) + Frustum(16.888, 19.66, 19.8), Volume(made.Value.Shape), 0.001);
+        Assert.Equal([false, true], lands.OrderBy(static f => f.AllVertices().Max(static v => v.Point.Z)).Select(f => made.Value.History.IsRemoved(f)));
+    }
+
     private static (double Y0, double Y1, double Z0, double Z1) Slot(string way) => way switch
     {
         "along" => (-60, 60, -2.5, 3),

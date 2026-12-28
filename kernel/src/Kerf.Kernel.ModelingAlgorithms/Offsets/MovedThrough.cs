@@ -1368,8 +1368,8 @@ internal static class MovedThrough
             {
                 return "a moved face closes up, or comes level with another";
             }
-            // Of several faces moved as one, each is where points of what was made come straight from it: what comes from none is no one's, and one with no part
-            // in any is gone, which is refused as it is for one moved alone
+            // Of several faces moved as one, each is where points of what was made come straight from it: what comes from none is no one's. One with no part in
+            // any closes up between its neighbours carried on (a land between two slots that widen outwards), and the history has it gone
             (IReadOnlyList<Face> faces, Surface from, Surface to) = moved[i];
             List<Shape>[] images = [.. faces.Select(_ => faces.Count == 1 ? there[i] : [])];
             if (faces.Count > 1)
@@ -1392,7 +1392,8 @@ internal static class MovedThrough
             {
                 if (images[k].Count == 0)
                 {
-                    return "a moved face closes up, or comes level with another";
+                    history.Remove(faces[k]);
+                    continue;
                 }
                 history.ReplaceModified(faces[k], images[k][0]);
                 foreach (Shape more in images[k].Skip(1))
