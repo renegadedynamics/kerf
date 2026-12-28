@@ -10,3 +10,5 @@
 - **A room lost from an offset inwards is found beside spline faces and concave edges too** (decisions 87905, 87908), and refused.
 - **A room beside an opening that doesn't reach it is no longer lost with nothing said** (decision 87907): a slotted block opened
   at the slot's side, its walls more than half the block below the slot, is refused.
+- **Mitred offsets that lose or fill in a room are refused** (decisions 87901, 87904, 87905, 87907): a round boss with a rib, a
+  countersink beside a hole, a gap that a wall outwards closes.

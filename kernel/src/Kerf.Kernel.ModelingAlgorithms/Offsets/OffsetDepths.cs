@@ -20,10 +20,11 @@ namespace Kerf.Offsets;
 /// order, the wall is thin in a strip beside their edges, or its rim runs on past the wall's end, which points across a face can miss.
 /// </summary>
 /// <remarks>
-/// Inwards no point of the wall's far side is nearer a kept face than the thickness, whichever the join. Either way none is
-/// further: round joins put it the thickness from the nearest point of the solid, and mitred ones where the faces moved and
-/// carried on straight meet, so no further along the normal there of each face kept that the nearest point is on. That holds
-/// where the walls are carried on to an opening too. The edges of the rim lie on the opening's surface, run on, so may be nearer.
+/// Inwards no point of the wall's far side is nearer than the thickness to a kept face whose wall reaches there, whichever the
+/// join. Either way none is further: round joins put it the thickness from the nearest point of the solid, and mitred ones where
+/// the faces moved and carried on meet, so no further than that from the surface, run on, of each face the nearest edge is of.
+/// That holds where the walls are carried on to an opening too. The edges of the rim lie on the opening's surface, run on, so may
+/// be nearer.
 /// Inwards, an opening's round falls away from it, and the walls beneath go straight in (decision 75003), so none is measured to
 /// it, and beside one only nearer is told. Outwards nearer isn't told: a wall is cut off there by more than the opening's surface.
 /// </remarks>
@@ -58,7 +59,7 @@ internal static class OffsetDepths
         // Where the rim is cut: by the opening's surface run on
         Surface[] cuts = [.. openings.Select(static o => Tool.Surface(o)!)];
         bool rounds = left.Count > openings.Count;
-        var walls = new OffsetWalls(kept, openings, distance, join);
+        var walls = new OffsetWalls(input, kept, openings, distance, join);
         // What the input's own tolerances can put an edge off by is no fault of the wall's
         double excused = Math.Max(Excused * asked, 10 * input.AllVertices().Select(static v => Tool.Tolerance(v)).Append(0).Max());
         // The solid's own edges, which the wall's outside keeps, are none of its inner ones, by their points as they may be copies; and
@@ -161,7 +162,7 @@ internal static class OffsetDepths
 /// Where the wall of a solid's kept faces can reach (decisions 87904 and 87907): the distance from them with round joins, and
 /// with mitred ones, and where a wall is carried on to an opening, the distance along the normal of each.
 /// </summary>
-internal sealed class OffsetWalls(Face[] kept, IReadOnlyCollection<Face> openings, double distance, JoinKind join)
+internal sealed class OffsetWalls(Shape input, Face[] kept, IReadOnlyCollection<Face> openings, double distance, JoinKind join)
 {
     // The sine of the angle between two faces under which they aren't taken to meet, some 3 degrees
     private const double Sliver = 0.05;
@@ -207,7 +208,7 @@ internal sealed class OffsetWalls(Face[] kept, IReadOnlyCollection<Face> opening
             {
                 Shape on = to.Corner.IsDefault ? of : to.Corner;
                 if (to.At.DistanceTo(p) <= Meet(to.At, on) + allowed
-                    && Slabs(p, on) is ({ } least, { } most) && most <= _asked + allowed && (join != JoinKind.Arc || least >= -allowed))
+                    && Slabs(p, on, to.At) is ({ } least, { } most) && most <= _asked + allowed && (join != JoinKind.Arc || least >= -allowed))
                 {
                     return null;
                 }
@@ -234,7 +235,8 @@ internal sealed class OffsetWalls(Face[] kept, IReadOnlyCollection<Face> opening
 
     /// <summary>
     /// How far a point is from the nearest kept face whose wall can reach it: a wall ends at the surface of an opening its face meets at
-    /// a hollow edge, so of a point past that surface, only what of the face is past it too counts. Null where that can't be measured.
+    /// a hollow edge, so of a point past that surface, only what of the face is past it too counts. A wall goes in from its face, so what of
+    /// a face is seen from the point only across the outside doesn't count either. Null where that can't be measured.
     /// </summary>
     public double? Walled(Point3D p, double allowed)
     {
@@ -260,7 +262,8 @@ internal sealed class OffsetWalls(Face[] kept, IReadOnlyCollection<Face> opening
                 nearest = Ends(to.At) ? nearest : Math.Min(nearest, to.At.DistanceTo(p));
             }
 
-            bool Ends(Point3D from) => Array.Exists(lids, lid => !Behind(lid, from, allowed) && Behind(lid, p, -allowed));
+            bool Ends(Point3D from) => Array.Exists(lids, lid => !Behind(lid, from, allowed) && Behind(lid, p, -allowed))
+                || Array.Exists([0.25, 0.5, 0.75], share => KeptClassifiers.Decided(input, p + (from - p) * share, Tolerances.Linear) == Containment.Out);
         }
         return nearest;
     }
@@ -289,15 +292,16 @@ internal sealed class OffsetWalls(Face[] kept, IReadOnlyCollection<Face> opening
         {
             return found.Value;
         }
-        return (join == JoinKind.Arc && !Open.Contains(to.FeatureA)) || !Reaches(to.FeatureA, p, allowed) ? found.Value : Slabs(p, to.FeatureA)?.Most;
+        return (join == JoinKind.Arc && !Open.Contains(to.FeatureA)) || !Reaches(to.FeatureA, p, allowed) ? found.Value : Slabs(p, to.FeatureA, to.PointOnA)?.Most;
     }
 
     // How far a point is from a face's surface, run on, the way its wall goes: a round wall is carried on round its axis, not straight
     private double? Along(Face face, Point3D p) =>
         Tool.Surface(face)!.TryProjectNearest(p, out var foot) && Normal(face, foot.Point) is { } normal ? (p - foot.Point).Dot(normal) * Math.Sign(distance) : null;
 
-    // The least and the furthest a point is from the surfaces, the way the walls go, of the kept faces an edge or a corner is of
-    private (double Least, double Most)? Slabs(Point3D p, Shape of)
+    // The least and the furthest a point is from the surfaces, the way the walls go, of the kept faces an edge or a corner is of. A
+    // mitre carries a round wall on straight from its edge (decision 2893), so there the nearer of round and straight, from that point, counts
+    private (double Least, double Most)? Slabs(Point3D p, Shape of, Point3D from)
     {
         double least = double.PositiveInfinity, most = double.NegativeInfinity;
         foreach (Face face in Sides.GetValueOrDefault(of, []))
@@ -305,6 +309,10 @@ internal sealed class OffsetWalls(Face[] kept, IReadOnlyCollection<Face> opening
             if (Along(face, p) is not { } along)
             {
                 return null;
+            }
+            if (join != JoinKind.Arc && Normal(face, from) is { } normal)
+            {
+                along = Math.Min(along, (p - from).Dot(normal) * Math.Sign(distance));
             }
             (least, most) = (Math.Min(least, along), Math.Max(most, along));
         }

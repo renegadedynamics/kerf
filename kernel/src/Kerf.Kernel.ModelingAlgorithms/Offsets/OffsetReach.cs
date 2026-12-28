@@ -1,7 +1,6 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using System.Globalization;
-using Kerf.Construction;
 using Kerf.Engine.Classification;
 using Kerf.Engine.Fillets;
 using Kerf.Engine.Fillets.Data;
@@ -193,8 +192,7 @@ internal static class OffsetReach
         // mitre takes more away (decision 87905)
         bool keeps = kind == Kind.Offset && distance < 0;
         var judge = new Judge(kind, distance, start, length, margin, tolerance, result, input, keeps,
-                              keeps && join != JoinKind.Arc ? [.. edges.Where(static e => Concave(e))] : [],
-                              kind != Kind.Wall && !(kind == Kind.Offset && distance > 0) ? null : new OffsetWalls([.. input.AllFaces().Where(f => !openings.Any(o => o.IsSame(f)))], openings, distance, join));
+                              kind == Kind.Thickening ? null : new OffsetWalls(input, [.. input.AllFaces().Where(f => !openings.Any(o => o.IsSame(f)))], openings, distance, join));
         // Outwards a wall stops at its openings, where the offset faces are cut by each opening's surface, extended (OCCT
         // intersects them with the faces removed, kept in place): a segment that crosses that surface proves nothing. A planar
         // opening's surface is its whole plane, so a segment clear of the plane is tried however near the opening; any other
@@ -540,13 +538,12 @@ internal static class OffsetReach
         private readonly Shape _input;
         private Crossings? _inputFaces;
         private readonly FaceReach[]? _reach;
-        private readonly EdgeOfFaces[] _mitred;
         private readonly OffsetWalls? _walls;
         private FaceDistances? _measured;
 
-        public Judge(Kind kind, double distance, double start, double length, double margin, double tolerance, Shape result, Shape input, bool keeps, EdgeOfFaces[] mitred, OffsetWalls? walls)
+        public Judge(Kind kind, double distance, double start, double length, double margin, double tolerance, Shape result, Shape input, bool keeps, OffsetWalls? walls)
         {
-            (_mitred, _walls) = (mitred, walls);
+            _walls = walls;
             (_kind, _distance, _start, _length, _margin, _tolerance, _result, _input) = (kind, distance, start, length, margin, tolerance, result, input);
             _keptAt = Math.Abs(distance) + 2 * margin;
             _resultFaces = new Crossings(result, tolerance);
@@ -574,7 +571,7 @@ internal static class OffsetReach
             // Inwards, the point a little past the distance must be kept where it's shown to be that far from every face
             bool unsure = false, keep = face is { } sampled && _reach is not null && FarFromEveryFace(line, sampled, out unsure);
             // A wall ends at its thickness, so a little past it nothing may be left (decision 87907)
-            bool ends = face is not null && _walls is not null && length >= _length;
+            bool ends = face is not null && _walls is not null && _reach is null && length >= _length;
             double reach = keep || ends ? _keptAt : length;
             // The start is outside the result if it's outside the result's box. Otherwise its side is that of the nearest crossing
             // of the result past it (going in, it's outside): the segment is carried on by the distance again, where a right
@@ -651,7 +648,9 @@ internal static class OffsetReach
                 }
                 return Verdict.Right;
             }
-            if (atKept == Side.Out && line.Origin.Translated(new Vector3D(line.Direction) * _keptAt) is var missing && !Mitred(missing) && (!unsure || Deep(missing))
+            if (atKept == Side.Out && line.Origin.Translated(new Vector3D(line.Direction) * _keptAt) is var missing && (!unsure || Deep(missing))
+                // A mitre at a concave edge takes more away, where the walls of its faces both reach (decision 87905)
+                && _walls!.Beyond(missing, _margin) is not null
                 && Confirmed(missing, Side.Out))
             {
                 depth = _keptAt;
@@ -663,15 +662,6 @@ internal static class OffsetReach
 
         // Whether the point is further than the distance from every face of the input, measured (decision 87908)
         private bool Deep(Point3D p) => (_measured ??= new FaceDistances(_input.AllFaces())).To(p) > Math.Abs(_distance) + _margin;
-
-        // Whether a mitre at a concave edge may reach the point: twice as far from the edge as the two faces' offsets meet, for
-        // the corners, where three meet further off
-        private bool Mitred(Point3D p) => Array.Exists(_mitred, edge =>
-        {
-            // The sum of two normals an angle apart is twice the cosine of half of it
-            double least = edge.Sum.Min(static s => s.Magnitude);
-            return least <= 0.1 || !(edge.Edge.Distance(ShapeFactory.VertexAt(p)).TryGetValue(out DistanceResult? away) && away.Value > 4 * Math.Abs(_distance) / least);
-        });
 
         // A depth along the segment, or 0 where it's behind the start and too small to measure
         private static double Measurable(double w, double start) => w > start ? w : 0;
