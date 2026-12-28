@@ -27,27 +27,48 @@ public class FilletBlendGateReviewTests
         return Enumerable.Range(0, 201).Min(i => curve.Value(first + (last - first) * i / 200).DistanceTo(at));
     });
 
-    /// <summary>A gusset on the end face, flush with the wall beside the edge, whose slope starts at the edge's own end: up to a quarter of it goes with the edge's
-    /// corner. Every face that changes touches the edge or its end, so nothing is asked (<c>Adjoins</c>, and <c>adjoining</c>).</summary>
-    [Theory]
-    [InlineData("fillet", 5.0, 10.0, 3.3, 3.5)]
-    [InlineData("chamfer", 5.0, 10.0, 3.3, 3.5)]
-    [InlineData("fillet", 5.0, 12.0, 15.0, 5.0)]
-    [InlineData("chamfer", 5.0, 12.0, 15.0, 5.0)]
-    public void A_gusset_from_the_edges_end_isnt_cut_in_silence(string how, double width, double length, double height, double size)
+    private static Result<ShapeWithHistory<Shape>> Blended(Shape part, string how, double size, params Point3D[] at) => how == "fillet"
+        ? part.Fillet([.. at.Select(p => new EdgeFillet(EdgeAt(part, p), size))]) : part.Chamfer([.. at.Select(p => EdgeChamfer.Symmetric(EdgeAt(part, p), size))]);
+
+    // Refused, said, or none of what stands past x = 80 gone
+    private static void NothingLostInSilence(Shape body, Shape standing, Result<ShapeWithHistory<Shape>> made)
     {
-        Shape gusset = Face.FromWire(Wire.Polygon([new Point3D(79, 0, 40 - height), new Point3D(80 + length, 0, 40 - height), new Point3D(80, 0, 40), new Point3D(79, 0, 40)], closed: true).Value)
-            .Value.Extrude(new Vector3D(0, width, 0)).Value.Shape;
-        Shape body = Block(0, 0, 0, 80, 30, 40), part = body.Fuse(gusset).Value.Shape.Simplify().Value.Shape;
-        Edge edge = EdgeAt(part, new Point3D(40, 0, 40));
-        Result<ShapeWithHistory<Shape>> made = how == "fillet" ? part.Fillet([new EdgeFillet(edge, size)]) : part.Chamfer([EdgeChamfer.Symmetric(edge, size)]);
         if (made.IsFailure)
         {
             Assert.Equal(FilletDiagnostics.ReachesFeature, made.Error!.Code);
             return;
         }
-        double lost = width * length * height / 2 - Volume(made.Value.Shape.Cut(body).Value.Shape);
-        Assert.True(lost < 1e-5 || made.Diagnostics.Any(static d => d.Code == FilletDiagnostics.PastEdgeEnd), $"{lost:G4} of the gusset's {width * length * height / 2:G4} gone without a word");
+        double was = Volume(standing.Cut(body).Value.Shape);
+        Shape left = made.Value.Shape.Cut(body).Value.Shape;
+        double lost = was - (left.AllSolids().Any() ? Volume(left) : 0);
+        Assert.True(lost < 1e-5 || made.Diagnostics.Any(static d => d.Code == FilletDiagnostics.PastEdgeEnd), $"{lost:G4} of {was:G4} gone without a word");
+    }
+
+    /// <summary>A lug on the end face, and a second edge picked with the first, that meets it at its other end. The round corner's face there leads on to the first edge's
+    /// (<c>Beyond</c>), but the lug's points are then asked of the ends of the second edge alone, so they count as taken rightly: a small lug goes whole, and what runs over a ledge isn't said.</summary>
+    [Theory]
+    [InlineData(0.6, 1.2, 38.4, 39.6)] // all of it goes
+    [InlineData(5.15, 30.0, 20.0, 38.84)] // a ledge as wide as the part
+    public void A_second_edge_at_a_corner_doesnt_hide_what_the_first_one_takes(double length, double width, double from, double to)
+    {
+        Shape body = Block(0, 0, 0, 80, 30, 40), lug = Block(79, 0, from, 80 + length, width, to), part = body.Fuse(lug).Value.Shape.Simplify().Value.Shape;
+        NothingLostInSilence(body, lug, Blended(part, "fillet", 4, new Point3D(40, 0, 40), new Point3D(0, 15, 40)));
+        NothingLostInSilence(body, lug, Blended(part, "fillet", 4, new Point3D(40, 0, 40), new Point3D(0, 0, 20)));
+    }
+
+    /// <summary>A gusset on the end face, narrower than the blend, whose slope starts at the edge's own end: up to half of it goes. Every face that changes touches the edge or its end, so
+    /// nothing is asked (<c>Adjoins</c>, and <c>adjoining</c>). One that starts any lower is said.</summary>
+    [Theory]
+    [InlineData("fillet", "upright", 3.04)]
+    [InlineData("chamfer", "level", 5.12)]
+    [InlineData("fillet", "level", 5.12)]
+    public void A_gusset_from_the_edges_end_isnt_cut_in_silence(string how, string way, double size)
+    {
+        Shape gusset = way == "upright"
+            ? Face.FromWire(Wire.Polygon([new Point3D(79, 0, 26.43), new Point3D(90.94, 0, 26.43), new Point3D(80, 0, 40), new Point3D(79, 0, 40)], closed: true).Value).Value.Extrude(new Vector3D(0, 2.55, 0)).Value.Shape
+            : Face.FromWire(Wire.Polygon([new Point3D(79, 0, 34.43), new Point3D(80, 0, 34.43), new Point3D(88.38, 3.77, 34.43), new Point3D(79, 3.77, 34.43)], closed: true).Value).Value.Extrude(new Vector3D(0, 0, 5.57)).Value.Shape;
+        Shape body = Block(0, 0, 0, 80, 30, 40), part = body.Fuse(gusset).Value.Shape.Simplify().Value.Shape;
+        NothingLostInSilence(body, gusset, Blended(part, how, size, new Point3D(40, 0, 40)));
     }
 
     /// <summary>A plain chamfer of a block's edge, whole between square ends, with nothing past them: said to go on past its own end, at the end itself. A boss
