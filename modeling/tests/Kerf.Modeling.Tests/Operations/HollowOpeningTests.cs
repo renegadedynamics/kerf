@@ -88,6 +88,19 @@ public class HollowOpeningTests
         Assert.Equal(Math.Max(cup, box), solids[1], 1e-6);
     }
 
+    // Open at the tread and at a side that rises past it: the side's slab would hide the wall of what stands above the tread
+    [Theory]
+    [InlineData(3)]
+    [InlineData(2)]
+    public void A_step_open_at_its_tread_and_its_side_is_hollowed(double t)
+    {
+        var step = Block(0, 0, 0, 40, 30, 10) + Block(0, 0, 10, 15, 30, 18);
+        double room = ((40 - 2 * t) * (10 - t) + (15 - 2 * t) * (8 - t)) * (30 - t);
+        Assert.Equal(15600 - room, Made(step, t, JoinKind.Intersection, Flat(step, 'z', 10, 1), Flat(step, 'y', 0, -1)).Volume, 1e-5);
+        var round = Hollow(step, -t, new ModelOffsetOptions { Join = JoinKind.Arc, Openings = [Flat(step, 'z', 10, 1), Flat(step, 'y', 0, -1)] });
+        Assert.True(round.IsFailure || Math.Abs(round.Value.Volume - 15600 + room) < 1e-5);
+    }
+
     // Beside a low step the offset of the lower top is carried on beneath the upper one, where the wall is thicker by the step
     [Theory]
     [InlineData(0.01, 2)]

@@ -109,15 +109,17 @@ internal static class OffsetSlabs
         {
             return null;
         }
-        // Each opening must be on its own, but those that share an edge, for the void below one's plane not to be asked for above another's
+        // Each opening must be on its own, for the void below one's plane not to be asked for above another's; those that share an edge
+        // may be together where each lies wholly on or beneath the other's plane
         for (int i = 0; above && i < openings.Count; i++)
         {
             for (int j = i + 1; j < openings.Count; j++)
             {
-                if (!corners.Exists(c => openings[i].AllEdges().Any(e => e.IsSame(c.Edge)) && openings[j].AllEdges().Any(e => e.IsSame(c.Edge)))
-                    && !(((Shape)openings[i]).Distance(openings[j]).TryGetValue(out DistanceResult? gap) && gap.Value > 4 * height))
+                bool share = corners.Exists(c => openings[i].AllEdges().Any(e => e.IsSame(c.Edge)) && openings[j].AllEdges().Any(e => e.IsSame(c.Edge)));
+                if (share ? !(Beneath(openings[i], openings[j]) && Beneath(openings[j], openings[i]))
+                    : !(((Shape)openings[i]).Distance(openings[j]).TryGetValue(out DistanceResult? gap) && gap.Value > 4 * height))
                 {
-                    return null;
+                    return options.Join == JoinKind.Intersection ? Kept(input, openings, distance, options) : null;
                 }
             }
         }
@@ -189,6 +191,15 @@ internal static class OffsetSlabs
             hollow = both.Shape;
         }
         return Cut(input, openings, distance, hollow, joined, images);
+    }
+
+    // Whether an opening lies on or beneath another's plane
+    private static bool Beneath(Face opening, Face other)
+    {
+        Vector3D up = OffsetPlugs.Normal(other);
+        Point3D on = other.AllVertices().First().Point;
+        return Corners(opening.BoundsOrThrow(optimal: true)).All(c => new Vector3D(on, c).Dot(up) <= 10 * Tolerances.Linear) || opening.AllEdges().All(e =>
+            Tool.Curve(e, out double first, out double last) is { } curve && Enumerable.Range(0, Steps + 1).All(k => new Vector3D(on, curve.Value(first + (last - first) * k / Steps)).Dot(up) <= 10 * Tolerances.Linear));
     }
 
     // Whether a slab touches a kept face that shares no edge with its opening, but at the opening itself
