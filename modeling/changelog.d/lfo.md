@@ -6,3 +6,5 @@
   whole part (decision 88303). Give it every face of the outline; a part of one is refused as before.
 - **`Draft` no longer gives a part that passes through itself** where a face is drafted in through a hole that isn't beside it: it's
   made right, or refused (kernel decision 88302).
+- **A drafted outline keeps its top's and floor's tags**, and walls moved as one each keep their own (kernel decision 88306). A whole
+  outline that can't be drafted says why.
