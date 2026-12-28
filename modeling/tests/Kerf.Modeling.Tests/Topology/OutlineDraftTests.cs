@@ -72,6 +72,16 @@ public class OutlineDraftTests
         Assert.Contains("a draft takes planes, cylinders and cones", made.Error.Message);
     }
 
+    // The whole outline's sides, but drafted about a plane that doesn't cross them: the reason given isn't the faces' kind
+    [Fact]
+    public void An_outline_off_the_neutral_plane_is_refused_for_that()
+    {
+        Part prism = Prism(20);
+        var made = Draft(prism, Sides(prism.Shape), new Frame3D(new Point3D(0, 0, 30), Direction3D.UnitZ), Angle.FromDegrees(3));
+        Assert.Equal(ModelingDiagnostics.DraftFailed, made.Error!.Code);
+        Assert.Equal("The faces to draft are the sides of an extruded outline, but the neutral plane doesn't cross them.", made.Error.Message);
+    }
+
     [Fact]
     public void A_draft_past_the_middle_is_a_failure_that_names_the_side()
     {

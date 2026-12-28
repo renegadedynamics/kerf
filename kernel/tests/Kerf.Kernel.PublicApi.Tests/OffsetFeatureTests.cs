@@ -93,7 +93,7 @@ public class OffsetFeatureTests
         Shape wedge = box.Draft([side], Direction3D.UnitZ, Angle.FromRadians(60 * Math.PI / 180), new Plane3D(Point3D.Origin, Direction3D.UnitZ)).Value.Shape;
         Assert.Equal(500 / Math.Tan(Math.PI / 3), wedge.IntegrateVolume().Value, 1e-6);
         Assert.Equal(5, wedge.AllFaces().Length);
-        Assert.True(wedge.Validate().IsValid);
+        Assert.True(Kerf.Healing.HealingOperations.Validate(wedge).IsValid);
     }
 
     [Fact]

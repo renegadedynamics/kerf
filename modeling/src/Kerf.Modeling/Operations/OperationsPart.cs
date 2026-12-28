@@ -41,15 +41,17 @@ public static partial class Operations
         GeometryKind[] validGeomTypes = [GeometryKind.Plane, GeometryKind.Cylinder, GeometryKind.Cone];
         var unsupported = faceList.Where(f => !validGeomTypes.Contains(f.GeometryKind)).ToList();
         // An extruded outline's whole side is drafted as the outline, whatever its curves (decision 88303)
+        string? why = null;
         if (unsupported.Count > 0 && Math.Abs(angle) < 90 && target.Solids() is [var only]
-            && OutlineDraft.Make(only, faceList, neutralPlane, angle) is { } outlined)
+            && OutlineDraft.Make(only, faceList, neutralPlane, angle, out why) is { } outlined)
             return (Part)new Part([outlined]).MadeBy(ModelHistory.Of([outlined]), CreditRule.Carry, "Draft", trust: TagTrust.Replaces);
         // A face of another kind is the selection's failure, as one the kernel can't draft is, naming the faces (Swarf's request 14)
         if (unsupported.Count > 0)
         {
             var kinds = string.Join(", ", unsupported.Select(f => f.GeometryKind.ToString()).Distinct());
             throw Failures.Expected(ModelingDiagnostics.DraftFailed,
-                                    faceList.Count == 1 ? $"The face to draft is a {kinds}: a draft takes planes, cylinders and cones only."
+                                    why is not null ? $"The faces to draft are the sides of an extruded outline, but {why}."
+                                    : faceList.Count == 1 ? $"The face to draft is a {kinds}: a draft takes planes, cylinders and cones only."
                                     : $"{unsupported.Count} of the {faceList.Count} faces to draft {(unsupported.Count == 1 ? "is" : "are")} of a kind a draft doesn't take ({kinds}): it takes planes, cylinders and cones only.",
                                     shapes: [.. unsupported.Select(f => (Shape)f)]);
         }

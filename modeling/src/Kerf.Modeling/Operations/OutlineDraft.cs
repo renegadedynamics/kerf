@@ -11,10 +11,14 @@ namespace Kerf.Modeling;
 /// </summary>
 internal static class OutlineDraft
 {
-    /// <summary>The solid with the faces drafted, or null where they aren't all of such an outline's sides, or what is made isn't right.</summary>
+    /// <summary>
+    /// The solid with the faces drafted, or null where they aren't all of such an outline's sides, or what is made isn't right:
+    /// <paramref name="why"/> then says so, or is null for faces that are no outline's.
+    /// </summary>
     /// <exception cref="ModelingException">The outline can't be tapered so far.</exception>
-    internal static Solid? Make(Solid solid, IReadOnlyList<Face> faces, Frame3D neutral, double degrees)
+    internal static Solid? Make(Solid solid, IReadOnlyList<Face> faces, Frame3D neutral, double degrees, out string? why)
     {
+        why = null;
         var pull = neutral.ZDirection;
         double Height(Point3D p) => (p - neutral.Origin).Dot(pull);
         if (degrees == 0 || !faces.All(f => RunsAlong(f, pull)))
@@ -38,12 +42,18 @@ internal static class OutlineDraft
             return null;
         double low = ends.Min(e => Height(e.PositionAt(0.5))), high = ends.Max(e => Height(e.PositionAt(0.5)));
         const double near = Constants.Tolerance;
-        if (high - low <= near || low > near || high < -near || ends.Any(e => Height(e.PositionAt(0.5)) is var h && h - low > near && high - h > near))
+        if (high - low <= near || ends.Any(e => Height(e.PositionAt(0.5)) is var h && h - low > near && high - h > near))
             return null;
         var foot = ends.Where(e => Height(e.PositionAt(0.5)) - low <= near).ToList();
         if (!Operations.ConnectEdges(foot).TryGetValue(out var wires) || wires.Count != 1 || !wires[0].IsClosed)
             return null;
+        if (low > near || high < -near)
+        {
+            why = "the neutral plane doesn't cross them";
+            return null;
+        }
         var outline = FaceExtensions.MakeFromWires(wires[0], [], null);
+        why = "something crosses them or stands on them that doesn't fit them once they lean";
 
         // Whether the material is inside the outline or round it, which says which way the side leans
         var (at, side) = faces.SelectMany(f => f.Edges().Where(e => foot.Any(g => g.IsSame(e))).Select(e => (e.PositionAt(0.37), f))).First();

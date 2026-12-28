@@ -316,7 +316,7 @@ internal static class MovedThrough
         Outcome made = Made(solid, swept, [.. groups.Select(static g => ((IReadOnlyList<Face>)g.Faces, g.From, g.To))], (at, outward) =>
                 beside.Any(b => Distance(b.Surface, at) <= Near && Outward(b.Face, at) is { } own
                                 && (own.Dot(outward) > 0.5 || undercuts && b.Surface is PlaneSurface && swept.TrueForAll(static s => !s.Adds))));
-        return made.Solid is not null && LeftStanding(solid, made.Divided, passages, to: [.. groups.Select(static g => g.To)], undercuts ? beside : []) is { } left ? left : made;
+        return made.Solid is not null && LeftStanding(solid, made.Divided, passages, to: [.. groups.Select(static g => g.To)], undercuts ? beside : [], judged: next) is { } left ? left : made;
     }
 
     // Takes what else goes with the pieces taken, or says why none of them can be. "Open" is solid where the layer is taken away and empty where
@@ -343,6 +343,7 @@ internal static class MovedThrough
             read.Add(wall, (p, KeptClassifiers.Decided(solid, p, Tolerances.Linear) == through));
         }
         var rule = new Rule(solid, moved, neighbours, from, faces, through);
+        Face[] own = [.. solid.AllFaces()];
         bool[] settled = [.. cells.Select(c => taken.Any(t => t.IsSame(c)))];
         var reached = new Queue<int>(Enumerable.Range(0, cells.Length).Where(i => settled[i]));
         while (reached.TryDequeue(out int at))
@@ -361,6 +362,9 @@ internal static class MovedThrough
                 }
                 switch (Closed(i))
                 {
+                    case true when Kept(i):
+                        settled[i] = true;
+                        break;
                     case true:
                         settled[i] = true;
                         taken.Add(cells[i]);
@@ -375,6 +379,33 @@ internal static class MovedThrough
             }
         }
         return null;
+
+        // Whether a piece between one that goes and one that stays has its place with the one that stays: the wall is then one of the solid's
+        // carried on, its material on the side it had, and would not be if the piece went (a sliver inside two cylinders that all but agree)
+        bool Kept(int cell)
+        {
+            bool stays = false;
+            foreach (Face wall in walls[cell].Where(w => read[w].Open))
+            {
+                int next = Array.FindIndex(walls, w => w != walls[cell] && w.Any(o => o.IsSame(wall)));
+                if (next < 0 || Outward(wall, read[wall].At) is not { } side)
+                {
+                    continue;
+                }
+                bool goes = taken.Any(t => t.IsSame(cells[next]));
+                if (!goes && !walls[next].Any(f => read[f] is { Open: true } r && Distance(from, r.At) <= Near))
+                {
+                    continue;
+                }
+                // (out of the result: into what goes where that is taken away, and into what isn't filled where it is added)
+                if (Carries(own, read[wall].At, goes ^ adds ? side : -side) != goes)
+                {
+                    return false;
+                }
+                stays |= !goes;
+            }
+            return stays;
+        }
 
         // Whether a piece goes, closed off by faces that go; null where it is open out past the old surface. Straight out from points in it
         bool? Closed(int cell)
@@ -520,6 +551,10 @@ internal static class MovedThrough
         }
     }
 
+    // Whether a wall at a place would carry on one of the solid's faces, its material on the same side
+    private static bool Carries(Face[] own, Point3D at, Vector3D outward) =>
+        own.Any(f => Basis(Tool.Surface(f)) is { } surface && Distance(surface, at) <= Near && Outward(f, at) is { } its && its.Dot(outward) > 0.5);
+
     // Whether a solid's box lies to one side of a plane
     private static bool Clear(Solid piece, PlaneSurface plane)
     {
@@ -573,8 +608,7 @@ internal static class MovedThrough
                     }
                     // A wall will be there, which must carry on a face the solid has
                     Vector3D outward = adds ? side : -side;
-                    if (!own.Any(f => Basis(Tool.Surface(f)) is { } surface && Distance(surface, p) <= Near && Outward(f, p) is { } its
-                                      && (its.Dot(outward) > 0.5 || !adds && surface is PlaneSurface && stands.Any(b => b.Face.IsSame(f)))))
+                    if (!Carries(own, p, outward) && !(!adds && stands.Any(b => b.Surface is PlaneSurface && Distance(b.Surface, p) <= Near)))
                     {
                         rule ??= new Rule(solid, moved, neighbours, from, faces, through);
                         either = rule.Of(p - side * off) == Fate.Goes && rule.Of(p + side * off) is Fate.Stays or Fate.Ledge;
@@ -589,7 +623,7 @@ internal static class MovedThrough
     // Whether something is left that should have gone, told from the result alone, and not by the pieces of the layer (the check of decision
     // 88304): beside each wall that what was added or taken away leaves, followed back to the old surface, the solid it was must go on, and out past
     // that surface. What a draft leaves hanging over a flat neighbour must not lead back to something taken
-    private static string? LeftStanding(Shape solid, Shape made, List<Passage> passages, Surface[] to, List<(Face Face, Surface Surface)> stands)
+    private static string? LeftStanding(Shape solid, Shape made, List<Passage> passages, Surface[] to, List<(Face Face, Surface Surface)> stands, bool judged)
     {
         const double off = 5 * Near;
         const int steps = 12;
@@ -617,12 +651,37 @@ internal static class MovedThrough
                         break;
                     }
                     Vector3D left = adds ? outward : -outward;
-                    if (!Follows(p, surface, wall) && !Straight(p + left * off)
+                    if (!Follows(p, surface, wall) && !(judged && Edge(p, surface, wall)) && !Straight(p + left * off)
                         && !(stands.Any(b => b.Surface is PlaneSurface && Distance(b.Surface, p) <= Near) && Hangs(p + left * off, left)))
                     {
                         return $"the moved faces would leave a face beside them standing on its own, by {LocalFrame.Said(p, "G6")}";
                     }
                 }
+            }
+
+            // Whether a place is at the very edge of what goes on out: a step along the wall, half of the way to the old surface, comes to where
+            // it does. Only where the pieces beside those taken were judged, so that what lies there is a sliver of one that stays
+            bool Edge(Point3D p, Surface surface, Face wall)
+            {
+                if (Foot(from, p) is not { } foot || Outward(wall, p) is not { } side)
+                {
+                    return false;
+                }
+                Vector3D way = new(p, foot), along = way - side * way.Dot(side);
+                if (!(along.Magnitude > 1e-2 * way.Magnitude))
+                {
+                    return false;
+                }
+                along = along.Normalized();
+                Vector3D across = side.Cross(along);
+                double by = way.Magnitude / 2;
+                return new[] { across, -across, across + along, along - across, across - along, -across - along }.Any(to =>
+                    Step(to.Normalized() * (by / 2)) is { } half && Bare(half) && Step(to.Normalized() * by) is { } beside && Bare(beside) && Follows(beside, surface, wall));
+
+                Point3D? Step(Vector3D to) => Place(surface, p + to) is { } at ? surface.Value(at.U, at.V) : null;
+
+                // (the wall may be in pieces yet)
+                bool Bare(Point3D at) => made.AllFaces().Any(f => LooseFaces.IsOn(f, at, Tolerances.Linear) == true);
             }
 
             // Along the wall's surface to the old one, and past it
