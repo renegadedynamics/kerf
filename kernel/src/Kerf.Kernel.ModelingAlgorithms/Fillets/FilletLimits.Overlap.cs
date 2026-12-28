@@ -249,7 +249,7 @@ internal static partial class FilletLimits
                     continue;
                 }
                 var rim = new BlendedEdge(neighbours, edge, static (_, _, _) => 0.0);
-                if (!rim.GoesOn && blend.Faces.Any(f => rim.On(face).Under(blend.On(f), touching, 1.0, false)))
+                if (!rim.Smooth && blend.Faces.Any(f => rim.On(face).Under(blend.On(f), touching, 1.0, false)))
                 {
                     return true;
                 }
@@ -384,8 +384,8 @@ internal static partial class FilletLimits
         /// <summary>The most its blend reaches on either face.</summary>
         public double Most { get; }
 
-        /// <summary>Whether the faces beside it go on from one another there.</summary>
-        public bool GoesOn => Between(Middle) < OverlapRolls;
+        /// <summary>Whether the faces beside it are tangent there.</summary>
+        public bool Smooth => Between(Middle) < 0.01;
 
         public double Middle => (_a + _b) / 2;
 

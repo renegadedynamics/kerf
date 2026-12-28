@@ -243,12 +243,17 @@ public class FilletOverlapTests
     }
 
     // The holes needn't be one, nor beside one another: each round over its own. Nor whole: the flat is split across the hole
+    // And where a hole is a dent whose side falls at a few degrees
     [Theory]
-    [InlineData(2.0, 1.0)]
-    [InlineData(1.0, 1.0)]
-    public void Two_rounds_that_each_run_over_a_hole_of_their_own_leave_both_open(double edge, double foot)
+    [InlineData(2.0, 1.0, false)]
+    [InlineData(1.0, 1.0, false)]
+    [InlineData(2.0, 1.5, true)]
+    public void Two_rounds_that_each_run_over_a_hole_of_their_own_leave_both_open(double edge, double foot, bool dents)
     {
-        Part part = Block(0, 0, 0, 60, 50, 12) + Block(30, 0, 12, 50, 50, 24) - Boss(edge + 0.03, 15, -1, 0.28, 14) - Boss(30 - foot - 0.03, 35, -1, 0.28, 14);
+        Part Dent(double x, double y) => Placement.Translation(x, y, 11.9) * new Cone(0.4, 0.4 + 0.2 / Math.Tan(Math.PI / 18), 0.2, align: new Alignment(Align.Center, Align.Center, Align.Minimum));
+        Part Hole(double x, double y) => dents ? Dent(x, y) : Boss(x, y, -1, 0.28, 14);
+        double off = dents ? 0.6 : 0.03;
+        Part part = Block(0, 0, 0, 60, 50, 12) + Block(30, 0, 12, 50, 50, 24) - Hole(edge + off, 15) - Hole(30 - foot - off, 35);
         Edge end = At(part, 12, static p => Math.Abs(p.X) < 1e-6).Single(), root = At(part, 12, static p => Math.Abs(p.X - 30) < 1e-6).Single();
         double one = Fillet(part, [end], edge).Value.Volume, two = Fillet(part, [root], foot).Value.Volume;
         Part both = Fillet(part, [new EdgeFillet(end, edge), new EdgeFillet(root, foot)]).Value;
