@@ -118,9 +118,9 @@ internal static class GeneralChecks
                 not.Add(new(check.Code.Value, NotCheckedKind.NotRun, "its tolerances are the file's own, warned of as it was read"));
                 continue;
             }
-            if (fromFile && check.Outcome != CheckOutcome.NotRun && check.Code == DiagnosticCode.FacesCross)
+            if (fromFile && check.Outcome == CheckOutcome.Passed && check.Code == DiagnosticCode.FacesCross)
             {
-                // Every face is the file's own, and none an operation's, so there was nothing for it to look at
+                // Every face is the file's own, and only those along an edge that divides neither were asked: a crossing there is said
                 not.Add(new(check.Code.Value, NotCheckedKind.NotRun, "its faces are the file's own"));
                 continue;
             }

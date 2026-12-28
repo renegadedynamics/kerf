@@ -99,6 +99,50 @@ public class RoundFaceTests
         Assert.False(Clear(Wall(0, 3), leaning));
     }
 
+    // What the swept line of a round face does in a flat ring's plane, asked of many of each
+    [Fact]
+    public void A_flat_face_square_to_the_axis_is_said_to_be_apart_only_where_it_is()
+    {
+        var random = new Random(2140);
+        (int apart, int cross) = (0, 0);
+        for (int n = 0; n < 1500; n++)
+        {
+            var axis = new Direction3D(random.NextDouble() - 0.5, random.NextDouble() - 0.5, random.NextDouble() + 0.1);
+            var at = new CoordinateSystem(new Point3D(random.Next(100), 3, -7), axis);
+            double height = 16 * random.NextDouble() - 8, hole = random.Next(3) == 0 ? 0 : 1 + 10 * random.NextDouble(), rim = hole + 0.5 + 10 * random.NextDouble();
+            var level = new CoordinateSystem(at.Origin + height * new Vector3D(axis), random.Next(2) == 0 ? axis : axis.Reversed());
+            var flat = new MakeFace(new Plane3D(level), new MakeWire(new MakeEdge(new Circle3D(new Frame3D(level.Origin, level.ZDirection), rim)).Edge()).Wire());
+            if (hole > 0)
+            {
+                flat.Add((Wire)new MakeWire(new MakeEdge(new Circle3D(new Frame3D(level.Origin, level.ZDirection), hole)).Edge()).Wire().Reversed());
+            }
+            Face round = Made(random, at);
+            bool clear = RoundFace.Of(round)!.IsClearOf(FlatFace.Of(flat.Face(), new Plane3D(level))!);
+            (double R, double Z)[] a = Swept(round, at);
+            bool goesThrough = false;
+            for (int i = 1; i < a.Length; i++)
+            {
+                double before = a[i - 1].Z - height, after = a[i].Z - height;
+                if (before * after < 0)
+                {
+                    double r = a[i - 1].R + before / (before - after) * (a[i].R - a[i - 1].R);
+                    goesThrough |= r > hole && r < rim;
+                }
+            }
+            if (goesThrough)
+            {
+                cross++;
+                Assert.False(clear, $"{n}");
+            }
+            else if (a.Min(p => Math.Max(Math.Abs(p.Z - height), Math.Max(hole - p.R, p.R - rim))) > 0.5)
+            {
+                apart++;
+                Assert.True(clear, $"{n}");
+            }
+        }
+        Assert.True(apart > 300 && cross > 50, $"{apart} {cross}");
+    }
+
     [Fact]
     public void Faces_through_their_axis_and_of_other_kinds_arent_asked()
     {

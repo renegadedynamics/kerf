@@ -355,10 +355,45 @@ public class GeneralChecksTests
         }
     }
 
+    // However shallow the crossing a large part was given with, and whatever is done to it, no operation on it is refused for it
+    [Theory]
+    [InlineData(0.002)]
+    [InlineData(0.02)]
+    [InlineData(0.3)]
+    public void A_shallow_crossing_of_a_large_part_is_never_laid_to_what_is_done_to_it(double past)
+    {
+        Shape block = new Box(1000, 1000, 200).Shape;
+        Shape ball = new Sphere(20, placement: Placement.Translation(new Vector3D(0, 0, 80 + past)) * Placement.Rotation(Angle.FromDegrees(80), Angle.FromDegrees(30), default)).Shape;
+        var big = new Part(ShapeFactory.FromShells([block.Shells().Single(), (Shell)((Shape)ball.Shells().Single()).Reversed()], checkResult: false).Value);
+        var refused = new List<string>();
+        int warned = 0;
+        void Try(string what, Func<Result<Part>> make)
+        {
+            // An operation may refuse it for another reason (a Boolean that can't trace so shallow a crossing)
+            var made = make();
+            if (made.Diagnostics.Any(d => d.Code.Value == Cross && d.IsError))
+                refused.Add($"{what}: {made.Error!.Message}");
+            else if (made.IsSuccess && made.Diagnostics.Any(d => d.Code.Value == Cross))
+                warned++;
+        }
+        foreach (double size in new[] { 3.0, 6, 14, 45, 150 })
+            foreach (double aside in new[] { 0, 0.3 * size })
+            {
+                var near = new Box(size, size, size).Moved(Placement.Translation(new Vector3D(aside, 0.1 * aside, 100)));
+                Try($"cut to {size} at {aside}", () => big.Intersect(near));
+                Try($"turned and cut to {size} at {aside}", () => big.Moved(Placement.Translation(new Vector3D(7, 0, 0)) * Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(0), Angle.FromDegrees(35))).Intersect(near.Moved(Placement.Translation(new Vector3D(7, 0, 0)))));
+                Try($"mirrored and cut to {size} at {aside}", () => big.Mirrored(Frame3D.YZ).Intersect(near));
+            }
+        Try("holed", () => big.Subtract(new Cylinder(5, 500).Moved(Placement.Translation(new Vector3D(100, 0, 0)))));
+        Try("stretched", () => Failures.Try(() => (Part)Scale(big, new Vector3D(1, 1, 0.5))));
+        Assert.True(refused.Count == 0, string.Join('\n', refused));
+        Assert.True(warned > 0, $"{warned}");
+    }
+
     [Fact]
     public void A_crossing_that_couldnt_be_told_isnt_said_by_each_operation_after()
     {
-        var first = Failures.Try(() => new Part(Zigzag())).Value;
+        var first = Failures.Try(() => new Part(Fan())).Value;
         Assert.Single(first.Warnings, d => d.Code.Value == Untold);
         var again = Failures.Try(() => new Part(first.Shape.Moved(Placement.Translation(new Vector3D(1, 2, 3)))));
         Assert.Empty(again.Diagnostics);
@@ -373,22 +408,159 @@ public class GeneralChecksTests
         Assert.Equal((CheckBasis.Proved, ""), (Of(new Cylinder(5, 10).Subtract(new Cylinder(3, 10)).Value).Basis, Of(new Cylinder(5, 10).Subtract(new Cylinder(3, 10)).Value).Note));
         // A slanted hole's wall shares corners with a face no plane tells it from
         var holed = new Cylinder(5, 10).Subtract(new Cylinder(1, 30).Rotated(Axis3D.XAxis, Angle.FromDegrees(90))).Value;
-        Assert.Equal((CheckBasis.Sampled, "faces that share a corner weren't asked"), (Of(holed).Basis, Of(holed).Note));
+        Assert.Equal((CheckBasis.Sampled, "faces that share a corner weren't asked of each other"), (Of(holed).Basis, Of(holed).Note));
         var two = new Box(1, 1, 1).Add(new Box(1, 1, 1).Moved(Placement.Translation(new Vector3D(5, 0, 0)))).Value;
-        Assert.Equal("its solids weren't asked of each other", Of(two).Note);
+        Assert.Equal("its bodies weren't asked of each other", Of(two).Note);
     }
 
-    // Slanted, so that no wall's plane has another's whole box on one side
-    private static Shape Zigzag() => Strip(10, [.. Enumerable.Range(0, 340).Select(i => i % 2 == 0 ? (i * 0.01, 0.0) : (10 + i * 0.01, 10.0))]);
+    // Narrow strips along a line, each turned about it from the one before and joined to it: every one's plane goes through all the
+    // others, and their boxes meet
+    private static Shape Fan()
+    {
+        const int Strips = 340;
+        var place = Placement.Rotation(Angle.FromDegrees(10), Angle.FromDegrees(40), Angle.FromDegrees(50)).Transform;
+        var points = new List<Point3D>();
+        var faces = new List<int[]>();
+        for (int i = 0; i < Strips; i++)
+        {
+            (double y, double z) = (5 * Math.Cos(i * 0.02), 5 * Math.Sin(i * 0.02));
+            points.AddRange([place * new Point3D(0.01 * i, -y, -z), place * new Point3D(0.01 * i + 0.005, -y, -z), place * new Point3D(0.01 * i + 0.005, y, z), place * new Point3D(0.01 * i, y, z)]);
+            int at = 4 * i;
+            faces.Add([at, at + 1, at + 2, at + 3]);
+            if (i < Strips - 1)
+                faces.AddRange([[at + 1, at + 4, at + 7], [at + 1, at + 7, at + 2]]);
+        }
+        return ShapeFactory.FromPolygons(points, faces.Select(f => (new Plane3D(points[f[0]], new Direction3D((points[f[1]] - points[f[0]]).Cross(points[f[2]] - points[f[0]]))), f))).Value;
+    }
 
     [Fact]
     public void Too_much_to_look_at_is_undecided_and_says_so()
     {
-        Shape shell = Zigzag();
+        Shape shell = Fan();
         var check = ResultChecks.CheckResult(shell, []).Single(c => c.Code.Value == Cross);
         Assert.Equal(CheckOutcome.Undecided, check.Outcome);
         Assert.Equal((Untold, false), (check.Diagnostic!.Code.Value, check.Diagnostic.IsError));
         Assert.Contains("too many", check.Reason, StringComparison.Ordinal);
+    }
+
+    // ---- What an attack on the checks found, by its classes ----
+
+    private static Placement At(double x, double y, double z) => Placement.Translation(new Vector3D(x, y, z));
+
+    private static GeneralCheck CrossingOf(Shape result, params Shape[] inputs) => ResultChecks.CheckResult(result, inputs).Single(c => c.Code.Value == Cross);
+
+    // A solid with others' skins as its voids, wherever they lie
+    private static Shape Voided(Part host, params Part[] voids) =>
+        ShapeFactory.FromShells([host.Shape.Shells().Single(), .. voids.Select(static v => (Shell)((Shape)v.Shape.Shells().Single()).Reversed())], checkResult: false).Value;
+
+    // A block whose top comes down to a point at a height, through its bottom under none
+    private static Shape Spiked(double side, double height, double tip)
+    {
+        Point3D[] p = [new(0, 0, 0), new(side, 0, 0), new(side, side, 0), new(0, side, 0), new(0, 0, height), new(side, 0, height), new(side, side, height), new(0, side, height), new(side / 2, side / 2, tip)];
+        int[][] faces = [[0, 3, 2, 1], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7], [4, 5, 8], [5, 6, 8], [6, 7, 8], [7, 4, 8]];
+        Shape shell = ShapeFactory.FromPolygons(p, faces.Select(f => (new Plane3D(p[f[0]], new Direction3D((p[f[1]] - p[f[0]]).Cross(p[f[2]] - p[f[0]]))), f))).Value;
+        return ShapeFactory.FromShells([(Shell)shell], checkResult: false).Value;
+    }
+
+    [Fact]
+    public void A_small_void_through_a_large_flat_face_is_found_wherever_it_is()
+    {
+        // What was missed: from the middles of the face's two triangles the nearest common point was past the void
+        var random = new Random(88205);
+        var missed = new List<string>();
+        for (int n = 0; n < 400; n++)
+        {
+            double size = Math.Pow(10, -0.3 + 1.6 * random.NextDouble()), x = (random.NextDouble() - 0.5) * (90 - size), y = (random.NextDouble() - 0.5) * (90 - size);
+            double deep = size * (random.NextDouble() - 0.5) * 0.9;
+            Part small = random.Next(2) == 0 ? new Box(size, size, size) : new Cylinder(size / 2, size);
+            var turned = Placement.Rotation(Angle.FromDegrees(random.Next(4) * 25), default, Angle.FromDegrees(random.Next(90)));
+            if (CrossingOf(Voided(new Box(100, 100, 50), small.Moved(At(x, y, 25 + deep) * turned))).Outcome != CheckOutcome.Failed)
+                missed.Add($"{n}: {size:G4} at {x:G4}, {y:G4}, {deep:G4}");
+        }
+        Assert.True(missed.Count == 0, string.Join('\n', missed));
+        foreach (double side in new[] { 1.0, 20, 300 })
+            foreach (double tip in new[] { 0.02, 0.1, 0.3 })
+            {
+                Assert.Equal(CheckOutcome.Failed, CrossingOf(Spiked(side, side / 2, -tip * side)).Outcome);
+                Assert.Equal(CheckOutcome.Passed, CrossingOf(Spiked(side, side / 2, tip * side)).Outcome);
+            }
+    }
+
+    [Fact]
+    public void Faces_of_two_things_it_was_given_are_asked_of_each_other_and_of_one_are_said_not_to_be()
+    {
+        Part block = new Box(100, 100, 50), ball = new Sphere(5).Moved(At(20, 10, 24));
+        Shape through = Voided(block, ball);
+        Assert.Equal((CheckOutcome.Failed, true), (CrossingOf(through, block.Shape, ball.Shape).Outcome, CrossingOf(through, block.Shape, ball.Shape).Diagnostic!.IsError));
+        // Its own, as it was: not asked again, so not proved
+        Shape bad = Spiked(20, 10, -3);
+        var again = CrossingOf(bad, bad);
+        Assert.Equal(CheckOutcome.Passed, again.Outcome);
+        Assert.NotEqual(FigureBasis.Proved, again.Basis);
+        Assert.Contains("faces it was given weren't asked of each other again", again.Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_crossing_in_a_file_is_said()
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"kerf-chk-{Guid.NewGuid():N}.brep");
+        File.WriteAllText(path, WrongShapes.Text(WrongShapes.WithUndividedCrossing()));
+        try
+        {
+            var read = Importers.ImportBrep(path);
+            Assert.True(read.IsSuccess);
+            Assert.Equal(Severity.Warning, Assert.Single(read.Diagnostics, d => d.Code.Value == Cross).Severity);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void A_fault_of_one_of_many_is_never_laid_to_what_is_done_to_them_all()
+    {
+        Part bad = new(Voided(new Box(100, 100, 50), new Box(10, 10, 10).Moved(At(30, -31, 25))));
+        Part[] list = [bad, .. Enumerable.Range(0, 70).Select(i => (Part)new Box(5, 5, 5).Moved(At(200 + 10 * i, 0, 0)))];
+        var refused = new List<string>();
+        void Try(string what, Func<object> make)
+        {
+            var done = Failures.Try(() => { make(); return 0; });
+            if (done.Diagnostics.Any(d => d.Code.Value == Cross && d.IsError))
+                refused.Add($"{what}: {done.Error!.Message}");
+        }
+        foreach (var some in new[] { list[..2], list })
+        {
+            Try("scaled", () => Scale(some, 2));
+            Try("stretched", () => Scale(some, new Vector3D(1, 2, 1)));
+            Try("mirrored", () => Mirror(some, Frame3D.YZ));
+        }
+        Assert.True(refused.Count == 0, string.Join('\n', refused));
+    }
+
+    [Fact]
+    public void Two_bodies_that_lie_over_each_other_and_share_an_edge_are_each_asked_by_itself()
+    {
+        // The second is the first less a corner, so both have the very edge the rod touches along
+        Part first = new Box(40, 40, 10).Add(new Cylinder(3, 10).Rotated(Axis3D.XAxis, Angle.FromDegrees(90)).Moved(At(0, 0, 8))).Value;
+        Part second = first.Subtract(new Box(4, 4, 30).Moved(At(18, 18, 0))).Value;
+        var made = Split(new[] { first, second }, Frame3D.YZ, Keep.Both);
+        Assert.True(made.IsSuccess, made.IsFailure ? made.Error!.Message : "");
+        Assert.NotEqual(CheckOutcome.Failed, CrossingOf(Compound.Create([first.Shape, second.Shape])).Outcome);
+    }
+
+    [Fact]
+    public void The_walls_of_a_bored_turned_part_and_a_gear_are_told_apart_without_a_mesh()
+    {
+        Part turned = new Cylinder(20, 10);
+        foreach (int i in Enumerable.Range(1, 4))
+            turned = turned.Add(new Cylinder(20 - 3 * i, 10).Moved(At(0, 0, 10 * i))).Value;
+        Part bored = turned.Subtract(new Cylinder(4, 200)).Value;
+        var check = Assurance(bored).Checks.Single(c => c.Code == Cross);
+        Assert.Equal((CheckBasis.Proved, ""), (check.Basis, check.Note));
+        // Slanted walls of one height: a box round one meets the next, and its plane doesn't
+        Shape comb = Strip(10, [.. Enumerable.Range(0, 340).Select(i => i % 2 == 0 ? (i * 0.01, 0.0) : (10 + i * 0.01, 10.0))]);
+        Assert.Equal((CheckOutcome.Passed, FigureBasis.Proved), (CrossingOf(comb).Outcome, CrossingOf(comb).Basis));
     }
 
     // ---- Checks not needed ----

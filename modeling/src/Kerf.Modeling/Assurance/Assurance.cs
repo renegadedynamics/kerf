@@ -67,7 +67,7 @@ public sealed record FaceFigure(Face Face, Figure Deviation, FigureReference Aga
 /// <param name="Basis">Proved, measured, sampled, or a refutation.</param>
 public sealed record AssuranceCheck(string Code, CheckBasis Basis)
 {
-    /// <summary>What the check didn't ask, in plain English ("faces that share a corner weren't asked"); empty where it asked all it looks for.</summary>
+    /// <summary>What the check didn't ask, in plain English ("faces that share a corner weren't asked of each other"); empty where it asked all it looks for.</summary>
     public string Note { get; init; } = "";
 }
 

@@ -2557,7 +2557,7 @@ on what the outermost operation gives:
 |---|---|---|
 | `kerf.outline-open` | a face whose outline doesn't close | the operation fails, with the shape attached (`TryGetInvalid`) |
 | `kerf.tolerance-grown` | edges or corners looser than a thousandth of the part's size and than ten times those of what it was made from | a warning |
-| `kerf.faces-cross` | two faces of one solid that pass through each other, at least one of them new (which `Validate()` passes); each solid is asked by itself, and faces that share a corner aren't asked; `kerf.crossing-undecided` where it can't be told | the operation fails, with the shape attached; undecided, or in a sheet that bounds no solid, a warning |
+| `kerf.faces-cross` | two faces of one solid that pass through each other, at least one of them new (which `Validate()` passes); each solid is asked by itself, and faces that share a corner, or that came as they were from one part, aren't asked, which the check's `Note` says; `kerf.crossing-undecided` where it can't be told | the operation fails, with the shape attached; undecided, or in a sheet that bounds no solid, a warning |
 | `mesh.volume-mismatch` | a mesh that holds more or less than its deflection allows; asked when the part is meshed | a warning on the mesh |
 
 A fault that what you gave already had is never the operation's failure: it is a warning, said once. A crossing is that only at, or near, the place

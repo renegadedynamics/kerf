@@ -23,10 +23,11 @@ namespace Kerf.Offsets;
 /// <para>Faces that leave the edge too near one direction to tell their order count as one, as many out as in cancelling. Faces that
 /// take turns still do however those next to each other are counted together, so a doubtful order never makes a right solid wrong.
 /// Asked at three places along the edge: wrong at all of them it is proved, at only some it is said to be likely.</para>
-/// <para>Only faces that bound a solid are asked: a sheet cut partly into a solid rightly ends in it. The solids at an edge are asked
-/// together, as the faults this is for left each whole beside the other: solids that share an edge were divided against each other, and
-/// two beside each other, whose shared face is passed out of one and into the next, take turns as one does. Copies laid over each other
-/// on purpose share no edge.</para>
+/// <para>Only faces that bound a solid are asked: a sheet cut partly into a solid rightly ends in it. Each solid at an edge is asked
+/// by itself, and then each two together, as the faults this is for left each whole beside the other: two that were divided against each other share the
+/// edge, and two beside each other, whose shared face is passed out of one and into the next, take turns as one does. Not two that have a face leaving
+/// the edge the same way with the matter on the same side: they lie over each other there, as a body and what was made from it do, kept side by side
+/// on purpose.</para>
 /// </remarks>
 internal static class EdgeCrossings
 {
@@ -46,20 +47,25 @@ internal static class EdgeCrossings
     // One way a face leaves an edge: its angle about it, and whether passing it goes out of the matter (1) or into it (-1)
     private readonly record struct Ray(double Angle, int Way, Face Face, Vector3D Normal);
 
+    // A use of an edge by a face, and which solid's
+    private readonly record struct Use(Face Face, Edge Edge, int Solid);
+
     /// <summary>Every such edge of the solids of <paramref name="shape"/>.</summary>
     internal static List<Fault> Of(Shape shape)
     {
         // Each edge that lies inside a face, with every use of it by the solids' faces
-        var uses = new Dictionary<Shape, List<(Face Face, Edge Edge)>>(ShapeComparer.Same);
+        var uses = new Dictionary<Shape, List<Use>>(ShapeComparer.Same);
         foreach (bool lying in new[] { true, false })
         {
             var solidsSeen = new HashSet<Shape>(ShapeComparer.Same);
+            int solid = 0;
             for (var solids = new Explorer(shape, ShapeKind.Solid); solids.More(); solids.Next())
             {
                 if (!solidsSeen.Add(solids.Current()))
                 {
                     continue;
                 }
+                solid++;
                 for (var faces = new Explorer(solids.Current(), ShapeKind.Face); faces.More(); faces.Next())
                 {
                     Shape face = faces.Current();
@@ -79,9 +85,9 @@ internal static class EdgeCrossings
                         {
                             uses.TryAdd(edge, []);
                         }
-                        if (uses.TryGetValue(edge, out List<(Face Face, Edge Edge)>? its))
+                        if (uses.TryGetValue(edge, out List<Use>? its))
                         {
-                            its.Add(((Face)face, (Edge)edge));
+                            its.Add(new Use((Face)face, (Edge)edge, solid));
                         }
                     }
                 }
@@ -92,11 +98,21 @@ internal static class EdgeCrossings
             }
         }
         var faults = new List<Fault>();
-        foreach (List<(Face Face, Edge Edge)> its in uses.Values)
+        foreach (List<Use> its in uses.Values)
         {
-            if (faults.Count < Most && At(its) is { } fault)
+            // By itself each, then each two
+            Use[][] solids = [.. its.GroupBy(static u => u.Solid).Select(static g => g.ToArray())];
+            Fault? fault = null;
+            for (int i = 0; i < solids.Length && fault is not { Proved: true }; i++)
             {
-                faults.Add(fault);
+                for (int j = i; j < solids.Length && fault is not { Proved: true }; j++)
+                {
+                    fault = At(i == j ? solids[i] : [.. solids[i], .. solids[j]]) ?? fault;
+                }
+            }
+            if (fault is { } found && faults.Count < Most)
+            {
+                faults.Add(found);
             }
         }
         return faults;
@@ -104,10 +120,10 @@ internal static class EdgeCrossings
 
     private static bool Bounds(Shape shape) => shape.Orientation is Orientation.Forward or Orientation.Reversed;
 
-    private static Fault? At(List<(Face Face, Edge Edge)> its)
+    private static Fault? At(Use[] its)
     {
         // A face with no edge but its own two ways always takes turns
-        if (its.Count < 2)
+        if (its.Length < 2 || !its.Any(static u => !Bounds(u.Edge)))
         {
             return null;
         }
@@ -140,16 +156,17 @@ internal static class EdgeCrossings
     }
 
     // Two of the faces that go through each other at a place on the edge; null where they take turns, or it can't be told
-    private static (Ray Lying, Ray Other)? Order(List<(Face Face, Edge Edge)> its, double t, in Vector3D along)
+    private static (Ray Lying, Ray Other)? Order(Use[] its, double t, in Vector3D along)
     {
         Vector3D x = Math.Abs(along.X) < 0.6 ? new Vector3D(1, 0, 0) : new Vector3D(0, 1, 0);
         x -= x.Dot(along) * along;
         x = 1 / x.Magnitude * x;
         Vector3D y = along.Cross(x);
         var rays = new List<Ray>();
+        var of = new List<(double Angle, int Way, int Solid)>();
         double doubt = 0;
         int sum = 0;
-        foreach ((Face face, Edge edge) in its)
+        foreach ((Face face, Edge edge, int solid) in its)
         {
             Vector3D normal = Outward(face, edge, t, ref doubt);
             // To the left of the edge as the face runs along it, seen from outside
@@ -167,6 +184,7 @@ internal static class EdgeCrossings
             void Add(double angle, int way)
             {
                 rays.Add(new Ray(angle, way, face, normal));
+                of.Add((angle, way, solid));
                 sum += way;
             }
         }
@@ -175,6 +193,17 @@ internal static class EdgeCrossings
         if (sum != 0 || !(gap < MostAngle))
         {
             return null;
+        }
+        // Two solids with matter on the same side of one face lie over each other
+        for (int i = 0; i < of.Count; i++)
+        {
+            for (int j = i + 1; j < of.Count; j++)
+            {
+                if (of[i].Solid != of[j].Solid && of[i].Way == of[j].Way && Math.Abs(Math.IEEERemainder(of[i].Angle - of[j].Angle, 2 * Math.PI)) <= gap)
+                {
+                    return null;
+                }
+            }
         }
         rays.Sort(static (a, b) => a.Angle.CompareTo(b.Angle));
         int n = rays.Count, start = -1;
@@ -218,7 +247,7 @@ internal static class EdgeCrossings
     }
 
     // A face the edge lies inside, and another that isn't parallel to it there, of those out of turn if one of them is
-    private static (Ray Lying, Ray Other)? Named(List<Ray> outOfTurn, List<(Face Face, Edge Edge)> its, List<Ray> rays)
+    private static (Ray Lying, Ray Other)? Named(List<Ray> outOfTurn, Use[] its, List<Ray> rays)
     {
         List<Face> lying = [.. its.Where(static u => !Bounds(u.Edge)).Select(static u => u.Face)];
         foreach (List<Ray> among in new[] { outOfTurn, rays })

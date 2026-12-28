@@ -99,6 +99,53 @@ internal sealed class RoundFace
         return Gap(other, shift, sense) > aside + slack;
     }
 
+    /// <summary>
+    /// Whether this and a flat face square to its axis are proved not to meet: at the flat face's height this one keeps within a hole of
+    /// it, or outside it, as a bore does of the steps of a turned part.
+    /// </summary>
+    internal bool IsClearOf(FlatFace flat)
+    {
+        RoundFace round = this;
+        Vector3D axis = _axis;
+        double lean = axis.Cross(flat.Normal).Magnitude;
+        if (lean > 1e-6)
+        {
+            if (!_ball)
+            {
+                return false;
+            }
+            // Any axis of a ball's will do, but then the face is taken for all of it
+            (round, axis, lean) = (Whole(), flat.Normal, 0);
+        }
+        double height = axis.Dot(new Vector3D(_origin, flat.Origin));
+        Point3D middle = _origin + height * axis;
+        (double nearest, double furthest) = flat.Reach(middle);
+        double slack = lean * (_reach + furthest + middle.DistanceTo(flat.Origin)) + round._rise + Clear;
+        for (int i = 1; i < round._swept.Length; i++)
+        {
+            ((double r, double z), (double q, double y)) = (round._swept[i - 1], round._swept[i]);
+            // The part of the piece within the slack of the height
+            double t0 = 0, t1 = 1, along = y - z, low = height - slack - z, high = height + slack - z;
+            if (Math.Abs(along) > 0)
+            {
+                (t0, t1) = (Math.Max(0, Math.Min(low / along, high / along)), Math.Min(1, Math.Max(low / along, high / along)));
+            }
+            else if (low > 0 || high < 0)
+            {
+                continue;
+            }
+            if (t0 <= t1)
+            {
+                double a = r + t0 * (q - r), b = r + t1 * (q - r);
+                if (Math.Min(a, b) - slack <= furthest && (Math.Max(a, b) + slack >= nearest || flat.Holds(middle)))
+                {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
     // A ball has every axis through its middle: seen about the other's, or the line between two, its face is taken for all of the ball
     private bool FromBall(RoundFace other, in Vector3D between)
     {

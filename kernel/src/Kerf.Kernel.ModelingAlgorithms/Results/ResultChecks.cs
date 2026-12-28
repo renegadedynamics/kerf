@@ -57,8 +57,8 @@ public sealed record GeneralCheck(DiagnosticCode Code, CheckOutcome Outcome, Fig
 /// <para><b>An outline is open</b> (<see cref="DiagnosticCode.OutlineOpen"/>): a face whose boundary doesn't close. An error.</para>
 /// <para><b>Tolerance grown</b> (<see cref="DiagnosticCode.ToleranceGrown"/>): the loosest edge or corner is looser than a thousandth of the
 /// result's size and than ten times the loosest of what it was made from. A warning.</para>
-/// <para><b>Faces cross</b> (<see cref="DiagnosticCode.FacesCross"/>): two faces of one solid go through each other, at least one of them
-/// not among those it was made from, or do so along an edge that divides neither. An error; a warning in a sheet that is in no solid, which may be meant to
+/// <para><b>Faces cross</b> (<see cref="DiagnosticCode.FacesCross"/>): two faces of one solid go through each other, unless both came as they were
+/// from one body it was made from, or do so along an edge that divides neither. An error; a warning in a sheet that is in no solid, which may be meant to
 /// cross itself. Where it couldn't be told, a warning, <see cref="DiagnosticCode.CrossingUndecided"/>. Each solid is asked by
 /// itself, and two faces that share a corner aren't asked of each other.</para>
 /// <para>A fault the result was given is a warning, never an error: a crossing where what it was made from had one, at that place or
@@ -242,15 +242,7 @@ public static class ResultChecks
         CrossingFaces.Found found = AlongEdges(result, inside, inherited);
         if (found is not { Outcome: CheckOutcome.Failed, From: CrossingFrom.Operation })
         {
-            var unchanged = new HashSet<Shape>(ShapeComparer.Same);
-            foreach (Shape input in inputs)
-            {
-                for (var faces = new Explorer(input, ShapeKind.Face); faces.More(); faces.Next())
-                {
-                    unchanged.Add(faces.Current());
-                }
-            }
-            CrossingFaces.Found elsewhere = CrossingFaces.Check(result, unchanged, inherited, cancellationToken);
+            CrossingFaces.Found elsewhere = CrossingFaces.Check(result, inherited, cancellationToken);
             // The worse of the two: a crossing before a doubt, and one the operation made before one it was given
             if (Worse(elsewhere) >= Worse(found))
             {
