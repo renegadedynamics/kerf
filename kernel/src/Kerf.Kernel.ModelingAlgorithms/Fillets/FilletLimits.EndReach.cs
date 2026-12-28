@@ -169,7 +169,7 @@ internal static partial class FilletLimits
     /// <param name="measure">What its size is called.</param>
     public static Diagnostic OverlapFailure(Edge[] edges, Crowding apart, string what, string measure) =>
         Diagnostic.Error(FilletDiagnostics.OffRound, FormattableString.Invariant(
-                $"The {what} on {Edges(edges)} has a convex edge and a concave one {apart.Gap:G6} apart on one face, {(apart.Hole ? $"and their two {what}s both run over a hole between them" : $"nearer than their two {what}s reach together")}, ")
+                $"The {what} on {Edges(edges)} {(apart.Hole ? $"has a convex edge and a concave one whose {what}s each run over a hole beside them" : FormattableString.Invariant($"has a convex edge and a concave one {apart.Gap:G6} apart on one face, nearer than their two {what}s reach together"))}, ")
                 + $"and it couldn't be built there. Try a smaller {measure}.")
             .WithShapes(edges.Select(static e => (Shape)e));
 

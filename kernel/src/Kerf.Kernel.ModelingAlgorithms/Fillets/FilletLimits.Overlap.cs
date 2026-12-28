@@ -151,6 +151,8 @@ internal static partial class FilletLimits
         }
         double most = strips.Max(static s => s?.Most ?? 0);
         Crowding? nearest = null;
+        HashSet<Shape>? asked = null;
+        var boxes = new Dictionary<Shape, Box>(ShapeHasher.Instance);
         for (int i = 0; i < chain.Length; i++)
         {
             Cancellation.ThrowIfRequested();
@@ -177,19 +179,32 @@ internal static partial class FilletLimits
                 }
                 Corners(i);
                 Corners(j);
-                if (foot.Faces.Any(f => rim.Faces.Any(g => (g.IsSame(f) || (on is not null && on.Contains(g))) && Overlaps(neighbours, foot, f, rim, g, touching(foot.Most + rim.Most)))))
+                if (foot.Faces.Any(f => rim.Faces.Any(g => (g.IsSame(f) || (on is not null && on.Contains(g))) && Overlaps(neighbours, foot, f, rim, g, touching(foot.Most + rim.Most), rolls))))
                 {
-                    Found(foot.Off(rim), false);
-                }
-                else if (rolls && nearest is null && foot.Faces.Where(f => rim.Faces.Any(g => g.IsSame(f))).Any(f => HoleBetween(neighbours, foot, rim, f, touching(foot.Most + rim.Most))))
-                {
-                    Found(foot.Off(rim), true);
+                    nearest = new Crowding(Math.Min(nearest?.Gap ?? double.PositiveInfinity, foot.Off(rim)), false);
                 }
             }
         }
-        return nearest;
+        return nearest ?? (rolls && Over(false) && Over(true) ? new Crowding(0, true) : null);
 
-        void Found(double gap, bool hole) => nearest = nearest is { } known && (known.Gap <= gap || (hole && !known.Hole)) ? known : new Crowding(gap, hole);
+        // Whether the blend of any edge of a kind runs over a hole
+        bool Over(bool kind)
+        {
+            asked ??= new HashSet<Shape>(chain.Select(static e => (Shape)e), ShapeHasher.Instance);
+            for (int i = 0; i < chain.Length; i++)
+            {
+                Cancellation.ThrowIfRequested();
+                if (concave[i] == kind && strips[i] is { } one)
+                {
+                    Corners(i);
+                    if (RunsOver(neighbours, one, asked, GoingOn(neighbours, one, 2 * one.Most, OverlapRolls).Select(static f => ShapeCasts.Face(f)), boxes, touching(one.Most)))
+                    {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
 
         // How far the strips of an edge go on past its ends to meet the next of the same kind, round the outside of a corner
         void Corners(int i)
@@ -210,22 +225,34 @@ internal static partial class FilletLimits
         }
     }
 
-    // Whether both blends run over one hole of a face between them. Each is cut to the hole's edge by itself, and the two together aren't
-    private static bool HoleBetween(Neighbours neighbours, BlendedEdge one, BlendedEdge other, Face face, double touching)
+    // Whether an edge's blend runs over an edge of the part that isn't blended and doesn't end where it does, on the faces beside it or those that go
+    // on from them: a hole's rim, or a part of one where the face is split or bends across the hole
+    private static bool RunsOver(Neighbours neighbours, BlendedEdge blend, HashSet<Shape> chain, IEnumerable<Face> faces, Dictionary<Shape, Box> boxes, double touching)
     {
-        BlendedEdge.Strip a = one.On(face), b = other.On(face);
-        foreach (Wire wire in face.AllWires())
+        Box near = blend.Box.Enlarged(2 * blend.Most);
+        foreach (Face face in faces)
         {
-            Edge[] edges = [.. wire.AllEdges().Where(static e => !Tool.Degenerated(e))];
-            if (edges.Any(e => e.IsSame(one.Edge) || e.IsSame(other.Edge)))
+            foreach (Edge edge in neighbours.Edges(face))
             {
-                continue;
-            }
-            // A seam has one face, and bounds nothing
-            BlendedEdge[] around = [.. edges.Where(e => neighbours.Faces(e).Count == 2).Select(e => new BlendedEdge(neighbours, e, static (_, _, _) => 0.0))];
-            if (around.Any(e => e.On(face).Under(a, touching, 1.0, false)) && around.Any(e => e.On(face).Under(b, touching, 1.0, false)))
-            {
-                return true;
+                if (chain.Contains(edge) || Tool.Degenerated(edge) || neighbours.Faces(edge).Count != 2)
+                {
+                    continue;
+                }
+                if (!boxes.TryGetValue(edge, out Box box))
+                {
+                    box = new Box();
+                    Bounds.Add(edge, ref box, false);
+                    boxes[edge] = box;
+                }
+                if (near.IsOut(box) || edge.AllVertices().Any(v => blend.Vertices.Any(w => w.IsSame(v))) || IsConcave(neighbours, edge))
+                {
+                    continue;
+                }
+                var rim = new BlendedEdge(neighbours, edge, static (_, _, _) => 0.0);
+                if (!rim.GoesOn && blend.Faces.Any(f => rim.On(face).Under(blend.On(f), touching, 1.0, false)))
+                {
+                    return true;
+                }
             }
         }
         return false;
@@ -278,13 +305,13 @@ internal static partial class FilletLimits
         return found;
     }
 
-    /// <summary>A convex edge and a concave one whose blends meet on a face.</summary>
-    /// <param name="Gap">How near the edges come.</param>
-    /// <param name="Hole">Whether they meet at a hole both run over, and not one another.</param>
+    /// <summary>Why the blends of a convex edge and a concave one can't be built together.</summary>
+    /// <param name="Gap">How near the edges come, where the blends overlap.</param>
+    /// <param name="Hole">Whether they don't overlap, and each runs over a hole.</param>
     public sealed record Crowding(double Gap, bool Hole);
 
     // Whether the strips of two edges on one flat, or on faces that go on from one another, overlap by more than a touch
-    private static bool Overlaps(Neighbours neighbours, BlendedEdge one, Face f, BlendedEdge other, Face g, double touching)
+    private static bool Overlaps(Neighbours neighbours, BlendedEdge one, Face f, BlendedEdge other, Face g, double touching, bool rolls)
     {
         bool flat = neighbours.Normal(f) is { } n1 && neighbours.Normal(g) is { } n2 && new Vector3D(n1).Cross(new Vector3D(n2)).Magnitude < 1e-6;
         BlendedEdge.Strip a = one.On(f), b = other.On(g);
@@ -292,7 +319,9 @@ internal static partial class FilletLimits
         {
             return a.Under(b, touching, 1.0, false) || b.Under(a, touching, 1.0, false);
         }
-        if (!(one.Off(other, a.Most + b.Most) < a.Most + b.Most - touching))
+        // Past a bend a ball reaches further than on the face it started on
+        double reach = (rolls && !f.IsSame(g) ? OverlapSlack : 1.0) * (a.Most + b.Most);
+        if (!(one.Off(other, reach) < reach - touching))
         {
             return false;
         }
@@ -354,6 +383,9 @@ internal static partial class FilletLimits
 
         /// <summary>The most its blend reaches on either face.</summary>
         public double Most { get; }
+
+        /// <summary>Whether the faces beside it go on from one another there.</summary>
+        public bool GoesOn => Between(Middle) < OverlapRolls;
 
         public double Middle => (_a + _b) / 2;
 

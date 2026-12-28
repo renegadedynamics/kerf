@@ -32,8 +32,8 @@
 - **Fixed: a boss's foot and the edge of its plate rounded together, nearer than the two rounds reach** (decision 88712). The two were built as if
   each were alone: at radius 5, 6 apart, 140.759 was added for 91.104, valid and without a warning. **Results change:** a convex and a
   concave edge whose blends overlap on a face are now rounded one kind after the other, the convex first, or refused (`fillet.off-round`).
-  Chamfers there are refused. Two edges whose rounds both run over one hole between them, which was closed over, and two on flats that
-  meet at a few degrees, are now rounded one kind after the other in the same way.
+  Chamfers there are refused. Two edges whose rounds each run over a hole, one of which was closed over, and two on flats that meet at
+  a few degrees, are now rounded one kind after the other in the same way.
 - **Results change: a fillet or chamfer that swallows a rod running along inside it is refused** (`fillet.self-intersecting`, decision 88711). The rod
   was counted twice.
 - **Fixed: two radii at the corner of a block whose walls are split into several faces** (decision 88713). Both edges got the first radius:

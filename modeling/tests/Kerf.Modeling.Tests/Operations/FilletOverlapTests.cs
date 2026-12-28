@@ -242,6 +242,54 @@ public class FilletOverlapTests
         Assert.Equal(one + two - part.Volume, both.Volume, 1e-5);
     }
 
+    // The holes needn't be one, nor beside one another: each round over its own. Nor whole: the flat is split across the hole
+    [Theory]
+    [InlineData(2.0, 1.0)]
+    [InlineData(1.0, 1.0)]
+    public void Two_rounds_that_each_run_over_a_hole_of_their_own_leave_both_open(double edge, double foot)
+    {
+        Part part = Block(0, 0, 0, 60, 50, 12) + Block(30, 0, 12, 50, 50, 24) - Boss(edge + 0.03, 15, -1, 0.28, 14) - Boss(30 - foot - 0.03, 35, -1, 0.28, 14);
+        Edge end = At(part, 12, static p => Math.Abs(p.X) < 1e-6).Single(), root = At(part, 12, static p => Math.Abs(p.X - 30) < 1e-6).Single();
+        double one = Fillet(part, [end], edge).Value.Volume, two = Fillet(part, [root], foot).Value.Volume;
+        Part both = Fillet(part, [new EdgeFillet(end, edge), new EdgeFillet(root, foot)]).Value;
+        Assert.True(both.IsValid);
+        Assert.Equal(one + two - part.Volume, both.Volume, 1e-5);
+    }
+
+    [Fact]
+    public void Two_rounds_that_run_over_a_hole_on_a_split_leave_it_open()
+    {
+        Part whole = Block(0, 0, 0, 40, 50, 12) + Block(2.06, 0, 12, 40, 50, 24) - Boss(1.03, 25, -1, 0.28, 14);
+        Part split = new(((Shape)Joined(Joined(Block(0, 0, 0, 1.03, 50, 12), Block(1.03, 0, 0, 40, 50, 12)), Block(2.06, 0, 12, 40, 50, 24))).Cut((Shape)Boss(1.03, 25, -1, 0.28, 14), new BooleanOptions { Simplify = false }).Value.Shape);
+        double Added(Part part)
+        {
+            Result<Part> made = Fillet(part, At(part, 12, static p => (Math.Abs(p.X) < 1e-6 || Math.Abs(p.X - 2.06) < 1e-6) && p.Y is >= 0 and <= 50), 1);
+            return made.IsSuccess ? made.Value.Volume - part.Volume : double.NaN;
+        }
+        double right = Added(whole), made = Added(split);
+        Assert.Equal(-0.0079, right, 1e-4);
+        Assert.True(double.IsNaN(made) || Math.Abs(made - right) < 1e-5, $"{made} for {right}");
+    }
+
+    // The face falls away towards the edge, tangent to the flat: the ball rolls onto the flat and reaches further there than on the face
+    // it started on
+    [Fact]
+    public void A_round_that_rolls_down_onto_a_flat_reaches_as_far_as_it_does_on_the_flat()
+    {
+        const double fall = Math.PI / 18;
+        double radius = 1 / Math.Sin(fall), low = radius * (1 - Math.Cos(fall)), half = radius * (1 - Math.Cos(fall / 2));
+        Edge[] section = [.. new Polyline([new(1, 0, 0), new(33, 0, 0), new(33, 0, -12), new(0, 0, -12), new(0, 0, -low)]).Edges(),
+                          .. new ThreePointArc(new(0, 0, -low), new(1 - radius * Math.Sin(fall / 2), 0, -half), new(1, 0, 0)).Edges()];
+        Part bar = Extrude(FillOutline(section).Value, 30).Value;
+        double y = bar.Vertices().Average(static v => v.Position.Y);
+        Part part = bar + Boss(11.7, y, -1, 8, 15);
+        Edge end = At(part, -low, static p => Math.Abs(p.X) < 1e-6).Single();
+        bool Foot(Point3D p) => Math.Abs(p.DistanceTo(new Point3D(11.7, y, 0)) - 8) < 1e-6;
+        Result<Part> made = Fillet(part, [end, .. At(part, 0, Foot)], 2);
+        Assert.True(made.IsSuccess);
+        Assert.Equal(20.6283, made.Value.Volume - part.Volume, 1e-3);
+    }
+
     // On a round bar, whose face has a seam: the hole's rim and the peg's foot are clear of one another
     [Fact]
     public void A_pegs_foot_and_a_holes_rim_beside_it_on_a_round_bar_are_both_rounded()
