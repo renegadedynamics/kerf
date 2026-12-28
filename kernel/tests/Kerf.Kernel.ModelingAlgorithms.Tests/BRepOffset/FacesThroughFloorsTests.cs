@@ -12,7 +12,7 @@ using Kerf.Topology;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepOffset;
 
-/// <summary>A wall drafted or moved across the floor of a slot, or the top of a rib, of any shape: nothing of it is left on the wrong side of the wall (decision 88304).</summary>
+/// <summary>A wall drafted or moved across the floor of a slot, or the top of a rib, of any shape: nothing of it is left on the wrong side of the wall (decision 88308).</summary>
 public class FacesThroughFloorsTests
 {
     private static double Volume(Shape s) => s.IntegrateVolume(new MassOptions { Tolerance = 1e-10 }).Value;
@@ -142,6 +142,77 @@ public class FacesThroughFloorsTests
         Result<ShapeWithHistory<Shape>> made = part.Draft([.. side], Direction3D.UnitZ, Angle.FromDegrees(degrees), new Plane3D(new Point3D(0, 0, -10), Direction3D.UnitZ));
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.Equal(volume, Volume(made.Value.Shape), 0.02);
+    }
+
+    // A rib on a slot's floor that comes out at the end of the block, and the end moved or drafted with the wall: the rib was left standing out of
+    // the wall, with nothing said, as its top is beside a face that moves
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_wall_and_the_end_beside_it_leave_no_rib_standing_out(bool draft)
+    {
+        Shape part = Box(-20, -15, -10, 20, 15, 10).Cut(Box(17, -20, -4, 30, 20, 4).Cut(Box(10, -20, -1, 18.5, 20, 1)).Value.Shape).Value.Shape.AllSolids().Single();
+        Face[] faces = [.. Walls(part), .. part.AllFaces().Where(static f => f.AllVertices().All(static v => Math.Abs(v.Point.Y - 15) < 1e-6))];
+        Result<ShapeWithHistory<Shape>> made = draft
+            ? part.Draft(faces, Direction3D.UnitZ, Angle.FromRadians(Math.Atan(0.17)), new Plane3D(new Point3D(0, 0, -10), Direction3D.UnitZ))
+            : part.OffsetFaces(faces, -1.75);
+        double want = 0;
+        const int steps = 20000;
+        for (int i = 0; i < steps; i++)
+        {
+            double z = -10 + 20 * (i + 0.5) / steps, inwards = draft ? 0.17 * (z + 10) : 1.75;
+            want += (20 + Math.Min(20 - inwards, Math.Abs(z) < 1 ? 18.5 : Math.Abs(z) < 4 ? 17 : 20)) * (30 - inwards) * 20 / steps;
+        }
+        Assert.True(made.IsFailure || Math.Abs(Volume(made.Value.Shape) - want) < 0.02, "wrong");
+    }
+
+    // A wide slot with a narrow land either side of it: the wall drafted past all of its floor took the lands alone, and left the floor
+    [Theory]
+    [InlineData(20, 0.2)]
+    [InlineData(60, 2)]
+    [InlineData(200, 1)]
+    [InlineData(200, 10)]
+    public void A_wall_with_narrow_lands_drafted_past_a_wide_slot(double length, double land)
+    {
+        const double drop = 1.5, x = 10;
+        Shape part = Box(-10, -8, 0, x, 8, length).Cut(Box(9.5, -20, land, 30, 20, length - land)).Value.Shape;
+        Result<ShapeWithHistory<Shape>> made = part.Draft(Walls(part, x), Direction3D.UnitZ, Angle.FromRadians(Math.Atan(drop / length)), new Plane3D(Point3D.Origin, Direction3D.UnitZ));
+        double want = 0;
+        const int steps = 200000;
+        for (int i = 0; i < steps; i++)
+        {
+            double z = length * (i + 0.5) / steps;
+            want += (10 + Math.Min(x - drop / length * z, z > land && z < length - land ? 9.5 : x)) * 16 * length / steps;
+        }
+        Assert.True(made.IsFailure || Math.Abs(Volume(made.Value.Shape) - want) < 0.02, "wrong");
+    }
+
+    // The same round a shaft: a waist of two cones between narrow lands
+    [Theory]
+    [InlineData(60, 1)]
+    [InlineData(120, 3)]
+    public void A_shaft_with_narrow_lands_moved_in_past_the_middle_of_its_waist(double length, double land)
+    {
+        Frame3D At(double z) => new(new Point3D(0, 0, z), Direction3D.UnitZ);
+        double half = length / 2 - land, now = 10 - 1.7;
+        Shape Cone(double from, double to, double z) => Solid.Cone(from, to, half, At(z)).Value.Shape;
+        Shape part = Solid.Cylinder(10, land, At(0)).Value.Shape.Fuse(Cone(7, 8.5, land)).Value.Shape.Fuse(Cone(8.5, 7, length / 2)).Value.Shape.Fuse(Solid.Cylinder(10, land, At(length - land)).Value.Shape).Value.Shape.AllSolids().Single();
+        Face[] side = [.. part.AllFaces().Where(static f => new FaceSurfaceAdaptor(f) is var a && a.GetType() == SurfaceKind.Cylinder)];
+        Assert.Equal(2, side.Length);
+        Result<ShapeWithHistory<Shape>> made = part.OffsetFaces(side, -1.7);
+        double top = (now - 7) / 1.5 * half, want = 2 * Math.PI * (now * now * (land + half - top) + top / 3 * (49 + 7 * now + now * now));
+        Assert.True(made.IsFailure || Math.Abs(Volume(made.Value.Shape) - want) < 0.02, "wrong");
+    }
+
+    // What stands on the block's top, past the wall's end, is beside the wall and not in it: it stays, hanging over the drafted wall
+    [Fact]
+    public void A_pad_on_the_top_hangs_over_a_wall_drafted_in_under_it()
+    {
+        Shape part = Box(-20, -15, -10, 20, 15, 10).Fuse(Box(15, -4, 5, 19.98, 3, 12)).Value.Shape.AllSolids().Single();
+        double lean = Math.Tan(9.72 * Math.PI / 180);
+        Result<ShapeWithHistory<Shape>> made = part.Draft(Walls(part), Direction3D.UnitZ, Angle.FromDegrees(9.72), new Plane3D(new Point3D(0, 0, -10), Direction3D.UnitZ));
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Equal((40 * 20 - lean * 200) * 30 + 4.98 * 7 * 2, Volume(made.Value.Shape), 0.001);
     }
 
     private static (double Y0, double Y1, double Z0, double Z1) Slot(string way) => way switch
