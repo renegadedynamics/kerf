@@ -221,7 +221,11 @@ public class FilletBlendGateTests(ITestOutputHelper output)
         Result<ShapeWithHistory<Shape>> alone = Blended(first, new Point3D(0, 20, 40), 4, how), made = Blended(both, new Point3D(0, 20, 40), 4, how);
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.Equal(Volume(alone.Value.Shape) + Volume(second), Volume(made.Value.Shape), 1e-5);
-        made = Blended(both, new Point3D(20, 0, 40), 4, how); // Its faces go into the other solid
+
+        // One over the edge itself: what the blend takes is inside it
+        Shape over = Block(-5, -5, 34, 45, 45, 46);
+        made = Blended(Compound.Create([first, over]), new Point3D(0, 20, 40), 4, how);
         Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Equal(Volume(alone.Value.Shape) + Volume(over), Volume(made.Value.Shape), 1e-5);
     }
 }

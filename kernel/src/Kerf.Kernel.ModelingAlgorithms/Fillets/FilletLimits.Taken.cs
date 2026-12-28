@@ -166,7 +166,7 @@ internal static partial class FilletLimits
                 }
                 if (made.State(spot) is var state and (Containment.In or Containment.Out))
                 {
-                    yield return (spot, state == Containment.In && !Overlapped(spot) ? 1 : -1);
+                    yield return (spot, state == Containment.In && Buried(spot) ? 1 : -1);
                 }
             }
             foreach (Spot spot in Borders(face, made, edges))
@@ -180,10 +180,25 @@ internal static partial class FilletLimits
                 {
                     if (made.State(spot) is var state and (Containment.In or Containment.Out))
                     {
-                        yield return (spot, state == Containment.In && !Overlapped(spot) ? 1 : -1);
+                        yield return (spot, state == Containment.In && Buried(spot) ? 1 : -1);
                     }
                 }
             }
+        }
+
+        // Whether a point found inside the result is. A blend that only takes away seldom buries one, and the search of a solid can be wrong at a corner,
+        // where a line it looks along runs down a seam: so three points beside it are asked too
+        bool Buried(Spot spot)
+        {
+            if (only < 0)
+            {
+                double by = 100 * spot.Tolerance;
+                if (new Vector3D[] { new(0.36 * by, 0.48 * by, 0.8 * by), new(-0.8 * by, 0.36 * by, -0.48 * by), new(0.48 * by, -0.8 * by, -0.36 * by) }.Count(v => made.State(spot with { At = spot.At + v }) == Containment.Out) > 1)
+                {
+                    return false;
+                }
+            }
+            return !Overlapped(spot);
         }
 
         // Whether a point was inside another solid of the part all along, as solids of a compound may overlap: it's in the result then whatever the blend did.
