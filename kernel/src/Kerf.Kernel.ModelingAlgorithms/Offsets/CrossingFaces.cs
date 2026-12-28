@@ -38,10 +38,10 @@ internal static class CrossingFaces
     // The coarse mesh's distance from its faces, as a share of the result's size, and how much finer the second look is
     private const double Coarse = 5e-3, Finer = 0.2;
 
-    // The most of each kind of work: pairs of boxes compared, pairs left to mesh, triangles meshed (and in the first look, a share
-    // of its own for each face: a right one takes far fewer, and a bad one would take seconds), pairs of triangles, and places of a
+    // The most of each kind of work: pairs of boxes compared, pairs left to mesh, triangles meshed (some to start with and a
+    // share for each face: right ones take far fewer, and a bad one could take seconds), pairs of triangles, and places of a
     // pair a common point is sought from
-    private const int MostBoxPairs = 20_000_000, MostPairs = 50_000, MostTriangles = 100_000, TrianglesFirst = 5_000, TrianglesEach = 500, MostTrianglePairs = 50_000_000, MostSeeds = 24;
+    private const int MostBoxPairs = 20_000_000, MostPairs = 50_000, MostTriangles = 100_000, TrianglesFirst = 30_000, TrianglesEach = 500, MostTrianglePairs = 50_000_000, MostSeeds = 24;
 
     // The least sine of the angle two faces cross at: under it they may only touch
     private const double LeastCrossing = 1e-2;
@@ -171,9 +171,9 @@ internal static class CrossingFaces
         }
         double size = whole.Minimum.DistanceTo(whole.Maximum);
         string? why = null;
-        foreach (bool coarse in new[] { true, false })
+        foreach (double deflection in new[] { Coarse * size, Coarse * Finer * size })
         {
-            Dictionary<Two, List<Seed>> near = Near(faces, pairs, (coarse ? Coarse : Coarse * Finer) * size, coarse, cancellationToken, out string? stopped);
+            Dictionary<Two, List<Seed>> near = Near(faces, pairs, deflection, cancellationToken, out string? stopped);
             why ??= stopped;
             pairs.Clear();
             foreach ((Two pair, List<Seed> seeds) in near.OrderBy(static n => (n.Key.A, n.Key.B)))
@@ -339,7 +339,7 @@ internal static class CrossingFaces
     }
 
     // Which of the pairs' meshes, made to a deflection, cross, and where; and why, if one couldn't be told
-    private static Dictionary<Two, List<Seed>> Near(List<(Shape Face, bool Changed)> faces, HashSet<Two> pairs, double deflection, bool coarse,
+    private static Dictionary<Two, List<Seed>> Near(List<(Shape Face, bool Changed)> faces, HashSet<Two> pairs, double deflection,
                                                         CancellationToken cancellationToken, out string? why)
     {
         int[] needed = [.. pairs.SelectMany(static p => new[] { p.A, p.B }).Distinct().Order()];
@@ -350,7 +350,7 @@ internal static class CrossingFaces
         {
             builder.Add(compound, faces[i].Face);
         }
-        int most = (int)Math.Min(MostTriangles, (coarse ? 1 : 1 / Finer) * (TrianglesFirst + (double)TrianglesEach * needed.Length));
+        int most = (int)Math.Min(MostTriangles, TrianglesFirst + (long)TrianglesEach * needed.Length);
         ToolParameters parameters = new MeshOptions { LinearDeflection = Math.Max(deflection, Gap), Parallel = false, MaxTriangles = most }.ToEngine();
         // The mesh is read here and dropped: no shape is written, and no fit it keeps is the result's
         using InexactFits.Scope fits = InexactFits.WatchIsolated();
