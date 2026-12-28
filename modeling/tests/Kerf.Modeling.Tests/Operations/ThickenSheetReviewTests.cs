@@ -115,4 +115,68 @@ public class ThickenSheetReviewTests
         double largest = thick.Value.Edges().Max(e => e.Tolerance);
         Assert.True(largest > 1e-4 || !thick.Diagnostics.Any(d => d.Code == OffsetDiagnostics.ToleranceGrown), $"warned of a grown tolerance, but the largest is {largest}");
     }
+
+    // Six flat faces of a box with a notch and a pocket, thickened both ways: each side builds, but their fuse fails, and its failure is
+    // given instead of the sewing or the slabs decision 88805 falls back to. Before the sheets were joined it built
+    [Fact]
+    public void Where_the_two_sides_dont_fuse_the_fallbacks_are_still_tried()
+    {
+        const double x = 13.780065834885495, y = 10.005458884409377, z = 8.767091677881353, t = 0.4359429496507826;
+        Part Block(double x0, double x1, double y0, double y1, double z0, double z1) =>
+            (Part)(Placement.Translation((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2) * (Part)new Box(x1 - x0, y1 - y0, z1 - z0));
+        var part = Block(-x, x, -y, y, -z, z) - Block(-20, -9.73893822391468, -15, -5.786712860123585, -15, -1.0218264963579493)
+                   - Block(-20, -2.089181156870529, 7.476320216654019, 20, -7.7842895387598725, 3.4104524261366818);
+        bool At(Face f, double fx, double fy, double fz) =>
+            f.NormalAt() is var n && (n.X < -0.9 && Math.Abs(f.Center().X - fx) < 1e-6 || n.Y * Math.Sign(fy) > 0.9 && Math.Abs(f.Center().Y - fy) < 1e-6
+                                      || n.Z < -0.9 && Math.Abs(f.Center().Z - fz) < 1e-6);
+        var faces = part.Faces().Where(f => At(f, -x, -y, -z) || At(f, -9.73893822391468, 7.476320216654019, 3.4104524261366818)).ToList();
+        Assert.Equal(6, faces.Count);
+        var (one, other) = (Thicken(faces, t), Thicken(faces, -t));
+        Assert.True(one.IsSuccess && other.IsSuccess);
+        var both = Thicken(faces, t, new() { BothDirections = true });
+        Assert.True(both.IsSuccess, both.Error?.Message);
+        double sum = one.Value.Volume + other.Value.Volume;
+        Assert.True(Math.Abs(both.Value.Volume - sum) < 1e-6 * sum || both.Diagnostics.Any(d => d.Code == ModelingDiagnostics.ThickenCornerNotJoined));
+    }
+
+    // A box's top and side and the hollow of a cone cut into it, thickened 1 inwards: edges open by twice the thickness, called a
+    // solid. The slabs were tight to 4.3e-6, a wedge missing, and said so
+    [Fact]
+    public void A_sheet_isnt_closed_by_a_tolerance_wider_than_its_thickness()
+    {
+        var part = new Box(2 * 13.838896979037159, 2 * 13.507384328873542, 2 * 8.672482063375638)
+                   - (Part)(Placement.Translation(-12.47925214584882, -2.9498928640735773, 8.093067708002899) * (Part)new Cone(6.3196, 3.4111, 15.3484));
+        var thick = Thicken(part.Faces().Where(f => f.GeometryKind == GeometryKind.Cone || f.NormalAt().Z > 0.9 && f.Center().Z > 8 || f.NormalAt().X > 0.9), -1.011805821401908);
+        if (thick.IsSuccess)
+            Assert.True(thick.Value.Edges().Max(e => e.Tolerance) < 0.1, $"an edge is open by up to {thick.Value.Edges().Max(e => e.Tolerance)}");
+    }
+
+    // A bend between a flat and a twisted ruled face that folds one way at one end and the other at the other
+    [Theory]
+    [InlineData(1)]
+    [InlineData(-1)]
+    public void A_bend_that_turns_over_isnt_closed_by_a_tolerance_of_half_its_thickness(double amount)
+    {
+        static Edge Line(Point3D a, Point3D b) => ShapeFactory.Line(a, b).Value;
+        var fold = Line(new(20, 0, 0), new(20, 20, 0));
+        var thick = Thicken(Sheet(Sweeps.Ruled(Line(new(0, 0, 0), new(0, 20, 0)), fold).Value.Shape, Sweeps.Ruled(fold, Line(new(35, 0, 8), new(35, 20, -8))).Value.Shape), amount);
+        if (thick.IsSuccess)
+            Assert.True(thick.Value.Edges().Max(e => e.Tolerance) < 0.1, $"an edge is open by up to {thick.Value.Edges().Max(e => e.Tolerance)}");
+    }
+
+    // A box's faces round a spherical hollow at its edge, 1.07 inwards: the kernel's check met an edge with no curve and threw, through
+    // Thicken, which gives a Result. Faces thickened each by itself never reached it
+    [Fact]
+    public void Thicken_doesnt_throw_from_the_kernels_check()
+    {
+        var part = new Box(2 * 11.769001026064624, 2 * 12.794138830059273, 2 * 7.167330543122874)
+                   + (Part)(Placement.Translation(-6.477437069861888, -1.8979086465658188, -8.389460823214362) * (Part)new Cylinder(6.1868, 13.7928))
+                   + (Part)(Placement.Translation(-0.5130574901183405, 3.5606849387105015, -7.067331158587398) * (Part)new Sphere(6.4585))
+                   - (Part)(Placement.Translation(10.527549444012134, 4.405072863402346, 5.07634774878451)
+                            * Placement.Rotation(y: Angle.FromRadians(Math.Atan2(0.8009093137702915, 0.5987856637528998))) * (Part)new Sphere(6.1410));
+        var faces = part.Faces().Where(f => f.GeometryKind == GeometryKind.Sphere && f.Center().X > 3 || f.NormalAt().X < -0.9 && f.GeometryKind == GeometryKind.Plane
+                                            || f.NormalAt().Z > 0.9 && f.Center().Z > 7 || f.NormalAt().Y < -0.9 && f.GeometryKind == GeometryKind.Plane).ToList();
+        Assert.Equal(4, faces.Count);
+        Assert.Null(Record.Exception(() => Thicken(faces, -1.0712233262468238)));
+    }
 }
