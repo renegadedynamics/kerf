@@ -87,4 +87,100 @@ public class FilletBlendGateReviewTests
         Assert.Equal(38.6 * size * size / (how == "symmetric" ? 2 : 4), Volume(part) - Volume(made.Value.Shape), 1e-5);
         Assert.DoesNotContain(made.Diagnostics, static d => d.Code == FilletDiagnostics.PastEdgeEnd);
     }
+
+    private static Shape Less(Shape shape, Point3D at, Vector3D outwards)
+    {
+        // A box of 200 beyond the plane
+        Vector3D up = outwards * (1 / outwards.Magnitude), x = up.Cross(new Vector3D(0.3, 0.5, 0.8));
+        x *= 1 / x.Magnitude;
+        return shape.Cut(Solid.Box(200, 200, 200, new Frame3D(at - 100 * x - 100 * up.Cross(x), new Direction3D(up), new Direction3D(x))).Value.Shape).Value.Shape;
+    }
+
+    private static Point3D[] Corners(params (double X, double Y)[] at) => [.. at.Select(static p => new Point3D(p.X, p.Y, 0))];
+
+    private static Shape Prism(double height, params Point3D[] outline) => Face.FromWire(Wire.Polygon(outline, closed: true).Value).Value.Extrude(new Vector3D(0, 0, height)).Value.Shape;
+
+    private static (Shape Body, Shape Standing, (Point3D At, double Size)[] Edges) Case(string what)
+    {
+        Shape block = Block(0, 0, 0, 80, 30, 40);
+        (Point3D, double) top = (new(40, 0, 40), 4);
+        switch (what)
+        {
+            case "ledge, its own edge picked":
+                return (block, Block(79, 0, 0, 90, 30, 38), [top, (new(85, 30, 38), 0.5)]);
+            case "lug, its own edge picked":
+                return (block, Block(79, 0, 30, 90, 5, 38), [top, (new(90, 2, 38), 0.3)]);
+            case "lug, the block's far edge picked":
+                return (block, Block(79, 0, 30, 90, 5, 38), [top, (new(80, 30, 20), 1)]);
+            case "gusset that comes to a point":
+                return (block, Less(Less(Block(79, 0, 28, 88, 3, 40), new(80, 0, 40), new(12, 0, 8)), new(80, 0, 40), new(0, 12, 3)), [top]);
+            case "ball":
+                return (block, Solid.Sphere(0.43, new Frame3D(new Point3D(80, 0.43, 39.398), Direction3D.UnitX, Direction3D.UnitY)).Value.Shape, [(new(40, 0, 40), 1.72)]);
+            case "pin":
+                return (block, Solid.Cylinder(0.43, 1.72, new Frame3D(new Point3D(80, 0.86, 39.269), Direction3D.UnitX, Direction3D.UnitY)).Value.Shape, [(new(40, 0, 40), 1.72)]);
+            case "plate over an inside edge, its end picked":
+                return (Prism(80, Corners((0, 0), (45, 0), (45, 12), (14, 12), (14, 45), (0, 45))), Block(14.5, 9, 79, 40, 12, 86), [(new(14, 12, 40), 4), (new(45, 5, 80), 1)]);
+            default:
+                throw new ArgumentOutOfRangeException(nameof(what));
+        }
+    }
+
+    /// <summary>What an attack on the first mends found: a part of what stands past an edge's end is gone, or something is filled over it, and no face that was asked shows it. It hid behind an edge
+    /// picked elsewhere on it, or on the end; in touching the edge at its very end; or in a feature that its volume showed to be right (decision 88406).</summary>
+    [Theory]
+    [InlineData("ledge, its own edge picked")]
+    [InlineData("lug, its own edge picked")]
+    [InlineData("lug, the block's far edge picked")]
+    [InlineData("gusset that comes to a point")]
+    [InlineData("ball")]
+    [InlineData("pin")]
+    [InlineData("plate over an inside edge, its end picked")]
+    public void What_stands_past_an_end_doesnt_hide(string what)
+    {
+        (Shape body, Shape standing, (Point3D At, double Size)[] edges) = Case(what);
+        int said = 0;
+        foreach (string foot in new[] { "sharp", "rounded" })
+        {
+            Shape part = body.Fuse(standing).Value.Shape.Simplify().Value.Shape;
+            if (foot == "rounded")
+            {
+                if (what is not ("ledge, its own edge picked" or "lug, its own edge picked" or "lug, the block's far edge picked"))
+                {
+                    continue;
+                }
+                part = part.Fillet([new EdgeFillet(EdgeAt(part, what.StartsWith("ledge", StringComparison.Ordinal) ? new Point3D(80, 15, 38) : new Point3D(80, 2.5, 30)), 0.5)]).Value.Shape;
+            }
+            foreach (string how in new[] { "fillet", "chamfer" })
+            {
+                Result<ShapeWithHistory<Shape>> made = how == "fillet" ? part.Fillet([.. edges.Select(e => new EdgeFillet(EdgeAt(part, e.At), e.Size))])
+                    : part.Chamfer([.. edges.Select(e => EdgeChamfer.Symmetric(EdgeAt(part, e.At), e.Size))]);
+                if (made.IsFailure)
+                {
+                    // Some the algorithm itself can't build, which is loud too
+                    continue;
+                }
+                Diagnostic[] warned = [.. made.Diagnostics.Where(static d => d.Code == FilletDiagnostics.PastEdgeEnd)];
+                Assert.True(warned.Length == 1, $"{foot}, {how}: {Volume(part) - Volume(made.Value.Shape):G6} gone without a word");
+                // Another check says that a chamfer runs past a wall, with no advice
+                Assert.True((what != "gusset that comes to a point" && !warned[0].Message.Contains("it should stop at that wall", StringComparison.Ordinal)) == warned[0].Message.Contains("A smaller", StringComparison.Ordinal), $"{foot}, {how}: {warned[0].Message}");
+                said++;
+            }
+        }
+        Assert.True(said > 0, "none built");
+    }
+
+    /// <summary>The same parts with a blend that stays clear of what stands there say nothing.</summary>
+    [Theory]
+    [InlineData("ledge, its own edge picked", 1.5)]
+    [InlineData("lug, its own edge picked", 1.5)]
+    [InlineData("ball", 0.05)]
+    [InlineData("pin", 0.05)]
+    public void A_blend_clear_of_what_stands_past_its_end_says_nothing(string what, double size)
+    {
+        (Shape body, Shape standing, (Point3D At, double Size)[] edges) = Case(what);
+        Shape part = body.Fuse(standing).Value.Shape.Simplify().Value.Shape;
+        Result<ShapeWithHistory<Shape>> made = part.Fillet([.. edges.Select((e, i) => new EdgeFillet(EdgeAt(part, e.At), i == 0 ? size : e.Size))]);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.DoesNotContain(made.Diagnostics, static d => d.Code == FilletDiagnostics.PastEdgeEnd);
+    }
 }

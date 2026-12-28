@@ -183,6 +183,7 @@ internal class GLine : PatchLine
     /// <summary>Adds a vertex; on a closed conic whose first and last points are known, brought into their range.</summary>
     public void AddVertex(in PatchPoint pnt)
     {
+        RoomForOne(_svtx.Length());
         //-- On detecte le cas de 2 points 3d identiques
         //-- pour les ramener au meme parametre sur la
         //-- GLine
@@ -237,6 +238,7 @@ internal class GLine : PatchLine
     /// </summary>
     public void Replace(int index, in PatchPoint pnt)
     {
+        RoomForOne(_svtx.Length());
         _svtx.Append(pnt); // OCCT: Index is ignored, the point appended (see occt-issues.md)
         //--   svtx(Index) = Pnt;
     }

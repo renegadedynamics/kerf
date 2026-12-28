@@ -243,7 +243,9 @@ public class FilletBlendGateTests(ITestOutputHelper output)
             return;
         }
         Assert.True(Kerf.Engine.Topology.Tools.BrepTools.Read(out Shape part, path));
-        Result<ShapeWithHistory<Shape>> made = part.Fillet([new EdgeFillet(part.AllEdges()[edge], radius)]);
+        // About 3 s. One that doesn't end is stopped, and fails the test
+        using var stop = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+        Result<ShapeWithHistory<Shape>> made = part.Fillet([new EdgeFillet(part.AllEdges()[edge], radius)], cancellationToken: stop.Token);
         output.WriteLine(made.Error?.Message ?? "built");
         if (refused)
         {
