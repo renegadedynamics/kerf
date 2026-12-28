@@ -392,14 +392,12 @@ public static partial class OffsetOperations
         {
             return Result<ShapeWithHistory<T>>.Success(same, [.. rounded.Diagnostics, .. Warned(sameUnverified)]);
         }
-        // Decision 89302: opened at flat faces, the wall has another way to be made, tried where the engine's own came to nothing or came out wrong
-        if (isWall && distance < 0 && openings.Length > 0
-            && EngineOperation.Run<T>(_ => OffsetSlabs.Open(input, openings, distance, options, cancellationToken)
-                                           ?? new EngineOutcome(false, static () => default, Failure: NoShape), Failure, null, cancellationToken, what) is var laid
-            && laid.TryGetValue(out ShapeWithHistory<T>? opened)
-            && Wrong(opened, options.Join, out Diagnostic? openedUnverified) is null)
+        // Decision 89302: opened at flat faces, the wall has another way to be made, tried where the engine's own came to nothing or came
+        // out wrong; for a part small enough to be made scaled up, only where that fails too
+        bool small = scaledToo && Scaled.Exponent(input) is not null;
+        if (!small && Laid() is { } opened)
         {
-            return Result<ShapeWithHistory<T>>.Success(opened, [.. laid.Diagnostics, .. Warned(openedUnverified)]);
+            return opened;
         }
         // Decision 3631: a small part that failed for a reason of accuracy is made again on a copy scaled up by a power of two,
         // its result scaled back and checked here, at the caller's size, as the first was; where that fails too, the first
@@ -408,9 +406,23 @@ public static partial class OffsetOperations
         // Decision 3554: at every size, a large part scaled down as a small one is scaled up
         if (scaledToo && Scaled.Exponent(input, anySize: true) is { } k && Scaled.Retryable(wrong ?? made.Error) && Meet() is null)
         {
-            return ScaledRetry(k, FirstFailure);
+            Result<ShapeWithHistory<T>> again = ScaledRetry(k, FirstFailure);
+            return small && !again.IsSuccess ? Laid() ?? again : again;
         }
-        return FirstFailure();
+        return small && Laid() is { } last ? last : FirstFailure();
+
+        Result<ShapeWithHistory<T>>? Laid()
+        {
+            if (!isWall || distance >= 0 || openings.Length == 0)
+            {
+                return default;
+            }
+            Result<ShapeWithHistory<T>> laid = EngineOperation.Run<T>(_ => OffsetSlabs.Open(input, openings, distance, options, cancellationToken)
+                                                                           ?? new EngineOutcome(false, static () => default, Failure: NoShape), Failure, null, cancellationToken, what);
+            return laid.TryGetValue(out ShapeWithHistory<T>? wall) && Wrong(wall, options.Join, out Diagnostic? wallUnverified) is null
+                ? Result<ShapeWithHistory<T>>.Success(wall, [.. laid.Diagnostics, .. Warned(wallUnverified)])
+                : default(Result<ShapeWithHistory<T>>?);
+        }
 
         // Decision 3631: the retry on a copy scaled by 2^k, its result taken only where it passes every check a first run's
         // does, here, at the caller's size (the validity check, then Wrong: the volumes, a face left out, the reach, faces

@@ -237,6 +237,11 @@ internal static class OffsetSlabs
         {
             return null;
         }
+        // An opening the void never comes to is still shut, and the wall would be thin beneath it for nothing
+        if (openings.Any(o => !cut.History.IsRemoved(o) && cut.History.Modified(o).Count == 0))
+        {
+            return null;
+        }
         Shape result = walls is [var single] ? single : cut.Shape;
         var history = OffsetPlugs.Recorded(input, openings, images, [], joined, cut.History, result, wall).ToEngine();
         return new EngineOutcome(true, () => result, history);

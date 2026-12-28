@@ -55,15 +55,25 @@ public class SharedStretchHollowTests
         Assert.InRange(wall.Value.Shape.IntegrateVolumeOrThrow(), 1633.628 - 0.2, 1633.628 + 0.2);
     }
 
+    // A D shaft with an ordinary flat, its top open, which the engine can't hollow, is made another way (decision 89302)
+    [Fact]
+    public void A_shaft_with_a_flat_is_hollowed()
+    {
+        Shape shaft = DPrism(6);
+        Shape wall = ((Solid)shaft.AllSolids()[0]).Hollow([Top(shaft)], -1, new OffsetOptions { Tolerance = 1e-4 }).Value.Shape;
+        static double Section(double r, double flat) => r * r * (Math.PI - Math.Acos(flat / r)) + flat * Math.Sqrt(r * r - flat * flat);
+        Assert.Equal(20 * Section(11, 6) - 19 * Section(10, 5), wall.IntegrateVolumeOrThrow(), 1e-3);
+    }
+
     // A failure names the offset faces left without a boundary, in its message and as the value faces-without-loops
-    // (decision 3555): the input given back (a D shaft with an ordinary flat, which the offset can't hollow yet: its
-    // flat's and its cylinder's offsets are left untrimmed), and an open shell (a box's wall half the box, where the
+    // (decision 3555): the input given back (a D shaft with an ordinary flat, which the engine can't hollow: its
+    // flat's and its cylinder's offsets are left untrimmed; asked unchecked, as checked it is made another way), and an open shell (a box's wall half the box, where the
     // faces meet: none left without a boundary)
     [Fact]
     public void A_failure_carries_the_count_of_faces_without_loops()
     {
         Shape shaft = DPrism(6);
-        Result<ShapeWithHistory<Solid>> back = ((Solid)shaft.AllSolids()[0]).Hollow([Top(shaft)], -1, new OffsetOptions { Tolerance = 1e-4 });
+        Result<ShapeWithHistory<Solid>> back = ((Solid)shaft.AllSolids()[0]).Hollow([Top(shaft)], -1, new OffsetOptions { Tolerance = 1e-4, CheckResult = false });
         Assert.False(back.IsSuccess);
         Assert.Equal(OffsetDiagnostics.Failed, back.Error!.Code);
         Assert.True(back.Error.TryGetValue("faces-without-loops", out double left));
