@@ -18,28 +18,29 @@ namespace Kerf.Fillets;
 // and nothing overlaps.
 internal static partial class FilletLimits
 {
-    private const double OverlapSmooth = 0.05; // radians: faces that meet at less go on from one another, and a ball rolls from one to the next
+    private const double OverlapRolls = 0.25; // radians: faces that meet at less go on from one another to a ball, which rolls from one to the next
+    private const double OverlapSmooth = 0.05; // and to a chamfer, which stays on the face beside its edge
     private const double OverlapBent = 0.5; // radians between the faces at the two edges, past which no strip is measured and nearness settles it
-    private const double OverlapSlack = 1.25; // on a curved face the strips are taken this much wider, for the bend they are measured across
+    private const double OverlapSlack = 1.25; // on a curved face the strips are taken this much wider, for the bend they are measured across, and a ball that rolls over one
 
     /// <summary>How near a convex edge and a concave one come that don't meet and whose rounds overlap on a face, or on faces that go smoothly on from
     /// one another; else null. The one round takes the flat the other's ball rests on there, and rounds worked out each on the shape as it was are
     /// wrong, by ChFi3d or by anything after it (decision 88712).</summary>
     /// <param name="shape">The shape.</param>
     /// <param name="chain">Every edge rounded, and its radius at each parameter of it.</param>
-    public static double? RoundsOverlap(Shape shape, IReadOnlyList<(Edge Edge, Func<double, double> Radius)> chain)
+    public static Crowding? RoundsOverlap(Shape shape, IReadOnlyList<(Edge Edge, Func<double, double> Radius)> chain)
     {
         // Contacts that overlap by d on a flat lift the second ball by d^2 / 2 (r1 + r2): under the tolerance they only touch
         return Overlap(shape, [.. chain.Select(static c => c.Edge)],
                        (i, _, t, between) => chain[i].Radius(t) * Math.Tan(Math.Min(between, 0.95 * Math.PI) / 2),
-                       static sum => Math.Sqrt(2 * Tolerance * sum));
+                       static sum => Math.Sqrt(2 * Tolerance * sum), true);
     }
 
     /// <summary>As <see cref="RoundsOverlap"/>, for chamfers, each by its length on the face.</summary>
     /// <param name="shape">The shape.</param>
     /// <param name="chain">Every edge chamfered, with what was asked of its chain and the face the first length is measured on.</param>
     /// <param name="throat">Whether the lengths are throats, from the edge to the chamfer.</param>
-    public static double? ChamfersOverlap(Shape shape, IReadOnlyList<(Edge Edge, EdgeChamfer Spec, Face On)> chain, bool throat) =>
+    public static Crowding? ChamfersOverlap(Shape shape, IReadOnlyList<(Edge Edge, EdgeChamfer Spec, Face On)> chain, bool throat) =>
         Overlap(shape, [.. chain.Select(static c => c.Edge)],
                 (i, face, _, between) =>
                 {
@@ -56,7 +57,7 @@ internal static partial class FilletLimits
                     }
                     return face.IsSame(on) ? first : second;
                 },
-                static _ => Tolerance);
+                static _ => Tolerance, false);
 
     /// <summary>The radius at each parameter of an edge of a chain whose radius varies along it.</summary>
     public static Func<double, double> RadiusAlong(LawChain chain, Edge edge)
@@ -129,7 +130,7 @@ internal static partial class FilletLimits
 
     // Each concave edge against each convex one: their boxes first, then whether they share a face, and only then the strips. The reach of an edge's
     // blend is asked by its place in the chain, the face, the parameter and the angle between the faces' normals there
-    private static double? Overlap(Shape shape, Edge[] chain, Func<int, Face, double, double, double> reach, Func<double, double> touching)
+    private static Crowding? Overlap(Shape shape, Edge[] chain, Func<int, Face, double, double, double> reach, Func<double, double> touching, bool rolls)
     {
         if (chain.Length < 2)
         {
@@ -149,7 +150,7 @@ internal static partial class FilletLimits
             strips[i] = neighbours.Faces(chain[i]).Count == 2 && !Tool.Degenerated(chain[i]) ? new BlendedEdge(neighbours, chain[i], (face, t, between) => reach(at, face, t, between)) : null;
         }
         double most = strips.Max(static s => s?.Most ?? 0);
-        double? nearest = null;
+        Crowding? nearest = null;
         for (int i = 0; i < chain.Length; i++)
         {
             Cancellation.ThrowIfRequested();
@@ -168,7 +169,7 @@ internal static partial class FilletLimits
                 bool shared = foot.Faces.Any(f => rim.Faces.Any(g => g.IsSame(f)));
                 if (!shared)
                 {
-                    on ??= GoingOn(neighbours, foot, 2 * (foot.Most + most));
+                    on ??= GoingOn(neighbours, foot, 2 * (foot.Most + most), rolls ? OverlapRolls : OverlapSmooth);
                     if (!rim.Faces.Any(g => on.Contains(g)))
                     {
                         continue;
@@ -178,11 +179,17 @@ internal static partial class FilletLimits
                 Corners(j);
                 if (foot.Faces.Any(f => rim.Faces.Any(g => (g.IsSame(f) || (on is not null && on.Contains(g))) && Overlaps(neighbours, foot, f, rim, g, touching(foot.Most + rim.Most)))))
                 {
-                    nearest = Math.Min(nearest ?? double.PositiveInfinity, foot.Off(rim));
+                    Found(foot.Off(rim), false);
+                }
+                else if (rolls && nearest is null && foot.Faces.Where(f => rim.Faces.Any(g => g.IsSame(f))).Any(f => HoleBetween(neighbours, foot, rim, f, touching(foot.Most + rim.Most))))
+                {
+                    Found(foot.Off(rim), true);
                 }
             }
         }
         return nearest;
+
+        void Found(double gap, bool hole) => nearest = nearest is { } known && (known.Gap <= gap || (hole && !known.Hole)) ? known : new Crowding(gap, hole);
 
         // How far the strips of an edge go on past its ends to meet the next of the same kind, round the outside of a corner
         void Corners(int i)
@@ -203,8 +210,28 @@ internal static partial class FilletLimits
         }
     }
 
+    // Whether both blends run over one hole of a face between them. Each is cut to the hole's edge by itself, and the two together aren't
+    private static bool HoleBetween(Neighbours neighbours, BlendedEdge one, BlendedEdge other, Face face, double touching)
+    {
+        BlendedEdge.Strip a = one.On(face), b = other.On(face);
+        foreach (Wire wire in face.AllWires())
+        {
+            Edge[] edges = [.. wire.AllEdges().Where(static e => !Tool.Degenerated(e))];
+            if (edges.Any(e => e.IsSame(one.Edge) || e.IsSame(other.Edge)))
+            {
+                continue;
+            }
+            BlendedEdge[] around = [.. edges.Select(e => new BlendedEdge(neighbours, e, static (_, _, _) => 0.0))];
+            if (around.Any(e => e.On(face).Under(a, touching, 1.0, false)) && around.Any(e => e.On(face).Under(b, touching, 1.0, false)))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
     // The faces that go smoothly on from those beside an edge, one after another, as far as its blend and another could reach together
-    private static HashSet<Shape> GoingOn(Neighbours neighbours, BlendedEdge from, double reach)
+    private static HashSet<Shape> GoingOn(Neighbours neighbours, BlendedEdge from, double reach, double smooth)
     {
         var found = new HashSet<Shape>(from.Faces.Select(static f => (Shape)f), ShapeHasher.Instance);
         Box within = from.Box.Enlarged(reach);
@@ -228,7 +255,7 @@ internal static partial class FilletLimits
                     }
                     Tool.Range(edge, out double a, out double b);
                     Vector3D n1 = Unit(OutwardAt(face, edge, (a + b) / 2)), n2 = Unit(OutwardAt(next, edge, (a + b) / 2));
-                    if (n1.Dot(n2) <= 0 || n1.Cross(n2).Magnitude > OverlapSmooth)
+                    if (n1.Dot(n2) <= 0 || n1.Cross(n2).Magnitude > smooth)
                     {
                         continue;
                     }
@@ -249,6 +276,11 @@ internal static partial class FilletLimits
         }
         return found;
     }
+
+    /// <summary>A convex edge and a concave one whose blends meet on a face.</summary>
+    /// <param name="Gap">How near the edges come.</param>
+    /// <param name="Hole">Whether they meet at a hole both run over, and not one another.</param>
+    public sealed record Crowding(double Gap, bool Hole);
 
     // Whether the strips of two edges on one flat, or on faces that go on from one another, overlap by more than a touch
     private static bool Overlaps(Neighbours neighbours, BlendedEdge one, Face f, BlendedEdge other, Face g, double touching)

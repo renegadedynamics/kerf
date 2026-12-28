@@ -164,12 +164,12 @@ internal static partial class FilletLimits
     /// <summary>The failure where a convex edge and a concave one are so near that their blends overlap, and couldn't be built one kind after the
     /// other (decision 88712).</summary>
     /// <param name="edges">The edges asked for.</param>
-    /// <param name="gap">How near they come.</param>
+    /// <param name="apart">How near they come, and over what.</param>
     /// <param name="what">What was asked.</param>
     /// <param name="measure">What its size is called.</param>
-    public static Diagnostic OverlapFailure(Edge[] edges, double gap, string what, string measure) =>
+    public static Diagnostic OverlapFailure(Edge[] edges, Crowding apart, string what, string measure) =>
         Diagnostic.Error(FilletDiagnostics.OffRound, FormattableString.Invariant(
-                $"The {what} on {Edges(edges)} has a convex edge and a concave one {gap:G6} apart on one face, nearer than their two {what}s reach together, ")
+                $"The {what} on {Edges(edges)} has a convex edge and a concave one {apart.Gap:G6} apart on one face, {(apart.Hole ? $"and their two {what}s both run over a hole between them" : $"nearer than their two {what}s reach together")}, ")
                 + $"and it couldn't be built there. Try a smaller {measure}.")
             .WithShapes(edges.Select(static e => (Shape)e));
 

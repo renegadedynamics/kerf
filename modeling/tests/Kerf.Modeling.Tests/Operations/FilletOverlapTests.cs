@@ -218,4 +218,52 @@ public class FilletOverlapTests
         Assert.True(made.IsFailure);
         Assert.Contains("Try a smaller length", made.Error!.Message, StringComparison.Ordinal);
     }
+
+    // The rounds don't reach one another, and both run over a hole between them: each is cut at the hole, so the two add up. Built in one, a patch
+    // closed over the hole
+    [Theory]
+    [InlineData(1.0, 1.0, 1.03, "hole")]
+    [InlineData(2.0, 2.0, 1.6, "hole")]
+    [InlineData(2.0, 1.0, 1.2, "hole")]
+    [InlineData(2.0, 2.0, 1.2, "sunk")]
+    public void Two_rounds_that_run_over_one_hole_between_them_leave_it_open(double edge, double foot, double apart, string hole)
+    {
+        double gap = (edge + foot) * apart, half = (gap - edge - foot) / 2, middle = edge + half, size = half + 0.25 * Math.Min(edge, foot);
+        Part part = Block(0, 0, 0, gap + 20, 50, 12) + Block(gap, 0, 12, gap + 20, 50, 24);
+        part -= hole switch
+        {
+            "sunk" => Boss(middle, 25, 9, size, 4),
+            _ => Boss(middle, 25, -1, size, 14),
+        };
+        Edge end = At(part, 12, p => Math.Abs(p.X) < 1e-6).Single(), root = At(part, 12, p => Math.Abs(p.X - gap) < 1e-6).Single();
+        double one = Fillet(part, [end], edge).Value.Volume, two = Fillet(part, [root], foot).Value.Volume;
+        Part both = Fillet(part, [new EdgeFillet(end, edge), new EdgeFillet(root, foot)]).Value;
+        Assert.True(both.IsValid);
+        Assert.Equal(one + two - part.Volume, both.Volume, 1e-5);
+    }
+
+    // The flat bends a little between the edge and the boss's foot, and a ball rolls over the bend
+    [Theory]
+    [InlineData(2.0)]
+    [InlineData(3.5)]
+    [InlineData(5.0)]
+    [InlineData(8.0)]
+    public void A_flat_that_bends_a_little_between_the_edges_is_one_to_a_ball(double degrees)
+    {
+        double down = -0.6 * Math.Tan(degrees * Math.PI / 180);
+        Point3D[] section = [new(0, 0, -12), new(0, 0, down), new(0.6, 0, 0), new(33, 0, 0), new(33, 0, -12)];
+        Part bar = Extrude(FillOutline(new Polyline(section, true).Edges()).Value, 30).Value;
+        double y = bar.Vertices().Average(static v => v.Position.Y);
+        Part part = bar + Boss(11, y, -1, 8, 15);
+        Edge end = At(part, down, static p => Math.Abs(p.X) < 1e-6).Single();
+        bool Foot(Point3D p) => Math.Abs(p.DistanceTo(new Point3D(11, y, 0)) - 8) < 1e-6;
+        Result<Part> made = Fillet(part, [end, .. At(part, 0, Foot)], 2);
+        Part first = Fillet(part, [end], 2).Value;
+        Result<Part> then = Fillet(first, At(first, 0, Foot), 2);
+        if (made.IsSuccess)
+        {
+            Assert.Equal(then.Value.Volume, made.Value.Volume, 1e-4);
+        }
+        Assert.True(made.IsSuccess || degrees > 5);
+    }
 }
