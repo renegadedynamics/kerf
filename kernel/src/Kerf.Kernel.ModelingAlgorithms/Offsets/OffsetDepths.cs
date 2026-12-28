@@ -167,6 +167,10 @@ internal sealed class OffsetWalls(Shape input, Face[] kept, IReadOnlyCollection<
     // The sine of the angle between two faces under which they aren't taken to meet, some 3 degrees
     private const double Sliver = 0.05;
 
+    // How far off square, as the cosine of the angle between them, two faces may meet and count as square; and where along an edge that is asked
+    private const double Upright = 1e-6;
+    private const int EdgePoints = 9;
+
     private readonly FaceDistances _from = new(kept);
     private readonly double _asked = Math.Abs(distance);
     private Dictionary<Shape, List<Face>>? _around, _lids;
@@ -181,12 +185,28 @@ internal sealed class OffsetWalls(Shape input, Face[] kept, IReadOnlyCollection<
             v => lids.GetValueOrDefault(v, []).Any(lid => Normal(face, v.Point) is { } a && Normal(lid, v.Point) is { } b && a.Cross(b).Magnitude < Sliver && a.Dot(b) > 0)));
     }
 
-    /// <summary>Whether a face that isn't flat meets an opening, at an edge or a corner.</summary>
+    /// <summary>Whether a face that isn't flat has its wall carried on to an opening, inwards: whether it meets one at an edge or a corner
+    /// other than squarely. Square to a flat opening the wall ends on it, with nothing to carry on.</summary>
     public static bool Curves(IEnumerable<Face> faces, IReadOnlyCollection<Face> openings)
     {
         Dictionary<Shape, List<Face>> lids = Around(openings);
-        return openings.Count > 0 && faces.Any(face => !openings.Any(o => o.IsSame(face)) && new FaceSurfaceAdaptor(face, false).GetType() != SurfaceKind.Plane
-                                                       && face.AllVertices().Any(v => lids.ContainsKey(v)));
+        return openings.Count > 0 && faces.Any(face => !openings.Any(o => o.IsSame(face)) && !Flat(face)
+                                                       && Around([face]).Keys.Any(of => lids.GetValueOrDefault(of, []).Any(lid => !Flat(lid) || !Square(face, lid, of))));
+
+        static bool Flat(Face face) => new FaceSurfaceAdaptor(face, false).GetType() == SurfaceKind.Plane;
+
+        static bool Square(Face face, Face lid, Shape of) =>
+            On(of).ToArray() is { Length: > 0 } at && at.All(p => Normal(face, p) is { } a && Normal(lid, p) is { } b && Math.Abs(a.Dot(b)) < Upright);
+
+        static IEnumerable<Point3D> On(Shape of)
+        {
+            if (of.Type == ShapeKind.Vertex)
+            {
+                return of.AllVertices().Select(static v => v.Point);
+            }
+            return Tool.Curve(of.AllEdges().First(), out double first, out double last) is { } curve
+                ? Enumerable.Range(0, EdgePoints).Select(k => curve.Value(first + (last - first) * k / (EdgePoints - 1))) : [];
+        }
     }
 
     /// <summary>How far a point is from the nearest kept face, or null where that can't be measured.</summary>

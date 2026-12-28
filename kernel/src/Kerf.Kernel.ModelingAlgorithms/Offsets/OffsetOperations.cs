@@ -947,7 +947,7 @@ public static partial class OffsetOperations
             : null;
 
     // Moved inwards, a solid with no concave edge has the same offset by either join (decision 87904), but where a curved face's wall is
-    // carried on to an opening, as a mitre carries it straight: the options to try again with where mitred joins failed or came out
+    // carried on to an opening it doesn't meet squarely, as a mitre carries it straight: the options to try again with where mitred joins failed or came out
     // wrong, or null
     private static OffsetOptions? RoundInstead(Shape s, IReadOnlyCollection<Face> openings, double distance, OffsetOptions options, CancellationToken cancellationToken) =>
         options.Join == JoinKind.Intersection && distance < 0 && !cancellationToken.IsCancellationRequested && s.AllSolids().Length > 0 && !OffsetReach.AnyConcave(s) && !OffsetWalls.Curves(s.AllFaces(), openings)

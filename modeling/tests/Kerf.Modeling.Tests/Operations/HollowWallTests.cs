@@ -244,4 +244,19 @@ public class HollowWallTests
         if (made.IsSuccess)
             Assert.False(made.Value.IsInside(new Point3D(8.5, 0, 14)));
     }
+
+    // SolidCraft's issue 1525: rounds, a chamfer and a fillet, all convex, so the room is the exact inward offset, by hand. The rounds meet the
+    // opening squarely, so round joins, tried where mitred ones fail, make the same solid
+    [Fact]
+    public void A_box_whose_rounds_meet_the_opening_squarely_is_hollowed_mitred()
+    {
+        var part = Block(0, 0, 0, 50, 50, 30);
+        part = Fillet(part, part.Edges().Where(e => Math.Abs(Middle(e).Z - 15) < 1e-6), 10).Value;
+        part = Chamfer(part, part.Edges().Where(e => Math.Abs(Middle(e).Z) < 1e-6), 5).Value;
+        part = Fillet(part, part.Edges().Where(e => Math.Abs(Middle(e).Z - 5) < 1e-6), 4).Value;
+        var opening = part.Faces().Single(f => f.GeometryKind == GeometryKind.Plane && Math.Abs(f.Center().Z - 30) < 1e-6);
+        var made = Hollow(part, -2, new ModelOffsetOptions { Openings = [opening], Join = JoinKind.Intersection });
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Equal(13701.734185, made.Value.Volume, 0.02);
+    }
 }
