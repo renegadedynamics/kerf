@@ -783,13 +783,12 @@ internal partial class EdgeFixer : Transient
         // distance as measured on every knot span, peaks refined, where those figures and the edge's own tolerance fall
         // short of it (5% over it, as BRepLib states it, decision 3633)
         double infinite = global::Kerf.Engine.Foundation.Precision.Infinite();
-        double measured = has3d ? EdgeAnalysis.MeasuredSameParameterDeviation(edge, aFace) : maxdev;
-        double stated = Honest(maxdev, measured, tol);
+        // Each measure is made only where the choice or the statement reads it (decision 88502): BRepLib's curves only where
+        // they would be taken, the original ones not where BRepLib's are. The edge keeps its original curves until then
         bool isNative = NativeSameParameterStatement.IsNative;
-        if (isNative)
-        {
-            stated = maxdev; // OCCT's statement, for the native comparisons (tests only)
-        }
+        double stated = double.NaN;
+        bool isTaken = false;
+        double Measured(in Edge original, double sampled) => has3d ? EdgeAnalysis.MeasuredSameParameterDeviation(original, aFace) : sampled;
 
         // if BRepLib was OK, compare and select the best variant
         if (sp)
@@ -801,11 +800,12 @@ internal partial class EdgeFixer : Transient
             {
                 brlTol = brlDev;
             }
-            double brlMeasured = EdgeAnalysis.MeasuredSameParameterDeviation(copyedge, new Face());
 
             // chose the best result (Kerf: not a curve that can't be measured where the originals can)
-            if (brlTol < maxdev && (brlMeasured < infinite || !(measured < infinite)))
+            double brlMeasured = brlTol < maxdev ? EdgeAnalysis.MeasuredSameParameterDeviation(copyedge, new Face()) : infinite;
+            if (brlTol < maxdev && (brlMeasured < infinite || !(Measured(edge, maxdev) < infinite)))
             {
+                isTaken = true;
                 if (sae.Status(ExtendStatus.FAIL2))
                 {
                     _status |= global::Kerf.Engine.Healing.Extend.ShapeExtend.EncodeStatus(ExtendStatus.FAIL1);
@@ -821,6 +821,11 @@ internal partial class EdgeFixer : Transient
                 sfst.SetTolerance(edge, stated, ShapeKind.Edge);
                 _status |= global::Kerf.Engine.Healing.Extend.ShapeExtend.EncodeStatus(ExtendStatus.DONE5);
             }
+        }
+        if (!isTaken)
+        {
+            // OCCT's statement for the native comparisons (tests only)
+            stated = isNative ? maxdev : Honest(maxdev, Measured(edge, maxdev), tol);
         }
         maxdev = stated;
 
