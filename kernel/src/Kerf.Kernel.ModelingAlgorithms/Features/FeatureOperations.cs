@@ -130,15 +130,18 @@ public static class FeatureOperations
             return made;
         }
         CancellationToken cancellationToken = Cancellation.Effective(default);
-        using InexactFits.Scope fits = InexactFits.Watch();
-        try
+        return new WorkBudget(most).Within(() =>
         {
-            return new WorkBudget(most).Within(Checked, why => Unsettled(why, []));
-        }
-        catch (Exception e) when (ExpectedFailures.Is(e) || Refusal.IsFailure(e))
-        {
-            return Unsettled("the check failed", []);
-        }
+            using InexactFits.Scope fits = InexactFits.Watch();
+            try
+            {
+                return Checked();
+            }
+            catch (Exception e) when (ExpectedFailures.Is(e) || Refusal.IsFailure(e))
+            {
+                return Unsettled("the check failed", []);
+            }
+        }, why => Unsettled(why, []));
 
         Result<ShapeWithHistory<Shape>> Checked()
         {

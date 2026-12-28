@@ -99,11 +99,11 @@ public class OffsetFeatureTests
     [Fact]
     public void A_draft_of_a_compound_tilted_past_the_far_side_fails_in_plain_words()
     {
-        // Only a solid's draft is made past that (above). 60 degrees about the foot of a side of a 10 box takes its top 17.3 in, past the opposite side: the failure was
+        // Only one solid's draft is made past that (above). 60 degrees about the foot of a side of a 10 box takes its top 17.3 in, past the opposite side: the failure was
         // OCCT's status name, "The draft failed (EdgeRecomputation)." (decision 2883)
         Solid box = Solid.Box(10, 10, 10).Value;
         Face side = box.AllFaces().First(f => f.AllVertices().All(v => Math.Abs(v.Point.X) < 1e-9));
-        var tooFar = Compound.Create([box]).Draft([side], Direction3D.UnitZ, Angle.FromRadians(60 * Math.PI / 180), new Plane3D(Point3D.Origin, Direction3D.UnitZ));
+        var tooFar = Compound.Create([box, Solid.Box(new Point3D(20, 0, 0), new Point3D(30, 10, 10)).Value]).Draft([side], Direction3D.UnitZ, Angle.FromRadians(60 * Math.PI / 180), new Plane3D(Point3D.Origin, Direction3D.UnitZ));
         Assert.True(tooFar.IsFailure);
         Assert.Equal(FeatureDiagnostics.DraftFaceFailed, tooFar.Error!.Code);
         Assert.Equal("The draft couldn't be built: where a drafted face meets a face beside it, the new edge between them couldn't be computed. This "
