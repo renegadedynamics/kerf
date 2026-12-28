@@ -745,7 +745,7 @@ internal sealed partial class MeasurementGauss
         double[] uSpans = surface.IntegrationUKnots(), vSpans = surface.IntegrationVKnots();
 
         // Kerf (decision 89216): a long face's inner integral runs across it, not along it
-        if (!s_neverAcross && !surface.Across && !isNaturalRestriction && surface.RunsAcross(domain, uSpans.Length - 1, vSpans.Length - 1))
+        if (!s_neverAcross && !surface.Across && !isNaturalRestriction && surface.RunsAcross(domain, uSpans.Length - 1, vSpans.Length - 1, epsilon))
         {
             surface.Across = true;
             surface.Bounds(out bu1, out bu2, out bv1, out bv2);

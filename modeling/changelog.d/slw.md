@@ -5,3 +5,5 @@
   edges meeting there. One that leans from both is still warned about.
 - **Faster:** `Add` on a long modelled thread and `Subtract` on a long thin ring with rounded edges (kernel decisions 89212 to
   89214), with the same results, and a cancel or time limit is heard sooner in both (89215).
+- **Faster and closer:** the area and volume of long spline faces, and of faces cut along very long fitted curves (kernel decisions 89216
+  and 89217). Their figures move in the last digits.

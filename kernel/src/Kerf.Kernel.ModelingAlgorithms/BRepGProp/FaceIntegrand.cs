@@ -122,10 +122,11 @@ internal sealed class FaceIntegrand
     /// Whether the face bounded by <paramref name="domain"/> is integrated in much less work across (decision 89216). Green's form
     /// integrates along U, from the face's first, for each point of its boundary, so a long face whose long sides aren't
     /// exact isolines costs the square of its U spans; across, each point costs only its V spans. Only where the boundary
-    /// closes in the face's parameters, as a gap along U is nothing to the one form and all the face to the other.
+    /// closes in the face's parameters: a gap along U is nothing to the one form, and its length by the face's whole V to the
+    /// other, so all of them together may come to a tenth of the precision asked, against the face's size in its parameters.
     /// Leaves the domain at its start.
     /// </summary>
-    internal bool RunsAcross(Domain domain, int uSpans, int vSpans)
+    internal bool RunsAcross(Domain domain, int uSpans, int vSpans, double epsilon)
     {
         if (IsElementary || uSpans < LeastSpansAcross || uSpans < WorthAcross * vSpans)
         {
@@ -138,7 +139,8 @@ internal sealed class FaceIntegrand
             return false;
         }
 
-        double along = 0, across = 0;
+        double along = 0, across = 0, size = 0;
+        Point2D about = default;
         var starts = new List<Point2D>();
         var ends = new List<Point2D>();
         bool usable = true;
@@ -157,7 +159,9 @@ internal sealed class FaceIntegrand
             for (int i = 0; i < samples; i++)
             {
                 // Off the middles, where a symmetric arc's derivative may be nought
-                _curve.D1(first + (i + 0.37) * step, out _, out Vector2D d);
+                _curve.D1(first + (i + 0.37) * step, out Point2D p, out Vector2D d);
+                about = starts.Count == 0 && i == 0 ? p : about;
+                size += (p.X - about.X) * d.Y * step;
                 (du, dv) = (du + Math.Abs(d.X * step), dv + Math.Abs(d.Y * step));
                 uMoves |= Math.Abs(d.X) > IsolineSpeed;
                 vMoves |= Math.Abs(d.Y) > IsolineSpeed;
@@ -170,15 +174,16 @@ internal sealed class FaceIntegrand
         }
 
         domain.Init();
-        return usable && along > WorthAcross * across && Closes(starts, ends, ClosedInU * u, ClosedInV * v);
+        return usable && along > WorthAcross * across && Closes(starts, ends, ClosedInU * u, ClosedInV * v, 0.1 * epsilon * Math.Abs(size) / (_surface.LastVParameter() - _surface.FirstVParameter()));
     }
 
     // The boundary's speed across an isoline that MeasurementGauss leaves out as nought (EPS_PARAM)
     private const double IsolineSpeed = 1e-12;
 
-    // Whether each arc's end is another's start
-    private static bool Closes(List<Point2D> starts, List<Point2D> ends, double withinU, double withinV)
+    // Whether each arc's end is another's start, and what they are apart in U, all told, is within `inAll`
+    private static bool Closes(List<Point2D> starts, List<Point2D> ends, double withinU, double withinV, double inAll)
     {
+        double apart = 0;
         foreach (Point2D end in ends)
         {
             int next = starts.FindIndex(start => Math.Abs(start.X - end.X) <= withinU && Math.Abs(start.Y - end.Y) <= withinV);
@@ -187,10 +192,11 @@ internal sealed class FaceIntegrand
                 return false;
             }
 
+            apart += Math.Abs(starts[next].X - end.X);
             starts.RemoveAt(next);
         }
 
-        return true;
+        return apart <= inAll;
     }
 
     /// <summary>The number of points for an accurate integration in the U direction.</summary>
