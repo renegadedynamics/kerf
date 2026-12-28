@@ -55,6 +55,33 @@ public class HollowOpeningTests
         Assert.Equal(120000 - w * d * p - Math.PI * 16 * 25 - room, Made(block, t, join, Flat(block, 'z', 40, 1)).Volume, 1e-4);
     }
 
+    // Without the bore nothing joins the pocket's lining to the walls: two solids, each right
+    [Theory]
+    [InlineData(1.5)]
+    [InlineData(3)]
+    public void A_lining_that_nothing_joins_to_the_walls_is_a_solid_of_its_own(double t)
+    {
+        var block = Block(0, 0, 0, 60, 50, 40) - Block(20, 15, 25, 42, 33, 41);
+        var made = Made(block, t, JoinKind.Intersection, Flat(block, 'z', 40, 1));
+        double cup = (22 + 2 * t) * (18 + 2 * t) * (15 + t) - 22 * 18 * 15, box = 120000 - (60 - 2 * t) * (50 - 2 * t) * (40 - t);
+        double[] solids = [.. made.Solids().Select(s => s.Volume).Order()];
+        Assert.Equal(2, solids.Length);
+        Assert.Equal(Math.Min(cup, box), solids[0], 1e-6);
+        Assert.Equal(Math.Max(cup, box), solids[1], 1e-6);
+    }
+
+    // Beside a low step the offset of the lower top is carried on beneath the upper one, where the wall is thicker by the step
+    [Theory]
+    [InlineData(0.01, 2)]
+    [InlineData(0.5, 2)]
+    [InlineData(1.5, 2)]
+    public void A_block_with_a_low_step_is_hollowed_with_mitred_joins(double step, double t)
+    {
+        var block = Block(0, 0, 0, 40, 30, 20) + Block(0, 0, 20, 18, 30, 20 + step);
+        double room = (40 - 2 * t) * (30 - 2 * t) * (20 - 2 * t) + (18 - 2 * t) * (30 - 2 * t) * step;
+        Assert.Equal(24000 + 18 * 30 * step - room, Made(block, t, JoinKind.Intersection).Volume, 1e-6);
+    }
+
     // A block open at one wall of its pocket: the room comes to the wall between the pocket's floor and the block's top
     [Theory]
     [InlineData(2)]
@@ -66,6 +93,48 @@ public class HollowOpeningTests
         double lining = (22 + t) * (18 + 2 * t) * 15;
         double room = (60 - 2 * t) * (50 - 2 * t) * (40 - 2 * t) - lining;
         Assert.Equal(120000 - 22 * 18 * 15 - room, Made(block, t, JoinKind.Intersection, Flat(block, 'x', 20, 1)).Volume, 1e-6);
+    }
+
+    // A block with a pad whose sides lean in, open at the pad's top, mitred: the walls of the leaning sides are carried on to the opening
+    [Theory]
+    [InlineData(1, 0.25)]
+    [InlineData(2, 0.25)]
+    [InlineData(2, 0.5)]
+    public void A_block_open_at_the_top_of_a_leaning_pad_is_hollowed(double t, double lean)
+    {
+        const double a = 11, b = 9, high = 8, pad = 9;
+        Part top = Loft(new IShape[] { new Rectangle(2 * a, 2 * b), Placement.Translation(0, 0, pad) * new Rectangle(2 * (a - lean * pad), 2 * (b - lean * pad)) }, new ModelLoftOptions { Interpolation = LoftInterpolation.Straight }).Value.Part;
+        var block = Block(-20, -18, 0, 22, 20, high) + Placement.Translation(0, 0, high) * top;
+        double Size(double z, double less) => 4 * (a - lean * z - less) * (b - lean * z - less);
+        double Between(double z0, double z1, double less) => (z1 - z0) / 6 * (Size(z0, less) + 4 * Size((z0 + z1) / 2, less) + Size(z1, less));
+        double body = 42 * 38 * high + Between(0, pad, 0), room = (42 - 2 * t) * (38 - 2 * t) * (high - 2 * t) + Between(-t, pad, t * Math.Sqrt(1 + lean * lean));
+        Assert.Equal(body, block.Volume, 1e-5);
+        Assert.Equal(body - room, Made(block, t, JoinKind.Intersection, Flat(block, 'z', high + pad, 1)).Volume, 1e-5);
+    }
+
+    // A block with a bore near its corner, whose wall leaves a small room of its own there: 0.07 in plan. It was filled in
+    [Theory]
+    [InlineData(JoinKind.Arc)]
+    [InlineData(JoinKind.Intersection)]
+    public void A_small_room_in_the_corner_past_a_bore_is_kept_or_refused(JoinKind join)
+    {
+        const double t = 2.6, r = 2.5 + t;
+        var block = Block(0, 0, 0, 30, 26.5, 18) - Placement.Translation(6.75, 6, 9) * new Cylinder(2.5, 20);
+        var made = Hollow(block, -t, new ModelOffsetOptions { Join = join });
+        if (made.IsFailure)
+        {
+            return;
+        }
+        // The bore's lining, but for what of it is within the outer walls, by strips
+        double lining = 0;
+        const int n = 200000;
+        for (int k = 0; k < n; k++)
+        {
+            double x = 6.75 - r + 2 * r * (k + 0.5) / n, y = Math.Sqrt(r * r - (x - 6.75) * (x - 6.75));
+            lining += x < t ? 0 : 2 * r / n * (6 + y - Math.Max(t, 6 - y));
+        }
+        double room = ((30 - 2 * t) * (26.5 - 2 * t) - lining) * (18 - 2 * t);
+        Assert.Equal(room, block.Volume - made.Value.Volume, 0.02);
     }
 
     // A plate whose left end is an arc that comes back under the edge of the side opened: the arc's inset never comes to the opening,

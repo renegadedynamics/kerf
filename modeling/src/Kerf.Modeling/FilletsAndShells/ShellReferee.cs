@@ -4,8 +4,8 @@ using Kerf.Measurement;
 namespace Kerf.Modeling;
 
 /// <summary>
-/// The check of a shell the kernel's 3D offset made (a hollow, or an offset with openings): one solid in is one solid out,
-/// and points across each face it made lie at the thickness from the input's surface, by Kerf's proved distances
+/// The check of a shell the kernel's 3D offset made (a hollow, or an offset with openings): one solid in is one solid out, or
+/// inwards as many as the groups the openings part the kept faces into (decision 89304), and points across each face it made lie at the thickness from the input's surface, by Kerf's proved distances
 /// (decision 2922). A failure is a proof that the shell is wrong; a pass proves nothing beyond the points measured.
 /// </summary>
 /// <remarks>
@@ -38,7 +38,8 @@ internal static class ShellReferee
     {
         var solidsIn = input.Solids().Count;
         var solidsOut = shell.Solids().Count;
-        if (solidsIn > 0 && solidsOut != solidsIn)
+        var parted = thickness < 0 && solidsOut > solidsIn && solidsOut <= Groups(input, openings);
+        if (solidsIn > 0 && solidsOut != solidsIn && !parted)
             return Wrong(shell, thickness, double.NaN,
                          $"it came out in {solidsOut} solid{(solidsOut == 1 ? "" : "s")} from {solidsIn}, so a wall is missing or cut through somewhere");
         // The input's surface less its openings, which the shell doesn't offset; each face with its box, so a point is
@@ -62,6 +63,10 @@ internal static class ShellReferee
                                                      && foot.D + 2 * foot.Allowance + tolerance >= depth
                                                      && (r.Others.Count == 0 || Nearest(r.Others, rims, p, depth, tolerance) is { } other
                                                          && other.D + 2 * other.Allowance + tolerance >= depth));
+        // Where the openings part the kept faces, each piece must be the wall of some of them
+        if (parted && shell.Solids().Any(piece => !piece.Faces().Any(f => Points(f) is { Count: > 0 } on
+                && on.All(p => Nearest(faces, rims, p, depth, tolerance) is { } kept && kept.D <= onInput + 2 * kept.Allowance))))
+            return Wrong(shell, thickness, double.NaN, "one of the solids it came out in is the wall of no face kept");
         // Each point measured off the thickness by more than the tolerance, with how far, paired with its point
         var suspects = new List<(double Off, Point3D At)>();
         // Faces that couldn't be sampled at all (their mesh failed) and don't lie on the input: none of their points is
@@ -88,7 +93,8 @@ internal static class ShellReferee
             if (measured.Count == 0 || measured.All(m => m.D <= onInput + 2 * m.Allowance))
                 continue;
             foreach (var (at, d, allowance, support) in measured)
-                if (support != OpeningEdge && Off(d + (Seams.Value?.CheapBias?.Invoke(at) ?? 0), support, depth, join) - 2 * allowance is var off && off > tolerance)
+                if (support != OpeningEdge && Off(d + (Seams.Value?.CheapBias?.Invoke(at) ?? 0), support, depth, join) - 2 * allowance is var off && off > tolerance
+                    && !(join == JoinKind.Intersection && thickness < 0 && d > depth && CarriedOn(faces, at, depth, onInput)))
                     suspects.Add((off, at));
         }
         // A failure is said only as Kerf's proved distances find it: each suspect, worst first, measured again face by face.
@@ -158,6 +164,35 @@ internal static class ShellReferee
     // and outwards (at a convex one) alike (the review of e7b02401d: an L prism shelled inwards was refused)
     private static double Off(double d, ClosestFeatureKind support, double depth, JoinKind join) =>
         join == JoinKind.Arc || support == ClosestFeatureKind.Face ? Math.Abs(d - depth) : Math.Max(0, depth - d);
+
+    // Whether a point further than the thickness from the solid's surface is of a kept face's offset carried on past a concave
+    // edge, as the intersection join does: the thickness from that face's own surface, and within two of it from the face. Beside a step
+    // lower than 0.41 of the thickness the nearest point there is inside the step's upper face, not at its edge
+    private static bool CarriedOn(List<(Face Face, BoundingBox Box, Lazy<FaceParameterClassifier> Uv)> faces, Point3D at, double depth, double near) =>
+        faces.Any(f => Gap(f.Box, at) <= 2 * depth && f.Face.AsSurface().TryProjectNearest(at, out var foot) && Math.Abs(foot.Point.DistanceTo(at) - depth) <= near
+                       && f.Face.DistanceTo(at) <= 2 * depth);
+
+    // How many groups the kept faces fall in, each joined by its edges: the openings may leave a wall in as many pieces, as
+    // where the face round a pocket is opened and nothing else joins the pocket's lining to the rest
+    private static int Groups(Shape input, IReadOnlyCollection<Face> openings)
+    {
+        var left = input.Faces().Where(f => !openings.Any(o => o.IsSame(f))).Select(f => f.Edges()).ToList();
+        var groups = 0;
+        while (left.Count > 0)
+        {
+            groups++;
+            var edges = left[0].ToList();
+            left.RemoveAt(0);
+            for (int k = 0; k < edges.Count; k++)
+                for (int i = left.Count - 1; i >= 0; i--)
+                    if (left[i].Any(e => e.IsSame(edges[k])))
+                    {
+                        edges.AddRange(left[i]);
+                        left.RemoveAt(i);
+                    }
+        }
+        return groups;
+    }
 
     // A point's distance to the input's surface (less its openings): the faces whose boxes come within reach, nearest first,
     // each by its surface's foot where that lies on the face, else by Kerf's proved distance

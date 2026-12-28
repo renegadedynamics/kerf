@@ -43,6 +43,24 @@ internal sealed class FaceDistances(IEnumerable<Face> faces)
         return nearest;
     }
 
+    // The face that was near the last point, asked first about the next
+    private int _near;
+
+    /// <summary>Whether every face is further from a point than <paramref name="distance"/>: false too where one can't be measured.</summary>
+    public bool AllPast(Point3D p, double distance)
+    {
+        for (int k = 0; k < _faces.Length; k++)
+        {
+            int i = (_near + k) % _faces.Length;
+            if (_faces[i].Within(p, distance))
+            {
+                _near = i;
+                return false;
+            }
+        }
+        return true;
+    }
+
     internal sealed class One(Face face)
     {
         public Face Face => face;

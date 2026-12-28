@@ -52,14 +52,14 @@ internal static class OffsetRooms
             {
                 surface.D1(u0 + (u1 - u0) * (k % Across + 0.5) / Across, v0 + (v1 - v0) * (k / Across + 0.5) / Across, out Point3D on, out Vector3D du, out Vector3D dv);
                 Vector3D normal = du.Cross(dv);
-                if (!(normal.Magnitude > 1e-12) || !Holds(box, on) || !(from.To(on) >= wall - more / 4))
+                if (!(normal.Magnitude > 1e-12) || !Holds(box, on) || !from.AllPast(on, wall - more / 4))
                 {
                     continue;
                 }
                 normal *= 2 * more / normal.Magnitude;
                 foreach (Point3D past in (ReadOnlySpan<Point3D>)[on + normal, on - normal])
                 {
-                    if (from.To(past) > wall + more && KeptClassifiers.Decided(result, past, Tolerances.Linear) == (isWall ? Containment.In : Containment.Out)
+                    if (from.AllPast(past, wall + more) && KeptClassifiers.Decided(result, past, Tolerances.Linear) == (isWall ? Containment.In : Containment.Out)
                         && KeptClassifiers.Decided(input, past, Tolerances.Linear) == Containment.In
                         && (walls ??= new OffsetWalls(input, kept, openings, distance, join)).Beyond(past, more) is not null)
                     {

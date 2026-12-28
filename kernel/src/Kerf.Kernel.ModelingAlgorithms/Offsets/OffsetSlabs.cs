@@ -118,6 +118,13 @@ internal static class OffsetSlabs
             }
         }
 
+        OffsetOptions careful = options with { CheckResult = true, IntersectAllFaces = true, RemoveInternalEdges = true };
+        // Asked first where it is needed, as the solid with its slabs seldom has an offset where the solid has none
+        ShapeWithHistory<Shape>? own = null;
+        if (above && !OffsetOperations.OffsetOnce(input, distance, careful, scaledToo: false, cancellationToken).TryGetValue(out own))
+        {
+            return null;
+        }
         var slabs = new List<Shape>();
         foreach (Face opening in openings)
         {
@@ -142,7 +149,6 @@ internal static class OffsetSlabs
         {
             return null;
         }
-        OffsetOptions careful = options with { CheckResult = true, IntersectAllFaces = true, RemoveInternalEdges = true };
         if (!OffsetOperations.OffsetOnce(whole, distance, careful, scaledToo: false, cancellationToken).TryGetValue(out ShapeWithHistory<Shape>? through))
         {
             return null;
@@ -151,7 +157,7 @@ internal static class OffsetSlabs
         Func<Shape, IEnumerable<Shape>> images = of => OffsetPlugs.After(laid.History, of).SelectMany(throughImages);
         Shape hollow = through.Shape;
         var joined = new List<ShapeHistory>();
-        if (above)
+        if (own is not null)
         {
             // Below the openings' planes only, and beside it the solid's own offset, where it has one
             var lids = new List<Shape>();
@@ -163,8 +169,7 @@ internal static class OffsetSlabs
                 }
                 lids.Add(lid);
             }
-            if (!OffsetOperations.OffsetOnce(input, distance, careful, scaledToo: false, cancellationToken).TryGetValue(out ShapeWithHistory<Shape>? own)
-                || !BooleanOperations.Cut([hollow], lids, AsMade with { Simplify = false }, null, cancellationToken).TryGetValue(out ShapeWithHistory<Shape>? below)
+            if (!BooleanOperations.Cut([hollow], lids, AsMade with { Simplify = false }, null, cancellationToken).TryGetValue(out ShapeWithHistory<Shape>? below)
                 || !BooleanOperations.Fuse([own.Shape], [below.Shape], AsMade, null, cancellationToken).TryGetValue(out ShapeWithHistory<Shape>? both))
             {
                 return null;
