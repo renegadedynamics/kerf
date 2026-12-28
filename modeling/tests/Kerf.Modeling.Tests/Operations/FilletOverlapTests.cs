@@ -242,6 +242,20 @@ public class FilletOverlapTests
         Assert.Equal(one + two - part.Volume, both.Volume, 1e-5);
     }
 
+    // On a round bar, whose face has a seam: the hole's rim and the peg's foot are clear of one another
+    [Fact]
+    public void A_pegs_foot_and_a_holes_rim_beside_it_on_a_round_bar_are_both_rounded()
+    {
+        Part bar = Placement.Rotation(y: Angle.FromDegrees(90)) * new Cylinder(14, 80);
+        Part part = bar + Boss(0, 0, 0, 6, 30) - Boss(13.5, 0, 0, 4, 30);
+        Edge[] Ring(double x, double r) => [.. part.Edges().Where(e => new[] { 0.0, 0.31, 0.5 }.All(t => e.PositionAt(t) is { Z: > 5 and < 25 } p && Math.Abs(Math.Sqrt((p.X - x) * (p.X - x) + p.Y * p.Y) - r) < 1e-5))];
+        Edge[] rim = Ring(13.5, 4), foot = Ring(0, 6);
+        double one = Fillet(part, rim, 1).Value.Volume, two = Fillet(part, foot, 1).Value.Volume;
+        Part both = Fillet(part, [.. rim, .. foot], 1).Value;
+        Assert.True(both.IsValid);
+        Assert.Equal(one + two - part.Volume, both.Volume, 1e-4);
+    }
+
     // The flat bends a little between the edge and the boss's foot, and a ball rolls over the bend
     [Theory]
     [InlineData(2.0)]

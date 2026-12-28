@@ -221,7 +221,8 @@ internal static partial class FilletLimits
             {
                 continue;
             }
-            BlendedEdge[] around = [.. edges.Select(e => new BlendedEdge(neighbours, e, static (_, _, _) => 0.0))];
+            // A seam has one face, and bounds nothing
+            BlendedEdge[] around = [.. edges.Where(e => neighbours.Faces(e).Count == 2).Select(e => new BlendedEdge(neighbours, e, static (_, _, _) => 0.0))];
             if (around.Any(e => e.On(face).Under(a, touching, 1.0, false)) && around.Any(e => e.On(face).Under(b, touching, 1.0, false)))
             {
                 return true;
