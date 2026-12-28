@@ -52,6 +52,9 @@ internal static class CrossingFaces
     /// <summary>The least sine of the angle two faces cross at: under it they may only touch.</summary>
     internal const double LeastCrossing = 1e-2;
 
+    // A larger box is of a face drawn with no end to it, not of a part
+    private const double MostSize = 1e9;
+
     // Boxes this near meet; a face no further than this past a plane is on the one side of it
     private const double Gap = 1e-6;
 
@@ -91,10 +94,16 @@ internal static class CrossingFaces
         Found? theirs = null;
         long boxPairs = 0;
         int bodies = 0;
+        bool inSolid = false;
         foreach ((List<(Shape Face, int[] From)> group, bool solid) in Groups(shape, drawn.Shape, inherited))
         {
             bodies++;
-            if (group.Count > MostGivenAsked && group.TrueForAll(f => f.From.Intersect(group[0].From).Any()))
+            inSolid = solid;
+            if (group.Exists(static f => MayCrossItself((Face)f.Face)))
+            {
+                left |= Left.Itself;
+            }
+            if (group.Count > MostGivenAsked && group.Select(static f => f.From).Aggregate(static (all, own) => [.. all.Intersect(own)]).Length > 0)
             {
                 // A large body that came as it is
                 left |= Left.AsGiven;
@@ -156,7 +165,7 @@ internal static class CrossingFaces
         return undecided is null ? new Found(CheckOutcome.Passed, basis, string.Join("; ", notes), default, default, default) : Undecided(undecided);
 
         CrossingFrom Whose(Shape a, Shape b, Point3D at, Point2D p, Point2D q, double size) =>
-            inherited.Of(drawn.Back(a), drawn.Back(b), drawn.ToGiven.Transform * at, p, q, size);
+            inherited.Of(drawn.Back(a), drawn.Back(b), drawn.ToGiven.Transform * at, p, q, size, inSolid);
     }
 
     // Whose a crossing is: the two faces, the place, its parameters on each, and the size of what they bound
@@ -172,6 +181,7 @@ internal static class CrossingFaces
         {
             var seen = new HashSet<Shape>(ShapeComparer.Same);
             var alike = new Explorer(drawn, kind, avoid);
+            // Whichever way it is held: one held as internal is a body all the same
             for (var all = new Explorer(given, kind, avoid); all.More(); all.Next(), alike.Next())
             {
                 if (!seen.Add(all.Current()))
@@ -180,8 +190,8 @@ internal static class CrossingFaces
                 }
                 var faces = new List<(Shape, int[])>();
                 var held = new HashSet<Shape>(ShapeComparer.Same);
-                var its = new Explorer(alike.Current(), ShapeKind.Face);
-                for (var own = new Explorer(all.Current(), ShapeKind.Face); own.More(); own.Next(), its.Next())
+                var its = new Explorer(alike.Current().Oriented(Orientation.Forward), ShapeKind.Face);
+                for (var own = new Explorer(all.Current().Oriented(Orientation.Forward), ShapeKind.Face); own.More(); own.Next(), its.Next())
                 {
                     // One that bounds nothing may go through anything
                     if (own.Current().Orientation is Orientation.Forward or Orientation.Reversed && held.Add(own.Current()))
@@ -211,10 +221,6 @@ internal static class CrossingFaces
         var rounds = new (bool Read, RoundFace? Round)[n];
         var pairs = new HashSet<Two>();
         var flats = new (bool Read, FlatFace? Flat)[n];
-        if (!left.HasFlag(Left.Itself) && faces.Exists(static f => f.From.Length == 0 && MayCrossItself((Face)f.Face)))
-        {
-            left |= Left.Itself;
-        }
         for (int x = 0; x < order.Length; x++)
         {
             int i = order[x];
@@ -256,6 +262,11 @@ internal static class CrossingFaces
             return new Found(CheckOutcome.Passed, FigureBasis.Proved, "", default, default, default);
         }
         double size = whole.Minimum.DistanceTo(whole.Maximum);
+        if (!(size < MostSize))
+        {
+            // Every distance here goes by it
+            return Undecided("one of its faces has no box, so its size isn't known");
+        }
         string? why = null;
         Found? theirs = null;
         foreach (double deflection in new[] { Coarse * size, Coarse * Finer * size })
@@ -387,13 +398,25 @@ internal static class CrossingFaces
         try
         {
             // A point must lie this far inside both faces: near its edges a face may stop at the other, as loosely as they are drawn
-            double inside = 10 * Math.Max(Loosest(a), Loosest(b));
-            var one = new Side(a, inside);
-            var two = new Side(b, inside);
+            double loosest = Math.Max(Loosest(a), Loosest(b)), inside = 10 * loosest;
+            var one = new Side(a);
+            var two = new Side(b);
+            // One further in than that but not ten times leaves it in doubt: a face narrower than twenty times its edges' looseness holds no other
+            Point3D? doubt = null;
             foreach (Seed seed in seeds)
             {
-                if (Shared(one, two, seed, size, out Point2D p, out Point2D q, out Point3D point, out double sine)
-                    && one.Holds(p) && two.Holds(q))
+                if (!Shared(one, two, seed, size, out Point2D p, out Point2D q, out Point3D point, out double sine))
+                {
+                    continue;
+                }
+                if (!one.Holds(p, inside) || !two.Holds(q, inside))
+                {
+                    if (doubt is null && sine >= LeastCrossing && loosest > Tolerances.Linear && one.Holds(p, loosest) && two.Holds(q, loosest))
+                    {
+                        doubt = point;
+                    }
+                }
+                else
                 {
                     if (sine >= LeastCrossing)
                     {
@@ -413,6 +436,11 @@ internal static class CrossingFaces
                     }
                 }
             }
+            if (worst == MovedFacesMeet.Meeting.Apart && doubt is { } there)
+            {
+                at = there;
+                return MovedFacesMeet.Meeting.Unknown;
+            }
             if (worst == MovedFacesMeet.Meeting.Apart && inside > Coarse * Finer * size)
             {
                 // Too loose to have looked
@@ -427,7 +455,7 @@ internal static class CrossingFaces
         return worst;
     }
 
-    private static double Loosest(Face face)
+    internal static double Loosest(Face face)
     {
         double loosest = Tool.Tolerance(face);
         for (var edges = new Explorer(face, ShapeKind.Edge); edges.More(); edges.Next())
@@ -443,16 +471,44 @@ internal static class CrossingFaces
         private readonly FClass2d _classifier;
         private readonly double _u0, _u1, _v0, _v1;
 
-        internal Side(Face face, double inside)
+        internal Side(Face face)
         {
             Surface = new FaceSurfaceAdaptor(face);
             BrepTools.UVBounds(face, out _u0, out _u1, out _v0, out _v1);
-            _classifier = new FClass2d(face, Math.Max(Surface.UResolution(inside), Surface.VResolution(inside)));
+            // No further than the surface goes: a file's edge may be drawn past its end, where it would be carried on to who knows where
+            var all = new FaceSurfaceAdaptor(face, false);
+            if (!all.IsUPeriodic)
+            {
+                (_u0, _u1) = Within(_u0, _u1, all.FirstUParameter(), all.LastUParameter());
+            }
+            if (!all.IsVPeriodic)
+            {
+                (_v0, _v1) = Within(_v0, _v1, all.FirstVParameter(), all.LastVParameter());
+            }
+            _classifier = new FClass2d(face, Math.Max(Surface.UResolution(Tolerances.Linear), Surface.VResolution(Tolerances.Linear)));
         }
+
+        private static (double, double) Within(double from, double to, double least, double most) =>
+            Math.Max(from, least) < Math.Min(to, most) ? (Math.Max(from, least), Math.Min(to, most)) : (from, to);
 
         internal FaceSurfaceAdaptor Surface { get; }
 
-        internal bool Holds(Point2D point) => _classifier.Perform(point) == Containment.In;
+        /// <summary>Whether a point of the surface is in the face, and those round it at a distance: each way by the surface's own measure there, as a long
+        /// face's parameters may run far further for the same step along it than across.</summary>
+        internal bool Holds(Point2D point, double inside)
+        {
+            Surface.D1(point.X, point.Y, out _, out Vector3D du, out Vector3D dv);
+            double u = Math.Min(inside / du.Magnitude, _u1 - _u0), v = Math.Min(inside / dv.Magnitude, _v1 - _v0), aslant = Math.Sqrt(0.5);
+            foreach ((double x, double y) in (ReadOnlySpan<(double, double)>)[(0, 0), (1, 0), (-1, 0), (0, 1), (0, -1),
+                                                                              (aslant, aslant), (-aslant, aslant), (aslant, -aslant), (-aslant, -aslant)])
+            {
+                if (_classifier.Perform(new Point2D(point.X + x * u, point.Y + y * v)) is Containment.Out or Containment.Unknown)
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
 
         internal Point2D Kept(double u, double v) => new(Math.Clamp(u, _u0, _u1), Math.Clamp(v, _v0, _v1));
 
@@ -481,7 +537,7 @@ internal static class CrossingFaces
     {
         (p, q) = (seed.A, seed.B);
         (at, sine) = (default, 0);
-        double close = Math.Max(1e-12 * size, 0.01 * Tolerances.Linear);
+        double close = Math.Clamp(1e-12 * size, 0.01 * Tolerances.Linear, Tolerances.Linear);
         Span<double> g = stackalloc double[9];
         for (int step = 0; step < 25; step++)
         {

@@ -66,7 +66,7 @@ internal static class EdgeCrossings
                     continue;
                 }
                 solid++;
-                for (var faces = new Explorer(solids.Current(), ShapeKind.Face); faces.More(); faces.Next())
+                for (var faces = new Explorer(solids.Current().Oriented(Orientation.Forward), ShapeKind.Face); faces.More(); faces.Next())
                 {
                     Shape face = faces.Current();
                     if (!Bounds(face))

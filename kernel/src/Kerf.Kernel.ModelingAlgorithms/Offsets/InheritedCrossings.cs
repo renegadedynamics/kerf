@@ -47,7 +47,7 @@ internal sealed class InheritedCrossings
     private const double Alike = 0.95;
 
     // The work of putting points on faces, in all: past it, a crossing is only said. A plane's or a round face's foot is a formula, others are searched for
-    private const int MostWork = 200_000, WorkOfOne = 1, WorkOfSearch = 40;
+    private const int MostWork = 200_000, WorkOfOne = 1, WorkOfSearch = 200;
 
     private readonly Input[] _inputs;
     private readonly List<List<Shape>> _bodies;
@@ -74,13 +74,14 @@ internal sealed class InheritedCrossings
         }
     }
 
-    /// <summary>The faces of the inputs: the bodies each is of, a solid, a shell that is in none, or the loose faces together; and whether only of sheets.</summary>
+    /// <summary>The faces of the inputs: the bodies each is of, a solid, a shell that is in none, or itself if in neither; and whether only of sheets.</summary>
     internal Dictionary<Shape, (int[] Bodies, bool Loose)> Given { get; } = new(ShapeComparer.Same);
 
     private sealed class Input(Shape shape)
     {
         private readonly List<List<Shape>> _bodies = InheritedCrossings.Bodies(shape, out _);
         private BoundingBox[][]? _boxes;
+        private double[][]? _loosest;
         private CrossingFaces.Side?[][]? _sides;
 
         internal Shape Shape { get; } = shape;
@@ -89,10 +90,20 @@ internal sealed class InheritedCrossings
         internal BoundingBox[][] Boxes => _boxes ??= [.. _bodies.Select(static b => b.Select(static f => f.BoundsOrThrow(optimal: false)).ToArray())];
         internal List<EdgeCrossings.Fault>? AtEdges { get; set; }
 
+        // How far inside its two faces a crossing of an input must be: any way at the very place, but near it as far as in the result, or two faces of a
+        // right input, each drawn a little past the other at a loose edge, would excuse one the operation made
+        internal double Inside(int body, int a, int b, bool same) => same ? Tolerances.Linear : 10 * Math.Max(Loosest(body, a), Loosest(body, b));
+
+        private double Loosest(int body, int face)
+        {
+            _loosest ??= [.. _bodies.Select(static b => new double[b.Count])];
+            return _loosest[body][face] > 0 ? _loosest[body][face] : _loosest[body][face] = CrossingFaces.Loosest((Face)_bodies[body][face]);
+        }
+
         internal CrossingFaces.Side Side(int body, int face)
         {
             _sides ??= [.. _bodies.Select(static b => new CrossingFaces.Side?[b.Count])];
-            return _sides[body][face] ??= new CrossingFaces.Side((Face)_bodies[body][face], Tolerances.Linear);
+            return _sides[body][face] ??= new CrossingFaces.Side((Face)_bodies[body][face]);
         }
     }
 
@@ -121,14 +132,14 @@ internal sealed class InheritedCrossings
     private readonly record struct Foot(int Face, Point2D At, Vector3D Normal);
 
     /// <summary>Whose the crossing of two faces of the result is, at a place on both and by the parameters of it on each.</summary>
-    internal CrossingFrom Of(Shape a, Shape b, in Point3D at, Point2D p, Point2D q, double size)
+    internal CrossingFrom Of(Shape a, Shape b, in Point3D at, Point2D p, Point2D q, double size, bool inSolid)
     {
         if (_inputs.Length == 0)
         {
             return CrossingFrom.Operation;
         }
-        // Two sheets it was given that cross, and are in the result as they were
-        CrossingFrom least = Given.TryGetValue(a, out (int[] Bodies, bool Loose) its) && its.Loose && Given.TryGetValue(b, out (int[] Bodies, bool Loose) other) && other.Loose
+        // Two sheets it was given that cross, and are in the result as they were; not where they bound a solid, which the operation made of them
+        CrossingFrom least = !inSolid && Given.TryGetValue(a, out (int[] Bodies, bool Loose) its) && its.Loose && Given.TryGetValue(b, out (int[] Bodies, bool Loose) other) && other.Loose
             ? CrossingFrom.NearInput : CrossingFrom.Operation;
         try
         {
@@ -136,7 +147,7 @@ internal sealed class InheritedCrossings
             {
                 (CrossingFaces.Side one, CrossingFaces.Side two) = (_inputs[input].Side(body, i), _inputs[input].Side(body, j));
                 if (CrossingFaces.Shared(one, two, new CrossingFaces.Seed(p, q, 0), size, out Point2D x, out Point2D y, out _, out double sine)
-                    && sine >= CrossingFaces.LeastCrossing && one.Holds(x) && two.Holds(y) && one.Near(p, x, NearPlace * size) && two.Near(q, y, NearPlace * size))
+                    && sine >= CrossingFaces.LeastCrossing && one.Holds(x, _inputs[input].Inside(body, i, j, false)) && two.Holds(y, _inputs[input].Inside(body, i, j, false)) && one.Near(p, x, NearPlace * size) && two.Near(q, y, NearPlace * size))
                 {
                     least = CrossingFrom.NearInput;
                     if (one.Near(p, x, SamePlace * size) && two.Near(q, y, SamePlace * size))
@@ -211,7 +222,7 @@ internal sealed class InheritedCrossings
         }
     }
 
-    /// <summary>The faces that bound one thing together: each solid's, each shell's that is in no solid, and those in no shell. A face
+    /// <summary>The faces that bound one thing together: each solid's, each shell's that is in no solid, and each by itself that is in no shell. A face
     /// that bounds nothing (an internal one) is left out.</summary>
     internal static List<List<Shape>> Bodies(Shape shape, out int solids)
     {
@@ -224,16 +235,12 @@ internal sealed class InheritedCrossings
             {
                 if (seen.Add(all.Current()))
                 {
-                    bodies.Add(FacesOf(all.Current(), ShapeKind.Shape));
+                    bodies.Add(FacesOf(all.Current().Oriented(Orientation.Forward), ShapeKind.Shape));
                 }
             }
             solids = kind == ShapeKind.Solid ? bodies.Count : solids;
         }
-        List<Shape> loose = FacesOf(shape, ShapeKind.Shell);
-        if (loose.Count > 0)
-        {
-            bodies.Add(loose);
-        }
+        bodies.AddRange(FacesOf(shape, ShapeKind.Shell).Select(static f => new List<Shape> { f }));
         return bodies;
     }
 
@@ -420,7 +427,7 @@ internal sealed class InheritedCrossings
                 foreach (Map map in Maps(a, b, i))
                 {
                     double stretched = size * map.Stretch;
-                    if (Crosses(_inputs[i], map.At(at), map.Square(one), map.Square(two), share * stretched, stretched))
+                    if (Crosses(_inputs[i], map.At(at), map.Square(one), map.Square(two), share * stretched, stretched, share == SamePlace))
                     {
                         return share == SamePlace ? CrossingFrom.Input : CrossingFrom.NearInput;
                     }
@@ -434,7 +441,7 @@ internal sealed class InheritedCrossings
         return CrossingFrom.Operation;
     }
 
-    private bool Crosses(Input input, Point3D at, Vector3D one, Vector3D two, double reach, double size)
+    private bool Crosses(Input input, Point3D at, Vector3D one, Vector3D two, double reach, double size, bool same)
     {
         for (int body = 0; body < input.Bodies.Count; body++)
         {
@@ -474,7 +481,8 @@ internal sealed class InheritedCrossings
                 {
                     if (a.Normal.Cross(b.Normal).Magnitude >= CrossingFaces.LeastCrossing
                         && CrossingFaces.Shared(input.Side(body, a.Face), input.Side(body, b.Face), new CrossingFaces.Seed(a.At, b.At, 0), size, out Point2D p, out Point2D q, out Point3D shared, out double sine)
-                        && sine >= CrossingFaces.LeastCrossing && shared.DistanceTo(at) <= reach && input.Side(body, a.Face).Holds(p) && input.Side(body, b.Face).Holds(q))
+                        && sine >= CrossingFaces.LeastCrossing && shared.DistanceTo(at) <= reach && input.Inside(body, a.Face, b.Face, same) is var inside
+                        && input.Side(body, a.Face).Holds(p, inside) && input.Side(body, b.Face).Holds(q, inside))
                     {
                         return true;
                     }

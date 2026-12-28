@@ -260,6 +260,8 @@ public static class ResultChecks
         }
         string theirs = found.From switch
         {
+            // Asked of a shape by itself, as a file is
+            _ when inputs.Any(i => i.IsSame(result)) => "",
             CrossingFrom.Input => "; what it was made from was so already",
             CrossingFrom.NearInput => "; what it was made from may have been so already",
             _ => "",

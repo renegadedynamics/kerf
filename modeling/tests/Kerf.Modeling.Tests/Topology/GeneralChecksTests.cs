@@ -568,6 +568,100 @@ public class GeneralChecksTests
         Assert.NotEqual(CheckOutcome.Failed, CrossingOf(Compound.Create([first.Shape, second.Shape])).Outcome);
     }
 
+    // A face may be no wider than its edges are loose, and then no point is far inside it
+    [Theory]
+    [InlineData(1e-7, CheckOutcome.Failed)]
+    [InlineData(0.004, CheckOutcome.Failed)]
+    [InlineData(0.012, CheckOutcome.Undecided)]
+    [InlineData(0.024, CheckOutcome.Undecided)]
+    public void A_crossing_of_a_face_narrower_than_can_be_sure_is_undecided_not_passed(double loose, CheckOutcome expected)
+    {
+        Shape wrong = Voided(new Box(100, 100, 20), new Box(0.2, 0.2, 10).Moved(At(10, 7, -10)));
+        if (loose > 1e-7)
+            wrong = wrong.RaiseTolerances(wrong.Edges().Select(e => ((Shape)e, loose)).Concat(wrong.AllVertices().Select(v => ((Shape)v, loose)))).Value.Shape;
+        Assert.Equal(expected, CrossingOf(wrong).Outcome);
+    }
+
+    private static Shape Shell(params Point3D[][] outlines)
+    {
+        Point3D[] points = [.. outlines.SelectMany(static o => o).Distinct()];
+        return ShapeFactory.FromPolygons(points, outlines.Select(o => (new Plane3D(o[0], new Direction3D((o[1] - o[0]).Cross(o[2] - o[0]))), o.Select(p => Array.IndexOf(points, p)).ToArray()))).Value;
+    }
+
+    [Theory]
+    [InlineData(20)]
+    [InlineData(80)]
+    public void Faces_of_two_given_bodies_are_asked_though_another_is_of_both(int strips)
+    {
+        // A lid of both, a floor of strips of the one and a wall through them of the other
+        Point3D[][] floor = [.. Enumerable.Range(0, strips).Select(i => new Point3D[] { new(2 * i, 0, 0), new(2 * i + 2, 0, 0), new(2 * i + 2, 100, 0), new(2 * i, 100, 0) })];
+        Point3D[] lid = [new(0, 0, 0), new(2, 0, 0), new(2, 0, 50), new(0, 0, 50)], wall = [new(0, 0, 50), new(2, 0, 50), new(4.3, 70, -20)];
+        Shape all = Shell([lid, .. floor, wall]);
+        Face Of(Point3D[] outline) => all.Faces().Single(f => ((Shape)f).AllVertices().Count() == outline.Length && outline.All(p => ((Shape)f).AllVertices().Any(v => v.Point.DistanceTo(p) < 1e-6)));
+        Shape one = Held([Of(lid), .. floor.Select(Of)]), two = Held(Of(lid), Of(wall));
+        Assert.Equal(CheckOutcome.Failed, CrossingOf(all).Outcome);
+        Assert.Equal(CheckOutcome.Failed, CrossingOf(all, one, two).Outcome);
+
+        // A shell of those very faces
+        static Shape Held(params Face[] faces)
+        {
+            var builder = new Kerf.Engine.Topology.Brep.BrepBuilder();
+            var shell = new Shell();
+            builder.MakeShell(ref shell);
+            Shape held = shell;
+            foreach (Face face in faces)
+                builder.Add(held, face);
+            return held;
+        }
+    }
+
+    [Fact]
+    public void A_free_form_face_it_was_given_isnt_said_to_be_proved_either()
+    {
+        Shape wavy = ShapeFactory.FromCurve(new BSplineCurve3D([new(0, 0, 0), new(30, 10, 0), new(10, 30, 0), new(-10, 10, 0), new(20, 0, 0)], [0, 1, 2], [4, 1, 4], 3)).Value;
+        Shape wall = TopoUtil.Extrude(wavy, new Vector3D(0, 0, 10));
+        foreach (var check in new[] { CrossingOf(wall), CrossingOf(wall, wall) })
+        {
+            Assert.NotEqual(FigureBasis.Proved, check.Basis);
+            Assert.Contains("crosses itself", check.Reason, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void Sheets_that_cross_are_the_operations_fault_where_it_made_a_solid_of_them()
+    {
+        Shape solid = Spiked(20, 10, -3);
+        Assert.True(CrossingOf(solid, [.. solid.Faces().Select(static f => (Shape)f)]).Diagnostic!.IsError);
+        // However it is held
+        foreach (var held in new[] { Orientation.Forward, Orientation.Reversed, Orientation.Internal, Orientation.External })
+            Assert.Equal(CheckOutcome.Failed, CrossingOf(Compound.Create([solid.Oriented(held)])).Outcome);
+    }
+
+    [Theory]
+    [InlineData(1e-6)]
+    [InlineData(1e-4)]
+    public void A_crossing_isnt_excused_by_a_loose_edge_near_it_of_a_right_input(double past)
+    {
+        // Each face a little past the next, sewn: valid, with its edges as loose
+        (double x, double y, double z) = (50, 50, 10);
+        double d = past;
+        Face Wall(params Point3D[] p) => (Face)((Shape)ShapeFactory.FromPolygons(p, [(new Plane3D(p[0], new Direction3D((p[1] - p[0]).Cross(p[2] - p[0]))), [0, 1, 2, 3])]).Value).Faces().Single();
+        Shape[] walls =
+        [
+            Wall(new(-x, -y, d - z), new(-x, y, d - z), new(x, y, d - z), new(x, -y, d - z)), Wall(new(-x, -y, z - d), new(x, -y, z - d), new(x, y, z - d), new(-x, y, z - d)),
+            Wall(new(-x, d - y, -z), new(x, d - y, -z), new(x, d - y, z), new(-x, d - y, z)), Wall(new(-x, y - d, -z), new(-x, y - d, z), new(x, y - d, z), new(x, y - d, -z)),
+            Wall(new(d - x, -y, -z), new(d - x, -y, z), new(d - x, y, z), new(d - x, y, -z)), Wall(new(x - d, -y, -z), new(x - d, y, -z), new(x - d, y, z), new(x - d, -y, z)),
+        ];
+        Shape sewn = HealingOperations.Sew(walls, new SewOptions { Tolerance = 10 * past }).Value.Shape;
+        Shape box = ShapeFactory.FromShells([((Shape)sewn).Shells().Single()], checkResult: false).Value;
+        Assert.Equal(CheckOutcome.Passed, CrossingOf(box, box).Outcome);
+        foreach (double at in new[] { 30.0, 40, 44 })
+        {
+            Shape wrong = ShapeFactory.FromShells([box.Shells().Single(), (Shell)((Shape)new Box(6, 6, 20).Moved(At(at, at, -5)).Shape.Shells().Single()).Reversed()], checkResult: false).Value;
+            Assert.True(CrossingOf(wrong, box).Diagnostic!.IsError, $"{at}");
+        }
+    }
+
     [Fact]
     public void The_walls_of_a_bored_turned_part_and_a_gear_are_told_apart_without_a_mesh()
     {
