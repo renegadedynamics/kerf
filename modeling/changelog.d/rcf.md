@@ -19,7 +19,7 @@
 - **Fixed: the foot of a boss with sharp uprights is rounded all the way round** (issue 211; kernel decision 88707). Two foot edges that meet at a
   sharp upright were refused at every radius. Now the round turns about the upright, a part of a ring, as the ball does: a 30 x 20 boss on a
   plate gains 21.761369 at radius 1, which is the figure by hand. For walls square to the face they stand on and one radius, whatever the
-  outline (128 tried, all right).
+  outline, and for all of the edges or some (174 tried, all right).
 - **Where walls lean or the radii differ it is still refused, and the message now names the corner and says what helps** (kernel decision 88708):
   round the upright first, by a little.
 - **Fixed: a top edge that ends on the round at a boss's foot now builds where the body came from a file or was cleaned** (kernel decision 88706).

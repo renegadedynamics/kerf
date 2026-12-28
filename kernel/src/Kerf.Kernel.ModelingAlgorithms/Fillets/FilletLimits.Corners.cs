@@ -101,14 +101,29 @@ internal static partial class FilletLimits
         /// <summary>The tool: flush for what's added, standing out past the faces and the ends for what's cut.</summary>
         public Shape Tool()
         {
-            if (!Corner.IsConvex)
-            {
-                return Cut.PrismTool(0, Corner.Length, 0);
-            }
             Vector3D p1 = new Vector3D(Corner.One.Inward) * On, p2 = new Vector3D(Corner.Two.Inward) * On;
-            double from = Reach(First, p1, p2, -1), to = Reach(Last, p1, p2, 1);
-            return Cut.PrismTool(from, to, On);
+            bool cutFirst = !Corner.IsConvex && IsSlanted(First), cutLast = !Corner.IsConvex && IsSlanted(Last);
+            double from = Corner.IsConvex || cutFirst ? Reach(First, p1, p2, -1) : First.At, to = Corner.IsConvex || cutLast ? Reach(Last, p1, p2, 1) : Last.At;
+            Shape tool = Cut.PrismTool(from, to, On);
+
+            // Added, a slanted end is cut where the edge's own fillet ends: on the next face's plane carried on (decision 88707)
+            Shape[] beyond = [.. new[] { (End: First, Cut: cutFirst, Sign: -1), (End: Last, Cut: cutLast, Sign: 1) }.Where(static e => e.Cut).Select(e => Beyond(e.End, e.Sign, 4 * (to - from + On)))];
+            return beyond.Length == 0 ? tool
+                : Boolean(new Kerf.Engine.Booleans.Api.Cut(), tool, beyond, out _) ?? throw new InvalidOperationException("The slanted end of an edge's tool couldn't be cut.");
         }
+
+        private bool IsSlanted(in PrismEnd end) => Math.Abs(end.Normal.Dot(Corner.Along)) < 1 - 1e-9;
+
+        // Everything past an end's plane, as far as the tool goes
+        private Shape Beyond(in PrismEnd end, int sign, double size)
+        {
+            Direction3D outward = end.Normal.Dot(Corner.Along) * sign > 0 ? end.Normal : end.Normal.Reversed();
+            var plane = new Plane3D(Corner.Start.Translated(new Vector3D(Corner.Along) * end.At), outward);
+            return new ApiMakePrism(new MakeFace(plane, -size, size, -size, size).Face(), new Vector3D(outward) * size).Shape();
+        }
+
+        /// <summary>Its two ends are clear of each other all across the section.</summary>
+        public bool EndsClear => Between(new Vector3D(0, 0, 0)) > Tolerance && Between(new Vector3D(Corner.One.Inward) * On) > Tolerance && Between(new Vector3D(Corner.Two.Inward) * On) > Tolerance;
 
         // A square end is exact; another goes past its plane everywhere the section reaches, and only as far as it must
         private double Reach(in PrismEnd end, in Vector3D p1, in Vector3D p2, int sign)
@@ -429,7 +444,12 @@ internal static partial class FilletLimits
                 return null;
             }
             double on = r * corner.ContactPerRadius;
-            prisms.Add(new Prism(new Cutter(corner, on, on, r), first, last));
+            var prism = new Prism(new Cutter(corner, on, on, r), first, last);
+            if (!corner.IsConvex && !prism.EndsClear)
+            {
+                return null; // Added ends that cross
+            }
+            prisms.Add(prism);
         }
 
         // A free end that runs out through more than one face, on a convex solid: the nearest of them, across the section (unit 18D)
@@ -553,7 +573,7 @@ internal static partial class FilletLimits
             case 1:
             {
                 Direction3D normal = neighbours.Normal(faces.First(f => !f.IsSame(oneFace) && !f.IsSame(twoFace)))!.Value;
-                if (Math.Abs(normal.Dot(along)) < 1e-6 || (!corner.IsConvex && Math.Abs(normal.Dot(along)) < 1 - 1e-9))
+                if (Math.Abs(normal.Dot(along)) < 1e-6)
                 {
                     return null;
                 }
@@ -599,10 +619,6 @@ internal static partial class FilletLimits
                         pivots[vertex] = new Pivot(vertex, here, up, start, turn, r, Adds: !corner.IsConvex);
                     }
                     return new PrismEnd(EndKind.Square, at, along);
-                }
-                if (!corner.IsConvex && Math.Abs(otherBeside.Normal.Dot(along)) < 1 - 1e-9)
-                {
-                    return null; // What's added ends square
                 }
                 if (!mitres.ContainsKey(vertex))
                 {
