@@ -179,4 +179,42 @@ public class ThickenSheetReviewTests
         Assert.Equal(4, faces.Count);
         Assert.Null(Record.Exception(() => Thicken(faces, -1.0712233262468238)));
     }
+
+    // Two flats 20 x 30 with a bend between, one face turned over. Both ways a thickness doesn't depend on which way a face looks, so it
+    // should be 2400, as it is where the faces agree: the wedge outside the bend was missing with nothing said. So it was before the lane
+    [Theory]
+    [InlineData(5)]
+    [InlineData(90)]
+    [InlineData(120)]
+    public void Faces_that_look_opposite_ways_thickened_both_ways_have_their_wedge_or_say_not(double bend)
+    {
+        double a = bend * Math.PI / 180, x = 20 + 20 * Math.Cos(a), y = 20 * Math.Sin(a);
+        var first = Flat(new(0, 0, 0), new(20, 0, 0), new(20, 0, 30), new(0, 0, 30));
+        var next = Flat(new(20, 0, 0), new(20, 0, 30), new(x, y, 30), new(x, y, 0));
+        RightOrSaid(Thicken([first, next], 1, new() { BothDirections = true }), 2400, 2400 - 30 * Math.Tan(a / 2));
+    }
+
+    // Four arcs turned about z (the lane's probe, seed 85), whose one side runs into its other by 14.681: decision 88805 took the fuse, 31871.969,
+    // for a Boolean that loses volume. By the profile, cut into 6000 strips by hand, the two sides together are 31871.976: the fuse was right,
+    // and the sheet given in its place counts the shared part twice, valid and with nothing said
+    [Fact]
+    public void A_turned_sheet_whose_sides_run_into_each_other_holds_what_they_share_once()
+    {
+        (double X, double Z)[] ends = [(60, 0), (64.73020394209755, 17.337955934991847), (52.779523881565375, -0.6720914488682714), (57.67571553706573, -5.633021655949369), (57.47592860935258, 7.7535033444318096)];
+        (double X, double Z)[] centers = [(50.52237415544242, 11.89995386849654), (66.01320689459916, 3.5166131680547768), (58.557832200022204, 0.13419773104534416), (43.90094981599037, 0.8561504835940976)];
+        var faces = new List<Face>();
+        for (int i = 0; i < 4; i++)
+        {
+            var (c, a, b) = (centers[i], ends[i], ends[i + 1]);
+            double r = Math.Sqrt((a.X - c.X) * (a.X - c.X) + (a.Z - c.Z) * (a.Z - c.Z));
+            double from = Math.Atan2(a.Z - c.Z, a.X - c.X), to = Math.Atan2(b.Z - c.Z, b.X - c.X);
+            if (to <= from)
+                to += 2 * Math.PI;
+            double mid = (from + to) / 2;
+            var arc = new ThreePointArc(new Point3D(a.X, 0, a.Z), new Point3D(c.X + r * Math.Cos(mid), 0, c.Z + r * Math.Sin(mid)), new Point3D(b.X, 0, b.Z)).Edges()[0];
+            faces.Add(((Shape)arc).Revolve(new Axis3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1))).Value.Shape.AllFaces()[0]);
+        }
+        // Base's slabs, their wedges missing and said: 31606.1243
+        RightOrSaid(Thicken(Sheet([.. faces]), 0.660585913742234, new() { BothDirections = true }), 31871.976, 31606.1243, 1e-5);
+    }
 }
