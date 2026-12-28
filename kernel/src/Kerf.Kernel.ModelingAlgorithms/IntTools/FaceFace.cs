@@ -155,16 +155,16 @@ internal partial class FaceFace
 
     /// <summary>
     /// Kerf (decision 89213): <see cref="Perform"/>, or what it gave for the same faces, start points and settings where that was
-    /// kept in the scope open here (<see cref="Kerf.Booleans.KeptCrossings"/>): the same to the bit.
+    /// kept in the scope open here (<see cref="KeptCrossings"/>): the same to the bit.
     /// </summary>
     protected void PerformOrRead(in Face aF1, in Face aF2, bool toRunParallel)
     {
-        if (Kerf.Booleans.KeptCrossings.For(aF1, aF2) is not { } table)
+        if (KeptCrossings.For(aF1, aF2) is not { } table)
         {
             Perform(aF1, aF2, toRunParallel);
             return;
         }
-        Kerf.Booleans.KeptCrossings.Key key = new(aF1, aF2, Given(toRunParallel));
+        KeptCrossings.Key key = new(aF1, aF2, Given(toRunParallel));
         if (table.Read(key) is Walk kept)
         {
             (_isDone, _tangentFaces, _face1, _face2, _hs1, _hs2) = (true, kept.Tangent, kept.Face1, kept.Face2, kept.Surface1, kept.Surface2);

@@ -3,6 +3,7 @@
 using Kerf.Booleans;
 using Kerf.Construction;
 using Kerf.Engine.Classification;
+using Kerf.Engine.Intersection.Tools;
 using Kerf.Engine.Topology.Tools;
 using Kerf.Geometry;
 using Kerf.Kernel.ModelingData.Tests;

@@ -3,7 +3,7 @@
 using Kerf.Engine.Topology.Tools;
 using Kerf.Topology;
 
-namespace Kerf.Booleans;
+namespace Kerf.Engine.Intersection.Tools;
 
 /// <summary>
 /// The crossings of pairs of faces walked by a Boolean (<c>FaceFace.Perform</c>), kept while a scope is open (<see cref="Keep"/>):

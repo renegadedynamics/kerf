@@ -3,6 +3,7 @@
 using Kerf.Engine.Booleans.Api;
 using Kerf.Engine.Foundation;
 using Kerf.Engine.Healing.Analysis;
+using Kerf.Engine.Intersection.Tools;
 using Kerf.Healing;
 using Kerf.Engine.Measurement;
 using Kerf.Engine.Topology;
