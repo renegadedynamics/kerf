@@ -198,7 +198,7 @@ internal static partial class FilletLimits
             {
                 break;
             }
-            if (SpotsOn(face, new HashSet<Shape>(ShapeHasher.Instance)) is { } spots
+            if (closers.Any(c => Anothers(c, face)) && SpotsOn(face, new HashSet<Shape>(ShapeHasher.Instance)) is { } spots
                 && Lacking(face, spots, PastAnother).FirstOrDefault(s => PastOne(s.Spot, s.Way)) is { Spot.Face.IsDefault: false } lost)
             {
                 over = RunsOver(face, lost.Spot.At, by: PastTheEndOf(lost.Spot, lost.Way));
@@ -221,7 +221,7 @@ internal static partial class FilletLimits
 
         HashSet<Shape> Gone() => gone ??= new HashSet<Shape>(changed.Where(f => !beside.Contains(f) && !made.Left(f).Any()).Select(static f => (Shape)f), ShapeHasher.Instance);
 
-        bool PastOne(Spot spot, int way) => Best(spot, way, out _) == Taken.Over && ByAnother(ShapeCasts.Face(spot.Face), spot, way);
+        bool PastOne(Spot spot, int way) => ByAnother(ShapeCasts.Face(spot.Face), spot, way) && Best(spot, way, out _) == Taken.Over;
 
         bool PastAnother(Spot spot) => only != 0 ? PastOne(spot, only) : PastOne(spot, 1) || PastOne(spot, -1);
 
@@ -379,7 +379,9 @@ internal static partial class FilletLimits
         }
 
         // An edge's own faces go on past its end where that leans, and what it takes from them there is its own
-        bool ByAnother(Face face, Spot spot, int way) => closers.Any(c => !c.Wedges.Any(w => w.Sides.Any(s => s.Face.IsSame(face))) && Takes(c, spot, way, out _) == Taken.Over);
+        bool ByAnother(Face face, Spot spot, int way) => closers.Any(c => Anothers(c, face) && Takes(c, spot, way, out _) == Taken.Over);
+
+        static bool Anothers(Closer closer, Face face) => !closer.Wedges.Any(w => w.Sides.Any(s => s.Face.IsSame(face)));
 
         Wedge[] PastTheEndOf(Spot spot, int way) => [.. closers.Where(c => Takes(c, spot, way, out _) == Taken.Over).SelectMany(static c => c.Wedges)];
 
@@ -464,7 +466,9 @@ internal static partial class FilletLimits
                     looked = true;
                     if (Foot(closer.Surface, at, out Point2D uv, out Point3D foot, out Vector3D normal))
                     {
-                        if (way != 0 && way * (at - foot).Dot(Outward(closer.Face, normal)) > near)
+                        // What was taken off is over the blend's face, and what was buried under it; a border is on it, if it's this one's
+                        int off = way != 0 ? way : closer.Wedges.All(w => w.Turn == wedge.Turn) ? wedge.Turn : 0;
+                        if (off * (at - foot).Dot(Outward(closer.Face, normal)) > near)
                         {
                             return Taken.No;
                         }
@@ -594,12 +598,13 @@ internal static partial class FilletLimits
                 double slack = near + Tool.Tolerance(face);
                 FaceSurfaceAdaptor surface = _surfaces[i] ??= SurfaceOf(face);
                 double side = Side(at);
-                if (Math.Abs(side) <= slack || side * Side(inner) >= 0 || (blended && side * wedge.Turn > 0))
+                // The edge goes out by a face that looks out of its end, so what is past one that isn't at the end itself is before it
+                if (Math.Abs(side) <= slack || side * Side(inner) >= 0 || (blended && side * wedge.Turn > 0) || (!here && side < 0))
                 {
                     continue;
                 }
-                // One that isn't at the edge's end itself has to look out of it: a hollow's walls lie along the way in
-                if (Crossing(at, side) is { } crossing && (here || (Foot(surface, crossing, out _, out _, out Vector3D up) && Outward(face, up).Dot(along) > Leaves))
+                // One that isn't at the edge's end itself has to look out of it: a hollow's walls lie along the way in. Nor is it an end where the edge itself goes on through, along a lug flush with both its faces
+                if (Crossing(at, side) is { } crossing && (here || (wedge.Off(crossing) > slack && Foot(surface, crossing, out _, out _, out Vector3D up) && Outward(face, up).Dot(along) > Leaves))
                     && GoesOn(neighbours, i, surface, crossing, slack) && (here || Ours(i)))
                 {
                     return true;
@@ -699,6 +704,7 @@ internal static partial class FilletLimits
             {
                 continue;
             }
+            Vector3D outward = way / along.Magnitude * along;
             Kerf.Topology.Vertex vertex = vertices.MinBy(v => (Tool.Pnt(v) - end).Magnitude);
             var next = new HashSet<Shape>(wedges.Where(w => !ReferenceEquals(w, wedge) && w.Edge.AllVertices().Any(v => v.IsSame(vertex)))
                 .SelectMany(static w => w.Sides).Select(static s => (Shape)s.Face), ShapeHasher.Instance);
@@ -714,12 +720,11 @@ internal static partial class FilletLimits
             {
                 foreach (Edge edge in neighbours.Edges(face))
                 {
-                    foreach (Face other in neighbours.Faces(edge).Where(f => among.Contains(f) && !found.Contains(f)))
+                    foreach (Face other in neighbours.Faces(edge).Where(f => !found.Contains(f)))
                     {
-                        bool on = Turn(neighbours, edge) != 1;
+                        bool on = Turn(neighbours, edge) != 1 && among.Contains(other);
                         // A gusset that starts at the edge's own end hides the end it stands on, which is the face behind it that the edge would end at without it
-                        if (on || (SurfaceOf(other) is var behind && Foot(behind, end, out _, out Point3D foot, out Vector3D up)
-                            && (foot - end).Magnitude <= 10 * Tolerance + Tool.Tolerance(vertex) + Tool.Tolerance(other) && Outward(other, up).Dot(way / along.Magnitude * along) > Stop.Leaves))
+                        if (on || Looks(other, out Point3D foot) && (foot - end).Magnitude <= 10 * Tolerance + Tool.Tolerance(vertex) + Tool.Tolerance(other))
                         {
                             found.Add(other);
                             faces.Add((other, false, false));
@@ -731,7 +736,25 @@ internal static partial class FilletLimits
                     }
                 }
             }
-            stops.Add(new Stop(wedge, end, curve.Value(first + last - t), curve.Value(t - way * (last - first) / 16), way / along.Magnitude * along, [.. faces]));
+            // What stands in the edge's way, as a pin or a post at the corner, hides the end behind it, which the blend needn't have changed: a face that one of the edge's own faces
+            // comes to over a convex edge, or that what stands there, a face that looks back at the edge or one next to it, stands on
+            IEnumerable<Face> standing = neighbours.Faces(vertex).Where(f => !wedge.Sides.Any(s => s.Face.IsSame(f)) && Way(f, out _) < -Stop.Leaves).ToArray();
+            standing = standing.Concat(standing.SelectMany(f => Across(f, -1))).Where(f => !wedge.Sides.Any(s => s.Face.IsSame(f)));
+            foreach (Face other in wedge.Sides.SelectMany(s => Across(s.Face, -1)).Concat(standing.SelectMany(f => Across(f, 1))).Where(f => !found.Contains(f) && Looks(f, out _)).ToArray())
+            {
+                if (found.Add(other))
+                {
+                    faces.Add((other, false, false));
+                }
+            }
+            stops.Add(new Stop(wedge, end, curve.Value(first + last - t), curve.Value(t - way * (last - first) / 16), outward, [.. faces]));
+
+            // How far a face looks out of the end, by its normal nearest it
+            double Way(Face face, out Point3D foot) => Foot(SurfaceOf(face), end, out _, out foot, out Vector3D up) ? Outward(face, up).Dot(outward) : 0;
+
+            bool Looks(Face face, out Point3D foot) => Way(face, out foot) > Stop.Leaves;
+
+            IEnumerable<Face> Across(Face face, int turn) => neighbours.Edges(face).Where(e => Turn(neighbours, e) == turn).SelectMany(e => neighbours.Faces(e)).Where(f => !f.IsSame(face));
         }
         return [.. stops];
     }

@@ -129,6 +129,14 @@ public class FilletBlendGateReviewTests
                 return (block, Block(79, 0, 33, 86, 3.5, 38), [top, (new(83, 0, 33), 0.2), (new(86, 3.5, 35), 0.2)]);
             case "level lug, two of its own edges picked":
                 return (block, Block(79, 2, 34, 86, 5, 40), [top, (new(83, 5, 40), 0.2), (new(86, 3, 34), 0.2)]);
+            case "lug beside a round post at the edge's end":
+                return (block.Fuse(Solid.Cylinder(3, 20, new Frame3D(new Point3D(80, 0, 30), Direction3D.UnitZ, Direction3D.UnitX)).Value.Shape).Value.Shape, Block(79, 2.5, 37, 86, 6, 40), [top]);
+            case "ledge beside a round post at the edge's end":
+                return (block.Fuse(Solid.Cylinder(4.5, 60, new Frame3D(new Point3D(80, 0, -5), Direction3D.UnitZ, Direction3D.UnitX)).Value.Shape).Value.Shape, Block(79, 2.5, 20, 86, 30, 40), [(new(40, 0, 40), 5)]);
+            case "small edges on two lugs of a flat":
+                return (Solid.Cylinder(17.2098, 30, new Frame3D(new Point3D(0, 0, 0), Direction3D.UnitZ, Direction3D.UnitX)).Value.Shape.Cut(Block(8.0887, -50, -1, 60, 50, 31)).Value.Shape,
+                    Block(7.0887, -15.19069, 27.81, 8.5887, -13.57069, 30).Fuse(Block(7.0887, -15.19069, 28.8, 8.8387, -14.67069, 30)).Value.Shape,
+                    [(new(-17.2098, 0, 30), 1.81), (new(8.5887, -14.38069, 27.81), 0.434), (new(8.7137, -14.67069, 28.8), 0.434)]);
             case "small edge on an inside edge's lug":
                 return (Prism(80, Corners((0, 0), (60, 0), (60, 12), (14, 12), (14, 40), (0, 40))), Block(14, 8, 79, 18, 12, 84), [(new(14, 12, 40), 3), (new(14, 10, 80), 0.5)]);
             case "small edge on a ledge past a rim":
@@ -153,6 +161,8 @@ public class FilletBlendGateReviewTests
     [InlineData("lug and a hole, three edges of a corner")]
     [InlineData("low lug, two of its own edges picked")]
     [InlineData("level lug, two of its own edges picked")]
+    [InlineData("lug beside a round post at the edge's end")]
+    [InlineData("ledge beside a round post at the edge's end")]
     public void What_stands_past_an_end_doesnt_hide(string what)
     {
         (Shape body, Shape standing, (Point3D At, double Size)[] edges) = Case(what);
@@ -196,6 +206,8 @@ public class FilletBlendGateReviewTests
     [InlineData("pin", 0.05)]
     [InlineData("small edge on an inside edge's lug", 3)]
     [InlineData("small edge on a ledge past a rim", 4)]
+    [InlineData("lug beside a round post at the edge's end", 2)]
+    [InlineData("small edges on two lugs of a flat", 1.81)]
     public void A_blend_clear_of_what_stands_past_its_end_says_nothing(string what, double size)
     {
         (Shape body, Shape standing, (Point3D At, double Size)[] edges) = Case(what);
@@ -204,6 +216,37 @@ public class FilletBlendGateReviewTests
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.DoesNotContain(made.Diagnostics, static d => d.Code == FilletDiagnostics.PastEdgeEnd);
     }
+
+    /// <summary>A rim of a cup whose wall is thinner than the blend is cut as a region, whose tool is asked for its section (88407): a rim has no way along to leave out of it, and asking for one refused
+    /// every rim cut like this. The volume is that of the section turned, up to the wall's other side.</summary>
+    [Theory]
+    [InlineData("fillet", 17)]
+    [InlineData("chamfer", 17)]
+    [InlineData("fillet", 20)]
+    [InlineData("chamfer", 20)]
+    public void A_rim_wider_than_its_wall_is_still_cut(string how, double radius)
+    {
+        Shape cup = Solid.Cylinder(20, 30, new Frame3D(new Point3D(0, 0, 0), Direction3D.UnitZ, Direction3D.UnitX)).Value.Shape
+            .Cut(Solid.Cylinder(17, 30, new Frame3D(new Point3D(0, 0, 5), Direction3D.UnitZ, Direction3D.UnitX)).Value.Shape).Value.Shape;
+        Result<ShapeWithHistory<Shape>> made = Blended(cup, how, 4, new Point3D(radius, 0, 30));
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Contains(made.Diagnostics, static d => d.Code == FilletDiagnostics.PastFaceEnd);
+        double taken = Enumerable.Range(0, 30000).Select(static i => (i + 0.5) * 1e-4).Sum(x => 2 * Math.PI * (radius == 17 ? 17 + x : 20 - x) * (how == "fillet" ? 4 - Math.Sqrt(16 - (4 - x) * (4 - x)) : 4 - x) * 1e-4);
+        Assert.Equal(taken, Volume(cup) - Volume(made.Value.Shape), 1e-3);
+    }
+
+    /// <summary>A pin across the end of an edge that the blend goes on to from the one picked, over a smooth join: no size keeps clear of it, so none is advised.</summary>
+    [Fact]
+    public void No_smaller_size_is_advised_where_the_edge_goes_on_to_the_pin()
+    {
+        Shape part = Block(0, 10, 0, 60, 20, 40).Fuse(Block(0, 0, 0, 50, 20, 40)).Value.Shape
+            .Fuse(Solid.Cylinder(10, 40, new Frame3D(new Point3D(50, 10, 0), Direction3D.UnitZ, Direction3D.UnitX)).Value.Shape).Value.Shape
+            .Fuse(Solid.Cylinder(3, 10, new Frame3D(new Point3D(60, 20, 42), Direction3D.UnitX, Direction3D.UnitY)).Value.Shape).Value.Shape.Simplify().Value.Shape;
+        Result<ShapeWithHistory<Shape>> made = Blended(part, "fillet", 4, new Point3D(20, 0, 40));
+        Assert.True(made.IsFailure || made.Diagnostics.Any(), "nothing said");
+        Assert.DoesNotContain(made.Diagnostics, static d => d.Message.Contains("may keep clear", StringComparison.Ordinal));
+    }
+
     /// <summary>A small edge on a lug past the end of a large one, not meeting it: the blend cut as a region took a notch of 6 x 6 x 6 from the block and the lug's end with it, as each edge's tool was let go on
     /// past its end wherever that was behind the other's faces (decision 88407).</summary>
     [Theory]

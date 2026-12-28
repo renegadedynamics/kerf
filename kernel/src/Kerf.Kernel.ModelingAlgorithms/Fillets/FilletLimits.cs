@@ -1183,9 +1183,10 @@ internal static partial class FilletLimits
         public bool InSection(in Point3D p, double tolerance)
         {
             Point3D c1 = Contact1(Corner.Start), c2 = Contact2(Corner.Start), middle = Radius is null ? c1 : Centre(Corner.Start);
-            Direction3D across = new(new Vector3D(c1, c2)), along = Corner.Along;
-            bool turned = Rim is not null;
-            Vector3D In(in Vector3D v) => turned ? v : v - new Vector3D(along) * v.Dot(new Vector3D(along));
+            Direction3D across = new(new Vector3D(c1, c2));
+            // A rim has no way along, and its points are given in the one section
+            Vector3D along = Rim is null ? new(Corner.Along) : default;
+            Vector3D In(in Vector3D v) => v - along * v.Dot(along);
             Vector3D towards = In(new Vector3D(c1, Corner.Start));
             towards -= new Vector3D(across) * towards.Dot(new Vector3D(across));
             return In(new Vector3D(c1, p)).Dot(towards) >= -tolerance * towards.Magnitude && (Radius is not { } r || In(new Vector3D(middle, p)).Magnitude >= r - tolerance);

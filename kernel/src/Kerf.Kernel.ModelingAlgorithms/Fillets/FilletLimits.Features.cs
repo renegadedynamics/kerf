@@ -716,7 +716,7 @@ internal static partial class FilletLimits
     // Nothing keeps clear of what comes to the edge itself
     private static string KeepsClear(Asked blend, in Point3D at)
     {
-        foreach (Edge edge in blend.Edges)
+        foreach ((Edge edge, _) in blend.Reaches)
         {
             if (Distance(at, edge) <= 10 * Tolerance)
             {
