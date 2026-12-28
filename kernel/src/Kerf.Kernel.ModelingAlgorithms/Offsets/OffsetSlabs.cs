@@ -276,12 +276,12 @@ internal static class OffsetSlabs
         {
             return null;
         }
-        ShapeImage faces = offset.OffsetFacesFromShapes(), edges = offset.OffsetEdgesFromShapes();
+        ShapeImage faces = offset.OffsetFacesFromShapes();
         if (input.AllFaces().Any(f => !openings.Any(o => o.IsSame(f)) && Strays(f, Images(faces, f), input, wall: -distance)))
         {
             return null;
         }
-        return Cut(input, openings, distance, hollow, [], of => Images(of.Type == ShapeKind.Face ? faces : edges, of));
+        return Cut(input, openings, distance, hollow, [], of => offset.Generated(of).Concat(offset.Modified(of)));
 
         static IEnumerable<Shape> Images(ShapeImage from, Shape of)
         {

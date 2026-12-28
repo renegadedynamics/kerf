@@ -560,6 +560,8 @@ internal static class OffsetPlugs
 
         var entries = new List<ShapeHistoryEntry>();
         var said = new HashSet<Shape>(given, ShapeComparer.Same);
+        // Of the inside's faces, the face each is the offset of
+        var makers = new Dictionary<Shape, Shape>(ShapeComparer.Same);
         foreach (Shape of in given)
         {
             if (of.Type is not (ShapeKind.Face or ShapeKind.Edge or ShapeKind.Vertex))
@@ -580,12 +582,20 @@ internal static class OffsetPlugs
             {
                 Shape[] inside = [.. offset(of).SelectMany(Inside).Distinct(ShapeComparer.Same).Where(x => !given.Contains(x) && !kept.Contains(x, ShapeComparer.Same))];
                 said.UnionWith(inside);
+                if (of.Type == ShapeKind.Face)
+                {
+                    foreach (Shape face in inside.Where(static x => x.Type == ShapeKind.Face))
+                    {
+                        makers.TryAdd(face, of);
+                    }
+                }
                 if (inside.Length > 0)
                 {
                     entries.Add(new ShapeHistoryEntry(of, ShapeHistoryKind.Generated, [.. inside]));
                 }
             }
         }
+        Dictionary<Shape, List<Face>> round = Beside(result);
         foreach (Shape key in openings.Select(static o => (Shape)o).Distinct(ShapeComparer.Same))
         {
             Shape[] straight = [.. plugs.Where(p => p.Opening.IsSame(key)).SelectMany(static p => p.Plug.Shape.AllFaces()).SelectMany(f => Inside(f)).Distinct(ShapeComparer.Same).Where(x => !said.Contains(x) && !OnOpening((Face)x))];
@@ -599,11 +609,26 @@ internal static class OffsetPlugs
             (Shape From, Shape Under)[] below = [.. key.AllEdges().Select(static e => (Shape)e).Concat(key.AllVertices().Select(static v => (Shape)v))
                 .SelectMany(x => offset(x).Where(y => y.Type == x.Type).Select(y => (x, y)))];
             Vector3D rise = Normal((Face)key) * wall;
-            foreach (Shape inner in cut.Modified(key).Where(present.Contains).SelectMany(static f => f.AllEdges().Select(static e => (Shape)e).Concat(f.AllVertices().Select(static v => (Shape)v))).Distinct(ShapeComparer.Same))
+            // What the wall ends with on the opening's plane past its edge, as beneath a step's riser: where the opening went
+            Plane3D level = new FaceSurfaceAdaptor((Face)key, false).Plane();
+            Shape[] past = [.. present.Where(x => x.Type == ShapeKind.Face && !said.Contains(x) && InPlane((Face)x, level))];
+            if (past.Length > 0)
+            {
+                entries.Add(new ShapeHistoryEntry(key, ShapeHistoryKind.Generated, [.. past]));
+                said.UnionWith(past);
+            }
+            foreach (Shape inner in cut.Modified(key).Where(present.Contains).Concat(past).SelectMany(static f => f.AllEdges().Select(static e => (Shape)e).Concat(f.AllVertices().Select(static v => (Shape)v))).Distinct(ShapeComparer.Same))
             {
                 if (said.Add(inner))
                 {
                     Shape from = below.FirstOrDefault(x => x.Under.Type == inner.Type && Middle(x.Under) is { } low && Middle(inner) is { } high && (low + rise).DistanceTo(high) <= 1e-5 + Tolerances.Linear).From;
+                    // Or where the plane meets the offset of the face beside one of its edges, from that edge
+                    if (from.IsDefault && inner.Type == ShapeKind.Edge
+                        && round[inner].Select(f => makers.GetValueOrDefault(f)).FirstOrDefault(m => !m.IsDefault) is { IsDefault: false } maker
+                        && key.AllEdges().Where(e => maker.AllEdges().Any(o => o.IsSame(e))).ToArray() is [var only])
+                    {
+                        from = only;
+                    }
                     entries.Add(new ShapeHistoryEntry(from.IsDefault ? key : from, ShapeHistoryKind.Generated, [inner]));
                 }
             }
@@ -612,6 +637,11 @@ internal static class OffsetPlugs
             bool OnOpening(Face x) => cut.Modified(key).Contains(x, ShapeComparer.Same);
         }
         return ShapeHistory.Create(entries);
+
+        static bool InPlane(Face face, Plane3D level) =>
+            new FaceSurfaceAdaptor(face, false) is var surface && surface.GetType() == SurfaceKind.Plane
+            && face.AllVertices().All(v => Math.Abs(new Vector3D(level.Origin, v.Point).Dot(new Vector3D(level.Axis.Direction))) <= 10 * Tolerances.Linear)
+            && new Vector3D(surface.Plane().Axis.Direction).Cross(new Vector3D(level.Axis.Direction)).Magnitude <= 1e-6;
 
         static void Hold(Shape shape, HashSet<Shape> held)
         {
