@@ -1,4 +1,5 @@
-// The review of lane HJN: right hollows its checks refuse, and wrong ones that still pass. Each volume is worked out by hand.
+// Right hollows that the checks of kernel decisions 87904 to 87909 refused once, and wrong ones that passed them. Each volume is
+// worked out by hand.
 using Kerf.Offsets;
 using static Kerf.Modeling.Operations;
 
@@ -17,7 +18,7 @@ public class HollowWallReviewTests
     private static Face At(Part part, char axis, double at) => part.Faces().Single(f => f.GeometryKind == GeometryKind.Plane && Math.Abs(axis == 'x' ? f.NormalAt().X : axis == 'y' ? f.NormalAt().Y : f.NormalAt().Z) > 0.9
         && f.Vertices().All(v => Math.Abs((axis == 'x' ? v.Center().X : axis == 'y' ? v.Center().Y : v.Center().Z) - at) < 1e-6));
 
-    // ---- right ones that decision 87904's measure of the wall's edges refuses, and integration/0.14.0 makes ----
+    // ---- right ones, which decision 87904's measure of the wall's edges must let through ----
 
     // The area of a circle of radius r cut off at x = a
     private static double Cut(double r, double a) => Math.PI * r * r - (r * r * Math.Acos(a / r) - a * Math.Sqrt(r * r - a * a));
@@ -83,7 +84,7 @@ public class HollowWallReviewTests
         return volume;
     }
 
-    // A flat-sided solid open at two sides that meet: mitred joins make it, and round ones make the same solid but are refused
+    // A flat-sided solid open at two sides that meet: mitred joins and round ones make the same solid
     [Theory]
     [InlineData(JoinKind.Arc)]
     [InlineData(JoinKind.Intersection)]
@@ -104,10 +105,10 @@ public class HollowWallReviewTests
         Assert.Equal(Volume(planes) - Volume([.. planes.Select((p, i) => i < 2 ? p : (p.N, p.D - 4.8))]), made.Value.Volume, 1e-3);
     }
 
-    // ---- wrong ones that pass with nothing said, on integration/0.14.0 too ----
+    // ---- wrong ones, which passed with nothing said ----
 
     // A block with two pockets, hollowed inwards with nothing open: its room comes out inside out, so the hollow has more
-    // material than the solid, 25782.32 of 24479.5. Decision 87909 asks only of walls made outwards
+    // material than the solid, 25782.32 of 24479.5. Decision 87909
     [Fact]
     public void A_closed_hollow_has_less_material_than_its_solid()
     {
@@ -151,7 +152,7 @@ public class HollowWallReviewTests
 
     // A round boss with a rib on a block, open at the block's side: the boss's room is filled in, 12026.93. By hand, 10872.7441: the
     // block's room is 48 x 38 x 6, the boss's 8.5 high and in plan a circle of radius 6 with an arm 3 wide to x = 13.5. With the
-    // cylinder's seam inside the rib, at 0, integration refused it as not valid; with the seam at 90 it gave 11220.08, wrong too
+    // cylinder's seam elsewhere it gave 11220.08, wrong too
     [Theory]
     [InlineData(0)]
     [InlineData(90)]

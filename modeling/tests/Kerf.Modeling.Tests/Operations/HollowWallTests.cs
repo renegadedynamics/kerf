@@ -210,4 +210,38 @@ public class HollowWallTests
         double Volume(JoinKind join) => Hollow(part, -2, new ModelOffsetOptions { Openings = [opening], Join = join }).Value.Volume;
         Assert.Equal(Volume(JoinKind.Arc) + (1 - Math.PI / 4) * 4 * 21, Volume(JoinKind.Intersection), 1e-3);
     }
+
+    // A bar along the foot of a block, open at the bar's side: its room is a slit 5 x 1 x 0.5 beside the block's side, nearer the block's
+    // far side than the thickness, but only across the outside. With sharp corners the wall is 8985.5; round ones open a little more
+    [Fact]
+    public void A_bar_beside_a_block_open_at_its_side_is_hollowed()
+    {
+        var part = Block(0, 0, 0, 16, 29, 22) + Block(-10, 20, -5, 4, 25, 5);
+        var opening = part.Faces().Single(f => f.GeometryKind == GeometryKind.Plane && f.Vertices().All(v => Math.Abs(v.Center().Y - 25) < 1e-6));
+        var made = Hollow(part, -4.5, new ModelOffsetOptions { Openings = [opening], Join = JoinKind.Arc });
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.InRange(made.Value.Volume, 8985.4, 8985.5);
+    }
+
+    // A wall so thick that no room is left is the solid itself, not one that came out inside out
+    [Fact]
+    public void A_wall_that_fills_the_solid_is_not_inside_out()
+    {
+        var part = Block(0, 0, 0, 19, 28, 12) + Block(2, 8, 2, 9, 24, 19) + Block(15, 1, 5, 32, 19, 12) - Block(6, 22, 8, 10, 33, 20);
+        var made = Hollow(part, -6, new ModelOffsetOptions { Join = JoinKind.Intersection });
+        if (made.IsSuccess)
+            Assert.Equal(8668, made.Value.Volume, 1e-4);
+        else
+            Assert.DoesNotContain(made.Diagnostics, d => d.Message.Contains("inside out", StringComparison.Ordinal));
+    }
+
+    // A cone and a cylinder side by side on a block, closed, mitred: the room in the cylinder was filled in with nothing said
+    [Fact]
+    public void The_room_in_a_boss_beside_a_cone_is_kept_or_refused()
+    {
+        var part = Block(-26, -20, 0, 30, 20, 12) + Placement.Translation(0, 0, 16.25) * new Cone(5, 3.5, 8.5) + Placement.Translation(8.5, 0, 15.25) * new Cylinder(5.5, 10.5);
+        var made = Hollow(part, -3.5, new ModelOffsetOptions { Join = JoinKind.Intersection });
+        if (made.IsSuccess)
+            Assert.False(made.Value.IsInside(new Point3D(8.5, 0, 14)));
+    }
 }
