@@ -73,18 +73,120 @@ public class HollowOpeningTests
         Assert.Equal(120000 - w * d * p - Math.PI * 16 * 25 - room, Made(block, t, join, Flat(block, 'z', 40, 1)).Volume, 1e-4);
     }
 
-    // Without the bore nothing joins the pocket's lining to the walls: two solids, which are refused (decision 2922), saying so
+    // A block 60 x 40 x 30, pockets sunk in its top
+    private static Part Pocketed(double depth, params (double X0, double X1)[] pockets) =>
+        pockets.Aggregate(Block(0, 0, 0, 60, 40, 30), (block, at) => block - Block(at.X0, 12, 30 - depth, at.X1, 28, 31));
+
+    // Its wall is `count` solids, and the warning says so
+    private static Part Several(Part part, double t, JoinKind join, int count, params Face[] openings)
+    {
+        var made = Hollow(part, -t, new ModelOffsetOptions { Openings = [.. openings], Join = join });
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.True(made.Value.IsValid);
+        Assert.Equal(count, made.Value.Solids().Count);
+        var said = made.Diagnostics.Where(d => d.Code == OffsetDiagnostics.NotConnectedShell).ToList();
+        if (count == 1)
+            Assert.Empty(said);
+        else
+        {
+            Assert.Equal(Severity.Warning, Assert.Single(said).Severity);
+            Assert.True(said[0].TryGetValue("solids", out double solids));
+            Assert.Equal(count, solids);
+            Assert.Contains($"{count} separate solids", said[0].Message, StringComparison.Ordinal);
+        }
+        return made.Value;
+    }
+
+    // Nothing joins the pocket's lining to the walls: two solids, given with a warning (kernel decision 89307)
     [Theory]
     [InlineData(1.5, JoinKind.Arc)]
     [InlineData(1.5, JoinKind.Intersection)]
+    [InlineData(3, JoinKind.Arc)]
     [InlineData(3, JoinKind.Intersection)]
-    public void A_wall_that_would_fall_into_two_solids_is_refused(double t, JoinKind join)
+    public void A_block_open_round_a_blind_pocket_is_its_walls_and_a_cup(double t, JoinKind join)
     {
-        var block = Block(0, 0, 0, 60, 50, 40) - Block(20, 15, 25, 42, 33, 41);
-        var made = Hollow(block, -t, new ModelOffsetOptions { Openings = [Flat(block, 'z', 40, 1)], Join = join });
-        Assert.True(made.IsFailure);
-        Assert.Equal(OffsetDiagnostics.NotConnectedShell, made.Error!.Code);
-        Assert.Contains("separate solids", made.Error.Message, StringComparison.Ordinal);
+        const double w = 24, d = 16, p = 16;
+        double walls = 72000 - (60 - 2 * t) * (40 - 2 * t) * (30 - t);
+        double cup = join == JoinKind.Intersection ? (w + 2 * t) * (d + 2 * t) * (p + t) - w * d * p
+            : t * (w * d + 2 * (w + d) * p) + Math.PI / 4 * t * t * (4 * p + 2 * (w + d)) + 2 * Math.PI / 3 * t * t * t;
+        if (t == 3 && join == JoinKind.Intersection)
+            Assert.Equal((22428, 6396), (walls, cup));
+        var block = Pocketed(p, (18, 42));
+        var made = Several(block, t, join, 2, Flat(block, 'z', 30, 1));
+        double[] volumes = [.. made.Solids().Select(s => s.Volume).Order()];
+        Assert.Equal(cup, volumes[0], 1e-4);
+        Assert.Equal(walls, volumes[1], 1e-4);
+        Assert.Equal(30 - p - t, made.Solids().MinBy(s => s.Volume)!.Faces().Min(f => f.Center().Z), 1e-6);
+        // Offset with openings is the same wall
+        var offset = Offset(block, -t, new ModelOffsetOptions { Openings = [Flat(block, 'z', 30, 1)], Join = join });
+        Assert.Equal(walls + cup, offset.Value.Volume, 1e-4);
+        Assert.Contains(offset.Diagnostics, x => x.Code == OffsetDiagnostics.NotConnectedShell && x.Severity == Severity.Warning);
+    }
+
+    [Fact]
+    public void Two_blind_pockets_are_two_cups_and_a_pocket_through_is_one_solid()
+    {
+        var two = Pocketed(16, (10, 22), (38, 50));
+        Assert.Equal(22428 + 2 * (18 * 22 * 19 - 12 * 16 * 16), Several(two, 3, JoinKind.Intersection, 3, Flat(two, 'z', 30, 1)).Volume, 1e-5);
+        var through = Pocketed(31, (18, 42));
+        Assert.Equal(28728, Several(through, 3, JoinKind.Intersection, 1, Flat(through, 'z', 30, 1)).Volume, 1e-5);
+    }
+
+    // The cup comes down to the floor's inside at 24 deep, and is one with it from there on
+    [Theory]
+    [InlineData(16)]
+    [InlineData(20)]
+    [InlineData(23.5)]
+    [InlineData(23.99)]
+    [InlineData(23.9999)]
+    [InlineData(23.999999)]
+    [InlineData(24)]
+    [InlineData(24.000001)]
+    [InlineData(24.01)]
+    [InlineData(25.5)]
+    [InlineData(27)]
+    public void A_cup_that_comes_down_to_the_floor_is_one_with_it_and_never_before(double depth)
+    {
+        var block = Pocketed(depth, (18, 42));
+        double right = depth < 24 ? 22428 + 660 * (depth + 3) - 384 * depth : 40248 - 384 * depth;
+        if (Math.Abs(depth - 24) is > 0 and < 1e-4
+            && Hollow(block, -3, new ModelOffsetOptions { Openings = [Flat(block, 'z', 30, 1)], Join = JoinKind.Intersection }) is { IsFailure: true } refused)
+        {
+            Assert.StartsWith("offset.", refused.Error!.Code.Value);
+            return;
+        }
+        Assert.Equal(right, Several(block, 3, JoinKind.Intersection, depth < 24 ? 2 : 1, Flat(block, 'z', 30, 1)).Volume, 1e-5);
+    }
+
+    // Each solid's faces are known for what they were, by Offset with openings, which keeps the record (Hollow keeps none of the kernel's)
+    [Theory]
+    [InlineData(JoinKind.Arc)]
+    [InlineData(JoinKind.Intersection)]
+    public void Tags_and_history_are_kept_on_every_solid(JoinKind join)
+    {
+        var block = Pocketed(16, (18, 42));
+        block = block.WithTag("floor", Flat(block, 'z', 14, 1)).WithTag("under", Flat(block, 'z', 0, -1));
+        var made = Offset(block, -2, new ModelOffsetOptions { Openings = [Flat(block, 'z', 30, 1)], Join = join }).Value;
+        Assert.Equal(2, made.Solids().Count);
+        var cup = made.Solids().MinBy(s => s.Volume)!;
+        var walls = made.Solids().MaxBy(s => s.Volume)!;
+        Assert.Contains(cup.Faces(), f => f.IsSame(made.TaggedFace("floor").Value));
+        Assert.Contains(walls.Faces(), f => f.IsSame(made.TaggedFace("under").Value));
+    }
+
+    // Outwards the wall about the pocket is within it, and nothing joins it to the wall about the block
+    [Fact]
+    public void Outwards_a_block_open_round_a_blind_pocket_is_two_solids_too_or_is_refused_and_says_why()
+    {
+        var block = Pocketed(16, (18, 42));
+        var made = Hollow(block, 3, new ModelOffsetOptions { Openings = [Flat(block, 'z', 30, 1)], Join = JoinKind.Intersection });
+        if (made.IsFailure)
+        {
+            Assert.Contains("share no edge", string.Concat(made.Diagnostics.Select(d => d.Message)), StringComparison.Ordinal);
+            return;
+        }
+        // 66 x 46 x 33 less the block's box; the pocket less 18 x 10 x 13 left open
+        Assert.Equal(66 * 46 * 33 - 72000 + 24 * 16 * 16 - 18 * 10 * 13, Several(block, -3, JoinKind.Intersection, 2, Flat(block, 'z', 30, 1)).Volume, 1e-5);
     }
 
     // Open at the tread and at a side that rises past it: the side's slab would hide the wall of what stands above the tread

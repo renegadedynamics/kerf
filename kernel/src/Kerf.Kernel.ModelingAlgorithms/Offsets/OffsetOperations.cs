@@ -127,7 +127,8 @@ public static partial class OffsetOperations
         /// as OCCT has it. Of a solid it's checked and retried as <c>Offset</c> and <c>Hollow</c> are (decisions 1918 and 1938).
         /// <para>How it differs from <c>Hollow</c>, which takes only a solid: given a solid and no openings, this makes the
         /// offset turned inside out (OCCT's thick solid), where <c>Hollow</c> makes a wall of the given thickness; with
-        /// openings both make the wall, and this returns it as a <see cref="Shape"/>.</para>
+        /// openings both make the wall, and this returns it as a <see cref="Shape"/>, which may be several solids, with the warning
+        /// <see cref="OffsetDiagnostics.NotConnectedShell"/> (decision 89307).</para>
         /// </summary>
         /// <exception cref="ArgumentException">The shape is null, or an opening isn't one of its faces.</exception>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="thickness"/> is zero.</exception>
@@ -288,6 +289,18 @@ public static partial class OffsetOperations
         {
             return Result<ShapeWithHistory<T>>.Failure([unsettled]);
         }
+        // One whose faces are further apart at a corner than the distance itself isn't made at all, whichever check it passed (decision 89303). Not a corner the input had so
+        if (options.CheckResult && made.TryGetValue(out ShapeWithHistory<T>? whole) && Math.Max(Math.Abs(distance), input.AllVertices().Select(static v => Engine.Topology.Brep.Tool.Tolerance(v)).Append(0).Max()) is var most
+            && OffsetRooms.Gaping(whole.Shape.AsShape(), most, Math.Abs(distance), what) is { } gaping)
+        {
+            return Result<ShapeWithHistory<T>>.Invalid(whole, gaping, made.Diagnostics);
+        }
+        // Decision 89307: a wall of several solids says so every time, whichever way it was made
+        if (isWall && openings.Length > 0 && made.TryGetValue(out ShapeWithHistory<T>? walls) && walls.Shape.AsShape().AllSolids().Length is var solids && solids > Math.Max(1, input.AllSolids().Length))
+        {
+            made = Result<ShapeWithHistory<T>>.Success(walls, [.. made.Diagnostics, Diagnostic.Warning(OffsetDiagnostics.NotConnectedShell,
+                $"{what} is {solids} separate solids: with its openings taken away, the faces kept don't hang together.").WithValue("solids", solids)]);
+        }
         // A result made only to a tolerance far past the one asked says so, checked or not (decision 3146)
         return made.TryGetValue(out ShapeWithHistory<T>? built) && ToleranceGrown(input, built.Shape.AsShape(), options.Tolerance, what) is { } grown
             ? Result<ShapeWithHistory<T>>.Success(built, [.. made.Diagnostics, grown])
@@ -363,7 +376,7 @@ public static partial class OffsetOperations
         Result<ShapeWithHistory<T>> made = Build(options, progress);
         Diagnostic? wrong = null, unverified = null;
         bool meetFound = false;
-        // Why the wall made by slabs is refused, where it would be right but for being several solids
+        // Why the wall made by slabs is refused, where what was wrong is how it fell into several solids
         Diagnostic? parted = null;
         Diagnostic? meetCache = null;
         if (!options.CheckResult)
@@ -434,27 +447,37 @@ public static partial class OffsetOperations
         return small && Laid() is { } last ? last : Parted(FirstFailure());
 
         Result<ShapeWithHistory<T>> Parted(Result<ShapeWithHistory<T>> refused) =>
-            parted is null || refused.IsSuccess || refused.Error!.Code == OffsetDiagnostics.NotConnectedShell ? refused : Result<ShapeWithHistory<T>>.Failure([parted, .. refused.Diagnostics]);
+            parted is null || refused.IsSuccess ? refused : Result<ShapeWithHistory<T>>.Failure([parted, .. refused.Diagnostics.Where(static d => d.Code != OffsetDiagnostics.NotConnectedShell)]);
 
         Result<ShapeWithHistory<T>>? Laid()
         {
-            if (!isWall || distance >= 0 || openings.Length == 0)
+            // Outwards only for faces kept that don't hang together, which the engine doesn't try
+            if (!isWall || openings.Length == 0 || distance > 0 && made.Error?.Code != OffsetDiagnostics.NotConnectedShell)
             {
                 return default;
             }
             var dropped = new List<Face>();
-            Result<ShapeWithHistory<T>> laid = EngineOperation.Run<T>(_ => OffsetSlabs.Open(input, openings, distance, options, dropped, cancellationToken)
-                                                                           ?? new EngineOutcome(false, static () => default, Failure: NoShape), Failure, null, cancellationToken, what);
+            Result<ShapeWithHistory<T>> laid = EngineOperation.Run<T>(_ => OffsetSlabs.Open(input, openings, distance, options, dropped, cancellationToken) is not { } open
+                                                                           ? new EngineOutcome(false, static () => default, Failure: NoShape) : Alone(open), Failure, null, cancellationToken, what);
             if (!laid.TryGetValue(out ShapeWithHistory<T>? wall))
             {
                 parted = laid.Diagnostics.FirstOrDefault(static d => d.Code == OffsetDiagnostics.NotConnectedShell);
                 return default;
             }
             // The kept faces' own offsets say where to look for a room here, where nothing was thrown away in making it
-            return Wrong(wall, options.Join, out Diagnostic? wallUnverified) is null && Lost(input, openings, distance, options.Join, dropped, wall.Shape.AsShape(), isWall: true, what, cancellationToken, remade: true) is null
+            Diagnostic? unmade = Wrong(wall, options.Join, out Diagnostic? wallUnverified);
+            parted = unmade?.Code == OffsetDiagnostics.NotConnectedShell ? unmade : null;
+            return unmade is null && Lost(input, openings, distance, options.Join, dropped, wall.Shape.AsShape(), isWall: true, what, cancellationToken, remade: true) is null
                 ? Result<ShapeWithHistory<T>>.Success(wall, [.. laid.Diagnostics, .. Warned(wallUnverified)])
                 : default(Result<ShapeWithHistory<T>>?);
         }
+
+        // Where one solid is what is given, a wall of several can't be (decision 89307)
+        EngineOutcome Alone(EngineOutcome open) =>
+            typeof(T) == typeof(Solid) && open.IsDone && open.Shape().AllSolids().Length is > 1 and var solids
+                ? new EngineOutcome(false, static () => default, Failure: Diagnostic.Error(OffsetDiagnostics.NotConnectedShell,
+                    $"{what} would be {solids} separate solids, and Hollow gives one: ThickSolid gives them all.").WithValue("solids", solids))
+                : open;
 
         // Decision 3631: the retry on a copy scaled by 2^k, its result taken only where it passes every check a first run's
         // does, here, at the caller's size (the validity check, then Wrong: the volumes, a face left out, the reach, faces
@@ -559,6 +582,11 @@ public static partial class OffsetOperations
             notChecked = null;
             Shape shape = result.Shape.AsShape();
             Shape outward = reversed ? shape.Reversed() : shape;
+            // Decision 89307
+            if (isWall && OffsetSlabs.Unfounded(input, openings, shape, result.History, what) is { } unfounded)
+            {
+                return unfounded;
+            }
             if ((OffsetVolumes.Check(input, distance, join, outward, what, isWall, openings)
                  ?? OffsetLimits.Remains(input, distance, shape, Images(result.History), what)) is { } wrongBefore)
             {
@@ -940,35 +968,14 @@ public static partial class OffsetOperations
         {
             return null;
         }
-        Face[] kept = [.. s.AllFaces().Where(f => !faces.Any(o => o.IsSame(f)))];
-        int[] group = [.. Enumerable.Range(0, kept.Length)];
-        int Root(int i)
-        {
-            while (group[i] != i)
-            {
-                i = group[i] = group[group[i]];
-            }
-            return i;
-        }
-        var first = new Dictionary<Shape, int>(ShapeComparer.Same);
-        for (int i = 0; i < kept.Length; i++)
-        {
-            foreach (Edge edge in kept[i].AllEdges())
-            {
-                if (!first.TryAdd(edge, i))
-                {
-                    group[Root(i)] = Root(first[edge]);
-                }
-            }
-        }
-        IGrouping<int, int>[] groups = [.. Enumerable.Range(0, kept.Length).GroupBy(Root).OrderBy(static g => g.Count())];
+        Face[][] groups = OffsetSlabs.Groups(s, [.. faces.Select(static f => (Face)f)]);
         if (groups.Length < 2)
         {
             return null;
         }
-        Face one = kept[groups[0].First()];
+        Face one = groups[0][0];
         return Diagnostic.Error(OffsetDiagnostics.NotConnectedShell,
-                $"{what} would fall into {groups.Length} separate solids: with its openings taken away, the faces kept fall into {groups.Length} groups that share no edge with each other (the smallest {groups[0].Count()} of them, {OffsetReach.Describe(one)} among them), and the wall of a solid is made as one.")
+                $"{what} couldn't be made: with its openings taken away, the faces kept fall into {groups.Length} groups that share no edge with each other (the smallest of {groups[0].Length}, {OffsetReach.Describe(one)} among them), and the ways there are of making the wall of each came to nothing right.")
             .WithShapes([one]).WithValue("groups", groups.Length);
     }
 

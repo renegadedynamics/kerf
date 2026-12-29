@@ -2187,7 +2187,12 @@ So where a part has several small rooms, compare the volume with the one you exp
 **An opening at one side of a narrow slot.** With round joins, a slot or hole narrower than the thickness can't be opened at one
 of its sides: the face across it is nearer the opening than the thickness, and by the rule of a round wall (everything within the thickness of a face
 kept) its wall would come back through the opening. It fails with `offset.unverified`, which says how wide the slot is. Open the
-face across as well, or take a thinner wall. A wall that would fall into separate solids is refused too, with `offset.not-connected-shell`.
+face across as well, or take a thinner wall.
+
+**A hollow in several solids.** Open the face round a blind pocket and nothing joins the pocket's lining to the walls: a block 60 × 40 × 30
+with a pocket 24 × 16, 16 deep, hollowed by 3 with its top open, is its walls (22,428) and a cup (6,396) hanging clear of them. Both are in the
+result, with the warning `offset.not-connected-shell`, whose value `solids` is their number. Make the pocket deeper, or bore from its
+floor to the bottom, and the cup is joined to the floor again. Solids that would only touch are refused.
 
 A wall ends at its openings, so its points are tried only where their way along the normal stays clear of each opening:
 of a flat opening's plane, of any other opening's box grown by the thickness. A wall around a flat opening is tried

@@ -5,7 +5,8 @@ using Kerf.Offsets;
 namespace Kerf.Modeling;
 
 /// <summary>
-/// The check of a shell the kernel's 3D offset made (a hollow, or an offset with openings): one solid in is one solid out,
+/// The check of a shell the kernel's 3D offset made (a hollow, or an offset with openings): one solid in is one solid out
+/// unless the kernel says how many its wall falls into (its decision 89307),
 /// and points across each face it made lie at the thickness from the input's surface, by Kerf's proved distances
 /// (decision 2922). A failure is a proof that the shell is wrong; a pass proves nothing beyond the points measured.
 /// </summary>
@@ -34,12 +35,13 @@ namespace Kerf.Modeling;
 /// </remarks>
 internal static class ShellReferee
 {
-    /// <summary>Null where the shell passes; otherwise the failure, carrying the shell.</summary>
-    internal static ModelingException? Check(Shape input, Shape shell, double thickness, JoinKind join, IReadOnlyCollection<Face> openings, double tolerance)
+    /// <summary>Null where the shell passes; otherwise the failure, carrying the shell. <paramref name="several"/>: the number of solids the kernel
+    /// said its wall is, having found each to be a wall asked for and clear of the others (kernel decision 89307); null where it said nothing of it.</summary>
+    internal static ModelingException? Check(Shape input, Shape shell, double thickness, JoinKind join, IReadOnlyCollection<Face> openings, double tolerance, int? several = null)
     {
         var solidsIn = input.Solids().Count;
         var solidsOut = shell.Solids().Count;
-        if (solidsIn > 0 && solidsOut != solidsIn)
+        if (solidsIn > 0 && solidsOut != (several ?? solidsIn))
             return Wrong(shell, thickness, double.NaN,
                          $"it came out in {solidsOut} solid{(solidsOut == 1 ? "" : "s")} from {solidsIn}, so a wall is missing or cut through somewhere");
         // The input's surface less its openings, which the shell doesn't offset; each face with its box, so a point is

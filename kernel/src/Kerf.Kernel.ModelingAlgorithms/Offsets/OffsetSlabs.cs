@@ -52,8 +52,8 @@ internal static class OffsetSlabs
     // Of a solid made, the least part of the thickness cubed for it to be one, and not what is left of two faces that nearly match
     private const double Crumb = 1e-3;
 
-    /// <summary>Whether a wall that comes out as several solids is given, and not refused (decisions 2922 and 89307): nothing but a test turns it on.</summary>
-    internal static readonly AsyncLocal<bool> SeveralSolids = new();
+    // How far apart two solids of a wall must be, in the solid's own tolerances, not to be taken to touch
+    private const double Touching = 10;
 
     private static readonly BooleanOptions AsMade = new() { CheckResult = false };
 
@@ -61,6 +61,10 @@ internal static class OffsetSlabs
     internal static EngineOutcome? Open(Shape given, IReadOnlyList<Face> openings, double distance, OffsetOptions options, List<Face> dropped, CancellationToken cancellationToken)
     {
         double wall = -distance, height = Thick * wall;
+        if (distance > 0)
+        {
+            return Around(given, openings, distance, options, cancellationToken);
+        }
         if (!(wall > 0) || openings.Count == 0 || given.AllSolids() is not [var solid] || given.AllFaces().Length != solid.AllFaces().Length
             || openings.Any(static o => new FaceSurfaceAdaptor(o, false).GetType() != SurfaceKind.Plane))
         {
@@ -254,14 +258,124 @@ internal static class OffsetSlabs
         {
             return null;
         }
-        if (walls.Length > 1 && !SeveralSolids.Value)
-        {
-            return new EngineOutcome(false, static () => default, Failure: Diagnostic.Error(OffsetDiagnostics.NotConnectedShell,
-                $"The hollow solid would fall into {walls.Length} separate solids: with its openings taken away, the faces kept don't hang together, and the wall of a solid is made as one.").WithValue("solids", walls.Length));
-        }
         Shape result = walls is [var single] ? single : cut.Shape;
         var history = OffsetPlugs.Recorded(input, openings, images, [], joined, cut.History, result, wall).ToEngine();
         return new EngineOutcome(true, () => result, history);
+    }
+
+    // Why a wall of more solids than the input isn't one that was asked for, or null (decision 89307), however it was made. The wall of faces that meet at edges is one solid, so each
+    // solid has the whole of one such group of the faces kept, or of more: one that has none is a sliver the cutting left, and a group in two is
+    // cut through. And solids that touch, at an edge or a corner or all over a face, are neither one solid nor two
+    internal static Diagnostic? Unfounded(Shape input, IReadOnlyCollection<Face> openings, Shape result, ShapeHistory history, string what)
+    {
+        IReadOnlyList<Solid> walls = result.AllSolids();
+        if (openings.Count == 0 || walls.Count <= Math.Max(1, input.AllSolids().Length))
+        {
+            return null;
+        }
+        var of = new Dictionary<Shape, int>(ShapeComparer.Same);
+        for (int i = 0; i < walls.Count; i++)
+        {
+            foreach (Face face in walls[i].AsShape().AllFaces())
+            {
+                of.TryAdd(face, i);
+            }
+        }
+        var held = new bool[walls.Count];
+        foreach (Face[] group in Groups(input, openings))
+        {
+            int[] at = [.. group.SelectMany(f => OffsetPlugs.After(history, f)).Select(f => of.GetValueOrDefault(f, -1)).Distinct()];
+            if (at.Length == 0 || at[0] < 0)
+            {
+                return Refused("one that was asked for isn't among them");
+            }
+            if (at is not [var only])
+            {
+                return Refused("the wall of faces that meet at their edges came out in pieces");
+            }
+            held[only] = true;
+        }
+        if (Array.IndexOf(held, false) >= 0)
+        {
+            return Refused("one of them is of no face kept, so it is a sliver and no wall");
+        }
+        double least = Touching * input.AllVertices().Select(static v => Tool.Tolerance(v)).Append(Tolerances.Linear).Max();
+        for (int i = 0; i < walls.Count; i++)
+        {
+            for (int j = i + 1; j < walls.Count; j++)
+            {
+                if (!walls[i].AsShape().Distance(walls[j].AsShape()).TryGetValue(out DistanceResult? gap) || !(gap.Value > least))
+                {
+                    return Refused("two of them touch, so it is neither one solid nor several");
+                }
+            }
+        }
+        return null;
+
+        Diagnostic Refused(string why) => Diagnostic.Error(OffsetDiagnostics.NotConnectedShell,
+            $"{what} came out as {walls.Count} solids, and {why}. A slightly different thickness may work.").WithValue("solids", walls.Count);
+    }
+
+    /// <summary>The faces kept, in groups that share no edge with each other.</summary>
+    internal static Face[][] Groups(Shape input, IReadOnlyCollection<Face> openings)
+    {
+        Face[] kept = [.. input.AllFaces().Where(f => !openings.Any(o => o.IsSame(f)))];
+        int[] group = [.. Enumerable.Range(0, kept.Length)];
+        int Root(int i)
+        {
+            while (group[i] != i)
+            {
+                i = group[i] = group[group[i]];
+            }
+            return i;
+        }
+        var first = new Dictionary<Shape, int>(ShapeComparer.Same);
+        for (int i = 0; i < kept.Length; i++)
+        {
+            foreach (Edge edge in kept[i].AllEdges())
+            {
+                if (!first.TryAdd(edge, i))
+                {
+                    group[Root(i)] = Root(first[edge]);
+                }
+            }
+        }
+        return [.. Enumerable.Range(0, kept.Length).GroupBy(Root).Select(g => g.Select(i => kept[i]).ToArray()).OrderBy(static g => g.Length)];
+    }
+
+    // The wall outwards of faces that don't hang together, which the engine makes of none: the solid moved outwards whole, less the solid and all
+    // that is above its openings' planes. Only where the solid lies wholly beneath each of them, and with round joins square to them
+    private static EngineOutcome? Around(Shape given, IReadOnlyList<Face> openings, double distance, OffsetOptions options, CancellationToken cancellationToken)
+    {
+        if (openings.Count == 0 || given.AllSolids() is not [var solid] || given.AllFaces().Length != solid.AllFaces().Length || openings.Any(static o => new FaceSurfaceAdaptor(o, false).GetType() != SurfaceKind.Plane))
+        {
+            return null;
+        }
+        Shape input = solid;
+        BoundingBox around = input.BoundsOrThrow(optimal: true);
+        Dictionary<Shape, List<Face>> beside = OffsetPlugs.Beside(input);
+        double height = 2 * ((around.Maximum - around.Minimum).Magnitude + 4 * distance);
+        var lids = new List<Shape>();
+        foreach (Face opening in openings)
+        {
+            Vector3D up = OffsetPlugs.Normal(opening);
+            Point3D on = opening.AllVertices().First().Point;
+            if (Corners(around).Any(c => new Vector3D(on, c).Dot(up) > 10 * Tolerances.Linear)
+                || options.Join == JoinKind.Arc && opening.AllEdges().Where(static e => !Tool.Degenerated(e)).Any(e => !(beside[e] is { Count: 2 } two && Across(e, opening, two[0].IsSame(opening) ? two[1] : two[0], up).All(static x => Math.Abs(x.Away.Dot(x.Into)) <= Square)))
+                || Over(opening, height / 2) is not { } lid)
+            {
+                return null;
+            }
+            lids.Add(lid);
+        }
+        if (!OffsetOperations.OffsetOnce(input, distance, options with { CheckResult = true, IntersectAllFaces = true, RemoveInternalEdges = true }, scaledToo: false, cancellationToken).TryGetValue(out ShapeWithHistory<Shape>? grown)
+            || !BooleanOperations.Cut([grown.Shape], [input, .. lids], AsMade with { Simplify = false }, null, cancellationToken).TryGetValue(out ShapeWithHistory<Shape>? cut)
+            || cut.Shape.AllSolids().Length < 2)
+        {
+            return null;
+        }
+        var history = OffsetPlugs.Recorded(input, openings, OffsetOperations.Images(grown.History), [], [], cut.History, cut.Shape, -distance).ToEngine();
+        return new EngineOutcome(true, () => cut.Shape, history);
     }
 
     // With mitred joins, the solid moved inwards whole but for its openings, which are moved by nothing: the void is what is left. The

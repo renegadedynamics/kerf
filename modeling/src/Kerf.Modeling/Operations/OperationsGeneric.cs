@@ -1507,7 +1507,8 @@ public static partial class Operations
     /// <see cref="ModelingException"/>. A tapered extrusion (along its profile's normal, its caps the only faces left open)
     /// is shelled exactly, with no 3D offset: its other side is its own sides moved by the thickness (kernel decisions
     /// 2918 to 2920); with the arc join outwards, or a concave corner the arc join would round about a curved edge, it is
-    /// shelled as any other solid.
+    /// shelled as any other solid. Where the openings leave the wall in several solids, as round a blind pocket, the part has them
+    /// all, with the warning <c>offset.not-connected-shell</c>, whose value <c>solids</c> is their number (kernel decision 89307).
     /// </summary>
     /// <returns>
     /// The part, or a failure: the kernel's <c>offset.too-large</c> or <c>offset.faces-meet</c> where the thickness doesn't

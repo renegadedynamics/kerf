@@ -33,6 +33,9 @@ internal static class OffsetRooms
     private const double Past = 0.01;
     private const double Tolerant = 10;
 
+    // The widest gap at a corner of a result made another way than the engine's own that its tolerance may close, in thicknesses
+    private const double Gap = 0.1;
+
     // How far off a face its points are carried, in those margins: a shallow room is found by the first, and a room behind a mitre,
     // whose faces lie further off than the thickness, by the others
     private static readonly double[] Steps = [1.25, 4, 16];
@@ -79,7 +82,13 @@ internal static class OffsetRooms
         // Outwards the offset lies up to the distance outside the solid, and a mitre further
         BoundingBox within = distance > 0 ? box.Enlarged(3 * asked) : box;
         Face[] kept = [.. input.AllFaces().Where(f => !openings.Any(o => o.IsSame(f)))];
-        if (!remade && dropped.Count == 0 && Apart(kept, 2 * asked))
+        if (remade && Gaping(result, Gap * asked, asked, what) is { } gaping)
+        {
+            return gaping;
+        }
+        // Of such a result only the openings are asked about: one left shut is no matter of how near the walls are
+        bool apart = !remade && dropped.Count == 0 && Apart(kept, 2 * asked);
+        if (apart && (distance > 0 || openings.Count == 0))
         {
             return null;
         }
@@ -111,7 +120,7 @@ internal static class OffsetRooms
         {
             Seed(face, 0, Most);
         }
-        foreach (Face face in kept)
+        foreach (Face face in apart ? [] : kept)
         {
             Seed(face, distance, closely ? MostOwn : Fewest);
         }
@@ -119,6 +128,11 @@ internal static class OffsetRooms
         foreach (Face face in distance < 0 ? openings : [])
         {
             Seed(face, 0, MostOwn, isOpening: true);
+        }
+        // A mitre is as much of the wall as what is beside a face, and no measure to the faces misses it
+        if (!apart && join != JoinKind.Arc && (distance < 0 || openings.Count == 0))
+        {
+            held.AddRange(all.Whole.Mitres(3 * margin).Where(m => Before(m.At) is null && Holds(within, m.At)));
         }
         foreach ((Point3D from, Point3D at, Face of) in held)
         {
@@ -275,15 +289,16 @@ internal static class OffsetRooms
             }
             try
             {
+                // The input first: many of the dropped faces' points are outside it, and the result has more faces to ask
+                work += Classed / 4;
+                if (KeptClassifiers.Decided(input, p, tolerance) != side)
+                {
+                    return false;
+                }
                 work += Classed;
                 if (KeptClassifiers.Decided(result, p, tolerance) != wrong)
                 {
                     right = true;
-                    return false;
-                }
-                work += Classed;
-                if (KeptClassifiers.Decided(input, p, tolerance) != side)
-                {
                     return false;
                 }
             }
@@ -341,7 +356,7 @@ internal static class OffsetRooms
         }
 
         Diagnostic Thin(Point3D at, Face of) => Diagnostic.Error(OffsetDiagnostics.FaceLeftOut, string.Create(CultureInfo.InvariantCulture,
-            $"{what} is wrong: {(isWall ? "its wall lacks material" : distance < 0 ? "it keeps material" : "it lacks material")} at {LocalFrame.Said(at, static c => c.ToString("G6", CultureInfo.InvariantCulture))}, nearer to {OffsetReach.Describe(of)} than {asked:G6}."))
+            $"{what} is wrong: {(isWall ? "its wall lacks material" : distance < 0 ? "it keeps material" : "it lacks material")} at {LocalFrame.Said(at, static c => c.ToString("G6", CultureInfo.InvariantCulture))}, nearer to {OffsetReach.Describe(of)}, or to that face run on in a mitre, than {asked:G6}."))
             .WithShapes([of]).WithValue("x", at.X).WithValue("y", at.Y).WithValue("z", at.Z);
 
         bool Loose() => loose ??= result.AllVertices().Any(v => Tool.Tolerance(v) > margin) || result.AllEdges().Any(e => Tool.Tolerance(e) > margin);
@@ -604,6 +619,22 @@ internal static class OffsetRooms
         // The side of a round hole: the solid is all outside it
         static bool IsBore(FaceSurfaceAdaptor surface, Face face) =>
             surface.GetType() == SurfaceKind.Cylinder && face.Orientation == Orientation.Reversed == surface.Cylinder().CoordinateSystem.IsRightHanded;
+    }
+
+    /// <summary>The error where a gap between a result's faces wider than <paramref name="most"/> is closed by nothing but a corner's tolerance: valid by its
+    /// record, and no solid; or null.</summary>
+    internal static Diagnostic? Gaping(Shape result, double most, double asked, string what)
+    {
+        foreach (Vertex vertex in result.AllVertices())
+        {
+            if (Tool.Tolerance(vertex) is var loose && loose > most)
+            {
+                return Diagnostic.Error(OffsetDiagnostics.FaceLeftOut, string.Create(CultureInfo.InvariantCulture,
+                    $"{what} is wrong: its faces don't meet at {LocalFrame.Said(vertex.Point, static c => c.ToString("G6", CultureInfo.InvariantCulture))}, where only a tolerance of {loose:G3} joins them; {asked:G6} was asked."))
+                    .WithValue("tolerance", loose);
+            }
+        }
+        return null;
     }
 
     private static double FaceTolerance(Shape shape) => shape.AllFaces().Select(static f => Tool.Tolerance(f)).Append(Tolerances.Linear).Max();

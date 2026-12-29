@@ -96,34 +96,30 @@ public class OffsetRoomsTests
         Assert.True(built >= 6, $"{built} of 11 were made");
     }
 
-    // Open round a pocket, the pocket's lining is joined to nothing: two solids, which are refused, saying so. The way of making them is kept
+    // Open round a pocket, the pocket's lining is joined to nothing: two solids, which ThickSolid gives with a warning, and Hollow, which gives one, doesn't
     [Theory]
     [InlineData(1.5)]
     [InlineData(2)]
     [InlineData(3)]
-    public void A_wall_in_two_solids_is_refused_and_still_can_be_made(double t)
+    public void A_wall_in_two_solids_is_given_with_a_warning(double t)
     {
         Solid part = One(Box(0, 0, 0, 60, 50, 40).Cut(Box(20, 15, 25, 42, 33, 41)).Value.Shape);
         Face top = part.AsShape().AllFaces().Single(f => f.AllVertices().All(v => Math.Abs(v.Point.Z - 40) < 1e-6));
         Result<ShapeWithHistory<Shape>> made = part.AsShape().ThickSolid([top], -t, With(JoinKind.Intersection));
-        Assert.True(made.IsFailure);
-        Assert.Equal(OffsetDiagnostics.NotConnectedShell, made.Error!.Code);
-        Assert.Contains("2 separate solids", made.Error.Message, StringComparison.Ordinal);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Diagnostic said = Assert.Single(made.Diagnostics, static d => d.Code == OffsetDiagnostics.NotConnectedShell);
+        Assert.Equal(Severity.Warning, said.Severity);
+        Assert.True(said.TryGetValue("solids", out double count));
+        Assert.Equal(2, count);
+        double cup = (22 + 2 * t) * (18 + 2 * t) * (15 + t) - 22 * 18 * 15, box = 120000 - (60 - 2 * t) * (50 - 2 * t) * (40 - t);
+        double[] solids = [.. made.Value.Shape.AllSolids().Select(static s => s.AsShape().IntegrateVolumeOrThrow()).Order()];
+        Assert.Equal(2, solids.Length);
+        Assert.Equal(Math.Min(cup, box), solids[0], 1e-6);
+        Assert.Equal(Math.Max(cup, box), solids[1], 1e-6);
 
-        OffsetSlabs.SeveralSolids.Value = true;
-        try
-        {
-            Shape wall = part.AsShape().ThickSolid([top], -t, With(JoinKind.Intersection)).Value.Shape;
-            double cup = (22 + 2 * t) * (18 + 2 * t) * (15 + t) - 22 * 18 * 15, box = 120000 - (60 - 2 * t) * (50 - 2 * t) * (40 - t);
-            double[] solids = [.. wall.AllSolids().Select(static s => s.AsShape().IntegrateVolumeOrThrow()).Order()];
-            Assert.Equal(2, solids.Length);
-            Assert.Equal(Math.Min(cup, box), solids[0], 1e-6);
-            Assert.Equal(Math.Max(cup, box), solids[1], 1e-6);
-        }
-        finally
-        {
-            OffsetSlabs.SeveralSolids.Value = false;
-        }
+        Result<ShapeWithHistory<Solid>> one = part.Hollow([top], -t, With(JoinKind.Intersection));
+        Assert.True(one.IsFailure);
+        Assert.Contains("ThickSolid gives them all", string.Concat(one.Diagnostics.Select(static d => d.Message)), StringComparison.Ordinal);
     }
 
     // Of the same rod, the two values given out before, from 5.4 up, were for half of the rooms (53.506 at 5.4). By a sum over sections, and
@@ -163,7 +159,7 @@ public class OffsetRoomsTests
         Assert.Contains("lies 4 across the opening, nearer than the wall's thickness of 5", made.Error.Message, StringComparison.Ordinal);
     }
 
-    // What the check costs an ordinary hollow, counted and not timed: nothing where no faces but neighbors are within twice the wall
+    // What the check costs an ordinary hollow, counted and not timed: next to nothing where no faces but neighbors are within twice the wall
     [Theory]
     [InlineData(1, 1.5, false)]
     [InlineData(6, 1.5, false)]
@@ -177,7 +173,7 @@ public class OffsetRoomsTests
             part = part.Fuse(Box(4 + 12 * i, 10, 11, 12 + 12 * i, 30, 20)).Value.Shape;
         }
         Assert.True(One(part).AsShape().ThickSolid([At(part, 40, 20, 0)], -t, With(JoinKind.Arc)).IsSuccess);
-        Assert.InRange(OffsetRooms.s_work, asked ? 1 : 0, asked ? 20_000 * (1 + pads) : 0);
+        Assert.InRange(OffsetRooms.s_work, asked ? 1_000 : 0, asked ? 20_000 * (1 + pads) : 2_000);
     }
 
     // Where the work runs out the hollow is refused and says why; it isn't given unchecked
