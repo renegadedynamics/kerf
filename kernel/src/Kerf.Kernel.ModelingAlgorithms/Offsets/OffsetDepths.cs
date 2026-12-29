@@ -219,7 +219,8 @@ internal sealed class OffsetWalls(Shape input, Face[] kept, IReadOnlyCollection<
     /// <remarks><paramref name="inFront"/> (decision 89303) asks more of a mitre before it holds a point: that the point is not behind
     /// the surface of any face of the mitre's edge, as no point of a mitre is. Without it a point further from every face than the
     /// thickness is let off by any edge near enough whose faces' surfaces, run on, it lies behind. And that the edge has a mitre:
-    /// a seam has none, nor has an edge where the two faces run on smoothly, or where their walls overlap.</remarks>
+    /// a seam has none, nor has an edge where the two faces run on smoothly, or where their walls overlap. And that a wall carried on past an
+    /// opened edge is asked of only on the far side of that edge.</remarks>
     public double? Beyond(Point3D p, double allowed, bool inFront = false)
     {
         if (_from.To(p, out Face near) is not { } away || !(away > _asked + allowed)
@@ -341,10 +342,27 @@ internal sealed class OffsetWalls(Shape input, Face[] kept, IReadOnlyCollection<
         {
             return false;
         }
+        // The wall of a face is carried on past an opened edge, not from it back over the face
+        if (inFront && Open.Contains(of) && Sides.GetValueOrDefault(of, []) is [var side] && !IsPast((Edge)of, side, to.At, p, allowed))
+        {
+            return false;
+        }
         Shape on = to.Corner.IsDefault ? of : to.Corner;
         return to.At.DistanceTo(p) <= Meet(to.At, on) + allowed
             && Slabs(p, on, to.At) is ({ } least, { } most) && most <= _asked + allowed && (join != JoinKind.Arc || least >= -allowed)
             && (!inFront || join == JoinKind.Arc || InFront(p, on, to.At, allowed));
+    }
+
+    // Whether a point is on the far side of a face's edge from the face, by the face's plane at the edge's nearest point
+    private static bool IsPast(Edge edge, Face face, Point3D at, Point3D p, double allowed)
+    {
+        if (Tool.Curve(edge, out double first, out double last) is not { } curve || !curve.TryProjectNearest(at, out var foot) || Normal(face, at) is not { } normal)
+        {
+            return true;
+        }
+        curve.D1(Math.Clamp(foot.Parameter, first, last), out _, out Vector3D along);
+        Vector3D into = normal.Cross(along * (face.AllEdges().First(e => e.IsSame(edge)).Orientation == Orientation.Reversed ? -1 : 1));
+        return !(into.Magnitude > 1e-12) || (p - at).Dot(into) <= allowed * into.Magnitude;
     }
 
     // Whether the walls of an edge's faces can have a mitre: apart from an opening's edges, only where two faces' walls come apart there, at a

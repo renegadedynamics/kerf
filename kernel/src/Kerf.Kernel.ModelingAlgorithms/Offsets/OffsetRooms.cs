@@ -40,6 +40,9 @@ internal static class OffsetRooms
     // Points a side of a face, at least and at most, as far apart as half the thickness between; at most of a kept face's offset, where something was dropped
     private const int Fewest = 6, Most = 24, MostOwn = 12;
 
+    // Of the points of a face, those at which its wall is asked after, those climbed from, and those they are chosen from; the most steps of a climb
+    private const int Climbed = 2, Asked = 24, Tried = 12, Climb = 40;
+
     // The rounds the points are looked at in, those of each spread over every face
     private const int Rounds = 16;
 
@@ -98,6 +101,8 @@ internal static class OffsetRooms
         // The faces that run on smoothly from an opening have walls that go straight in from its edge (decision 75003), no measure of a thin one
         Face[] rounds = closely && openings.Count > 0 ? [.. OffsetWalls.Smooth(kept, openings)] : [];
         var held = new List<(Point3D From, Point3D At, Face Of)>();
+        var climbs = new List<Point3D>();
+        Bound[] shut = closely && distance < 0 ? [.. openings.Select(static o => new Bound(o))] : [];
         foreach (Face face in dropped)
         {
             Seed(face, 0, Most);
@@ -151,8 +156,101 @@ internal static class OffsetRooms
                 }
             }
         }
+        // A room narrower than the points are apart may lie between them: from the best of each face's, to where the walls are furthest
+        var seen = new List<Point3D>();
+        foreach (Point3D start in climbs)
+        {
+            Cancellation.ThrowIfRequested(cancellationToken);
+            if (work > budget)
+            {
+                return Spent();
+            }
+            if (Top(start) is { } top)
+            {
+                s_work = work;
+                return Said(top);
+            }
+        }
         s_work = work;
         return null;
+
+        // Up from a point, away from the nearest walls, to where they are furthest: the point there, where it proves a room lost
+        Point3D? Top(Point3D p)
+        {
+            double step = asked / 4, clear = Clear(p, step, out Vector3D away);
+            bool asking = true;
+            for (int k = 0; k < Climb && step > margin / 4 && work <= budget; k++)
+            {
+                if (asking && clear > asked + 3 * margin)
+                {
+                    asking = false;
+                    if (Ask(p) is { } known)
+                    {
+                        return known ? p : null;
+                    }
+                }
+                Point3D next = p + away * step;
+                if (away.Magnitude > 0.5 && Holds(within, next) && Clear(next, step, out Vector3D on) is var further && further > clear)
+                {
+                    (p, clear, away) = (next, further, on);
+                }
+                else
+                {
+                    step /= 2;
+                    clear = Clear(p, step, out away);
+                }
+            }
+            return clear > asked + 1.25 * margin && Ask(p) is true ? p : null;
+        }
+
+        // Whether a room at the point is lost, or there; null where it isn't told
+        bool? Ask(Point3D p)
+        {
+            if (seen.Exists(s => s.DistanceTo(p) < margin))
+            {
+                return false;
+            }
+            bool right = false;
+            if (Lies(p, ref right))
+            {
+                return true;
+            }
+            if (!right)
+            {
+                return null;
+            }
+            seen.Add(p);
+            return false;
+        }
+
+        // How far the nearest wall is from a point, and the way from those nearest. An opening counts as further by the thickness: the
+        // room beneath it comes up to it, and no further
+        double Clear(Point3D p, double band, out Vector3D away)
+        {
+            Bound[] walls = At(p).Bounds;
+            double least = double.PositiveInfinity;
+            Vector3D sum = default;
+            for (int pass = 0; pass < 2; pass++)
+            {
+                for (int i = 0; i < walls.Length + shut.Length; i++)
+                {
+                    bool lid = i >= walls.Length;
+                    Bound wall = lid ? shut[i - walls.Length] : walls[i];
+                    double more = lid ? asked : 0, limit = pass == 0 ? least : least + band / 2;
+                    double far = wall.To(p, limit - more, out Point3D foot, ref work) + more;
+                    if (pass == 0)
+                    {
+                        least = Math.Min(least, far);
+                    }
+                    else if (far <= limit && far - more > 1e-9)
+                    {
+                        sum += new Vector3D(foot, p) / (far - more);
+                    }
+                }
+            }
+            away = sum.Magnitude > 1e-6 ? sum / sum.Magnitude : default;
+            return least;
+        }
 
         Diagnostic Spent()
         {
@@ -319,6 +417,8 @@ internal static class OffsetRooms
             // Where the result has a face over an opening it may be shut, and elsewhere it is open
             bool elementary = surface.GetType() is SurfaceKind.Plane or SurfaceKind.Cylinder or SurfaceKind.Cone or SurfaceKind.Sphere or SurfaceKind.Torus;
             double outward = face.Orientation == Orientation.Reversed ? -1 : 1;
+            var some = new List<Point3D>();
+            int walled = 0;
             for (int i = 0; i < us; i++)
             {
                 for (int j = 0; j < vs; j++)
@@ -342,19 +442,26 @@ internal static class OffsetRooms
                     {
                         continue;
                     }
-                    if (At(isOpening ? on - normal * margin : on).Nearer(on, asked - margin / 2, ref work))
+                    // In another's wall no face of the result need be there, but the face's own wall must be
+                    if (closely && off != 0 && walled < Asked && (distance < 0 || openings.Count == 0) && !rounds.Any(r => r.IsSame(face)))
                     {
-                        // In another's wall, so no face of the result need be there, but its own wall must be
-                        if (closely && off != 0 && (distance < 0 || openings.Count == 0) && !rounds.Any(r => r.IsSame(face)))
-                        {
-                            held.Add((foot, foot + normal * (Math.Sign(off) * (asked - 3 * margin)), face));
-                        }
+                        walled++;
+                        held.Add((foot, foot + normal * (Math.Sign(off) * (asked - 3 * margin)), face));
                     }
-                    else
+                    if (closely && !isOpening)
+                    {
+                        some.Add(on);
+                    }
+                    if (!At(isOpening ? on - normal * margin : on).Nearer(on, asked - margin / 2, ref work))
                     {
                         seeds[(5 * i + 3 * j) % Rounds].Add((on, normal));
                     }
                 }
+            }
+            if (some.Count > 0)
+            {
+                climbs.AddRange(Enumerable.Range(0, Math.Min(some.Count, Tried)).Select(i => some[(int)((i + 0.5) * some.Count / Math.Min(some.Count, Tried))])
+                    .Select(p => (At: p, Clear: Clear(p, 0, out _))).OrderByDescending(static p => p.Clear).Take(Climbed).Select(static p => p.At));
             }
 
             int Count(double length) => (int)Math.Clamp(Math.Ceiling(length / (asked / 2)), Fewest, most);
@@ -547,6 +654,59 @@ internal static class OffsetRooms
             work += Bounded;
             return _surface.TryProjectNearest(p, out var foot) && foot.Point.DistanceTo(p) <= by
                 && (_within ??= new FClass2d(face, Tolerances.Linear)).Perform(new Point2D(foot.U, foot.V)) != Containment.Out;
+        }
+
+        /// <summary>How far the face is from a point, with its nearest point; infinite where that is known to be over the limit. By its edges,
+        /// where that is nearest, only as near as the straight lines between points of them.</summary>
+        public double To(Point3D p, double limit, out Point3D foot, ref long work)
+        {
+            foot = p;
+            if (!_box.IsEmpty)
+            {
+                double x = Math.Max(0, Math.Max(_box.Minimum.X - p.X, p.X - _box.Maximum.X)), y = Math.Max(0, Math.Max(_box.Minimum.Y - p.Y, p.Y - _box.Maximum.Y)),
+                       z = Math.Max(0, Math.Max(_box.Minimum.Z - p.Z, p.Z - _box.Maximum.Z));
+                if (!(limit > 0) || x * x + y * y + z * z > limit * limit)
+                {
+                    return double.PositiveInfinity;
+                }
+            }
+            work += Bounded;
+            if (!_elementary)
+            {
+                work += _nearest is null ? Gridded : Grid;
+                return (_nearest ??= new OffsetNearest(face)).To(p, 0, out foot);
+            }
+            if (_surface.TryProjectNearest(p, out var at))
+            {
+                double away = at.Point.DistanceTo(p);
+                if (away > limit)
+                {
+                    return double.PositiveInfinity;
+                }
+                if ((_within ??= new FClass2d(face, Tolerances.Linear)).Perform(new Point2D(at.U, at.V)) != Containment.Out)
+                {
+                    foot = at.Point;
+                    return away;
+                }
+            }
+            double least = double.PositiveInfinity;
+            Point3D[] rim = _rim ??= [.. Rim(face)];
+            // Each edge's points are together, and there is no line from one edge's last to the next's first
+            for (int i = 0; i + 1 < rim.Length; i++)
+            {
+                if (i % (Along + 1) == Along)
+                {
+                    continue;
+                }
+                Vector3D line = new(rim[i], rim[i + 1]);
+                double square = line.Dot(line);
+                Point3D near = square > 0 ? rim[i] + line * Math.Clamp(new Vector3D(rim[i], p).Dot(line) / square, 0, 1) : rim[i];
+                if (near.DistanceSquaredTo(p) is var d && d < least)
+                {
+                    (least, foot) = (d, near);
+                }
+            }
+            return Math.Sqrt(least);
         }
 
         public bool Within(Point3D p, double than, ref long work)
