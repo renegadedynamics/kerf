@@ -95,7 +95,11 @@ public class Cone : BasePartObject
         : base(() => bottomRadius == 0 && topRadius == 0
                    ? throw new LayerArgumentException("A cone of radii 0 and 0 is a line: one of its radii must be above 0.")
                    : Failures.Building(() => "cone", () => ShapeBuilders.ConeSolid(bottomRadius, topRadius, height, angle: Angle.FromDegrees((sweepAngle?.Degrees ?? 360))))
-                       .Plainly("a whole cone", sweepAngle is null, bottomRadius, topRadius, height), placement, align ?? Centered)
+                       .Plainly(ShapeBuilders.IsWhole(sweepAngle) ? "a whole cone" : "part of a cone",
+                                // Pointed, it is no sharper than one in a hundred
+                                Math.Min(bottomRadius, topRadius) > 0 || Math.Max(bottomRadius, topRadius) >= 0.01 * height,
+                                (bottomRadius == 0 ? topRadius : bottomRadius) * ShapeBuilders.Spread(sweepAngle), (topRadius == 0 ? bottomRadius : topRadius) * ShapeBuilders.Spread(sweepAngle),
+                                Math.Max(bottomRadius, topRadius), height), placement, align ?? Centered)
     {
         (BottomRadius, TopRadius, Height, SweepAngle, Align) = (bottomRadius, topRadius, height, sweepAngle ?? Angle.FromDegrees(360), align ?? Centered);
     }
@@ -134,7 +138,7 @@ public class Cylinder : BasePartObject
     /// <remarks>Left null, <paramref name="sweepAngle"/> 360° (2π radians).</remarks>
     public Cylinder(double radius, double height, Angle? sweepAngle = null, Placement? placement = null, Alignment? align = null)
         : base(() => Failures.Building(() => "cylinder", () => ShapeBuilders.CylinderSolid(radius, height, angle: Angle.FromDegrees((sweepAngle?.Degrees ?? 360))))
-                       .Plainly("a whole cylinder", sweepAngle is null, radius, height), placement, align ?? Centered)
+                       .Plainly(ShapeBuilders.IsWhole(sweepAngle) ? "a whole cylinder" : "part of a cylinder", radius, radius * ShapeBuilders.Spread(sweepAngle), height), placement, align ?? Centered)
     {
         (Radius, Height, SweepAngle, Align) = (radius, height, sweepAngle ?? Angle.FromDegrees(360), align ?? Centered);
     }
@@ -172,7 +176,8 @@ public class Sphere : BasePartObject
     public Sphere(double radius, Angle? minLatitude = null, Angle? maxLatitude = null, Angle? sweepAngle = null, Placement? placement = null,
                   Alignment? align = null)
         : base(() => Failures.Building(() => "sphere", () => ShapeBuilders.SphereSolid(radius, minLatitude: Angle.FromDegrees((minLatitude?.Degrees ?? -90)), maxLatitude: Angle.FromDegrees((maxLatitude?.Degrees ?? 90)), sweepAngle: Angle.FromDegrees((sweepAngle?.Degrees ?? 360))))
-                       .Plainly("a whole ball", minLatitude is null && maxLatitude is null && sweepAngle is null, radius), placement,
+                       .Plainly(ShapeBuilders.IsWhole(sweepAngle) && minLatitude is null && maxLatitude is null ? "a whole ball" : "part of a ball",
+                                radius, radius * ShapeBuilders.Spread(sweepAngle) * ShapeBuilders.Between(minLatitude?.Degrees ?? -90, maxLatitude?.Degrees ?? 90)), placement,
                align ?? Centered)
     {
         (Radius, MinLatitude, MaxLatitude, SweepAngle, Align) = (radius, minLatitude ?? Angle.FromDegrees(-90), maxLatitude ?? Angle.FromDegrees(90), sweepAngle ?? Angle.FromDegrees(360), align ?? Centered);
@@ -233,7 +238,8 @@ public class Torus : BasePartObject
         : base(() => Failures.Building(() => "torus", () => TorusSolid(majorRadius, minorRadius, startAngle: minorStartAngle, endAngle: Angle.FromDegrees((minorEndAngle?.Degrees ?? 360)),
                                                                    majorAngle: Angle.FromDegrees((majorAngle?.Degrees ?? 360))))
                        // Its tube clear of its own middle: one that reaches it passes through itself
-                       .Plainly("a whole ring", minorStartAngle.Degrees == 0 && minorEndAngle is null && majorAngle is null, majorRadius, minorRadius, majorRadius - minorRadius),
+                       .Plainly(ShapeBuilders.IsWhole(majorAngle) ? "a whole ring" : "part of a ring", minorStartAngle.Degrees == 0 && minorEndAngle is null,
+                                majorRadius, minorRadius, (majorRadius - minorRadius) * ShapeBuilders.Spread(majorAngle)),
                placement, align ?? Centered)
     {
         (MajorRadius, MinorRadius, MinorStartAngle, MinorEndAngle, MajorAngle, Align) =
@@ -325,7 +331,9 @@ public class Wedge : BasePartObject
             zmax = zmin;
         if (xmin > xmax || zmin > zmax)
             throw new LayerArgumentException($"A wedge's top must have its least before its most: along {(xmin > xmax ? "X" : "Z")} it runs from {Formatting.Number(xmin > xmax ? xmin : zmin)} (topMinimum) to {Formatting.Number(xmin > xmax ? xmax : zmax)} (topMaximum).", "topMinimum");
-        return Failures.Building(() => "wedge", () => WedgeSolid(xsize, ysize, zsize, xmin, zmin, xmax, zmax));
+        return Failures.Building(() => "wedge", () => WedgeSolid(xsize, ysize, zsize, xmin, zmin, xmax, zmax))
+                       .Plainly("a wedge", ShapeBuilders.OrdinaryWedge(xsize, xmin, xmax, ysize) && ShapeBuilders.OrdinaryWedge(zsize, zmin, zmax, ysize),
+                                xsize, ysize, zsize, xmax > xmin ? xmax - xmin : xsize, zmax > zmin ? zmax - zmin : zsize);
     }
 
     /// <summary>The size along X.</summary>
