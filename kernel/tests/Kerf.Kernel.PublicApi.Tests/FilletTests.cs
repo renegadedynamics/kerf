@@ -199,11 +199,14 @@ public class FilletTests
         Assert.InRange(chamfer.Error.Shapes.Length, 1, edges.Length);
         Assert.All(chamfer.Error.Shapes, shape => Assert.Contains(edges, edge => edge.IsSame(shape.As<Edge>())));
 
-        // Past the cut faces' quarter circles of 5 it's refused before ChFi3d, naming those three (decision 1985)
+        // Past the cut faces, quarter discs of 5, it's refused before ChFi3d, naming an edge and the face too narrow for it (decision 89624). No length is given: 5, said
+        // till then, doesn't build (89604)
         Result<ShapeWithHistory<Shape>> past = cut.Chamfer(edges, 6);
         Assert.Equal(new DiagnosticCode("fillet.too-large"), past.Error!.Code);
-        Assert.Contains("the most that fits is 5,", past.Error.Message, StringComparison.Ordinal);
-        Assert.Equal(3, past.Error.Shapes.Length);
+        Assert.Contains("a face beside the edge is too narrow for it", past.Error.Message, StringComparison.Ordinal);
+        Assert.False(past.Error.TryGetValue(DiagnosticValue.Limit, out _));
+        Assert.Contains(past.Error.Shapes, shape => edges.Any(edge => edge.IsSame(shape)));
+        Assert.True(cut.Chamfer(edges, 5).IsFailure);
     }
 
     [Fact]

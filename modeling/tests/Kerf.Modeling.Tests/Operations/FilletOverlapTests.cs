@@ -106,6 +106,10 @@ public class FilletOverlapTests
         Edge end = At(part, 12, static p => Math.Abs(p.X) < 1e-6).Single();
         Result<Part> made = Chamfer(part, [end, .. At(part, 12, Foot)], 3);
         Assert.True(made.IsFailure);
+        Assert.Contains("it meets the chamfer of", made.Error!.Message, StringComparison.Ordinal); // the face between them has run out (kernel decision 89621)
+
+        // Told to go on past it, they're refused for the overlap
+        made = Chamfer(part, [end, .. At(part, 12, Foot)], 3, options: new Kerf.Fillets.ChamferOptions { NarrowFaces = Kerf.Fillets.NarrowFaceChamfer.Continue });
         Assert.Contains("Try a smaller length", made.Error!.Message, StringComparison.Ordinal);
         Assert.True(Chamfer(part, [end, .. At(part, 12, Foot)], 2.8).IsSuccess);
     }
@@ -216,6 +220,8 @@ public class FilletOverlapTests
         Part part = Rounded(60, 40, 8, 10) + Rounded(57.6, 37.6, 6.8, 25);
         Result<Part> made = Chamfer(part, At(part, 10, static _ => true), 1);
         Assert.True(made.IsFailure);
+        Assert.Contains("it meets the chamfer of", made.Error!.Message, StringComparison.Ordinal);
+        made = Chamfer(part, At(part, 10, static _ => true), 1, options: new Kerf.Fillets.ChamferOptions { NarrowFaces = Kerf.Fillets.NarrowFaceChamfer.Continue });
         Assert.Contains("Try a smaller length", made.Error!.Message, StringComparison.Ordinal);
     }
 

@@ -86,9 +86,12 @@ public class FilletChamferPieceTests
         Assert.Contains("past the ends of BOTH faces", Assert.Single(made.Diagnostics, d => d.Code == Kerf.Fillets.FilletDiagnostics.PastFaceEnd).Message);
 
         // The chamfer of 2.5 would take the whole section for x ≥ 35, removing the part's end: refused (Kerf decision 3609)
-        var chamfered = Chamfer(fin, AlongX(fin, 0, 10), 2.5);
+        var chamfered = Chamfer(fin, AlongX(fin, 0, 10), 2.5, options: new Kerf.Fillets.ChamferOptions { NarrowFaces = Kerf.Fillets.NarrowFaceChamfer.Continue });
         Assert.False(chamfered.IsSuccess);
         Assert.Contains("removing the part's end", chamfered.Error!.Message);
+
+        // And by default as the faces are too narrow for it (89624)
+        Assert.Contains("runs out from", Chamfer(fin, AlongX(fin, 0, 10), 2.5).Error!.Message);
     }
 
     // A shallow dimple, r 0.3 and 0.3 deep, wholly inside what the round or chamfer takes away: ChFi3d deletes its faces, and where

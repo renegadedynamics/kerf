@@ -224,6 +224,56 @@ public class ChamferNarrowTests
         Judged(o => part.Chamfer([Near(part, 15, 0, 12)], 2, o), null);
     }
 
+    // A top 8 wide in pieces, fused without simplifying: a seam between two faces in one plane is no end of either, along the edge, aslant or across
+    [Theory]
+    [InlineData("along")]
+    [InlineData("aslant")]
+    [InlineData("across")]
+    public void A_face_split_by_a_seam_is_as_wide_as_the_whole(string seam)
+    {
+        var raw = new BooleanOptions { Simplify = false };
+        Shape part = seam switch
+        {
+            "along" => Block(0, 0, 0, 30, 3, 12).Fuse(Block(0, 3, 0, 30, 8, 12), raw).Value.Shape,
+            "aslant" => Tapered(1, 6, 12).Fuse(Prism(12, (0, 1), (30, 6), (30, 8), (0, 8)), raw).Value.Shape,
+            _ => Block(0, 0, 0, 14, 8, 12).Fuse(Block(14, 0, 0, 30, 8, 12), raw).Value.Shape,
+        };
+        Assert.Equal(2, part.AllFaces().Count(static f => f.AllVertices().All(static v => v.Point.Z > 11.9)));
+        foreach (double d in new[] { 2.0, 5, 8 })
+        {
+            Judged(o => part.Chamfer(Top(part), d, o), null, 2880 - (15 * d * d));
+        }
+    }
+
+    // And a top that does narrow is found so through a seam across it
+    [Fact]
+    public void A_seam_across_a_top_that_narrows_hides_nothing()
+    {
+        Shape part = Prism(12, (0, 0), (15, 0), (15, 5), (0, 8)).Fuse(Prism(12, (15, 0), (30, 0), (30, 2), (15, 5)), new BooleanOptions { Simplify = false }).Value.Shape;
+        Judged(o => part.Chamfer(Top(part), 2, o), null, 1800 - 60);
+        Judged(o => part.Chamfer(Top(part), 6, o), 2, 1800 - Taken(8, 2, 12, 6), 1e-3);
+    }
+
+    // An edge along y = 0 at the top: a chamfer runs on over a seam that parts it from the next. (Both asked at once don't build past 2 or at 8, on 0.13.1 either)
+    private static Edge[] Top(Shape part) => [part.AllEdges().First(static e => e.AllVertices().All(static v => Math.Abs(v.Point.Y) < 1e-9 && v.Point.Z > 11.9))];
+
+    // Two flats at a right angle, the lying one's front face narrowing to 1: its front edge chamfered with the root, which ends there too, and the front's other edge left sharp.
+    // The corner is a patch and the face runs out, and each is said
+    [Fact]
+    public void A_patched_corner_and_a_face_that_runs_out_are_both_warned_of()
+    {
+        Shape part = Face.FromWire(Wire.Polygon([new(0, 0, 0), new(40, 0, 0), new(40, 0, -1), new(-8, 0, -8), new(-8, 0, 40), new(0, 0, 40)], closed: true).Value, planarOnly: true).Value.Extrude(new Vector3D(0, -30, 0)).Value.Shape;
+        Edge[] edges = [Near(part, 20, 0, 0), Near(part, 0, -15, 0)];
+        Diagnostic refused = part.Chamfer(edges, 2).Error!;
+        Assert.Equal(FilletDiagnostics.TooLarge, refused.Code);
+        Assert.True(refused.TryGetValue(DiagnosticValue.Limit, out double fits), refused.Message);
+        Assert.Equal(1, fits, 1e-6);
+        Result<ShapeWithHistory<Shape>> made = part.Chamfer(edges, 2, GoOn);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Single(made.Diagnostics, static d => d.Code == FilletDiagnostics.PastFaceEnd);
+        Assert.Single(made.Diagnostics, static d => d.Code == FilletDiagnostics.CornerPatched);
+    }
+
     // Past a pocket's floor, whatever its shape: 5 deep and flat, 5 falling to 8, 5 and then 10, and round. All by the one rule, and refused either way
     [Theory]
     [InlineData("flat", 5.01, 5)]
