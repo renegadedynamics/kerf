@@ -130,22 +130,14 @@ public static class ResultChecks
         };
     }
 
-    /// <summary>
-    /// Each face with an outline that doesn't close, and the corner where: a corner an outline's edges end at an odd
-    /// number of times, each edge as often as the outline lists it, so that a slit, passed along both ways, counts twice.
-    /// </summary>
-    /// <remarks>
-    /// An edge of no length counts only where it joins two corners; those that only lie in the face (its internal ones,
-    /// <paramref name="inside"/>) bound nothing and are passed over; an outline with an edge that has no end somewhere (an endless plane's) isn't asked. The validity check asks the same, of
-    /// the results it is run on. <paramref name="any"/> is whether there was an outline to ask: a mesh's face has none.
-    /// </remarks>
+    // Each face with an outline that doesn't close, and the corner where. The validity check asks the same, of the results it is run on. Any is whether there was
+    // an outline to ask
     private static List<(Shape Face, Shape Corner)> OpenOutlines(Shape shape, out double loosest, out bool inside, out bool any)
     {
         loosest = 0;
         inside = any = false;
         var open = new List<(Shape, Shape)>();
         var seen = new HashSet<TShape>(ReferenceEqualityComparer.Instance);
-        var ends = new Dictionary<Shape, int>(ShapeComparer.Same);
         for (var faces = new Explorer(shape, ShapeKind.Face); faces.More(); faces.Next())
         {
             Shape face = faces.Current();
@@ -153,85 +145,14 @@ public static class ResultChecks
             {
                 continue;
             }
-            for (var wires = new Iterator(face); wires.More(); wires.Next())
+            OutlineFacts its = FaceFacts.Of(face).Outline;
+            (loosest, inside, any) = (Math.Max(loosest, its.Loosest), inside || its.Inside, any || its.Any);
+            foreach (Shape corner in its.Open)
             {
-                Shape wire = wires.Value();
-                if (wire.Type != ShapeKind.Wire)
-                {
-                    continue;
-                }
-                ends.Clear();
-                bool endless = false;
-                for (var edges = new Iterator(wire); edges.More(); edges.Next())
-                {
-                    Shape edge = edges.Value();
-                    if (edge.Type != ShapeKind.Edge)
-                    {
-                        continue;
-                    }
-                    any = true;
-                    if (Tool.Degenerated((Edge)edge))
-                    {
-                        // At a cone's tip it may join two corners that lie at one place, and then the outline goes on from the other
-                        if (edge.Orientation is Orientation.Forward or Orientation.Reversed)
-                        {
-                            Shape[] tips = [.. Corners(edge)];
-                            if (tips.Length == 2 && !tips[0].IsSame(tips[1]))
-                            {
-                                Count(tips[0]);
-                                Count(tips[1]);
-                            }
-                        }
-                        continue;
-                    }
-                    loosest = Math.Max(loosest, Tool.Tolerance((Edge)edge));
-                    int met = 0;
-                    bool bounds = edge.Orientation is Orientation.Forward or Orientation.Reversed;
-                    inside |= !bounds;
-                    for (var corners = new Iterator(edge); corners.More(); corners.Next())
-                    {
-                        Shape corner = corners.Value();
-                        if (corner.Type != ShapeKind.Vertex)
-                        {
-                            continue;
-                        }
-                        loosest = Math.Max(loosest, Tool.Tolerance((Vertex)corner));
-                        if (bounds && corner.Orientation is Orientation.Forward or Orientation.Reversed)
-                        {
-                            Count(corner);
-                            met++;
-                        }
-                    }
-                    endless |= bounds && met < 2;
-                }
-                if (endless)
-                {
-                    continue;
-                }
-                foreach ((Shape corner, int times) in ends)
-                {
-                    if (times % 2 != 0)
-                    {
-                        open.Add((face, corner));
-                        break;
-                    }
-                }
+                open.Add((face, corner));
             }
         }
         return open;
-
-        void Count(Shape corner) => ends[corner] = ends.GetValueOrDefault(corner) + 1;
-
-        static IEnumerable<Shape> Corners(Shape edge)
-        {
-            for (var corners = new Iterator(edge); corners.More(); corners.Next())
-            {
-                if (corners.Value() is { Type: ShapeKind.Vertex, Orientation: Orientation.Forward or Orientation.Reversed } corner)
-                {
-                    yield return corner;
-                }
-            }
-        }
     }
 
     // Two faces that go through each other, one of them the operation's
