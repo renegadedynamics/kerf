@@ -213,7 +213,8 @@ public sealed record FilletTolerances
 /// <summary>How a 3D fillet is built (OCCT's <c>BRepFilletAPI_MakeFillet</c>).</summary>
 public sealed record FilletOptions
 {
-    /// <summary>Check the result, and fail with <c>kerf.invalid-result</c>, carrying it, if it isn't valid: true by default.</summary>
+    /// <summary>Check the result, and fail with <c>kerf.invalid-result</c>, carrying it, if it isn't valid: true by default.
+    /// <see cref="Kerf.Fillets.TightCorners.Collapse"/> is applied, and checks what it makes, whatever this says.</summary>
     public bool CheckResult { get; init; } = true;
 
     /// <summary>The defaults: rational fillets, C1 inside.</summary>
@@ -240,7 +241,8 @@ public sealed record FilletOptions
 
     /// <summary>What to do where the edges run round a convex arc of a planar face, its wall square to it, whose radius is less than the
     /// fillet's: refuse (the default), saying the most that fits, or collapse the corner: the arc is used up, and the rounds of the walls
-    /// beside it are carried on until they meet (docs/fillet-corners.md). Where no corner is tight it changes nothing.</summary>
+    /// beside it are carried on until they meet (docs/fillet-corners.md). Where no corner is tight it changes nothing. As with a chamfer's,
+    /// collapsing is applied whatever <see cref="CheckResult"/> says.</summary>
     public TightCorners TightCorners { get; init; } = TightCorners.Refuse;
 }
 

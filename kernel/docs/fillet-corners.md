@@ -67,7 +67,9 @@ Between the feet each line has (1 − π/4) R² a unit of length, as ever.
 | Walls no higher than R; a face between two chains with no room for both; anything else of the part in what the rounds take or fill | Refused |
 
 A refusal is the default's, `fillet.too-large` with the most that fits, and says what stopped the collapse. The option is asked at
-the one place where the default refuses a radius at a bend, so where the default builds, it does nothing at all. With `Refuse`
+the one place where the default refuses a radius at a bend, so where the default builds, it does nothing at all. The one
+exception is `CheckResult = false`: the default then doesn't look for bends and may build a wrong shape past one (rounds 4 and 6 mm
+off their ball's were measured), where `Collapse` still collapses the corner or refuses, as the chamfer's does. With `Refuse`
 nothing changes but that refusal's message, which says that `Collapse` may build the fillet where the walls, the corners and the room
 between them are what it needs. Nothing is built to say so, so something else of the part in the way can still stop it. `MeasureRounds` measures nothing on a collapsed fillet: over the corner there is no ball to measure
 against, and its faces are exact.

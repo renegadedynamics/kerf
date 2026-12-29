@@ -326,6 +326,26 @@ public class FilletTightCornersTests
         }
     }
 
+    [Theory]
+    [InlineData(5, true)]
+    [InlineData(10, false)]
+    public void Collapsed_or_refused_whatever_CheckResult_says(double radius, bool fits)
+    {
+        // The default, told not to check, builds past the bend what no ball leaves; past the walls' room the option refuses
+        double[] radii = [2, 2, 2, 2];
+        Shape box = Prism(Rectangle(40, 20), radii, 0, 20);
+        Result<ShapeWithHistory<Shape>> made = box.Fillet(At(box, 20), radius, Collapse with { CheckResult = false });
+        Assert.Equal(fits, made.IsSuccess);
+        if (fits)
+        {
+            Right(box, made, -Rounds(Rectangle(40, 20), radii, radius), 18);
+        }
+        else
+        {
+            Assert.Contains("TightCorners.Collapse doesn't build it here", made.Error!.Message, StringComparison.Ordinal);
+        }
+    }
+
     [Fact]
     public void A_round_on_the_wall_under_the_tops()
     {
