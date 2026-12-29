@@ -2253,6 +2253,11 @@ rounded box's edges do or a fin thinner than twice the distance, passes. Where n
 no more than about 120 times the faces' tolerance) the operation succeeds with the warning `offset.unverified`, raised
 in the warnings scope, rather than as if it had been checked.
 
+An edge of the result with a tolerance larger than the distance is measured against the faces it bounds, and one that really
+lies off them fails with `kerf.invalid-result`, saying how far and where (kernel decision 89901). Two bosses on a block, their
+centres 1.5 radii apart, hollowed by 4.9 with mitred joins came back as 148,136.25 where 141,290.22 is right. A tolerance that
+large on an edge that does lie on its faces is no fault, and only warns (`kerf.tolerance-grown`).
+
 A wall ends at its openings, so its points are tried only where their way along the normal stays clear of each opening:
 of a flat opening's plane, of any other opening's box grown by the thickness. A wall around a flat opening is tried
 however near the opening (a plate 1 thick hollowed by 1 with its top open, every face within 1 of the opening); faces
