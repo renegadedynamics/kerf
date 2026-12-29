@@ -366,8 +366,8 @@ internal static partial class FilletLimits
             {
                 throw new NotBuiltException("the round's face couldn't be found in the result");
             }
-            ClearLens(solid, gone, result, after, round, now, spec.Edge);
-            ClearFill(result, round, now, spec.Edge);
+            List<Face> rest = ClearLens(solid, gone, result, after, round, now, spec.Edge);
+            ClearFill(result, round, now, spec.Edge, rest);
             lens += LensVolume(round);
             (double off, double bend) = MeasuredRound(after, round, now);
             double allowed = Math.Max(1e-7, 1e-9 * spec.Radius);

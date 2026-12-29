@@ -834,6 +834,97 @@ public class CurvatureFilletTests
         }
     }
 
+    /// <summary>A closed void by an outside edge: whole in the corner taken off, partly in it, or whole in what stays.</summary>
+    [Theory]
+    [InlineData(1.2, false)]
+    [InlineData(2.4, false)]
+    [InlineData(3.2, true)]
+    public void A_void_in_the_corner_taken_off_is_refused(double depth, bool builds)
+    {
+        Shape Ball(double x, double z) => Primitives.Sphere(0.4, new Frame3D(new Point3D(x, 10, z), Direction3D.UnitZ, Direction3D.UnitX)).Value.Shape;
+        Shape part = Cut(Box(0, 0, 0, 20, 20, 20), Ball(depth * Half, 20 - depth * Half));
+        Result<ShapeWithHistory<Shape>> result = part.Fillet([EdgeAt(part, new Point3D(0, 1, 20))], 6, Curved);
+        if (builds)
+        {
+            Built(part, Volume(part) - Area * 36 * 20, result);
+        }
+        else
+        {
+            Assert.True(result.IsFailure);
+        }
+    }
+
+    /// <summary>A thin slot along the edge from the wall the edge ends at, whole in the corner taken off: it goes with the corner, and nothing of it is left.</summary>
+    [Fact]
+    public void A_slot_in_the_corner_taken_off_goes_with_it()
+    {
+        Shape part = Cut(Box(0, 0, 0, 20, 20, 20), Box(0.8, -1, 19.2, 0.8054, 4.45, 19.2087));
+        Built(part, 8000 - Area * 36 * 20, part.Fillet([EdgeAt(part, new Point3D(0, 10, 20))], 6, Curved));
+    }
+
+    public static TheoryData<double, double, double> SlotsFromTheWall()
+    {
+        TheoryData<double, double, double> slots = [];
+        foreach (double size in new[] { 0.5, 1, 1.5, 2 })
+        {
+            foreach (double from in new[] { 0.2, 0.5, 1.2, 2, 3 })
+            {
+                foreach (double start in new[] { 0.0, -1 })
+                {
+                    slots.Add(size, from, start);
+                }
+            }
+        }
+        return slots;
+    }
+
+    /// <summary>
+    /// A square slot shut in along the edge, from the wall the edge ends at or from 1 inside that wall: whole in the corner taken off, half in it, or clear of it. The circular round leaves the
+    /// slot's shell standing outside the solid and says nothing. What is right is the plain part rounded first and the slot cut from it after.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(SlotsFromTheWall))]
+    public void A_slot_from_the_wall_the_round_ends_on_is_refused_or_right(double size, double from, double start)
+    {
+        Shape body = Fused(Box(0, 0, 0, 40, 30, 30), Box(-6, -10, -10, 0, 30, 30)), slot = Box(start, from, from, 9, from + size, from + size);
+        Shape part = Cut(body, slot);
+        Result<ShapeWithHistory<Shape>> result = part.Fillet([EdgeAt(part, new Point3D(20, 0, 0))], 5, Curved);
+        if (result.IsFailure)
+        {
+            return;
+        }
+        Shape first = body.Fillet([EdgeAt(body, new Point3D(20, 0, 0))], 5, Curved).Value.Shape;
+        Built(part, Volume(Cut(first, slot)), result);
+    }
+
+    /// <summary>A slot shut in along the whole edge, from inside one wall to inside another: no corner of it is within the round's length.</summary>
+    [Theory]
+    [InlineData(0.2, 1.0, false)]
+    [InlineData(4, 1.0, true)]
+    public void A_slot_from_wall_to_wall_is_seen(double from, double size, bool builds)
+    {
+        Shape body = Fused(Fused(Box(0, 0, 0, 40, 30, 30), Box(-6, -10, -10, 0, 30, 30)), Box(40, -10, -10, 46, 30, 30));
+        Shape part = Cut(body, Box(-1, from, from, 41, from + size, from + size));
+        Result<ShapeWithHistory<Shape>> result = part.Fillet([EdgeAt(part, new Point3D(20, 0, 0))], 5, Curved);
+        if (builds)
+        {
+            Built(part, Volume(part) - Area * 25 * 40, result);
+        }
+        else
+        {
+            Assert.True(result.IsFailure);
+        }
+    }
+
+    /// <summary>The upright corner that a hollow L block's walls stand into its hollow with, rounded by more than the wall: the far corner of its rim has nothing to do with the round.</summary>
+    [Fact]
+    public void A_corner_far_beyond_the_edge_is_not_taken_for_a_void()
+    {
+        Shape Block(double inset, double low) => Cut(Box(inset, inset, low, 40 - inset, 30 - inset, 20 + inset), Box(20 - inset, 15 - inset, low - 1, 41, 31, 21 + inset));
+        Shape part = Cut(Block(0, 0), Block(3, 3));
+        Built(part, Volume(part) - Area * 5.4 * 5.4 * 17, part.Fillet([EdgeAt(part, new Point3D(17, 12, 11.5))], 5.4, Curved));
+    }
+
     /// <summary>A loose tube beside a boss, its flat foot 0.5 above the plate and its bore 0.5 clear of the round.</summary>
     [Fact]
     public void A_loose_tube_beside_the_round_may_stay()

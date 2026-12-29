@@ -332,7 +332,8 @@ internal static partial class FilletLimits
     // Nothing else of the solid in the lens between the circular round and the new one, or touching the new face: what makes the one solid the other with the lens
     // taken off or added. Of the solid given too: near its contacts the section leaves on what the arc takes off, and a hole that lay there, which the circular round
     // took off whole, would be filled (an inside corner's boss, taken away)
-    private static void ClearLens(Shape given, Face[] gone, Shape result, Neighbours neighbours, CurvatureRound round, Face now, Edge asked)
+    // Gives the faces of the round's solid that are neither it, nor beside it, nor at its ends
+    private static List<Face> ClearLens(Shape given, Face[] gone, Shape result, Neighbours neighbours, CurvatureRound round, Face now, Edge asked)
     {
         Shape owner = result.AllSolids().Select(static s => (Shape)s).FirstOrDefault(s => s.AllFaces().Any(f => f.IsSame(now)));
         if (owner.IsDefault)
@@ -379,6 +380,7 @@ internal static partial class FilletLimits
             return !(Held(there) is { } box && around is { } all && !box.Intersects(all.Enlarged(2 * Tolerance))) && !apart(there) && (lens.Any(l => Reaches(l, there)) || Reaches(made, there));
         }
 
+        var rest = new List<Face>();
         foreach (Face face in owner.AllFaces())
         {
             Cancellation.ThrowIfRequested();
@@ -394,6 +396,7 @@ internal static partial class FilletLimits
             {
                 throw new NotBuiltException(NearBy(face));
             }
+            rest.Add(face);
         }
 
         // The solid given: its own faces beside the round and at its ends are the same surfaces
@@ -450,6 +453,8 @@ internal static partial class FilletLimits
                 }
             }
         }
+
+        return rest;
 
         string NearBy(Face face) => $"something else of the part, {Kind(face)} at {LocalFrame.Said(Tool.Pnt(face.AllVertices() is [var v, ..] ? v : now.AllVertices()[0]), "G6")}, is in or near the space between the circular round and this one, or touches this one{Unread(face)}";
 
@@ -726,14 +731,11 @@ internal static partial class FilletLimits
 
     // An inside edge's round fills the space between it and the two faces. Another solid of a compound that stands in it, wholly or partly, would lie within this one
     // from then on, with nothing in either solid to show it. The space is bounded by the section and the sides themselves, and its ends drawn in by six times the tolerance (and by what the other solids' own tolerances are more),
-    // so that a solid that only touches the part where the round ends isn't in it; where the end isn't square to the edge the space is taken to the furthest of the end
-    private static void ClearFill(Shape result, CurvatureRound round, Face now, Edge edge)
+    // so that a solid that only touches the part where the round ends isn't in it; where the end isn't square to the edge the space is taken to the furthest of the end.
+    // An outside edge's round takes that same space off, and a face of the part still in it, as a slot's shut in between the walls the edge ends at, would be left standing outside the solid
+    private static void ClearFill(Shape result, CurvatureRound round, Face now, Edge edge, List<Face> rest)
     {
-        if (round.Convex)
-        {
-            return;
-        }
-        Shape[] others = [.. result.AllSolids().Select(static s => (Shape)s).Where(s => !s.AllFaces().Any(f => f.IsSame(now)))];
+        Shape[] others = round.Convex ? [.. rest] : [.. result.AllSolids().Select(static s => (Shape)s).Where(s => !s.AllFaces().Any(f => f.IsSame(now)))];
         if (others.Length == 0)
         {
             return;
@@ -759,13 +761,17 @@ internal static partial class FilletLimits
         wire.Add(EdgeOf(1, Exploration.LastVertex(section)));
         // The area, or its moment about the axis, swept from the corner round the outline: nothing by a straight side
         double area = Passed(0) + Over(t => (round.Section.At(t).At, round.Section.At(t).First)) - Passed(1);
-        Shape space = Sound(round, Swept(round, wire.Wire(), low, high), Math.Abs(area) * (high - low));
+        Shape? space = null;
         Func<Shape, bool> apart = Stretches(round, low, high, inset, [.. Side(0, 128).Reverse()], Side(1, 128));
         foreach (Shape other in others)
         {
             Cancellation.ThrowIfRequested();
-            if (!apart(other.Moved(round.Home)) && Reaches(space, other.Moved(round.Home)))
+            if (!apart(other.Moved(round.Home)) && Reaches(space ??= Sound(round, Swept(round, wire.Wire(), low, high), Math.Abs(area) * (high - low)), other.Moved(round.Home)))
             {
+                if (round.Convex)
+                {
+                    throw new NotBuiltException($"a void or a slot of the part, or another face of it, at {LocalFrame.Said(Tool.Pnt(other.AllVertices() is [var u, ..] ? u : now.AllVertices()[0]), "G6")}, lies in or near the corner the round would take off{Unread(other)}");
+                }
                 throw new NotBuiltException($"another solid, at {LocalFrame.Said(Tool.Pnt(other.AllVertices() is [var v, ..] ? v : now.AllVertices()[0]), "G6")}, stands in or near the space the round would fill, or touches the round{Unread(other)}");
             }
         }
