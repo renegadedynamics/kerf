@@ -73,6 +73,16 @@ public class HollowOpeningTests
         Assert.Equal(120000 - w * d * p - Math.PI * 16 * 25 - room, Made(block, t, join, Flat(block, 'z', 40, 1)).Volume, 1e-4);
     }
 
+    // A counterbored block with walls that leave no room: the counterbore's wall and its floor's meet in a mitre beneath its edge that takes in the
+    // corners of the block's slab of 0.6. Kerf left 0.058 mm³ hollow there, inside the wall
+    [Fact]
+    public void A_counterbore_whose_mitre_fills_the_room_leaves_no_hollow()
+    {
+        var part = Block(-14, -19.25, 0, 14, 19.25, 17) - new Cylinder(4, 80) - Placement.Translation(0, 0, 14) * new Cylinder(6.5, 10);
+        var made = Hollow(part, -8.2, new ModelOffsetOptions { Openings = [], Join = JoinKind.Intersection });
+        Assert.True(made.IsFailure || Math.Abs(made.Value.Volume - part.Volume) < 1e-6, made.IsFailure ? "" : $"{made.Value.Volume - part.Volume}");
+    }
+
     // A block 60 x 40 x 30, pockets sunk in its top
     private static Part Pocketed(double depth, params (double X0, double X1)[] pockets) =>
         pockets.Aggregate(Block(0, 0, 0, 60, 40, 30), (block, at) => block - Block(at.X0, 12, 30 - depth, at.X1, 28, 31));

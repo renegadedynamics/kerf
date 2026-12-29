@@ -66,7 +66,7 @@ internal static class ShellReferee
                                                      && (r.Others.Count == 0 || Nearest(r.Others, rims, p, depth, tolerance) is { } other
                                                          && other.D + 2 * other.Allowance + tolerance >= depth));
         // Each point measured off the thickness by more than the tolerance, with how far, paired with its point
-        var suspects = new List<(double Off, Point3D At)>();
+        var suspects = new List<(double Off, Point3D At, bool Near)>();
         // Faces that couldn't be sampled at all (their mesh failed) and don't lie on the input: none of their points is
         // known, which is no pass
         var unsampled = 0;
@@ -92,21 +92,22 @@ internal static class ShellReferee
                 continue;
             foreach (var (at, d, allowance, support) in measured)
                 if (support != OpeningEdge && Off(d + (Seams.Value?.CheapBias?.Invoke(at) ?? 0), support, depth, join) - 2 * allowance is var off && off > tolerance)
-                    suspects.Add((off, at));
+                    suspects.Add((off, at, d < depth));
         }
         // Mitred and inwards, a point further than the thickness is right in a mitre, as beside a step lower than the wall, whose upper face,
-        // and not its edge, is nearest: by the kernel's own rule of where a wall can be, which no point of a room is within (kernel decision 89304)
+        // and not its edge, is nearest: by the kernel's own rule of where a wall can be, which no point of a room is within (kernel decision 89304).
+        // A point nearer than the thickness is wrong in a mitre as anywhere: a hollow left inside the wall
         if (join == JoinKind.Intersection && thickness < 0 && suspects.Count > 0)
         {
             var mitred = OffsetVolumes.InMitres(input, thickness, openings, [.. suspects.Select(s => s.At)], tolerance);
-            suspects = [.. suspects.Where((_, i) => !mitred[i])];
+            suspects = [.. suspects.Where((s, i) => s.Near || !mitred[i])];
         }
         // A failure is said only as Kerf's proved distances find it: each suspect, worst first, measured again face by face.
         // One that no face's proof confirms (every measure failing, or the nearest an opening's edge) is no pass: the rest
         // are tried, and if any stays unconfirmed the shell is refused as unconfirmed (the re-review of b6afdc2b0: one
         // suspect proved right waved another through)
         var unconfirmed = 0;
-        foreach (var (_, at) in suspects.OrderByDescending(s => s.Off))
+        foreach (var (_, at, _) in suspects.OrderByDescending(s => s.Off))
         {
             (double D, double Allowance, ClosestFeatureKind Support)? confirmed = null;
             foreach (var f in faces)
