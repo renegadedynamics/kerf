@@ -175,7 +175,16 @@ public class ChamferLimitTests
                 Result<Part> refused = Chamfer(cylinder, edges, length);
                 Assert.Equal(ModelingDiagnostics.ChamferFailed, refused.Error!.Code);
                 Assert.Contains($"the most that fits is {most},", refused.Error.Message, StringComparison.Ordinal);
-                Assert.Contains($"the most that fits is {most},", Fillet(cylinder, edges, length).Error!.Message, StringComparison.Ordinal);
+                Result<Part> round = Fillet(cylinder, edges, length);
+                if (round.IsSuccess)
+                {
+                    // One rim's round goes on past the wall's foot, and says the same limit (kernel decision 88714)
+                    Assert.Single(edges);
+                    Assert.Equal(5, length);
+                    Assert.Contains(round.Diagnostics, d => d.Code == FilletDiagnostics.PastFaceEnd && d.TryGetValue(DiagnosticValue.Limit, out double limit) && Math.Abs(limit - 4) < 1e-8);
+                    continue;
+                }
+                Assert.Contains($"the most that fits is {most},", round.Error!.Message, StringComparison.Ordinal);
             }
 
             // Given back, it's the limit, which uses up the wall, and is built by a turned tool as a fillet is (unit 18E)

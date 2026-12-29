@@ -369,7 +369,7 @@ internal static partial class FilletLimits
     }
 
     // A coordinate in a message, its noise left out
-    private static string Tidy(double c) => Math.Round(c, 6).ToString("G6", CultureInfo.InvariantCulture);
+    private static string Tidy(double c) => (Math.Round(c, 6) + 0.0).ToString("G6", CultureInfo.InvariantCulture); // no minus nought
 
     private static string Edges(Edge[] edges)
     {
@@ -537,7 +537,7 @@ internal static partial class FilletLimits
             return FinishMixed(shape, cuts);
         }
         bool convex = cuts[0].Corner.IsConvex;
-        Shape? result = Boolean(convex ? new EngineCut() : new EngineFuse(), shape, [.. cuts.Select(static c => c.Tool())], out History? made, simplify: !convex);
+        Shape? result = Boolean(convex ? new EngineCut() : new EngineFuse(), shape, [.. cuts.Select(static c => c.Tool())], out History? made, simplify: !convex, keepSplits: true);
         if (result is null || result.Value.AllSolids().Length != 1)
         {
             return null;
@@ -547,8 +547,10 @@ internal static partial class FilletLimits
 
     // The arguments, less or with the tools; null if it fails. Serial unless asked: this runs inside one operation, on its thread.
     // A parallel Boolean gives the serial one's result, bit for bit (decision 580), and its loops carry the cancellation in force
+    // simplify: join the faces and edges the operation leaves split. keepSplits: but not those the shape itself came with, as the caller
+    // split them (decision 88717)
     private static Shape? Boolean(BooleanOperation operation, in Shape shape, IEnumerable<Shape> tools, out History? history, bool simplify = false,
-                                  bool parallel = false)
+                                  bool parallel = false, bool keepSplits = false, bool simplifyEdges = true)
     {
         history = null;
         var toolList = new NCollection_List<Shape>();
@@ -570,10 +572,61 @@ internal static partial class FilletLimits
         }
         if (simplify)
         {
-            operation.SimplifyResult();
+            operation.SimplifyResult(simplifyEdges, true, Precision.Angular(), keepSplits ? Splits(shape, operation.History()) : null);
         }
         history = operation.History() is { } made ? new History(made) : new History();
         return operation.Shape();
+    }
+
+    // What stands now for the edges between faces of the shape that lie on one surface, and the vertices between edges on one curve: those that
+    // joining the shape's own faces and edges alone makes one of. Null where there are none, as on most
+    private static HashSet<Shape>? Splits(in Shape shape, History? later)
+    {
+        var alone = new Kerf.Engine.Healing.Upgrade.UnifySameDomain(shape, true, true, true);
+        alone.Build();
+        if (alone.InternalHistory() is not { } joined)
+        {
+            return null;
+        }
+        HashSet<Shape>? kept = null;
+        Between(shape, ShapeKind.Edge, ShapeKind.Face);
+        Between(shape, ShapeKind.Vertex, ShapeKind.Edge);
+        return kept;
+
+        void Between(in Shape shape, ShapeKind kind, ShapeKind of)
+        {
+            var at = new Dictionary<Shape, List<Shape>>(ShapeHasher.Instance);
+            var all = new Kerf.Engine.Collections.IndexedSet<Shape>(ShapeHasher.Instance);
+            Exploration.MapShapes(shape, of, all);
+            foreach (Shape one in all)
+            {
+                // Only what has been changed can have been joined
+                IReadOnlyList<Shape> images = joined.Modified(one);
+                if (images.Count == 0)
+                {
+                    continue;
+                }
+                var bounds = new Kerf.Engine.Collections.IndexedSet<Shape>(ShapeHasher.Instance);
+                Exploration.MapShapes(one, kind, bounds);
+                foreach (Shape bound in bounds)
+                {
+                    List<Shape> known = at.TryGetValue(bound, out List<Shape>? had) ? had : at[bound] = [];
+                    if (images.Any(i => known.Any(k => k.IsSame(i))))
+                    {
+                        kept ??= new HashSet<Shape>(ShapeHasher.Instance);
+                        if (later?.Modified(bound) is { Count: > 0 } now)
+                        {
+                            kept.UnionWith(now);
+                        }
+                        else
+                        {
+                            kept.Add(bound);
+                        }
+                    }
+                    known.AddRange(images);
+                }
+            }
+        }
     }
 
     // Whether nothing of the shape lies under each stretch of a contact line, from just under it to this depth along the face's

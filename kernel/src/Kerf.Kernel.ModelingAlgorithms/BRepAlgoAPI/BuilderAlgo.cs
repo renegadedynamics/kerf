@@ -152,7 +152,10 @@ internal class BuilderAlgo : Algo
     /// <param name="unifyEdges">Controls the edges unification.</param>
     /// <param name="unifyFaces">Controls the faces unification.</param>
     /// <param name="angularTol">Angular criteria for tangency of edges and faces (Precision::Angular() by default).</param>
-    public void SimplifyResult(bool unifyEdges, bool unifyFaces, double angularTol)
+    public void SimplifyResult(bool unifyEdges, bool unifyFaces, double angularTol) => SimplifyResult(unifyEdges, unifyFaces, angularTol, null);
+
+    // kept: edges of the result to leave between their faces, and vertices to leave between their edges (Kerf, decision 88717)
+    internal void SimplifyResult(bool unifyEdges, bool unifyFaces, double angularTol, HashSet<Shape>? kept)
     {
         if (HasErrors)
         {
@@ -185,6 +188,10 @@ internal class BuilderAlgo : Algo
             unifier.SetAngularTolerance(angularTol);
             unifier.SetSafeInputMode(_nonDestructive);
             unifier.AllowInternalEdges(false);
+            if (kept is not null)
+            {
+                unifier.KeepShapes(kept);
+            }
             return unifier;
         }
     }
