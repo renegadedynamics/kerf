@@ -549,7 +549,7 @@ internal static partial class FilletLimits
     }
 
     // Whether an edge between two faces is concave: the second face's surface turns towards the first's outward side
-    private static bool IsConcave(Neighbours neighbours, Edge edge)
+    internal static bool IsConcave(Neighbours neighbours, Edge edge)
     {
         IReadOnlyList<Face> faces = neighbours.Faces(edge);
         if (faces.Count != 2)

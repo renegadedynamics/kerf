@@ -1090,7 +1090,7 @@ Kerf.Fillets.EdgeFillet.ToString			member	to fill
 Kerf.Fillets.FilletDiagnostics			type	
 Kerf.Fillets.FilletDiagnostics.ConflictingRadii			diagnostic	code fillet.conflicting-radii; new in 0.14.0 (lane VRF, decision 81102)
 Kerf.Fillets.FilletDiagnostics.ConnectionError			diagnostic	code fillet.connection-error; R1: new property for the inline code fillet.connexion-error
-Kerf.Fillets.FilletDiagnostics.CornerPatched			diagnostic	code fillet.corner-patched; new in 0.14.0 (decision 87301)
+Kerf.Fillets.FilletDiagnostics.CornerPatched			diagnostic	code fillet.corner-patched; new in 0.14.0 (decisions 87301 and 95101)
 Kerf.Fillets.FilletDiagnostics.Creased			diagnostic	R1: new property for the inline code fillet.creased
 Kerf.Fillets.FilletDiagnostics.Failed			diagnostic	code fillet.failed; was Kerf.Fillets.FilletOperations.Failed
 Kerf.Fillets.FilletDiagnostics.InterruptedByFault			diagnostic	code fillet.interrupted-by-fault; was Kerf.Fillets.FilletOperations.FaultInterrupted
