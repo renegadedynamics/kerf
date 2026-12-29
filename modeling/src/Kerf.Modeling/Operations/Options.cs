@@ -224,10 +224,16 @@ public sealed record ModelFilletOptions : IHoldsNoPlace
             : throw new LayerArgumentOutOfRangeException(nameof(value), value, "A fillet's tolerance must be finite and more than zero.");
     }
 
+    /// <summary>What to do where the edges run round a convex arc of a planar face, its wall square to it, whose radius is less than the
+    /// fillet's, as round a box's top whose upright edges are rounded by less: refuse (the default), saying the most that fits, or collapse
+    /// the corner, using the arc up and carrying the rounds beside it on until they meet. Where it can't be built, the refusal says why.
+    /// <see cref="Shape3DExtensions.FindMaximumFilletRadius"/> answers for the default.</summary>
+    public Kerf.Fillets.TightCorners TightCorners { get; init; } = Kerf.Fillets.TightCorners.Refuse;
+
     // The kernel's options for these, the tolerance the one given or the rule's for this radius on this part (decision 3704),
     // a default stated, but not by a search's tries, which build with the same (decision 86108)
     internal Kerf.Fillets.FilletOptions KernelFor(Shape part, double radius, bool state = true) =>
-        Shape3DExtensions.FilletOptionsFor(part, radius, Tolerance, state);
+        Shape3DExtensions.FilletOptionsFor(part, radius, Tolerance, state) with { TightCorners = TightCorners };
 }
 
 /// <summary>How <see cref="Operations.Revolve(IShape, Axis3D, Angle?, ModelRevolveOptions?)"/> revolves.</summary>

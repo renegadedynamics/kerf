@@ -2521,6 +2521,7 @@ public sealed record Kerf.Fillets.FilletOptions : IEquatable<FilletOptions>
   public Continuity InternalContinuity { get; init; }
   public FilletSurfaceForm SurfaceForm { get; init; }
   public FilletTolerances Tolerances { get; init; }
+  public TightCorners TightCorners { get; init; }
   public bool CheckResult { get; init; }
   public bool MeasureRounds { get; init; }
   public static FilletOptions Default { get; }

@@ -69,7 +69,8 @@ The kernel's own makers (`Wire.FromEdges`, `Edge.Line`, `Face.FromSurface`, `Sha
    with the most that fits; `part.FindMaximumChamferDistance(edges)` (and `FindMaximumFilletRadius`) finds it
    beforehand. One wider than a face beside its edge, anywhere along the edge, is refused too; to build it as if the face went
    on, pass `options: new ChamferOptions { NarrowFaces = NarrowFaceChamfer.Continue }`. To go past tight arcs anyway, `Chamfer(part, edges, length, options: new ChamferOptions { TightCorners
-   = TightCorners.Collapse })` collapses them to a point. Where OCCT's chamfer fails, Kerf's own construction runs
+   = TightCorners.Collapse })` collapses them to a point, and `Fillet(part, edges, radius, new ModelFilletOptions {
+   TightCorners = TightCorners.Collapse })` does the same for a fillet round a flat face with upright walls. Where OCCT's chamfer fails, Kerf's own construction runs
    under a counted work budget (raise it with `new ChamferOptions { WorkLimitScale = 4 }`); Kerf has no time limits, so
    bound the time with `using (Cancellation.Within(TimeSpan.FromSeconds(20))) { … }`, which throws
    `TimeLimitExceededException` past it. `ChamferOptions` and
