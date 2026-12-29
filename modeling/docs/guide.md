@@ -1845,6 +1845,9 @@ proud of the faces there. A pocket whose near wall runs along the edge counts as
 its limit the wall's distance from the edge. In 0.15.0 the default
 will change: the face's far edge will stay where it is, and today's way, where it moves in, will be an option. A wall wide enough at one end of the edge only
 (2 to 6 wide, radius 4, say) is rounded rightly all along, but without the warning.
+A chamfer has the warning wherever a face beside its edge is too narrow for it anywhere along the edge, saying where.
+Kerf doesn't judge the room along an edge that is neither straight nor circular, on a face that isn't flat, cylindrical or conical, past a seam where a
+face carries on smoothly as another, for `ChamferMode`s other than `ByDistances`, or with `CheckResult` off: such a chamfer may be built past a face's end without a word.
 
 **A chamfer stops where its edge ends.** Where that is at a wall, the wall's surface ends it; between two walls, the one
 the edge runs into most squarely. Beside some walls it can't be stopped yet, as one that reaches less far down beside the

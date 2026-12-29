@@ -369,7 +369,7 @@ internal static partial class FilletLimits
     }
 
     // A coordinate in a message, its noise left out
-    private static string Tidy(double c) => Math.Round(c, 6).ToString("G6", CultureInfo.InvariantCulture);
+    private static string Tidy(double c) => (Math.Round(c, 6) + 0.0).ToString("G6", CultureInfo.InvariantCulture); // no minus nought
 
     private static string Edges(Edge[] edges)
     {
