@@ -2046,6 +2046,42 @@ pin lower than the boss takes the pin in. Where Kerf can't tell whether two face
 tolerances, 2e-7 on most parts, of each other), or whether a feature that is gone was passed over whole, the part carries an
 `offset.unverified` warning naming the faces.
 
+**Faces divided, extended and untrimmed.** `SplitFaces(part, faces, by)` divides the faces given and changes nothing
+else, neither shape nor volume: by curves lying on them, or by the faces of anything else, where they meet as they stand.
+A curve must run right across a face or close on itself; one that ends inside it, or passes over it without lying on it,
+is refused (`modeling.not-split`), saying where. A shape that only touches a face, as a rod lying on it does, doesn't cut it.
+A face beside the cut whose edge the cut ends on is a new face of the same shape, with the same tags. A given face that isn't divided while another is keeps whole, with the warning `modeling.face-not-split`.
+Where a round face's seam lies makes no difference: one line along a tube doesn't divide its side, two do.
+Kerf looks for every crossing of free-form faces apart from the cut it makes, and refuses the split where it can't find them all. A cut thousands of times
+smaller than the faces can still be lost beside a good one where both faces are planes or round, as a post of radius 1e-4 through a rod of radius 10 was. A body given
+to split by that crosses a face and cuts nothing of it is warned of (`modeling.face-not-split`, saying which body and where). Not warned of: one body that crosses a face in
+several places and loses only a tiny one of them, or some very small cuts. Lost without a word in tests were cuts up to about 0.000006 across
+inside a face, and up to about 0.00002 across, or reaching no more than about 0.0000015 in, over its edge. Where only a corner or tip of a body pokes into a
+round face, the size grows with the part: found up to 0.0008 across on a rod of radius 10, and 0.0012 on a ball of radius 1,500. These are the largest found,
+not bounds. Where such a cut matters, split by that body alone: that is refused if it cuts nothing.
+A face fitted closely to many points can take long and then be refused: a post through a sheet of 25 x 25 points took 22 to 28 s, and a sheet of 130 spans
+20 to 110 s. Fit such a face more loosely, or split it by curves drawn on it.
+To draft one side of a parting line, split the face there and draft that piece alone. For a part read back from STEP, `Clean()` it and split its face again first: without that every piece
+leans, and nothing says so. (Splitting it again without `Clean()` is refused.) A draft of all the pieces of a face together, or of whole faces
+beside a divided one, is refused today (`modeling.draft-failed`): draft first, and split after.
+
+`ExtendSheet(sheet, edge, distance)` moves a free edge of a sheet out, its face going on along its own surface: a
+cylinder's end along its axis, its side round it. It takes the edges all of whose points can go the same length: a
+straight edge of a plane, an edge round the axis of a round surface, one along a cylinder, and an end or a side of a
+surface extruded square to its section. `UntrimFace(sheet, face)` fills a face's holes along its surface, all of them or
+those with an edge given. A hole whose edge another face uses, as every hole of a solid is, can't be filled in place:
+`UntrimFace(face)` gives a copy of the face on its own, filled.
+
+```csharp
+Part block = new Box(40, 30, 10, align: Align.Minimum);
+Face top = block.Faces().OrderBy(Axis3D.ZAxis).Last();
+Part marked = SplitFaces(block, [top], Placement.At(new Point3D(20, 15, 10)) * new Curve(new Circle(5).Edges())).Value;   // 7 faces, 12000
+Sketch sheet = new Rectangle(20, 10);
+Sketch longer = ExtendSheet(sheet, sheet.Edges().OrderBy(Axis3D.XAxis).Last(), 5).Value;                 // area 250
+Sketch holed = new Rectangle(20, 20).Subtract(new Circle(5)).Value;
+Sketch whole = UntrimFace(holed, holed.Faces()[0]).Value;                                           // area 400
+```
+
 **A curved face can't be thickened past the centre it curves about.** Thickening a cylinder's round face inwards by
 its radius or more would carry it through its axis, where it turns inside out, and OCCT (and build123d) quietly made a
 tube of the wrong size from that. `Thicken` refuses it at once, saying what fits (`modeling.thicken-failed`, with the
