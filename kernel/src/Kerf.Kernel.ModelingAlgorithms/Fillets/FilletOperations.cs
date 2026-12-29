@@ -1258,11 +1258,19 @@ public static class FilletOperations
                     return built;
                 }
 
-                // The most that fits is said only where that length passes every check too
+                // The most that fits is said only where that length passes every check too, and a thousandth more isn't built the ordinary way either
                 return refused.IsSuccess || FilletLimits.MostByRegion(solid, given, faces, options, refused, out EngineOutcome? most) is not { } tooLarge || !tooLarge.TryGetValue(DiagnosticValue.Limit, out double limit)
-                    || Region([.. given.Select(s => s with { Distance = limit, SecondDistance = null })], most).IsFailure ? refused
+                    || Region([.. given.Select(s => s with { Distance = limit, SecondDistance = null })], most).IsFailure || Builds(limit * 1.001) ? refused
                     : refused.TryGetInvalid(out ShapeWithHistory<Shape>? broken) ? Result<ShapeWithHistory<Shape>>.Invalid(broken, [tooLarge, .. refused.Diagnostics])
                     : Result<ShapeWithHistory<Shape>>.Failure([tooLarge, .. refused.Diagnostics]);
+            }
+
+            bool Builds(double length)
+            {
+                EdgeChamfer[] more = [.. given.Select(s => s with { Distance = length, SecondDistance = null })];
+                bool own = false;
+                Result<ShapeWithHistory<Shape>> made = Chamfered(solid, more, faces, () => own = true);
+                return Held(more, made, own) is { IsSuccess: true } built && FilletLimits.RegionAsked(solid, more, built) is null;
             }
 
             Result<ShapeWithHistory<Shape>> Region(EdgeChamfer[] given, EngineOutcome? made = null)

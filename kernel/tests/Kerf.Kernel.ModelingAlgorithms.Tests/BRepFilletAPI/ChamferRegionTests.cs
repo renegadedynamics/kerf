@@ -322,6 +322,21 @@ public class ChamferRegionTests
         Assert.Equal(90 - 10, made.Shape.IntegrateVolume().Value, 1e-8);
     }
 
+    // A tooth 2 wide at the top on a bar, its end's whole rim chamfered: the top's chamfer closes at 1.618, where its two flanks' meet. The region can't be shown
+    // for lengths past 0.894, where the flanks' wedges overlap, but ChFi3d builds them: no most that fits is said that isn't
+    [Fact]
+    public void The_most_that_fits_isnt_said_where_more_builds()
+    {
+        Point3D[] section = [new(0, 0, 0), new(20, 0, 0), new(20, 4, 0), new(13, 4, 0), new(11, 8, 0), new(9, 8, 0), new(7, 4, 0), new(0, 4, 0)];
+        Shape tooth = Face.FromWire(Wire.Polygon(section, closed: true).Value, planarOnly: true).Value.Extrude(new Vector3D(0, 0, 5)).Value.Shape;
+        Edge[] rim = [.. tooth.AllEdges().Where(static e => e.AllVertices().All(static v => v.Point.Z > 4.9))];
+        Assert.Equal(8, rim.Length);
+        Assert.Equal(417.692665, tooth.Chamfer(rim, 1.6).Value.Shape.IntegrateVolume().Value, 1e-6);
+        Result<ShapeWithHistory<Shape>> refused = tooth.Chamfer(rim, 1.7);
+        Assert.True(refused.IsFailure);
+        Assert.DoesNotContain(refused.Diagnostics, static d => d.TryGetValue(DiagnosticValue.Limit, out double most) && most < 1.6);
+    }
+
     // Part of a disc 1 high, y from c up, its arc chamfered: the end's plane leans away under the chamfer where c is below the middle. By shells at each radius
     [Theory]
     [InlineData(12, -8.7, 1)]
