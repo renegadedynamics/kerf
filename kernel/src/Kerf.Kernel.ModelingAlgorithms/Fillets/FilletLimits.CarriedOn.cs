@@ -3,7 +3,6 @@
 using Kerf.Engine.Construction.Api;
 using Kerf.Engine.Foundation;
 using Kerf.Engine.Topology.Tools;
-using Kerf.Engine.Healing.Upgrade;
 using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Adaptors;
 using Kerf.Engine.Topology.Brep;
@@ -142,11 +141,10 @@ internal static partial class FilletLimits
             pieces.Add(piece);
             against += Math.Abs(Integral.Volume(piece));
         }
-        if (Boolean(new EngineFuse(), shape, pieces, out History? history) is not { } fused || fused.AllSolids().Length != 1)
+        if (Joined(shape, pieces, out History? history) is not { } fused || fused.AllSolids().Length != 1)
         {
             return null;
         }
-        Unified(ref fused, history!);
         if (Math.Abs(Integral.Volume(fused) - volume - against) > Allowed(volume + against, ownSize: true) + Tolerance * area
             || Images(fused, specs, history!) is not { } there || Carrying(fused, there, build) is not { } rounded)
         {
@@ -156,10 +154,18 @@ internal static partial class FilletLimits
         // What it took, all from the edges asked for, taken from the part: the volume says it's all that went
         Shape round = rounded.Value.Shape;
         if (Boolean(new EngineCut(), fused, [round], out _) is not { } taken || Boolean(new EngineCut(), round, [fused], out _) is not { } gained
-            || (gained.AllSolids().Length > 0 && Integral.Volume(gained) > Allowed(volume, ownSize: true))
+            || (gained.AllSolids().Length > 0 && Integral.Volume(gained) > 1e-6 * Integral.Volume(taken) + Tolerance * Integral.Area(taken))
             || Boolean(new EngineCommon(), shape, [.. taken.AllSolids()], out _) is not { } gone || gone.AllSolids() is not { Length: > 0 } parts
             || !parts.All(p => chain.Any(e => MeasureOperations.Distance(p, e).TryGetValue(out var off) && off.Value <= 10 * Tolerance))
             || Boolean(new EngineCut(), shape, [.. taken.AllSolids()], out History? made) is not { } result || result.AllSolids().Length != 1)
+        {
+            return null;
+        }
+
+        // What was taken is of the part or of what was added to it: a common part that misses some of it shows here, on the round's own size
+        double whole = Integral.Volume(taken), close = 1e-6 * whole + Tolerance * Integral.Area(taken);
+        if (Boolean(new EngineCommon(), taken, pieces, out _) is not { } over
+            || Math.Abs(whole - Integral.Volume(gone) - (over.AllSolids().Length > 0 ? Integral.Volume(over) : 0)) > close)
         {
             return null;
         }
@@ -182,15 +188,26 @@ internal static partial class FilletLimits
         var curve = new EdgeCurveAdaptor(far);
         double a = curve.FirstParameter(), b = curve.LastParameter(), least = double.PositiveInfinity, most = double.NegativeInfinity;
         const int points = 64;
+        Circle3D? round = straight ? null : new EdgeCurveAdaptor(corner.Edge).Circle();
         for (int i = 0; i <= points; i++)
         {
-            Vector3D from = new(corner.Start, curve.Value(a + (b - a) * i / points));
-            double along = straight ? from.Dot(new Vector3D(corner.Along)) : 0;
-            if (straight && (along < -Tolerance || along > corner.Length + Tolerance))
+            Point3D at = curve.Value(a + (b - a) * i / points);
+            Vector3D from = new(corner.Start, at);
+            double off = from.Dot(new Vector3D(side.Inward));
+            if (round is { } circle)
+            {
+                // Beside an arc, on a flat face, along the radius
+                Vector3D axis = new(circle.Axis.Direction), out1 = new(circle.Origin, corner.Start), out2 = new(circle.Origin, at);
+                out2 -= axis * out2.Dot(axis);
+                if (Math.Abs(axis.Dot(side.Inward)) < 0.5)
+                {
+                    off = (out2.Magnitude - circle.Radius) * Math.Sign(out1.Dot(new Vector3D(side.Inward)));
+                }
+            }
+            else if (from.Dot(new Vector3D(corner.Along)) is var along && (along < -Tolerance || along > corner.Length + Tolerance))
             {
                 continue;
             }
-            double off = from.Dot(new Vector3D(side.Inward));
             least = Math.Min(least, off);
             most = Math.Max(most, off);
         }
@@ -310,16 +327,23 @@ internal static partial class FilletLimits
         return shape.AllFaces().Any(f => !own.Contains(f) && !(MeasureOperations.Distance(piece, f).TryGetValue(out var off) && off.Value > 10 * Tolerance));
     }
 
-    // Faces and edges split where what was added joins the part made one again, the part's others left
-    private static void Unified(ref Shape shape, History history)
+    // The part and what was added to it as one, their faces and edges made one again where they join; or their faces alone where the edges can't be
+    private static Shape? Joined(Shape shape, List<Shape> pieces, out History? history)
     {
-        var unify = new UnifySameDomain(shape, true, true, false);
-        unify.SetSafeInputMode(true);
-        unify.Build();
-        shape = unify.Shape();
-        if (unify.History() is { } made)
+        try
         {
-            history.Merge(made);
+            return Boolean(new EngineFuse(), shape, pieces, out history, simplify: true);
+        }
+        catch (Exception e) when (Refusal.IsFailure(e))
+        {
+            var fuse = new EngineFuse();
+            if (Boolean(fuse, shape, pieces, out history) is null)
+            {
+                return null;
+            }
+            fuse.SimplifyResult(unifyEdges: false);
+            history = fuse.History() is { } made ? new History(made) : new History();
+            return fuse.Shape();
         }
     }
 
@@ -484,6 +508,20 @@ internal static partial class FilletLimits
         return proved;
     }
 
+    // A face's outward normal at a point of its edge, at a sphere's pole too, where its surface's derivatives vanish
+    private static Vector3D OutwardAtPoint(Face face, Edge edge, double t, in Point3D at)
+    {
+        var surface = new FaceSurfaceAdaptor(face);
+        if (surface.GetType() != SurfaceKind.Sphere)
+        {
+            return OutwardAt(face, edge, t);
+        }
+        Tool.Range(edge, out double a, out double b);
+        Point3D centre = surface.Sphere().Origin;
+        Vector3D outward = new(centre, at), middle = new(centre, new EdgeCurveAdaptor(edge).Value((a + b) / 2));
+        return OutwardAt(face, edge, (a + b) / 2).Dot(middle) < 0 ? outward.Reversed() : outward;
+    }
+
     // Whether an edge ends where no face ends it but every other face leaves the end square to the edge, as at the rim of a rounded opening
     private static bool IsMouth(Neighbours neighbours, Edge edge, Vertex vertex, Direction3D way)
     {
@@ -503,7 +541,7 @@ internal static partial class FilletLimits
             }
             Tool.Range(on, out double a, out double b);
             double t = new EdgeCurveAdaptor(on).Value(a).DistanceTo(at) <= new EdgeCurveAdaptor(on).Value(b).DistanceTo(at) ? a : b;
-            Vector3D normal = OutwardAt(face, on, t);
+            Vector3D normal = OutwardAtPoint(face, on, t, at);
             if (normal.Magnitude < 1e-12 || normal.Dot(new Vector3D(way)) < (1 - 1e-9) * normal.Magnitude)
             {
                 return false;

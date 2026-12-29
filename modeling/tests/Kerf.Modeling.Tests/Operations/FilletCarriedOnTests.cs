@@ -1,0 +1,232 @@
+using Kerf.Fillets;
+using Kerf.Geometry;
+using Kerf.Modeling;
+using static Kerf.Modeling.Operations;
+
+namespace Kerf.Modeling.Tests.Operations;
+
+/// <summary>
+/// Rounds that need more of the part than there is (kernel decisions 88714 to 88716): past the end of a face beside the edge, at the mouth of
+/// a pocket in a rounded block, and at the foot of a boss that touches a wall. Every volume is worked out by hand.
+/// </summary>
+public class FilletCarriedOnTests
+{
+    private static readonly Alignment Low = new(Align.Minimum, Align.Minimum, Align.Minimum), Centered = new(Align.Center, Align.Center, Align.Minimum);
+
+    // What a round of radius 1 leaves of the square corner it stands in
+    private const double Corner = 1 - Math.PI / 4;
+
+    private static Part Block(double x0, double y0, double z0, double x1, double y1, double z1) =>
+        Placement.Translation(x0, y0, z0) * (Part)new Box(x1 - x0, y1 - y0, z1 - z0, align: Low);
+
+    private static Part Rod(double x, double y, double z, double r, double h) => Placement.Translation(x, y, z) * (Part)new Cylinder(r, h, align: Centered);
+
+    private static Part Upright(double z, double h, params (double X, double Y)[] outline) =>
+        Placement.Translation(0, 0, z) * (Part)Extrude((Sketch)new Polygon(outline.Select(static p => new Point3D(p.X, p.Y, 0))), h).Value;
+
+    private static Edge At(Part part, double x, double y, double z) => part.Edges().OrderBy(e => e.DistanceTo(new Point3D(x, y, z))).First();
+
+    private static bool PastEnd(Result<Part> made) => made.Diagnostics.Any(static d => d.Code == FilletDiagnostics.PastFaceEnd);
+
+    private static void Right(Result<Part> made, double volume, double within = 1e-7)
+    {
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.True(made.Value.IsValid);
+        Assert.Single(made.Value.Solids());
+        Assert.Equal(volume, made.Value.Volume, volume * within);
+    }
+
+    // The sum of a function over 0 to h, by its middles
+    private static double Sum(double h, Func<double, double> of)
+    {
+        const int steps = 20000;
+        return Enumerable.Range(0, steps).Sum(i => of((i + 0.5) * h / steps)) * h / steps;
+    }
+
+    // How far a round of radius r has come away from its wall at a depth
+    private static double Away(double r, double depth) => depth >= r ? 0 : r - Math.Sqrt(r * r - (r - depth) * (r - depth));
+
+    // A block with every edge rounded by r, a pocket as wide as its flat top from the top down to a depth
+    private static Part Pocketed(double x, double y, double z, double r, double depth, out double volume)
+    {
+        Part block = Block(0, 0, 0, x, y, z);
+        block = Fillet(block, block.Edges(), r).Value;
+        double a = x - 2 * r, b = y - 2 * r, c = z - 2 * r;
+        volume = a * b * c + 2 * r * (a * b + b * c + c * a) + Math.PI * r * r * (a + b + c) + 4 * Math.PI * r * r * r / 3 - a * b * depth;
+        return block - Block(r, r, z - depth, x - r, y - r, z + 1);
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(0.3)]
+    [InlineData(9)]
+    public void An_inside_edge_at_the_mouth_of_a_pocket_in_a_rounded_block_is_rounded_flush_with_the_mouth(double r)
+    {
+        Part block = Pocketed(40, 34, 30, 5, 20, out double volume);
+        Result<Part> made = Fillet(block, [At(block, 5, 5, 20)], r);
+        Right(made, volume + 20 * r * r * Corner);
+        Assert.False(PastEnd(made));
+
+        // A flat end where the pocket opens
+        Assert.Contains(made.Value.Faces(), f => f.GeometryKind == GeometryKind.Plane && Math.Abs(f.PositionAt(0.5, 0.5).Z - 30) < 1e-9 && Math.Abs(f.Area - r * r * Corner) < 1e-6);
+    }
+
+    [Fact]
+    public void All_the_inside_edges_of_such_a_pocket_are_rounded_together()
+    {
+        Part block = Pocketed(40, 34, 30, 5, 20, out double volume);
+        Edge[] inside = [.. block.Edges().Where(static e => e.PositionAt(0.5) is var p && p.X > 4.9 && p.X < 35.1 && p.Y > 4.9 && p.Y < 29.1 && p.Z > 9.9 && p.Z < 29.9)];
+        Assert.Equal(8, inside.Length);
+
+        // Over the floor the corners' rounds share what a ball leaves of a cube's corner: along each of three edges, less it twice
+        const double r = 3;
+        double corner = r * r * r * (1 - Math.PI / 6), along = r * r * Corner;
+        Right(Fillet(block, inside, r), volume + 4 * (20 - r) * along + 2 * (30 - 2 * r + 24 - 2 * r) * along + 4 * corner);
+    }
+
+    [Fact]
+    public void A_post_clear_of_the_round_is_left_alone_and_one_that_stands_in_it_is_refused()
+    {
+        // At 45 degrees the round of 4 is 1.17 from each wall
+        Part block = Pocketed(40, 34, 30, 5, 20, out double volume), clear = block + Block(6.3, 6.3, 9, 9, 9, 27), stands = block + Block(6, 6, 9, 9, 9, 27);
+        Right(Fillet(clear, [At(clear, 5, 5, 20)], 4), volume + 2.7 * 2.7 * 17 + 20 * 16 * Corner);
+        Assert.True(Fillet(stands, [At(stands, 5, 5, 20)], 4).IsFailure);
+    }
+
+    [Fact]
+    public void A_hole_across_the_corner_near_the_mouth_is_refused()
+    {
+        Part block = Pocketed(40, 34, 30, 5, 20, out _) - Placement.Translation(7, 6, 28) * (Placement.Rotation(x: Angle.FromDegrees(90)) * (Part)new Cylinder(0.25, 9, align: Centered));
+        Assert.True(Fillet(block, [At(block, 5, 5, 20)], 4.5).IsFailure);
+    }
+
+    // A slab 100 x 60 x 30 with a basin whose front rim is 1 wide and whose front wall leans 19 over 20 (SolidCore's case 1080)
+    private static Part Basin()
+    {
+        // From the top, 20 to 80 by 1 to 50, to the floor 20 down, 30 to 70 by 20 to 40: two prisms' common part
+        Part along = Placement.Rotation(x: Angle.FromDegrees(90)) * Upright(-60, 60, (30, 10), (70, 10), (80, 30), (20, 30));
+        Part across = Placement.Rotation(y: Angle.FromDegrees(90)) * Upright(0, 100, (-10, 20), (-10, 40), (-30, 50), (-30, 1));
+        return Block(0, 0, 0, 100, 60, 30) - (along & across);
+    }
+
+    [Fact]
+    public void A_round_wider_than_the_rim_of_a_basin_goes_on_past_it_with_a_warning()
+    {
+        Part slab = Basin();
+        Assert.Equal(180000 - 20 * (60 * 49 + 40 * 20 + 4 * 50 * 34.5) / 6, slab.Volume, 1e-6);
+        Result<Part> made = Fillet(slab, [At(slab, 50, 1, 30)], 4);
+
+        // The rim's top and the wall meet at 133.5 degrees, so the ball touches the top at y = -0.717 and the wall as far down. Between the end
+        // walls carried on, the round is 30 + z long at a height z; only what is over the slab, y > 0, is taken
+        double contact = 4 / Math.Tan(Math.Acos(-19 / Math.Sqrt(761)) / 2);
+        double taken = Sum(contact * 20 / Math.Sqrt(761), d => (60 - d) * (1 + 0.95 * d - Math.Max(0, 1 - contact + Math.Sqrt(16 - (4 - d) * (4 - d)))));
+        Right(made, slab.Volume - taken, 1e-7);
+        Assert.True(PastEnd(made));
+    }
+
+    [Theory]
+    [InlineData(8, true)]
+    [InlineData(7.5, true)]
+    [InlineData(6.5, false)]
+    public void A_blocks_top_outline_goes_on_past_a_wall_that_ends_at_a_notch(double r, bool past)
+    {
+        Part block = Block(0, 0, 0, 40, 30, 10) - Block(35, -1, -1, 41, 5, 3);
+        Result<Part> made = Fillet(block, block.Edges().Where(static e => Math.Abs(e.PositionAt(0).Z - 10) < 1e-9 && Math.Abs(e.PositionAt(1).Z - 10) < 1e-9), r);
+
+        // The whole block's round, mitred at its corners, less the part of it in the notch: there, at each depth d under 7, all of
+        // the notch's square but the square left between the two rounds
+        double whole = Sum(r, d => 1200 - (40 - 2 * Away(r, d)) * (30 - 2 * Away(r, d)));
+        double inNotch = r <= 7 ? 0 : Sum(r - 7, d => 25 - Math.Pow(5 - Away(r, 7 + d), 2));
+        Right(made, 12000 - 75 - whole + inNotch, 1e-6);
+        Assert.Equal(past, PastEnd(made));
+    }
+
+    [Theory]
+    [InlineData(10, false)]
+    [InlineData(12, true)]
+    [InlineData(17, true)]
+    public void A_holes_rim_is_rounded_past_the_plates_far_side(double r, bool past)
+    {
+        Part plate = Block(-30, -30, 0, 30, 30, 10) - Rod(0, 0, -1, 5, 12);
+        Result<Part> made = Fillet(plate, [At(plate, 5, 0, 10)], r);
+        Right(made, 36000 - Math.PI * Sum(10, d => Math.Pow(5 + Away(r, d), 2)), 1e-6);
+        Assert.Equal(past, PastEnd(made));
+    }
+
+    [Theory]
+    [InlineData(10, false)]
+    [InlineData(13, true)]
+    public void An_arc_over_a_round_wall_is_rounded_by_the_walls_height_and_more(double r, bool past)
+    {
+        Part corner = Block(0, 0, 0, 40, 40, 10) - Rod(0, 0, -1, 12, 12);
+        Result<Part> made = Fillet(corner, [At(corner, 12 * Math.Sqrt(0.5), 12 * Math.Sqrt(0.5), 10)], r);
+        Right(made, 16000 - Math.PI / 4 * Sum(10, d => Math.Pow(12 + Away(r, d), 2)), 1e-6);
+        Assert.Equal(past, PastEnd(made));
+    }
+
+    // A wall 20 high whose top is 2 wide at one end and 6 at the other
+    private static Part Taper() => Upright(0, 20, (0, 0), (30, 0), (30, 6), (0, 2));
+
+    [Fact]
+    public void A_wall_wide_enough_at_one_end_only_is_rounded_all_along()
+    {
+        Part wall = Taper();
+        Result<Part> made = Fillet(wall, [At(wall, 15, 0, 20)], 4);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Equal(120 * 20 - Taken(4), made.Value.Volume, 1e-3);
+
+        // The fillet's own walk builds it, without the warning. At each distance y from the edge the round is as deep as its circle, over the length where the wall is that thick
+        static double Taken(double r) => Sum(r, y => Away(r, y) * (y <= 2 ? 30 : 30 - (y - 2) * 7.5));
+    }
+
+    [Fact]
+    public void Edges_past_a_faces_end_picked_together_are_as_one_after_the_other()
+    {
+        Part wall = Taper();
+        Edge top = At(wall, 15, 0, 20), bottom = At(wall, 15, 0, 0);
+        Result<Part> together = Fillet(wall, [top, bottom], 4);
+        Part first = Fillet(wall, [bottom], 4).Value;
+        Part second = Fillet(first, [At(first, 15, 0, 20)], 4).Value;
+        Right(together, second.Volume, 1e-6);
+    }
+
+    [Fact]
+    public void What_the_face_carried_on_would_run_into_is_refused()
+    {
+        // A block in the notch, 0.8 under the end of the wall that a round of 7.5 needs 0.5 more of
+        Part block = Block(0, 0, 0, 40, 30, 10) - Block(35, -1, -1, 41, 5, 3) + Block(34, 1, 0, 38, 6, 2.2);
+        Edge[] top = [.. block.Edges().Where(static e => Math.Abs(e.PositionAt(0).Z - 10) < 1e-9 && Math.Abs(e.PositionAt(1).Z - 10) < 1e-9)];
+        Assert.True(Fillet(block, top, 6.5).IsSuccess);
+        Assert.True(Fillet(block, top, 7.5).IsFailure);
+    }
+
+    [Fact]
+    public void The_largest_radius_is_still_the_one_that_keeps_the_faces()
+    {
+        Part block = Block(0, 0, 0, 40, 30, 10) - Block(35, -1, -1, 41, 5, 3);
+        Edge[] top = [.. block.Edges().Where(static e => Math.Abs(e.PositionAt(0).Z - 10) < 1e-9 && Math.Abs(e.PositionAt(1).Z - 10) < 1e-9)];
+        Assert.InRange(block.FindMaximumFilletRadius(top).Value, 6.9, 7.0001);
+    }
+
+    // The mean height over a circle, of what a round (or a chamfer) of d adds at the foot of a boss of R, by how much of each circle is over the plate
+    private static double Foot(double R, double d, bool chamfer, Func<double, double> share) =>
+        Sum(d, w => (chamfer ? d - w : Away(d, w)) * 2 * Math.PI * (R + w) * share(R + w));
+
+    [Theory]
+    [InlineData(2, false)]
+    [InlineData(0.75, true)]
+    [InlineData(0.2, false)]
+    public void The_foot_of_a_boss_that_touches_a_wall_at_its_seam_ends_flush_with_the_wall(double d, bool chamfer)
+    {
+        // SolidCore's case 12060: the foot is one whole circle, its vertex at the wall x = 3
+        Part part = Block(-9, -6, -9, 3, 6, 0) + Rod(0, 0, 0, 3, 17);
+        Edge[] foot = [.. part.Edges().Where(static e => e.GeometryKind == GeometryKind.Circle && Math.Abs(e.PositionAt(0.5).Z) < 1e-9)];
+        Edge ring = Assert.Single(foot);
+        Result<Part> made = chamfer ? Chamfer(part, [ring], d) : Fillet(part, [ring], d);
+
+        // Of a circle of rho, the part past the wall is the arc within acos(3 / rho) either side of x
+        double added = Foot(3, d, chamfer, static rho => 1 - Math.Acos(Math.Min(1, 3 / rho)) / Math.PI);
+        Right(made, 1296 + 153 * Math.PI + added, 1e-6);
+        Assert.DoesNotContain(made.Diagnostics, static x => x.Severity == Severity.Warning);
+    }
+}
