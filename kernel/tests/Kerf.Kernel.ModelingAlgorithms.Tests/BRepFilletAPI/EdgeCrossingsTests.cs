@@ -140,4 +140,27 @@ public class EdgeCrossingsTests
         Assert.Equal(FilletDiagnostics.SelfIntersecting, found!.Code);
         Assert.Contains("a face it made passes through", found.Message);
     }
+
+    // A ring of a flange holds its holes, its hub and its bore in its box, and none is near a round of it: settled by the boxes of its pieces, with
+    // no face asked of the intersector nor measured, which took 45 ms an edge (decision 88711)
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_flanges_round_edges_are_settled_without_asking_a_face(bool chamfer)
+    {
+        Shape flange = new ApiMakeCylinder(40, 8).Shape().Fuse(new ApiMakeCylinder(20, 30).Shape()).Value.Shape.Cut(new ApiMakeCylinder(12, 40).Shape()).Value.Shape;
+        for (int i = 0; i < 6; i++)
+        {
+            Shape bolt = new ApiMakeCylinder(new Frame3D(new Point3D(30 * Math.Cos(i * Math.PI / 3), 30 * Math.Sin(i * Math.PI / 3), -1), Direction3D.UnitZ), 4, 12).Shape();
+            flange = flange.Cut(bolt).Value.Shape;
+        }
+        Edge[] rounds = [.. flange.AllEdges().Where(static e => e.AllVertices().Select(static v => v.Point).Distinct().Count() == 1)];
+        Assert.True(rounds.Length >= 16, $"{rounds.Length} round edges");
+        foreach (Edge edge in rounds)
+        {
+            EdgeCrossings.Counts counts = EdgeCrossings.Counting(() =>
+                Assert.True(chamfer ? flange.Chamfer([edge], 0.5).IsSuccess : flange.Fillet([edge], 0.5).IsSuccess));
+            Assert.Equal(0, counts.FacePairs);
+        }
+    }
 }

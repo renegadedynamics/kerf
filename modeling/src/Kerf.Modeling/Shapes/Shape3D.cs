@@ -253,6 +253,8 @@ public static partial class Shape3DExtensions
                         // Its surface off the edge's round, or a feature beside it removed, and the round couldn't be cut in its place:
                         // the kernel's reason is the headline, as a crossing's is (lane FF round 2, review 1's S3; decision 2123)
                         : filleted.Diagnostics.FirstOrDefault(d => d.Code == FilletDiagnostics.OffRound)?.Message is { } offRound ? offRound
+                        // Convex and concave edges ending together where faces meet smoothly (kernel decision 88703)
+                        : filleted.Diagnostics.FirstOrDefault(d => d.Code == FilletDiagnostics.TangentEnd)?.Message is { } tangentEnd ? tangentEnd
                         // A radius law's own reasons (lane VRF)
                         : filleted.Diagnostics.FirstOrDefault(d => d.Code == FilletDiagnostics.ConflictingRadii || d.Code == FilletDiagnostics.LawNotClosed
                                                                    || d.Code == FilletDiagnostics.RadiusChangesAtACorner)?.Message is { } law ? law
