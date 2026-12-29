@@ -1855,7 +1855,9 @@ It is built on straight edges between flat faces, or a flat face and the outside
 flat face square to it (a hole's rim, a boss's root), inside and outside edges both, as many as you like that don't meet. Edges that
 meet at a corner, edges that run on smoothly into another, radii that vary and any other face are refused for now
 (`fillet.section-not-built`, the kernel's code under `modeling.fillet-failed`), as is a round with a hole or a boss in the space where the
-two rounds differ: the message says why, and whether the circular round was made on the way, and so may do. So are two kinds of straight edge:
+two rounds differ: the message says why, and whether the circular round was made on the way, and so may do. It needs a little clear space beside it: something about 0.1 mm from a round of 5 may be refused
+though it is clear, less for smaller ones. So may a face or an edge close by that is an offset of a spline, as a shelled part's inner walls can be, since a thin ridge on it can't be ruled out;
+the message says that it is the offset. Refused too are two kinds of straight edge:
 
 - one where the ball rolls inside a cylinder, such as a bar cut by a flat: this section would pass through the flat close to its contact;
 - one between two cylinders, such as two bars side by side: the circular round it is made from is a fitted surface there.

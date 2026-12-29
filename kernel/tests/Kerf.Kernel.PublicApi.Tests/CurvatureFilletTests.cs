@@ -6,6 +6,8 @@ using Kerf.Fillets;
 using Kerf.Geometry;
 using Kerf.Healing;
 using Kerf.Measurement;
+using Kerf.Meshing;
+using Kerf.Offsets;
 using Kerf.Topology;
 
 namespace Kerf.Kernel.PublicApi.Tests;
@@ -645,6 +647,10 @@ public class CurvatureFilletTests
         Shape bracket = Prism2(), half = Fused(Box(-20, 0, 0, 20, 20, 5), Cut(Upright(8, 10, 0, 0, 5), Box(-20, -20, -1, 20, 0, 30)));
         Shape two = Compound.Create([bracket, bracket.Moved(Placement.Translation(new Vector3D(0, 20, 0)))]);
         Built(two, Volume(two) + Area * 36 * 20, two.Fillet([EdgeAt(two, new Point3D(5, 1, 5))], 6, Curved));
+        // However the two were made: a Boolean's solids have larger tolerances
+        Shape joined = Fused(Box(0, 0, 0, 40, 20, 5), Box(0, 0, 0, 5, 20, 40)).Simplify().Value.Shape.AllSolids()[0];
+        Shape pair = Compound.Create([joined, joined.Moved(Placement.Translation(new Vector3D(0, 20, 0)))]);
+        Built(pair, Volume(pair) + Area * 36 * 20, pair.Fillet([EdgeAt(pair, new Point3D(5, 1, 5))], 6, Curved));
         Shape walled = Compound.Create([half.AllSolids()[0], Box(-20, -10, 0, 20, 0, 30)]);
         Built(walled, Volume(walled) + Math.PI * (8 * Area * 9 + Moment * 27), walled.Fillet([EdgeAt(walled, new Point3D(0, 8, 5))], 3, Curved));
     }
@@ -663,6 +669,174 @@ public class CurvatureFilletTests
         Shape both = Compound.Create([shaft, Cut(Upright(18, 4, 0, 0, 14), Upright(14, 10, 0, 0, 12))]);
         Edge root = both.AllEdges().Single(e => e.IsSame(edges[0]));
         Built(both, Volume(both) + Root(10), both.Fillet([root], 2, Curved));
+    }
+
+    /// <summary>
+    /// A thin ridge round a ring of splines about the round's axis, reaching into the space the round fills while the rest of the ring is clear of it: a loose ring by a boss's root.
+    /// Places tried along the outline fall on either side of so thin a ridge.
+    /// </summary>
+    [Theory]
+    [InlineData(9.3, 57)]
+    [InlineData(9.3, 211)]
+    [InlineData(12.3, 57)]
+    public void A_thin_ridge_round_a_loose_ring_is_seen(double pole, double turn)
+    {
+        const double Low = -60 / 7.0;
+        Shape body = Turned((0, -5), (12.1, -5), (12.1, 0), (10, 0), (10, 20), (0, 20));
+        Shape ring = Turned(Ridged(new Point3D(12.3, 0, Low), new Vector3D(0, 0, 60), new Vector3D(pole - 12.3, 0, 0), 19.5 / 128, 0.0003125, new Vector3D(1.7, 0, 0)));
+        Shape both = Compound.Create([body, ring.Moved(Placement.Rotation(new Axis3D(Point3D.Origin, Direction3D.UnitZ), Angle.FromDegrees(turn)))]);
+        Edge foot = both.AllEdges().Single(static e => e.AllVertices().Length == 1 && Math.Abs(e.AllVertices()[0].Point.Z) < 1e-9 && Math.Abs(double.Hypot(e.AllVertices()[0].Point.X, e.AllVertices()[0].Point.Y) - 10) < 1e-9);
+        Result<ShapeWithHistory<Shape>> result = both.Fillet([foot], 2, Curved);
+        if (pole < 12)
+        {
+            Refused(result, "another solid");
+        }
+        else
+        {
+            Built(both, Volume(both) + 2 * Math.PI * (10 * Area * 4 + Moment * 8), result);
+        }
+    }
+
+    /// <summary>The same ridge on the part's own face, a void round a shaft beneath its rim: past the section and short of the circular round.</summary>
+    [Theory]
+    [InlineData(0.996, false)]
+    [InlineData(0.99, false)]
+    [InlineData(0.6, true)]
+    public void A_thin_ridge_round_a_void_is_seen(double reach, bool builds)
+    {
+        // The ball's centre is at 14 from the axis and 24 up; the section is 0.98713 of the radius from it at the middle
+        Vector3D outward = new(Half, 0, Half), along = new(-Half, 0, Half);
+        Shape shaft = Turned((0, 0), (20, 0), (20, 30), (0, 30));
+        Shape ring = Turned(Ridged(new Point3D(14, 0, 24) + outward * 3.6 - along * 3, along * 6, outward * ((reach * 6 - 3.6) * 1.5), 0.4871, 0.0004, outward * -3));
+        Shape part = Cut(shaft, ring);
+        Edge rim = part.AllEdges().Single(static e => e.AllVertices().Length == 1 && Math.Abs(e.AllVertices()[0].Point.Z - 30) < 1e-9);
+        Result<ShapeWithHistory<Shape>> result = part.Fillet([rim], 6, Curved);
+        if (builds)
+        {
+            Built(part, Volume(part) - 2 * Math.PI * (20 * Area * 36 - Moment * 216), result);
+        }
+        else
+        {
+            Refused(result, "in or near the space");
+        }
+    }
+
+    /// <summary>The same on the wall of a closed cavity in a cylinder, a wide ridge on a high wall: inside the circular solid, and past the section by 0.04.</summary>
+    [Theory]
+    [InlineData(8.906, false)]
+    [InlineData(5.5, true)]
+    public void A_ridge_on_the_wall_of_a_cavity_is_seen(double tip, bool builds)
+    {
+        Shape cavity = Turned(Ridged(new Point3D(5.5, 0, -0.5), new Vector3D(0, 0, -40), new Vector3D((tip - 5.5) * 1.5, 0, 0), 2.5 / 128, 0.0015625, new Vector3D(-2.5, 0, 0)));
+        Shape part = Cut(Turned((0, -45), (10, -45), (10, 0), (0, 0)), cavity.Moved(Placement.Rotation(new Axis3D(Point3D.Origin, Direction3D.UnitZ), Angle.FromDegrees(57))));
+        Edge rim = part.AllEdges().Single(static e => e.AllVertices().Length == 1 && Math.Abs(e.AllVertices()[0].Point.Z) < 1e-9);
+        Result<ShapeWithHistory<Shape>> result = part.Fillet([rim], 4, Curved);
+        if (builds)
+        {
+            Built(part, Volume(part) - 2 * Math.PI * (10 * Area * 16 - Moment * 64), result);
+        }
+        else
+        {
+            Refused(result, "in or near the space");
+        }
+    }
+
+    /// <summary>And along a straight corner: a loose bar across the diagonal, 4 from the corner, with a ridge along it that reaches to 2, where the section is 2.56 off.</summary>
+    [Theory]
+    [InlineData(2, false)]
+    [InlineData(4, true)]
+    public void A_thin_ridge_along_a_loose_bar_is_seen(double nearest, bool builds)
+    {
+        Shape both = BarByABracket(nearest);
+        Result<ShapeWithHistory<Shape>> result = both.Fillet([EdgeAt(both, new Point3D(5, 1, 5))], 6, Curved);
+        if (builds)
+        {
+            Built(both, Volume(both) + Area * 36 * 20, result);
+        }
+        else
+        {
+            Refused(result, "another solid");
+        }
+    }
+
+    /// <summary>A shelled part with a wavy spline side, whose inner wall there is an offset of the outer one: the round on the far side is 20 and more from it.</summary>
+    [Fact]
+    public void An_offset_wall_well_away_from_the_round_is_no_hindrance()
+    {
+        var wave = new BSplineCurve3D([new(40, 30, 0), new(30, 36, 0), new(20, 24, 0), new(10, 36, 0), new(0, 30, 0)], [0, 1, 2], [4, 1, 4], 3);
+        Shape body = Face.FromWire(Wire.FromEdges([Edge.Line(new Point3D(0, 0, 0), new Point3D(40, 0, 0)).Value, Edge.Line(new Point3D(40, 0, 0), new Point3D(40, 30, 0)).Value,
+            Edge.FromCurve(wave).Value, Edge.Line(new Point3D(0, 30, 0), new Point3D(0, 0, 0)).Value]).Value).Value.Extrude(new Vector3D(0, 0, 20)).Value.Shape;
+        Face top = body.AllFaces().Single(static f => f.AllVertices().All(static v => Math.Abs(v.Point.Z - 20) < 1e-9));
+        Shape shelled = body.ThickSolid([top], -2, new OffsetOptions { Join = JoinKind.Intersection }).Value.Shape;
+        Assert.Contains(shelled.AllFaces(), static f => f.ToSurface().Value.Kind == SurfaceKind.OffsetSurface);
+        Built(shelled, Volume(shelled) - Area * 16 * 40, shelled.Fillet([EdgeAt(shelled, new Point3D(20, 0, 0))], 4, Curved));
+    }
+
+    /// <summary>A loose sheet of a spline and its offset, across the corner and clear of the space, but too near for its box to say so: the message says that it is the offset.</summary>
+    [Fact]
+    public void An_offset_close_to_the_round_is_refused_and_named()
+    {
+        Shape bracket = Prism2();
+        var bent = new BSplineCurve3D([new(12, 2, 5.6), new(9, 2, 9), new(5.6, 2, 12)], [0, 1], [3, 3], 2);
+        Shape sheet = Edge.FromCurve(bent).Value.Extrude(new Vector3D(0, 16, 0)).Value.Shape.AllFaces()[0].Thicken(0.2).Value.Shape;
+        Assert.Contains(sheet.AllFaces(), static f => f.ToSurface().Value.Kind == SurfaceKind.OffsetSurface);
+        Shape both = Compound.Create([bracket, sheet]);
+        Edge corner = EdgeAt(both, new Point3D(5, 1, 5));
+        Assert.True(both.Fillet([corner], 6).IsSuccess);
+        Refused(both.Fillet([corner], 6, Curved), "an offset of another surface or curve, which can't be checked so close by");
+    }
+
+    /// <summary>A part meshed coarsely before the round is asked for has the same answer: no mesh stands in for its surfaces.</summary>
+    [Theory]
+    [InlineData(2, false)]
+    [InlineData(4, true)]
+    public void A_mesh_made_before_changes_nothing(double nearest, bool builds)
+    {
+        Shape both = BarByABracket(nearest);
+        Assert.True(both.Mesh(new MeshOptions { LinearDeflection = 1 }).IsSuccess);
+        Result<ShapeWithHistory<Shape>> result = both.Fillet([EdgeAt(both, new Point3D(5, 1, 5))], 6, Curved);
+        if (builds)
+        {
+            Built(both, Volume(both) + Area * 36 * 20, result);
+        }
+        else
+        {
+            Shape fresh = BarByABracket(nearest);
+            Assert.Equal(Refused(fresh.Fillet([EdgeAt(fresh, new Point3D(5, 1, 5))], 6, Curved), "another solid").Message, Refused(result, "another solid").Message);
+        }
+    }
+
+    /// <summary>A loose tube beside a boss, its flat foot 0.5 above the plate and its bore 0.5 clear of the round.</summary>
+    [Fact]
+    public void A_loose_tube_beside_the_round_may_stay()
+    {
+        Shape body = Turned((0, -5), (30, -5), (30, 0), (10, 0), (10, 20), (0, 20));
+        Shape both = Compound.Create([body, Turned((12.5, 0.5), (14, 0.5), (14, 4), (12.5, 4))]);
+        Edge foot = both.AllEdges().Single(static e => e.AllVertices().Length == 1 && Math.Abs(e.AllVertices()[0].Point.Z) < 1e-9 && Math.Abs(double.Hypot(e.AllVertices()[0].Point.X, e.AllVertices()[0].Point.Y) - 10) < 1e-9);
+        Built(both, Volume(both) + 2 * Math.PI * (10 * Area * 4 + Moment * 8), both.Fillet([foot], 2, Curved));
+    }
+
+    private static Shape BarByABracket(double nearest)
+    {
+        Vector3D outward = new(Half, 0, Half), along = new(-Half, 0, Half);
+        return Compound.Create([Prism2(), Face.FromWire(Ridged(new Point3D(5, 2, 5) + outward * 4 - along * 1.5, along * 3, outward * ((nearest - 4) * 1.5), 0.4871, 0.0004, outward * 2)).Value.Extrude(new Vector3D(0, 16, 0)).Value.Shape]);
+    }
+
+    // An outline in the plane of x and z, turned all the way about z
+    private static Shape Turned(params (double X, double Z)[] corners) => Turned(Wire.Polygon([.. corners.Select(static c => new Point3D(c.X, 0, c.Z))], closed: true).Value);
+
+    private static Shape Turned(Wire outline) => Face.FromWire(outline).Value.Revolve(new Axis3D(Point3D.Origin, Direction3D.UnitZ)).Value.Shape;
+
+    // A parallelogram but for a ridge on its spline side: a cubic, straight but for one pole, at the middle of knots drawn together there. The ridge stands two
+    // thirds of the way to the pole, and is four spans wide
+    private static Wire Ridged(Point3D from, Vector3D along, Vector3D ridge, double middle, double span, Vector3D across)
+    {
+        double[] knots = [0, middle - 2 * span, middle - span, middle, middle + span, middle + 2 * span, 1];
+        int[] times = [4, 1, 1, 1, 1, 1, 4];
+        double[] flat = [.. knots.SelectMany((k, i) => Enumerable.Repeat(k, times[i]))];
+        Point3D[] poles = [.. Enumerable.Range(0, flat.Length - 4).Select(i => (flat[i + 1] + flat[i + 2] + flat[i + 3]) / 3).Select(at => from + along * at + (Math.Abs(at - middle) < span / 4 ? ridge : default))];
+        Point3D to = from + along;
+        return Wire.FromEdges([Edge.FromCurve(new BSplineCurve3D(poles, knots, times, 3)).Value, Edge.Line(to, to + across).Value, Edge.Line(to + across, from + across).Value, Edge.Line(from + across, from).Value]).Value;
     }
 
     /// <summary>A loose pin on the axis of a boss's root, 7 clear of the space filled, where every point of the pin's side is as near as every other.</summary>
