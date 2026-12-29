@@ -474,7 +474,7 @@ internal static class OffsetPlugs
             // A hollow too small to be there further in would be lost, and the wall too thick there: so it is done again from a
             // sixteenth as far, which would keep it. Only asked of a hollow that serves otherwise, as it is most of the work
             yield return (back.Void, of => deeper.Images(of).SelectMany(back.Images), () =>
-                OffsetVolumes.Check(input, distance, options.Join, back.Void, "The offset") is null
+                OffsetVolumes.Check(input, distance, options.Join, back.Void, "The offset", isWall: false, openings: null) is null
                 && OffsetVolumes.FacesChecked(input, distance, options.Join, back.Void, [], "The offset", rooms: false, cancellationToken) is null
                 && In(distance / 256) is { } less && Holds(back.Void, less.Void)
                 && Moved(less.Void, -distance / 256, JoinKind.Intersection) is { } near

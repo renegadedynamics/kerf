@@ -99,10 +99,35 @@ public static class FilletDiagnostics
     /// wall the edge ends at, where it should stop and can't be stopped yet (decision 87802): the message gives the point the edge ends at and
     /// how far past the wall the chamfer goes, and the shapes are the edge and the walls. Any blend, over something there, as the
     /// lower part of a step, a lug flush with a face beside the edge or the far side of a notch, where it takes its corner too, or fills over it in
-    /// an inside edge (decisions 81121, 81124 and 88401): the shapes are the edges asked and a face of what it went over, and a smaller size may keep
+    /// an inside edge (decisions 81121, 81124 and 88401), or behind a notch into the rest of its edge (95008): the shapes are the edges asked and a face or edge of what it went over, and a smaller size may keep
     /// clear of it.
     /// </summary>
     public static DiagnosticCode PastEdgeEnd { get; } = new("fillet.past-edge-end");
+
+    /// <summary>
+    /// Information: a fillet of an inside edge reaches over the mouth of a hole or pocket in a face beside it, and its ball came to rest on the rim (decisions
+    /// 86105 and 95007): <c>fillet.rests-on-rim</c>. The result is the round of that ball, and fills less at the mouth than rounding the edge first and
+    /// cutting the hollow afterwards would. The shapes are the edges of the rim.
+    /// </summary>
+    public static DiagnosticCode RestsOnRim { get; } = new("fillet.rests-on-rim");
+
+    /// <summary>
+    /// A warning: the fillet or chamfer runs on over a sharp join, of 0.01 radians (0.57 degrees) or more, into edges that weren't asked for
+    /// (decision 95006): <c>fillet.runs-on</c>. A blend goes on along a chain of edges while the faces beside them meet within 0.1 radians. The message
+    /// gives each join's angle and place, or, of more than four, their number, the sharpest angle and the nearest place, once for the chain; the
+    /// shapes are the edges it runs on into, the nearest first. Asking for them too gives the same result without the warning. A chain that is smooth to within 0.01 radians is one edge in pieces, and nothing is said.
+    /// </summary>
+    public static DiagnosticCode RunsOn { get; } = new("fillet.runs-on");
+
+    /// <summary>
+    /// A warning: the fillet or chamfer of an arc runs on straight past the arc's end, along its tangent, where it should go on round the arc's axis to
+    /// the face the arc ends at, so its shape there is off, nearly always by leaving material (decision 95501): <c>fillet.past-arc-end</c>. It comes up
+    /// where the size reaches the depth of the cut the arc ends at, as a shaft's flat or a bore's keyway, and where the arc meets a wall at a slant. The
+    /// message gives the end; the shape is the arc. A size below that depth, or blending the edge before making the cut or adding the wall, gives the right
+    /// shape. Not asked where another edge blended meets the arc's end, nor of radii that vary along an edge, and it can miss a chamfer of a ball's or a
+    /// ring's rim.
+    /// </summary>
+    public static DiagnosticCode PastArcEnd { get; } = new("fillet.past-arc-end");
 
     /// <summary>An error: the size of a 2D fillet or chamfer at a corner couldn't be computed (no arc or line of that size
     /// touches both edges there): <c>fillet.size-not-computed</c>.</summary>
