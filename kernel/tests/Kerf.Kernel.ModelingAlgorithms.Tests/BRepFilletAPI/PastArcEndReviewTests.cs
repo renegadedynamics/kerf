@@ -29,18 +29,18 @@ public class PastArcEndReviewTests
 
     private static bool Says(Result<ShapeWithHistory<Shape>> made) => made.Diagnostics.Any(static d => d.Code == FilletDiagnostics.PastArcEnd);
 
-    // Two round lobes run together, both arcs rounded: past the size at which the two rounds meet across the neck, each leaves its arc in a straight line
+    // Two round lobes run together, both arcs rounded: at the hollow corners of the neck the ball turns round the corner, so less is taken than by rounding
+    // the lobes apart and joining them (77.165 and 46.313). Right is the drop at each point by its distance to the outline, integrated apart from the kernel
     [Theory]
-    [InlineData(15, 2, 77.167)]
-    [InlineData(14, 1.6, 46.318)]
-    public void Two_lobes_rounded_short_at_their_neck_say_so(double apart, double radius, double right)
+    [InlineData(15, 2, 74.441)]
+    [InlineData(14, 1.6, 45.415)]
+    public void Two_lobes_rounded_past_their_neck_are_right_and_say_nothing(double apart, double radius, double right)
     {
         Shape part = Rod(0, 10).Fuse(Rod(apart, 6)).Value.Shape;
         Result<ShapeWithHistory<Shape>> made = Blend(part, Top(part), radius, chamfer: false);
         Assert.True(made.IsSuccess);
-        double took = Took(part, made);
-        Assert.True(took < right * 0.999, $"took {took:F3} of {right:F3}");
-        Assert.Contains("the next edge's meet all along the neck", Assert.Single(made.Diagnostics, static d => d.Code == FilletDiagnostics.PastArcEnd).Message);
+        Assert.Equal(right, Took(part, made), right * 4e-3);
+        Assert.False(Says(made));
     }
 
     // Outlines whose blends meet at a corner of the top, as they should: a shaft with a flat, a bar with a rounded end, a lens

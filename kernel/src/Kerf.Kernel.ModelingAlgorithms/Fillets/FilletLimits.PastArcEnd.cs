@@ -16,8 +16,8 @@ internal static partial class FilletLimits
     /// <summary>
     /// The warning on a blend of a convex arc that goes on past the arc's end in a straight line, along its tangent, where it should go on round the arc's
     /// axis to the cut or the wall the arc ends at (decision 95501). It shows as a new face, made by the arc or its end or beside the arc's own and made by no
-    /// other edge, that is off the arc's own turned about the axis. Where one other edge is blended at the end, as where two round lobes meet, such a face can be
-    /// the corner's, and it is asked only if the two blends' borders on the face they share don't meet: the blends then run into each other all along the neck.
+    /// other edge, that is off the arc's own turned about the axis. Where another edge is blended at the end, as where two round lobes meet, such a face is the
+    /// corner's, the ball turned round it, and nothing is asked.
     /// </summary>
     private static Diagnostic? PastArcEnd(Shape shape, ShapeWithHistory<Shape> made, Asked blend)
     {
@@ -53,38 +53,17 @@ internal static partial class FilletLimits
                 Point3D[] points = [.. face.AllEdges().Where(static e => !Tool.Degenerated(e)).SelectMany(static e => Nine(new EdgeCurveAdaptor(e)))];
                 Vertex end = arc.AllVertices().MinBy(v => points.Min(p => p.DistanceTo(Tool.Pnt(v))));
                 if (!face.IsSame(first) && points.Any(IsOff)
-                    && before.Edges(end).Where(e => !e.IsSame(arc) && !IsSeam(before, e) && FacesOf(e).Length > 0).ToArray() is var others && (others.Length == 0 || (others.Length == 1 && KeepsOff(others[0]))))
+                    && !before.Edges(end).Any(e => !e.IsSame(arc) && !IsSeam(before, e) && FacesOf(e).Length > 0))
                 {
                     bool wall = before.Edges(end).Any(e => Turn(before, e) > 0);
                     return Diagnostic.Warning(FilletDiagnostics.PastArcEnd,
                         $"The {blend.What} with a {SizeName(blend)} of {blend.Largest:G6} on {Edges(blend.Edges)} runs on straight past the end of an arc, at {At(Tool.Pnt(end))}, "
                         + $"and not on round its axis, which leaves it off the arc's own {blend.What} there. "
-                        + (others.Length > 0 ? $"It and the next edge's meet all along the neck there: {(blend.What == "chamfer" ? "chamfer" : "round")} the parts before joining them."
-                            : wall ? $"Make it before adding the wall the arc ends at, or use a smaller {SizeName(blend)}."
+                        + (wall ? $"Make it before adding the wall the arc ends at, or use a smaller {SizeName(blend)}."
                             : $"If a cut ends the arc there, make it before the cut, or use a {SizeName(blend)} below the cut's depth."))
                         .WithShapes([arc]);
                 }
             }
-
-            // Whether the other edge's blend and the arc's have borders in the arc's plane that don't meet, however far they go on
-            bool KeepsOff(Edge other)
-            {
-                if (Border(first) is not { } mine || mine.GetType() != CurveKind.Circle || FacesOf(other).Select(Border).FirstOrDefault(static b => b is not null) is not { } its)
-                {
-                    return false;
-                }
-                double radius = mine.Circle().Radius;
-                if (its.GetType() == CurveKind.Line)
-                {
-                    return its.Line().DistanceTo(circle.Origin) >= radius - Tolerance;
-                }
-                double apart = its.Circle().Origin.DistanceTo(circle.Origin), its2 = its.Circle().Radius;
-                return apart >= radius + its2 - Tolerance || apart <= Math.Abs(radius - its2) + Tolerance;
-            }
-
-            // A face's edge in the arc's plane, where it is a line or an arc
-            EdgeCurveAdaptor? Border(Face face) => face.AllEdges().Where(static e => !Tool.Degenerated(e)).Select(static e => new EdgeCurveAdaptor(e))
-                .FirstOrDefault(c => c.GetType() is CurveKind.Line or CurveKind.Circle && Nine(c).All(p => Math.Abs(new Vector3D(circle.Origin, p).Dot(axis)) <= 10 * Tolerance));
 
             // Measured where the point comes to when it is turned about the axis to the arc's middle
             bool IsOff(Point3D p)

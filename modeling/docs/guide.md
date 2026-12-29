@@ -1866,8 +1866,8 @@ warning `fillet.runs-on` names the edge and the join's angle. Ask for that edge 
 to the cut's face, as if the edge had been blended first and cut afterwards. From that depth on it leaves the arc in a straight
 line and leaves material there, with the warning `fillet.past-arc-end`: on a shaft of radius 10 with a flat 1 deep, a chamfer of
 1.5 takes 1.4% too little, and on one with six such flats 55%. Blend the edge before making the cut. An arc that meets a wall at a
-slant gives the same warning, and so do two rounded lobes whose rounds meet all along the neck between them: round the lobes
-before joining them. Radii that vary along an edge aren't judged for this, and a chamfer of a ball's or a ring's rim can be up to
+slant gives the same warning. An arc whose end meets another edge blended with it isn't judged for this, nor are radii that vary
+along an edge, and a chamfer of a ball's or a ring's rim can be up to
 1.7% off there without it. `FindMaximumFilletRadius` and `FindMaximumChamferDistance` stop below that size.
 
 **A fillet or chamfer that reaches something on a face beside its edges**: a pocket or a hole is cut through it, as if
