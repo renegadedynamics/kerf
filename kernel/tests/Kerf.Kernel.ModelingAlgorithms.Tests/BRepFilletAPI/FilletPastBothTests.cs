@@ -224,6 +224,29 @@ public class FilletPastBothTests
         }
     }
 
+    // However it's asked, a chamfer past both faces is warned of once, and says both (merging decisions 88714 and 89621)
+    [Theory]
+    [InlineData("one length")]
+    [InlineData("two lengths")]
+    [InlineData("45 degrees")]
+    [InlineData("44 degrees")]
+    public void A_chamfer_past_both_faces_says_both_once(string how)
+    {
+        Shape fin = DoubleTaper(1.0);
+        Edge edge = Assert.Single(AlongX(fin, 0, 10));
+        Face top = fin.AllFaces().Single(static f => f.AllVertices().All(static v => Math.Abs(v.Point.Z - 10) < 1e-9));
+        var made = fin.Chamfer([how switch
+        {
+            "one length" => EdgeChamfer.Symmetric(edge, 1.98),
+            "two lengths" => EdgeChamfer.Distances(edge, 1.98, 1.95, top),
+            "45 degrees" => EdgeChamfer.DistanceAngle(edge, 1.98, Angle.FromDegrees(45), top),
+            _ => EdgeChamfer.DistanceAngle(edge, 1.98, Angle.FromDegrees(44), top),
+        }]);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Diagnostic warned = Assert.Single(made.Diagnostics, static d => d.Code == FilletDiagnostics.PastFaceEnd);
+        Assert.True(warned.Message.Contains("BOTH faces", StringComparison.Ordinal), warned.Message);
+    }
+
     [Fact]
     public void The_double_tapers_round_is_unchanged()
     {
@@ -382,13 +405,17 @@ public class FilletPastBothTests
     [InlineData(2.0, 2.0)]   // the same place
     [InlineData(2.0, 3.9)]   // overlapping by 0.1
     [InlineData(10.0, 11.95)] // overlapping by 0.05
-    public void Past_both_faces_at_one_place_before_the_algorithm_stays_refused(double notch, double slot)
+    public void Past_both_faces_at_one_place_the_round_is_built_and_says_both_and_the_chamfer_is_refused(double notch, double slot)
     {
-        // Refused before ChFi3d is asked (both faces' widths known there, Judge's): past both at one place, loud, as before
+        // Refused before decision 88714. The round's section there is what is left of the square 1.5 x 1.5: what the notch and the slot
+        // both take, y 1.5 to 4 and z 0 to 8.5, is counted once, and the round doesn't reach it
         Shape part = Notched(notch, slot);
         var round = part.Fillet(AlongX(part, 0, 10), 2);
-        Assert.False(round.IsSuccess);
-        Assert.Equal(FilletDiagnostics.TooLarge, round.Error!.Code);
+        Assert.Equal(NotchedRound(2) + (2 - Math.Abs(notch - slot)) * 2.5 * 8.5, Built(round), 1e-6);
+        Diagnostic warned = Assert.Single(round.Diagnostics, d => d.Code == FilletDiagnostics.PastFaceEnd);
+        Assert.Contains("BOTH faces", warned.Message);
+        Assert.True(warned.TryGetValue(DiagnosticValue.Limit, out double limit));
+        Assert.Equal(1.5, limit, 1e-9);
         var chamfer = part.Chamfer(AlongX(part, 0, 10), 2);
         Assert.False(chamfer.IsSuccess);
     }
