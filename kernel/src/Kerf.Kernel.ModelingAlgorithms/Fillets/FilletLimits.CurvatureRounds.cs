@@ -68,7 +68,15 @@ internal static partial class FilletLimits
             Result<ShapeWithHistory<Shape>> round = circular(solid, specs, options with { Section = FilletSection.Circular, CheckResult = true, MeasureRounds = false });
             if (!round.TryGetValue(out ShapeWithHistory<Shape>? made))
             {
-                return round;
+                // The circular fillet fails on some sets of edges in the one order and builds them in the other
+                Result<ShapeWithHistory<Shape>> back = specs.Length > 1 && round.Error?.Code == FilletDiagnostics.Failed
+                    ? circular(solid, [.. specs.Reverse()], options with { Section = FilletSection.Circular, CheckResult = true, MeasureRounds = false })
+                    : round;
+                if (!back.TryGetValue(out made))
+                {
+                    return round;
+                }
+                round = back;
             }
             if (round.Diagnostics.FirstOrDefault(static d => d.Severity == Severity.Warning) is { } warned)
             {
@@ -340,6 +348,8 @@ internal static partial class FilletLimits
         var after = new Neighbours(result);
         var stated = ImmutableArray.CreateBuilder<Diagnostic>();
         double lens = 0;
+        var still = new HashSet<Shape>(before.AllFaces().Select(static f => (Shape)f), ShapeHasher.Instance);
+        Face[] gone = [.. solid.AllFaces().Where(f => !still.Contains(f) && !filleted.History.Modified(f).Any(still.Contains))];
         foreach ((EdgeFillet spec, CurvatureRound round) in rounds)
         {
             Face now = result.AllFaces().FirstOrDefault(f => ReferenceEquals(Tool.Surface(f, out _), round.Surface));
@@ -347,7 +357,8 @@ internal static partial class FilletLimits
             {
                 throw new NotBuiltException("the round's face couldn't be found in the result");
             }
-            ClearLens(solid, result, after, round, now);
+            ClearLens(solid, gone, result, after, round, now, spec.Edge);
+            ClearFill(result, round, now, spec.Edge);
             lens += LensVolume(round);
             (double off, double bend) = MeasuredRound(after, round, now);
             double allowed = Math.Max(1e-7, 1e-9 * spec.Radius);

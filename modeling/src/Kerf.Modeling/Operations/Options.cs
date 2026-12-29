@@ -228,7 +228,7 @@ public sealed record ModelFilletOptions : IHoldsNoPlace
     /// The round's section: the rolling ball's arc (<see cref="Kerf.Fillets.FilletSection.Circular"/>, the default), or one that leaves each
     /// face with that face's own curvature (<see cref="Kerf.Fillets.FilletSection.Curvature"/>, G2). The radius means the same for both,
     /// the ball whose contacts the round runs between, so it isn't the radius of a curvature-continuous section, which is tightest in
-    /// its middle (about 0.60 of it between square flat faces). Where the kernel doesn't build such a round the fillet fails,
+    /// two bands, one near each face (about 0.60 of it between square flat faces), and flatter between them. Where the kernel doesn't build such a round the fillet fails,
     /// saying which edge and why; it is never made circular instead.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">Set to a value that is neither.</exception>

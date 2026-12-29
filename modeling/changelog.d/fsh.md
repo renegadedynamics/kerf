@@ -4,7 +4,7 @@
   that leaves each face with that face's own curvature (G2), so reflections cross the join without a kink. The default is circular,
   and a fillet that doesn't ask is unchanged.
 - **The radius means the same as before**: that of the ball whose contacts the round runs between. It isn't the section's own radius,
-  which is tightest in the middle, about 0.60 of it at a square edge. Equal area between flat faces; beside a curved face the area
+  which is tightest in two bands, one near each face (about 0.60 of it at a square edge), and flatter between them (1.39 of it). Equal area between flat faces; beside a curved face the area
   differs a little.
 - **Built** on single straight edges between flat faces, or a flat face and the outside of a cylinder, and on circular edges between a cylinder and a flat face (a hole's
   rim, a boss's root), inside and outside. Corners, edges that run on smoothly into another, varying radii and other faces fail, with

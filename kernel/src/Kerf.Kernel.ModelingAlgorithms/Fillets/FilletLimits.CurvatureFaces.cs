@@ -319,7 +319,7 @@ internal static partial class FilletLimits
     // Nothing else of the solid in the lens between the circular round and the new one, or touching the new face: what makes the one solid the other with the lens
     // taken off or added. Of the solid given too: near its contacts the section leaves on what the arc takes off, and a hole that lay there, which the circular round
     // took off whole, would be filled (an inside corner's boss, taken away)
-    private static void ClearLens(Shape given, Shape result, Neighbours neighbours, CurvatureRound round, Face now)
+    private static void ClearLens(Shape given, Face[] gone, Shape result, Neighbours neighbours, CurvatureRound round, Face now, Edge asked)
     {
         Shape owner = result.AllSolids().Select(static s => (Shape)s).FirstOrDefault(s => s.AllFaces().Any(f => f.IsSame(now)));
         if (owner.IsDefault)
@@ -350,15 +350,12 @@ internal static partial class FilletLimits
             throw new NotBuiltException("the faces about the round aren't two sides and its ends");
         }
         var corners = new HashSet<Shape>(now.AllVertices().Select(static v => (Shape)v), ShapeHasher.Instance);
-        BoundingBox lens = now.BoundsOrThrow(optimal: false).Union(round.Old.BoundsOrThrow(optimal: false));
-        Point2D[] outline = LensOutline(round);
-        (double low, double high) = round.Ends.Length == 0 ? (0, 2 * Math.PI)
-            : (outline.Min(p => Finite(round.Extent(p).Low, round.Extent(round.Section.Contact(0)).Low)), outline.Max(p => Finite(round.Extent(p).High, round.Extent(round.Section.Contact(0)).High)));
-        static double Finite(double v, double otherwise) => double.IsFinite(v) ? v : otherwise;
-        Placement toRound = Placement.FromFrame(new Frame3D(round.Origin, new Direction3D(round.Run), new Direction3D(round.X))).Inverted();
-        BoundingBox space = outline.SelectMany(p => Enumerable.Range(0, 9).Select(k => round.At(p, low + (high - low) * k / 8)))
-            .Select(p => new Vector3D(round.Origin, p)).Select(v => new Point3D(v.Dot(round.X), v.Dot(round.Run.Cross(round.X)), v.Dot(round.Run)))
-            .Aggregate(BoundingBox.Empty, static (b, p) => b.Including(p));
+        Shape[] lens = Lens(round);
+        BoundingBox around = lens.Aggregate(now.BoundsOrThrow(optimal: false).Union(round.Old.BoundsOrThrow(optimal: false)), static (b, l) => b.Union(l.BoundsOrThrow(optimal: false)));
+
+        // Whether any of a shape is in the lens or on it, or touches the new face. The boxes only pass over what they part; what they don't is measured, whatever its
+        // kind: a face may lie in the lens whole, as a void's or a pocket's floor does, run through it from end to end, or come in by an end
+        bool InTheWay(Shape shape) => shape.BoundsOrThrow(optimal: false) is { IsEmpty: false } box && box.Intersects(around) && (lens.Any(l => Reaches(l, shape)) || Reaches(now, shape));
 
         foreach (Face face in owner.AllFaces())
         {
@@ -371,19 +368,7 @@ internal static partial class FilletLimits
             {
                 throw new NotBuiltException("another face meets the round at a corner");
             }
-            BoundingBox box = face.BoundsOrThrow(optimal: false);
-            if (box.IsEmpty || lens.IsEmpty || !box.Intersects(lens))
-            {
-                continue;
-            }
-            // On an inside edge the lens is partly beyond the circular solid. A face that meets the one the round ends on is at no distance from it, and could come
-            // in there by the lens's end and go out again. Touching neither the new face nor the circular one it would cross that end in a closed loop, or an edge
-            // of its own would go in and out: a flat face with straight edges can do neither
-            if (!round.Convex && ends.Any(e => face.AllVertices().Any(v => e.Face.AllVertices().Any(w => w.IsSame(v)))) && MayEnter(face))
-            {
-                throw new NotBuiltException("whether a curved face beside the one the round ends on reaches into the round's space couldn't be told");
-            }
-            if (face.AllEdges().Any(e => !Tool.Degenerated(e) && InLens(e)) || Reaches(now, face) || ends.Any(e => !face.AllVertices().Any(v => e.Face.AllVertices().Any(w => w.IsSame(v))) && Reaches(e.Face, face)))
+            if (InTheWay(face))
             {
                 throw new NotBuiltException(NearBy(face));
             }
@@ -391,15 +376,29 @@ internal static partial class FilletLimits
 
         // The solid given: its own faces beside the round and at its ends are the same surfaces
         HashSet<(Surface, Placement)> own = [.. round.Beside.Concat(round.Ends.Select(static e => e.Beside)).Select(Lying)];
-        foreach (Face face in given.AllFaces())
+        // Another solid's faces are ClearFill's to judge: what matters of it is whether it stands in the space filled, and it may touch the part, and the round's end
+        var elsewhere = new HashSet<Shape>(ShapeHasher.Instance);
+        foreach (Shape solid in given.AllSolids().Select(static s => (Shape)s).OrderBy(s => s.AllEdges().Any(e => e.IsSame(asked))))
+        {
+            if (solid.AllEdges().Any(e => e.IsSame(asked)))
+            {
+                elsewhere.ExceptWith(solid.AllFaces().Select(static f => (Shape)f));
+            }
+            else
+            {
+                elsewhere.UnionWith(solid.AllFaces().Select(static f => (Shape)f));
+            }
+        }
+        // Only those gone from the circular solid altogether: of one that is still there in part, what went was cut off either at this round, where what is left would
+        // touch the lens, or at another round asked with it, which has a say of its own (the inside and the outside round of a thin bend)
+        foreach (Face face in gone)
         {
             Cancellation.ThrowIfRequested();
-            BoundingBox box = face.BoundsOrThrow(optimal: false);
-            if (own.Contains(Lying(face)) || box.IsEmpty || !box.Intersects(lens))
+            if (elsewhere.Contains(face))
             {
                 continue;
             }
-            if (face.AllEdges().Any(e => !Tool.Degenerated(e) && InLens(e)) || Reaches(now, face))
+            if (!own.Contains(Lying(face)) && InTheWay(face))
             {
                 throw new NotBuiltException(NearBy(face));
             }
@@ -423,67 +422,148 @@ internal static partial class FilletLimits
                     }
                     continue;
                 }
-                if (InLens(edge) || Reaches(end, edge))
+                if (InTheWay(edge) || Reaches(end, edge))
                 {
                     throw new NotBuiltException(NearBy(face));
                 }
             }
         }
 
-        // Told by boxes along the round, not the world's axes, so that turning the part changes nothing
-        bool MayEnter(Face face) =>
-            (new FaceSurfaceAdaptor(face, false).GetType() != SurfaceKind.Plane && Meets(face))
-            || face.AllEdges().Any(e => !Tool.Degenerated(e) && new EdgeCurveAdaptor(e).GetType() != CurveKind.Line && !ends.Any(f => f.Face.AllEdges().Any(g => g.IsSame(e))) && Meets(e));
-
-        bool Meets(Shape shape)
-        {
-            BoundingBox box = shape.Moved(toRound).BoundsOrThrow(optimal: true);
-            return !box.IsEmpty && box.Minimum.X < space.Maximum.X && box.Maximum.X > space.Minimum.X && box.Minimum.Y < space.Maximum.Y && box.Maximum.Y > space.Minimum.Y
-                   && box.Minimum.Z < space.Maximum.Z && box.Maximum.Z > space.Minimum.Z;
-        }
-
-        bool InLens(Edge edge)
-        {
-            var curve = new EdgeCurveAdaptor(edge);
-            for (int k = 0; k <= 4; k++)
-            {
-                (Point2D p, double along) = round.Place(curve.Value(curve.FirstParameter() + (curve.LastParameter() - curve.FirstParameter()) * k / 4));
-                if (along > low - Tolerance && along < high + Tolerance && Within(outline, p))
-                {
-                    return true;
-                }
-            }
-            return false;
-        }
-
         string NearBy(Face face) => $"something else of the part, at {LocalFrame.Said(Tool.Pnt(face.AllVertices() is [var v, ..] ? v : now.AllVertices()[0]), "G6")}, is within the space between the circular round and this one, or touches this one";
 
-        static bool Reaches(Shape one, Shape other)
+    }
+
+    private static bool Reaches(Shape one, Shape other)
+    {
+        var distance = new DistanceShapeShape(one, other);
+        return !distance.IsDone || !(distance.Value() > Tolerance);
+    }
+
+    // An inside edge's round fills the space between it and the two faces. Another solid of a compound that stands in it, wholly or partly, would lie within this one
+    // from then on, with nothing in either solid to show it. The space's outline is drawn by chords that lie outside it, and its ends drawn in by twice the tolerance,
+    // so that a solid that only touches the part where the round ends isn't in it; where the end isn't square to the edge the space is taken to the furthest of the end
+    private static void ClearFill(Shape result, CurvatureRound round, Face now, Edge edge)
+    {
+        if (round.Convex)
         {
-            var distance = new DistanceShapeShape(one, other);
-            return !distance.IsDone || !(distance.Value() > Tolerance);
+            return;
         }
+        Shape[] others = [.. result.AllSolids().Select(static s => (Shape)s).Where(s => !s.AllFaces().Any(f => f.IsSame(now)))];
+        if (others.Length == 0)
+        {
+            return;
+        }
+        var curve = new EdgeCurveAdaptor(edge);
+        Point2D corner = round.Place(curve.Value((curve.FirstParameter() + curve.LastParameter()) / 2)).P;
+        Point2D[] outline = [corner, .. SideFrom(0), .. Enumerable.Range(0, 65).Select(k => round.Section.At(k / 64.0).At), .. SideFrom(1).Reverse()];
+        (double low, double high) = round.Ends.Length == 0 ? (0, 2 * Math.PI) : (outline.Min(p => round.Extent(p).Low), outline.Max(p => round.Extent(p).High));
+        double inset = round.Ends.Length == 0 ? 0 : 2 * Tolerance / (round.Turned ? outline.Min(static p => p.X) : 1);
+        if (!double.IsFinite(low) || !double.IsFinite(high) || !double.IsFinite(inset) || !(high - low > 2 * inset))
+        {
+            throw new NotBuiltException("the space the round fills couldn't be told, and the part has other solids");
+        }
+        Shape space = Swept(round, outline, low + inset, high - inset);
+        BoundingBox box = space.BoundsOrThrow(optimal: false);
+        foreach (Shape other in others)
+        {
+            Cancellation.ThrowIfRequested();
+            if (other.BoundsOrThrow(optimal: false).Intersects(box) && Reaches(space, other))
+            {
+                throw new NotBuiltException($"another solid, at {LocalFrame.Said(Tool.Pnt(other.AllVertices() is [var v, ..] ? v : now.AllVertices()[0]), "G6")}, stands in the space the round would fill, or touches the round");
+            }
+        }
+
+        // Between the edge and a contact, along a side that is an arc
+        IEnumerable<Point2D> SideFrom(int which)
+        {
+            CurvatureSection.Side side = round.Section.SideOf(which);
+            if (!side.IsArc)
+            {
+                return [];
+            }
+            Vector2D a = new(side.Centre, corner), b = new(side.Centre, round.Section.Contact(which));
+            double sweep = Math.Atan2(a.X * b.Y - a.Y * b.X, a.Dot(b));
+            // Chords of a cylinder the ball is outside of lie inside the cylinder
+            return Enumerable.Range(1, 15).Select(k =>
+            {
+                double cos = Math.Cos(sweep * k / 16), sin = Math.Sin(sweep * k / 16);
+                return new Point2D(side.Centre.X + a.X * cos - a.Y * sin, side.Centre.Y + a.X * sin + a.Y * cos);
+            });
+        }
+    }
+
+    // The space between the arc and the section, swept along the edge: a solid for each stretch between two places where the two meet (at the contacts, and where they
+    // cross on the way), bounded by the arc and the section themselves. Where an end isn't square to the edge it is taken to the furthest of the end
+    private static Shape[] Lens(CurvatureRound round)
+    {
+        CurvatureSection section = round.Section;
+        Point2D c = section.Centre;
+        double Off(double t) => c.DistanceTo(section.At(t).At) - section.Radius;
+        const int steps = 512;
+        List<double> meets = [0];
+        double last = 0, still = 1e-9 * section.Radius;
+        for (int k = 1; k < steps; k++)
+        {
+            double t = (double)k / steps, off = Off(t);
+            if (Math.Abs(off) < still)
+            {
+                continue;
+            }
+            if (last != 0 && Math.Sign(off) != Math.Sign(Off(last)))
+            {
+                double a = last, b = t;
+                for (int i = 0; i < 60; i++)
+                {
+                    double m = (a + b) / 2;
+                    (a, b) = Math.Sign(Off(m)) == Math.Sign(off) ? (a, m) : (m, b);
+                }
+                meets.Add((a + b) / 2);
+            }
+            last = t;
+        }
+        meets.Add(1);
+
+        Point2D[] outline = [.. Enumerable.Range(0, 65).Select(k => section.At(k / 64.0).At), .. Enumerable.Range(0, 65).Select(k => ArcAt(section, k / 64.0).At)];
+        (double low, double high) = round.Ends.Length == 0 ? (0, 2 * Math.PI) : (outline.Min(p => round.Extent(p).Low), outline.Max(p => round.Extent(p).High));
+        if (!double.IsFinite(low) || !double.IsFinite(high) || !(high > low))
+        {
+            throw new NotBuiltException("the space between the circular round and this one couldn't be told");
+        }
+        var profile = new BSplineCurve3D([.. section.Poles().Select(p => round.At(p, low))], [0, 1], [section.Degree + 1, section.Degree + 1], section.Degree, false, section.Weights);
+        Point3D centre = round.At(c, low);
+        Vector3D from = new(centre, round.At(section.Contact(0), low)), to = new(centre, round.At(section.Contact(1), low));
+        var ball = new Circle3D(new Frame3D(centre, new Direction3D(from.Cross(to)), new Direction3D(from)), section.Radius);
+        return [.. meets.Skip(1).Select((t, i) =>
+        {
+            var wire = new Kerf.Engine.Construction.Api.MakeWire();
+            var one = new Kerf.Engine.Construction.Api.MakeEdge(profile, meets[i], t).Edge();
+            wire.Add(one);
+            wire.Add(new Kerf.Engine.Construction.Api.MakeEdge(ball, Exploration.FirstVertex(one), Exploration.LastVertex(one)).Edge());
+            return Swept(round, wire.Wire(), low, high);
+        })];
+    }
+
+    // The solid this outline in the section's plane sweeps along the round, or about it
+    private static Shape Swept(CurvatureRound round, Point2D[] outline, double low, double high)
+    {
+        var wire = new Kerf.Engine.Construction.Api.MakeWire();
+        for (int i = 0; i < outline.Length; i++)
+        {
+            wire.Add(new Kerf.Engine.Construction.Api.MakeEdge(round.At(outline[i], low), round.At(outline[(i + 1) % outline.Length], low)).Edge());
+        }
+        return Swept(round, wire.Wire(), low, high);
+    }
+
+    private static Shape Swept(CurvatureRound round, Wire outline, double low, double high)
+    {
+        Vector3D normal = round.Turned ? round.Direction(new Vector2D(1, 0), low).Cross(round.Run) : round.Run;
+        Face section = new Kerf.Engine.Construction.Api.MakeFace(new Plane3D(round.At(round.Section.Contact(0), low), new Direction3D(normal)), outline).Face();
+        return !round.Turned ? new Kerf.Engine.Construction.Api.ApiMakePrism(section, round.Run * (high - low)).Shape()
+            : high - low >= 2 * Math.PI ? new Kerf.Engine.Construction.Api.ApiMakeRevol(section, new Axis3D(round.Origin, new Direction3D(round.Run))).Shape()
+            : new Kerf.Engine.Construction.Api.ApiMakeRevol(section, new Axis3D(round.Origin, new Direction3D(round.Run)), high - low).Shape();
     }
 
     private static (Surface, Placement) Lying(Face face) => (Tool.Surface(face, out Placement at)!, at);
-
-    // Round the lens in the section's plane: the section out and the arc back
-    private static Point2D[] LensOutline(CurvatureRound round) =>
-        [.. Enumerable.Range(0, 65).Select(k => round.Section.At(k / 64.0).At), .. Enumerable.Range(0, 65).Select(k => ArcAt(round.Section, 1 - k / 64.0).At)];
-
-    private static bool Within(Point2D[] outline, Point2D p)
-    {
-        bool within = false;
-        for (int i = 0, j = outline.Length - 1; i < outline.Length; j = i++)
-        {
-            Point2D a = outline[i], b = outline[j];
-            if (a.Y > p.Y != b.Y > p.Y && p.X < (b.X - a.X) * (p.Y - a.Y) / (b.Y - a.Y) + a.X)
-            {
-                within = !within;
-            }
-        }
-        return within;
-    }
 
     // The ball's arc from the first contact to the second, evenly
     private static (Point2D At, Vector2D First) ArcAt(CurvatureSection section, double t)
@@ -545,6 +625,13 @@ internal static partial class FilletLimits
             builder.Add(all, face);
         }
         Point3D about = Tool.Pnt(apart.MinBy(static f => f.BoundsOrThrow(optimal: false).Size.Magnitude).AllVertices()[0]);
+        if (Environment.GetEnvironmentVariable("FSHDBG") is not null)
+        {
+            foreach (double eps in new[] { 1e-6, 1e-8, 1e-10, 1e-12, 1e-13 })
+            {
+                Console.WriteLine($"DBG eps {eps}: {Kerf.Engine.Measurement.MassPropertiesBuilder.VolumeAbout(all, about, eps):E12} | " + string.Join(" ", apart.Select(f => $"{new FaceSurfaceAdaptor(f, false).GetType()} {Kerf.Engine.Measurement.MassPropertiesBuilder.VolumeAbout(f, about, eps):E6}")));
+            }
+        }
         return Kerf.Engine.Measurement.MassPropertiesBuilder.VolumeAbout(all, about, 1e-10);
     }
 

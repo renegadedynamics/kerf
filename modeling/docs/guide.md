@@ -1835,17 +1835,21 @@ is, whichever way they were given.
 
 **A round without a kink in its reflections.** A circular round is tangent to the faces beside it, but its curvature starts at
 once, and a polished or lit part shows the line. `FilletSection.Curvature` gives a round that leaves each face with that face's
-own curvature (G2):
+own curvature (G2), so reflections pass from the face onto the round without a kink:
 
 ```csharp
 Part smooth = Fillet(box, [front], 2, new ModelFilletOptions { Section = FilletSection.Curvature }).Value;
 ```
 
 **The size isn't the section's own radius.** It is the radius of the ball whose contacts the round runs between, the same two lines
-the circular round of that radius ends on; between them the round is tightest in its middle, about 0.60 of that radius at a square
-edge. Between flat faces it takes off (or, on an inside edge, adds) the same area as the circular round, so the volume is the same
+the circular round of that radius ends on; between them it isn't one even swell: it is tightest in two bands, one near each face
+(at a square edge about 0.60 of that radius), with a flatter strip between them (1.39 of it in the middle). Between flat faces it takes off (or, on an inside edge, adds) the same area as the circular round, so the volume is the same
 at a straight edge; beside a curved face the area differs a little (2.368 against 2.250 mm² for a radius of 2 between a plate and a
-pipe of radius 10 sunk 4 into it). The largest size that fits is the circular round's, but for a size that uses a face up exactly.
+pipe of radius 10 sunk 4 into it). So the size sets where the round
+meets the faces, as a circular round's does, and isn't a constant radius. Some sizes the circular round takes are refused here: one that
+uses a face up exactly, and one that reaches a hole or a wall. `FindMaximumFilletRadius` gives the circular round's largest. On a 40 by
+30 by 20 box it says 20 for a long edge, which is refused here, where 19.99998 builds; with a hole of radius 2 through the top, 6 mm from
+that edge, it still says 20, and this round isn't built there however little less is asked: try a size that stops short of the hole.
 
 It is built on straight edges between flat faces, or a flat face and the outside of a cylinder along the edge, and on circular edges between a cylinder and a
 flat face square to it (a hole's rim, a boss's root), inside and outside edges both, as many as you like that don't meet. Edges that
