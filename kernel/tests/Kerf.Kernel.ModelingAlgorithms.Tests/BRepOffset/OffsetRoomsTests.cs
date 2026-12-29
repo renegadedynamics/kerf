@@ -159,6 +159,39 @@ public class OffsetRoomsTests
         Assert.Contains("lies 4 across the opening, nearer than the wall's thickness of 5", made.Error.Message, StringComparison.Ordinal);
     }
 
+    // A slot or pocket with a lip, its floor opened, 7 beneath the lip. What lies across the opening is several faces: a T-slot's two strips, the four
+    // corners of a cross, the ring about a round hole and about a square one. No one of them alone holds the points behind the opening
+    [Theory]
+    [InlineData(0, 6)]
+    [InlineData(0, 9)]
+    [InlineData(1, 6)]
+    [InlineData(1, 9)]
+    [InlineData(2, 6)]
+    [InlineData(2, 9)]
+    [InlineData(3, 6)]
+    [InlineData(3, 9)]
+    public void A_floor_beneath_a_lip_is_not_opened_where_the_lip_is_nearer_than_the_wall(int lip, double t)
+    {
+        Shape part = Box(0, 0, 0, 40, 50.5, 25.5);
+        part = lip switch
+        {
+            0 => part.Cut(Box(17.25, -1, 21, 22.75, 52, 26)).Value.Shape.Cut(Box(16.25, -1, 15, 23.75, 52, 22)).Value.Shape
+                .Cut(Solid.Cylinder(1, 40, new Frame3D(new Point3D(20, 25.25, -5), Direction3D.UnitZ, Direction3D.UnitX)).Value.Shape).Value.Shape,
+            1 => part.Cut(Box(17.25, -1, 21, 22.75, 52, 26)).Value.Shape.Cut(Box(-1, 22.5, 21, 41, 28, 26)).Value.Shape.Cut(Box(12, 17, 15, 28, 33, 22)).Value.Shape,
+            2 => part.Cut(Solid.Cylinder(3, 10, new Frame3D(new Point3D(20, 25, 21), Direction3D.UnitZ, Direction3D.UnitX)).Value.Shape).Value.Shape.Cut(Box(14, 19, 15, 26, 31, 22)).Value.Shape,
+            _ => part.Cut(Box(17, 22, 21, 23, 28, 26)).Value.Shape.Cut(Box(14, 19, 15, 26, 31, 22)).Value.Shape,
+        };
+        Result<ShapeWithHistory<Shape>> made = One(part).AsShape().ThickSolid([At(part, 20, lip == 0 ? 25.25 : 25, 15)], -t, With(JoinKind.Arc));
+        if (t > 7)
+        {
+            Assert.False(made.IsSuccess, $"{(made.IsSuccess ? made.Value.Shape.IntegrateVolumeOrThrow() : 0):F5}");
+        }
+        else
+        {
+            Assert.True(made.IsSuccess || made.Error!.Code != OffsetDiagnostics.Unverified, made.Error?.Message);
+        }
+    }
+
     // A turned shaft, a disc of radius big between two stubs, with a hole through the disc from side to side. Mitred, the hole's lining and the disc's
     // walls leave a room about the stub on either side, and the engine fills them in. How deep they are, and so how much is lost, goes from
     // 0.35 of the wall to 0.0025; on a disc of 80 that is still 278 mm³. The volumes are sums over sections, by another hand than this check's
