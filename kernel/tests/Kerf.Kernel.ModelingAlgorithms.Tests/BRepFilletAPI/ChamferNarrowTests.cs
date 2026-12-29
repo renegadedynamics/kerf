@@ -633,6 +633,21 @@ public class ChamferNarrowTests
         Judged(o => even.Chamfer([Near(even, 15, 0, 12), Near(even, 15, 10, 12)], 5, o), null);
     }
 
+    // A plate 4 thick, two edges of its top or all four chamfered 5: the sides run out at 4, and it's said however many edges are asked
+    [Theory]
+    [InlineData(2)]
+    [InlineData(4)]
+    public void The_most_that_fits_is_said_on_several_edges(int count)
+    {
+        Shape plate = Block(0, 0, 0, 30, 20, 4);
+        Edge[] edges = [.. new[] { Near(plate, 15, 0, 4), Near(plate, 15, 20, 4), Near(plate, 0, 10, 4), Near(plate, 30, 10, 4) }.Take(count)];
+        Result<ShapeWithHistory<Shape>> refused = plate.Chamfer(edges, 5);
+        Assert.Equal(FilletDiagnostics.TooLarge, refused.Error?.Code);
+        Assert.True(refused.Error!.TryGetValue(DiagnosticValue.Limit, out double most), refused.Error.Message);
+        Assert.Equal(4, most, 1e-9);
+        Assert.True(plate.Chamfer(edges, most).IsSuccess);
+    }
+
     // A tab 2 wide at its top, 4 high, on a bar, its front's whole rim chamfered: the tab's sides close up at the top's contact at d where
     // 2 + d = 2 d sqrt(1.25), at the golden ratio, though nearer the tab's end the sides' contacts would cross at 2 / sqrt(5). Without the top's edge they do
     [Fact]
