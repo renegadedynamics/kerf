@@ -5,6 +5,7 @@ using Kerf.Engine.Construction.Api;
 using Kerf.Engine.Fillets.Api;
 using Kerf.Engine.Foundation;
 using Kerf.Engine.Healing.Upgrade;
+using Kerf.Engine.Meshing.Tools;
 using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Adaptors;
 using Kerf.Engine.Topology.Brep;
@@ -35,7 +36,10 @@ internal static partial class FilletLimits
     private const double LeastEndSine = 1e-3;
 
     // How many lengths a refusal tries to find the most that fits
-    private const int MostTries = 6;
+    private const int MostTries = 3;
+
+    // On a part of more faces than this, one length is tried
+    private const int ManyFaces = 40;
 
     // A chamfered edge, its lengths on its two faces, and its plane, facing away from the material
     private sealed record Bevel(Cutter Cut, HalfSpace Plane, double Turn = 0)
@@ -183,9 +187,9 @@ internal static partial class FilletLimits
         {
             return chamfered.Diagnostics.Any(static d => d.Code == FilletDiagnostics.WorkLimitReached || d.Code == FilletDiagnostics.NotRounded) ? default(Result<ShapeWithHistory<Shape>>?) : chamfered;
         }
-        if (LeavesCorner(shape, specs, chamfered.Value.Shape))
+        if (Corners() is { } wrong)
         {
-            return Result<ShapeWithHistory<Shape>>.Failure([Diagnostic.Error(FilletDiagnostics.Failed, "The chamfer couldn't be built: a corner of the part where its edges end was left standing.")]);
+            return Result<ShapeWithHistory<Shape>>.Failure([Diagnostic.Error(FilletDiagnostics.Failed, $"The chamfer couldn't be built: {wrong}.")]);
         }
         if (chamfered.Diagnostics.Any(static d => d.Code == FilletDiagnostics.PastEdgeEnd))
         {
@@ -193,6 +197,21 @@ internal static partial class FilletLimits
         }
         var known = new HashSet<Shape>(shape.AllEdges().Select(static e => (Shape)e), ShapeHasher.Instance);
         return chamfered.Value.Shape.AllEdges().Any(e => !known.Contains(e) && ShortEdge(e, Tolerance)) ? chamfered : default(Result<ShapeWithHistory<Shape>>?);
+
+        // Read outside the operation, so an inexact fit under it is watched here, and isn't the result's to warn of. A result whose corners can't be judged isn't given, as one with a
+        // corner left isn't
+        string? Corners()
+        {
+            using InexactFits.Scope fits = InexactFits.WatchIsolated();
+            try
+            {
+                return LeavesCorner(shape, specs, chamfered.Value.Shape) ? "a corner of the part where its edges end was left standing" : null;
+            }
+            catch (Exception e) when (ExpectedFailures.Is(e))
+            {
+                return "the corners of the part where its edges end couldn't be checked";
+            }
+        }
     }
 
     private static bool ShortEdge(Edge edge, double length) =>
@@ -358,7 +377,9 @@ internal static partial class FilletLimits
     }
 
     /// <summary>The error for one length that was refused past what fits: the most that does, where a contact meets the end of its face or another
-    /// chamfer's, which is built here to be sure of it (built), and a thousandth more isn't. Null where that isn't found, or the failure says it already.</summary>
+    /// chamfer's, which is built here to be sure of it (built), and a thousandth more isn't. Null where that isn't found, or the failure says it already, and
+    /// where a try is dear, as a figure isn't worth many times the refusal's own work: several edges aren't looked at, and a part of many faces gets one try. Counted,
+    /// not timed, so every machine says the same.</summary>
     internal static Diagnostic? MostByRegion(Shape shape, EdgeChamfer[] specs, Face[] referenceFaces, ChamferOptions options, Result<ShapeWithHistory<Shape>> refused, out EngineOutcome? built)
     {
         built = null;
@@ -369,9 +390,9 @@ internal static partial class FilletLimits
             return null;
         }
         EngineOutcome? fits = null;
-        Fit? found = Quietly(() =>
+        Fit? found = Unsaid(() =>
         {
-            if (WithChains(shape, specs, referenceFaces) is not { } chains)
+            if (WithChains(shape, specs, referenceFaces) is not { Specs.Length: 1 } chains)
             {
                 return null;
             }
@@ -382,7 +403,7 @@ internal static partial class FilletLimits
             double[] meets = [.. corners.SelectMany(c => Depths(c, c.One).Concat(Depths(c, c.Two))).SelectMany(static d => new[] { d, d / 2 })
                                         .Where(d => d > TooNarrow * Tolerance && d < length - Tolerance).OrderDescending()];
             double last = double.PositiveInfinity;
-            int tries = 0;
+            int tries = 0, allowed = shape.AllFaces().Length > ManyFaces ? 1 : MostTries;
             foreach (double most in meets) // not rounded: a hair past where it meets a corner, ChFi3d may build an arc's chamfer wrong
             {
                 Cancellation.ThrowIfRequested();
@@ -396,7 +417,7 @@ internal static partial class FilletLimits
                     fits = made;
                     return Built(most * 1.001) is not null ? null : new Fit(most, true, false, [.. specs.Select(static s => s.Edge)], Tolerance);
                 }
-                if (++tries == MostTries)
+                if (++tries == allowed)
                 {
                     return null;
                 }
@@ -407,6 +428,19 @@ internal static partial class FilletLimits
         return found is { } fit ? TooLarge(fit, specs) : null;
 
         EngineOutcome? Built(double size) => ChamferByRegion(shape, [.. specs.Select(s => s with { Distance = size, SecondDistance = null })], referenceFaces, options) is { IsDone: true } done ? done : null;
+    }
+
+    // Nothing found where the search fails, an expected failure too: it runs outside the operation, and the refusal it adds to stands (decision 3010)
+    private static Fit? Unsaid(Func<Fit?> find)
+    {
+        try
+        {
+            return find();
+        }
+        catch (Exception e) when (ExpectedFailures.Is(e) || Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e))
+        {
+            return null;
+        }
     }
 
     // A contact within the shape's tolerance of a corner of its face, or of an opposite chamfer's contact, is on it (decisions 1898 and
