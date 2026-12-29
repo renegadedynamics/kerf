@@ -41,7 +41,8 @@ public static class OffsetVolumes
 
     /// <summary>The error if <paramref name="result"/> can't be an offset of <paramref name="input"/>, or null; <c>measurement.accuracy-unconfirmed</c>
     /// where a volume or centre it needs couldn't be confirmed to its precision (decision 2460); <c>offset.join-refused</c> for a
-    /// join no offset builds (<see cref="JoinKind.Tangent"/>).</summary>
+    /// join no offset builds (<see cref="JoinKind.Tangent"/>); <c>kerf.invalid-result</c> where an edge with a tolerance larger than the distance really
+    /// lies off a face it bounds, as <see cref="CheckFaces"/> says (decision 89901).</summary>
     /// <param name="input">The shape.</param>
     /// <param name="distance">How far: outwards when positive.</param>
     /// <param name="join">The join, which says how far a corner can go.</param>
@@ -49,7 +50,9 @@ public static class OffsetVolumes
     /// <param name="operationName">What to call it.</param>
     /// <param name="isWall">A hollow solid: it holds less than a whole offset, so outwards there is no lower limit; inwards it must hold less than its input.</param>
     public static Diagnostic? Check(Shape input, double distance, JoinKind join, Shape result, string operationName, bool isWall = false) =>
-        Check(input, distance, join, result, operationName, isWall, openings: null);
+        // Decision 89901: asked of what a repair made, whose edges' tolerances can hide a gap
+        ExpectedFailures.Verdict((input, distance, result, operationName), static a => OffsetSeams.Parted(a.input, a.result, a.distance, a.operationName))
+        ?? Check(input, distance, join, result, operationName, isWall, openings: null);
 
     /// <summary>As the public <see cref="Check(Shape, double, JoinKind, Shape, string, bool)"/>; a wall's
     /// <paramref name="openings"/>, where known, let it hold the wall to decision 3693's lower bound with the volume it

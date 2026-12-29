@@ -23,7 +23,8 @@ passed over. The limit is a share of the distance, so a part and its scaled copy
 
 **Where it is asked.** Of every checked result of `Offset`, `ThickSolid` and `Hollow`, as a plain failure with no shape, as a repair would only hide
 the gap; in `OffsetVolumes.CheckFaces`, which `Kerf.Modeling` asks of a repaired offset, the place that catches the case above; and in
-`Kerf.Modeling`'s hollow without openings, of the solid put together from its two shells where that was repaired.
+`Kerf.Modeling`'s hollow without openings, by the public `OffsetVolumes.Check`, of the solid put together from its two shells where that was
+repaired. There `Check` holds the wall to its volume's bounds as well.
 
 **What it doesn't do.** It catches this fault, not every wrong hollow: one whose edges lie on its faces, or have tolerances smaller than the
 distance, is the other checks' matter. Thickened sheets and `OffsetFaces` aren't asked. It makes nothing right: the hollow above is refused, not

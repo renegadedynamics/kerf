@@ -429,9 +429,6 @@ public static partial class Shape3DExtensions
                 if (!(isSound ? (Shape)solid : Failures.Uncarried(() => TopoUtil.Fix(solid))).TryAs(out Solid whole))
                     throw Failures.Expected(ModelingDiagnostics.OffsetFailed,
                         $"The hollow solid couldn't be built: its inner and outer sides don't bound one solid. Where the thickness is the radius of a rounding, one a little more or less than {Formatting.Number(Math.Abs(thickness))} may work.");
-                // The repair can cut an edge short of the faces it bounds and give it a tolerance that hides it (kernel decision 89901)
-                if (!isSound && OffsetSeams.Parted(target, whole, thickness, "The hollow solid") is { } parted)
-                    throw Failures.Failed([parted, .. thick.Diagnostics]);
                 // An offset whose sides miss one another can be closed inside out, and pass every other check: outwards the wall's volume
                 // is then negative, and inwards more than the solid's
                 double volume = TopoUtil.VolumeAtHome(whole);
@@ -439,6 +436,9 @@ public static partial class Shape3DExtensions
                     throw Failures.Expected(ModelingDiagnostics.OffsetFailed,
                         $"The hollow solid is wrong: it came out inside out, with a volume of {Formatting.Number(volume)}. " + OtherJoin(target, faceList.Count > 0, join, "An alternative kind may resolve this error."),
                         shapes: [whole]);
+                // The repair can cut an edge short of the faces it bounds and give it a tolerance that hides it (kernel decision 89901)
+                if (!isSound && OffsetVolumes.Check(target, thickness, join, whole, "The hollow solid", isWall: true) is { IsError: true } wrong)
+                    throw Failures.Failed([wrong, .. made.Diagnostics]);
                 return Refereed(target, Failures.Valid(whole, "The hollow solid", OtherJoin(target, faceList.Count > 0, join, "An alternative kind may resolve this error.")), thickness, join, faceList, check, bend);
             });
 
