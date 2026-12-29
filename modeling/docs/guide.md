@@ -2001,6 +2001,12 @@ another. What can't be built so (a convex edge with a concave one, every edge am
 smooth patch that is only near the round, with the warning `fillet.corner-patched`: it names the corner, and its values
 `off` and `radius` say how far off the patch is. Radii less than 1e-7 apart count as one.
 
+**Where an outside edge and an inside one end at one corner,** as a bracket's inner corner and the front edge of one of
+its flats, and another edge there is left sharp, the corner is filled with a smooth patch between the two rounds, or
+chamfers. It isn't the exact shape, and the result carries the warning `fillet.corner-patched` with the corner's place
+(this one has no `off`). Taking all of the corner's edges together usually gives the exact corner; so does blending the
+outside edges first and then the inside ones, in a second call, where that builds.
+
 **Chamfers at their limit where faces close to a point or a line** are built on a box, a prism or any convex solid of
 flat faces, for one length on both faces: a 10 mm cube with every edge chamfered 5 is the octahedron of its faces'
 centres (166.667), its top loop at 5 a pyramid on a 10 × 10 × 5 box (666.667), two or three edges at a corner at 10 the
@@ -2602,8 +2608,8 @@ looseness of the two faces' edges, is the warning `kerf.crossing-undecided`: the
 
 `Assurance.Checks` lists those
 passed, each with a `Note` of what it left out, if anything, and `Assurance.NotChecked` the rest, each an `AssuranceNotChecked` with a `Reason` and a `Kind`: `NotRun` (nobody looked),
-`Undecided` (Kerf looked and couldn't tell) or `NotNeeded` (how the shape was made can't give the fault: a box, a whole
-cylinder, cone, ball or ring, a rectangle, circle or ellipse, and a straight extrusion of one of those three, at sizes from 0.001 to 100,000; and, for `kerf.faces-cross` alone, any other straight extrusion of flat faces, text for one, whose outlines were checked). One that found something is
+`Undecided` (Kerf looked and couldn't tell) or `NotNeeded` (how the shape was made can't give the fault: a box, a wedge,
+a cylinder, cone, ball or ring, whole or swept from 1° to 359°, a rectangle, circle or ellipse, and a straight extrusion of one of those three, at sizes from 0.001 to 100,000; and, for `kerf.faces-cross` alone, any other straight extrusion of flat faces, text for one, whose outlines were checked). One that found something is
 in neither: the part's `Warnings` say it. A rigid move or an even scale keeps its part's lists; a shape no operation made
 (`new Part(solid)`) has all of them `NotRun`, and so has an assembly, which only holds objects that each say their own.
 

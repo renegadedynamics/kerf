@@ -779,6 +779,12 @@ public static class FilletOperations
                             outcome = outcome with { Warnings = [.. outcome.Warnings.IsDefault ? [] : outcome.Warnings, .. turned] };
                         }
 
+                        // And those where an outside edge and an inside one end together and another is left sharp: a patch between the two (decision 95101)
+                        if (MixedCorners.Warnings(solid, fillet.InternalBuilder(), "fillet", outcome.Warnings) is { Length: > 0 } mixedCorners)
+                        {
+                            outcome = outcome with { Warnings = [.. outcome.Warnings.IsDefault ? [] : outcome.Warnings, .. mixedCorners] };
+                        }
+
                         // Where a straight edge's round runs into something beside it, as a hole in a face, ChFi3d can rest its ball on
                         // the thing's edge and keep material the round cuts: a face off the round, valid and wrong. The round cut in
                         // its place, or a failure saying so (lane FF; decision 3177). Only such edges are asked
@@ -1618,6 +1624,12 @@ public static class FilletOperations
                         if (options.CheckResult && FilletLimits.PastEdgeEnds(chamfer).ToArray() is { Length: > 0 } runsOn)
                         {
                             outcome = outcome with { Warnings = [.. outcome.Warnings.IsDefault ? [] : outcome.Warnings, .. runsOn] };
+                        }
+
+                        // And a corner of an outside edge and an inside one, filled with a patch, as a fillet's (decision 95101)
+                        if (MixedCorners.Warnings(solid, chamfer.InternalBuilder(), "chamfer", outcome.Warnings) is { Length: > 0 } mixedCorners)
+                        {
+                            outcome = outcome with { Warnings = [.. outcome.Warnings.IsDefault ? [] : outcome.Warnings, .. mixedCorners] };
                         }
 
                         // A corner's filling further from its edges than their tolerance, kept as OCCT keeps it: said (decision 2797)
@@ -2805,7 +2817,10 @@ public static class FilletOperations
             History record = filleted.Value.History.ToEngine();
             Kerf.Engine.Measurement.Bounds.Box(solid).Get(out double x0, out double y0, out double z0, out double x1, out double y1, out double z1);
             double size = Math.Sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0) + (z1 - z0) * (z1 - z0));
-            return EngineOperation.Run<Shape>(_ => FilletLimits.BallChords(round, record, given, size), ChamferFailureDefault, progress, token,
+            // The fillet's patched corners are the chamfer's (decision 95101)
+            return EngineOperation.Run<Shape>(_ => FilletLimits.BallChords(round, record, given, size) is var chords && chords.IsDone
+                                                  ? chords with { Warnings = [.. chords.Warnings.IsDefault ? [] : chords.Warnings, .. MixedCorners.Said(filleted)] } : chords,
+                                              ChamferFailureDefault, progress, token,
                                               options.CheckResult ? "The chamfer's result" : null);
         }, out ChamferMeet.Budget? spent);
         return spent is not null

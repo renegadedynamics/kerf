@@ -7,5 +7,5 @@
   `kerf.tolerance-grown`. Meshing a part warns, `mesh.volume-mismatch`, where the mesh holds more or less than its deflection
   allows. A fault found already in what the operation was given is a warning. A crossing shallower than about 1/300 of the part's size can be missed.
 - **New: `Assurance.NotChecked`** lists the general checks a result didn't pass by being made, each with why: not run, undecided, or
-  not needed because of how the shape was made (a straight extrusion of a checked flat face, text for one, isn't searched for crossings). `Assurance.Checks` now lists those passed for every operation, not for
+  not needed because of how the shape was made (a box, wedge, cylinder, cone, ball or ring needs none of them; a straight extrusion of a checked flat face, text for one, isn't searched for crossings). `Assurance.Checks` now lists those passed for every operation, not for
   Booleans and a few others alone, and `AssuranceCheck.Note` says what one that passed left out.
