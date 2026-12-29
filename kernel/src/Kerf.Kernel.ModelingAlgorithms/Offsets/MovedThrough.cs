@@ -519,7 +519,10 @@ internal static class MovedThrough
             : kept ? Goes(ending, foot) && AlsoBehind(under) && !Clear(ending) ? Fate.Goes : Fate.Ledge
             // (skin that is gone went rightly where the picked faces lie round the place, or its floor is closed in by the faces beside them: a pocket
             // across the rim of a top whose wall leans in, where the floor's edge lies out past the top's own)
-            : !Between(foot) && !Goes(ending, foot, round: false) ? Fate.Ledge : Clear(ending) ? Fate.Island : Alone(ending) ? Fate.Goes : Fate.Passed;
+            // (only what is taken away: faces that move out add only where they sweep, and a hollow beside them that they don't lie round, as a pin hole
+            // through the lugs of a clevis whose base is raised past the hole's lowest point, isn't filled: that was given, the hole flat-bottomed
+            // in the lugs, with nothing said, review 5)
+            : !Between(foot) && !(through == Containment.In && Goes(ending, foot, round: false)) ? Fate.Ledge : Clear(ending) ? Fate.Island : Alone(ending) ? Fate.Goes : Fate.Passed;
 
         /// <summary>The picked face that skin last asked of had the stuff under it run straight to.</summary>
         public Face Behind { get; private set; }
@@ -916,6 +919,8 @@ internal static class MovedThrough
         var bounds = new Dictionary<Shape, (Surface? Surface, bool Flat, List<Bound> Edges)>(ShapeHasher.Instance);
         var ends = new Dictionary<Bound, List<(Bound Of, (double U, double V)[] Line)>>(ReferenceEqualityComparer.Instance);
         var spots = new Spots();
+        // (whether the faces now asked about add: what bounds a face made longer differs, so the bounds are worked out for each)
+        bool filling = false;
         // (a face the result has as the solid had it has lost nothing and has nothing new)
         HashSet<Shape> had = new(before.Select(static b => (Shape)b.Face), ShapeHasher.Instance), still = new(after.Select(static a => (Shape)a.Face), ShapeHasher.Instance);
         // Outside the layers nothing changes: what a face beside the picked ones has past the old surface or behind the new one, of every picked face,
@@ -977,6 +982,9 @@ internal static class MovedThrough
             {
                 Cancellation.ThrowIfRequested();
                 Containment through = adds ? Containment.Out : Containment.In;
+                filling = adds;
+                bounds.Clear();
+                ends.Clear();
                 // How far a place is off the old surface to the new one's side, and past the new one: both more than nothing in the layer
                 double sign = outward == adds ? 1 : -1;
                 if (aside * sign < 4 * off)
@@ -1157,8 +1165,11 @@ internal static class MovedThrough
                         // (nor where the face beside it is gone from the result there: the new part lies between the neighbours that are left. The
                         // side of a rib that runs down into a blind hole it crosses, the top lowered past the hole's floor: the floor's edge
                         // carried on shut off all of the side's new part below it, and the move, which the base makes, was refused)
+                        // (only where the faces take away: where they add, a hollow's side gone from the result is the hollow filled, and its edge is
+                        // just what ends the face. A clevis's base raised past the lowest point of the pin hole through its lugs: the lug's outer
+                        // side was carried on over the hole's mouth and the hole filled level inside the lugs, with nothing said, review 5)
                         if (Inside(other, its, curve, middle, at, 0.1) is not { } beyond || new Vector3D(at, beyond).Dot(normal) is var turn && (flat ? Math.Abs(turn) : -turn) <= 1e-4 * at.DistanceTo(beyond)
-                            || flat && !after.Any(a => a.Box.Contains(beyond) && LooseFaces.IsOn(a.Face, beyond, on) == true))
+                            || flat && !filling && !after.Any(a => a.Box.Contains(beyond) && LooseFaces.IsOn(a.Face, beyond, on) == true))
                         {
                             side = null;
                         }

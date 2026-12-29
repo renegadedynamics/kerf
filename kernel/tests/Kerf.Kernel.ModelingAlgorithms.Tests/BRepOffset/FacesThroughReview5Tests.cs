@@ -143,4 +143,21 @@ public class FacesThroughReview5Tests
         Assert.True(made.IsSuccess, made.IsFailure ? made.Error!.Message : "");
         Assert.Equal(Volume(Part(15.057)), Volume(made.Value.Shape), 0.001);
     }
+
+    // A clevis whose base is raised past the lowest point of the pin's hole through its lugs. The hole's lower part was filled in inside the lugs, over which no
+    // picked face lies, with nothing said (at 33ab07620; the base and 225edaa32 refuse it)
+    [Theory]
+    [InlineData(2, 0, 0.3)]
+    [InlineData(2, 3, 2)]
+    [InlineData(3, 0, 2)]
+    [InlineData(3, 3, 3)]
+    public void A_clevis_base_raised_past_its_pins_hole_doesnt_fill_the_hole_unsaid(double radius, double x, double past)
+    {
+        Shape part = One(Box(-15, -10, -10, 15, 10, -6).Fuse(Box(-7, -10, -9, 7, -4, 12)).Value.Shape.Fuse(Box(-7, 5, -9, 7, 10, 12)).Value.Shape.Cut(
+            Solid.Cylinder(radius, 40, new Frame3D(new Point3D(x, -20, 6), Direction3D.UnitY)).Value.Shape).Value.Shape);
+
+        Result<ShapeWithHistory<Shape>> made = part.OffsetFaces(Top(part, -6), 12 - radius + past);
+
+        Assert.True(made.IsFailure || made.Diagnostics.Any(d => d.Code == OffsetDiagnostics.CutLevel), made.IsFailure ? "" : $"{Volume(made.Value.Shape)}");
+    }
 }

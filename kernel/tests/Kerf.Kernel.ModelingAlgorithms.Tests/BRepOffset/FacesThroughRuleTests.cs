@@ -365,4 +365,24 @@ public class FacesThroughRuleTests
         Assert.True(made.IsFailure || Math.Abs(Volume(made.Value.Shape) - Volume(Block(two ? a + by : a, b + by))) < 0.001,
             made.IsFailure ? "" : $"{Volume(made.Value.Shape)} for {Volume(Block(two ? a + by : a, b + by))}");
     }
+
+    // A clevis, its base raised past the lowest point of the pin hole through its lugs. The base adds only where it sweeps, and the hole inside the lugs
+    // isn't over any of it: left open there, or refused. It was filled level with the base inside the lugs, with nothing said (review 5; refused before)
+    [Theory]
+    [InlineData(3, 9.5)]
+    [InlineData(3, 11)]
+    [InlineData(3, 12)]
+    [InlineData(2, 10.5)]
+    [InlineData(2, 11)]
+    public void A_clevis_base_raised_past_its_pin_holes_lowest_point_doesnt_fill_the_hole_in_the_lugs(double radius, double by)
+    {
+        Shape Hole(double from, double length) => Solid.Cylinder(radius, length, new Frame3D(new Point3D(0, from, 6), Direction3D.UnitY)).Value.Shape;
+        Shape Body(double top) => Box(-15, -10, -10, 15, 10, top).Fuse(Box(-7, -10, -9, 7, -4, 12)).Value.Shape.Fuse(Box(-7, 5, -9, 7, 10, 12)).Value.Shape;
+        Shape part = One(Body(-6).Cut(Hole(-30, 60)).Value.Shape);
+        double open = Volume(Body(-6 + by).Cut(Hole(-10, 6)).Value.Shape.Cut(Hole(5, 5)).Value.Shape);
+
+        Result<ShapeWithHistory<Shape>> made = part.OffsetFaces(AtZ(part, -6), by);
+
+        Assert.True(made.IsFailure || Math.Abs(Volume(made.Value.Shape) - open) < 0.001, made.IsFailure ? "" : $"{Volume(made.Value.Shape)} for {open}");
+    }
 }
