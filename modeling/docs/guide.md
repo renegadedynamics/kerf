@@ -1860,8 +1860,9 @@ two rounds differ: the message says why, and whether the circular round was made
 - one where the ball rolls inside a cylinder, such as a bar cut by a flat: this section would pass through the flat close to its contact;
 - one between two cylinders, such as two bars side by side: the circular round it is made from is a fitted surface there.
 
-It is never made circular without a word, and an edge you didn't ask for (nor joined smoothly to one you did) is never rounded. It takes
-16 to 32 ms where the circular round takes 4 to 8, and 72 to 90 against 8 to 20 where it ends on a cylinder. Its
+It is never made circular without a word, and an edge you didn't ask for is never rounded (one that runs on smoothly from an edge you did ask for makes the whole call fail). It takes
+8 to 26 ms where the circular round takes 1 to 4, and 16 to 100 against 2 to 23 beside a cylinder or ending on one. A fine mesh of
+a curvature round has many more triangles than one of a circular round. Its
 `Assurance` states how far the round is from its section (`FigureReference.Section`), measured on the face as built, and the kernel's
 `fillet.round-measured` how far its curvature is from the faces' where they join.
 

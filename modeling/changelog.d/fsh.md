@@ -13,6 +13,6 @@
   flat close to its contact).
 - **Refused: a straight edge between two cylinders**, such as two bars side by side (the circular round it is made from is a fitted
   surface there).
-- **Cost**: 16 to 32 ms where the circular round takes 4 to 8 (plain edges), 72 to 90 against 8 to 20 where it ends on a cylinder (M1 Pro,
+- **Cost**: 8 to 26 ms where the circular round takes 1 to 4 (plain edges), 16 to 100 against 2 to 23 beside a cylinder or ending on one (M1 Pro,
   medians).
 - **Added: `FigureReference.Section`**: such a round's `Assurance` states its distance from its section.

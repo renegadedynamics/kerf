@@ -292,7 +292,8 @@ public static partial class Shape3DExtensions
         /// them (which build, with a warning): for straight edgeItems between planes and circles between planes, cylinders and cones, what the geometry gives, if that can be
         /// built, or else that less what the shape's tolerance there needs, if that can; otherwise found by a binary search to within
         /// <paramref name="tolerance"/>, which doesn't try what the geometry says can't fit. It can be more than the size that keeps clear
-        /// of a boss beside the edges, where the round can rest against the boss's foot.
+        /// of a boss beside the edges, where the round can rest against the boss's foot. It is the circular round's: a curvature-continuous one
+        /// (<see cref="ModelFilletOptions.Section"/>) can be refused there, as where it uses a face up exactly or reaches a hole.
         /// </summary>
         /// <returns>
         /// The radius, or a failure: <see cref="ModelingDiagnostics.FilletFailed"/> where no radius that builds was found within

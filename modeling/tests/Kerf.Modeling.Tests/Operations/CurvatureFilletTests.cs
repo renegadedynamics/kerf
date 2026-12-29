@@ -2,6 +2,7 @@
 // volumes themselves are held to closed forms in the kernel's CurvatureFilletTests
 
 using Kerf.Fillets;
+using Kerf.Meshing;
 using static Kerf.Modeling.Operations;
 
 namespace Kerf.Modeling.Tests;
@@ -69,9 +70,16 @@ public class CurvatureFilletTests
         Assert.True(again.IsValid);
         Assert.InRange(again.Volume, made.Volume - 1.5, made.Volume - 0.5);
 
-        // A mesh of it: closed, and close to the solid
-        var (points, triangles) = made.Tessellate(0.002, Angle.FromDegrees(10)).Value;
-        double volume = triangles.Sum(t => (points[t.Item1] - Point3D.Origin).Dot((points[t.Item2] - Point3D.Origin).Cross(points[t.Item3] - Point3D.Origin)) / 6);
-        Assert.Equal(made.Volume, volume, 2.5);
+        // A mesh of it to a distance: no further from the solid than that times its curved faces' area
+        const double far = 0.005;
+        var mesh = made.Shape.Mesh(new MeshOptions { LinearDeflection = far, AngularDeflection = Angle.FromDegrees(20) }).Value;
+        double volume = 0;
+        foreach (var face in mesh.Faces)
+        {
+            var nodes = face.ToNodeArray();
+            volume += face.ToTriangleArray().Sum(t => (nodes[t.A] - Point3D.Origin).Dot((nodes[t.B] - Point3D.Origin).Cross(nodes[t.C] - Point3D.Origin)) / 6);
+        }
+        double curved = made.Faces().Where(f => f.ToSurface().Value.Kind != SurfaceKind.Plane).Sum(f => f.Area);
+        Assert.Equal(made.Volume, volume, 1.01 * far * curved);
     }
 }

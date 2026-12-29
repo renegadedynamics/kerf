@@ -355,7 +355,7 @@ internal static partial class FilletLimits
 
         // Whether any of a shape is in the lens or on it, or touches the new face. The boxes only pass over what they part; what they don't is measured, whatever its
         // kind: a face may lie in the lens whole, as a void's or a pocket's floor does, run through it from end to end, or come in by an end
-        bool InTheWay(Shape shape) => shape.BoundsOrThrow(optimal: false) is { IsEmpty: false } box && box.Intersects(around) && (lens.Any(l => Reaches(l, shape)) || Reaches(now, shape));
+        bool InTheWay(Shape shape) => shape.BoundsOrThrow(optimal: false) is { IsEmpty: false } box && box.Intersects(around.Enlarged(2 * Tolerance)) && (lens.Any(l => Reaches(l, shape)) || Reaches(now, shape));
 
         foreach (Face face in owner.AllFaces())
         {
@@ -433,8 +433,14 @@ internal static partial class FilletLimits
 
     }
 
+    // Whether two shapes come within the tolerance of each other. Their boxes first: they hold the shapes whole, and most pairs lie well apart
     private static bool Reaches(Shape one, Shape other)
     {
+        BoundingBox first = one.BoundsOrThrow(optimal: false), second = other.BoundsOrThrow(optimal: false);
+        if (!first.IsEmpty && !second.IsEmpty && !first.Enlarged(2 * Tolerance).Intersects(second))
+        {
+            return false;
+        }
         var distance = new DistanceShapeShape(one, other);
         return !distance.IsDone || !(distance.Value() > Tolerance);
     }
@@ -463,11 +469,10 @@ internal static partial class FilletLimits
             throw new NotBuiltException("the space the round fills couldn't be told, and the part has other solids");
         }
         Shape space = Swept(round, outline, low + inset, high - inset);
-        BoundingBox box = space.BoundsOrThrow(optimal: false);
         foreach (Shape other in others)
         {
             Cancellation.ThrowIfRequested();
-            if (other.BoundsOrThrow(optimal: false).Intersects(box) && Reaches(space, other))
+            if (Reaches(space, other))
             {
                 throw new NotBuiltException($"another solid, at {LocalFrame.Said(Tool.Pnt(other.AllVertices() is [var v, ..] ? v : now.AllVertices()[0]), "G6")}, stands in the space the round would fill, or touches the round");
             }
@@ -608,8 +613,9 @@ internal static partial class FilletLimits
     }
 
     // How much more the one solid holds than the other, by the faces that differ. A face only beside a contact line, and ending no round, has the same bounds in
-    // both, and is left out
-    private static double VolumeApart(Shape one, Shape other, List<CurvatureRound> rounds)
+    // both, and is left out. Each face's part is integrated to a share of itself, so the error is that share of the parts' sizes: a small round's volume, between the
+    // ends of a large face, comes from two large figures
+    private static (double Change, Func<double> Error) VolumeApart(Shape one, Shape other, List<CurvatureRound> rounds)
     {
         HashSet<(Surface, Placement)> beside = [.. rounds.SelectMany(static r => r.Beside).Select(Lying)];
         beside.ExceptWith(rounds.SelectMany(static r => r.Ends).Select(static e => Lying(e.Beside)));
@@ -625,14 +631,9 @@ internal static partial class FilletLimits
             builder.Add(all, face);
         }
         Point3D about = Tool.Pnt(apart.MinBy(static f => f.BoundsOrThrow(optimal: false).Size.Magnitude).AllVertices()[0]);
-        if (Environment.GetEnvironmentVariable("FSHDBG") is not null)
-        {
-            foreach (double eps in new[] { 1e-6, 1e-8, 1e-10, 1e-12, 1e-13 })
-            {
-                Console.WriteLine($"DBG eps {eps}: {Kerf.Engine.Measurement.MassPropertiesBuilder.VolumeAbout(all, about, eps):E12} | " + string.Join(" ", apart.Select(f => $"{new FaceSurfaceAdaptor(f, false).GetType()} {Kerf.Engine.Measurement.MassPropertiesBuilder.VolumeAbout(f, about, eps):E6}")));
-            }
-        }
-        return Kerf.Engine.Measurement.MassPropertiesBuilder.VolumeAbout(all, about, 1e-10);
+        const double share = 1e-10;
+        return (Kerf.Engine.Measurement.MassPropertiesBuilder.VolumeAbout(all, about, share),
+            () => share * apart.Sum(f => Math.Abs(Kerf.Engine.Measurement.MassPropertiesBuilder.VolumeAbout(f, about, share))));
     }
 
     // The round's face as built, against its section by its definition: how far off, its edges among it, and how far its curvature across the joins is from the

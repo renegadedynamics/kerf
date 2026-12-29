@@ -14,7 +14,7 @@ using Kerf.Topology;
 namespace Kerf.Fillets;
 
 /// <summary>
-/// The curvature-continuous round (<see cref="FilletSection.Curvature"/>; lane FSH, decisions 95401 to 95409): Kerf's circular fillet of the same radius, with
+/// The curvature-continuous round (<see cref="FilletSection.Curvature"/>; lane FSH, decisions 95401 to 95406): Kerf's circular fillet of the same radius, with
 /// all its checks, and each of its round faces then replaced by the surface that <see cref="CurvatureSection"/> sweeps between the same two contact lines.
 /// </summary>
 /// <remarks>
@@ -295,6 +295,10 @@ internal static partial class FilletLimits
             {
                 throw new NotBuiltException("the edges' rounds run into one another");
             }
+            if (neighbours.Edges(face).SelectMany(e => neighbours.Faces(e)).Any(f => !f.IsSame(face) && specs.Any(s => filleted.History.Generated(s.Edge).Any(g => g.IsSame(f)))))
+            {
+                throw new NotBuiltException("two edges' rounds meet, or use up the face between them, and that isn't built with this section yet");
+            }
             rounds.Add((spec, ReadRound(neighbours, face, spec.Radius)));
         }
         Face[] old = [.. rounds.Select(static r => r.Round.Old)];
@@ -305,13 +309,6 @@ internal static partial class FilletLimits
         if (before.AllFaces().FirstOrDefault(f => !old.Any(o => o.IsSame(f)) && !kept.Contains(f) && !given.Contains(Lying(f))) is { IsDefault: false } extra)
         {
             throw new NotBuiltException($"the circular round also made a face, at {LocalFrame.Said(Tool.Pnt(extra.AllVertices()[0]), "G6")}, that is no asked edge's round");
-        }
-        foreach ((_, CurvatureRound round) in rounds)
-        {
-            if (round.Beside.Concat(round.Ends.Select(static e => e.Beside)).Any(f => old.Any(o => o.IsSame(f))))
-            {
-                throw new NotBuiltException("two edges' rounds meet, at a corner or along a chain, and that isn't built with this section yet");
-            }
         }
 
         var builder = new BrepBuilder();
@@ -376,9 +373,9 @@ internal static partial class FilletLimits
                     $"The curvature-continuous round on {Edges([spec.Edge])}, between the contacts of a ball of radius {spec.Radius:G6}, is within {figure.Value:G3} of its section, swept along the edge, and its curvature within {bend:G3} of the faces' along both joins (measured on the face as built and along its boundary)."))
                 .WithShapes([(Shape)now]).WithValue("deviation", figure.Value).WithValue("curvature-deviation", bend));
         }
-        double change = VolumeApart(result, before, [.. rounds.Select(static r => r.Round)]);
+        (double change, Func<double> error) = VolumeApart(result, before, [.. rounds.Select(static r => r.Round)]);
         double rough = rounds.Sum(static r => LensScale(r.Round));
-        if (!(Math.Abs(change - lens) <= 1e-6 * rough))
+        if (!(Math.Abs(change - lens) <= 1e-6 * rough) && !(Math.Abs(change - lens) <= 1e-6 * rough + error()))
         {
             throw new NotBuiltException(string.Create(CultureInfo.InvariantCulture, $"its volume is {change - lens:G3} from what its section gives"), offRound: true);
         }
@@ -387,11 +384,17 @@ internal static partial class FilletLimits
 
     private static Vertex FirstVertex(Edge edge) => Exploration.FirstVertex(ShapeCasts.Edge(edge.Oriented(Orientation.Forward)));
 
+    private const string UsedUp = "the round of that size uses up a face beside the edge, and leaves none of it to be continuous with; a smaller one leaves some";
+
     // The round's section, frame and ends read from the circular fillet's face
     private static CurvatureRound ReadRound(Neighbours neighbours, Face face, double radius)
     {
         var adaptor = new FaceSurfaceAdaptor(face, false);
         bool turned = adaptor.GetType() == SurfaceKind.Torus;
+        if (adaptor.GetType() == SurfaceKind.Sphere)
+        {
+            throw new NotBuiltException(UsedUp); // round a boss's top at the boss's own radius
+        }
         if (!turned && adaptor.GetType() != SurfaceKind.Cylinder)
         {
             throw new NotBuiltException("only a round whose section is the same all along the edge is built with this section yet (a straight edge along its faces, or an arc about their axis)");
@@ -467,7 +470,7 @@ internal static partial class FilletLimits
         // At a size that fits exactly the round uses a face up, and its contact line lies on the face beyond, which it isn't tangent to
         if (sides.Any(s => Math.Abs(Math.Min(Math.Abs(s.Off(near, true)), Math.Abs(s.Off(near, false))) - radius) > 1e-6 * Math.Max(1, radius)))
         {
-            throw new NotBuiltException("the round of that size uses up a face beside the edge, and leaves none of it to be continuous with; a smaller one leaves some");
+            throw new NotBuiltException(UsedUp);
         }
         if (CurvatureSection.Of(sides[0], sides[1], radius, near) is not { } section || section.Centre.DistanceTo(near) > 1e-6 * Math.Max(1, radius))
         {

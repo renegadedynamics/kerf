@@ -371,6 +371,181 @@ public class CurvatureFilletTests
         Refused(part.Fillet([edge], 6, Curved), "within the space between");
     }
 
+    // An inside corner along y at x = 5, z = 5, 30 long, ending on a wall at y = 30
+    private static Shape Walled() => Fused(Fused(Box(0, 0, 0, 40, 30, 5), Box(0, 0, 0, 5, 30, 40)), Box(0, 30, 0, 40, 36, 40)).Simplify().Value.Shape;
+
+    private static double Volume(Shape shape) => shape.IntegrateVolume(new MassOptions { Tolerance = 1e-10 }).Value;
+
+    /// <summary>
+    /// A hole or a pin on the wall the round ends on: built wherever it is clear of the space between the two sections, refused where it is in it, and the same
+    /// however the part is turned (the attacker's second round). Places are measured from the corner; on its diagonal the arc is at 1.757 and the section at 1.812.
+    /// </summary>
+    [Theory]
+    [InlineData(5, 5, 1, true)]
+    [InlineData(2.2, 2.2, 0.2, true)]
+    [InlineData(6, 1.2, 1, true)]
+    [InlineData(1.785, 1.785, 0.02, false)]
+    [InlineData(1.8124, 1.8124, 0.02, false)]
+    public void What_stands_on_the_end_face_counts_where_it_is_not_where_its_box_is(double x, double z, double radius, bool builds)
+    {
+        foreach (bool pin in new[] { false, true })
+        {
+            Shape tool = Cylinder(radius, pin ? 6 : 20, new Point3D(5 + x, pin ? 26 : 25, 5 + z), Direction3D.UnitY, Direction3D.UnitX);
+            Shape part = pin ? Fused(Walled(), tool) : Cut(Walled(), tool);
+            double volume = Volume(part) + 30 * 36 * Area;
+            int which = part.AllEdges().ToList().FindIndex(e => e.IsSame(EdgeAt(part, new Point3D(5, 10, 5))));
+            foreach ((double a, double b, double c) in new[] { (0.0, 0.0, 0.0), (30, 0, 0), (0, 45, 0), (30, 30, 30) })
+            {
+                Shape turned = part.Moved(Placement.Rotation(Angle.FromDegrees(a), Angle.FromDegrees(b), Angle.FromDegrees(c)));
+                Result<ShapeWithHistory<Shape>> made = turned.Fillet([turned.AllEdges()[which]], 6, Curved);
+                if (builds)
+                {
+                    Built(turned, volume, made);
+                }
+                else
+                {
+                    Refused(made, "within the space between");
+                }
+            }
+        }
+    }
+
+    /// <summary>Flat walls count as curved ones do: a pocket that stops in the space between the sections, a void inside it, a slot from end to end, each 0.02 square.</summary>
+    [Theory]
+    [InlineData(1.785, false)] // between the two
+    [InlineData(1.85, true)] // on the ball's side of both
+    public void A_flat_walled_pocket_void_or_slot_counts_too(double depth, bool builds)
+    {
+        Shape box = Box(0, 0, 0, 40, 30, 20);
+        const double h = 0.01;
+        foreach ((double from, double to) in new[] { (-1.0, 3.0), (15, 18), (-9, 60), (-100, 1000) })
+        {
+            Judge(Cut(box, Box(from, depth - h, 20 - depth - h, to, depth + h, 20 - depth + h)), new Point3D(39, 0, 20), -40);
+        }
+        foreach ((double from, double to) in new[] { (28.0, 33.0), (28, 60) })
+        {
+            Judge(Cut(Walled(), Box(5 + depth - h, from, 5 + depth - h, 5 + depth + h, to, 5 + depth + h)), new Point3D(5, 10, 5), 30);
+        }
+
+        void Judge(Shape part, Point3D at, double length)
+        {
+            Result<ShapeWithHistory<Shape>> made = part.Fillet([EdgeAt(part, at)], 6, Curved);
+            if (builds)
+            {
+                Built(part, Volume(part) + length * 36 * Area, made);
+            }
+            else
+            {
+                Refused(made, "within the space between");
+            }
+        }
+    }
+
+    /// <summary>Material the round neither takes nor fills: a slot just under the floor and behind the wall of an inside corner, and past an outside round's contact.</summary>
+    [Fact]
+    public void A_slot_just_outside_what_the_round_takes_or_fills_is_no_hindrance()
+    {
+        const double h = 0.01, skin = 0.002;
+        Shape corner = Prism2(), box = Box(0, 0, 0, 40, 30, 20);
+        foreach (double at in new[] { 1.8, 4.3, 5.99 })
+        {
+            Shape under = Cut(corner, Box(5 + at - h, -9, 5 - skin - 2 * h, 5 + at + h, 90, 5 - skin)), behind = Cut(corner, Box(5 - skin - 2 * h, -9, 5 + at - h, 5 - skin, 90, 5 + at + h));
+            Built(under, Volume(under) + 20 * 36 * Area, under.Fillet([EdgeAt(under, new Point3D(5, 10, 5))], 6, Curved));
+            Built(behind, Volume(behind) + 20 * 36 * Area, behind.Fillet([EdgeAt(behind, new Point3D(5, 10, 5))], 6, Curved));
+        }
+        Shape past = Cut(box, Box(-9, 6.02 - h, 20 - skin - 2 * h, 90, 6.02 + h, 20 - skin));
+        Built(past, Volume(past) - 40 * 36 * Area, past.Fillet([EdgeAt(past, new Point3D(20, 0, 20))], 6, Curved));
+    }
+
+    /// <summary>A size that uses a face up says so, whatever the circular round's face has become there.</summary>
+    [Fact]
+    public void A_face_used_up_is_named_as_the_reason()
+    {
+        Shape boss = Case("boss root").Shape, tube = Cut(Upright(10, 20, 0, 0, 0), Upright(6, 30, 0, 0, -5));
+        Refused(boss.Fillet([EdgeAt(boss, new Point3D(30 + 8 * Half, 20 + 8 * Half, 20))], 8, Curved), "uses up a face");
+        Refused(tube.Fillet([EdgeAt(tube, new Point3D(10 * Half, 10 * Half, 20)), EdgeAt(tube, new Point3D(6 * Half, 6 * Half, 20))], 2, Curved), "use up the face between them");
+    }
+
+    /// <summary>Both edges of a bent bracket in one call, either first, and edges in a round plate, a shaft and a bar whose curved faces are nowhere near (the reviewer's cases).</summary>
+    [Fact]
+    public void A_curved_face_round_the_edge_but_far_from_it_is_no_hindrance()
+    {
+        foreach ((double t, double inner) in new[] { (1.0, 1.0), (1, 2), (1, 4), (2, 1), (2, 2), (2, 4), (3, 1), (3, 2), (3, 4), (6, 1), (6, 2), (6, 4) })
+        {
+            Shape bracket = Fused(Box(0, 0, 0, 50, 30, t), Box(0, 0, 0, t, 30, 40)).Simplify().Value.Shape;
+            EdgeFillet inside = new(EdgeAt(bracket, new Point3D(t, 15, t)), inner), outside = new(EdgeAt(bracket, new Point3D(0, 15, 0)), inner + t);
+            double volume = Volume(bracket) + 30 * Area * (inner * inner - (inner + t) * (inner + t));
+            Built(bracket, volume, bracket.Fillet([inside, outside], Curved), rounds: 2);
+            Built(bracket, volume, bracket.Fillet([outside, inside], Curved), rounds: 2);
+        }
+        Shape plate = Cut(Upright(20, 12, 0, 0, 0), Box(-6, -6, -1, 6, 6, 13)), shaft = Cut(Upright(10, 40, 0, 0, 0), Box(7, -3, -1, 12, 3, 41)),
+            closed = Cut(Upright(10, 40, 0, 0, 0), Box(7, -3, 10, 12, 3, 41)), bar = Cut(Upright(10, 40, 0, 0, 0), Box(-4, -4, 20, 4, 4, 41));
+        foreach (double r in new[] { 0.2, 2 })
+        {
+            Built(plate, Volume(plate) + 12 * r * r * Area, plate.Fillet([EdgeAt(plate, new Point3D(6, 6, 6))], r, Curved));
+            Built(shaft, Volume(shaft) + 40 * r * r * Area, shaft.Fillet([EdgeAt(shaft, new Point3D(7, 3, 20))], r, Curved));
+            Built(closed, Volume(closed) + 30 * r * r * Area, closed.Fillet([EdgeAt(closed, new Point3D(7, 3, 20))], r, Curved));
+            Built(bar, Volume(bar) + 20 * r * r * Area, bar.Fillet([EdgeAt(bar, new Point3D(4, 4, 30))], r, Curved));
+        }
+        Shape tray = Fused(Cut(Box(0, 0, 0, 60, 40, 20), Box(3, 3, 3, 57, 37, 21)), Upright(2.5, 15, 8.66, 8.66, 2));
+        Built(tray, Volume(tray) + 17 * 9 * Area, tray.Fillet([EdgeAt(tray, new Point3D(3, 3, 15))], 3, Curved));
+    }
+
+    /// <summary>
+    /// The circular fillet of these two edges builds in the one order and fails in the other (a fault of its own); this one asks again the other way round.
+    /// </summary>
+    [Fact]
+    public void Where_the_circular_round_builds_in_one_order_only_this_one_builds_in_both()
+    {
+        Shape part = Fused(Box(0, 0, 0, 60, 40, 6), Box(23, 0, 6, 25.9, 35.2, 14.2)).Simplify().Value.Shape;
+        Edge front = EdgeAt(part, new Point3D(11.5, 0, 6)), side = EdgeAt(part, new Point3D(60, 20, 6));
+        double one = Volume(part.Fillet([front, side], 2, Curved).Value.Shape);
+        Assert.Equal(one, Volume(part.Fillet([side, front], 2, Curved).Value.Shape), 1e-6);
+        Assert.Equal(Volume(part) - 63 * 4 * Area, one, 1e-6);
+    }
+
+    /// <summary>Another solid of a compound in the space an inside round fills would lie within the first from then on; one that is clear of it, or only touches the part, may stay.</summary>
+    [Fact]
+    public void Another_solid_in_the_space_filled_is_refused()
+    {
+        Shape bracket = Prism2();
+        double volume = 7500 + 20 * 36 * Area;
+        void Judge(Shape other, bool builds)
+        {
+            Shape both = Compound.Create([bracket, other]);
+            Result<ShapeWithHistory<Shape>> made = both.Fillet([EdgeAt(bracket, new Point3D(5, 1, 5))], 6, Curved);
+            if (builds)
+            {
+                Built(both, volume + Volume(other), made);
+            }
+            else
+            {
+                Assert.True(made.IsFailure);
+            }
+        }
+        Shape Ball(double at) => Primitives.Sphere(0.5, new Frame3D(new Point3D(5 + at * Half, 10, 5 + at * Half), Direction3D.UnitX, Direction3D.UnitY)).Value.Shape;
+        Judge(Ball(1.95), builds: false); // swallowed whole, without a word in the circular round
+        Judge(Ball(2.4), builds: false);
+        Judge(Ball(3), builds: false); // reaches in between the two sections
+        Judge(Ball(3.1), builds: true);
+        Judge(Box(11, 5, 5, 14, 9, 8), builds: false); // on the line where the round meets the floor
+        Judge(Box(11.01, 5, 5, 14, 9, 8), builds: true);
+        Judge(Box(0, 20, 0, 40, 30, 40), builds: true); // against the round's end
+        Judge(Box(0, 0, -5, 40, 20, 0), builds: true); // under the floor
+        Assert.Contains("another solid", both(Ball(1.95)), StringComparison.Ordinal);
+        string both(Shape other) => Compound.Create([bracket, other]).AsShape().Fillet([EdgeAt(bracket, new Point3D(5, 1, 5))], 6, Curved).Error!.Message;
+    }
+
+    /// <summary>A small round between the ends of large faces: its volume is the difference of two large figures, and is held to their error, not to the round's size alone.</summary>
+    [Theory]
+    [InlineData(0.05)]
+    [InlineData(0.2)]
+    public void A_small_round_on_a_large_part(double radius)
+    {
+        Shape half = Cut(Upright(10, 20, 0, 0, 0), Box(-30, 1, -5, 30, 30, 30));
+        Assert.True(half.Fillet([EdgeAt(half, new Point3D(0, 1, 20))], radius, Curved).Value.Shape.Validate().IsValid);
+    }
+
     [Fact]
     public void Its_history_names_the_round_and_a_circular_fillet_is_as_it_was()
     {

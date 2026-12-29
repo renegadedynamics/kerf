@@ -18,5 +18,5 @@
   surface there).
 - **Stated on every result** (`fillet.round-measured`): the round's distance from its section, and `curvature-deviation`, how far
   its curvature is from the faces' at the joins, both measured on the face as built.
-- **Cost**: 16 to 32 ms where the circular round takes 4 to 8 (plain edges), 72 to 90 against 8 to 20 where it ends on a cylinder (M1 Pro,
+- **Cost**: 8 to 26 ms where the circular round takes 1 to 4 (plain edges), 16 to 100 against 2 to 23 beside a cylinder or ending on one (M1 Pro,
   medians).
