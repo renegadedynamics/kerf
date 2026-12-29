@@ -1841,7 +1841,7 @@ more, while a sharper corner, broken, has run out. Where the chamfer's line leav
 off the face are added up: more than half of the line between the edge's two ends, and the face has run out; otherwise the chamfer is cut through the hole as
 below. A hole at the edge's end counts the same way if its rim is closed inside the face; one that opens through the part's end has run the face out, and
 if it opens wholly past the edge's end, a tip of the face it cuts off there isn't chamfered. Where the edge goes on smoothly, as round a rounded corner, a hole inside
-the face counts against the whole run. Two chamfers that face each other across a face have run it out where they would cross. To build past a face's end anyway, ask for it:
+the face counts against the whole run, but beside a straight edge it counts by the half of that edge's own line, so a tray's thin wall is held to its width whether the corners are rounded or not. Two chamfers that face each other across a face have run it out where they would cross. To build past a face's end anyway, ask for it:
 
 ```csharp
 using Kerf.Fillets;   // ChamferOptions, NarrowFaceChamfer

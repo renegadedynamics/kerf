@@ -737,6 +737,9 @@ internal static partial class FilletLimits
         // Straight lines stay straight
         public virtual bool IsFlat => false;
 
+        /// <summary>Whether the edge is straight, beside a flat face.</summary>
+        public virtual bool IsStraight => false;
+
         public static FaceChart? Of(Neighbours neighbours, Face face, EdgeRun run)
         {
             Edge edge = run.Pieces[0].Edge;
@@ -787,6 +790,8 @@ internal static partial class FilletLimits
         private sealed class Straight(EdgeRun run, double length, Point3D start, Vector3D along, Vector3D way) : FaceChart(run, length)
         {
             public override bool IsFlat => true;
+
+            public override bool IsStraight => true;
 
             public override (double Place, double Depth) At(in Point3D point)
             {
@@ -1230,8 +1235,8 @@ internal static partial class FilletLimits
             }
 
             // Off it and back: for more than half of the contact between the edge's ends. In a smooth run of edges only what isn't over a hole closed inside the face counts here,
-            // and all of it against the run
-            double gone = off.Sum(static s => s.To - s.From), counted = InRun ? off.Where(static s => !s.Hole).Sum(static s => s.To - s.From) : gone;
+            // and all of it against the run: but a straight edge is judged by itself all the same, as a tray's thin wall, whose outer corners are rounded or not
+            double gone = off.Sum(static s => s.To - s.From), counted = InRun && !Chart.IsStraight ? off.Where(static s => !s.Hole).Sum(static s => s.To - s.From) : gone;
             count = count with { Off = gone * scale, From = off[0].From, To = off[^1].To, Walled = off.Any(static s => s.Walled) };
             return counted > ((whole - ended) / 2) + Tolerance ? (off[0].From, off[^1].To, off.Any(static s => s.Walled)) : null;
         }

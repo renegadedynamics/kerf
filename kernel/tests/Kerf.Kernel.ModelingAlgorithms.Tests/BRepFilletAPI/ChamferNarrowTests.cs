@@ -608,11 +608,12 @@ public class ChamferNarrowTests
         }
     }
 
-    // Round a corner, onto a side of the top that a slot leaves 3 wide: the length on the top is what counts there. 33 of the run's 61.57 is over the slot; with one 25 long it has room
+    // Round a corner, onto a side of the top that a slot leaves 3 wide: the length on the top is what counts there. 33 of that side's 35 is over the slot, or 25, more than half; with one 17 long it has room
     [Theory]
     [InlineData(4, 2, 5, 38, 3.0)]
     [InlineData(2, 4, 5, 38, null)]
-    [InlineData(4, 2, 10, 35, null)]
+    [InlineData(4, 2, 10, 35, 3.0)]
+    [InlineData(4, 2, 14, 31, null)]
     public void What_a_chamfer_runs_on_to_round_a_corner_is_judged_too(double top, double side, double from, double to, double? limit)
     {
         Shape plate = Block(0, 0, 0, 30, 40, 12);
@@ -800,8 +801,9 @@ public class ChamferNarrowTests
     // Trays with walls x and y thick, their inside corners rounded by r, the whole of the top's outline chamfered by one length. Just under what the walls take, the
     // chamfer doesn't end within minutes: the refusal does
     [Theory]
-    [InlineData(90, 40, 4, 5, 3, 5, 2, 5, 4)]
-    [InlineData(90, 40, 4, 5, 3, 5, 2, 4.5, 4)]
+    [InlineData(90, 50, 4, 8, 1.5, 5, 0, 2, 1.5)]
+    [InlineData(90, 40, 4, 5, 3, 5, 2, 5, 3)]
+    [InlineData(90, 40, 4, 5, 3, 5, 2, 4.5, 3)]
     [InlineData(55, 35, 10, 8, 5, 2, 2, 5, 2)]
     public void A_refusal_doesnt_wait_for_a_build_that_doesnt_end(double length, double width, double height, double corner, double x, double y, double r, double asked, double most)
     {
@@ -922,6 +924,65 @@ public class ChamferNarrowTests
     // A block, its upright edges rounded
     private static Shape Upright(Shape block, double radius) => radius == 0 ? block
         : block.Fillet([.. block.AllEdges().Where(static e => e.AllVertices() is [var v, var w] && Math.Abs(v.Point.Z - w.Point.Z) > 1)], radius).Value.Shape;
+
+    // A tray 90 x 50 x 4, its floor 1 thick, its outer upright edges rounded, and the top's outer edges with 4 on the top and 1 down
+    private static (Shape Tray, EdgeChamfer[] Outline) Tray(double corner, Shape hole, double length = 4)
+    {
+        Shape tray = Upright(Block(0, 0, 0, 90, 50, 4), corner).Cut(hole).Value.Shape;
+        Face top = tray.AllFaces().Single(static f => f.AllVertices().All(static v => Math.Abs(v.Point.Z - 4) < 1e-9));
+        return (tray, [.. top.AllEdges().Where(static e => e.AllVertices().All(static v => v.Point.X is < 1e-9 or > 90 - 1e-9 || v.Point.Y is < 1e-9 or > 50 - 1e-9)).Select(e => EdgeChamfer.Distances(e, length, 1, top))]);
+    }
+
+    // A straight edge is judged by the half of its own contact, in a smooth run too: rounding a tray's outer corners doesn't let its thin walls be chamfered away. Walls of 3 at both
+    // ends, or at the one, and 5 along the sides, the inside corners sharp or rounded. Taken: by integral over the drawing, within the corners' squares by Simpson's rule
+    [Theory]
+    [InlineData(8, 87, 0, 504.4436)]
+    [InlineData(8, 87, 2, 505.5090)]
+    [InlineData(8, 87, 5, null)]
+    [InlineData(8, 87, 7, null)]
+    [InlineData(0, 87, 0, null)]
+    [InlineData(8, 85, 0, null)]
+    [InlineData(0, 85, 0, null)]
+    public void A_trays_thin_wall_is_refused_whatever_its_corners(double corner, double end, double inside, double? taken)
+    {
+        Shape hollow = Upright(Block(3, 5, 1, end, 45, 6), inside);
+        (Shape tray, EdgeChamfer[] outline) = Tray(corner, hollow);
+        Result<ShapeWithHistory<Shape>> refused = tray.Chamfer(outline), made = tray.Chamfer(outline, GoOn);
+        Assert.Equal(FilletDiagnostics.TooLarge, refused.Error?.Code);
+        Assert.True(refused.Error!.TryGetValue(DiagnosticValue.Limit, out double most), refused.Error.Message);
+        Assert.Equal(3, most, 1e-6);
+        (Shape same, EdgeChamfer[] less) = Tray(corner, hollow, 2.9999);
+        Assert.True(same.Chamfer(less).IsSuccess);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Contains(made.Diagnostics, static d => d.Code == FilletDiagnostics.PastFaceEnd);
+        Assert.Contains(made.Diagnostics, static d => d.Code == FilletDiagnostics.ThroughWall);
+        if (taken is { } volume)
+        {
+            Assert.Equal(volume, tray.IntegrateVolume().Value - made.Value.Shape.IntegrateVolume().Value, 1e-3);
+        }
+    }
+
+    // A slot 3 behind the long edge, over a share of its straight 74 between the rounded corners, in the middle or at an end: the half itself is not more than half
+    [Theory]
+    [InlineData(0.45, false)]
+    [InlineData(0.5, false)]
+    [InlineData(0.55, true)]
+    [InlineData(0.9, true)]
+    public void A_slot_beside_a_straight_edge_counts_by_the_half_of_that_edge(double share, bool runsOut)
+    {
+        foreach (double from in new[] { 45 - (37 * share), 8.5 })
+        {
+            (Shape plate, EdgeChamfer[] outline) = Tray(8, Block(from, 3, 1, from + (74 * share), 9, 6));
+            Result<ShapeWithHistory<Shape>> made = plate.Chamfer(outline);
+            Assert.Equal(runsOut, made.IsFailure);
+            if (runsOut)
+            {
+                Assert.Equal(FilletDiagnostics.TooLarge, made.Error!.Code);
+                Assert.True(made.Error.TryGetValue(DiagnosticValue.Limit, out double most), made.Error.Message);
+                Assert.Equal(3, most, 1e-6);
+            }
+        }
+    }
 
     // And with more than half of the run it has run the face out. The most: the two straights' chords and the arc's contact, u about the corner's centre, are half of the run's
     [Fact]
