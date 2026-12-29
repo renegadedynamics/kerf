@@ -265,7 +265,7 @@ internal static partial class FilletLimits
             }
             tools.Add(tool);
         }
-        if (Boolean(new EngineCut(), shape, tools, out History? rounded, simplify: true) is not { } first || first.AllSolids().Length != 1
+        if (Boolean(new EngineCut(), shape, tools, out History? rounded, simplify: true, keepSplits: true) is not { } first || first.AllSolids().Length != 1
             || Validity.Problem(first.AllSolids()[0], "The fillet") is not null)
         {
             return null;

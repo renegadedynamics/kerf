@@ -47,9 +47,25 @@ internal static partial class FilletLimits
     public static bool AreArcs(IReadOnlyList<Edge> chain) =>
         chain.Count > 0 && chain.All(static e => !Tool.Degenerated(e) && new EdgeCurveAdaptor(e).GetType() == CurveKind.Circle && e.AllVertices().Length == 2);
 
+    // Or a whole circle, whose one vertex is where the flat's edge touches it (decision 88716)
+    private static bool AreFeet(IReadOnlyList<Edge> chain) =>
+        chain.Count > 0 && chain.All(static e => !Tool.Degenerated(e) && new EdgeCurveAdaptor(e).GetType() == CurveKind.Circle && e.AllVertices().Length is 1 or 2);
+
+    /// <summary>Whether one of the edges is a whole circle whose one vertex is on another edge of the flat it stands on, as the foot of a boss that
+    /// touches a wall at the boss's seam: ChFi3d can't read the ends of a round there (decision 88716).</summary>
+    public static bool ClosedAtTouch(Shape shape, IReadOnlyList<Edge> chain)
+    {
+        if (!chain.Any(static e => !Tool.Degenerated(e) && WholeCircle(e, new EdgeCurveAdaptor(e))))
+        {
+            return false;
+        }
+        var neighbours = new Neighbours(shape);
+        return chain.Any(e => WholeCircle(e, new EdgeCurveAdaptor(e)) && e.AllVertices().Any(v => neighbours.Faces(v).Count > neighbours.Faces(e).Count));
+    }
+
     private static EngineOutcome? BuildFeet(Shape shape, IReadOnlyList<Edge> chain, Func<Corner, Cutter> cutter)
     {
-        if (!AreArcs(chain) || shape.AllSolids().Length != 1 || shape.Type is not (ShapeKind.Solid or ShapeKind.Compound))
+        if (!AreFeet(chain) || shape.AllSolids().Length != 1 || shape.Type is not (ShapeKind.Solid or ShapeKind.Compound))
         {
             return null;
         }
@@ -58,7 +74,7 @@ internal static partial class FilletLimits
         foreach (Edge arc in chain)
         {
             Cancellation.ThrowIfRequested();
-            if (ReadRim(neighbours, arc, arc: true) is not { IsConvex: false } corner)
+            if (ReadRim(neighbours, arc, arc: arc.AllVertices().Length == 2) is not { IsConvex: false } corner)
             {
                 return null;
             }
@@ -80,7 +96,7 @@ internal static partial class FilletLimits
         }
 
         var tools = new List<Shape>();
-        double volume = 0, area = 0;
+        double volume = 0, area = 0, around = 0;
         foreach ((Cutter cut, Face flat, List<Edge> arcs) in feet)
         {
             Circle3D rim = cut.Rim!.Value;
@@ -91,14 +107,27 @@ internal static partial class FilletLimits
             // The flat's walls within reach stand square to it; how they stand, the areas tell after
             double reach = Math.Max(rim.Radius, rim.Radius + (flatIsOne ? cut.On1 : cut.On2)) + Tolerance;
             Vertex centre = new MakeVertex(rim.Origin).Vertex();
+            bool inwards = new Vector3D(cut.Corner.Start, rim.Origin).Dot(new Vector3D(on.Inward)) > 0;
             foreach (Edge edge in neighbours.Edges(flat))
             {
-                if (arcs.Any(a => a.IsSame(edge)) || Tool.Degenerated(edge)
-                    || (MeasureOperations.Distance(edge, centre).TryGetValue(out var off) && off.Value > reach))
+                if (arcs.Any(a => a.IsSame(edge)) || Tool.Degenerated(edge))
+                {
+                    continue;
+                }
+                if (!MeasureOperations.Distance(edge, centre).TryGetValue(out var off))
+                {
+                    return null;
+                }
+                if (off.Value > reach)
                 {
                     continue;
                 }
                 if (neighbours.Faces(edge).FirstOrDefault(f => !f.IsSame(flat)) is not { IsDefault: false } wall)
+                {
+                    return null;
+                }
+                // Beside a whole circle only what touches it: a flat narrower than what is asked for is too narrow, as anywhere (decision 88716)
+                if (arcs.Any(static a => a.AllVertices().Length == 1) && (off.Value > rim.Radius + 10 * Tolerance || inwards))
                 {
                     return null;
                 }
@@ -157,14 +186,17 @@ internal static partial class FilletLimits
                         SurfaceKind.Cone => !cut.IsNewFace(face),
                         _ => false,
                     };
-                    area += (against ? -1 : 1) * Integral.Area(face);
+                    double own = Integral.Area(face);
+                    area += against ? -own : own;
+                    around += own;
                 }
             }
         }
 
         // Against the flat and the wall all over, and against nothing else: the volume and the area say so
-        Shape? result = Boolean(new EngineFuse(), shape, tools, out History? made, simplify: true);
-        if (result is null || result.Value.AllSolids().Length != 1
+        Shape? result = Boolean(new EngineFuse(), shape, tools, out History? made, simplify: true, keepSplits: true);
+        // The slivers left where a boss just passes a wall are integrated to a few parts in ten thousand of what is added, the areas to one in a hundred thousand
+        if (result is null || result.Value.AllSolids().Length != 1 || !ByItsOwnSize(shape, result.Value, volume, area, around, close: 1e-3, closeArea: 2e-5)
             || Checked(shape, result.Value.AllSolids()[0], made ?? new History(), volume, area,
                        [.. feet.SelectMany(static f => f.Arcs.Select(a => ((Shape)a, (Func<Face, bool>)(face => f.Cutter.IsNewFace(face)))))], true) is not { } proved)
         {

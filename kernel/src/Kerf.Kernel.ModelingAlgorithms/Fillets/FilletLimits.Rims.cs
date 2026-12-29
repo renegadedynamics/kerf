@@ -162,7 +162,7 @@ internal static partial class FilletLimits
     private static EngineOutcome? FinishMixed(Shape shape, Cutter[] cuts)
     {
         Cutter[] added = [.. cuts.Where(static c => !c.Corner.IsConvex)], cut = [.. cuts.Where(static c => c.Corner.IsConvex)];
-        Shape? filled = Boolean(new EngineFuse(), shape, [.. added.Select(static c => c.Tool())], out History? fusing, simplify: true);
+        Shape? filled = Boolean(new EngineFuse(), shape, [.. added.Select(static c => c.Tool())], out History? fusing, simplify: true, keepSplits: true);
         if (filled is null || filled.Value.AllSolids().Length != 1)
         {
             return null;

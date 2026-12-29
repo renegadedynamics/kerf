@@ -85,9 +85,15 @@ public class FilletTests
     {
         Solid box = Solid.Box(2, 2, 2).Value;
         Edge edge = box.AllEdges()[0];
-        var rounded = box.Fillet([edge], 5);
+        // Past both faces: nothing of the box would be left from 3.41 times its side, and a sliver a little before
+        var rounded = box.Fillet([edge], 7);
         Assert.False(rounded.IsSuccess);
         Assert.StartsWith("fillet.", rounded.Error!.Code.Value, StringComparison.Ordinal);
+        // By 5 it is built, with a warning (decision 88714): the square 2 x 2 within the disc of 5 about (5, 5) from the corner
+        var past = box.Fillet([edge], 5);
+        static double F(double t) => (t * Math.Sqrt(25 - t * t) + 25 * Math.Asin(t / 5)) / 2;
+        Assert.Equal(2 * (-3 * (2 - 1) + F(4) - F(3)), past.Value.Shape.IntegrateVolume().Value, 1e-8);
+        Assert.Contains("BOTH faces", Assert.Single(past.Diagnostics, d => d.Code == FilletDiagnostics.PastFaceEnd).Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -101,9 +107,17 @@ public class FilletTests
         Assert.Single(rounded.History.Generated(edge));
         Assert.True(rounded.History.IsRemoved(edge));
 
-        var tooLarge = box.Fillet([edge], 11);
+        var tooLarge = box.Fillet([edge], 10.001);
         Assert.Equal(FilletDiagnostics.TooLarge, tooLarge.Error!.Code);
         Assert.Contains("the most that fits is 10", tooLarge.Error.Message, StringComparison.Ordinal);
+        // Well above, past both faces, it is built, and the warning says what fits (decision 88714)
+        var far = box.Fillet([edge], 11);
+        static double F(double t) => (t * Math.Sqrt(121 - t * t) + 121 * Math.Asin(t / 11)) / 2;
+        double from = 11 - Math.Sqrt(120);
+        Assert.Equal(10 * (-(10 - from) + F(11 - from) - F(1)), far.Value.Shape.IntegrateVolume().Value, 1e-6);
+        Diagnostic past = Assert.Single(far.Diagnostics, d => d.Code == FilletDiagnostics.PastFaceEnd);
+        Assert.Contains("BOTH faces", past.Message, StringComparison.Ordinal);
+        Assert.Contains("A radius of 10 or less keeps them both", past.Message, StringComparison.Ordinal);
         Assert.Equal(FilletDiagnostics.TooLarge, box.Chamfer([edge], 11).Error!.Code);
         Assert.Equal(5, box.Chamfer([edge], 10).Value.Shape.AllFaces().Length);
         // Two lengths, the longer past its face's end, the other kept: built as if the face went on, saying what fits (decision 3183)
