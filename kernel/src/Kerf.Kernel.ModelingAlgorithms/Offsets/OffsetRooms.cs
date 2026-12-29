@@ -50,7 +50,7 @@ internal static class OffsetRooms
     private const int Rounds = 16;
 
     // The work of a step, in microseconds or so, and the most of it: so much, and more for each face kept
-    private const int Bounded = 1, Grid = 12, Gridded = 900, Classed = 300, Measured = 300, Walled = 1200;
+    private const int Bounded = 1, Grid = 12, Gridded = 900, Classed = 300, Measured = 300, Walled = 1200, PatchesInOne = 2;
     private const long Budget = 1_500_000, BudgetPerFace = 40_000;
 
     /// <summary>The work this thread's last check counted, for the tests.</summary>
@@ -87,7 +87,7 @@ internal static class OffsetRooms
             return gaping;
         }
         // Of such a result only the openings are asked about: one left shut is no matter of how near the walls are
-        bool apart = !remade && dropped.Count == 0 && Apart(kept, 2 * asked);
+        bool apart = !remade && dropped.Count == 0 && Apart(kept, 2 * asked, round: join == JoinKind.Arc, inwards: distance < 0);
         if (apart && (distance > 0 || openings.Count == 0))
         {
             return null;
@@ -290,13 +290,11 @@ internal static class OffsetRooms
             try
             {
                 // The input first: many of the dropped faces' points are outside it, and the result has more faces to ask
-                work += Classed / 4;
-                if (KeptClassifiers.Decided(input, p, tolerance) != side)
+                if (Side(input, p, Classed / 4) != side)
                 {
                     return false;
                 }
-                work += Classed;
-                if (KeptClassifiers.Decided(result, p, tolerance) != wrong)
+                if (Side(result, p, Classed) != wrong)
                 {
                     right = true;
                     return false;
@@ -333,15 +331,13 @@ internal static class OffsetRooms
             }
             try
             {
-                work += Classed;
-                if (KeptClassifiers.Decided(result, at, tolerance) is var there && (there == wrong || there == Containment.On))
+                if (Side(result, at, Classed) is var there && (there == wrong || there == Containment.On))
                 {
                     return false;
                 }
                 foreach (double share in (ReadOnlySpan<double>)[1, 0.75, 0.5, 0.25, 0.05])
                 {
-                    work += Classed;
-                    if (KeptClassifiers.Decided(input, from + (at - from) * share, tolerance) != side)
+                    if (Side(input, from + (at - from) * share, Classed) != side)
                     {
                         return false;
                     }
@@ -378,6 +374,20 @@ internal static class OffsetRooms
             new FaceSurfaceAdaptor(at, false).D1(foot.U, foot.V, out _, out Vector3D du, out Vector3D dv);
             double before = du.Cross(dv).Dot(p - foot.Point) * (at.Orientation == Orientation.Reversed ? -1 : 1);
             return wrong == Containment.In ? before < 0 : before > 0;
+        }
+
+        // The side of a solid a point is on. A line across a freeform face is proved by its patches, many of them where it runs along the face
+        Containment Side(in Shape solid, Point3D p, int least)
+        {
+            int before = RayProof.s_patches;
+            try
+            {
+                return KeptClassifiers.Decided(solid, p, tolerance);
+            }
+            finally
+            {
+                work += least + unchecked(RayProof.s_patches - before) / PatchesInOne;
+            }
         }
 
         Walls At(Point3D p) => Before(p)?.Behind ?? all;
@@ -586,15 +596,17 @@ internal static class OffsetRooms
     }
 
     // Whether no two of the faces but neighbors come that near, nor one that curves about the solid to itself, by their boxes. No room can then
-    // come between walls that aren't each other's neighbors, and the engine, which dropped nothing, made each (decision 89303)
-    private static bool Apart(Face[] faces, double near)
+    // come between walls that aren't each other's neighbors, and the engine, which dropped nothing, made each (decision 89303). With mitred joins a
+    // curved face's wall is carried on straight past its edge, or round, and the engine has filled the room between the two: only of flat faces, and
+    // round holes inwards, is nothing asked there
+    private static bool Apart(Face[] faces, double near, bool round, bool inwards)
     {
         BoundingBox[] boxes = [.. faces.Select(static f => f.BoundsOrThrow(optimal: false))];
         var corners = new HashSet<Shape>?[faces.Length];
         for (int i = 0; i < faces.Length; i++)
         {
             FaceSurfaceAdaptor surface = new(faces[i], false);
-            if (boxes[i].IsEmpty || surface.GetType() != SurfaceKind.Plane && !IsBore(surface, faces[i]) && Smallest(boxes[i]) < near)
+            if (boxes[i].IsEmpty || surface.GetType() != SurfaceKind.Plane && !(IsBore(surface, faces[i]) && (round || inwards)) && (!round || Smallest(boxes[i]) < near))
             {
                 return false;
             }

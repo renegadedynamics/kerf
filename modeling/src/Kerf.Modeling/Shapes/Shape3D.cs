@@ -669,8 +669,8 @@ public static partial class Shape3DExtensions
         return false;
     }
 
-    // The kernel's own reason, ahead of any advice; nothing where it has none but that the offset couldn't be built
-    private static string KernelWhy<T>(Result<T> made) => made.Error is { } error && error.Code != OffsetDiagnostics.Failed ? error.Message + " " : "";
+    // The kernel's own reason, ahead of any advice
+    private static string KernelWhy<T>(Result<T> made) => made.Error is { } error ? error.Message + " " : "";
 
     // Where the kernel's own account of a failure is the one given: no other join would mend it. Besides a face past its centre, a wall that
     // would be several solids, and one that couldn't be checked (kernel decisions 89303 and 89307)

@@ -174,19 +174,27 @@ public class HollowOpeningTests
         Assert.Contains(walls.Faces(), f => f.IsSame(made.TaggedFace("under").Value));
     }
 
-    // Outwards the wall about the pocket is within it, and nothing joins it to the wall about the block
-    [Fact]
-    public void Outwards_a_block_open_round_a_blind_pocket_is_two_solids_too_or_is_refused_and_says_why()
+    // Outwards no wall of several solids is made: the crest of the ridge is 0.5 beneath the opened rim, and its wall goes on past the rim's plane.
+    // It was given cut off there, 39058.74 with mitred joins where 40072.77 is right
+    [Theory]
+    [InlineData(1, JoinKind.Arc)]
+    [InlineData(3, JoinKind.Arc)]
+    [InlineData(3, JoinKind.Intersection)]
+    public void Outwards_a_wall_of_several_solids_is_refused_and_says_so(double t, JoinKind join)
     {
-        var block = Pocketed(16, (18, 42));
-        var made = Hollow(block, 3, new ModelOffsetOptions { Openings = [Flat(block, 'z', 30, 1)], Join = JoinKind.Intersection });
-        if (made.IsFailure)
+        var plain = Pocketed(16, (18, 42));
+        var ridged = Block(0, 0, 0, 60, 40, 25) + Block(30, 4, 24, 58, 36, 32) - Block(34, 8, 10, 54, 32, 33)
+            + Placement.Translation(12, 20, 25) * (Placement.Rotation(x: Angle.FromDegrees(90)) * new Cylinder(6.5, 40));
+        foreach (var (part, top) in new[] { (plain, 30.0), (ridged, 32.0) })
         {
-            Assert.Contains("share no edge", string.Concat(made.Diagnostics.Select(d => d.Message)), StringComparison.Ordinal);
-            return;
+            var options = new ModelOffsetOptions { Openings = [Flat(part, 'z', top, 1)], Join = join };
+            foreach (var made in new[] { Hollow(part, t, options), Offset(part, t, options) })
+            {
+                Assert.True(made.IsFailure);
+                Assert.Equal(OffsetDiagnostics.NotConnectedShell, made.Error!.Code);
+                Assert.Contains("not outwards", made.Error.Message, StringComparison.Ordinal);
+            }
         }
-        // 66 x 46 x 33 less the block's box; the pocket less 18 x 10 x 13 left open
-        Assert.Equal(66 * 46 * 33 - 72000 + 24 * 16 * 16 - 18 * 10 * 13, Several(block, -3, JoinKind.Intersection, 2, Flat(block, 'z', 30, 1)).Volume, 1e-5);
     }
 
     // Open at the tread and at a side that rises past it: the side's slab would hide the wall of what stands above the tread

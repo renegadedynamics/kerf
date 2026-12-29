@@ -169,7 +169,7 @@ public static class OffsetDiagnostics
     /// <summary>
     /// The faces a hollow keeps fall into groups that share no edge with each other: <c>offset.not-connected-shell</c>. A warning, every time, where the wall is made as
     /// several solids (a block open round its pocket is its walls and, apart from them, the pocket's lining), with the number of them as its value <c>solids</c>
-    /// (decision 89307). An error where it couldn't be made so: the walls touch, or a piece is left that is no wall. <c>Hollow</c> of a solid gives one solid, so
+    /// (decision 89307). An error where it couldn't be made so: it is outwards, the walls touch, or a piece is left that is no wall. <c>Hollow</c> of a solid gives one solid, so
     /// there it is always an error; <c>ThickSolid</c> gives them all.
     /// </summary>
     public static DiagnosticCode NotConnectedShell { get; } = new("offset.not-connected-shell");
