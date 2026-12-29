@@ -1014,7 +1014,7 @@ internal static partial class FilletLimits
     }
 
     // Points on the borders of what the result has of a face, inside the face as it was. A border with another piece of the face across it is no cut: a
-    // part put together again may have a face in two
+    // part put together again may have a face in two. Nor is one with the same piece on both its sides: a seam, or a line a tool left where it only touched the face
     private static IEnumerable<Spot> Borders(Face face, Made made, HashSet<Shape> edges)
     {
         FClass2d? was = null;
@@ -1022,7 +1022,12 @@ internal static partial class FilletLimits
         Face[] pieces = [.. made.Left(face)];
         foreach (Face left in pieces)
         {
-            foreach (Edge edge in left.AllEdges().Where(e => !edges.Contains(e) && !Tool.Degenerated(e)
+            var sides = new Dictionary<Shape, int>(ShapeHasher.Instance);
+            foreach (Edge use in left.SubShapes<Edge>(ShapeKind.Edge))
+            {
+                sides[use] = sides.GetValueOrDefault(use) + (use.Orientation is Orientation.Forward or Orientation.Reversed ? 1 : 2);
+            }
+            foreach (Edge edge in left.AllEdges().Where(e => !edges.Contains(e) && !Tool.Degenerated(e) && sides[e] == 1
                 && !pieces.Any(p => !p.IsSame(left) && p.AllEdges().Any(o => o.IsSame(e)))))
             {
                 if (Tool.CurveOnSurface(edge, left, out double first, out double last) is not { } along)

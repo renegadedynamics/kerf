@@ -28,21 +28,29 @@ internal static partial class FilletLimits
     private sealed class SurfaceFeet(Surface surface)
     {
         private readonly Dictionary<Point3D, (double U, double V)?> _known = [];
-        private readonly Kerf.Engine.Geometry.Api.ProjectPointOnSurface _projector = Of(surface);
+        private readonly Profile? _profile = Profile.Of(surface);
+        private Kerf.Engine.Geometry.Api.ProjectPointOnSurface? _projector;
 
         public (double U, double V)? Nearest(in Point3D at)
         {
             if (!_known.TryGetValue(at, out (double U, double V)? known))
             {
-                _projector.Perform(at);
-                if (_projector.NbPoints() > 0)
-                {
-                    _projector.LowerDistanceParameters(out double u, out double v);
-                    known = (u, v);
-                }
+                known = _profile?.Nearest(at) ?? Whole(at);
                 _known[at] = known;
             }
             return known;
+        }
+
+        private (double U, double V)? Whole(in Point3D at)
+        {
+            _projector ??= Of(surface);
+            _projector.Perform(at);
+            if (_projector.NbPoints() == 0)
+            {
+                return null;
+            }
+            _projector.LowerDistanceParameters(out double u, out double v);
+            return (u, v);
         }
 
         private static Kerf.Engine.Geometry.Api.ProjectPointOnSurface Of(Surface surface)
@@ -51,6 +59,44 @@ internal static partial class FilletLimits
             var projector = new Kerf.Engine.Geometry.Api.ProjectPointOnSurface();
             projector.Init(surface, u1, u2, v1, v2, Kerf.Engine.Foundation.Precision.Confusion());
             return projector;
+        }
+
+        // A spline profile extruded: seen along the direction it's one curve, and the nearest point of that is the foot's. A tenth of the search over both parameters
+        private sealed class Profile(ExtrusionSurface surface, Curve3D seen, double first, double last)
+        {
+            private readonly Kerf.Engine.Geometry.Api.ProjectPointOnCurve _projector = Of(seen, first, last);
+
+            public static Profile? Of(Surface surface)
+            {
+                if (surface is not ExtrusionSurface { BasisCurve: BSplineCurve3D or BezierCurve3D } extruded)
+                {
+                    return null;
+                }
+                extruded.ParameterBounds(out double first, out double last, out _, out _);
+                var across = new PlaneSurface(Point3D.Origin, extruded.Direction);
+                return Kerf.Engine.Geometry.Projection.GeomProjLib.ProjectOnPlane(extruded.BasisCurve, across, extruded.Direction, true) is { } seen ? new Profile(extruded, seen, first, last) : null;
+            }
+
+            // Of the curve's ends too, as the whole surface's search has its borders
+            public (double U, double V)? Nearest(in Point3D at)
+            {
+                Vector3D way = surface.Direction.ToVector();
+                Point3D flat = at - (at - Point3D.Origin).Dot(way) * way;
+                double u = (seen.EvalD0(first) - flat).Magnitude <= (seen.EvalD0(last) - flat).Magnitude ? first : last;
+                _projector.Perform(flat);
+                if (_projector.NbPoints() > 0 && _projector.LowerDistance() <= (seen.EvalD0(u) - flat).Magnitude)
+                {
+                    u = _projector.LowerDistanceParameter();
+                }
+                return (u, (at - surface.BasisCurve.EvalD0(u)).Dot(way));
+            }
+
+            private static Kerf.Engine.Geometry.Api.ProjectPointOnCurve Of(Curve3D seen, double first, double last)
+            {
+                var projector = new Kerf.Engine.Geometry.Api.ProjectPointOnCurve();
+                projector.Init(seen, first, last);
+                return projector;
+            }
         }
     }
 
