@@ -783,6 +783,7 @@ internal abstract partial class FilletBuilderBase
             // SurfData and its CommonPoints,
             int num = EndAt(vtx, stripe, seen, out isfirst);
             fd = stripe.SetOfSurfData().Value(num);
+            CloseSmoothEnd(vtx, sp, fd, isfirst); // Kerf (decision 88705)
             CommonPoint cv1 = fd.Vertex(isfirst, 1);
             CommonPoint cv2 = fd.Vertex(isfirst, 2);
             // Is it always degenerated ?
