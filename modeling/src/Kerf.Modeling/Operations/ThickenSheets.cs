@@ -27,6 +27,9 @@ internal static class ThickenSheets
         /// <summary>Whether the slabs were found to be the sheet, so that no other was made.</summary>
         internal bool SlabsHold { get; set; }
 
+        /// <summary>The solid given, cleaned as the operation cleans its result, or null where it wasn't to be.</summary>
+        internal Shape? Cleaned { get; set; }
+
         /// <summary>The solid last asked whether two of its faces cross, with the check, where it passed.</summary>
         internal (Shape Solid, GeneralCheck Passed)? Uncrossed { get; set; }
 
@@ -132,10 +135,11 @@ internal static class ThickenSheets
     /// <param name="given">The faces before any were sewn, by <paramref name="sewn"/>.</param>
     /// <param name="sewn">The sewing's record, or null.</param>
     /// <param name="slabVolume">The volume of a face's own slab, by its place, one to a side.</param>
+    /// <param name="clean">Whether to clean it, as the operation does its result.</param>
     /// <param name="slabsHold">Asked of the solid before the dearest of the tests: whether the slabs are the same, when it isn't
     /// wanted; or null.</param>
     internal static Shape? Joined(Sheet sheet, IReadOnlyList<Face> faces, double amount, bool both, double tolerance,
-                                  IReadOnlyList<Face> given, ModelHistory? sewn, Func<int, bool, double> slabVolume, Func<Shape, bool>? slabsHold)
+                                  IReadOnlyList<Face> given, ModelHistory? sewn, Func<int, bool, double> slabVolume, bool clean, Func<Shape, bool>? slabsHold)
     {
         if (sheet.Why is not null)
             return null;
@@ -205,7 +209,8 @@ internal static class ThickenSheets
                 foreach (var warning in thickened.Diagnostics)
                     if (!warning.IsError)
                         WarningLog.Raise(warning);
-                refused = Unproved(sheet, solid.Shape, Math.Abs(amount), tolerance, sheet.Faces.Sum(i => slabVolume(i, other)), slabsHold);
+                refused = Unproved(sheet, solid.Shape, Math.Abs(amount), tolerance, sheet.Faces.Sum(i => slabVolume(i, other)), slabsHold)
+                          ?? (both && !sheet.SlabsHold ? Faulty(sheet, solid.Shape) : null);
                 if (refused is not null || sheet.SlabsHold)
                     return null;
                 // By its faces, which are what was given, unless the sewing's record tells the shell's from them
@@ -213,11 +218,21 @@ internal static class ThickenSheets
                 // As a slab's of one face; a bend's edge has no wall
                 made.Add(slab.History is { } kernels ? slab.MadeBy(kernels.NamingWalls(sheet.Faces.Select(i => given[i]), slab)) : slab);
             }
-            var whole = both ? OfBothSides(sheet, made[0], made[1], Math.Abs(amount)) : made[0];
-            refused = whole is null ? "its two sides couldn't be made one solid" : null;
-            if (whole is not null)
-                trial.Stands();
-            return whole;
+            var whole = both ? OfBothSides(made[0], made[1], Math.Abs(amount)) : made[0];
+            if (whole is not { } raw)
+            {
+                refused = "its two sides couldn't be made one solid";
+                return null;
+            }
+            // Looked at as it will be given: faces that only touch are each valid, but merged with those beside them they may make one that isn't
+            var cleaned = raw.Clean();
+            refused = Faulty(sheet, cleaned)
+                      ?? (cleaned.SubShapes<Face>().Count() == raw.SubShapes<Face>().Count() || cleaned.IsValid ? null : "it touches itself");
+            if (refused is not null)
+                return null;
+            sheet.Cleaned = clean ? cleaned : null;
+            trial.Stands();
+            return clean ? cleaned : raw;
         }
     }
 
@@ -288,8 +303,8 @@ internal static class ThickenSheets
 
     /// <summary>
     /// The one test a sheet thickened as one must pass to be given in place of its slabs (decision 88806): why it isn't shown good,
-    /// as a clause, or null where it is one solid the right way out, tight, of a volume its faces and bends can hold, and doesn't
-    /// run through itself.
+    /// as a clause, or null where it is one solid the right way out, tight, and of a volume its faces and bends can hold. That it doesn't
+    /// run through itself is asked last (<see cref="Faulty"/>), of what is given and of each of its two sides, if it has two.
     /// </summary>
     private static string? Unproved(Sheet sheet, Shape made, double thickness, double tolerance, double slabs, Func<Shape, bool>? slabsHold)
     {
@@ -311,11 +326,8 @@ internal static class ThickenSheets
         if (!(Math.Abs(volume - slabs) <= most))
             return string.Create(CultureInfo.InvariantCulture, $"it came out holding {volume:G6}, which its faces can't");
         if (slabsHold?.Invoke(made) == true)
-        {
             sheet.SlabsHold = true;
-            return null;
-        }
-        return Faulty(sheet, made);
+        return null;
     }
 
     // Why a solid can't be given by what the general checks find of it, as a clause, or null where they find no fault and no two of its
@@ -344,7 +356,7 @@ internal static class ThickenSheets
     /// A sheet thickened to one side and to the other, made one solid by a fuse, which holds what each holds less what they share
     /// besides the sheet, as the sides of a sheet whose turns are close do; null where it doesn't, or can't be made (decision 88805).
     /// </summary>
-    private static Shape? OfBothSides(Sheet sheet, Shape one, Shape other, double thickness)
+    private static Shape? OfBothSides(Shape one, Shape other, double thickness)
     {
         using var trial = WarningLog.Trying();
         try
@@ -352,8 +364,7 @@ internal static class ThickenSheets
             var fused = Operations.FusedAfterSteps(one, [other], [one, other]);
             double sum = one.Volume + other.Volume, held = fused.Volume;
             if (fused.Solids().Count != 1 || !fused.IsValid || Loosened(fused) > Loosest * thickness
-                || Math.Abs(sum - held) > 1e-7 * sum && Math.Abs(sum - held - one.Intersect(other).Sum(s => s.Volume)) > 1e-6 * sum
-                || Faulty(sheet, fused) is not null)
+                || Math.Abs(sum - held) > 1e-7 * sum && Math.Abs(sum - held - one.Intersect(other).Sum(s => s.Volume)) > 1e-6 * sum)
                 return null;
             trial.Stands();
             return fused;

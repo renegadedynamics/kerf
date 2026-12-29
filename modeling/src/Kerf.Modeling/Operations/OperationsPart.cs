@@ -911,7 +911,7 @@ public static partial class Operations
             : SlabsOf(i)[sheet.Turned[i] == way[i] < 0 == other ? 1 : 0].Volume;
         Shape? JoinedOf(ThickenSheets.Sheet sheet, Func<Shape, bool>? slabsHold = null) =>
             Failures.Doing(() => "thicken", () => ThickenSheets.Joined(sheet, joinable, amount, both, tolerance, faces, sewn?.Record,
-                                                                       (i, other) => SlabVolume(sheet, i, other), slabsHold));
+                                                                       (i, other) => SlabVolume(sheet, i, other), clean, slabsHold));
         if (normalOverride is { } up)
             foreach (var face in faces)
                 QuietChecks.ThickenSide(face, up);
@@ -973,7 +973,7 @@ public static partial class Operations
             ThickenCorners.WarnOpposed(against);
         }
         if (clean)
-            newSolids = [.. newSolids.Select(s => s.Clean())];
+            newSolids = [.. newSolids.Select(s => sheets.Exists(t => t.Cleaned is { } c && c.IsSame(s)) ? s : s.Clean())];
         // Each face is kept as one side of its solid, the far side generated from it and the walls from its edges: a record
         // that doesn't say where a face, edge or vertex went would call its kept self new, so it is dropped and Select.New
         // says it doesn't know (decision 2763). Thickened both ways, the face is inside and goes, so that is unknown too

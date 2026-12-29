@@ -57,6 +57,25 @@ public class ThickenSheetReviewTests
         RightOrSaid(Thicken(Roll(20, 20, 20, 18, 18), t, new() { BothDirections = true }), twice - shared, twice - shared - 4 * t * t * 30);
     }
 
+    // A three-sided roll whose turns come to touch: mitred, it holds the right volume and each face is valid, but the clean at the end merges
+    // two that touch into one that isn't, so an invalid solid was given with nothing said. Its slabs are, which is said
+    [Fact]
+    public void A_roll_whose_turns_touch_isnt_given_as_an_invalid_solid()
+    {
+        double[] lengths = [18.030154860592518, 18.030154860592518, 16.419775324417174, 15.614585556329502, 15.614585556329502];
+        var faces = new List<Face>();
+        double x = 0, y = 0;
+        for (int i = 0; i < lengths.Length; i++)
+        {
+            double turned = i * 120 * Math.PI / 180, x1 = x + lengths[i] * Math.Cos(turned), y1 = y + lengths[i] * Math.Sin(turned);
+            faces.Add(Flat(new(x, y, 0), new(x1, y1, 0), new(x1, y1, 30), new(x, y, 30)));
+            (x, y) = (x1, y1);
+        }
+        const double t = 0.6765610757847252;
+        RightOrSaid(Thicken(Sheet([.. faces]), t), 1794.1711421, 1699.032732);
+        RightOrSaid(Thicken(Sheet([.. faces]), t, new() { BothDirections = true }), 3051.2271172, 2975.4190791);
+    }
+
     // A capped cylinder cut askew, all its faces thickened outwards: the kernel gave the cylinder itself inside out (-5898.29), valid,
     // whatever the thickness; mitred with nothing said where the cylinder is turned about its axis, or as the round fallback where it isn't
     [Theory]
