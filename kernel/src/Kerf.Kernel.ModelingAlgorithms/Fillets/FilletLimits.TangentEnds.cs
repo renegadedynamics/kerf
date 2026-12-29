@@ -1,11 +1,12 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
-using Kerf.Engine.Classification;
 using Kerf.Engine.Construction.Api;
+using Kerf.Engine.Fillets.Api;
 using Kerf.Engine.Foundation;
 using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Adaptors;
 using Kerf.Engine.Topology.Brep;
+using Kerf.Geometry;
 using Kerf.Topology;
 
 namespace Kerf.Fillets;
@@ -27,9 +28,10 @@ internal static partial class FilletLimits
     /// <param name="build">The public operation, of a shape and its edges.</param>
     /// <param name="moved">A spec for an edge that took its edge's place, on the shape the history leads to; null where it can't be.</param>
     /// <param name="chain">For rounds, every edge they take: the edges asked for and those that run on smoothly from them.</param>
+    /// <param name="reaches">For rounds, how far from each edge they reach.</param>
     public static EngineOutcome? AtTangentEnds<T>(Shape shape, T[] specs, Func<T, Edge> edge, Func<T, Edge, History, T?> moved, bool together,
-                                                  Func<Shape, T[], Result<ShapeWithHistory<Shape>>> build, Edge[]? chain = null)
-        where T : struct => Safely(() => OffSeams(shape, specs, edge, moved, build) ?? (together ? ConvexThenConcave(shape, specs, edge, moved, build, chain) : null));
+                                                  Func<Shape, T[], Result<ShapeWithHistory<Shape>>> build, Edge[]? chain = null, Func<IReadOnlyList<(Edge Edge, double Reach)>>? reaches = null)
+        where T : struct => Safely(() => OffSeams(shape, specs, edge, moved, build) ?? (together ? ConvexThenConcave(shape, specs, edge, moved, build, chain, reaches) : null));
 
     /// <summary>Whether some of the edges are concave and some not.</summary>
     public static bool BothKinds(Shape shape, IReadOnlyList<Edge> edges)
@@ -90,7 +92,8 @@ internal static partial class FilletLimits
     }
 
     private static EngineOutcome? ConvexThenConcave<T>(Shape shape, T[] specs, Func<T, Edge> edge, Func<T, Edge, History, T?> moved,
-                                                       Func<Shape, T[], Result<ShapeWithHistory<Shape>>> build, Edge[]? chain = null) where T : struct
+                                                       Func<Shape, T[], Result<ShapeWithHistory<Shape>>> build, Edge[]? chain = null,
+                                                       Func<IReadOnlyList<(Edge Edge, double Reach)>>? reaches = null) where T : struct
     {
         var neighbours = new Neighbours(shape);
         T[] concave = [.. specs.Where(s => IsConcave(neighbours, edge(s)))], convex = [.. specs.Where(s => !IsConcave(neighbours, edge(s)))];
@@ -100,18 +103,34 @@ internal static partial class FilletLimits
         }
         if (chain is null)
         {
-            return InTwo(shape, concave, convex, [], edge, moved, build);
+            return InTwo(shape, concave, convex, [], [], edge, moved, build);
         }
 
         // Rounding a rib's upright makes its two feet run on into one another, and a round asked on the one then takes the other too. So a convex edge
         // that ends where a concave edge is asked for and another isn't waits, and is rounded with the concave ones (decision 95271). Where that isn't
-        // built, as at a rib as long as its plate, every convex edge that ends on a concave one asked for waits
+        // built, as at a rib as long as its plate, every convex edge that ends on a concave one asked for waits. Convex edges that share a corner stay in one step
+        // (decision 95274): where one of two is rounded first, the other runs on over the end of its round into the third edge there
         var taken = new HashSet<Shape>(chain.Select(static e => (Shape)e), ShapeHasher.Instance);
-        Edge[] spared = [.. shape.AllEdges().Where(e => !taken.Contains(e) && IsConcave(neighbours, e))];
-        T[] meeting = [.. convex.Where(s => At(s, static (_, inside) => inside))], waiting = [.. meeting.Where(s => At(s, static (left, inside) => left && inside))];
+        Edge[] others = [.. shape.AllEdges().Where(e => !taken.Contains(e))], spared = [.. others.Where(e => IsConcave(neighbours, e))];
+        T[] meeting = Joined(convex.Where(s => At(s, static (_, inside) => inside))), waiting = Joined(convex.Where(s => At(s, static (left, inside) => left && inside)));
         return Split(waiting) ?? (meeting.Length > waiting.Length ? Split(meeting) : null);
 
-        EngineOutcome? Split(T[] waiting) => InTwo(shape, [.. concave, .. waiting], [.. convex.Except(waiting)], spared, edge, moved, build);
+        EngineOutcome? Split(T[] waiting) =>
+            InTwo(shape, [.. concave, .. waiting], [.. convex.Except(waiting)], others, spared, edge, moved, build) is { } built && (reaches is null || EndsStand(others, taken, reaches(), built.Shape())) ? built : null;
+
+        // Convex specs with every other that shares a corner with one of them, or with one that does
+        T[] Joined(IEnumerable<T> some)
+        {
+            var corners = new HashSet<Shape>(some.SelectMany(s => edge(s).AllVertices()).Select(static v => (Shape)v), ShapeHasher.Instance);
+            for (int was = -1; was != corners.Count;)
+            {
+                was = corners.Count;
+                corners.UnionWith(convex.Where(Touches).SelectMany(s => edge(s).AllVertices()).Select(static v => (Shape)v));
+            }
+            return [.. convex.Where(Touches)];
+
+            bool Touches(T spec) => edge(spec).AllVertices().Any(v => corners.Contains(v));
+        }
 
         // Whether at an end of a spec's edge: a concave edge left sharp is there, and a concave one that is rounded
         bool At(T spec, Func<bool, bool, bool> holds) => edge(spec).AllVertices().Any(v =>
@@ -121,8 +140,8 @@ internal static partial class FilletLimits
         });
     }
 
-    // The convex edges built, and the concave ones over them; null where one doesn't build, or it rounds or takes away one of the spared edges
-    private static EngineOutcome? InTwo<T>(Shape shape, T[] concave, T[] convex, Edge[] spared, Func<T, Edge> edge, Func<T, Edge, History, T?> moved,
+    // The convex edges built, and the concave ones over them; null where one doesn't build, or it rounds one of the others, or takes away one of them that is spared
+    private static EngineOutcome? InTwo<T>(Shape shape, T[] concave, T[] convex, Edge[] others, Edge[] spared, Func<T, Edge> edge, Func<T, Edge, History, T?> moved,
                                            Func<Shape, T[], Result<ShapeWithHistory<Shape>>> build) where T : struct
     {
         if (concave.Length == 0 || convex.Length == 0 || build(shape, convex) is not { IsSuccess: true } first)
@@ -152,40 +171,65 @@ internal static partial class FilletLimits
                 next.Add(there);
             }
         }
-        if (build(middle, [.. next]) is not { IsSuccess: true } done)
+        if (RunsInto(middle, [.. next.Select(edge)], others, history) || build(middle, [.. next]) is not { IsSuccess: true } done)
         {
             return null;
         }
         history.Merge(done.Value.History.ToEngine(), keepsMakers: true);
 
-        // However it was built, no concave edge left out of the call is rounded, or gone but where the convex edges' rounds took all of it, as a
-        // dimple's in one of them (decision 95272)
+        // However it was built, no edge the call doesn't take is rounded, and no concave one is gone (decision 95272). A hollow's goes where a round takes the
+        // hollow whole: the part is then rounded without the hollow, which is cut again (86101)
         Shape result = done.Value.Shape;
-        if (spared.Any(e => history.Generated(e).Any(static f => f.Type == ShapeKind.Face) || (history.IsRemoved(e) && !IsCutAway(e, result))))
+        if (others.Any(e => history.Generated(e).Any(static f => f.Type == ShapeKind.Face)) || spared.Any(e => history.IsRemoved(e)))
         {
             return null;
         }
         return new EngineOutcome(true, () => result, history, Valid: true, Warnings: [.. first.Diagnostics, .. done.Diagnostics]);
     }
 
-    // Whether an edge is outside a shape all along: what was round it has been cut away, not built over
-    private static bool IsCutAway(Edge edge, Shape from)
+    // Whether each edge that starts at the end of one the rounds take is still an edge of the result where it is farthest from them, if that is past their reach: asked
+    // of the shape, as the history may leave a round out (decision 95274)
+    private static bool EndsStand(Edge[] others, HashSet<Shape> taken, IReadOnlyList<(Edge Edge, double Reach)> reaches, Shape result)
     {
-        if (Tool.Degenerated(edge))
+        var ends = new HashSet<Shape>(taken.SelectMany(static e => e.AllVertices()).Select(static v => (Shape)v), ShapeHasher.Instance);
+        Shape[]? edges = null;
+        foreach (Edge other in others.Where(e => !Tool.Degenerated(e) && e.AllVertices().Any(v => ends.Contains(v))))
+        {
+            Tool.Range(other, out double a, out double b);
+            var curve = new EdgeCurveAdaptor(other);
+            // The rounds may reach a little further where a ball rolls over another round, so half as much again
+            (Point3D at, double past) = Enumerable.Range(0, 9).Select(i => curve.Value(a + (b - a) * i / 8)).Select(p => (p, reaches.Min(r => Distance(p, r.Edge) - 1.5 * r.Reach))).MaxBy(static p => p.Item2);
+            if (past > 0)
+            {
+                edges ??= [.. result.AllEdges().Where(static e => !Tool.Degenerated(e)).Select(static e => (Shape)e)];
+                if (!edges.Any(e => Distance(at, e) <= 10 * Tolerance))
+                {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    // Whether the rounds of a step would run on into one of the others, as the step before left it. An edge whose neighbour at a corner is rounded and it isn't
+    // yet runs on smoothly, over the end of that round, into the third edge there (decision 95274)
+    private static bool RunsInto(Shape middle, Edge[] asked, Edge[] others, History history)
+    {
+        if (others.Length == 0)
         {
             return false;
         }
-        Tool.Range(edge, out double a, out double b);
-        var curve = new EdgeCurveAdaptor(edge);
-        return from.AllSolids() is { Length: > 0 } solids && solids.All(solid =>
+        var chains = new MakeFillet(middle);
+        foreach (Edge edge in asked)
         {
-            var classifier = new SolidClassifier(solid);
-            return Enumerable.Range(0, 9).All(i =>
+            if (!chains.InternalBuilder().IsSmooth(edge, global::Kerf.Engine.Fillets.ChFi3d.SmoothAngle) && chains.Contour(edge) == 0)
             {
-                classifier.Perform(curve.Value(a + (b - a) * i / 8), Tolerance);
-                return classifier.State() == Containment.Out;
-            });
-        });
+                chains.Add(1, edge);
+            }
+        }
+        var taken = new HashSet<Shape>(Enumerable.Range(1, chains.ContourCount).SelectMany(c => Enumerable.Range(1, chains.NbEdges(c)).Select(j => (Shape)chains.Edge(c, j))), ShapeHasher.Instance);
+        taken.ExceptWith(asked.Select(static e => (Shape)e));
+        return taken.Count > 0 && others.Any(e => taken.Contains(e) || history.Modified(e).Any(taken.Contains));
     }
 
     // Whether an edge lies on another all along
@@ -202,8 +246,9 @@ internal static partial class FilletLimits
 
     /// <summary>The convex edges built, and then the concave ones, by the public operation; null where one doesn't build, or an edge outside
     /// <paramref name="chain"/>, the edges the rounds take, would be rounded too.</summary>
-    public static EngineOutcome? ConvexEdgesFirst<T>(Shape shape, T[] specs, Func<T, Edge> edge, Func<T, Edge, History, T?> moved, Func<Shape, T[], Result<ShapeWithHistory<Shape>>> build, Edge[] chain)
-        where T : struct => Safely(() => ConvexThenConcave(shape, specs, edge, moved, build, chain));
+    public static EngineOutcome? ConvexEdgesFirst<T>(Shape shape, T[] specs, Func<T, Edge> edge, Func<T, Edge, History, T?> moved, Func<Shape, T[], Result<ShapeWithHistory<Shape>>> build, Edge[] chain,
+                                                      Func<IReadOnlyList<(Edge Edge, double Reach)>> reaches)
+        where T : struct => Safely(() => ConvexThenConcave(shape, specs, edge, moved, build, chain, reaches));
 
     // The face of a later shape a face became: itself, or what it was modified to where the edge lies on it; null where it's gone
     private static Face? Became(Face face, Edge beside, History history)
