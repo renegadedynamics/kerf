@@ -216,7 +216,9 @@ internal static partial class FilletLimits
                     // Two alike that meet on the face: past the mitre between them the nearer edge's blend is the deeper
                     if (next.Faces.Any(f => f.IsSame(face)) && one.IsLike(next, face))
                     {
-                        yield return p => (next.Off(p) - one.Off(p)) / 2;
+                        // Where they turn away from each other, as round the corner of a post, both reach into the square past the corner, and there the
+                        // two together take what each would: up to the other's own reach (review of 95002)
+                        yield return one.TurnsFrom(next, face, at) ? next.Within(face, at) : p => (next.Off(p) - one.Off(p)) / 2;
                     }
                 }
                 else if (!rolls && concave[i] && neighbours.Edges(at).All(e => chain.Any(c => c.IsSame(e))) && next.PlaneAt(at) is { } plane)
@@ -649,6 +651,26 @@ internal static partial class FilletLimits
             static bool Same(Strip a, Strip b) => a.Reach(a.Start) is var reach && Math.Abs(a.Most - reach) < Tolerance && Math.Abs(b.Most - reach) < Tolerance && Math.Abs(b.Reach(b.Start) - reach) < Tolerance;
         }
 
+        /// <summary>Whether a straight edge that meets this one at a vertex goes from there to the side of the face this one's blend isn't on.</summary>
+        public bool TurnsFrom(BlendedEdge next, Face face, Vertex at) => On(face).Into(At(at)).Dot(next.Out(next.At(at) == next._b)) > 1e-9;
+
+        /// <summary>How far inside this straight edge's reach across a flat face a point is, the edge taken to go on for ever.</summary>
+        public Func<Point3D, double> Within(Face face, Vertex at)
+        {
+            Strip strip = On(face);
+            Point3D corner = Tool.Pnt(at);
+            Vector3D into = strip.Into(At(at));
+            double most = strip.Most;
+            return p => most - (p - corner).Dot(into);
+        }
+
+        // The parameter of the end at a vertex
+        private double At(Vertex vertex)
+        {
+            Point3D corner = Tool.Pnt(vertex);
+            return corner.DistanceTo(_curve.Value(_a)) <= corner.DistanceTo(_curve.Value(_b)) ? _a : _b;
+        }
+
         /// <summary>The plane of a straight edge's chamfer between two flats, and the unit way into what it leaves; null for any other.</summary>
         public (Point3D Origin, Vector3D Inward)? PlaneAt(Vertex vertex)
         {
@@ -656,8 +678,7 @@ internal static partial class FilletLimits
             {
                 return null;
             }
-            Point3D corner = Tool.Pnt(vertex);
-            double t = corner.DistanceTo(_curve.Value(_a)) <= corner.DistanceTo(_curve.Value(_b)) ? _a : _b;
+            double t = At(vertex);
             Strip one = On(Faces[0]), other = On(Faces[1]);
             Vector3D first = one.Reach(t) * one.Into(t), second = other.Reach(t) * other.Into(t);
             Vector3D inward = Unit((second - first).Cross(Out(false)));

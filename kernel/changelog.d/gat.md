@@ -24,7 +24,7 @@
 ### Fixed: rounds and chamfers refused for a crossing or an overlap that isn't theirs (lane GAT, after RCF)
 
 - **A body of a compound can be blended where it already overlapped another**, a solid, an open shell or a sheet (decision 95001). It was refused as crossing
-  the other body. A blend that runs into a body that was clear before is still refused.
+  the other body. A blend that newly runs into a body is still refused, also where the two already overlapped somewhere else.
 - **A convex and a concave blend near each other build where a corner's blend ends one before it reaches the other** (decision 95002): a rib's foot, its
   upright and a hole's rim level with it, chamfered together, or edges of a slot's floor that meet at an angle.
 - **An edge beside a narrow flat that bends by a few degrees is rounded and chamfered over the bend as before** (decision 95004): the check of what a blend takes refused it.
