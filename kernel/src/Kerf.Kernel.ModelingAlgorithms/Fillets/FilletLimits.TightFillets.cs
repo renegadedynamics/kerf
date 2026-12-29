@@ -165,13 +165,15 @@ internal static partial class FilletLimits
             contours.Add((edges, radii[0], on));
         }
 
-        // An arc's planar face is the only one it has; a line between two planes goes with a face that has a chain already
+        // An arc's planar face is the only one it has. A line between two planes goes with the one where most of the lines asked for that meet
+        // it can go too, as round a sharp boss's top; else with a face that has a chain already
         var faces = new HashSet<Shape>(contours.Where(static c => c.On.Count == 1).Select(static c => (Shape)c.On[0]), ShapeHasher.Instance);
         var chains = new List<RoundChain>();
         var byFace = new Dictionary<Shape, List<(Edge[] Edges, double Radius)>>(ShapeHasher.Instance);
         foreach ((Edge[] edges, double radius, List<Face> on) in contours)
         {
-            Face face = on.FirstOrDefault(f => faces.Contains(f), on[0]);
+            Face face = on.Count == 1 ? on[0]
+                : on.OrderByDescending(f => contours.Count(c => !ReferenceEquals(c.Edges, edges) && c.On.Any(g => g.IsSame(f)) && Touch(c.Edges, edges))).ThenByDescending(f => faces.Contains(f)).First();
             faces.Add(face);
             (byFace.TryGetValue(face, out var own) ? own : byFace[face] = []).Add((edges, radius));
         }
@@ -192,6 +194,8 @@ internal static partial class FilletLimits
             }
         }
         return chains;
+
+        static bool Touch(Edge[] one, Edge[] other) => one.Any(e => e.AllVertices().Any(v => other.Any(o => o.AllVertices().Any(w => w.IsSame(v)))));
     }
 
     // The chains on one face: each run of its wires' edges that are asked for

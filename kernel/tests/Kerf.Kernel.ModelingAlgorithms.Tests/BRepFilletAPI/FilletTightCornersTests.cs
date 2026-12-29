@@ -250,6 +250,67 @@ public class FilletTightCornersTests
         Assert.False(tray.Fillet(Asked(9), Collapse).IsSuccess);
     }
 
+    [Theory]
+    [InlineData(4)]
+    [InlineData(2)]
+    [InlineData(1)]
+    public void A_sharp_bosss_top_with_the_plate_under_it(int edges)
+    {
+        // The boss's edges are lines between planes, each alone: its walls could take them as well as its top
+        double[] radii = [2, 2, 2, 2], none = [0, 0, 0, 0];
+        (double X, double Y)[] foot = [(21, 12), (39, 12), (39, 28), (21, 28)];
+        Shape part = Prism(Rectangle(60, 40), radii, 0, 30).Fuse(Prism(foot, none, 29, 50)).Value.Shape;
+        Edge[] top = At(part, 50, p => edges == 4 || p.Y < 12.1 || (edges == 2 && p.X > 38.9));
+        Assert.Equal(edges, top.Length);
+        double boss = Rounds(foot, none, 3, edges == 4 ? [] : edges == 2 ? [2, 3] : [1, 2, 3]);
+        Right(part, part.Fillet([.. At(part, 30, static p => p.X < 0.6 || p.X > 59.4 || p.Y < 0.6 || p.Y > 39.4), .. top], 3, Collapse), -Rounds(Rectangle(60, 40), radii, 3) - boss);
+    }
+
+    [Theory]
+    [InlineData(4, 4, 5)]
+    [InlineData(6, 6, 11.9)]
+    public void A_plates_edge_and_a_bosss_foot_nearer_than_their_rounds(double edge, double foot, double gap)
+    {
+        // The convex round first, and the foot's on it (decision 88712), as the default does just above r = R: the volume goes on across it
+        Result<ShapeWithHistory<Shape>> At1(double r, FilletOptions options, bool inTurn, out double was)
+        {
+            (double X, double Y)[] inner = [(gap, gap), (60 - gap, gap), (60 - gap, 40 - gap), (gap, 40 - gap)];
+            Shape part = Prism(Rectangle(60, 40), [r, r, r, r], 0, 30).Fuse(Prism(inner, [1, 1, 1, 1], 29, 50)).Value.Shape;
+            was = part.IntegrateVolume().Value;
+            double low = gap - 1e-6;
+            bool Foot(Point3D p) => p.X > low && p.X < 60 - low && p.Y > low && p.Y < 40 - low;
+            Edge[] rim = At(part, 30, p => !Foot(p));
+            return inTurn && part.Fillet(rim, edge, options).Value.Shape is var one ? one.Fillet(At(one, 30, Foot), foot, options)
+                : part.Fillet([.. rim.Select(e => new EdgeFillet(e, edge)), .. At(part, 30, Foot).Select(e => new EdgeFillet(e, foot))], options);
+        }
+        double at = At1(edge * 0.9999, Collapse, false, out double was).Value.Shape.IntegrateVolume().Value - was;
+        double steps = At1(edge * 0.9999, Collapse, true, out was).Value.Shape.IntegrateVolume().Value - was;
+        double plain = At1(edge * 1.0001, new FilletOptions(), false, out was).Value.Shape.IntegrateVolume().Value - was;
+        Assert.Equal(steps, at, 1e-7);
+        Assert.Equal(plain, at, 0.03);
+    }
+
+    [Fact]
+    public void A_round_on_the_wall_under_the_tops()
+    {
+        // A hole of 5 in the front, its rim rounded by 2 up to just under the top's round of 3; past it, refused
+        double[] radii = [2, 2, 2, 2];
+        double rim = 2 * Math.PI * (7 * 4 * (1 - Math.PI / 4) - 8.0 / 6);
+        foreach (double gap in new[] { 1, 0.01, -0.01 })
+        {
+            double z = 30 - 3 - 2 - 5 - gap;
+            Shape pin = Solid.Cylinder(5, 60, new Frame3D(new Point3D(30, -10, z), Direction3D.UnitY)).Value.Shape;
+            Shape part = Prism(Rectangle(60, 40), radii, 0, 30).Cut(pin).Value.Shape;
+            Edge front = part.AllEdges().Single(e => new EdgeCurveAdaptor(e) is var c && c.GetType() == CurveKind.Circle && Math.Abs(c.Circle().Radius - 5) < 1e-9 && Math.Abs(c.Circle().Origin.Y) < 1e-9);
+            Result<ShapeWithHistory<Shape>> made = part.Fillet([.. At(part, 30).Select(static e => new EdgeFillet(e, 3)), new EdgeFillet(front, 2)], Collapse);
+            Assert.Equal(gap > 0, made.IsSuccess);
+            if (gap > 0)
+            {
+                Right(part, made, -Rounds(Rectangle(60, 40), radii, 3) - rim);
+            }
+        }
+    }
+
     [Fact]
     public void Top_and_bottom_at_once_and_each_with_its_own_radius()
     {
