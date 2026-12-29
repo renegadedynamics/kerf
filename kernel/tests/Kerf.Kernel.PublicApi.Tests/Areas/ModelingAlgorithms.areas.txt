@@ -44,6 +44,7 @@ area Sweeps and lofts
 
 area Offsets                        # and shells, thickening and draft
   folders: Offsets BRepOffset BRepOffsetAPI BiTgte Draft
+  types: ResultChecks                 # an operation's result asked whatever made it: two faces that cross needs the offsets' code
 
 area Features                       # holes, ribs, prisms and the like, made on a shape
   folders: Features BRepFeat LocOpe

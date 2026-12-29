@@ -40,8 +40,10 @@ internal static class MassReferenceCases
         ["bugs/modalg_2/bug5805_34"] = ["The area of result shape is 881.491"],
         ["bugs/modalg_2/bug5805_35"] = ["The area of result shape is 915.368"],
         ["bugs/modalg_2/bug5805_36"] = ["The area of result shape is 856.818"],
-        ["bugs/modalg_2/bug5805_45"] = ["The area of result shape is 744.189"],
-        ["bugs/modalg_2/bug5805_46"] = ["The area of result shape is 1461.96"],
+        // _45 and _46 at 1e-4 since a long face is integrated across (decision 89216; 744.189 and 1461.96 before): 744.174404 and
+        // 1461.917007 by Gauss points over each face between its edges, without Green's form
+        ["bugs/modalg_2/bug5805_45"] = ["The area of result shape is 744.174"],
+        ["bugs/modalg_2/bug5805_46"] = ["The area of result shape is 1461.95"],
         ["bugs/modalg_2/bug5805_47"] = ["The area of result shape is 1507.77"],
         ["bugs/modalg_2/bug5805_48"] = ["The area of result shape is 1448.94"],
         ["bugs/modalg_3/bug5805_9"] = ["The area of result shape is 495.614"],

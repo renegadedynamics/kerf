@@ -379,6 +379,7 @@ internal partial class UnifySameDomain : Transient
             {
                 continue;
             }
+            Kerf.Cancellation.ThrowIfRequested(); // Kerf: a part of many faces takes seconds to unify (decision 89215)
 
             Surface? baseSurface = ClearRts(Tool.Surface(face));
             // Bug 33894: Prevent crash when face has no surface
@@ -1708,6 +1709,7 @@ internal partial class UnifySameDomain : Transient
         double prec = global::Kerf.Engine.Foundation.Precision.Confusion();
         for (int i = 0; i < changedFaces.Count; i++)
         {
+            Kerf.Cancellation.ThrowIfRequested();
             Face face = ShapeCasts.Face(_context.InternalApply(changedFaces[i]));
             if (face.IsDefault)
             {

@@ -65,7 +65,35 @@ public sealed record FaceFigure(Face Face, Figure Deviation, FigureReference Aga
 /// <summary>A check a result passed, named by the diagnostic code it refuses with, and how it was decided (decision 3430).</summary>
 /// <param name="Code">The check, as the code of the failure it gives when it fails (<c>modeling.patch-inexact</c>).</param>
 /// <param name="Basis">Proved, measured, sampled, or a refutation.</param>
-public sealed record AssuranceCheck(string Code, CheckBasis Basis);
+public sealed record AssuranceCheck(string Code, CheckBasis Basis)
+{
+    /// <summary>What the check didn't ask, in plain English ("faces that share a corner weren't asked of each other"); empty where it asked all it looks for.</summary>
+    public string Note { get; init; } = "";
+}
+
+/// <summary>Why a check isn't among those a result passed (<see cref="AssuranceNotChecked"/>).</summary>
+/// <remarks>Not 0: <c>default</c> is no reason.</remarks>
+public enum NotCheckedKind
+{
+    /// <summary>It wasn't made: nobody has looked.</summary>
+    NotRun = 1,
+
+    /// <summary>It was made and couldn't tell.</summary>
+    Undecided = 2,
+
+    /// <summary>It wasn't made because it isn't needed: how the shape was made can't give the fault it looks for.</summary>
+    NotNeeded = 3,
+}
+
+/// <summary>A general check a result didn't pass by being made, and why (<see cref="ShapeAssurance.NotChecked"/>, kernel decision 88204).</summary>
+/// <param name="Code">The check, as the code of what it says when it fails (<c>kerf.faces-cross</c>).</param>
+/// <param name="Kind">Not run, undecided, or not needed.</param>
+/// <param name="Reason">Why, in words that follow "because".</param>
+public sealed record AssuranceNotChecked(string Code, NotCheckedKind Kind, string Reason)
+{
+    // Where it isn't needed, the sizes the argument was made at
+    internal GeneralChecks.Plain? Plain { get; init; }
+}
 
 /// <summary>
 /// How sure a shape is, and why (decision 3430; the guide, "How sure is a result"): its class, the step that made it's
@@ -94,7 +122,10 @@ public sealed class ShapeAssurance
 {
     /// <summary>The assurance of an object no step stated anything for: <see cref="AssuranceClass.Unverified"/>.</summary>
     public static ShapeAssurance Unstated { get; } = new(AssuranceClass.Unverified, AssuranceClass.Unverified, "no step stated how it was made",
-        [], [], [], [], [], settledByEdges: false, isVerified: false);
+        [], [], [], [], [], settledByEdges: false, isVerified: false)
+    {
+        NotChecked = GeneralChecks.Unmade,
+    };
 
     // The step class of the statements other than face and edge figures (an explicit class, a step's own figures), for Verify
     // to fold its re-measured faces in again
@@ -142,14 +173,44 @@ public sealed class ShapeAssurance
     /// </summary>
     public ImmutableArray<EdgeFigure> Edges { get; }
 
-    /// <summary>The checks the step passed, each with how it was decided.</summary>
-    public ImmutableArray<AssuranceCheck> Checks { get; }
+    /// <summary>
+    /// The checks the step passed, each with how it was decided: its own, and the general ones made on what an operation gives
+    /// (<c>kerf.outline-open</c>: every face's outline closes; <c>kerf.tolerance-grown</c>; <c>kerf.faces-cross</c>).
+    /// </summary>
+    /// <remarks>A general check that found something is in neither this nor <see cref="NotChecked"/>: the object's
+    /// <see cref="ModelShape.Warnings"/> say it, under the check's code, or, for an operation with a check of its own for the same,
+    /// under that one's (<c>boolean.tolerance-grown</c>).</remarks>
+    public ImmutableArray<AssuranceCheck> Checks { get; private init; }
+
+    /// <summary>
+    /// The general checks not among <see cref="Checks"/>, each with why (kernel decision 88204): not run, made and undecided, or not
+    /// needed, as how the shape was made can't give the fault. So a check in neither list, and not warned of, is one this
+    /// version of Kerf doesn't have. An object an operation only made on the way to its result isn't checked; what the
+    /// operation gives is.
+    /// </summary>
+    public ImmutableArray<AssuranceNotChecked> NotChecked { get; private init; } = [];
 
     /// <summary>The assurances of the objects the step took in, in the order taken in, each once.</summary>
     public ImmutableArray<ShapeAssurance> Inputs { get; }
 
     /// <summary>Whether this is the result of <see cref="ModelShape.Verify"/>, the independent audit, rather than what the step stated.</summary>
     public bool IsVerified { get; }
+
+    // This with what the general checks of its shape found, where they were made
+    private ShapeAssurance WithGeneral(GeneralChecks.Verdict? found) => found is { } f ? WithGeneral(f.Passed, f.NotMade) : this;
+
+    /// <summary>This with what the general checks of the result found, after the step's own checks.</summary>
+    internal ShapeAssurance WithGeneral(ImmutableArray<AssuranceCheck> passed, ImmutableArray<AssuranceNotChecked> notChecked) =>
+        new(StepClass, _floor, Reason, Tolerances, Faces, Edges, [.. Checks.Where(c => !GeneralChecks.IsGeneral(c.Code)), .. passed], Inputs, SettledByEdges, IsVerified)
+        {
+            NotChecked = notChecked,
+            Origin = Origin,
+            _statements = _statements,
+        };
+
+    /// <summary>The same of <paramref name="other"/>, where an object's constructor states its assurance again after its shape was checked.</summary>
+    internal ShapeAssurance WithGeneralOf(ShapeAssurance? other) =>
+        other is null ? this : WithGeneral([.. other.Checks.Where(c => GeneralChecks.IsGeneral(c.Code))], other.NotChecked);
 
     // The step that made this, for a step round it to tell an object made inside it from one taken in (AfterStep)
     internal StepToken? Origin { get; init; }
@@ -182,7 +243,9 @@ public sealed class ShapeAssurance
     /// (2) a step that stated only that it keeps its input (a rigid move) gives the object's assurance as it is;
     /// (3) otherwise the step's own node: its class from its statements, above its inputs.
     /// </summary>
-    internal static ShapeAssurance AfterStep(WarningLog.Collector log, ShapeAssurance? made)
+    internal static ShapeAssurance AfterStep(WarningLog.Collector log, ShapeAssurance? made) => Stated(log, made).WithGeneral(log.General);
+
+    private static ShapeAssurance Stated(WarningLog.Collector log, ShapeAssurance? made)
     {
         var stated = log.Stated;
         var inputs = log.AssuranceInputs;
@@ -215,7 +278,7 @@ public sealed class ShapeAssurance
         var stated = built?._statements?.Copy() ?? new AssuranceStatements();
         if (log.Stated is { } more)
             stated.Add(more);
-        return Node(stated, [.. built?.Inputs ?? [], .. log.AssuranceInputs], null, built?.Origin ?? log.Token);
+        return Node(stated, [.. built?.Inputs ?? [], .. log.AssuranceInputs], null, built?.Origin ?? log.Token).WithGeneralOf(built);
     }
 
     /// <summary>Whether objects of <paramref name="type"/> are primitives exact by representation (lines, conics, planes, quadrics, poles given).</summary>
@@ -255,7 +318,7 @@ public sealed class ShapeAssurance
         if (all.Length == 1)
             return ReferenceEquals(all[0], Unstated) ? null : all[0];
         return new ShapeAssurance(AssuranceClass.Exact, AssuranceClass.Exact, "holds shapes as they are", [], [], [], [], [.. all],
-                                  settledByEdges: false, isVerified: false);
+                                  settledByEdges: false, isVerified: false) { NotChecked = GeneralChecks.Holding };
     }
 
     /// <summary>As <see cref="Around(IReadOnlyList{ModelShape}?)"/>, of a list of shapes, by the objects they were selected from.</summary>
@@ -375,6 +438,7 @@ public sealed class ShapeAssurance
                                             [], node.Checks, [.. node.Inputs.Select(i => done[i])], node.SettledByEdges, isVerified: false)
             {
                 Origin = node.Origin,
+                NotChecked = GeneralChecks.Scaled(node.NotChecked, factor),
             };
         }
         return done[this];
@@ -383,7 +447,7 @@ public sealed class ShapeAssurance
     /// <summary>A copy as <see cref="ModelShape.Verify"/> found it: its class, faces, edges and the inputs' as re-measured.</summary>
     internal ShapeAssurance Verified(AssuranceClass stepClass, ImmutableArray<FaceFigure> faces, ImmutableArray<EdgeFigure> edges,
                                      ImmutableArray<ShapeAssurance> inputs, string reason) =>
-        new(stepClass, _floor, reason, Tolerances, faces, edges, Checks, inputs, SettledByEdges, isVerified: true);
+        new(stepClass, _floor, reason, Tolerances, faces, edges, Checks, inputs, SettledByEdges, isVerified: true) { NotChecked = NotChecked };
 }
 
 /// <summary>
@@ -406,6 +470,15 @@ internal sealed class AssuranceStatements
     internal List<AssuranceCheck> Checks { get; } = [];
 
     internal List<AppliedTolerance> Tolerances { get; } = [];
+
+    /// <summary>Why the general checks aren't needed of what the step makes (kernel decision 88207); null where they are.</summary>
+    internal GeneralChecks.Plain? ByConstruction { get; set; }
+
+    /// <summary>Why no two faces of what the step makes can cross, so that they needn't be looked for; null where they must be.</summary>
+    internal GeneralChecks.Plain? CannotCross { get; set; }
+
+    /// <summary>Whether the step read its shape from a file.</summary>
+    internal bool FromFile { get; set; }
 
     // A figure of the step as a whole (a loft's pairing), folded into its class
     private AssuranceClass? _figures;
@@ -438,6 +511,9 @@ internal sealed class AssuranceStatements
             SettledByEdges |= more.SettledByEdges;
         Reason ??= more.Reason;
         Keeps |= more.Keeps;
+        FromFile |= more.FromFile;
+        ByConstruction ??= more.ByConstruction;
+        CannotCross ??= more.CannotCross;
         if (more._figures is { } f)
             _figures = _figures is { } g ? ShapeAssurance.Weaker(f, g) : f;
         Faces.AddRange(more.Faces);
@@ -464,7 +540,7 @@ internal sealed class AssuranceStatements
 
     internal AssuranceStatements Copy()
     {
-        var copy = new AssuranceStatements { Floor = Floor, Reason = Reason, Keeps = Keeps, SettledByEdges = SettledByEdges, _figures = _figures };
+        var copy = new AssuranceStatements { Floor = Floor, Reason = Reason, Keeps = Keeps, SettledByEdges = SettledByEdges, FromFile = FromFile, ByConstruction = ByConstruction, CannotCross = CannotCross, _figures = _figures };
         copy.Faces.AddRange(Faces);
         copy.Checks.AddRange(Checks);
         copy.Tolerances.AddRange(Tolerances);
@@ -510,9 +586,17 @@ internal static class Assured
     /// </summary>
     internal static void Unclassed() => WarningLog.ReadAssurance(ShapeAssurance.Unstated);
 
+    /// <summary>As <see cref="Unclassed()"/>, of the kernel shapes given, which the general checks compare the result with.</summary>
+    internal static void Unclassed(IEnumerable<Shape> given)
+    {
+        Unclassed();
+        foreach (var shape in given)
+            WarningLog.ReadKernelShape(shape);
+    }
+
     /// <summary>
     /// The inputs the step was given: each object's class is taken in as its shape is read; a kernel shape among them, or
-    /// none known (<paramref name="given"/> null: the step was given kernel shapes), counts as <see cref="Unclassed"/>.
+    /// none known (<paramref name="given"/> null: the step was given kernel shapes), counts as <see cref="Unclassed()"/>.
     /// </summary>
     internal static void Inputs(IEnumerable<IShape?>? given)
     {
@@ -525,7 +609,7 @@ internal static class Assured
             if (input is ModelShape model)
                 model.TakeIn();
             else if (input is not null)
-                Unclassed();
+                Unclassed([input.AsShape()]);
     }
 
     /// <summary>The step keeps its input's geometry, moved rigidly or as it is: its object's assurance stands.</summary>
@@ -564,7 +648,7 @@ internal static class Assured
 
     /// <summary>
     /// The curves a step was given as a list: where they are a selection from objects (<c>circle.Edges()</c>), each still one of
-    /// theirs, those objects' classes; otherwise none, as kernel shapes carry none (<see cref="Unclassed"/>).
+    /// theirs, those objects' classes; otherwise none, as kernel shapes carry none (<see cref="Unclassed()"/>).
     /// </summary>
     internal static void Selected<T>(IEnumerable<T> given) where T : struct, IShape
     {
@@ -573,11 +657,16 @@ internal static class Assured
                 WarningLog.ReadAssurance(source.Assurance);
         else
             Unclassed();
+        foreach (var shape in given)
+            WarningLog.ReadKernelShape(shape.AsShape());
     }
 
     /// <summary>An imported shape: Unverified until <see cref="ModelShape.Verify"/> audits its edges (the owner's ruling).</summary>
     internal static void Imported(string format) => WarningLog.State(s =>
-        s.State(AssuranceClass.Unverified, $"imported from {format}: its tolerances are the file's, unverified until Verify", settledByEdges: true));
+    {
+        s.State(AssuranceClass.Unverified, $"imported from {format}: its tolerances are the file's, unverified until Verify", settledByEdges: true);
+        s.FromFile = true;
+    });
 
     /// <summary>
     /// A patch: its face's boundary against the loop given (<see cref="PatchReport.Deviation"/>, measured densely, decision
@@ -817,8 +906,8 @@ public sealed record AssuranceOptions
                 return (model.Assurance.Class, model.Assurance.Reason);
             case LoftedPart lofted:
                 return ClassOfValue(lofted.Part, depth);
-            case ISwept swept:
-                return ClassOfValue(swept.Made, depth);
+            case IReported reported:
+                return ClassOfValue(reported.Made, depth);
             case IShape:
                 return (AssuranceClass.Unverified, "a kernel shape, which carries no class");
             case string:
