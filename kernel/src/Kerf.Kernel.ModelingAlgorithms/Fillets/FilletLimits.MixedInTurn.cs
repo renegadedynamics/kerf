@@ -5,6 +5,7 @@ using Kerf.Engine.Fillets.Api;
 using Kerf.Engine.Fillets.Data;
 using Kerf.Engine.Foundation;
 using Kerf.Engine.Topology;
+using Kerf.Healing;
 using Kerf.Topology;
 
 namespace Kerf.Fillets;
@@ -195,7 +196,7 @@ internal static partial class FilletLimits
                 }
             }
             if (build(current, next) is not { IsSuccess: true } done || done.Value.Shape.AllSolids().Length != shape.AllSolids().Length
-                || done.Diagnostics.Any(static d => d.Code == DiagnosticCode.ToleranceGrown)
+                || ResultChecks.GrownTolerance(done.Value.Shape, shape) is not null
                 || done.Diagnostics.Any(d => MixedCorners.IsMixed(d) && !left.Exists(v => v.Point.DistanceTo(ShapeCasts.Vertex(d.Shapes[0]).Point) < Tolerance)))
             {
                 return null;

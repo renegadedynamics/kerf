@@ -347,6 +347,9 @@ public static class ResultChecks
         return false;
     }
 
+    /// <summary>What the general check of the tolerance says of a result, made from the input: null where it passes.</summary>
+    internal static Diagnostic? GrownTolerance(Shape result, Shape input) => Tolerance(result, [input], Validity.LargestTolerance(result)).Diagnostic;
+
     // The loosest edge or corner against the size and the inputs'. The size and the inputs are only measured for a loose one
     private static GeneralCheck Tolerance(Shape result, Shape[] inputs, double loosest)
     {
