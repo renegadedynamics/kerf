@@ -237,6 +237,9 @@ public sealed record FilletOptions
     /// tolerance and radius allow: false by default. A round whose radius varies by a law is always measured, whatever this says.
     /// </summary>
     public bool MeasureRounds { get; init; }
+
+    /// <summary>Whether <see cref="MeasureRounds"/> leaves out the concave edges' rounds, as their ball may roll over a round made before (decision 88712).</summary>
+    internal bool MeasuresConvexOnly { get; init; }
 }
 
 /// <summary>How a chamfer's distances are measured (OCCT's <c>ChFiDS_ChamfMode</c>).</summary>
@@ -649,8 +652,9 @@ public static class FilletOperations
                     {
                         Diagnostic both = FilletLimits.OverlapFailure([.. specs.Select(static s => s.Edge)], apart, "fillet", "radius");
                         EngineOutcome? oneByOne = FilletLimits.ConvexEdgesFirst(solid, specs, static s => s.Edge, FilletLimits.Moved,
-                                                                         (shape, edges) => FilletLimits.NotCarried(() => shape.Fillet(edges, options with { MeasureRounds = options.MeasureRounds && shape.IsSame(solid) }, null, cancellationToken)));
-                        // The convex edges' rounds are measured as they are made, before the others cover some of them, and nothing of the whole
+                                                                         (shape, edges) => FilletLimits.NotCarried(() => shape.Fillet(edges, options with { MeasuresConvexOnly = true }, null, cancellationToken)), ChainOf(fillet), () => FilletLimits.FilletReaches(solid, specs, options));
+                        // The convex edges' rounds are held to their limit in the step that makes them, the first or, for those that wait, the second
+                        // (decision 95271). The concave ones aren't, as their ball may roll over a convex one. So nothing is stated: it would read as all of them
                         laws.OneByOne = oneByOne is not null;
                         return oneByOne is { } made
                             ? made with { Warnings = [.. made.Warnings.Where(static w => w.Code != FilletDiagnostics.RoundMeasured)] }
@@ -717,7 +721,8 @@ public static class FilletOperations
                     EngineOutcome? AtTangentEnds()
                     {
                         EngineOutcome? other = FilletLimits.AtTangentEnds(solid, specs, static s => s.Edge, FilletLimits.Moved, together: true,
-                                                                          (shape, edges) => shape.Fillet(edges, options with { MeasureRounds = false }, null, cancellationToken));
+                                                                          (shape, edges) => shape.Fillet(edges, options with { MeasureRounds = false }, null, cancellationToken), ChainOf(fillet),
+                                                                          () => FilletLimits.FilletReaches(solid, specs, options));
                         laws.AtTangentEnds = other is not null;
                         return other;
                     }
@@ -738,7 +743,7 @@ public static class FilletOperations
                         && ((ended.SettledTangentEnds ? ended.LeftTangentEnds() : ended.SharedTangentEnds() && FilletLimits.BothKinds(solid, [.. specs.Select(static s => s.Edge)]))
                             || FilletLimits.MeetAtTouch(solid, chain)))
                     {
-                        Diagnostic guessed = FilletLimits.TangentEndsFailure([.. specs.Select(static s => s.Edge)], "fillet");
+                        Diagnostic guessed = FilletLimits.TangentEndsFailure(solid, [.. specs.Select(static s => s.Edge)], "fillet");
                         return AtTangentEnds() ?? new EngineOutcome(false, static () => default, Failure: guessed, MoreFailures: [guessed]);
                     }
 
@@ -1597,7 +1602,7 @@ public static class FilletOperations
                         {
                             return offSeams;
                         }
-                        Diagnostic guessed = FilletLimits.TangentEndsFailure([.. specs.Select(static s => s.Edge)], "chamfer", ConvexFirstBuilds());
+                        Diagnostic guessed = FilletLimits.TangentEndsFailure(solid, [.. specs.Select(static s => s.Edge)], "chamfer", ConvexFirstBuilds());
                         return new EngineOutcome(false, static () => default, Failure: guessed, MoreFailures: [guessed]);
                     }
                     if (outcome.IsDone && options.CheckResult && (chamfer.InternalBuilder().SettledEnds || (Chain() is var ring && FilletLimits.AreArcs(ring) && FilletLimits.EndsAtTouch(solid, ring))))
@@ -1715,7 +1720,7 @@ public static class FilletOperations
                     }
                     if (chamfer.InternalBuilder().SharedTangentEnds() && FilletLimits.BothKinds(solid, [.. specs.Select(static s => s.Edge)]))
                     {
-                        return new EngineOutcome(false, static () => default, Failure: FilletLimits.TangentEndsFailure([.. specs.Select(static s => s.Edge)], "chamfer", ConvexFirstBuilds()), MoreFailures: Failures(outcome));
+                        return new EngineOutcome(false, static () => default, Failure: FilletLimits.TangentEndsFailure(solid, [.. specs.Select(static s => s.Edge)], "chamfer", ConvexFirstBuilds()), MoreFailures: Failures(outcome));
                     }
 
                     // The edges ChFi3d chamfers: those asked for and those that run on smoothly from them
