@@ -233,17 +233,16 @@ internal static partial class ChamferMeet
         {
             return null;
         }
-
         // The budget is a cancellation joined to the token in force, so that the engine's checks deep inside a step stop
         // there once it is spent, and a caller's own cancellation still stops it, as itself
         CancellationToken caller = Cancellation.Current;
-        using var budget = new Budget(Math.Min(Limit(options), TrialInForce.Value?.Left ?? long.MaxValue));
+        using var budget = new Budget(Limit(options));
         using var joined = CancellationTokenSource.CreateLinkedTokenSource(caller, budget.Token);
         Budget? outer = BudgetInForce.Value;
         BudgetInForce.Value = budget;
         try
         {
-            using (Cancellation.UseJoined(joined.Token))
+            using (Cancellation.UseJoined(joined.Token, TrialInForce.Value is { } trial ? work => trial.Took(work, budget) : null))
             {
                 EngineOutcome? built = Attempts(shape, chamfer, specs, referenceFaces, share, ref unproved, options.Tolerance);
                 if (built is not null)
@@ -261,7 +260,6 @@ internal static partial class ChamferMeet
         finally
         {
             BudgetInForce.Value = outer;
-            TrialInForce.Value?.Took(budget.Steps);
             s_budgetTrace?.Invoke(budget);
         }
     }
@@ -278,17 +276,36 @@ internal static partial class ChamferMeet
     // The steps a construction under these options may take: the budget times the options' scale
     internal static long Limit(ChamferOptions options) => (long)Math.Min(long.MaxValue / 2.0, Math.Ceiling(MostSteps * options.WorkLimitScale));
 
-    /// <summary>The steps left to a trial: what every construction in it takes comes off the one count.</summary>
-    internal sealed class Trial(long steps)
+    /// <summary>
+    /// A trial of the most that fits (<see cref="FilletOperations"/>): what every construction of Kerf's own in it may take together. The steps don't say what one fuse takes, and
+    /// an edge that lies along a face can keep it for minutes. So the work inside it is counted: one for each check for a cancellation, which the engine's long loops make, and
+    /// five for each start point of a curve against a surface. Every check comes from what is worked on, none from the time, so the total is the same
+    /// on any machine and any number of threads.
+    /// </summary>
+    internal sealed class Trial
     {
-        private long _left = steps;
+        private long _work;
 
-        public long Left => Math.Max(0, Interlocked.Read(ref _left));
-
-        public void Took(long steps) => Interlocked.Add(ref _left, -steps);
+        /// <summary>Work done, on any thread; past <see cref="MostTrialWork"/> the construction's budget is spent.</summary>
+        public void Took(int work, Budget budget)
+        {
+            TrialWorkForTests.Value?.Invoke(work);
+            if (Interlocked.Add(ref _work, work) > MostTrialWork)
+            {
+                budget.Spend();
+            }
+        }
     }
 
-    /// <summary>The trial this flow is in, whose steps the constructions share; null outside one.</summary>
+    // What the measured parts need (see Trial): trays with thin walls 2, plates with a hole or three beside the edge 42,700 to 48,400, and their most that fits is told; a plate with
+    // a hole at each corner 118,500, a shaft with a key slot 210,600, and trays whose fuse doesn't end within a minute over 260,000 at once, and theirs is said as a bound. A check
+    // added to one of the engine's loops adds to these: ChamferNarrowTests fails where a size that is told would turn into a bound
+    internal const long MostTrialWork = 75_000;
+
+    /// <summary>For tests: called with the work counted in a trial started from this flow, on the thread that does it.</summary>
+    internal static readonly AsyncLocal<Action<int>?> TrialWorkForTests = new();
+
+    /// <summary>The trial this flow is in; null outside one.</summary>
     internal static readonly AsyncLocal<Trial?> TrialInForce = new();
 
     // The budget of the construction running on this flow, which its looks count (Look)
@@ -307,7 +324,7 @@ internal static partial class ChamferMeet
     {
         spent = null;
         CancellationToken ambient = Cancellation.Current;
-        using var budget = new Budget(Math.Min(Limit(options), TrialInForce.Value?.Left ?? long.MaxValue));
+        using var budget = new Budget(Limit(options));
         using var joined = CancellationTokenSource.CreateLinkedTokenSource(caller, ambient, budget.Token);
         Budget? outer = BudgetInForce.Value;
         BudgetInForce.Value = budget;
@@ -326,7 +343,6 @@ internal static partial class ChamferMeet
         finally
         {
             BudgetInForce.Value = outer;
-            TrialInForce.Value?.Took(budget.Steps);
             s_budgetTrace?.Invoke(budget);
         }
     }
@@ -378,7 +394,16 @@ internal static partial class ChamferMeet
         /// <summary>One more step; past the limit, the token is cancelled.</summary>
         public void Step()
         {
-            if (Interlocked.Increment(ref _steps) > limit && !_source.IsCancellationRequested)
+            if (Interlocked.Increment(ref _steps) > limit)
+            {
+                Spend();
+            }
+        }
+
+        /// <summary>Spent, whatever its steps.</summary>
+        public void Spend()
+        {
+            if (!_source.IsCancellationRequested)
             {
                 _source.Cancel();
             }

@@ -195,9 +195,7 @@ internal static partial class FilletLimits
         }
     }
 
-    /// <summary>The share of a chamfer's work limit that trying the most that fits may take in all, and how far under it, as a share of it, it is tried.</summary>
-    internal const double TrialShare = 0.01;
-
+    /// <summary>How far under the most that fits, as a share of it, it is tried.</summary>
     internal const double TrialHair = 1e-5;
 
     /// <summary>The refusal of a chamfer a face is too narrow for, with the most that fits. past: what is said of going on past the face's end.</summary>

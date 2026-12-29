@@ -1468,8 +1468,9 @@ public static class FilletOperations
             }
 
             // Whether the most a face takes builds, tried a hair under it: at the very size, where a face or a floor is used up to a line, it may fail or go on for minutes.
-            // Where something else stops that one with a size of its own, that is tried too, once. Both share a small part of the work a chamfer may take (decision 3697), counted
-            // and not timed, so what is said doesn't depend on the machine. What isn't known by then is said as no more than a bound, and in a trial itself nothing is tried
+            // Where something else stops that one with a size of its own, that is tried too, once. Both share a small part
+            // of the work a chamfer may take, counted and not timed, so what is said doesn't depend on the machine: past it the size is said as no more than a bound. In a trial
+            // itself nothing is tried
             (FilletLimits.MostSaid Said, double Most) MostThatBuilds(FilletLimits.Narrow narrow)
             {
                 // The radius of an arc beside the edges is known without a trial
@@ -1480,7 +1481,7 @@ public static class FilletOperations
                 {
                     return Said(false);
                 }
-                ChamferMeet.TrialInForce.Value = new ChamferMeet.Trial((long)(ChamferMeet.Limit(options) * FilletLimits.TrialShare));
+                ChamferMeet.TrialInForce.Value = new ChamferMeet.Trial();
                 try
                 {
                     for (int trial = 0; trial < 2; trial++)

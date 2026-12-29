@@ -2,6 +2,7 @@
 
 using Kerf.Booleans;
 using Kerf.Construction;
+using Kerf.Engine.Foundation;
 using Kerf.Fillets;
 using Kerf.Geometry;
 using Kerf.Measurement;
@@ -796,6 +797,132 @@ public class ChamferNarrowTests
         Judged(o => part.Chamfer([Near(part, 34, 0, 12)], d, o), null, part.IntegrateVolume().Value - TakenRound(60, 40, 8, x, y, radius, d), 1e-2);
     }
 
+    // Trays with walls x and y thick, their inside corners rounded by r, the whole of the top's outline chamfered by one length. Just under what the walls take, the
+    // chamfer doesn't end within minutes: the refusal does
+    [Theory]
+    [InlineData(90, 40, 4, 5, 3, 5, 2, 5, 4)]
+    [InlineData(90, 40, 4, 5, 3, 5, 2, 4.5, 4)]
+    [InlineData(55, 35, 10, 8, 5, 2, 2, 5, 2)]
+    public void A_refusal_doesnt_wait_for_a_build_that_doesnt_end(double length, double width, double height, double corner, double x, double y, double r, double asked, double most)
+    {
+        Shape tray = Upright(Block(0, 0, 0, length, width, height), corner).Cut(Upright(Block(x, y, 1, length - x, width - y, height + 1), r)).Value.Shape;
+        Edge[] outline = [.. tray.AllEdges().Where(e => e.AllVertices().All(v => Math.Abs(v.Point.Z - height) < 1e-9 && (Math.Min(v.Point.X, length - v.Point.X) < 1e-9 || Math.Min(v.Point.Y, width - v.Point.Y) < 1e-9)))];
+        Assert.Equal(8, outline.Length);
+        using Cancellation.Scope limit = Cancellation.Within(TimeSpan.FromSeconds(60));
+        Diagnostic refused = tray.Chamfer(outline, asked).Error!;
+        Assert.Equal(FilletDiagnostics.TooLarge, refused.Code);
+        Assert.True(refused.TryGetValue(DiagnosticValue.Bound, out double said) || refused.TryGetValue(DiagnosticValue.Limit, out said), refused.Message);
+        Assert.Equal(most, said, 1e-6);
+    }
+
+    // A shaft with a slot for a key, its rim chamfered past its radius: at a hair under 5.5 the chamfer fails, after a time
+    [Fact]
+    public void A_refusal_doesnt_wait_for_a_long_failure()
+    {
+        Shape Rod(double radius, double height) => Solid.Cylinder(radius, height, new Frame3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1))).Value.Shape;
+        Shape shaft = Rod(17, 7).Fuse(Rod(5.5, 15)).Value.Shape.Cut(Block(4, -2, 7.5, 30, 2, 12.5)).Value.Shape;
+        Edge rim = shaft.AllEdges().Single(static e => e.AllVertices().All(static v => Math.Abs(v.Point.Z - 15) < 1e-9));
+        int work = 0;
+        ChamferMeet.TrialWorkForTests.Value = w => Interlocked.Add(ref work, w);
+        try
+        {
+            Diagnostic refused = shaft.Chamfer([rim], 6).Error!;
+            Assert.Equal(FilletDiagnostics.TooLarge, refused.Code);
+            Assert.False(refused.TryGetValue(DiagnosticValue.Limit, out _), refused.Message);
+            Assert.InRange(work, 0, ChamferMeet.MostTrialWork + 100_000);
+        }
+        finally
+        {
+            ChamferMeet.TrialWorkForTests.Value = null;
+        }
+    }
+
+    // What a trial's constructions take is counted, not timed: the same however many threads, and again; and well within what it may take, so that the size is told
+    [Fact]
+    public void The_work_of_a_trial_is_the_same_on_any_number_of_threads()
+    {
+        Shape part = CutPlate(26, 9, 8, 5);
+        long[] totals = [.. new[] { 1, 1, 4, 16 }.Select(threads =>
+        {
+            long work = 0;
+            using IDisposable degree = OsdParallel.MaxDegreeOfParallelismScope(threads);
+            ChamferMeet.TrialWorkForTests.Value = w => Interlocked.Add(ref work, w);
+            try
+            {
+                Assert.True(part.Chamfer([Near(part, 13, 0, 12)], 5.2).Error!.TryGetValue(DiagnosticValue.Limit, out double most));
+                Assert.Equal(5, most, 1e-6);
+            }
+            finally
+            {
+                ChamferMeet.TrialWorkForTests.Value = null;
+            }
+            return work;
+        })];
+        Assert.Single(totals.Distinct());
+        Assert.InRange(totals[0], 1000, ChamferMeet.MostTrialWork * 3 / 4);
+    }
+
+    // A caller's cancel in a trial comes out as one, a time limit as that, and a trial that has used up its work as neither
+    [Fact]
+    public void A_cancel_in_a_trial_is_told_from_its_limit()
+    {
+        Shape part = CutPlate(26, 9, 8, 5);
+        Edge edge = Near(part, 13, 0, 12);
+        using var stop = new CancellationTokenSource();
+        long work = 0;
+        ChamferMeet.TrialWorkForTests.Value = w =>
+        {
+            if (Interlocked.Add(ref work, w) > 500)
+            {
+                stop.Cancel();
+            }
+        };
+        try
+        {
+            OperationCanceledException thrown = Assert.ThrowsAny<OperationCanceledException>(() => part.Chamfer([edge], 5.2, cancellationToken: stop.Token));
+            Assert.IsNotType<TimeLimitExceededException>(thrown);
+            using (Cancellation.Use(stop.Token))
+            {
+                Assert.ThrowsAny<OperationCanceledException>(() => part.Chamfer([edge], 5.2));
+            }
+
+            // A trial given more work than it has, as by a part that needs it
+            var trial = new ChamferMeet.Trial();
+            using var budget = new ChamferMeet.Budget(10);
+            ChamferMeet.TrialWorkForTests.Value = null;
+            trial.Took((int)ChamferMeet.MostTrialWork, budget);
+            Assert.False(budget.Spent);
+            trial.Took(1, budget);
+            Assert.True(budget.Spent);
+        }
+        finally
+        {
+            ChamferMeet.TrialWorkForTests.Value = null;
+        }
+    }
+
+    // Outside a trial nothing is counted
+    [Fact]
+    public void A_chamfer_that_fits_isnt_counted()
+    {
+        Shape part = CutPlate(26, 9, 8, 5);
+        long work = 0;
+        ChamferMeet.TrialWorkForTests.Value = w => Interlocked.Add(ref work, w);
+        try
+        {
+            Assert.True(part.Chamfer([Near(part, 13, 0, 12)], 4.9).IsSuccess);
+            Assert.Equal(0, work);
+        }
+        finally
+        {
+            ChamferMeet.TrialWorkForTests.Value = null;
+        }
+    }
+
+    // A block, its upright edges rounded
+    private static Shape Upright(Shape block, double radius) => radius == 0 ? block
+        : block.Fillet([.. block.AllEdges().Where(static e => e.AllVertices() is [var v, var w] && Math.Abs(v.Point.Z - w.Point.Z) > 1)], radius).Value.Shape;
+
     // And with more than half of the run it has run the face out. The most: the two straights' chords and the arc's contact, u about the corner's centre, are half of the run's
     [Fact]
     public void A_hole_with_more_than_half_of_a_smooth_run_runs_the_face_out()
@@ -896,9 +1023,14 @@ public class ChamferNarrowTests
         using Cancellation.Scope limit = Cancellation.Within(TimeSpan.FromSeconds(60)); // it hung
         Result<ShapeWithHistory<Shape>> refused = part.Chamfer(chamfers(asked));
         Assert.Equal(FilletDiagnostics.TooLarge, refused.Error?.Code);
-        Assert.True(refused.Error!.TryGetValue(DiagnosticValue.Limit, out double said), refused.Error.Message);
-        Assert.Equal(most, said, which == "six sides by an angle" ? 5e-5 : 1e-6);
-        Assert.True(part.Chamfer(chamfers(said * (1 - 1e-5))).IsSuccess);
+        Assert.Single(refused.Diagnostics); // nothing said of the trial's own build
+        // The plate with holes takes more work than a refusal's trial has: a bound, and said as one
+        bool known = refused.Error!.TryGetValue(DiagnosticValue.Limit, out double said), bound = refused.Error.TryGetValue(DiagnosticValue.Bound, out double atMost);
+        Assert.Equal(which == "holes", bound);
+        Assert.Equal(!bound, known);
+        Assert.Equal(bound, refused.Error.Message.Contains("no more than", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(most, bound ? atMost : said, which == "six sides by an angle" ? 5e-5 : 1e-6);
+        Assert.True(bound || part.Chamfer(chamfers(said * (1 - 1e-5))).IsSuccess);
     }
 
     // Two bores of radius 50 with a web of 6 between them: their rims' contacts meet at 3, at one place of each
