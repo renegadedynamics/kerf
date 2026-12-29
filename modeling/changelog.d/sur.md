@@ -22,5 +22,5 @@
 - **`Draft` refuses all the pieces of a split face together**, or whole faces beside a split one (`modeling.draft-failed`):
   draft first, and split after. One piece alone, as one side of a parting line, drafts as it should.
 - **Limits that aren't refused:** one body that crosses a plane or round face in several places can lose a cut thousands of times
-  smaller than the face (a body that cuts nothing of a face it crosses has the warning `modeling.face-not-split`, unless the cut is only about 0.000003 across, or 0.00002 where it runs over the face's edge, whatever the size of the part); and `limit` can be too long, by the
+  smaller than the face (a body that cuts nothing of a face it crosses has the warning `modeling.face-not-split`, but not for some very small cuts: up to about 0.00002 across were lost without a word in tests, and up to 0.0012 where only a corner or tip of a body pokes into a round face, growing with the part; the largest found, not bounds); and `limit` can be too long, by the
   distance between them, where a revolved curve meets its axis twice within about a thousandth of its size.

@@ -17,7 +17,11 @@ public static partial class Operations
     /// doesn't divide its side, and two do. Where free-form faces cross, all of the crossing is looked for apart from the cut, and
     /// a split that would leave some out is refused. Between planes and round faces, a cut thousands of times smaller than they are
     /// can be lost beside a good one: warned of where a body cuts nothing of a face it crosses, but not where it loses one of several cuts,
-    /// nor for a cut no more than about 0.000003 across, or 0.00002 where it runs over the face's edge, on a part of any size.
+    /// nor for some very small cuts. Lost without a word in tests were cuts up to about 0.000006 across inside a face, and up to
+    /// about 0.00002 across, or reaching no more than about 0.0000015 in, over its edge. Where only a corner or tip of a body
+    /// pokes into a round face, the size grows with the part: found up to 0.0008 across on a rod of radius 10, and 0.0012 on a
+    /// ball of radius 1,500. These are the largest found, not bounds. Where such a cut matters, split by that body alone: that
+    /// is refused if it cuts nothing.
     /// <para>
     /// To draft one side of a parting line, split the face there and draft that piece; a part read back from STEP needs
     /// <c>Clean()</c> and the split made again first, or every piece leans. A draft of all the pieces of a face together, or
