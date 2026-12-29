@@ -2170,6 +2170,25 @@ rounded box's edges do or a fin thinner than twice the distance, passes. Where n
 no more than about 120 times the faces' tolerance) the operation succeeds with the warning `offset.unverified`, raised
 in the warnings scope, rather than as if it had been checked.
 
+**A room filled in.** The kernel's offset can also lose a whole room, and hand back a valid solid without it: a rod of
+radius 11 with a square hole across it, closed, came back with two of its four rooms. So a result is searched for a point that
+is further than the thickness from every face kept, and yet is filled in; one is enough to refuse it (`offset.face-left-out`,
+saying where). The search is made where the offset threw a piece away, where the result was repaired or made another way,
+and where two faces that aren't neighbors lie within twice the thickness of each other. Its work is counted, and where that runs out
+the result is refused with `offset.unverified`, not given unchecked. What the search can still miss, with nothing said:
+
+- a room less than about a fortieth of the thickness deep;
+- a room so narrow that none of the search's points leads to it;
+- a room at a corner that is held together only by a loose tolerance;
+- any room where the thickness is less than some forty times the faces' tolerances, which isn't searched.
+
+So where a part has several small rooms, compare the volume with the one you expect, or cut a section.
+
+**An opening at one side of a narrow slot.** With round joins, a slot or hole narrower than the thickness can't be opened at one
+of its sides: the face across it is nearer the opening than the thickness, and by the rule of a round wall (everything within the thickness of a face
+kept) its wall would come back through the opening. It fails with `offset.unverified`, which says how wide the slot is. Open the
+face across as well, or take a thinner wall. A wall that would fall into separate solids is refused too, with `offset.not-connected-shell`.
+
 A wall ends at its openings, so its points are tried only where their way along the normal stays clear of each opening:
 of a flat opening's plane, of any other opening's box grown by the thickness. A wall around a flat opening is tried
 however near the opening (a plate 1 thick hollowed by 1 with its top open, every face within 1 of the opening); faces

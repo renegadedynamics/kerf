@@ -197,4 +197,19 @@ public class HollowOpeningTests
         var splines = box.ToSplines(nurbs: true);
         Assert.Equal(area * 20 - inner * (20 - t), Made(splines, t, join, Flat(splines, 'z', 10, 1)).Volume, 1e-3);
     }
+
+    // A lid with two crossing ribs that stop short of its rim, 4.5 outwards and mitred, open at a side. Four slits 5.75 x 1, 5 deep, are left between
+    // the walls of the ribs and the rim. By boxes: 45.5 x 31.5 x 17 less the part's 4844 less four times 28.75; by 1.5 million points: 19406.7. It was given as 19521.25,
+    // with the slits filled in
+    [Fact]
+    public void A_lid_with_crossing_ribs_keeps_the_slits_beside_them_or_is_refused()
+    {
+        var lid = Block(0, 0, 0, 36.5, 27, 3) + (Block(0, 0, -5, 36.5, 27, 0) - Block(2, 2, -6, 34.5, 25, 1)) + Block(4, 12, -5, 32.5, 15, 0) + Block(16.75, 3, -5, 19.75, 24, 0);
+        Assert.Equal(4844, lid.Volume, 1e-6);
+        var made = Hollow(lid, 4.5, new ModelOffsetOptions { Openings = [Flat(lid, 'y', 0, -1)], Join = JoinKind.Intersection });
+        if (made.IsSuccess)
+            Assert.Equal(19406.25, made.Value.Volume, 1e-3);
+        else
+            Assert.StartsWith("offset.", made.Error!.Code.Value);
+    }
 }

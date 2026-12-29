@@ -203,7 +203,14 @@ public class HistoryTruthTests
     public void ARepairedOffsetNamesOnlyWhatIsInTheResult(int seed, JoinKind join)
     {
         var part = HistoryRefereeParts.Make(new Random(seed));
-        var made = Ops.Offset(part, -0.4, new ModelOffsetOptions { Join = join }).Value;
+        var offset = Ops.Offset(part, -0.4, new ModelOffsetOptions { Join = join });
+        if (join == JoinKind.Intersection && offset.IsFailure)
+        {
+            // The one repaired here kept 4.1 mm³ within the distance of the part's faces, as near as 0.05, by a grid of points (kernel decision 89303)
+            Assert.Equal("offset.face-left-out", offset.Error!.Code.Value);
+            return;
+        }
+        var made = offset.Value;
         var present = new HashSet<Shape>(ModelHistory.TrackedSubshapes([made]), ShapeComparer.Same);
         foreach (var kind in (ShapeKind[])[ShapeKind.Face, ShapeKind.Edge, ShapeKind.Vertex])
             foreach (var source in TopoUtil.Unique(part, kind))

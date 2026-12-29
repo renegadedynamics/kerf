@@ -126,19 +126,58 @@ public class OffsetRoomsTests
         }
     }
 
-    // What the check costs an ordinary hollow, counted and not timed
+    // Of the same rod, the two values given out before, from 5.4 up, were for half of the rooms (53.506 at 5.4). By a sum over sections, and
+    // by a count of 1.5 million points spread evenly: 107.01 and 56.22
     [Theory]
-    [InlineData(1)]
-    [InlineData(6)]
-    public void The_check_of_an_ordinary_hollow_takes_little_work(int pads)
+    [InlineData(5.4, 107.02)]
+    [InlineData(5.6, 56.18)]
+    public void Half_the_rooms_of_a_rod_are_not_given_for_all(double t, double rooms)
+    {
+        Shape rod = Solid.Cylinder(11, 28).Value.Shape;
+        Shape hole = Solid.Box(60, 5, 5, new Frame3D(new Point3D(-30, 0, 14 - 5 * Math.Sqrt(0.5)), new Direction3D(0, -Math.Sqrt(0.5), Math.Sqrt(0.5)), Direction3D.UnitX)).Value.Shape;
+        Result<ShapeWithHistory<Shape>> made = One(rod.Cut(hole).Value.Shape).AsShape().ThickSolid([], -t, With(JoinKind.Intersection));
+        if (made.IsSuccess)
+        {
+            Assert.Equal(rooms, made.Value.Shape.IntegrateVolumeOrThrow(), 0.05);
+        }
+    }
+
+    // Round joins, a slot 4 wide opened at one side. The far side's wall, 5 all about it, would come 1 back behind the opening and shut it, or
+    // it wouldn't: two solids, so neither is given (decision 89308). A wall thinner than the slot is wide has no such question
+    [Theory]
+    [InlineData(3, true)]
+    [InlineData(5, false)]
+    public void A_slot_narrower_than_the_wall_open_at_one_side_is_refused_and_says_why(double t, bool makes)
+    {
+        Shape part = Box(0, 0, 0, 40, 30, 20).Cut(Box(18, -1, 8, 22, 31, 21)).Value.Shape;
+        Result<ShapeWithHistory<Shape>> made = One(part).AsShape().ThickSolid([At(part, 22, 15, 14)], -t, With(JoinKind.Arc));
+        if (makes)
+        {
+            // Under the slot the wall is rounded about the floor's edge kept, and ends at the opening's plane at the other
+            double under = Sum(h => 40 - 2 * t - 4 - Math.Sqrt(t * t - h * h), 0, Math.Min(t, 8 - t)) + Math.Max(0, 8 - 2 * t) * (40 - 2 * t);
+            double rooms = (30 - 2 * t) * (under + (12 - t) * (40 - 2 * t - 4 - t));
+            Assert.Equal(22560 - rooms, made.Value.Shape.IntegrateVolumeOrThrow(), 1e-3);
+            return;
+        }
+        Assert.Equal(OffsetDiagnostics.Unverified, made.Error!.Code);
+        Assert.Contains("lies 4 across the opening, nearer than the wall's thickness of 5", made.Error.Message, StringComparison.Ordinal);
+    }
+
+    // What the check costs an ordinary hollow, counted and not timed: nothing where no faces but neighbors are within twice the wall
+    [Theory]
+    [InlineData(1, 1.5, false)]
+    [InlineData(6, 1.5, false)]
+    [InlineData(1, 2.5, true)]
+    [InlineData(6, 2.5, true)]
+    public void The_check_of_an_ordinary_hollow_takes_little_work(int pads, double t, bool asked)
     {
         Shape part = Box(0, 0, 0, 80, 40, 12);
         for (int i = 0; i < pads; i++)
         {
             part = part.Fuse(Box(4 + 12 * i, 10, 11, 12 + 12 * i, 30, 20)).Value.Shape;
         }
-        Assert.True(One(part).AsShape().ThickSolid([At(part, 40, 20, 0)], -1.5, With(JoinKind.Arc)).IsSuccess);
-        Assert.InRange(OffsetRooms.s_work, 1, 20_000 * (1 + pads));
+        Assert.True(One(part).AsShape().ThickSolid([At(part, 40, 20, 0)], -t, With(JoinKind.Arc)).IsSuccess);
+        Assert.InRange(OffsetRooms.s_work, asked ? 1 : 0, asked ? 20_000 * (1 + pads) : 0);
     }
 
     // Where the work runs out the hollow is refused and says why; it isn't given unchecked
@@ -149,7 +188,7 @@ public class OffsetRoomsTests
         OffsetRooms.Allowed.Value = 1;
         try
         {
-            Result<ShapeWithHistory<Shape>> made = part.AsShape().ThickSolid([At(part, 40, 20, 0)], -1.5, With(JoinKind.Arc));
+            Result<ShapeWithHistory<Shape>> made = part.AsShape().ThickSolid([At(part, 40, 20, 0)], -2.5, With(JoinKind.Arc));
             Assert.True(made.IsFailure);
             Assert.Equal(OffsetDiagnostics.Unverified, made.Error!.Code);
             Assert.Contains("couldn't be checked for a room filled in", made.Error.Message, StringComparison.Ordinal);

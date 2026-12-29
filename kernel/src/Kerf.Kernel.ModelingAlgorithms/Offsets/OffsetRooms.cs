@@ -79,6 +79,10 @@ internal static class OffsetRooms
         // Outwards the offset lies up to the distance outside the solid, and a mitre further
         BoundingBox within = distance > 0 ? box.Enlarged(3 * asked) : box;
         Face[] kept = [.. input.AllFaces().Where(f => !openings.Any(o => o.IsSame(f)))];
+        if (!remade && dropped.Count == 0 && Apart(kept, 2 * asked))
+        {
+            return null;
+        }
         // The walls that count at a point. Straight behind a flat opening those of the faces that meet it at a hollow edge don't: they end
         // at its plane (decision 89306)
         var all = new Walls([.. kept.Select(static f => new Bound(f))], input, openings, distance, join);
@@ -476,6 +480,130 @@ internal static class OffsetRooms
                 : $"it has material at {at}, though that is further than the {number} it was moved outwards from every face of the input, so a gap there is filled in";
             return Diagnostic.Error(OffsetDiagnostics.FaceLeftOut, $"{what} is wrong: {why}.").WithValue("x", p.X).WithValue("y", p.Y).WithValue("z", p.Z);
         }
+    }
+
+    /// <summary>
+    /// The error where the wall of a face kept, nearer than the thickness across a flat opening, would or wouldn't come back behind the opening's plane
+    /// with round joins, and the two give different solids (decision 89308); or null.
+    /// </summary>
+    internal static Diagnostic? Unsettled(Shape input, IReadOnlyCollection<Face> openings, double distance, string what, CancellationToken cancellationToken)
+    {
+        double asked = -distance, tolerance = FaceTolerance(input), fine = Tolerant * tolerance, margin = Math.Max(Past * asked, fine);
+        if (asked <= 4 * margin)
+        {
+            return null;
+        }
+        Walls? all = null;
+        long work = 0;
+        foreach (Face opening in openings)
+        {
+            if (new FaceSurfaceAdaptor(opening, false) is var plane && plane.GetType() != SurfaceKind.Plane)
+            {
+                continue;
+            }
+            Vector3D up = OffsetPlugs.Normal(opening);
+            Point3D on = opening.AllVertices().First().Point;
+            double Above(Point3D p) => new Vector3D(on, p).Dot(up);
+            BoundingBox near = opening.BoundsOrThrow(optimal: false).Enlarged(asked);
+            foreach (Face across in input.AllFaces())
+            {
+                if (openings.Any(o => o.IsSame(across)) || !near.Intersects(across.BoundsOrThrow(optimal: false)) || !Rim(across).Any(p => Above(p) > 10 * tolerance)
+                    || across.AllEdges().Any(e => opening.AllEdges().Any(o => o.IsSame(e))) || !((Shape)opening).Distance(across).TryGetValue(out DistanceResult? gap) || gap.Value >= asked - fine)
+                {
+                    continue;
+                }
+                all ??= new Walls([.. input.AllFaces().Where(f => !openings.Any(o => o.IsSame(f))).Select(static f => new Bound(f))], input, openings, distance, JoinKind.Arc);
+                // Behind the opening's plane the faces that rise from its edge hold nothing (decision 89306)
+                Walls others = all.But([across, .. all.Whole.Ending.Where(e => e.Lid.IsSame(opening)).Select(static e => e.Side).Where(f => Rim(f).All(p => Above(p) > -10 * tolerance))]);
+                var bound = new Bound(opening);
+                BrepTools.UVBounds(opening, out double u0, out double u1, out double v0, out double v1);
+                if (!Clipped(plane, across.BoundsOrThrow(optimal: false).Enlarged(asked), ref u0, ref u1, ref v0, ref v1))
+                {
+                    continue;
+                }
+                plane.D1(u0, v0, out _, out Vector3D du, out Vector3D dv);
+                int us = Count(du.Magnitude * (u1 - u0)), vs = Count(dv.Magnitude * (v1 - v0));
+                for (int i = 0; i < us * vs; i++)
+                {
+                    Cancellation.ThrowIfRequested(cancellationToken);
+                    Point3D at = plane.Value(u0 + (u1 - u0) * (i % us + 0.5) / us, v0 + (v1 - v0) * (i / us + 0.5) / vs);
+                    if (!bound.Holds(at, 10 * tolerance, ref work))
+                    {
+                        continue;
+                    }
+                    foreach (double depth in (ReadOnlySpan<double>)[Math.Min(2 * margin, (asked - gap.Value) / 2), asked / 4, asked / 2])
+                    {
+                        Point3D p = at - up * depth;
+                        if (others.Nearer(p, asked + margin, ref work) || !across.Distance(ShapeFactory.VertexAt(p)).TryGetValue(out DistanceResult? found) || found.Solutions.IsDefaultOrEmpty
+                            || found.Value >= asked)
+                        {
+                            continue;
+                        }
+                        // Not across the opening, it is held by that face whichever way it is
+                        Point3D from = found.Solutions[0].PointOnA;
+                        double there = Above(from);
+                        if (there > tolerance && bound.Holds(p + (from - p) * (depth / (depth + there)), 10 * tolerance, ref work) && Decided(p) && others.Exact.AllPast(p, asked + margin))
+                        {
+                            string far = gap.Value.ToString("G6", CultureInfo.InvariantCulture);
+                            return Diagnostic.Error(OffsetDiagnostics.Unverified, string.Create(CultureInfo.InvariantCulture,
+                                $"{what} isn't made with round joins: {OffsetReach.Describe(across)} is kept, and lies {far} across the opening, nearer than the wall's thickness of {asked:G6}. Whether its wall, rounded about its edge, comes back behind the opening isn't settled, and the two give different solids. Open that face too, or give a wall thinner than {far}."))
+                                .WithShapes([across, opening]).WithValue("gap", gap.Value).WithValue("thickness", asked).WithValue("x", p.X).WithValue("y", p.Y).WithValue("z", p.Z);
+                        }
+                    }
+                }
+            }
+        }
+        return null;
+
+        int Count(double length) => (int)Math.Clamp(Math.Ceiling(length / (asked / 8)), Fewest, 2 * Most);
+
+        bool Decided(Point3D p)
+        {
+            try
+            {
+                return KeptClassifiers.Decided(input, p, tolerance) == Containment.In;
+            }
+            catch (UndecidedPointException)
+            {
+                return false;
+            }
+        }
+    }
+
+    // Whether no two of the faces but neighbors come that near, nor one that curves about the solid to itself, by their boxes. No room can then
+    // come between walls that aren't each other's neighbors, and the engine, which dropped nothing, made each (decision 89303)
+    private static bool Apart(Face[] faces, double near)
+    {
+        BoundingBox[] boxes = [.. faces.Select(static f => f.BoundsOrThrow(optimal: false))];
+        var corners = new HashSet<Shape>?[faces.Length];
+        for (int i = 0; i < faces.Length; i++)
+        {
+            FaceSurfaceAdaptor surface = new(faces[i], false);
+            if (boxes[i].IsEmpty || surface.GetType() != SurfaceKind.Plane && !IsBore(surface, faces[i]) && Smallest(boxes[i]) < near)
+            {
+                return false;
+            }
+        }
+        for (int i = 0; i < faces.Length; i++)
+        {
+            BoundingBox wide = boxes[i].Enlarged(near);
+            for (int j = i + 1; j < faces.Length; j++)
+            {
+                if (wide.Intersects(boxes[j]) && !Corners(i).Overlaps(Corners(j)))
+                {
+                    return false;
+                }
+            }
+        }
+        return true;
+
+        HashSet<Shape> Corners(int i) => corners[i] ??= new HashSet<Shape>(faces[i].AllVertices().Select(static v => (Shape)v), ShapeComparer.Same);
+
+        static double Smallest(BoundingBox box) => Math.Min(box.Maximum.X - box.Minimum.X, Math.Min(box.Maximum.Y - box.Minimum.Y, box.Maximum.Z - box.Minimum.Z));
+
+        // The side of a round hole: the solid is all outside it
+        static bool IsBore(FaceSurfaceAdaptor surface, Face face) =>
+            surface.GetType() == SurfaceKind.Cylinder && face.Orientation == Orientation.Reversed == surface.Cylinder().CoordinateSystem.IsRightHanded;
     }
 
     private static double FaceTolerance(Shape shape) => shape.AllFaces().Select(static f => Tool.Tolerance(f)).Append(Tolerances.Linear).Max();

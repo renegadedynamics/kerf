@@ -143,10 +143,6 @@ internal static class OffsetSlabs
             {
                 return Kept(input, openings, distance, options, dropped);
             }
-            if (Touches(slab.Shape, input, opening, openings, nearer: wall))
-            {
-                return null;
-            }
             slabs.Add(slab.Shape);
         }
         OffsetOptions careful = options with { CheckResult = true, IntersectAllFaces = true, RemoveInternalEdges = true };
@@ -214,8 +210,7 @@ internal static class OffsetSlabs
     }
 
     // Whether a slab touches a kept face that shares no edge with its opening, but at the opening itself, of those nearer the opening than that
-    // (a face across a slot or a hole narrower than the wall is nearer than the wall: what of its wall comes behind the opening's plane
-    // would be lost, and whether one is wanted there is no one's rule yet: decision 89306)
+    // (a face across a slot or a hole narrower than the wall is nearer than the wall; with round joins decision 89308 judges what is made there)
     private static bool Touches(Shape slab, Shape input, Face opening, IReadOnlyList<Face> openings, double nearer = double.PositiveInfinity)
     {
         Edge[] rim = [.. opening.AllEdges()];
