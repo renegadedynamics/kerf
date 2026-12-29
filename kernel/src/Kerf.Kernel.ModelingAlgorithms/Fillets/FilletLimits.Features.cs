@@ -316,6 +316,7 @@ internal static partial class FilletLimits
         // Measures made on the side, theirs to judge: an inexact fit under one isn't the result's to warn of. What is built here brings its
         // own operations' warnings
         using InexactFits.Scope fits = InexactFits.WatchIsolated();
+        Result<ShapeWithHistory<Shape>>? passed = null;
         try
         {
             // What keeps two rounds whole that overlap is no result (decision 87102)
@@ -338,13 +339,24 @@ internal static partial class FilletLimits
             {
                 given = Result<ShapeWithHistory<Shape>>.Success(given.Value, [.. given.Diagnostics, .. rests]);
             }
-            return Wrong(shape, given.Value, blend, cut && held is null, held is not null, proved, out Diagnostic? over) is { } wrong ? Result<ShapeWithHistory<Shape>>.Failure(wrong)
-                : over is { } said && !given.Diagnostics.Any(d => d.Code == said.Code) ? Result<ShapeWithHistory<Shape>>.Success(given.Value, [.. given.Diagnostics, said]) : given;
+            if (Wrong(shape, given.Value, blend, cut && held is null, held is not null, proved, out Diagnostic? over) is { } wrong)
+            {
+                return Result<ShapeWithHistory<Shape>>.Failure(wrong);
+            }
+            if (over is not null && !given.Diagnostics.Any(d => d.Code == over.Code))
+            {
+                given = Result<ShapeWithHistory<Shape>>.Success(given.Value, [.. given.Diagnostics, over]);
+            }
+
+            // This only says: a part that has passed stands if it can't be worked out
+            passed = given;
+            return given.Diagnostics.Any(static d => d.Code == FilletDiagnostics.PastArcEnd) || PastArcEnd(shape, given.Value, blend) is not { } leaves
+                ? given : Result<ShapeWithHistory<Shape>>.Success(given.Value, [.. given.Diagnostics, leaves]);
         }
         catch (Exception e) when (ExpectedFailures.Is(e) || Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e))
         {
             // A result that reached a feature and couldn't be checked isn't given
-            return done.IsSuccess ? Result<ShapeWithHistory<Shape>>.Failure(Unchecked(blend)) : done;
+            return passed is { } stands ? stands : done.IsSuccess ? Result<ShapeWithHistory<Shape>>.Failure(Unchecked(blend)) : done;
         }
     }
 
