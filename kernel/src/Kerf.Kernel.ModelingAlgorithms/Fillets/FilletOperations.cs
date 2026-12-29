@@ -173,7 +173,7 @@ public readonly record struct EdgeChamfer
 /// it: a size within <paramref name="Tolerance"/> of <paramref name="Value"/> is taken as <paramref name="Value"/>, so one below by more
 /// is the largest asked of the algorithm as itself.
 /// </summary>
-/// <param name="Value">The limit: nothing larger fits.</param>
+/// <param name="Value">The bound: nothing larger fits on the faces beside the edges, though a size below it may not build either.</param>
 /// <param name="Tolerance">The band about it, in the size's own units, from the tolerances of the faces, edges and vertices that set it.</param>
 public readonly record struct SizeBound(double Value, double Tolerance)
 {
@@ -1171,9 +1171,9 @@ public static class FilletOperations
         /// The most that a radius on these edges can be, from their geometry, without trying: for straight edges between planes
         /// beside a rectangular face, and for whole circles between a plane, cylinder or cone about their axis, where the fillet uses up
         /// the face (and half of it, with the edge opposite too); and beside a face that's a convex polygon of straight edges, where the
-        /// contact lines of the edges on it leave nothing of it (a triangular prism's top loop at its inradius). No tangent
-        /// fillet fits above it, so <c>Fillet</c> refuses one at once, though other things can stop one sooner, and at it the fillet
-        /// may not be built. Its <see cref="SizeBound.Value"/> is the bound (before 0.11, <c>FilletLimit</c>), with the band within
+        /// contact lines of the edges on it leave nothing of it (a triangular prism's top loop at its inradius). No fillet
+        /// above it is tangent to both faces all along: a larger one is refused, or built past a face's end with the warning
+        /// <c>fillet.past-face-end</c>. Other things can stop one sooner, and at it the fillet may not be built. Its <see cref="SizeBound.Value"/> is the bound (before 0.11, <c>FilletLimit</c>), with the band within
         /// which a radius is taken as it. Null if the edges say nothing.
         /// </summary>
         /// <returns>The bound, or null; an approximation kept past its tolerance on the way is the result's warning (decision
@@ -1218,6 +1218,10 @@ public static class FilletOperations
         /// The most that a chamfer's length on these edges can be, from their geometry, without trying, as
         /// <see cref="FilletRadiusBound"/> for a fillet: its <see cref="SizeBound.Value"/> is the bound (before 0.11,
         /// <c>ChamferLimit</c>), with the band within which a length is taken as it. Null if the edges say nothing.
+        /// No chamfer longer than this fits on the faces beside the edges: a longer one is refused, or built past a face's end with
+        /// the warning <c>fillet.past-face-end</c>. It is an upper bound, not a length known to build: other things can stop a shorter
+        /// one, and an edge or face that isn't judged sets no bound. <c>Kerf.Modeling</c>'s <c>FindMaximumChamferDistance</c> finds a
+        /// length that builds.
         /// </summary>
         /// <returns>The bound, or null; an approximation kept past its tolerance on the way is the result's warning (decision
         /// 2797). Before 0.11 such an approximation threw (decision 3008).</returns>

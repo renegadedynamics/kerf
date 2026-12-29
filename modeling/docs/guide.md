@@ -1943,7 +1943,8 @@ Pass the part as the first argument (`Fillet(box, edges, r)`): the edges alone d
 from. **A chamfer can't be longer than the tightest convex arc in a face beside its edges:** on that face
 its edge is the outline stepped in by the length, and past the arc's radius that closes up and crosses itself. So
 `Chamfer` refuses such a length at once, saying what fits (`modeling.chamfer-failed`: "… the most that fits is 1.7,
-the radius of the tightest convex arc in a face beside them …"), as `Fillet` does for a radius wider than a face.
+the radius of the tightest convex arc in a face beside them …"). A radius or a length wider than a face beside the edge is refused
+in the same way, or is built past the face's end, with the warning `fillet.past-face-end`.
 At the arc's radius itself the arc's edge closes to a point, and that is built: a 30 mm cube whose upright edges are
 rounded 5, its bottom loop chamfered 5, is 25094.395 (the bottom face a 20 × 20 square, a cone from each corner up to
 its round). With two lengths, or a length and an angle, it's the length on that face that counts. A chain of tangent edges is
@@ -1952,7 +1953,7 @@ chamfered all round, so one straight edge of a rounded outline is held to the ar
 close to a point there), or else just under it, by twice the shape's tolerance there, where that builds, and otherwise
 a search to within 0.1. Both return a `Result<double>`, a failure with the fillet's or chamfer's
 code where the search finds none. The kernel's `ChamferDistanceBound` and `FilletRadiusBound` (on a `Part`, its own
-`part.FilletRadiusBound(edges)`) give the limit with that tolerance, without trying. **Within that tolerance of a limit, either way (1e-7 on most parts), a radius or length is the limit,** for
+`part.FilletRadiusBound(edges)`) give the limit with that tolerance, without trying: an upper bound, not a size known to build. **Within that tolerance of a limit, either way (1e-7 on most parts), a radius or length is the limit,** for
 fillets and chamfers alike: a chamfer of 5 + 1e-9 on the top rim of a cylinder of radius 5 gives the same cone as 5, and
 10 − 1e-9 on one edge of a 10 mm cube the same half. What a failure says fits is the real limit, the less of an arc's
 radius and a face's width: 4 for the top rim of a cylinder of radius 5 and height 4, and 2 with both rims. **At such a
