@@ -22,7 +22,7 @@ namespace Kerf.Fillets;
 //   - It leaves over another convex edge, and the contact doesn't come back onto the face before the edge's end: the face has run out.
 //   - It leaves over one and comes back, as at a hole: the lengths off the face are added up, and where they're more than half of the contact between the
 //     edge's two ends, the face has run out. Otherwise the hole's own rule holds (3178, 3189, 3194).
-//   - It leaves over a concave edge, where something stands on the face or beside it: the same, and it's said apart, as no chamfer goes on under that (89602).
+//   - It leaves over a concave edge, where something stands on the face or beside it: the same, and it's said apart, as no chamfer goes on into that (89602).
 //   - It leaves onto a face that carries on smoothly: the rules of those stand (1899, 3197, 3199).
 // Two chamfers on one face that face each other have run out of room where the one's contact lies in what the other takes. A contact within the tolerance of
 // where it would leave is on the face.
@@ -36,7 +36,7 @@ internal static partial class FilletLimits
     private const double Facing = -0.5 - 1e-9;
 
     // How far an edge next to a corner taken whole turns away from the chamfered edge to count as that corner's own, as Kerf ruled: 45 degrees
-    private static readonly double TurnsAway = (Math.PI / 4) - 1e-7;
+    private static readonly double LeastTurnAway = (Math.PI / 4) - 1e-7;
 
     // How many steps of the length are tried for the most that fits, before the step it fails in is halved
     private const int LimitSteps = 48;
@@ -116,10 +116,54 @@ internal static partial class FilletLimits
             && narrow.Limit > Tolerance ? new SizeBound(narrow.Limit, Math.Max(Tolerance, Tool.Tolerance(narrow.Face))) : null;
     }
 
+    /// <summary>The chamfers with the one that a face is too narrow for made as long as fits; null where which length that is isn't known.</summary>
+    internal static EdgeChamfer[]? AtLimit(EdgeChamfer[] specs, Face[] referenceFaces, Narrow narrow)
+    {
+        if (narrow.Limit <= Tolerance)
+        {
+            return null;
+        }
+        if (AllOneLength(specs))
+        {
+            return [.. specs.Select(s => s with { Distance = narrow.Limit, SecondDistance = null })];
+        }
+        if (narrow.Spec < 0)
+        {
+            return null;
+        }
+        EdgeChamfer spec = specs[narrow.Spec];
+        EdgeChamfer[] less = [.. specs];
+        less[narrow.Spec] = IsSymmetric(spec) ? spec with { Distance = narrow.Limit, SecondDistance = null }
+            : spec.Angle is not null || narrow.Face.IsSame(referenceFaces[narrow.Spec]) ? spec with { Distance = narrow.Limit } : spec with { SecondDistance = narrow.Limit };
+        return less;
+    }
+
+    /// <summary>What a refusal says of a chamfer past a face's end: that the option builds it, or why nothing does.</summary>
+    internal enum PastFace
+    {
+        IsAnOption, MeetsWhatStands, OpensSpace,
+    }
+
+    /// <summary>Whether a chamfer that went on past a face's end has cut into a closed space inside the part, or taken one whole.</summary>
+    internal static bool OpensSpace(Shape part, Shape made) => made.AllShells().Length < part.AllShells().Length;
+
+    /// <summary>The refusal of a chamfer a face is too narrow for. fits: whether the most that fits builds. past: what is said of going on past the face's end.</summary>
+    internal static Diagnostic FaceTooNarrow(Narrow narrow, bool fits, PastFace past)
+    {
+        Shape[] at = narrow.Opposite is { } other ? [narrow.Edge, other, narrow.Face] : [narrow.Edge, narrow.Face];
+        Diagnostic refused = Diagnostic.Error(FilletDiagnostics.TooLarge,
+            $"The chamfer with a length of {narrow.Length:G6} is too large for {Edges([narrow.Edge])}: "
+            + (fits ? $"the most that fits is {narrow.Limit:G12}, where it uses up a face beside the edge. " : "a face beside the edge is too narrow for it. ") + $"{Where(narrow)} "
+            + (past == PastFace.MeetsWhatStands ? $"{nameof(ChamferOptions)}.{nameof(ChamferOptions.NarrowFaces)} doesn't help here: a chamfer isn't built past a concave edge." : past == PastFace.OpensSpace ? "Past it the chamfer would open a closed space inside the part, and isn't built."
+                : $"{nameof(ChamferOptions)}.{nameof(ChamferOptions.NarrowFaces)} = {nameof(NarrowFaceChamfer.Continue)} builds it as if the face went on, where it can."))
+            .WithShapes(at);
+        return fits ? refused.WithValue(DiagnosticValue.Limit, narrow.Limit) : refused;
+    }
+
     /// <summary>What a warning or a refusal says of where a face runs out.</summary>
     internal static string Where(Narrow narrow) => narrow.Opposite is { } other
         ? $"On {narrow.What}, it meets the chamfer of {Edges([other])} from {LocalFrame.Said(narrow.From, Tidy)} to {LocalFrame.Said(narrow.To, Tidy)} along {Edges([narrow.Edge])}."
-        : $"Along {Edges([narrow.Edge])}, {narrow.What} runs out from {LocalFrame.Said(narrow.From, Tidy)} to {LocalFrame.Said(narrow.To, Tidy)}{(narrow.Walled ? ", against what stands there, which the chamfer cuts into" : "")}.";
+        : $"Along {Edges([narrow.Edge])}, {narrow.What} runs out from {LocalFrame.Said(narrow.From, Tidy)} to {LocalFrame.Said(narrow.To, Tidy)}{(narrow.Walled ? ", against what stands there" : "")}.";
 
 
     /// <summary>The chamfer built, with the warnings that a face beside it is too narrow, or where it runs out added to the warning it has, and that it
@@ -239,12 +283,22 @@ internal static partial class FilletLimits
     // The first strip that hasn't room at these lengths. slack: a length within the tolerance of the most that fits is taken as fitting
     private static RunsOut? FirstOut(List<FaceStrip> strips, Func<FaceStrip, double> lengthOf, bool slack)
     {
+        RunsOut? first = null;
         foreach (FaceStrip strip in strips)
         {
             if (strip.Out(lengthOf(strip) - (slack ? strip.Tolerance : 0)) is { } stretch)
             {
-                return new RunsOut(strip, stretch.From, stretch.To, null, stretch.Walled);
+                // One against a wall is refused whatever is asked, so it's said before another; for the most that fits either will do
+                first = first is null || stretch.Walled ? new RunsOut(strip, stretch.From, stretch.To, null, stretch.Walled) : first;
+                if (stretch.Walled || !slack)
+                {
+                    return first;
+                }
             }
+        }
+        if (first is not null)
+        {
+            return first;
         }
         foreach (IGrouping<Shape, FaceStrip> on in strips.GroupBy(static s => (Shape)s.Face, ShapeHasher.Instance))
         {
@@ -288,9 +342,10 @@ internal static partial class FilletLimits
             (below, above) = Fits(middle) ? (middle, above) : (below, middle);
         }
 
-        // A corner's depth, where it's one, as what is narrower than the tolerance isn't seen, and without the last bits of the halving
+        // A corner's depth, where it's one, without the last bits of the halving. Where the face narrows to a corner the halving goes past its depth by what a stretch
+        // too short to be seen falls away: 2e-7 on a face 200 wide and 1000 long
         double nearest = depths.Concat(depths.Select(static d => d / 2)).Append(double.PositiveInfinity).MinBy(d => Math.Abs(d - below));
-        return below <= 1e-6 ? below : Math.Round(Math.Abs(nearest - below) <= Tolerance ? nearest : below, 10);
+        return below <= 1e-6 ? below : Math.Round(Math.Abs(nearest - below) <= Tolerance || (nearest < below && below - nearest <= 1e-8 * asked) ? nearest : below, 10);
     }
 
     // An edge of a face, with what's over it, asked once
@@ -617,7 +672,7 @@ internal static partial class FilletLimits
                     bool forward = Math.Abs(path[0].Place - place) + Math.Abs(path[0].Depth - deep) <= Math.Abs(path[^1].Place - place) + Math.Abs(path[^1].Depth - deep);
                     ((double Place, double Depth) from, (double Place, double Depth) to) = forward ? (path[0], path[1]) : (path[^1], path[^2]);
                     double along = (to.Place - from.Place) * (start ? 1 : -1), into = to.Depth - from.Depth;
-                    if (into > 0 && Math.Atan2(into, along) >= TurnsAway)
+                    if (into > 0 && Math.Atan2(into, along) >= LeastTurnAway)
                     {
                         return b;
                     }
@@ -810,11 +865,12 @@ internal static partial class FilletLimits
             if (!Chart.Closed)
             {
                 double hair = 1e-8 * Math.Max(1, whole);
-                if (off[0].From - start <= hair)
+                bool atEnd = end - off[^1].To <= hair;
+                if (off[0].From - start <= hair && !(atEnd && off[^1].Walled))
                 {
                     return off[0];
                 }
-                if (end - off[^1].To <= hair)
+                if (atEnd)
                 {
                     return off[^1];
                 }

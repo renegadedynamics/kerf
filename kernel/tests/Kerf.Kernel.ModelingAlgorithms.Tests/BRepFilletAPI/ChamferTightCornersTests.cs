@@ -18,6 +18,9 @@ public class ChamferTightCornersTests(ITestOutputHelper output)
 {
     private static readonly ChamferOptions Collapse = new() { TightCorners = TightCorners.Collapse };
 
+    // Where a face is too narrow as well, which is said first (decision 89624)
+    private static readonly ChamferOptions CollapseAndGoOn = Collapse with { NarrowFaces = NarrowFaceChamfer.Continue };
+
     // A box with its vertical edges rounded: a prism on a rounded rectangle
     private static Shape Prism(double w, double h, double height, double r)
     {
@@ -251,7 +254,7 @@ public class ChamferTightCornersTests(ITestOutputHelper output)
     {
         Shape disc = Solid.Cylinder(5, 10).Value.Shape;
         Edge rim = Top(disc, 10).AllEdges().First(e => new EdgeCurveAdaptor(e).GetType() == CurveKind.Circle);
-        Result<ShapeWithHistory<Shape>> made = disc.Chamfer([rim], 5.5, Collapse);
+        Result<ShapeWithHistory<Shape>> made = disc.Chamfer([rim], 5.5, CollapseAndGoOn);
         Assert.False(made.IsSuccess);
         Assert.Contains("isn't closed by two edges or more", made.Error!.Message, StringComparison.Ordinal);
     }
@@ -262,7 +265,7 @@ public class ChamferTightCornersTests(ITestOutputHelper output)
         // A drafted side is read now (unit 13I), but a whole circle has no straight neighbours to collapse onto
         Shape frustum = Solid.Cone(10, 5, 10).Value.Shape;
         Edge rim = Top(frustum, 10).AllEdges().First(e => new EdgeCurveAdaptor(e).GetType() == CurveKind.Circle);
-        Result<ShapeWithHistory<Shape>> made = frustum.Chamfer([rim], 6, Collapse);
+        Result<ShapeWithHistory<Shape>> made = frustum.Chamfer([rim], 6, CollapseAndGoOn);
         Assert.False(made.IsSuccess);
         Assert.Contains("isn't closed by two edges or more", made.Error!.Message, StringComparison.Ordinal);
     }
@@ -304,9 +307,9 @@ public class ChamferTightCornersTests(ITestOutputHelper output)
 
     private static Circle3D CircleAt(double x, double y, double r) => new(new Frame3D(new Point3D(x, y, 0), Direction3D.D.Z), r);
 
-    private static void RefusedFor(Shape shape, double length, string why)
+    private static void RefusedFor(Shape shape, double length, string why, ChamferOptions? options = null)
     {
-        Result<ShapeWithHistory<Shape>> made = shape.Chamfer([.. Top(shape, 10).AllEdges()], length, Collapse);
+        Result<ShapeWithHistory<Shape>> made = shape.Chamfer([.. Top(shape, 10).AllEdges()], length, options ?? Collapse);
         Assert.False(made.IsSuccess);
         Assert.Equal(FilletDiagnostics.TooLarge, made.Error!.Code);
         Assert.Contains(why, made.Error.Message, StringComparison.Ordinal);
@@ -649,7 +652,7 @@ public class ChamferTightCornersTests(ITestOutputHelper output)
             edges.Add(Edge.Line(P(turn - t), P(turn + t)).Value);
             edges.Add(Edge.Arc(CircleAt(0, 0, 6.5), Angle.FromRadians(turn + t), Angle.FromRadians(turn + Math.PI / 2 - t)).Value);
         }
-        RefusedFor(Extruded([.. edges]), 6.6, "a corner beside an arc is sharp");
+        RefusedFor(Extruded([.. edges]), 6.6, "a corner beside an arc is sharp", CollapseAndGoOn);
     }
 
     [Fact]

@@ -67,7 +67,8 @@ The kernel's own makers (`Wire.FromEdges`, `Edge.Line`, `Face.FromSurface`, `Sha
    `Chamfer(part, edges, distance, Angle.FromDegrees(30))`. A shell is `Offset(part, -thickness, new
    ModelOffsetOptions { Openings = [face] })`. A chamfer too large for the tightest convex arc it meets is refused
    with the most that fits; `part.FindMaximumChamferDistance(edges)` (and `FindMaximumFilletRadius`) finds it
-   beforehand. To go past tight arcs anyway, `Chamfer(part, edges, length, options: new ChamferOptions { TightCorners
+   beforehand. One wider than a face beside its edge, anywhere along the edge, is refused too; to build it as if the face went
+   on, pass `options: new ChamferOptions { NarrowFaces = NarrowFaceChamfer.Continue }`. To go past tight arcs anyway, `Chamfer(part, edges, length, options: new ChamferOptions { TightCorners
    = TightCorners.Collapse })` collapses them to a point. Where OCCT's chamfer fails, Kerf's own construction runs
    under a counted work budget (raise it with `new ChamferOptions { WorkLimitScale = 4 }`); Kerf has no time limits, so
    bound the time with `using (Cancellation.Within(TimeSpan.FromSeconds(20))) { … }`, which throws

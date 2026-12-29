@@ -118,6 +118,25 @@ public class ChamferRegionTests
         }
     }
 
+    // Told to go on past the rim, each chamfer is its own plane, cut where the slab is, and at a corner both: volumes by inclusion and exclusion of convex cells,
+    // apart from Kerf. The first two are SolidCore's 1080 past the rim and its 5835 with two edges (decision 89624)
+    [Theory]
+    [InlineData(1, 30, 20, 70, 40, "f", 2, 144459.882858)]
+    [InlineData(1, 30, 20, 70, 40, "fr", 2, 144372.054184)]
+    [InlineData(1, 30, 11, 70, 40, "frbl", 2, 139957.660264)]
+    [InlineData(4, 30, 20, 70, 40, "frbl", 5, 143793.931731)]
+    public void Told_to_go_on_past_the_rim_a_basins_chamfers_are_cut_where_the_part_is(double rim, double x0, double y0, double x1, double y1, string edges, double length, double volume)
+    {
+        foreach (bool lofted in new[] { false, true })
+        {
+            Shape basin = Basin(rim, x0, y0, x1, y1, lofted);
+            Result<ShapeWithHistory<Shape>> made = basin.Chamfer(Rim(basin, rim, edges), length, new ChamferOptions { NarrowFaces = NarrowFaceChamfer.Continue });
+            Assert.True(made.IsSuccess, made.Error?.Message);
+            Assert.Equal(volume, made.Value.Shape.IntegrateVolume().Value, 1e-4);
+            Assert.Contains(made.Diagnostics, static d => d.Code == FilletDiagnostics.PastFaceEnd);
+        }
+    }
+
     // A 60 x 40 x 10 plate, a 30 x 20 pocket 5 deep: a chamfer d long takes d²/2 along each edge and a corner of d³/3 at each corner of two
     [Theory]
     [InlineData(4, 19583.333333333333)]

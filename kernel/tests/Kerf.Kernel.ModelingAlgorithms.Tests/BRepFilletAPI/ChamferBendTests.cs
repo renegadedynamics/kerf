@@ -140,7 +140,13 @@ public class ChamferBendTests
         Shape clipped = Solid.Box(new Point3D(-10, -10, 0), new Point3D(10, 10, 10)).Value.Shape.Intersect(Solid.Cylinder(12, 10).Value.Shape).Value.Shape;
         Edge arc = clipped.AllEdges().First(e => new EdgeCurveAdaptor(e).GetType() == CurveKind.Circle && e.AllVertices().All(v => Math.Abs(v.Point.Z - 10) < 1e-9));
         Assert.True(clipped.Chamfer([arc], 9).IsSuccess);
-        AssertRefused(clipped.Chamfer([arc], 12.1), "12");
+
+        // The part is 10 high, and 10 itself doesn't build, so no size is given. 12, where the arc closes on the top, was said till 89624, and doesn't build either
+        Diagnostic refused = clipped.Chamfer([arc], 12.1).Error!;
+        Assert.Equal(FilletDiagnostics.TooLarge, refused.Code);
+        Assert.Contains("the round face of radius 12 runs out", refused.Message, StringComparison.Ordinal);
+        Assert.False(refused.TryGetValue(DiagnosticValue.Limit, out _));
+        Assert.True(clipped.Chamfer([arc], 10).IsFailure);
     }
 
     [Fact]

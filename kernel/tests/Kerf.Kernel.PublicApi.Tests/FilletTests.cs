@@ -107,7 +107,8 @@ public class FilletTests
         Assert.Equal(FilletDiagnostics.TooLarge, box.Chamfer([edge], 11).Error!.Code);
         Assert.Equal(5, box.Chamfer([edge], 10).Value.Shape.AllFaces().Length);
         // Two lengths, the longer past its face's end, the other kept: built as if the face went on, saying what fits (decision 3183)
-        var two = box.Chamfer([EdgeChamfer.Distances(edge, 11, 2)]);
+        Assert.Equal(FilletDiagnostics.TooLarge, box.Chamfer([EdgeChamfer.Distances(edge, 11, 2)]).Error!.Code); // but where it's asked to go on (89624)
+        var two = box.Chamfer([EdgeChamfer.Distances(edge, 11, 2)], new ChamferOptions { NarrowFaces = NarrowFaceChamfer.Continue });
         Assert.Equal(1000 - 10 * 120.0 / 11, two.Value.Shape.IntegrateVolume().Value, 1e-6);
         Assert.Contains(two.Diagnostics, d => d.Code == FilletDiagnostics.PastFaceEnd);
     }

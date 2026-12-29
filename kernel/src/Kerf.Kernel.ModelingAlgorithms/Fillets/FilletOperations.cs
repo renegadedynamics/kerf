@@ -273,6 +273,16 @@ public enum ChamferMode
     RollingBall,
 }
 
+/// <summary>What a chamfer does where a face beside its edge is too narrow for it (decision 89624).</summary>
+public enum NarrowFaceChamfer
+{
+    /// <summary>Refuse it, with <c>fillet.too-large</c> and the most that fits.</summary>
+    Refuse,
+
+    /// <summary>Build it as if the face went on, cut where the part is, with the warning <c>fillet.past-face-end</c>.</summary>
+    Continue,
+}
+
 /// <summary>How a 3D chamfer is built (OCCT's <c>BRepFilletAPI_MakeChamfer</c>).</summary>
 public sealed record ChamferOptions
 {
@@ -284,6 +294,15 @@ public sealed record ChamferOptions
 
     /// <summary>How the distances are measured.</summary>
     public ChamferMode Mode { get; init; } = ChamferMode.ByDistances;
+
+    /// <summary>
+    /// What to do where a face beside an edge is too narrow for the chamfer anywhere along the edge: refuse (the default) with <c>fillet.too-large</c>,
+    /// saying the most that fits, or build the chamfer's own plane as if the face went on, cut where the part is, with the warning
+    /// <c>fillet.past-face-end</c>. The face is judged along the edge itself; what the chamfer meets past the edge's ends doesn't count. Past a face that ends
+    /// at a concave edge, as a pocket's wall at its floor, a chamfer is refused whatever is asked. Asked of chamfers by distances, with
+    /// <see cref="CheckResult"/> on (decisions 89621 and 89624; docs/api/fillets.md).
+    /// </summary>
+    public NarrowFaceChamfer NarrowFaces { get; init; } = NarrowFaceChamfer.Refuse;
 
     /// <summary>What to do at a convex arc whose radius is no more than the length on its face: refuse (the default), or collapse
     /// the corner to a point (docs/chamfer-corners.md).</summary>
@@ -1235,13 +1254,38 @@ public static class FilletOperations
 
             // Whether a face beside an edge is too narrow for its chamfer, asked before anything is built (lane CRN2, decision 89621)
             FilletLimits.FaceRoom? room = options.CheckResult ? FilletLimits.NarrowFaces(solid, given, faces, options) : null;
+            if (room?.Narrow is { } narrow && (narrow.Walled || options.NarrowFaces == NarrowFaceChamfer.Refuse))
+            {
+                // Past a concave edge, against what stands there, it's refused whatever is asked
+                return TooNarrow(narrow, narrow.Walled ? FilletLimits.PastFace.MeetsWhatStands : FilletLimits.PastFace.IsAnOption);
+            }
             bool cut = false;
             using Kerf.Engine.Construction.Surfaces.ConstrainedFilling.Remembering corners = Kerf.Engine.Construction.Surfaces.ConstrainedFilling.Remember();
+
+            // Past a face's end as asked: the region the chamfers take, whatever their corners and ends (decision 89624), and otherwise as before
+            if (room is { Narrow: not null } && FilletLimits.ChamferByRegion(solid, given, faces, options, goesOn: true) is { IsDone: true } on
+                && FilletLimits.ChamferRemovesEnd(solid, given, faces, on.Shape()) is null && Region(given, on) is { IsSuccess: true } onward)
+            {
+                return Past(onward, room);
+            }
             Result<ShapeWithHistory<Shape>> chamfered = Chamfered(solid, given, faces, () => cut = true);
             using Cancellation.Scope heeded = Cancellation.Enter(Cancellation.Effective(cancellationToken)); // for the checks, as a fillet's
             Result<ShapeWithHistory<Shape>> held = Held(given, chamfered, cut);
             Result<ShapeWithHistory<Shape>> result = options.CheckResult && FilletLimits.RegionAsked(solid, given, held) is { } otherwise ? ByRegion(otherwise) : held;
-            return room is null ? result : FilletLimits.Warned(result, room);
+            return room is null ? result : Past(result, room);
+
+            // Built past a face's end as asked, but never into a closed space
+            Result<ShapeWithHistory<Shape>> Past(Result<ShapeWithHistory<Shape>> made, FilletLimits.FaceRoom room) =>
+                room.Narrow is not { } past || made.IsFailure ? FilletLimits.Warned(made, room)
+                    : FilletLimits.OpensSpace(solid, made.Value.Shape) ? TooNarrow(past, FilletLimits.PastFace.OpensSpace)
+                    : FilletLimits.Warned(made, room);
+
+            // Refused as too large for a face, with the most that fits where that builds
+            Result<ShapeWithHistory<Shape>> TooNarrow(FilletLimits.Narrow narrow, FilletLimits.PastFace past)
+            {
+                bool fits = FilletLimits.AtLimit(given, faces, narrow) is { } less && shape.Chamfer(less, options, null, cancellationToken).IsSuccess;
+                return Result<ShapeWithHistory<Shape>>.Failure([FilletLimits.FaceTooNarrow(narrow, fits, past)]);
+            }
 
             Result<ShapeWithHistory<Shape>> Held(EdgeChamfer[] given, Result<ShapeWithHistory<Shape>> made, bool cut) => !options.CheckResult ? made
                 : FilletLimits.WithFeatures(solid, made, new FilletLimits.Asked(

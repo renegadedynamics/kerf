@@ -45,10 +45,25 @@ public class ChamferNarrowTests
         return taken;
     }
 
-    // Has room: built with no word of a face's end. Hasn't: the warning, with the most that fits
+    private static readonly ChamferOptions GoOn = new() { NarrowFaces = NarrowFaceChamfer.Continue };
+
+    // Has room: built with no word of a face's end, whatever the option says. Hasn't: refused with the most that fits, or built with the warning, as asked
     private static Diagnostic? Judged(Func<ChamferOptions, Result<ShapeWithHistory<Shape>>> chamfer, double? limit, double? volume = null, double tolerance = 1e-6)
     {
-        Result<ShapeWithHistory<Shape>> made = chamfer(ChamferOptions.Default);
+        Result<ShapeWithHistory<Shape>> asked = chamfer(ChamferOptions.Default), made = chamfer(GoOn);
+        Assert.Equal(limit is null, asked.IsSuccess);
+        if (limit is { } fitting)
+        {
+            Assert.Equal(FilletDiagnostics.TooLarge, asked.Error!.Code);
+            Assert.True(asked.Error.TryGetValue(DiagnosticValue.Limit, out double said1), asked.Error.Message);
+            Assert.Equal(fitting, said1, 1e-6);
+            Assert.True(asked.Error.Message.Contains("ChamferOptions.NarrowFaces = Continue", StringComparison.Ordinal), asked.Error.Message);
+        }
+        else
+        {
+            Assert.DoesNotContain(asked.Diagnostics, static d => d.Code == FilletDiagnostics.PastFaceEnd);
+            Assert.Equal(made.Value.Shape.IntegrateVolume().Value, asked.Value.Shape.IntegrateVolume().Value, 1e-9);
+        }
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.Equal(volume ?? made.Value.Shape.IntegrateVolume().Value, made.Value.Shape.IntegrateVolume().Value, tolerance);
         Diagnostic[] said = [.. made.Diagnostics.Where(static d => d.Code == FilletDiagnostics.PastFaceEnd)];
@@ -160,11 +175,12 @@ public class ChamferNarrowTests
         double lean = Math.Tan(Math.PI / 3), rise = Math.Sin(Math.PI / 3);
         Shape sharp = Prism(12, (0, 0), (30, 0), (30, 10), (10 / lean, 10));
         Shape flat = Prism(12, (0.5, 0), (30, 0), (30, 10), (10 / lean, 10), (0.25, 0.5 * rise));
+        Shape bite = Solid.Cylinder(0.5, 60, new Frame3D(new Point3D(0, 0, -20), Direction3D.UnitZ, -Direction3D.UnitX)).Value.Shape; // its seam away from the edge, where no chamfer ends
         Shape twice = Prism(12, (1, 0), (30, 0), (30, 10), (10 / lean, 10), (0.5, rise), (0.6, 0.3));
         foreach ((Shape part, Func<double, double> left) in new (Shape, Func<double, double>)[]
         {
             (sharp, y => y / lean), (flat, y => Math.Max(y / lean, 0.5 - (y / lean))),
-            (sharp.Cut(Bore(0, 0, 0.5)).Value.Shape, y => Math.Max(y / lean, Math.Sqrt(Math.Max(0, 0.25 - (y * y))))),
+            (sharp.Cut(bite).Value.Shape, y => Math.Max(y / lean, Math.Sqrt(Math.Max(0, 0.25 - (y * y))))),
             (twice, y => y < 0.3 ? 1 - (y * 4 / 3) : y < rise ? 0.6 - ((y - 0.3) * 0.1 / (rise - 0.3)) : y / lean),
         })
         {
@@ -189,16 +205,80 @@ public class ChamferNarrowTests
         Judged(o => part.Chamfer([Near(part, 15, 0, 12)], 2, o), room ? null : 0.5 * Math.Tan(angle));
     }
 
-    // A wall rises at the far edge of a top 8 wide to 2: the face ends at a concave edge there, and a chamfer past it cuts into the wall's foot
+    // A wall rises at the far edge of a top 8 wide to 2: the face ends at a concave edge there, and a chamfer past it
+    // is refused whatever the option says. As built before with nothing said, cut off at the wall's plane, the volumes were 7665.83333333 at 3 and 7313.33333333 at 6
     [Theory]
-    [InlineData(3, 7665.83333333)]
-    [InlineData(6, 7313.33333333)]
-    public void Past_a_face_that_ends_at_a_wall(double d, double volume)
+    [InlineData(3)]
+    [InlineData(6)]
+    public void Past_a_face_that_ends_at_a_wall_nothing_is_built(double d)
     {
         Shape part = Tapered(8, 2, 12).Fuse(Prism(20, (0, 8), (30, 2), (30, 15), (0, 15))).Value.Shape;
-        Diagnostic warning = Judged(o => part.Chamfer([Near(part, 15, 0, 12)], d, o), 2, volume)!;
-        Assert.True(warning.Message.Contains("against what stands there", StringComparison.Ordinal), warning.Message);
+        foreach (ChamferOptions options in new[] { ChamferOptions.Default, GoOn })
+        {
+            Diagnostic refused = part.Chamfer([Near(part, 15, 0, 12)], d, options).Error!;
+            Assert.Equal(FilletDiagnostics.TooLarge, refused.Code);
+            Assert.True(refused.TryGetValue(DiagnosticValue.Limit, out double fits), refused.Message);
+            Assert.Equal(2, fits, 1e-6);
+            Assert.True(refused.Message.Contains("against what stands there", StringComparison.Ordinal) && refused.Message.Contains("NarrowFaces doesn't help here", StringComparison.Ordinal), refused.Message);
+        }
         Judged(o => part.Chamfer([Near(part, 15, 0, 12)], 2, o), null);
+    }
+
+    // Past a pocket's floor, whatever its shape: 5 deep and flat, 5 falling to 8, 5 and then 10, and round. All by the one rule, and refused either way
+    [Theory]
+    [InlineData("flat", 5.01, 5)]
+    [InlineData("flat", 5.5, 5)]
+    [InlineData("flat", 9, 5)]
+    [InlineData("falling", 5.5, 5)]
+    [InlineData("falling", 7, 5)]
+    [InlineData("stepped", 5.01, 5)]
+    [InlineData("stepped", 7, 5)]
+    [InlineData("round", 5.5, 5)]
+    public void Past_a_pockets_floor_nothing_is_built(string floor, double d, double limit)
+    {
+        Shape slab = Block(-20, -20, 0, 50, 40, 20);
+        Shape part = floor switch
+        {
+            "flat" => slab.Cut(Block(0, 0, 15, 30, 20, 30)).Value.Shape,
+            "falling" => slab.Cut(Face.FromWire(Wire.Polygon([new(0, 0, 15), new(30, 0, 12), new(30, 0, 30), new(0, 0, 30)], closed: true).Value, planarOnly: true).Value.Extrude(new Vector3D(0, 20, 0)).Value.Shape).Value.Shape,
+            "stepped" => slab.Cut(Block(0, 0, 15, 30, 20, 30)).Value.Shape.Cut(Block(15, 0, 10, 30, 20, 30)).Value.Shape,
+            _ => slab.Cut(Solid.Cylinder(8, 15, new Frame3D(new Point3D(15, 8, 15), new Direction3D(0, 0, 1))).Value.Shape).Value.Shape,
+        };
+        Edge edge = floor == "round" ? part.AllEdges().First(static e => e.AllVertices() is [{ Point.Z: > 19.9 }]) : Near(part, 15, 0, 20);
+        foreach (ChamferOptions options in new[] { ChamferOptions.Default, GoOn })
+        {
+            Diagnostic refused = part.Chamfer([edge], d, options).Error!;
+            Assert.Equal(FilletDiagnostics.TooLarge, refused.Code);
+            Assert.True(refused.TryGetValue(DiagnosticValue.Limit, out double fits), refused.Message);
+            Assert.Equal(limit, fits, 1e-6);
+            Assert.True(refused.Message.Contains("against what stands there", StringComparison.Ordinal) && refused.Message.Contains("doesn't help here", StringComparison.Ordinal), refused.Message);
+        }
+    }
+
+    // A void behind the back of a bar 4 wide, where a chamfer of 6 told to go on would open it: refused, or built with the void left shut. And a hole
+    // drilled into the back, which the chamfer runs over as it does over one in the top
+    [Theory]
+    [InlineData(1, 2.5, 7, 8, 9)]
+    [InlineData(0.5, 3.5, 8.5, 10, 10.9)]
+    public void A_void_under_a_narrow_face_isnt_opened(double y0, double y1, double z0, double x0, double z1)
+    {
+        Shape bar = Block(0, 0, 0, 30, 4, 12), hollow = bar.Cut(Block(x0, y0, z0, x0 + 5, y1, z1)).Value.Shape;
+        Result<ShapeWithHistory<Shape>> made = hollow.Chamfer([Near(hollow, 15, 0, 12)], 6, GoOn);
+        Assert.True(made.IsFailure, "built");
+        Assert.True(made.Error!.Message.Contains("closed space", StringComparison.Ordinal), made.Error.Message);
+        Shape deep = bar.Cut(Block(8, 1, 2, 13, 3, 5)).Value.Shape;
+        made = deep.Chamfer([Near(deep, 15, 0, 12)], 6, GoOn);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Equal(960 - 30, made.Value.Shape.IntegrateVolume().Value, 1e-6);
+    }
+
+    [Fact]
+    public void A_hole_in_the_face_a_chamfer_goes_on_over_is_cut_too()
+    {
+        Shape bar = Block(0, 0, 0, 30, 4, 12), drilled = bar.Cut(Block(12, 3, 9, 15, 5, 11)).Value.Shape;
+
+        // What is left is behind y = z - 6: of the hole, half of its lower 3 x 1 x 1
+        Judged(o => drilled.Chamfer([Near(drilled, 15, 0, 12)], 6, o), 4, 960 - 1.5);
     }
 
     // A face is judged along the edge, not beyond its ends: with its upright corners cut by 1, 2 or 3 a plate has room for 2
@@ -217,9 +297,13 @@ public class ChamferNarrowTests
     [Fact]
     public void Cuts_that_narrow_the_face_along_the_edge()
     {
-        Shape far = Prism(12, (0, 0), (30, 0), (30, 7), (27, 10), (3, 10), (0, 7));
+        Shape far = Prism(12, (0, 0), (30, 0), (30, 7), (25, 10), (5, 10), (0, 7));
         Judged(o => far.Chamfer([Near(far, 15, 0, 12)], 7, o), null);
         Judged(o => far.Chamfer([Near(far, 15, 0, 12)], 8, o), 7);
+
+        // Cut at 45 degrees, the far corners are the ends' own edges once the ends are taken whole
+        Shape even = Prism(12, (0, 0), (30, 0), (30, 7), (27, 10), (3, 10), (0, 7));
+        Judged(o => even.Chamfer([Near(even, 15, 0, 12)], 8, o), null, even.IntegrateVolume().Value - Beside(8, static y => 30 - (2 * Math.Max(0, y - 7))), 1e-4);
         Shape leaning = Prism(12, (0, 0), (30, 0), (30, 10), (20, 10), (0, 1));
         Judged(o => leaning.Chamfer([Near(leaning, 15, 0, 12)], 1, o), null);
         Judged(o => leaning.Chamfer([Near(leaning, 15, 0, 12)], 2, o), 1);
@@ -233,7 +317,8 @@ public class ChamferNarrowTests
         {
             Shape tray = Block(0, 0, 0, 30, 20, 12).Cut(Block(end, 4, 4, 30 - end, 16, 13)).Value.Shape;
             Judged(o => tray.Chamfer([Near(tray, 15, 0, 12)], 4, o), null);
-            Result<ShapeWithHistory<Shape>> made = tray.Chamfer([Near(tray, 15, 0, 12)], 6);
+            Result<ShapeWithHistory<Shape>> made = tray.Chamfer([Near(tray, 15, 0, 12)], 6, GoOn);
+            Assert.Equal(room, tray.Chamfer([Near(tray, 15, 0, 12)], 6).IsSuccess);
             Assert.True(made.IsSuccess, made.Error?.Message);
             Assert.Contains(made.Diagnostics, static d => d.Code == FilletDiagnostics.ThroughWall);
             Diagnostic[] past = [.. made.Diagnostics.Where(static d => d.Code == FilletDiagnostics.PastFaceEnd && d.Message.Contains("runs out from", StringComparison.Ordinal))];
@@ -255,6 +340,19 @@ public class ChamferNarrowTests
         Judged(o => wide.Chamfer([Near(wide, 7, 0, 12)], limit - 0.01, o), null);
         Judged(o => wide.Chamfer([Near(wide, 7, 0, 12)], limit + 0.01, o), limit);
         Judged(o => wide.Chamfer([Near(wide, 7, 0, 12)], 6, o), limit);
+    }
+
+    // A hole of radius 3 that breaks out through the end x = 30: over the contact at 5 its side leaves the end at y = 6 - sqrt(9 - e^2), its centre e inside or outside the
+    // end. The end below it is taken whole, and the hole's side is the end's own edge if it turns away by 45 degrees there: a centre outside by more than 3 / sqrt(2)
+    [Theory]
+    [InlineData(32.5, true)]
+    [InlineData(31, false)]
+    public void A_hole_that_breaks_out_through_the_end(double x, bool room)
+    {
+        Shape part = Block(0, 0, 0, 30, 20, 12).Cut(Bore(x, 6, 3)).Value.Shape;
+        double end = 6 - Math.Sqrt(9 - ((x - 30) * (x - 30)));
+        double volume = part.IntegrateVolume().Value - Beside(5, y => y < end ? 30 : x - Math.Sqrt(9 - ((y - 6) * (y - 6))));
+        Judged(o => part.Chamfer([Near(part, 15, 0, 12)], 5, o), room ? null : end, volume, 1e-4);
     }
 
     // Holes in a row are added up: three of radius 3 on 30 take 18 of it through their middles, and two take 12
