@@ -290,6 +290,42 @@ public class FilletTightCornersTests
         Assert.Equal(plain, at, 0.03);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_chain_that_ends_at_a_step_flush_with_its_wall(bool both)
+    {
+        // Half of the block at 18, half at 30: the lower half's round grows the riser past its foot. And the same steps as a pocket's floor
+        double[] radii = [2, 2, 2, 2];
+        (double X, double Y)[] all = Rectangle(60, 40), left = [(0, 0), (30, 0), (30, 40), (0, 40)], right = [(30, 0), (60, 0), (60, 40), (30, 40)];
+        double change = Rounds(left, [2, 0, 0, 2], 4, 1) + (both ? Rounds(right, [0, 2, 2, 0], 4, 3) : 0);
+        Shape cut = Prism([(-5, -5), (30, -5), (30, 45), (-5, 45)], [0, 0, 0, 0], 18, 35);
+        Shape block = Prism(all, radii, 0, 30).Cut(cut).Value.Shape;
+        Edge[] Outer(Shape shape, double z, bool low) => At(shape, z, p => (low ? p.X < 29.9 : p.X > 30.1));
+        Right(block, block.Fillet([.. Outer(block, 18, true), .. both ? Outer(block, 30, false) : []], 4, Collapse), -change);
+
+        Shape body = Prism([(-10, -10), (70, -10), (70, 50), (-10, 50)], [0, 0, 0, 0], -10, 30);
+        Shape pocket = body.Cut(Prism(all, radii, 0, 40).Cut(Prism([(-5, -5), (30, -5), (30, 45), (-5, 45)], [0, 0, 0, 0], -5, 10)).Value.Shape).Value.Shape;
+        Right(pocket, pocket.Fillet([.. Outer(pocket, 10, true), .. both ? Outer(pocket, 0, false) : []], 4, Collapse), change);
+    }
+
+    [Fact]
+    public void A_void_behind_a_step_that_the_rounds_end_would_open()
+    {
+        // A ball 30.5 along, 0.7 in from the riser's foot, reaches back under the lower half by 0.3 and stays clear of the round itself
+        double[] radii = [2, 2, 2, 2];
+        Shape block = Prism(Rectangle(60, 40), radii, 0, 30).Cut(Prism([(-5, -5), (30, -5), (30, 45), (-5, 45)], [0, 0, 0, 0], 18, 35)).Value.Shape;
+        Shape ball = Solid.Sphere(0.4, new Frame3D(new Point3D(30.25, 0.5, 17.5), Direction3D.UnitZ)).Value.Shape;
+        Shape hollow = block.Cut(ball).Value.Shape;
+        Result<ShapeWithHistory<Shape>> made = hollow.Fillet(At(hollow, 18, static p => p.X < 29.9), 4, Collapse);
+        if (made.IsSuccess)
+        {
+            // What it opens is taken with the rest
+            Shape plain = block.Fillet(At(block, 18, static p => p.X < 29.9), 4, Collapse).Value.Shape;
+            Assert.Equal(plain.Cut(ball).Value.Shape.IntegrateVolume().Value, made.Value.Shape.IntegrateVolume().Value, 1e-6);
+        }
+    }
+
     [Fact]
     public void A_round_on_the_wall_under_the_tops()
     {

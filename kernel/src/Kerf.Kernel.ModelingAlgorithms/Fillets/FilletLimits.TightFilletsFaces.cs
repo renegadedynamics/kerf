@@ -1,5 +1,6 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
+using Kerf.Construction;
 using Kerf.Engine.Construction.Library;
 using Kerf.Engine.Foundation;
 using Kerf.Engine.Geometry.Bounds;
@@ -55,7 +56,7 @@ internal static partial class FilletLimits
         public void End(RoundJoint joint) =>
             (_ends.TryGetValue(joint.EndFace!.Value, out List<(Vertex, RoundJoint)>? own) ? own : _ends[joint.EndFace.Value] = []).Add((joint.Top, joint));
 
-        /// <summary>The edges cut short, once both ends of each are known; false where one is used up.</summary>
+        /// <summary>The edges cut short, or made longer at a step, once both ends of each are known; false where one is used up.</summary>
         public bool Shorten(double near)
         {
             foreach ((Shape key, List<(Vertex Old, Vertex New)> ends) in _cut)
@@ -64,11 +65,12 @@ internal static partial class FilletLimits
                 Exploration.Vertices(edge, out Vertex first, out Vertex last);
                 double from = Tool.Parameter(first, edge), to = Tool.Parameter(last, edge), start = from, end = to;
                 Point3D origin = Tool.Pnt(first);
-                double scale = (to - from) / origin.DistanceTo(Tool.Pnt(last));
+                double length = origin.DistanceTo(Tool.Pnt(last)), scale = (to - from) / length;
+                Vector3D way = new Vector3D(origin, Tool.Pnt(last)) / length;
                 (Vertex newFirst, Vertex newLast) = (first, last);
                 foreach ((Vertex old, Vertex by) in ends)
                 {
-                    double at = from + scale * origin.DistanceTo(Tool.Pnt(by));
+                    double at = from + scale * new Vector3D(origin, Tool.Pnt(by)).Dot(way);
                     if (old.IsSame(first))
                     {
                         (newFirst, start) = (by, at);
@@ -262,7 +264,7 @@ internal static partial class FilletLimits
         Shape result = rebuilt;
         result.TShape()?.FreezeGraph();
         history.AddModified(solid, result);
-        if (Meeting(result, rounds, near) is { } met)
+        if (Meeting(result, chains, rounds, near) is { } met)
         {
             why = $"another part of the shape reaches a round, at {At(met)}";
             return null;
@@ -332,8 +334,22 @@ internal static partial class FilletLimits
     /// that shares none, nearer than the tolerance. Two rounds on one plane have been shown apart (<see cref="TwoRoundsMeeting"/>).</summary>
     /// <remarks>Asked with the solid turned to the face and a wall: boxes along the axes keep far more apart there, and what isn't kept
     /// apart is measured, which is what costs.</remarks>
-    private static Point3D? Meeting(Shape result, List<MadeRound> rounds, double near)
+    private static Point3D? Meeting(Shape result, List<RoundChain> chains, List<MadeRound> rounds, double near)
     {
+        // The rounds, and what a chain's end adds to the face it ends on, where something could pass through without reaching a round
+        List<(Shape Face, HashSet<Shape> Vertices, RoundChain Chain, bool IsEnd)> asked = [.. rounds.Select(static r => ((Shape)r.Face, r.Vertices, r.Chain, false))];
+        foreach (RoundChain chain in chains)
+        {
+            foreach (RoundJoint joint in chain.Joints.Where(static j => j is { EndFace: not null, EndLoses: false }))
+            {
+                Point3D[] corner = [Tool.Pnt(joint.Low), Tool.Pnt(joint.Top), Tool.Pnt(joint.Inner)];
+                if (!Wire.Polygon(corner, closed: true).TryGetValue(out Wire around) || !Face.FromWire(around, planarOnly: true).TryGetValue(out Face end))
+                {
+                    return corner[1];
+                }
+                asked.Add((end, new HashSet<Shape>(ShapeHasher.Instance) { joint.Low, joint.Inner }, chain, true));
+            }
+        }
         var madeFor = new Dictionary<Shape, RoundChain>(ShapeHasher.Instance);
         foreach (MadeRound round in rounds)
         {
@@ -346,9 +362,8 @@ internal static partial class FilletLimits
         List<(Shape Shape, Box Box, HashSet<Shape> Vertices, RoundChain? Of)> parts = [];
         Direction3D? up = null;
         Placement turned = new();
-        foreach (MadeRound round in rounds)
+        foreach ((Shape face, HashSet<Shape> own, RoundChain chain, bool isEnd) in asked)
         {
-            RoundChain chain = round.Chain;
             if (up is not { } last || new Vector3D(last).Cross(new Vector3D(chain.Frame.Up)).Magnitude > SquareRound)
             {
                 up = chain.Frame.Up;
@@ -363,12 +378,12 @@ internal static partial class FilletLimits
                     return (there, around, new HashSet<Shape>(part.AllVertices().Select(static v => (Shape)v), ShapeHasher.Instance), madeFor.GetValueOrDefault(part));
                 })];
             }
-            Shape made = ((Shape)round.Face).Moved(turned);
+            Shape made = face.Moved(turned);
             var box = new Box();
             Bounds.Add(made, ref box, false);
             foreach ((Shape part, Box around, HashSet<Shape> vertices, RoundChain? of) in parts)
             {
-                if (box.IsOut(around) || round.Vertices.Overlaps(vertices) || (of is not null && OnePlane(chain, of, near)))
+                if (box.IsOut(around) || own.Overlaps(vertices) || (!isEnd && of is not null && OnePlane(chain, of, near)))
                 {
                     continue;
                 }

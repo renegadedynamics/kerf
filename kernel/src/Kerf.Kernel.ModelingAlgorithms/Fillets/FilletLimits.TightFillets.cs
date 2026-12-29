@@ -503,7 +503,14 @@ internal static partial class FilletLimits
         Vector3D Space(Flat f) => new Vector3D(chain.Frame.X) * f.X + new Vector3D(chain.Frame.Y) * f.Y;
         double facing = normal.Dot(new Direction3D(Space(tangent)));
         if (1 - Math.Abs(facing) > SquareRound || new Vector3D(normal).Cross(Space(tangent)).Magnitude > SquareRound
-            || Straight(next, top, Space(inward)) is not { } width || Straight(others[0], top, chain.Along) is not { } depth)
+            || Straight(next, top, Space(inward)) is not { } width)
+        {
+            why = "the chain doesn't end square on a flat face";
+            return null;
+        }
+        joint.EndLoses = facing > 0 != chain.Concave;
+        // At a step flush with the wall the end's face is on the other side of the rounded one, and grows past it by the round's end
+        if ((Straight(others[0], top, chain.Along) ?? (joint.EndLoses || Straight(others[0], top, chain.Along * -1) is null ? (double?)null : double.PositiveInfinity)) is not { } depth)
         {
             why = "the chain doesn't end square on a flat face";
             return null;
@@ -513,7 +520,6 @@ internal static partial class FilletLimits
             why = "the face the chain ends on has no room for the round's end";
             return null;
         }
-        joint.EndLoses = facing > 0 != chain.Concave;
         return joint;
     }
 

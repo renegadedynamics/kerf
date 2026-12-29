@@ -61,7 +61,7 @@ Between the feet each line has (1 − π/4) R² a unit of length, as ever.
 | Walls drafted or curved, other curves in the outline, a radius that varies, radii that differ along a chain | Refused |
 | A tight corner beside another arc, or at a chain's end | Refused |
 | A shape of several solids, or of a solid and loose faces | Refused; fillet the solid by itself |
-| Another picked edge meeting a chain at a corner or its end (an upright one, say); a sharp re-entrant corner; a chain ending on a slant or on a curved face | Refused |
+| Another picked edge meeting a chain at a corner or its end (an upright one, say); a sharp re-entrant corner; a chain ending on a slant or on a curved face; all of it also for a chain with no tight corner, asked for with one that has | Refused; ask for the others in a fillet of their own |
 | A hole, pocket or boss on the face or a wall that the rounds reach | As any fillet that reaches one (decisions 86101 and 81119): **built** where the part without it is rounded and the feature put back, which is checked; else refused, naming it |
 | Walls no higher than R; a face between two chains with no room for both; anything else of the part in what the rounds take or fill | Refused |
 
@@ -84,7 +84,8 @@ That is right only if nothing else of the shape is in what the rounds take or fi
 
 1. no vertex of the shape, but those a chain itself rounds, lies in that chain's region, its boundary counted in, and no contact of
    another chain; and
-2. in the result, no face and no edge that shares no vertex with a round comes within the tolerance of it. Most are shown
+2. in the result, no face and no edge that shares no vertex with a round comes within the tolerance of it, nor of what
+   the round's end adds to the face a chain ends on. Most are shown
    apart by halving both until the balls round the pieces don't meet; only what that can't settle is measured, as measuring a
    cylinder against a plane well clear of it can take a second. Two rounds on one plane are asked for by their contacts and
    edges there instead.
