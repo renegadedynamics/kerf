@@ -217,4 +217,20 @@ public class ThickenSheetReviewTests
         // Base's slabs, their wedges missing and said: 31606.1243
         RightOrSaid(Thicken(Sheet([.. faces]), 0.660585913742234, new() { BothDirections = true }), 31871.976, 31606.1243, 1e-5);
     }
+
+    // Review 2: the same two flats, drawn one by one, so that they lie edge to edge but share no edge. One looks the other way, so they are
+    // thickened to opposite sides of the sheet. Decision 88808 says that of faces that share the edge; of these nothing was said, as before
+    // the lane: two solids, or one that joins on the wrong side
+    [Theory]
+    [InlineData(5, 1)]
+    [InlineData(90, 1)]
+    [InlineData(90, -1)]
+    [InlineData(120, 1)]
+    public void Faces_that_only_touch_and_look_opposite_ways_say_so_as_those_that_share_the_edge_do(double bend, double amount)
+    {
+        double a = bend * Math.PI / 180, x = 20 + 20 * Math.Cos(a), y = 20 * Math.Sin(a);
+        var first = Flat(new(0, 0, 0), new(20, 0, 0), new(20, 0, 30), new(0, 0, 30));
+        var next = Flat(new(20, 0, 0), new(20, 0, 30), new(x, y, 30), new(x, y, 0));
+        Assert.Contains(Thicken([first, next], amount).Diagnostics, d => d.Code == ModelingDiagnostics.ThickenCornerNotJoined);
+    }
 }
