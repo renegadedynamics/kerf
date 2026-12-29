@@ -219,6 +219,13 @@ internal static partial class FilletLimits
             {
                 continue;
             }
+
+            // Three planes that meet in a point: not where faces in one plane meet at a seam, as in a part fused without simplifying, which takes nothing away
+            Vector3D[] normals = [.. faces.Select(f => new Vector3D(before.Normal(f)!.Value))];
+            if (Math.Abs(normals[0].Cross(normals[1]).Dot(normals[2])) < 1e-9 || !specs.Any(s => s.Edge.AllVertices().Any(v => v.IsSame(vertex)) && Takes(before, s.Edge)))
+            {
+                continue;
+            }
             after ??= new Neighbours(made);
             bool convex = before.Edges(vertex).All(e => Tool.Degenerated(e) || Read(before, e) is { IsConvex: true });
 
@@ -231,6 +238,11 @@ internal static partial class FilletLimits
         }
         return false;
     }
+
+    // Whether a chamfer of an edge takes anything: not where its two flat faces run on into each other, which ChFi3d passes over
+    private static bool Takes(Neighbours neighbours, Edge edge) =>
+        neighbours.Faces(edge) is not { Count: 2 } sides || neighbours.Normal(sides[0]) is not { } one || neighbours.Normal(sides[1]) is not { } two
+        || new Vector3D(one).Cross(new Vector3D(two)).Magnitude > Math.Sin(Kerf.Engine.Fillets.ChFi3d.SmoothAngle) || new Vector3D(one).Dot(new Vector3D(two)) < 0;
 
     private static HalfSpace Turned(in HalfSpace plane) => new(plane.Normal * -1, plane.On);
 
@@ -1067,18 +1079,27 @@ internal static partial class FilletLimits
                 Wire outer = BrepTools.OuterWire(side);
                 foreach (Wire wire in side.AllWires())
                 {
-                    foreach (Face round in wire.AllEdges().SelectMany(e => neighbours.Faces(e)).Where(f => !f.IsSame(side)))
+                    foreach (Face round in wire.AllEdges().SelectMany(Across).Where(f => !f.IsSame(side)))
                     {
                         known.Add(round);
                         if (!wire.IsSame(outer))
                         {
                             // A hole's floor too, one step from its walls (3194), but not what opens out of a wall
-                            known.UnionWith(BrepTools.OuterWire(round).AllEdges().SelectMany(e => neighbours.Faces(e)).Select(static f => (Shape)f));
+                            known.UnionWith(BrepTools.OuterWire(round).AllEdges().SelectMany(Across).Select(static f => (Shape)f));
                         }
                     }
                 }
             }
-            known.UnionWith(corner.Edge.AllVertices().SelectMany(v => neighbours.Faces(v)).Select(static f => (Shape)f));
+            foreach (Vertex end in corner.Edge.AllVertices())
+            {
+                // Round the vertex from the two faces, edge by edge: a space may touch it with a corner of its own
+                List<Face> there = [corner.One.Face, corner.Two.Face];
+                for (int k = 0; k < there.Count; k++)
+                {
+                    there.AddRange(there[k].AllEdges().Where(e => e.AllVertices().Any(v => v.IsSame(end))).SelectMany(Across).Distinct().Where(f => !there.Exists(g => g.IsSame(f))).ToArray());
+                }
+                known.UnionWith(there.Select(static f => (Shape)f));
+            }
         }
 
         Dictionary<Shape, List<Shape>> left = Pieces(solidFrom), from = Pieces(takenFrom);
@@ -1107,6 +1128,9 @@ internal static partial class FilletLimits
             }
         }
         return false;
+
+        // The faces on an edge, but none where more than two share it: a space that touches a face there with an edge of its own isn't what's round it
+        IEnumerable<Face> Across(Edge edge) => neighbours.Faces(edge) is { Count: <= 2 } faces ? faces : [];
 
         // The part's faces that each piece of its boundary comes from
         Dictionary<Shape, List<Shape>> Pieces(History history)

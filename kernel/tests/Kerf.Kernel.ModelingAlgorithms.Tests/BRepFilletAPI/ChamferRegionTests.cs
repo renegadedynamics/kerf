@@ -406,6 +406,63 @@ public class ChamferRegionTests
         Assert.Equal(was - (20 * 3.5 * 3.5 / 2), part.Chamfer([At(part, 10, 0, 4)], 3.5).Value.Shape.IntegrateVolume().Value, 1e-7);
     }
 
+    // A closed space that touches a face beside the edge from inside: along a line in it, along its outline, with a corner on it, or with a corner on the edge's own end.
+    // The chamfer would leave it open, and it isn't round that face
+    [Theory]
+    [InlineData("line")]
+    [InlineData("outline")]
+    [InlineData("corner")]
+    [InlineData("end")]
+    public void A_space_that_touches_a_face_beside_the_edge_is_not_opened(string where)
+    {
+        Shape space = where switch
+        {
+            "line" => Prism([new(8, 1.5, 2), new(8, 3.5, 2), new(8, 3.5, 4)], new Vector3D(2, 0, 0)),
+            "outline" => Prism([new(0, 1, 4), new(1, 1, 2), new(2, 1, 2)], new Vector3D(0, 2, 0)),
+            "corner" => Prism([new(8, 3, 4), new(8, 2, 2), new(8, 3.5, 2)], new Vector3D(2, 0, 0)).Intersect(Prism([new(9, 0, 4), new(8, 0, 2), new(10, 0, 2)], new Vector3D(0, 5, 0))).Value.Shape,
+            _ => Prism([new(-1, 0, 4), new(-1, 1, 2), new(-1, 2, 2)], new Vector3D(5, 0, 0)).Intersect(Prism([new(0, -1, 4), new(1, -1, 2), new(2, -1, 2)], new Vector3D(0, 5, 0))).Value.Shape,
+        };
+        Shape part = Block(0, 0, 0, 20, 10, 4).Cut(space).Value.Shape;
+        Assert.True(part.IntegrateVolume().Value < 800 - 0.1);
+        Assert.True(part.Chamfer([At(part, 10, 0, 4)], 4).IsFailure);
+
+        static Shape Prism(Point3D[] section, Vector3D way) => Face.FromWire(Wire.Polygon(section, closed: true).Value, planarOnly: true).Value.Extrude(way).Value.Shape;
+    }
+
+    // Blocks fused without simplifying, whose seams between faces in one plane meet in a corner of three planar faces, or run out at the chamfered edge: a seam
+    // asked with the edges takes nothing, and its ends stay
+    [Theory]
+    [InlineData(false, "front", 1, 790)]
+    [InlineData(false, "front and seam", 1, 790)]
+    [InlineData(false, "front and seam", 2, 760)]
+    [InlineData(false, "front and stem", 1, 790)]
+    [InlineData(false, "front and stem", 2, 760)]
+    [InlineData(false, "top", 1, 800 - 30 + (4.0 / 3))]
+    [InlineData(false, "top", 2, 800 - 120 + (32.0 / 3))]
+    [InlineData(false, "all", 1, 737.3333333333)]
+    [InlineData(true, "front", 1, 790)]
+    [InlineData(true, "front and seam", 2, 760)]
+    [InlineData(true, "front and stem", 1, 790)]
+    [InlineData(true, "top", 1, 800 - 30 + (4.0 / 3))]
+    [InlineData(true, "top", 2, 800 - 120 + (32.0 / 3))]
+    public void Seams_between_faces_in_one_plane_are_no_corners(bool stemInFront, string which, double size, double volume)
+    {
+        var raw = new Kerf.Booleans.BooleanOptions { Simplify = false };
+        (double bar, double stem) = stemInFront ? (5, 0) : (0, 5);
+        Shape part = Block(0, bar, 0, 20, bar + 5, 4).Fuse(Block(0, stem, 0, 10, stem + 5, 4), raw).Value.Shape.Fuse(Block(10, stem, 0, 20, stem + 5, 4), raw).Value.Shape;
+        bool On(Edge edge, Func<Point3D, bool> at) => edge.AllVertices() is { Length: 2 } ends && ends.All(v => at(v.Point));
+        bool Front(Edge edge) => On(edge, static p => p.Y == 0 && p.Z == 4);
+        Edge[] edges = [.. part.AllEdges().Where(e => which switch
+        {
+            "front" => Front(e),
+            "front and seam" => Front(e) || On(e, static p => p.Y == 5 && p.Z == 4),
+            "front and stem" => Front(e) || On(e, static p => p.X == 10 && p.Z == 4),
+            "top" => On(e, static p => p.Z == 4),
+            _ => true,
+        })];
+        Assert.Equal(volume, part.Chamfer(edges, size).Value.Shape.IntegrateVolume().Value, 1e-7);
+    }
+
     // Two edges in one line, a slot between them, and an end that slants: their chamfers are in one plane, and each edge is said to have made its own
     [Fact]
     public void Chamfers_in_one_plane_are_each_their_own_edges()
