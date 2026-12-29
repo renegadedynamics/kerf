@@ -1421,6 +1421,7 @@ public static class FilletOperations
             using Cancellation.Scope last = Cancellation.Enter(Cancellation.Effective(cancellationToken));
             Result<ShapeWithHistory<Shape>> result = otherwise is not { } refusal ? held : options.IsStep ? refusal : ByRegion(refusal);
             result = room is null ? result : FilletLimits.Warned(result, room, inTurn);
+            result = options.CheckResult && !options.IsStep ? FilletLimits.SayingOpened(solid, given, options.Mode, result) : result;
             return options.CheckResult ? FilletLimits.SaysRunsOn(solid, [.. given.Select(static s => s.Edge)], result, "chamfer") : result;
 
             // Built and held to what is beside the edges; and what it comes to where its region is asked for, null where it isn't
