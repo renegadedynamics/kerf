@@ -36,7 +36,7 @@ internal static partial class FilletLimits
     private const double Facing = -0.5 - 1e-9;
 
     // How far an edge next to a corner taken whole turns away from the chamfered edge to count as that corner's own, as Kerf ruled: 45 degrees
-    private static readonly double TurnsAway = (Math.PI / 4) - 1e-7;
+    private static readonly double LeastTurnAway = (Math.PI / 4) - 1e-7;
 
     // How many steps of the length are tried for the most that fits, before the step it fails in is halved
     private const int LimitSteps = 48;
@@ -617,7 +617,7 @@ internal static partial class FilletLimits
                     bool forward = Math.Abs(path[0].Place - place) + Math.Abs(path[0].Depth - deep) <= Math.Abs(path[^1].Place - place) + Math.Abs(path[^1].Depth - deep);
                     ((double Place, double Depth) from, (double Place, double Depth) to) = forward ? (path[0], path[1]) : (path[^1], path[^2]);
                     double along = (to.Place - from.Place) * (start ? 1 : -1), into = to.Depth - from.Depth;
-                    if (into > 0 && Math.Atan2(into, along) >= TurnsAway)
+                    if (into > 0 && Math.Atan2(into, along) >= LeastTurnAway)
                     {
                         return b;
                     }
