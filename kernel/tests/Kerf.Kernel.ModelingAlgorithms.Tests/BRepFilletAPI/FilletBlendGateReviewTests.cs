@@ -290,6 +290,33 @@ public class FilletBlendGateReviewTests
         Assert.True(taken < own + 0.1 || made.Diagnostics.Any(static d => d.Code == FilletDiagnostics.PastEdgeEnd), $"{taken - own:G4} gone without a word");
     }
 
+    /// <summary>The foot of a boss that hangs half over a bar's end, exactly as high as the blend: its contact is the boss's own top edge, and nothing is cut. The volume is the section turned about the
+    /// boss's axis, over the bar's flat (16 wide, as the boss is).</summary>
+    [Theory]
+    [InlineData("fillet", 0)]
+    [InlineData("fillet", 90)]
+    [InlineData("chamfer", 0)]
+    [InlineData("chamfer", 90)]
+    public void A_foot_as_high_as_the_boss_is_built(string how, double seam)
+    {
+        const double size = 2, radius = 8;
+        double turn = seam * Math.PI / 180;
+        Shape boss = Solid.Cylinder(radius, 10 + size, new Frame3D(new Point3D(40, 8, 0), Direction3D.UnitZ, new Direction3D(Math.Cos(turn), Math.Sin(turn), 0))).Value.Shape;
+        Shape part = Block(0, 0, 0, 40, 16, 10).Fuse(boss).Value.Shape;
+        Result<ShapeWithHistory<Shape>> made = Blended(part, how, size, new Point3D(32, 8, 10));
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        const int steps = 200000;
+        double added = 0;
+        for (int i = 0; i < steps; i++)
+        {
+            // Out from the axis r, the arc over the bar: both ways from the bar's length to its side
+            double off = (i + 0.5) * size / steps, r = radius + off, high = how == "chamfer" ? size - off : size - Math.Sqrt(size * size - (size - off) * (size - off));
+            added += 2 * Math.Asin(radius / r) * r * high * size / steps;
+        }
+        Assert.Equal(added, Volume(made.Value.Shape) - Volume(part), 1e-3);
+        Assert.DoesNotContain(made.Diagnostics, static d => d.Code == FilletDiagnostics.PastEdgeEnd || d.Code == FilletDiagnostics.ReachesFeature);
+    }
+
     /// <summary>A blend whose tool only touches a face near by, along one line: that line is left on the face, with the face whole on both sides of it. It was taken for a border the blend had cut (<c>Borders</c>),
     /// and a right result refused. A standoff in a case, as far from the wall as its own radius; a cup's rim by a rib, the same; and a pin that hangs over the part's end, touching the blend's contact.</summary>
     [Theory]

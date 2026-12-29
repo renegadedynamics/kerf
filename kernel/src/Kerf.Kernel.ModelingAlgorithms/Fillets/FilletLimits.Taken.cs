@@ -1045,9 +1045,11 @@ internal static partial class FilletLimits
                     {
                         continue;
                     }
-                    if (was.Perform(uv) == Containment.In)
+                    // One along the face's own old edge, where the blend comes just to it, is no cut either. The classifier can say In there, at the edge's vertex
+                    Point3D at = curve.Value(t);
+                    if (was.Perform(uv) == Containment.In && !face.AllEdges().Any(e => !Tool.Degenerated(e) && Distance(at, e) <= Math.Max(Tolerance, Math.Max(Tool.Tolerance(e), Tool.Tolerance(edge)))))
                     {
-                        yield return new Spot(face, curve.Value(t), Math.Max(Tolerance, Tool.Tolerance(edge)));
+                        yield return new Spot(face, at, Math.Max(Tolerance, Tool.Tolerance(edge)));
                     }
                 }
             }
