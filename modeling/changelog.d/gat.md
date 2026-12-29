@@ -17,3 +17,9 @@
 
 - An inside edge's fillet that reaches a little way over a hole or a pocket in the wall beside it is the ball's own round, which rests on the rim there and
   fills less than rounding first and drilling afterwards. It now says so, `fillet.rests-on-rim`, an information (kernel decision 95007). No result changes.
+
+### New: a fillet or chamfer that goes on past a round notch into the rest of its edge says so (lane GAT)
+
+- Where a notch breaks an edge in two and the blend of one piece reaches further in than the notch, it goes on behind it and takes the other piece too. That
+  was said at square and slanting notches and is now said at round ones, `fillet.past-edge-end` (kernel decision 95008): the result is much more than the blend of
+  the piece asked for, 18.922 for 4.311 in the plainest case. Results are unchanged, but one that would take the whole of a face there is refused.

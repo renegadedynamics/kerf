@@ -1847,7 +1847,8 @@ its limit the wall's distance from the edge.
 the edge runs into most squarely. Beside some walls it can't be stopped yet, as one that reaches less far down beside the
 edge than the chamfer does: it runs on past, with the warning `fillet.past-edge-end`. Fillets and
 chamfers give the same warning where they are deeper than a step past the edge's end, or a lug there flush with a face
-beside the edge, and go on over it. What would be gone whole there is refused. A gusset whose slope starts at the edge's own
+beside the edge, and go on over it. So does one that reaches further in than a notch that breaks the edge in two: it goes on behind the notch and
+takes the rest of the edge as well. What would be gone whole there is refused. A gusset whose slope starts at the edge's own
 end gives the warning where it's narrower than the blend; a wider one is a slanted end, which the blend runs out through with no
 warning.
 

@@ -98,7 +98,7 @@ public class RunsOnTests
         Shape round = (by switch
         {
             "ball" => Solid.Sphere(r, new Frame3D(new Point3D(x, 22.3, 14), Direction3D.UnitZ, Direction3D.UnitX)),
-            "across" => Solid.Cylinder(r, 40, new Frame3D(new Point3D(-5, 22.3, 14), Direction3D.UnitX, Direction3D.UnitY)),
+            "across" => Solid.Cylinder(r, 40, new Frame3D(new Point3D(-5, 22.3, 14), Direction3D.UnitX, Direction3D.UnitZ)),
             "post" => Solid.Cylinder(r, 10, new Frame3D(new Point3D(x, 22.3, 8), Direction3D.UnitZ, Direction3D.UnitX)),
             _ => Solid.Cylinder(r, 40, new Frame3D(new Point3D(x, 22.3, -1), Direction3D.UnitZ, Direction3D.UnitX)),
         }).Value.Shape;
@@ -132,8 +132,12 @@ public class RunsOnTests
         Shape rib = Broken(by, notch, thick);
         Edge[] pieces = Pieces(rib, 5 + thick);
         Result<ShapeWithHistory<Shape>> one = chamfer ? rib.Chamfer([pieces[0]], size) : rib.Fillet([pieces[0]], size), both = chamfer ? rib.Chamfer(pieces, size) : rib.Fillet(pieces, size);
-        Assert.True(!one.IsSuccess || one.Diagnostics.Any(static d => d.Code == FilletDiagnostics.PastEdgeEnd),
+        Assert.True(!one.IsSuccess || one.Diagnostics.Any(static d => d.Code == FilletDiagnostics.PastEdgeEnd && d.Message.Contains("the rest of that edge too", StringComparison.Ordinal)),
             one.IsSuccess ? $"took {Volume(rib) - Volume(one.Value.Shape):F3} and said {string.Join(", ", one.Diagnostics.Select(static d => d.Code))}" : "");
+        if (by == "upright" && size == 1.8)
+        {
+            Assert.Equal(18.922, Volume(rib) - Volume(one.Value.Shape), 1e-3);
+        }
         Assert.DoesNotContain(both.Diagnostics, static d => d.Code == FilletDiagnostics.PastEdgeEnd);
     }
 
@@ -154,6 +158,20 @@ public class RunsOnTests
         Shape rib = Broken(by);
         Edge edge = Pieces(rib)[0];
         Result<ShapeWithHistory<Shape>> made = chamfer ? rib.Chamfer([edge], 1) : rib.Fillet([edge], 1);
+        Assert.True(made.IsSuccess, made.IsSuccess ? "" : made.Error!.Message);
+        Assert.Empty(made.Diagnostics);
+    }
+
+    // Nor does one along the far end, whose own round takes the end of the rest of the edge
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_rest_of_an_edge_may_end_at_another_that_is_asked_for(bool chamfer)
+    {
+        Shape rib = Broken("upright");
+        Edge end = Assert.Single(rib.AllEdges(), static e => e.AllVertices().All(static v => Math.Abs(v.Point.Y) + Math.Abs(v.Point.Z - 14) < 1e-6));
+        Edge[] asked = [Pieces(rib)[0], end];
+        Result<ShapeWithHistory<Shape>> made = chamfer ? rib.Chamfer(asked, 1) : rib.Fillet(asked, 1);
         Assert.True(made.IsSuccess, made.IsSuccess ? "" : made.Error!.Message);
         Assert.Empty(made.Diagnostics);
     }

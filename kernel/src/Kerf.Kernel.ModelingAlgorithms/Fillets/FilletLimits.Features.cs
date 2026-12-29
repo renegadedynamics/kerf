@@ -355,8 +355,17 @@ internal static partial class FilletLimits
         over = null;
         var there = new Made(made.Shape);
         var neighbours = new Neighbours(shape);
-        return StoodAndGone(shape, made, there, neighbours, blend, rebuilt) ?? (blend.InTurn && !rebuilt ? null : NotTheBlends(shape, made, there, neighbours, blend, proved, out over))
+        Diagnostic? wrong = StoodAndGone(shape, made, there, neighbours, blend, rebuilt) ?? (blend.InTurn && !rebuilt ? null : NotTheBlends(shape, made, there, neighbours, blend, proved, out over))
             ?? (region ? null : Climbed(shape, made.Shape, blend)) ?? OpenAtFoot(shape, made.Shape, blend);
+        if (wrong is null && over is null && TakesTheRest(shape, made.Shape, there, neighbours, blend) is { } rest)
+        {
+            if (rest.IsError)
+            {
+                return rest;
+            }
+            over = rest;
+        }
+        return wrong;
     }
 
     // Null where the result, or the failure, stands as it is. proved: the faces of the features the part given is shown to be right with. rests: what is

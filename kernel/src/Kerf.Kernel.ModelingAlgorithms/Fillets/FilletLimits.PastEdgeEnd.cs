@@ -37,6 +37,61 @@ internal static partial class FilletLimits
         }
     }
 
+    /// <summary>
+    /// What is said of a blend that went on past an end of its edge into the rest of that edge, which wasn't asked for (decision 95008): a notch breaks an
+    /// edge in two, and one it is shallower than goes on behind it. An edge between the same two surfaces as one asked for that lost a point past that one's
+    /// end is the rest of it. The points another edge asked for reaches are that one's to take. A failure where a face of the rest is gone whole, else a warning.
+    /// </summary>
+    private static Diagnostic? TakesTheRest(Shape shape, Shape result, Made made, Neighbours neighbours, Asked blend)
+    {
+        const int samples = 16;
+        var kept = new HashSet<Shape>(result.AllEdges().Select(static e => (Shape)e), ShapeHasher.Instance);
+        kept.UnionWith(blend.Reaches.Select(static r => (Shape)r.Edge));
+        foreach (Edge edge in shape.AllEdges().Where(e => !kept.Contains(e) && !Tool.Degenerated(e)))
+        {
+            Cancellation.ThrowIfRequested();
+            if (neighbours.Faces(edge) is not [var one, var other])
+            {
+                continue;
+            }
+            (Edge Edge, double Reach)[] same = [.. blend.Reaches.Where(r => !Tool.Degenerated(r.Edge) && neighbours.Faces(r.Edge) is [var a, var b]
+                && ((OneGround(a, one) && OneGround(b, other)) || (OneGround(a, other) && OneGround(b, one))))];
+            if (same.Length == 0 || Turn(neighbours, edge) == 0)
+            {
+                continue;
+            }
+            Tool.Range(edge, out double first, out double last);
+            var curve = new EdgeCurveAdaptor(edge);
+            double near = 10 * Tolerance + Tool.Tolerance(edge);
+            for (int i = 1; i < samples; i++)
+            {
+                Point3D at = curve.Value(first + (last - first) * i / samples);
+                if (!same.Any(r => PastItsEnd(r.Edge, at)) || blend.Reaches.Any(r => !same.Any(s => s.Edge.IsSame(r.Edge)) && Distance(at, r.Edge) <= r.Reach)
+                    || made.State(new Spot(one, at, near)) is not (Containment.Out or Containment.In) || made.State(new Spot(other, at, near)) == Containment.On)
+                {
+                    continue;
+                }
+                string start = $"The {blend.What} with a {SizeName(blend)} of {blend.Largest:G6} on {Edges(blend.Edges)} goes on past the end of {(blend.Edges.Length == 1 ? "the edge" : "one")}";
+                Face[] gone = [.. new[] { one, other }.Where(f => !same.Any(s => neighbours.Faces(s.Edge).Any(g => g.IsSame(f))) && !made.Left(f).Any())];
+                return gone.Length > 0
+                    ? Diagnostic.Error(FilletDiagnostics.ReachesFeature, $"{start}, and would take the whole of a face there, at {At(at)}. A smaller {SizeName(blend)} may keep clear of it.")
+                        .WithShapes([.. blend.Edges.Select(static e => (Shape)e), gone[0]])
+                    : Diagnostic.Warning(FilletDiagnostics.PastEdgeEnd, $"{start}, and {(Turn(neighbours, edge) < 0 ? "takes from" : "fills in")} the rest of that edge too, at {At(at)}, which wasn't asked for: "
+                        + $"more is changed than along the edge's own length. A smaller {SizeName(blend)} may stop at its end.")
+                        .WithShapes([.. blend.Edges.Select(static e => (Shape)e), edge]);
+            }
+        }
+        return null;
+
+        // One face, or two on one surface, as a notch leaves of a face it goes right across
+        bool OneGround(Face a, Face b) => a.IsSame(b) || (Tool.Surface(a, out _) is { } && Placed(a) is var x && Placed(b) is var y && ReferenceEquals(x.Surface, y.Surface) && x.At.Equals(y.At))
+            || (neighbours.Normal(a) is { } n && neighbours.Normal(b) is { } m && n.AngleRadiansTo(m) <= 1e-9
+                && Math.Abs(new Vector3D(Tool.Pnt(a.AllVertices()[0]), Tool.Pnt(b.AllVertices()[0])).Dot(new Vector3D(n))) <= 10 * Tolerance);
+
+        bool PastItsEnd(Edge asked, in Point3D at) => Nearest(asked, new EdgeCurveAdaptor(asked), at) is var nearest
+            && asked.AllVertices() is { Length: 2 } ends && ends.Any(v => Tool.Pnt(v).DistanceTo(nearest) <= 10 * Tolerance + Tool.Tolerance(v));
+    }
+
     // A corner on the wall is as near it as the chamfer's own tolerance; past it by less isn't said
     private const double PastWallBy = 1e-4;
 
