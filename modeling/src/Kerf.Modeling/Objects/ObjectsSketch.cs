@@ -115,7 +115,7 @@ public class Circle : BaseSketchObject
     /// <remarks>Left null, <paramref name="sweepAngle"/> 360° (2π radians).</remarks>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="radius"/> isn't above 0 and finite.</exception>
     public Circle(double radius, Angle? sweepAngle = null, Alignment? align = null)
-        : base(() => Built(radius, sweepAngle), Angle.FromDegrees(0), align ?? Centered)
+        : base(() => Built(radius, sweepAngle).Plainly("a whole circle", sweepAngle is null, radius), Angle.FromDegrees(0), align ?? Centered)
     {
         (Radius, SweepAngle, Align) = (radius, sweepAngle ?? Angle.FromDegrees(360.0), TwoAxes(align ?? Centered));
     }
@@ -172,7 +172,7 @@ public class Ellipse : BaseSketchObject
 
     /// <summary>An ellipse, rotated by <paramref name="rotation"/>.</summary>
     public Ellipse(double xRadius, double yRadius, Angle rotation = default, Alignment? align = null)
-        : base(() => Failures.Building(() => "ellipse", () => FaceExtensions.MakeFromWires(EllipseWire(xRadius, yRadius), null, null)), rotation, align ?? Centered)
+        : base(() => Failures.Building(() => "ellipse", () => FaceExtensions.MakeFromWires(EllipseWire(xRadius, yRadius), null, null)).Plainly("an ellipse", xRadius, yRadius), rotation, align ?? Centered)
     {
         (XRadius, YRadius, Align) = (xRadius, yRadius, TwoAxes(align ?? Centered));
     }
@@ -256,7 +256,7 @@ public class Rectangle : BaseSketchObject
 
     /// <summary>A rectangle, rotated by <paramref name="rotation"/>.</summary>
     public Rectangle(double width, double height, Angle rotation = default, Alignment? align = null)
-        : base(() => Failures.Building(() => "rectangle", () => BuildShape(width, height)), rotation, align ?? Centered)
+        : base(() => Failures.Building(() => "rectangle", () => BuildShape(width, height)).Plainly("a rectangle", width, height), rotation, align ?? Centered)
     {
         (Width, Height, Align) = (width, height, TwoAxes(align ?? Centered));
     }

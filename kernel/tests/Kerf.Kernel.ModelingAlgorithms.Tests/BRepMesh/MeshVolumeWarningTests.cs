@@ -317,6 +317,55 @@ public class MeshVolumeWarningTests
             Result<ShapeMesh> meshed = Mesher.Mesh(part, options);
             Assert.True(meshed.IsSuccess);
             Assert.Null(VolumeShort(meshed));
+            Assert.DoesNotContain(meshed.Diagnostics, d => d.Code == MeshDiagnostics.VolumeMismatch);
         }
+    }
+
+    // Decision 88206: off either way by more than half as much again as the area times the deflection. The bound is a hundredth
+    // of the volume here, so the limit is 1.5% of it
+    [Theory]
+    [InlineData(1.02, true)]    // held more, which nothing said
+    [InlineData(0.98, true)]    // held less, under the 5% that mesh.volume-short is for
+    [InlineData(1.01, false)]
+    [InlineData(0.99, false)]
+    public void A_mesh_that_holds_what_none_so_near_its_faces_could_warns(double share, bool warns)
+    {
+        Shape torus = new MakeTorus(20, 2).Shape();
+        double volume = 2 * Math.PI * Math.PI * 20 * 2 * 2;
+        int measured = KeptVolumes.s_measured;
+        var warnings = MeshVolumes.Warnings(torus, [new MeshVolumes.SolidMesh(0, share * volume, 0.1 * volume, 0.01 * volume)], 0.1, false, null, default);
+        Assert.Equal(warns, warnings.Any(d => d.Code == MeshDiagnostics.VolumeMismatch));
+        // The volume is measured finely only before saying so: a right mesh costs what it did
+        Assert.Equal(measured + (warns ? 1 : 0), KeptVolumes.s_measured);
+        if (warns)
+        {
+            Diagnostic said = Assert.Single(warnings);
+            Assert.Equal(Severity.Warning, said.Severity);
+            Assert.Equal(ShapeKind.Solid, Assert.Single(said.Shapes).Type);
+            Assert.True(said.TryGetValue("volume", out double solid) && Math.Abs(solid - volume) < 1e-6 * volume);
+            Assert.True(said.TryGetValue("mesh-volume", out double held) && Math.Abs(held - share * volume) < 1e-9 * volume);
+            Assert.Contains(share > 1 ? "2% more" : "2% less", said.Message);
+        }
+    }
+
+    [Theory]
+    [InlineData(0.9, 0, MeshDiagnosticsShort)]     // the shortfall says it already
+    [InlineData(1.1, 3, "mesh.open")]              // an open mesh holds nothing to compare
+    public void A_mismatch_isnt_said_beside_a_warning_that_says_more(double share, int open, string code)
+    {
+        Shape torus = new MakeTorus(20, 2).Shape();
+        double volume = 2 * Math.PI * Math.PI * 20 * 2 * 2;
+        var warnings = MeshVolumes.Warnings(torus, [new MeshVolumes.SolidMesh(0, share * volume, 0.1 * volume, 0.01 * volume, open)], 0.1, false, null, default);
+        Assert.Equal(code, Assert.Single(warnings).Code.Value);
+    }
+
+    private const string MeshDiagnosticsShort = "mesh.volume-short";
+
+    [Fact]
+    public void Edges_that_raise_a_faces_deflection_raise_what_its_mesh_may_be_off_by()
+    {
+        Shape torus = new MakeTorus(20, 2).Shape();
+        double volume = 2 * Math.PI * Math.PI * 20 * 2 * 2;
+        Assert.Empty(MeshVolumes.Warnings(torus, [new MeshVolumes.SolidMesh(0, 1.02 * volume, 0.1 * volume, 0.001 * volume, 0, 0.02 * volume)], 0.01, false, null, default));
     }
 }
