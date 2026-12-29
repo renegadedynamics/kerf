@@ -418,4 +418,81 @@ public class FilletCarriedOnTests
         Assert.True(PastEnd(once));
         Assert.True(PastEnd(twice));
     }
+
+    [Theory]
+    [InlineData(1e-6, 90, 25, true)]
+    [InlineData(1e-5, 0, 25, true)]
+    [InlineData(0.1, 0, 25, true)]
+    [InlineData(1, 90, 25, true)]
+    [InlineData(1, 0, 5.5, true)]
+    [InlineData(2.9999, 0, 25, true)]
+    [InlineData(3, 0, 25, false)]
+    [InlineData(3.0001, 90, 25, false)]
+    [InlineData(1, 0, 4, false)]
+    public void The_foot_of_a_boss_is_refused_where_a_wall_stands_nearer_than_its_round(double gap, double seam, double top, bool refused)
+    {
+        // The ball would rest on the wall's foot and leave less than the round. Where the plate drops away there instead, it can
+        Part part = Block(-20, -20, 0, 6 + gap, 20, 5) + Placement.Rotation(z: Angle.FromDegrees(seam)) * Rod(0, 0, 0, 6, 20) + Block(6 + gap, -20, 0, 20, 20, top);
+        Edge[] foot = [.. part.Edges().Where(static e => e.GeometryKind == GeometryKind.Circle && Math.Abs(e.PositionAt(0.5).Z - 5) < 1e-9)];
+        Result<Part> made = Fillet(part, foot, 3);
+        Assert.Equal(refused, made.IsFailure);
+        if (refused)
+        {
+            Assert.Contains(made.Diagnostics, static d => d.Code == FilletDiagnostics.OffRound);
+        }
+        else if (gap >= 3)
+        {
+            Assert.Equal(2 * Math.PI * Sum(3, static h => Away(3, h) * (6 + h)), made.Value.Volume - part.Volume, 1e-3);
+        }
+    }
+
+    [Fact]
+    public void A_boss_between_two_walls_nearer_than_its_round_is_refused()
+    {
+        Part part = Block(-7, -30, 0, 6.0001, 30, 5) + Placement.Rotation(z: Angle.FromDegrees(20)) * Rod(0, 0, 0, 6, 30) + Block(6.0001, -30, 0, 40, 30, 25) + Block(-40, -30, 0, -7, 30, 25);
+        Edge[] foot = [.. part.Edges().Where(static e => e.GeometryKind == GeometryKind.Circle && Math.Abs(e.PositionAt(0.5).Z - 5) < 1e-9)];
+        Result<Part> made = Fillet(part, foot, 3);
+        Assert.True(made.IsFailure);
+        Assert.Contains(made.Diagnostics, static d => d.Code == FilletDiagnostics.OffRound);
+    }
+
+    [Theory]
+    [InlineData(1.5, 3)]
+    [InlineData(1.5, 3.7)]
+    [InlineData(1, 3)]
+    public void A_round_wider_than_a_rib_isnt_taken_on_over_a_round_notch(double notch, double r)
+    {
+        // Past the notch is the other part of the rib's edge, which wasn't asked for
+        Part part = Block(0, 0, 0, 40, 30, 10) + Block(5, 0, 10, 7, 30, 14) - Rod(7, 22.3, 10, notch, 10);
+        Assert.True(Fillet(part, [At(part, 7, 27, 14)], r).IsFailure);
+    }
+
+    [Fact]
+    public void A_smooth_run_of_edges_warns_where_one_that_wasnt_asked_for_goes_past()
+    {
+        // The side wall ends at a notch 7 down; the front, asked for, runs on into the side round the corner
+        Part block = Block(0, 0, 0, 40, 30, 10);
+        block = Fillet(block, [At(block, 40, 0, 5)], 9).Value - Block(35, 15, -1, 41, 22, 3);
+        Edge front = At(block, 10, 0, 10), arc = At(block, 40 - 9 * (1 - Math.Sqrt(0.5)), 9 * (1 - Math.Sqrt(0.5)), 10), side = At(block, 40, 28, 10);
+        Result<Part> one = Fillet(block, [front], 7.5), all = Fillet(block, [front, arc, side], 7.5);
+        Assert.True(one.IsSuccess, one.Error?.Message);
+        Right(all, one.Value.Volume);
+        Assert.Single(Assert.Single(one.Diagnostics, static d => d.Code == FilletDiagnostics.PastFaceEnd).Shapes);
+        Assert.True(PastEnd(all));
+        Assert.False(PastEnd(Fillet(block, [front], 6.5)));
+    }
+
+    [Fact]
+    public void Many_holes_rims_are_rounded_past_the_plate()
+    {
+        // Each hole's by itself, 36 of them: what one takes is looked for only where it is
+        Part plate = Block(0, 0, 0, 90, 90, 4);
+        for (int i = 0; i < 36; i++)
+        {
+            plate -= Rod(7.5 + 15 * (i % 6), 7.5 + 15 * (i / 6), -1, 2, 9);
+        }
+        Result<Part> made = Fillet(plate, [.. plate.Edges().Where(static e => e.GeometryKind == GeometryKind.Circle && Math.Abs(e.PositionAt(0).Z - 4) < 1e-9)], 4.5);
+        Right(made, 32400 - 36 * Math.PI * Sum(4, static d => Math.Pow(2 + Away(4.5, d), 2)), 1e-6);
+        Assert.True(PastEnd(made));
+    }
 }

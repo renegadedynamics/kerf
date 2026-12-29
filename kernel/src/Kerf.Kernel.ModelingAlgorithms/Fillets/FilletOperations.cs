@@ -605,7 +605,7 @@ public static class FilletOperations
                                 Warnings = opens ? [beyond, FilletLimits.ThroughWallWarning([.. given.Select(static s => s.Edge)], given.Max(static s => s.Radius), "fillet", "radius")] : [beyond],
                             };
                         }
-                        if (!fit.Value.Inset && CarriedOn(ChainOf(Contours(given))) is { } carried)
+                        if (!fit.Value.Inset && CarriedOn(() => ChainOf(Contours(given))) is { } carried)
                         {
                             return carried;
                         }
@@ -626,7 +626,7 @@ public static class FilletOperations
                         {
                             Diagnostic usedUp = FilletLimits.TooLarge(fit.Value, specs)!;
                             // By the radius asked for: up to the limit it uses the face up, and a hair over runs past it (decision 88714)
-                            return FilletLimits.AfterAlgorithm(solid, specs, options) ?? (fit.Value.Inset ? null : CarriedOn(ChainOf(Contours(given)), given)) ?? new EngineOutcome(false, static () => default, Failure: usedUp, MoreFailures: [usedUp]);
+                            return FilletLimits.AfterAlgorithm(solid, specs, options) ?? (fit.Value.Inset ? null : CarriedOn(() => ChainOf(Contours(given)), given)) ?? new EngineOutcome(false, static () => default, Failure: usedUp, MoreFailures: [usedUp]);
                         }
                     }
                     MakeFillet fillet = laws.Built = Contours(specs);
@@ -749,6 +749,21 @@ public static class FilletOperations
                     {
                         return oneSide;
                     }
+                    // A wall standing nearer a boss than the round reaches, where the ball rests on the wall's foot (decision 88718)
+                    if (outcome.IsDone && !fillet.InternalBuilder().SettledEnds && WallNear() is { } wall)
+                    {
+                        return wall;
+                    }
+
+                    EngineOutcome? WallNear()
+                    {
+                        if (!options.CheckResult || varies || FilletLimits.WallWithinReach(solid, chain, specs.Max(static s => s.Largest), chamfer: false) is not { } gap)
+                        {
+                            return null;
+                        }
+                        Diagnostic near = FilletLimits.WithinReachFailure([.. specs.Select(static s => s.Edge)], specs.Max(static s => s.Largest), gap, "fillet", "radius");
+                        return new EngineOutcome(false, static () => default, Failure: near, MoreFailures: [near]);
+                    }
                     if (outcome.IsDone)
                     {
                         // A radius changing at a corner of its ball's path can leave a crease, which is the swept surface's own:
@@ -798,7 +813,7 @@ public static class FilletOperations
                             }
                             if (!proud)
                             {
-                                if (CarriedOn(chain) is { } carried)
+                                if (CarriedOn(() => chain) is { } carried)
                                 {
                                     return carried;
                                 }
@@ -835,7 +850,7 @@ public static class FilletOperations
                                 return standing;
                             }
                             // Inside edges ending at the rim of a rounded opening, whose corner ChFi3d carries on past the end and takes away (decision 88715)
-                            if ((AtOpenings(chain) ?? CarriedOn(chain)) is { } opening)
+                            if ((AtOpenings(chain) ?? CarriedOn(() => chain)) is { } opening)
                             {
                                 return opening;
                             }
@@ -889,6 +904,11 @@ public static class FilletOperations
                     // vanishes where they turn tangent (unit 15N)
                     if (FilletLimits.AfterAlgorithm(solid, specs, options) is { } after)
                     {
+                        // Its ball on a wall's foot too, where the seam was moved to build it (decision 88718)
+                        if (WallNear() is { } standing)
+                        {
+                            return FilletLimits.Feet(solid, chain, specs, options) ?? standing;
+                        }
                         // What these built for an edge isn't its round where the edge's own construction would have been, as where the
                         // seam moved clear of a disc's rim beside a hole lets ChFi3d rest its ball on the hole's edge (review 1's S2): held
                         // to the round as ChFi3d's own result is, by the faces the edges generated (decision 3189)
@@ -901,7 +921,7 @@ public static class FilletOperations
                             }
                             if (!afterProud)
                             {
-                                if (CarriedOn(chain) is { } carried)
+                                if (CarriedOn(() => chain) is { } carried)
                                 {
                                     return carried;
                                 }
@@ -936,7 +956,7 @@ public static class FilletOperations
                     {
                         return foot;
                     }
-                    if (options.CheckResult && (AtOpenings(chain) ?? CarriedOn(chain)) is { } further)
+                    if (options.CheckResult && (AtOpenings(chain) ?? CarriedOn(() => chain)) is { } further)
                     {
                         return further;
                     }
@@ -991,7 +1011,7 @@ public static class FilletOperations
 
                 // Past the end of a face beside the edges, on the part with that face carried on (decision 88714); and inside edges at the rim of a
                 // rounded opening (decision 88715). Each is the rounds' own region, shown to be that and to meet nothing else
-                EngineOutcome? CarriedOn(Edge[] chain, EdgeFillet[]? asked = null) => Own(FilletLimits.CarriedOn(solid, asked ?? specs, options, chain, Again));
+                EngineOutcome? CarriedOn(Func<Edge[]> chain, EdgeFillet[]? asked = null) => Own(FilletLimits.CarriedOn(solid, asked ?? specs, options, chain, Again));
 
                 EngineOutcome? AtOpenings(Edge[] chain)
                 {

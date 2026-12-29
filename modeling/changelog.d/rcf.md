@@ -39,17 +39,20 @@
 - **Fixed: two radii at the corner of a block whose walls are split into several faces** (kernel decision 88713). Both edges got the first radius:
   1 and 2 on a block of 40 took off 17.07 for 42.67, valid and without a warning. Where nothing else builds it, it is refused.
 
-### Fixed: rounds that go past a face's end, at rounded openings, and at a boss that touches a wall (lane RCF)
+### Fixed: rounds that go past a face's end, at rounded openings, and at a boss that touches its block's side (lane RCF)
 
 - **Fillets past the end of a face beside the edge now build in more cases**, with the warning `fillet.past-face-end`, as single straight
   edges already did: past both faces beside an edge, on the rim of a hole or an arc through a plate thinner than the radius, on
   a whole outline that passes a notch, and on lofted walls (kernel decision 88714). They were refused as too large. The part's other
   features mustn't be in the way: then it is still refused. A radius equal to a rib's or a wall's thickness builds too, without a
   warning; from just over it to about 0.05% over is refused on a rib. Chamfers and `FindMaximumFilletRadius` are as they were.
+  In 0.15.0 the default will change: the face's far edge will stay where it is, and today's way will be an option.
 - **Inside edges of a pocket in a block with rounded edges now build** where the pocket's corner ends at the rounding: flush with the
   opening (kernel decision 88715).
-- **The foot of a boss that just touches a wall builds** whichever way the boss's seam is turned, as a fillet or a chamfer, flush
-  with the wall (kernel decision 88716).
+- **The foot of a boss that just touches the side of the block it stands on builds** whichever way the boss's seam is turned, as a fillet
+  or a chamfer, flush with the side (kernel decision 88716). Where it touches a wall that stands on the same flat it is refused, as before.
 - **Fixed: faces and edges you have split stay split, with their tags**, where a fillet or chamfer adds material at a foot or a limit
   (kernel decision 88717). Two tagged faces on one plane could become one with both tags, away from the edges rounded.
 - **Fixed: an edge given twice to `Fillet` is warned of** as when given once (kernel decision 88717).
+- **Results change: a fillet at the foot of a round boss with a wall nearer than its radius is refused** (`fillet.off-round`, kernel decision 88718). It was
+  7% too small beside one wall, 13% between two, valid and without a warning: 69.996 for 75.569 at radius 3, half a unit from the wall.

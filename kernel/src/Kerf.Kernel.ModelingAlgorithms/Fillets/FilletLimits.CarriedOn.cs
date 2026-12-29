@@ -68,11 +68,11 @@ internal static partial class FilletLimits
     /// <param name="shape">The shape.</param>
     /// <param name="specs">What was asked.</param>
     /// <param name="options">How.</param>
-    /// <param name="chain">Every edge rounded: those asked for and those that run on smoothly from them.</param>
+    /// <param name="chain">Finds every edge rounded: those asked for and those that run on smoothly from them. Where it can't, it is null here.</param>
     /// <param name="build">The public operation.</param>
-    public static EngineOutcome? CarriedOn(Shape shape, EdgeFillet[] specs, FilletOptions options, IReadOnlyList<Edge> chain,
+    public static EngineOutcome? CarriedOn(Shape shape, EdgeFillet[] specs, FilletOptions options, Func<IReadOnlyList<Edge>> chain,
                                            Func<Shape, EdgeFillet[], Result<ShapeWithHistory<Shape>>> build) =>
-        CanCarry(shape, specs, options) && specs.All(s => s.Radius == specs[0].Radius) ? Safely(() => BuildCarriedOn(shape, specs, chain, build)) : null;
+        CanCarry(shape, specs, options) && specs.All(s => s.Radius == specs[0].Radius) ? Safely(() => BuildCarriedOn(shape, specs, chain(), build)) : null;
 
     private static EngineOutcome? BuildCarriedOn(Shape shape, EdgeFillet[] specs, IReadOnlyList<Edge> chain, Func<Shape, EdgeFillet[], Result<ShapeWithHistory<Shape>>> build)
     {
@@ -134,7 +134,7 @@ internal static partial class FilletLimits
                     {
                         return null;
                     }
-                    if (width < contact - side.Tolerance)
+                    if (width < contact - Tolerance)
                     {
                         past.Add(edge);
                     }
@@ -175,7 +175,7 @@ internal static partial class FilletLimits
             // edges by itself then, on the part as it was
             if (strips.Any(s => !shortOf[next].Any(e => e.IsSame(s.Edge)) && !Apart(piece, s.Edge, s.Contact + Tolerance)))
             {
-                return EachRun(shape, specs, chain, run, build);
+                return EachRun(shape, specs, strips, run, build);
             }
             pieces.Add(piece);
             against += Math.Abs(Integral.Volume(piece));
@@ -195,7 +195,7 @@ internal static partial class FilletLimits
         if (Boolean(new EngineCut(), fused, [round], out _) is not { } taken || Boolean(new EngineCut(), round, [fused], out _) is not { } gained
             || (gained.AllSolids().Length > 0 && Integral.Volume(gained) > 1e-6 * Integral.Volume(taken) + Tolerance * Integral.Area(taken))
             || Boolean(new EngineCommon(), shape, [.. taken.AllSolids()], out _) is not { } gone || gone.AllSolids() is not { Length: > 0 } parts
-            || !parts.All(p => chain.Any(e => MeasureOperations.Distance(p, e).TryGetValue(out var off) && off.Value <= 10 * Tolerance))
+            || !Beside(parts, chain)
             || Boolean(new EngineCut(), shape, [.. taken.AllSolids()], out History? made, simplify: true, keepSplits: true) is not { } result || result.AllSolids().Length != 1)
         {
             return null;
@@ -212,7 +212,7 @@ internal static partial class FilletLimits
         // Neither the faces at the edges' ends nor the ones past the faces' ends used up; those beside the edges may be
         var beside = new HashSet<Shape>(chain.SelectMany(e => neighbours.Faces(e)).Select(static f => (Shape)f), ShapeHasher.Instance);
         Shape[] ending = [.. chain.SelectMany(e => e.AllVertices()).SelectMany(v => neighbours.Faces(v)).Select(static f => (Shape)f).Where(f => !beside.Contains(f)), .. beyond.Keys];
-        if (ending.Any(f => made!.IsRemoved(f) && made.Modified(f).Count == 0)
+        if (ending.Any(f => made!.IsRemoved(f) && made.Modified(f).Count == 0) || TakesFurther(shape, neighbours, strips, result, made!)
             || !ByItsOwnSize(shape, result, -Integral.Volume(gone), null, Integral.Area(taken))
             || Checked(shape, result.AllSolids()[0], made!, -Integral.Volume(gone), null, NewFaces(shape, specs, there, rounded.Value), ownSize: true) is not { } proved)
         {
@@ -231,7 +231,7 @@ internal static partial class FilletLimits
     }
 
     // Every run of edges rounded by itself on the part, which loses what any of them takes, as it does one after the other. Null for more runs than a few, each a fillet of the whole part, and where any gives more or less than a round
-    private static EngineOutcome? EachRun(Shape shape, EdgeFillet[] specs, IReadOnlyList<Edge> chain, int[] run, Func<Shape, EdgeFillet[], Result<ShapeWithHistory<Shape>>> build)
+    private static EngineOutcome? EachRun(Shape shape, EdgeFillet[] specs, List<(Edge Edge, Corner Corner, double Contact)> strips, int[] run, Func<Shape, EdgeFillet[], Result<ShapeWithHistory<Shape>>> build)
     {
         int[] runs = [.. run.Distinct()];
         if (runs.Length is < 2 or > MostRuns)
@@ -244,7 +244,7 @@ internal static partial class FilletLimits
         foreach (int one in runs)
         {
             Cancellation.ThrowIfRequested();
-            Edge[] own = [.. chain.Where((_, i) => run[i] == one)];
+            Edge[] own = [.. strips.Where((_, i) => run[i] == one).Select(static s => s.Edge)];
             EdgeFillet[] some = [.. specs.Where(s => own.Any(e => e.IsSame(s.Edge)))];
             if (some.Length == 0 || build(shape, some) is not { IsSuccess: true } rounded
                 || rounded.Diagnostics.Any(static d => d.Severity != Severity.Info && d.Code != FilletDiagnostics.PastFaceEnd))
@@ -256,7 +256,7 @@ internal static partial class FilletLimits
                 || Boolean(new EngineCut(), round, [shape], out _) is not { } gained
                 || (gained.AllSolids().Length > 0 && Integral.Volume(gained) > 1e-6 * Integral.Volume(taken) + Tolerance * Integral.Area(taken))
                 || !ByItsOwnSize(shape, round, -Integral.Volume(taken), null, Integral.Area(taken))
-                || !parts.All(p => own.Any(e => !Apart(p, e, 10 * Tolerance))))
+                || !Beside(parts, own))
             {
                 return null;
             }
@@ -266,12 +266,80 @@ internal static partial class FilletLimits
         }
         if (Boolean(new EngineFuse(), tools[0], tools.Skip(1), out _) is not { } all || Boolean(new EngineCut(), shape, tools, out History? history, simplify: true, keepSplits: true) is not { } result
             || result.AllSolids().Length != 1 || !ByItsOwnSize(shape, result, -Integral.Volume(all), null, Integral.Area(all))
+            || TakesFurther(shape, new Neighbours(shape), strips, result, history!)
             || Checked(shape, result.AllSolids()[0], history!, -Integral.Volume(all), null, [.. made], ownSize: true) is not { } proved)
         {
             return null;
         }
         Interlocked.Increment(ref s_carriedOnBuilt);
         return proved with { Warnings = [.. warnings] };
+    }
+
+    // Whether each part of what was taken is at one of the edges rounded
+    private static bool Beside(IEnumerable<Solid> parts, IEnumerable<Edge> edges)
+    {
+        (Edge Edge, Box Box)[] boxed = [.. edges.Select(static e => (e, BoxOf(e)))];
+        return parts.All(p => BoxOf(p) is var box && boxed.Any(e => box.Distance(e.Box) <= 10 * Tolerance
+                                                                 && MeasureOperations.Distance(p, e.Edge).TryGetValue(out var off) && off.Value <= 10 * Tolerance));
+    }
+
+    private static Box BoxOf(Shape shape)
+    {
+        Box box = new();
+        Bounds.Add(shape, ref box, false);
+        return box;
+    }
+
+    // Whether the round went on past the end of its edge, as over a notch, and took of an edge there that nobody asked for. The edges of the
+    // faces an edge ends on are taken as those faces are cut
+    private static bool TakesFurther(Shape shape, Neighbours neighbours, List<(Edge Edge, Corner Corner, double Contact)> strips, Shape result, History made)
+    {
+        var known = new HashSet<Shape>(strips.Select(static s => (Shape)s.Edge), ShapeHasher.Instance);
+        var beside = new HashSet<Shape>(strips.SelectMany(s => neighbours.Faces(s.Edge)).Select(static f => (Shape)f), ShapeHasher.Instance);
+        known.UnionWith(strips.SelectMany(static s => s.Edge.AllVertices()).SelectMany(v => neighbours.Faces(v)).Where(f => !beside.Contains(f))
+                            .SelectMany(f => neighbours.Edges(f)).Select(static e => (Shape)e));
+        Func<Point3D, bool>[] ends = [.. strips.Select(static s => PastEnds(s.Edge, s.Corner))];
+        foreach (Edge edge in shape.AllEdges())
+        {
+            if (known.Contains(edge) || Tool.Degenerated(edge) || (!made.IsRemoved(edge) && made.Modified(edge).Count == 0))
+            {
+                continue;
+            }
+            var curve = new EdgeCurveAdaptor(edge);
+            double a = curve.FirstParameter(), b = curve.LastParameter();
+            for (int i = 1; i < 16; i++)
+            {
+                Point3D at = curve.Value(a + (b - a) * i / 16);
+                if (ends.All(e => e(at)) && !(MeasureOperations.Distance(result, new MakeVertex(at).Vertex()).TryGetValue(out var off) && off.Value <= 10 * Tolerance))
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    // Whether a point is past either end of an edge: along a straight one, round an arc's axis; nothing is past the end of a whole circle
+    private static Func<Point3D, bool> PastEnds(Edge edge, Corner corner)
+    {
+        if (corner.Length > 0)
+        {
+            return p => new Vector3D(corner.Start, p).Dot(new Vector3D(corner.Along)) is var along && (along < -Tolerance || along > corner.Length + Tolerance);
+        }
+        var curve = new EdgeCurveAdaptor(edge);
+        double first = curve.FirstParameter(), half = (curve.LastParameter() - first) / 2;
+        if (curve.GetType() != CurveKind.Circle || half >= Math.PI - 1e-9)
+        {
+            return static _ => false;
+        }
+        Circle3D circle = curve.Circle();
+        Vector3D axis = new(circle.Axis.Direction), middle = new(circle.Origin, curve.Value(first + half));
+        return p =>
+        {
+            Vector3D from = new(circle.Origin, p);
+            from -= axis * from.Dot(axis);
+            return from.Magnitude > Tolerance && Math.Acos(Math.Clamp(from.Dot(middle) / (from.Magnitude * middle.Magnitude), -1, 1)) > half + Tolerance / from.Magnitude;
+        };
     }
 
     // How far from the edge a far edge of the face comes, over the edge's length, where that's within the contact; and whether it's the same all along
@@ -478,16 +546,17 @@ internal static partial class FilletLimits
             && (area is not { } more || Math.Abs(Integral.Area(result) - had - more) <= closeArea * over + 10 * Tolerance * Math.Sqrt(over) + 1e-10 * had);
     }
 
-    // The part and what was added to it as one, their faces and edges made one again where they join; or their faces alone where the edges can't be
+    // The part and what was added to it as one, their faces and edges made one again where they join, and those the caller split too, as only what
+    // a round takes from it is used; or their faces alone where the edges can't be
     private static Shape? Joined(Shape shape, List<Shape> pieces, out History? history)
     {
         try
         {
-            return Boolean(new EngineFuse(), shape, pieces, out history, simplify: true, keepSplits: true);
+            return Boolean(new EngineFuse(), shape, pieces, out history, simplify: true);
         }
         catch (Exception e) when (Refusal.IsFailure(e))
         {
-            return Boolean(new EngineFuse(), shape, pieces, out history, simplify: true, keepSplits: true, simplifyEdges: false);
+            return Boolean(new EngineFuse(), shape, pieces, out history, simplify: true, simplifyEdges: false);
         }
     }
 
@@ -530,8 +599,9 @@ internal static partial class FilletLimits
         History made = rounded.History.ToEngine();
         return [.. specs.Select((s, i) =>
         {
-            Face[] own = [.. made.Generated(images[i].Edge).Where(static f => f.Type == ShapeKind.Face).Select(static f => ShapeCasts.Face(f))];
-            return ((Shape)s.Edge, new Func<Face, bool>(face => !had.Contains(face) && own.Any(o => SharesPoint(face, o))));
+            (Face Face, Box Box)[] own = [.. made.Generated(images[i].Edge).Where(static f => f.Type == ShapeKind.Face).Select(static f => (ShapeCasts.Face(f), BoxOf(f)))];
+            return ((Shape)s.Edge, new Func<Face, bool>(face => !had.Contains(face) && BoxOf(face) is var box
+                && own.Any(o => box.Distance(o.Box) <= 10 * Tolerance && SharesPoint(face, o.Face))));
         })];
     }
 

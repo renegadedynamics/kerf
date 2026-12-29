@@ -1841,7 +1841,9 @@ their ends only at different places is past one at each. Past one or both, one t
 section beside the corner at an end of the edge (the part's end) is refused. A notch under the round, a hole or one with a shelf or floor left in it, is the round less the notch, with
 no warning unless the round cuts into the notch's floor (`fillet.through-wall`), and refused where something stands
 proud of the faces there. A pocket whose near wall runs along the edge counts as the face's end: `fillet.past-face-end`,
-its limit the wall's distance from the edge.
+its limit the wall's distance from the edge. In 0.15.0 the default
+will change: the face's far edge will stay where it is, and today's way, where it moves in, will be an option. A wall wide enough at one end of the edge only
+(2 to 6 wide, radius 4, say) is rounded rightly all along, but without the warning.
 
 **A chamfer stops where its edge ends.** Where that is at a wall, the wall's surface ends it; between two walls, the one
 the edge runs into most squarely. Beside some walls it can't be stopped yet, as one that reaches less far down beside the
