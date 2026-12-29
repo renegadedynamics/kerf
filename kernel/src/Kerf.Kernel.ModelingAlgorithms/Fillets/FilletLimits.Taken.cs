@@ -393,7 +393,7 @@ internal static partial class FilletLimits
         {
             if (!stops.TryGetValue(wedge, out Stop[]? own))
             {
-                stops[wedge] = own = Stops(neighbours, wedge, wedges, changed);
+                stops[wedge] = own = Stops(neighbours, wedge, wedges, changed, blend.Reaches.Where(r => r.Edge.IsSame(wedge.Edge)).Select(static r => r.Reach).DefaultIfEmpty(blend.Largest).Max());
             }
             foreach (Stop stop in own)
             {
@@ -692,7 +692,7 @@ internal static partial class FilletLimits
         }
     }
 
-    private static Stop[] Stops(Neighbours neighbours, Wedge wedge, Wedge[] wedges, Face[] changed)
+    private static Stop[] Stops(Neighbours neighbours, Wedge wedge, Wedge[] wedges, Face[] changed, double reach)
     {
         Kerf.Topology.Vertex[] vertices = [.. wedge.Edge.AllVertices()];
         if (vertices.Length < 2 || vertices[0].IsSame(vertices[1]))
@@ -729,8 +729,10 @@ internal static partial class FilletLimits
                     foreach (Face other in neighbours.Faces(edge).Where(f => !found.Contains(f)))
                     {
                         bool on = Turn(neighbours, edge) != 1 && among.Contains(other);
-                        // A gusset that starts at the edge's own end hides the end it stands on, which is the face behind it that the edge would end at without it
-                        if (on || Looks(other, out Point3D foot) && (foot - end).Magnitude <= 10 * Tolerance + Tool.Tolerance(vertex) + Tool.Tolerance(other))
+                        // A gusset that starts at the edge's own end hides the end it stands on, which is the face behind it that the edge would end at without it. It
+                        // comes by the end as near as the blend reaches: one further off, as a pocket's sloping floor, is only level with the end by chance (decision 95108)
+                        if (on || Looks(other, out Point3D foot) && (foot - end).Magnitude <= 10 * Tolerance + Tool.Tolerance(vertex) + Tool.Tolerance(other)
+                            && Distance(end, other) <= reach + 10 * Tolerance + Tool.Tolerance(other))
                         {
                             found.Add(other);
                             faces.Add((other, false, false));

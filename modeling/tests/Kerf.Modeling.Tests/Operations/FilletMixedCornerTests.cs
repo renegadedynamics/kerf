@@ -214,6 +214,29 @@ public class FilletMixedCornerTests
         Assert.Empty(Warned(made));
     }
 
+    // A block with a pocket whose floor slopes from 3 deep to 6: that floor, carried on, meets the top exactly at the block's two upright corners at x = 0, 10 from the pocket. A side of
+    // the pocket's rim and an upright chamfered together are each its own chamfer, and 22 of these 48 said that one ran on past its end (kernel decision 95108)
+    [Theory]
+    [InlineData(0.7)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void Two_outside_edges_far_apart_say_nothing_of_a_floor_that_is_level_with_an_end(double size)
+    {
+        Part part = Sloped();
+        foreach (Edge rim in new[] { At(part, new(10, 15, 20)), At(part, new(20, 15, 20)), At(part, new(15, 10, 20)), At(part, new(15, 20, 20)) })
+        {
+            foreach (Edge upright in new[] { At(part, new(0, 0, 10)), At(part, new(30, 0, 10)), At(part, new(0, 30, 10)), At(part, new(30, 30, 10)) })
+            {
+                Result<Part> made = Chamfer(part, [rim, upright], size);
+                Assert.Equal(-(rim.Length + upright.Length) * size * size / 2, Change(part, made), 1e-6);
+                Assert.DoesNotContain(made.Diagnostics, static d => d.Severity == Severity.Warning);
+            }
+        }
+    }
+
+    private static Part Sloped() => Block(0, 0, 0, 30, 30, 20) - Loft([new Polygon([new(10, 10, 17), new(20, 10, 14), new(20, 20, 14), new(10, 20, 17)]),
+        new Polygon([new(10, 10, 20), new(20, 10, 20), new(20, 20, 20), new(10, 20, 20)])]).Value.Part;
+
     // A box with a notch, every second edge rounded, which was refused: nine outside edges and two inside ones, with two corners of both kinds. By hand from the edges alone: where
     // two of a kind meet at a corner their rounds share r³(5/3 - pi/2), at five outside corners and the notch's own; and each corner of both kinds adds the bracket's
     // (8.584073 - 8.207517) / 8 of r³
