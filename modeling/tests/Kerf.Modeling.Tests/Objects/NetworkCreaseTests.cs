@@ -373,6 +373,32 @@ public class NetworkCreaseTests(ITestOutputHelper output)
 
     // ---- The smooth law ----
 
+    [Fact]
+    public void The_smooth_surface_is_proved_once_and_a_surface_not_the_same_is_proved_again()
+    {
+        var (sections, rails) = Nose(1);
+        int start = FaceFoldProof.s_proofs;
+        var network = NetworkSurface.Make(sections, rails).Value;
+        var surface = SurfaceOf(network);
+        // The proof made before the smooth surface took the creased one's place is the one its sheet needs (decision 95452)
+        Assert.Equal(1, FaceFoldProof.s_proofs - start);
+        var kept = Surfaces.Folds(surface, surface.Bounds);
+        Assert.Equal(1, FaceFoldProof.s_proofs - start);
+        // Another object, though equal, or another range of the same one, is proved afresh; and it says the same
+        var copy = new BSplineSurface(surface.ControlPoints, [.. surface.UKnots], [.. surface.VKnots], [.. surface.UMultiplicities], [.. surface.VMultiplicities], surface.UDegree, surface.VDegree);
+        var again = Surfaces.Folds(copy, copy.Bounds);
+        Assert.Equal(2, FaceFoldProof.s_proofs - start);
+        Assert.Equal(again.Value, kept.Value);
+        Assert.Equal(again.Diagnostics.Select(d => d.Code), kept.Diagnostics.Select(d => d.Code));
+        var (u, v) = surface.Bounds;
+        Assert.Equal(SurfaceFoldOutcome.Proved, Surfaces.Folds(surface, (u with { Maximum = Math.BitDecrement(u.Maximum) }, v)).Value.Outcome);
+        Assert.Equal(3, FaceFoldProof.s_proofs - start);
+        // A cancel is heard though nothing is left to prove
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+        Assert.ThrowsAny<OperationCanceledException>(() => Surfaces.Folds(surface, surface.Bounds, cancelled.Token));
+    }
+
     [Theory]
     [InlineData("hull", false, 3600)]
     [InlineData("hull", true, null)]
