@@ -388,6 +388,10 @@ internal static partial class FilletLimits
             }
             return "this edge";
         }
+        if (new EdgeCurveAdaptor(edges[0]) is var bent && bent.GetType() != CurveKind.Line) // the middle of its ends is off the edge
+        {
+            return $"the edge at {LocalFrame.Said(bent.Value((bent.FirstParameter() + bent.LastParameter()) / 2), Tidy)}";
+        }
         Point3D a = Tool.Pnt(ends[0]), b = Tool.Pnt(ends[1]);
         return $"the edge at {LocalFrame.Said(new Point3D((a.X + b.X) / 2, (a.Y + b.Y) / 2, (a.Z + b.Z) / 2), Tidy)}";
     }
