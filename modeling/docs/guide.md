@@ -2040,6 +2040,10 @@ A face beside the cut whose edge the cut ends on is a new face of the same shape
 Where a round face's seam lies makes no difference: one line along a tube doesn't divide its side, two do.
 Kerf looks for every crossing of free-form faces apart from the cut it makes, and refuses the split where it can't find them all. A cut thousands of times
 smaller than the faces can still be left out beside a good one where both faces are planes or round: a post of radius 1e-4 through a rod of radius 10 was.
+A face fitted closely to many points can take long and then be refused: a post through a sheet of 25 x 25 points took 22 to 28 s, and a sheet of 130 spans
+20 to 110 s. Fit such a face more loosely, or split it by curves drawn on it.
+To draft one side of a parting line, split the face there and draft that piece alone. A draft of all the pieces of a face together, or of whole faces
+beside a divided one, is refused today (`modeling.draft-failed`): draft first, and split after.
 
 `ExtendSheet(sheet, edge, distance)` moves a free edge of a sheet out, its face going on along its own surface: a
 cylinder's end along its axis, its side round it. It takes the edges all of whose points can go the same length: a

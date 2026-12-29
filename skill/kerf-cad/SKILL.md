@@ -115,7 +115,8 @@ Result<Sketch> longer = ExtendSheet(sheet, sheet.Edges().OrderBy(Axis3D.XAxis).L
   `TangentTo` asks only for tangency.
 - `ProjectedCurve.Make(curve, [faces])`, `SectionCurve.Make(faceA, faceB)` and `SectionCurve.FromViews(…)` make curves on
   faces, where faces meet, and from two views.
-- `SplitFaces(part, faces, by)` divides faces by curves lying on them or by another shape's faces where they meet, and
+- `SplitFaces(part, faces, by)` divides faces by curves lying on them or by another shape's faces where they meet (between planes
+  and round faces, a cut thousands of times smaller than they are can be left out beside a good one: count the faces), and
   `UntrimFace(sheet, face)` fills a face's holes along its surface (`UntrimFace(face)` on a copy of a solid's face).
 - `Openings(faces)` finds the holes left in a set of faces, `Enclose` sews faces into a solid, and `TangentChain(part,
   edge)` follows the smooth run of edges through one.

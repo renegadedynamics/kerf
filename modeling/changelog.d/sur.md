@@ -19,6 +19,8 @@
   crossing that all but touches itself (on a part of size 10, within about 1e-2); filling a hole that a seam crosses more
   than once, or a torus's over both its seams; splitting a loft that closes on itself without being periodic, solids of one
   part that share a face, a sheet extended by 5e8 or more, and faces of which part of the crossing isn't found.
+- **`Draft` refuses all the pieces of a split face together**, or whole faces beside a split one (`modeling.draft-failed`):
+  draft first, and split after. One piece alone, as one side of a parting line, drafts as it should.
 - **Limits that aren't refused:** a cut thousands of times smaller than the faces can be left out beside a good one, where both
   faces are planes or round (a post of radius 1e-4 through a rod of radius 10); and `limit` can be too long, by the
   distance between them, where a revolved curve meets its axis twice within about a thousandth of its size.

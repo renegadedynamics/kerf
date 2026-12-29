@@ -1,4 +1,5 @@
 using Kerf.Construction;
+using Kerf.Drawing;
 using Kerf.Geometry;
 using Kerf.Topology;
 using static Kerf.Modeling.Operations;
@@ -670,23 +671,123 @@ public class SurfaceOperationsTests
         }
     }
 
-    // The edges a split makes inside a smooth face are smooth ones: a draft goes on over them as over the whole face, and what doesn't ask is as it was
-    [Fact]
-    public void A_split_part_drafts_as_the_whole_one()
+    private static readonly Frame3D Ground = new(new Point3D(0, 0, 0), new Direction3D(0, 0, 1));
+    private static bool Stands(Face f) => Math.Abs(f.NormalAt(f.Center()).Z) < 0.5;
+    private static bool IsRound(Face f) => f.GeometryKind != GeometryKind.Plane;
+    private static Sketch Sheet(double x, double y, double z, double aboutX = 0, double aboutY = 0, double aboutZ = 0) =>
+        At(x, y, z) * (Placement.Rotation(Angle.FromDegrees(aboutX), Angle.FromDegrees(aboutY), Angle.FromDegrees(aboutZ)) * (Sketch)new Rectangle(1000, 1000));
+
+    // One side of a parting line drafted, the other left as it was: a draft goes on over an edge marked smooth, so the cut's edges aren't
+    // marked so. With the mark every piece leaned, in silence (12000 for 11980.3471 in the first case)
+    [Theory]
+    [InlineData(40, 30, 10, 5, 3)]
+    [InlineData(40, 30, 10, 3, 3)]
+    [InlineData(40, 30, 10, 7.5, 1)]
+    [InlineData(25, 60, 20, 8, 5)]
+    [InlineData(400, 300, 100, 35, 10)]
+    [InlineData(4, 3, 1, 0.4, 0.5)]
+    public void A_draft_of_one_piece_of_a_split_face_leans_that_piece_alone(double length, double width, double height, double cut, double degrees)
     {
-        Part Drafted(Part p) => Get(Draft(p, p.Faces().Where(f => Math.Abs(f.NormalAt(f.Center()).Z) < 0.5), new Frame3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), Angle.FromDegrees(3)));
-        Sketch Level(double z) => At(0, 0, z) * (Sketch)new Rectangle(100, 100);
-        Sketch upright = At(20, 0, 0) * (Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(90), Angle.FromDegrees(0)) * (Sketch)new Rectangle(100, 100));
+        Part block = new Box(length, width, height, align: Align.Minimum);
+        Part split = Get(SplitFaces(block, [block.Faces().MaxBy(f => f.Center().X)], Sheet(length, 0, cut)));
+        Face[] ends = [.. split.Faces().Where(f => f.Center().X > length - 1e-9).OrderBy(f => f.Center().Z)];
+        Assert.Equal(2, ends.Length);
+        double tangent = Math.Tan(degrees * Math.PI / 180);
+        foreach (int way in new[] { 1, -1 })
+        {
+            foreach ((Face piece, double tall, int sign) in new[] { (ends[0], cut, 1), (ends[1], height - cut, -1) })
+            {
+                Part drafted = Get(Draft(split, [piece], new Frame3D(new Point3D(0, 0, cut), new Direction3D(0, 0, 1)), Angle.FromDegrees(way * degrees)));
+                Assert.True(drafted.IsValid);
+                Assert.Equal(1, (block.Volume + way * sign * width * tall * tall * tangent / 2) / drafted.Volume, 1e-9);
+            }
+        }
+    }
+
+    // All the pieces of a face drafted at once are refused by the draft, never built wrong; drafted before it is split, the part is right
+    [Theory]
+    [InlineData("top halved, sides whole")]
+    [InlineData("levelled")]
+    [InlineData("tilted")]
+    [InlineData("rod levelled")]
+    [InlineData("rod halved")]
+    [InlineData("rod, lid and side")]
+    [InlineData("tube halved")]
+    [InlineData("in three")]
+    [InlineData("in five")]
+    [InlineData("rod in four")]
+    public void A_draft_of_all_pieces_of_a_split_face_is_refused(string which)
+    {
+        Part box = At(0, 0, 10) * (Part)new Box(20, 16, 20);
+        var upright = new Alignment(Align.Center, Align.Center, Align.Minimum);
+        Part rod = new Cylinder(10, 20, align: upright), turned = Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(0), Angle.FromDegrees(25)) * rod;
+        Part tube = Get(rod.Subtract(At(0, 0, -1) * (Part)new Cylinder(6, 30, align: upright)));
+        (Part Whole, Func<Face, bool> Cut, Sketch[] By) given = which switch
+        {
+            "top halved, sides whole" => (box, f => !Stands(f) && f.Center().Z > 10, [Sheet(1, 0, 0, 0, 90)]),
+            "levelled" => (box, _ => true, [Sheet(0, 0, 7)]),
+            "tilted" => (box, _ => true, [Sheet(0, 0, 10, 20, 15)]),
+            "rod levelled" => (turned, IsRound, [Sheet(0, 0, 7)]),
+            "rod halved" => (turned, IsRound, [Sheet(0, 0, 7, 90)]),
+            "rod, lid and side" => (rod, _ => true, [Sheet(0, 0, 7, 90, 0, 30)]),
+            "tube halved" => (tube, _ => true, [Sheet(0, 0, 7, 90, 0, 30)]),
+            "in three" => (box, Stands, [Sheet(0, 0, 6), Sheet(0, 0, 13)]),
+            "in five" => (box, Stands, [Sheet(0, 0, 4), Sheet(0, 0, 8), Sheet(0, 0, 12), Sheet(0, 0, 16)]),
+            _ => (rod, IsRound, [Sheet(0, 0, 6), Sheet(0, 0, 13), Sheet(0, 0, 7, 90, 0, 30)]),
+        };
+        (Part whole, Func<Face, bool> cut, Sketch[] by) = given;
+        Part Cut(Part p) => by.Aggregate(p, (now, sheet) => Get(SplitFaces(now, now.Faces().Where(cut), sheet)));
+        Result<Part> Drafted(Part p) => Draft(p, p.Faces().Where(Stands), Ground, Angle.FromDegrees(3));
+
+        Result<Part> after = Drafted(Cut(whole));
+        Assert.False(after.IsSuccess);
+        Assert.Equal(ModelingDiagnostics.DraftFailed, after.Error!.Code);
+        Part before = Get(Drafted(whole)), both = Cut(before);
+        Assert.True(both.IsValid);
+        Assert.Equal(before.Volume, both.Volume, 1e-6);
+        Assert.Equal(Cut(whole).Faces().Count, both.Faces().Count);
+    }
+
+    // The line a cut makes is drawn as an edge, not as a seam
+    [Fact]
+    public void A_cut_is_drawn_sharp()
+    {
+        Part block = Block(), rod = new Cylinder(10, 20);
+        foreach ((Part whole, Part split) in new[]
+        {
+            (block, Get(SplitFaces(block, block.Faces().Where(Stands), Sheet(0, 0, 5)))),
+            (block, Get(SplitFaces(block, [Top(block)], Of(Ring(20, 15, 10, 4))))),
+            (rod, Get(SplitFaces(rod, rod.Faces().Where(IsRound), Sheet(0, 0, 3)))),
+        })
+        {
+            Edge[] made = [.. split.Edges().Where(e => !e.IsDegenerate && !whole.Edges().Any(o => !o.IsDegenerate && o.DistanceTo(e.PositionAt(0.3)) < 1e-6 && o.DistanceTo(e.PositionAt(0.6)) < 1e-6))];
+            Assert.NotEmpty(made);
+            foreach (HiddenLineMethod method in new[] { HiddenLineMethod.Exact, HiddenLineMethod.Polygonal })
+            {
+                var lines = Get(((Shape)split).ProjectLines(Camera.Isometric, new DrawingOptions { Method = method })).Edges;
+                foreach (Edge edge in made)
+                {
+                    var drawn = lines.Where(l => l.Source.IsSame(edge)).ToArray();
+                    Assert.NotEmpty(drawn);
+                    Assert.All(drawn, l => Assert.Equal(LineKind.Sharp, l.Kind));
+                }
+            }
+        }
+    }
+
+    // What doesn't ask how a cut's edge is marked gives the unsplit part's result
+    [Fact]
+    public void A_split_part_is_filleted_chamfered_and_hollowed_as_the_whole_one()
+    {
         Part block = Block(), rod = At(20, 0, 0) * (Part)new Cylinder(10, 20, align: new Alignment(Align.Center, Align.Center, Align.Minimum));
         foreach ((Part whole, Part split) in new[]
         {
-            (block, Get(SplitFaces(block, [Top(block)], upright))),
-            (block, Get(SplitFaces(block, block.Faces().Where(f => Math.Abs(f.NormalAt(f.Center()).Z) < 0.5), Level(5)))),
-            (rod, Get(SplitFaces(rod, rod.Faces().Where(f => f.GeometryKind != GeometryKind.Plane), Level(8)))),
-            (rod, Get(SplitFaces(rod, rod.Faces().Where(f => f.GeometryKind != GeometryKind.Plane), upright))),
+            (block, Get(SplitFaces(block, [Top(block)], Sheet(20, 0, 0, 0, 90)))),
+            (block, Get(SplitFaces(block, block.Faces().Where(Stands), Sheet(0, 0, 5)))),
+            (rod, Get(SplitFaces(rod, rod.Faces().Where(IsRound), Sheet(0, 0, 8)))),
+            (rod, Get(SplitFaces(rod, rod.Faces().Where(IsRound), Sheet(20, 0, 0, 0, 90)))),
         })
         {
-            Assert.Equal(Drafted(whole).Volume, Drafted(split).Volume, 1e-4);
             Assert.Equal(Get(Hollow(whole, -1)).Volume, Get(Hollow(split, -1)).Volume, 1e-4);
             Edge rim = whole.Edges().Where(e => !e.IsDegenerate).MaxBy(e => e.Center().Z);
             Edge[] same = [.. split.Edges().Where(e => !e.IsDegenerate && rim.DistanceTo(e.Center()) < 1e-6 && rim.DistanceTo(e.PositionAt(0.2)) < 1e-6)];
@@ -715,7 +816,7 @@ public class SurfaceOperationsTests
         if (made.IsSuccess)
             Assert.Equal(6, made.Value.Faces().Count);
         else
-            Assert.True(made.Error!.Code == ModelingDiagnostics.NotSplit || made.Error.Code.Value == "kerf.invalid-result", made.Error.ToString());
+            Assert.Equal(ModelingDiagnostics.NotSplit, made.Error!.Code);
     }
 
     // Nor is a crossing that was found whole taken for a lost one: free-form sheets by a level plane, with the pieces a fine grid counts

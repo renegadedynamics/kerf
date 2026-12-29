@@ -89,10 +89,10 @@ public static class FaceSplits
         // failure, and here a cut that doesn't reach
         double given = tools.Select(static t => t.Tolerance).Concat(lines.Select(static l => l.Tolerance)).Max();
         Edge[] crossings = [], drawn = [];
-        bool touching = false;
+        bool touching = false, inPieces = false;
         if (tools.Length > 0)
         {
-            Result<ShapeWithHistory<Shape>> section = Crossed(chosen, tools, on, lines.Length > 0 ? Compound.Create(tools.Select(static f => (Shape)f)) : by, given);
+            Result<ShapeWithHistory<Shape>> section = Crossed(chosen, tools, on, lines.Length > 0 ? Compound.Create(tools.Select(static f => (Shape)f)) : by, given, out inPieces);
             if (!section.TryGetValue(out ShapeWithHistory<Shape>? met) && section.Error?.Code != BooleanDiagnostics.EmptyResult)
             {
                 return section;
@@ -167,6 +167,12 @@ public static class FaceSplits
         Result<ShapeWithHistory<Shape>> splitting = Apiece(shape, chosen, cut, onSeams);
         if (!splitting.TryGetValue(out ShapeWithHistory<Shape>? built))
         {
+            if (inPieces && splitting.Error?.Code == DiagnosticCode.InvalidResult)
+            {
+                // Of a crossing in many short parts, on a face fitted closely to many points
+                return Refused($"The face at {At(chosen[cut[0].Faces[0]])} can't be split so: all of the crossing was found, but only in {cut.Count} short parts, from smaller pieces of the faces, "
+                               + "and the face divided by them isn't valid. A face fitted to many points does this: fit it more loosely, with fewer poles, or split it by curves drawn on it.", [.. chosen, by]);
+            }
             return splitting;
         }
         var warnings = new List<Diagnostic>(splitting.Diagnostics);
@@ -196,7 +202,6 @@ public static class FaceSplits
             built = joined;
         }
 
-        built = Smoothed(built, cut);
         Diagnostic? problem = Problem(shape, all, chosen, places, cut, onSeams, built, out List<int> whole);
         problem ??= Validity.Problem(built.Shape, "The split shape");
         // Without a solid there is no volume, and the faces' areas have been compared already
@@ -225,8 +230,9 @@ public static class FaceSplits
 
     // Where the tools' faces meet the faces given, and all of it: looked for apart from the section, which is made from meshes of free-form
     // faces and can miss a loop whole. What it missed it finds between smaller pieces of them, which are meshed more finely (decision 89504)
-    private static Result<ShapeWithHistory<Shape>> Crossed(List<Face> chosen, Face[] tools, Shape[] on, Shape by, double given)
+    private static Result<ShapeWithHistory<Shape>> Crossed(List<Face> chosen, Face[] tools, Shape[] on, Shape by, double given, out bool inPieces)
     {
+        inPieces = false;
         var search = new CrossingSearch(MostWork);
         Result<ShapeWithHistory<Shape>>? kept = null;
         Point3D? lost = null;
@@ -265,6 +271,7 @@ public static class FaceSplits
             }
             if (missed is null)
             {
+                inPieces = own * others > 1;
                 kept ??= section;
                 if (!found.Any(e => chosen.Any(f => IsRough(e, given, f))))
                 {
@@ -340,16 +347,6 @@ public static class FaceSplits
 
         // Not at the middle, where what is even about it crosses it
         double[] Between(double from, double to) => [.. Enumerable.Range(0, count + 1).Select(k => from + (to - from) * (k == 0 ? 0 : k == count ? 1 : (k + 0.137) / count))];
-    }
-
-    // The edges the cut made marked smooth where the pieces beside them carry on into each other, as fillets' and sweeps' are: drafts and
-    // offsets go on over such an edge
-    private static ShapeWithHistory<Shape> Smoothed(ShapeWithHistory<Shape> built, List<(Edge Edge, List<int> Faces)> cut)
-    {
-        Shape[] made = [.. cut.SelectMany(c => built.History.Modified(c.Edge) is { Count: > 0 } images ? images : [c.Edge])];
-        Shape result = Kerf.Engine.Construction.Library.BrepLibrary.RegularityEncoded(built.Shape, made, out Kerf.Engine.Topology.History marked);
-        result.TShape()?.FreezeGraph();
-        return new ShapeWithHistory<Shape>(result, built.History.Then(ShapeHistory.FromEngine(marked)));
     }
 
     // The shape split by the cut, each body of it that a cut is on apart from the others. Bodies that only touch share no edge or corner, and

@@ -17,6 +17,10 @@ public static partial class Operations
     /// doesn't divide its side, and two do. Where free-form faces cross, all of the crossing is looked for apart from the cut, and
     /// a split that would leave some out is refused; between planes and round faces, a cut thousands of times smaller than they are
     /// can be left out beside a good one.
+    /// <para>
+    /// To draft one side of a parting line, split the face there and draft that piece. A draft of all the pieces of a face together, or
+    /// of whole faces beside a divided one, is refused today (<see cref="ModelingDiagnostics.DraftFailed"/>): draft first, and split after.
+    /// </para>
     /// </remarks>
     /// <param name="target">The part.</param>
     /// <param name="faces">The faces to divide.</param>
