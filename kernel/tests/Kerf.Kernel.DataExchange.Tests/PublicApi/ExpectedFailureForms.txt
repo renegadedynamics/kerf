@@ -178,7 +178,7 @@ round edge 4 TryGetCurveOnFace | ok [3.4641016151377215, 8] (6.283185307179586, 
 round edge 4 TryGetCurveOnPlane | ok [3.4641016151377215, 8] (1.2110424078476574, -0.40429851597509125)
 round edge 4 ParameterAtLength | ok 7.6
 round FilletRadiusBound | ok null
-round ChamferDistanceBound | ok null
+round ChamferDistanceBound | ok 4.5358983849 1E-07
 round OpenBoundaries | ok 0: 
 round ConnectEdges | ok 2: 8 1
 round ModelNode.ToShape | ok 3 faces 9 edges
