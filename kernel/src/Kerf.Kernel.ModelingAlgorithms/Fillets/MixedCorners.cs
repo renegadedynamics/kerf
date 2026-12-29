@@ -60,9 +60,11 @@ internal static class MixedCorners
 
     private static Diagnostic Warning(Corner corner, string what)
     {
+        // A chamfer's whole corner is a face across the ends of the three, which lie in one plane only where the faces there are square to one another
+        string all = what == "chamfer" ? "gives a small face across the corner instead, flat where the faces there are square to one another" : "usually gives the exact one";
         return Diagnostic.Warning(FilletDiagnostics.CornerPatched,
                 $"The {what}'s corner at {LocalFrame.Said(corner.At.Point, static c => c.ToString("G6", CultureInfo.InvariantCulture))}, {Meets}, "
-                + $"is filled with a smooth patch, which isn't the exact shape. The {what}s along the edges are right. Taking all of the corner's edges together usually gives the exact one.")
+                + $"is filled with a smooth patch, which isn't the exact shape. The {what}s along the edges are right. Taking all of the corner's edges together {all}.")
             .WithShapes([corner.At, .. corner.Convex, .. corner.Concave]);
     }
 }

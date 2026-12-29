@@ -1985,7 +1985,9 @@ edge is tangent to it: the ball rolls out over the front edge's round. A chamfer
 chamfer, as the short edge there turns a corner and wasn't asked for. Only the edges asked for are blended. Where the ball would run on along another, as from a boss's upright and one side of its foot to the
 foot's other side, where a radius varies, or where the two steps can't be built, the corner is filled with a smooth
 patch between the two instead. That isn't the exact shape, and the result carries the warning `fillet.corner-patched`
-with the corner's place (this one has no `off`). Taking all of the corner's edges together usually gives the exact one.
+with the corner's place (this one has no `off`). Taking all of the corner's edges together usually gives the exact one for a fillet; for a
+chamfer it gives a small face across the corner, flat where the faces there are square to one another and curved where
+one leans.
 
 **Chamfers at their limit where faces close to a point or a line** are built on a box, a prism or any convex solid of
 flat faces, for one length on both faces: a 10 mm cube with every edge chamfered 5 is the octahedron of its faces'

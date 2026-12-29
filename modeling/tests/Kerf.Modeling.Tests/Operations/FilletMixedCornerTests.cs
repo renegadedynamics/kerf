@@ -160,6 +160,23 @@ public class FilletMixedCornerTests
         Assert.Empty(Warned(other));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_order_edges_are_picked_in_doesnt_matter(bool chamfer)
+    {
+        Part part = Bracket(75);
+        Edge root = Root(part), front = Front(part), back = Along(part, p => Math.Abs(p.Y - 30) < 1e-6 && Math.Abs(p.Z) < 1e-6 && p.X > -1e-6);
+        Edge[][] orders = [[root, front, back], [root, back, front], [front, root, back], [front, back, root], [back, root, front], [back, front, root]];
+        double first = Change(part, Blend(part, chamfer, 2, orders[0]));
+        foreach (Edge[] order in orders)
+        {
+            Result<Part> made = Blend(part, chamfer, 2, order);
+            Assert.Equal(first, Change(part, made), 1e-6);
+            Assert.Empty(Warned(made));
+        }
+    }
+
     // The ball would run on round the other side of the foot, which wasn't asked for: that corner stays a patch, and the side stays sharp
     [Fact]
     public void An_inside_edge_not_asked_for_stays_sharp_and_the_corner_is_warned_of()
