@@ -257,9 +257,15 @@ public class FilletCarriedOnTests
         // An angle bracket 3 thick: the round of 4.5 on the upright's outer edge goes on past the wall, over the start of the foot's front edge
         Part bracket = Block(0, 0, 0, 40, 20, 3) + Block(0, 0, 0, 3, 20, 18);
         Edge upright = At(bracket, 0, 0, 10), foot = At(bracket, 20, 0, 3);
-        Assert.True(Fillet(bracket, [upright], 4.5).IsSuccess);
-        Assert.True(Fillet(bracket, [foot], 4.5).IsSuccess);
-        Assert.True(Fillet(bracket, [upright, foot], 4.5).IsFailure);
+        Result<Part> made = Fillet(bracket, [upright, foot], 4.5);
+
+        // Each takes what it takes alone, and what both take, in the bracket's corner, goes once
+        Part one = bracket - Fillet(bracket, [upright], 4.5).Value, other = bracket - Fillet(bracket, [foot], 4.5).Value;
+        double both = (one & other).Volume;
+        Assert.InRange(both, 0.3, 0.5);
+        Right(made, bracket.Volume - one.Volume - other.Volume + both);
+        Assert.Equal(232.0184, bracket.Volume - made.Value.Volume, 1e-3);
+        Assert.True(PastEnd(made));
     }
 
     [Fact]
