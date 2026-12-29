@@ -1240,7 +1240,7 @@ public static class FilletOperations
             Result<ShapeWithHistory<Shape>> chamfered = Chamfered(solid, given, faces, () => cut = true);
             using Cancellation.Scope heeded = Cancellation.Enter(Cancellation.Effective(cancellationToken)); // for the checks, as a fillet's
             Result<ShapeWithHistory<Shape>> held = Held(given, chamfered, cut);
-            return options.CheckResult && FilletLimits.RegionAsked(solid, given, held) is { } otherwise ? ByRegion(otherwise) : held;
+            return !options.CheckResult ? held : FilletLimits.SayingOpened(solid, given, FilletLimits.RegionAsked(solid, given, held) is { } otherwise ? ByRegion(otherwise) : held);
 
             Result<ShapeWithHistory<Shape>> Held(EdgeChamfer[] given, Result<ShapeWithHistory<Shape>> made, bool cut) => !options.CheckResult ? made
                 : FilletLimits.WithFeatures(solid, made, new FilletLimits.Asked(
