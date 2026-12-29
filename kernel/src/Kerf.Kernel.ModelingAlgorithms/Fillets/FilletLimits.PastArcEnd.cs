@@ -20,6 +20,11 @@ internal static partial class FilletLimits
     /// </summary>
     private static Diagnostic? PastArcEnd(Shape shape, ShapeWithHistory<Shape> made, Asked blend)
     {
+        // A round whose radius varies isn't a surface turned about the axis, and is measured against its own ball elsewhere
+        if (blend.ReachesOf is RoundKind round && round.Edges.Any(static e => e.Varies))
+        {
+            return null;
+        }
         Neighbours? read = null, after = null;
         HashSet<Shape>? accounted = null;
         foreach (Edge arc in shape.AllEdges())
@@ -48,8 +53,9 @@ internal static partial class FilletLimits
                     bool wall = before.Edges(end).Any(e => Turn(before, e) > 0);
                     return Diagnostic.Warning(FilletDiagnostics.PastArcEnd,
                         $"The {blend.What} with a {SizeName(blend)} of {blend.Largest:G6} on {Edges(blend.Edges)} runs on straight past the end of an arc, at {At(Tool.Pnt(end))}, "
-                        + $"where it should go on round, and leaves material there. {(wall ? $"A smaller {SizeName(blend)} may go round" : $"Use a {SizeName(blend)} below the depth of the cut the arc ends at")}, or "
-                        + $"{(blend.What == "chamfer" ? "chamfer" : "round")} the edge before {(wall ? "adding the wall the arc ends at" : "making that cut")}.").WithShapes([arc]);
+                        + $"and not on round it, so it takes less there than the {blend.What} made before the {(wall ? "wall was added" : "cut was made")} that the arc ends at. "
+                        + $"Make it before that, or use a {(wall ? $"smaller {SizeName(blend)}" : $"{SizeName(blend)} below the cut's depth")}.")
+                        .WithShapes([arc]);
                 }
             }
 

@@ -79,7 +79,7 @@ public class PastArcEndTests
         Assert.True(took < right * 0.9995, $"took {took:F4} of {right:F4}");
         Diagnostic one = Assert.Single(said);
         Assert.Equal(Severity.Warning, one.Severity);
-        Assert.Contains("runs on straight past the end of an arc", one.Message);
+        Assert.Contains("runs on straight past the end of an arc, at (", one.Message);
         Assert.Equal(ShapeKind.Edge, Assert.Single(one.Shapes).Type);
     }
 
