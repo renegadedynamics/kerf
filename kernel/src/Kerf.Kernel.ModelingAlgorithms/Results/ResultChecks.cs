@@ -66,11 +66,6 @@ public sealed record GeneralCheck(DiagnosticCode Code, CheckOutcome Outcome, Fig
 /// </remarks>
 public static class ResultChecks
 {
-    // The loosest edge or corner a result may have, as a share of its size and against its inputs' loosest (decision 88202): on
-    // the right results tried none came near either, and the faults it is for were 20 to 1,000 times past both
-    private const double LooseShare = 1e-3;
-    private const double LooseGrowth = 10;
-
     /// <summary>Makes the general checks of <paramref name="result"/>.</summary>
     /// <param name="result">What an operation made.</param>
     /// <param name="inputs">What it was made from: a fault one of them already had is reported as a warning, not as the operation's
@@ -268,9 +263,6 @@ public static class ResultChecks
         return false;
     }
 
-    /// <summary>What the general check of the tolerance says of a result, made from the input: null where it passes.</summary>
-    internal static Diagnostic? GrownTolerance(Shape result, Shape input) => Tolerance(result, [input], Validity.LargestTolerance(result)).Diagnostic;
-
     // The loosest edge or corner against the size and the inputs'. The size and the inputs are only measured for a loose one
     private static GeneralCheck Tolerance(Shape result, Shape[] inputs, double loosest)
     {
@@ -285,28 +277,11 @@ public static class ResultChecks
         {
             return NotRun(DiagnosticCode.ToleranceGrown, "it has no edges");
         }
-        double inputsLoosest = Tolerances.Linear;
-        if (loosest <= LooseGrowth * inputsLoosest)
-        {
-            return passed;
-        }
-        inputsLoosest = inputs.Select(Validity.LargestTolerance).Append(inputsLoosest).Max();
-        // The box of the corners is no larger than the shape's, and costs next to nothing where a fitted surface's box doesn't
-        if (loosest <= LooseGrowth * inputsLoosest || loosest <= LooseShare * CornerSpan(result))
-        {
-            return passed;
-        }
-        BoundingBox box;
-        try
-        {
-            // The loose box, which is never measured from a mesh: one a little large only lets a little more pass
-            box = result.BoundsOrThrow(optimal: false);
-        }
-        catch (Exception e) when (ExpectedFailures.Is(e) || Refusal.IsFailure(e))
+        if (Validity.IsLoose(result, inputs, loosest, out double inputsLoosest) is not { } loose)
         {
             return new GeneralCheck(DiagnosticCode.ToleranceGrown, CheckOutcome.Undecided, null, "the result's size couldn't be measured");
         }
-        if (box.IsEmpty || loosest <= LooseShare * box.Minimum.DistanceTo(box.Maximum))
+        if (!loose)
         {
             return passed;
         }
@@ -316,15 +291,5 @@ public static class ResultChecks
                     $"The result's edges and corners meet its faces only to within {loosest:G3}, where those of what it was made from do to {inputsLoosest:G3}: a Boolean or a measure of it is sure only to that, and it may be wrong there."))
                 .WithValue("largest", loosest).WithValue("inputs", inputsLoosest),
         };
-    }
-
-    private static double CornerSpan(Shape shape)
-    {
-        BoundingBox box = BoundingBox.Empty;
-        for (var corners = new Explorer(shape, ShapeKind.Vertex); corners.More(); corners.Next())
-        {
-            box = box.Including(Tool.Pnt((Vertex)corners.Current()));
-        }
-        return box.IsEmpty ? 0 : box.Minimum.DistanceTo(box.Maximum);
     }
 }

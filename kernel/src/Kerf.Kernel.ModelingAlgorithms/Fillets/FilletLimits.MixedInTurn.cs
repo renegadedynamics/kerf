@@ -5,7 +5,6 @@ using Kerf.Engine.Fillets.Api;
 using Kerf.Engine.Fillets.Data;
 using Kerf.Engine.Foundation;
 using Kerf.Engine.Topology;
-using Kerf.Healing;
 using Kerf.Topology;
 
 namespace Kerf.Fillets;
@@ -196,7 +195,7 @@ internal static partial class FilletLimits
                 }
             }
             if (build(current, next) is not { IsSuccess: true } done || done.Value.Shape.AllSolids().Length != shape.AllSolids().Length
-                || ResultChecks.GrownTolerance(done.Value.Shape, shape) is not null
+                || Validity.IsLoose(done.Value.Shape, [shape], Validity.LargestTolerance(done.Value.Shape), out _) is true
                 || done.Diagnostics.Any(d => MixedCorners.IsMixed(d) && !left.Exists(v => v.Point.DistanceTo(ShapeCasts.Vertex(d.Shapes[0]).Point) < Tolerance)))
             {
                 return null;
@@ -212,6 +211,13 @@ internal static partial class FilletLimits
                 history.Merge(made, keepsMakers: true);
             }
             current = done.Value.Shape;
+        }
+
+        // However it was built, no edge that wasn't asked for, nor runs on from one that was, is blended
+        var blended = new HashSet<Shape>(along.SelectMany(static a => a).Select(static e => (Shape)e), ShapeHasher.Instance);
+        if (shape.AllEdges().Any(e => !blended.Contains(e) && history!.Generated(e).Any(static f => f.Type == ShapeKind.Face)))
+        {
+            return null;
         }
         Shape result = current;
         return new EngineOutcome(true, () => result, history!, Valid: true, Warnings: [.. warnings]);

@@ -190,6 +190,22 @@ public class FilletMixedCornerTests
         Assert.Equal(Change(part, made), Change(part, Chamfer(part, [front, root], 2)), 1e-6);
     }
 
+    // A box with a notch, every second edge rounded, which was refused: nine outside edges and two inside ones, with two corners of both kinds. By hand from the edges alone: where
+    // two of a kind meet at a corner their rounds share r³(5/3 - pi/2), at five outside corners and the notch's own; and each corner of both kinds adds the bracket's
+    // (8.584073 - 8.207517) / 8 of r³
+    [Theory]
+    [InlineData(0.5)]
+    [InlineData(1)]
+    public void A_notched_boxs_every_second_edge_is_rounded(double radius)
+    {
+        Part part = Block(-10, -10, -6, 10, 10, 6) - Block(1, 1, -2, 13, 13, 10);
+        Edge[] picked = [.. part.Edges().Where((_, i) => i % 2 == 0)];
+        double cube = radius * radius * radius, shared = cube * ((5 / 3.0) - (Math.PI / 2));
+        Result<Part> made = Fillet(part, picked, radius);
+        Assert.Equal(picked.Sum(e => Change(part, Fillet(part, [e], radius))) + (4 * shared) + (2 * cube * (8.584073 - 8.207517) / 8), Change(part, made), 1e-4 * cube);
+        Assert.Empty(Warned(made));
+    }
+
     // The ball would run on round the other side of the foot, which wasn't asked for: that corner stays a patch, and the side stays sharp
     [Fact]
     public void An_inside_edge_not_asked_for_stays_sharp_and_the_corner_is_warned_of()
