@@ -7,6 +7,9 @@
 - A face is judged along the edge itself, not past its ends. An acute corner has room; a corner that is broken has it too where the side beyond the break turns
   away from the edge by 45 degrees or more, and a sharper corner, broken, has run out. At a hole the face has run out only where the chamfer's contact is off it for
   more than half of its length.
+- Edges the chamfer runs on to are judged with those asked, also for two unequal lengths or an angle. **Not judged**, and built or refused as before: modes other than
+  `ByDistances`, `CheckResult` off, edges other than lines, circles and arcs, faces other than planes, cylinders and cones, some chamfers by an angle, and what lies past a
+  seam that a face carries on smoothly over (decision 89621).
 - **A slot or a hole that breaks out through the end of the part beside the edge** runs the face out too, but where a hole's side turns away from the edge by 45 degrees or more there.
 - **With `Continue`, chamfers of two lengths that meet, on ends that lean and on faces shared by two of them go on past a face's end too**, which were refused.
 - **Past a face that ends at a concave edge within its reach a chamfer is refused whatever the option says**, with the most that fits. 0.13.1 built these, cut off at

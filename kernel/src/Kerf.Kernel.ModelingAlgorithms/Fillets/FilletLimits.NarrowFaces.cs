@@ -1,6 +1,7 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using Kerf.Construction;
+using Kerf.Engine.Fillets.Api;
 using Kerf.Engine.Foundation;
 using Kerf.Engine.Meshing.Tools;
 using Kerf.Engine.Topology;
@@ -44,7 +45,7 @@ internal static partial class FilletLimits
     /// <summary>A chamfer one of whose faces is too narrow for it.</summary>
     /// <param name="Edge">The chamfered edge.</param>
     /// <param name="Face">The face beside it that runs out.</param>
-    /// <param name="Spec">Which of the chamfers asked, or -1 for one that runs on from them.</param>
+    /// <param name="Spec">Which of the chamfers asked, also where it's on an edge that one runs on to.</param>
     /// <param name="Length">The length asked on that face.</param>
     /// <param name="Limit">The most that length can be; for a chamfer by an angle whose other face runs out, the most its distance can be.</param>
     /// <param name="From">Where along the edge the face starts to run out.</param>
@@ -53,7 +54,8 @@ internal static partial class FilletLimits
     /// <param name="What">The face, as a message says it.</param>
     /// <param name="Walled">Whether it runs out at a concave edge somewhere, against what stands there.</param>
     /// <param name="PerDistance">For a chamfer by an angle, the length on that face for each unit of its distance; otherwise nought.</param>
-    internal sealed record Narrow(Edge Edge, Face Face, int Spec, double Length, double Limit, Point3D From, Point3D To, Edge? Opposite, string What, bool Walled, double PerDistance);
+    /// <param name="OnReference">Whether the length is the chamfer's first, on its reference face.</param>
+    internal sealed record Narrow(Edge Edge, Face Face, int Spec, double Length, double Limit, Point3D From, Point3D To, Edge? Opposite, string What, bool Walled, double PerDistance, bool OnReference);
 
     /// <summary>What the faces beside a chamfer's edges have room for.</summary>
     /// <param name="Narrow">The first chamfer a face is too narrow for, with the most that fits; null where all have room.</param>
@@ -72,8 +74,7 @@ internal static partial class FilletLimits
         try
         {
             var neighbours = new Neighbours(shape);
-            (EdgeChamfer[] all, Face[] faces) = RunOn(neighbours, specs) && WithChains(shape, specs, referenceFaces) is { } chains ? chains : (specs, referenceFaces);
-            List<FaceStrip> strips = Strips(neighbours, all, faces);
+            List<FaceStrip> strips = Strips(neighbours, specs, RunOn(neighbours, specs) ? AlongChains(shape, neighbours, specs, referenceFaces) : [.. specs.Select((s, i) => (s.Edge, i, referenceFaces[i]))]);
             Edge[] walls = [.. strips.Where(static s => s.ThroughWall()).SelectMany(static s => s.Chart.Edges)];
             if (strips.Count == 0 || FirstOut(strips, static s => s.Asked, slack: true) is not { } found)
             {
@@ -84,15 +85,16 @@ internal static partial class FilletLimits
 
             // What is made shorter: all of them where one length is asked, and otherwise the one chamfer, by the length its caller gave
             Func<FaceStrip, double, double> shorter = AllOneLength(specs) ? static (_, length) => length
-                : (s, length) => s == strip || (s.Spec == strip.Spec && strip.Spec < specs.Length && IsSymmetric(specs[strip.Spec])) ? length
-                    : s.Spec == strip.Spec && strip.PerDistance != 0 ? length / asked * s.Asked : s.Asked;
+                : (s, length) => s.Spec != strip.Spec ? s.Asked
+                    : strip.PerDistance != 0 ? length / asked * s.Asked
+                    : s.OnReference == strip.OnReference || IsSymmetric(specs[strip.Spec]) ? length : s.Asked;
             List<FaceStrip> held = AllOneLength(specs) ? strips : [.. strips.Where(s => s == strip || s == found.Opposite || shorter(s, 0) != s.Asked)]; // its other length may be too much for its own face
             double limit = Most(held, asked, shorter);
 
             // Given by an angle, what the caller sets is the distance on the reference face
             limit = strip.PerDistance != 0 ? limit / strip.PerDistance : limit;
-            var narrow = new Narrow(strip.Chart.EdgeAt((found.From + found.To) / 2), strip.Face, strip.Spec < specs.Length ? strip.Spec : -1, asked, limit, strip.Chart.OnEdge(found.From), strip.Chart.OnEdge(found.To),
-                                    found.Opposite?.Chart.Edge, FaceSaid(neighbours, strip.Face), found.Walled, strip.PerDistance);
+            var narrow = new Narrow(strip.Chart.EdgeAt((found.From + found.To) / 2), strip.Face, strip.Spec, asked, limit, strip.Chart.OnEdge(found.From), strip.Chart.OnEdge(found.To),
+                                    found.Opposite?.Chart.Edge, FaceSaid(neighbours, strip.Face), found.Walled, strip.PerDistance, strip.OnReference);
             return new FaceRoom(narrow, walls, strips.Max(static s => s.Asked));
         }
         catch (Exception e) when (ExpectedFailures.Is(e) || Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e))
@@ -117,8 +119,8 @@ internal static partial class FilletLimits
             && narrow.Limit > Tolerance ? new SizeBound(narrow.Limit, Math.Max(Tolerance, Tool.Tolerance(narrow.Face))) : null;
     }
 
-    /// <summary>The chamfers with the one that a face is too narrow for made as long as fits; null where which length that is isn't known.</summary>
-    internal static EdgeChamfer[]? AtLimit(EdgeChamfer[] specs, Face[] referenceFaces, Narrow narrow)
+    /// <summary>The chamfers with the one that a face is too narrow for made as long as fits; null where nothing does.</summary>
+    internal static EdgeChamfer[]? AtLimit(EdgeChamfer[] specs, Narrow narrow)
     {
         if (narrow.Limit <= Tolerance)
         {
@@ -128,14 +130,10 @@ internal static partial class FilletLimits
         {
             return [.. specs.Select(s => s with { Distance = narrow.Limit, SecondDistance = null })];
         }
-        if (narrow.Spec < 0)
-        {
-            return null;
-        }
         EdgeChamfer spec = specs[narrow.Spec];
         EdgeChamfer[] less = [.. specs];
         less[narrow.Spec] = IsSymmetric(spec) ? spec with { Distance = narrow.Limit, SecondDistance = null }
-            : spec.Angle is not null || narrow.Face.IsSame(referenceFaces[narrow.Spec]) ? spec with { Distance = narrow.Limit } : spec with { SecondDistance = narrow.Limit };
+            : spec.Angle is not null || narrow.OnReference ? spec with { Distance = narrow.Limit } : spec with { SecondDistance = narrow.Limit };
         return less;
     }
 
@@ -239,15 +237,39 @@ internal static partial class FilletLimits
         return false;
     }
 
+    // The edges asked, and after them those the chamfer runs on to, each with its chain's spec and the face its first length is on
+    private static (Edge Edge, int Spec, Face On)[] AlongChains(Shape shape, Neighbours neighbours, EdgeChamfer[] specs, Face[] referenceFaces)
+    {
+        var maker = new MakeChamfer(shape);
+        foreach (EdgeChamfer spec in specs)
+        {
+            maker.Add(1, spec.Edge);
+        }
+        List<(Edge Edge, int Spec, Face On)> all = [.. specs.Select((s, i) => (s.Edge, i, referenceFaces[i]))];
+        for (int contour = 1; contour <= maker.ContourCount; contour++)
+        {
+            Edge[] chain = [.. Enumerable.Range(1, maker.NbEdges(contour)).Select(k => maker.Edge(contour, k))];
+            (int Spec, Face On)[] sides = SidesAlong(shape, chain, specs, referenceFaces);
+            for (int k = 0; k < chain.Length; k++)
+            {
+                // Where the side can't be told, which length is on which face isn't known
+                if (!specs.Any(s => s.Edge.IsSame(chain[k])) && (IsSymmetric(specs[sides[k].Spec]) || neighbours.Faces(chain[k]).Any(f => f.IsSame(sides[k].On))))
+                {
+                    all.Add((chain[k], sides[k].Spec, sides[k].On));
+                }
+            }
+        }
+        return [.. all];
+    }
+
     // The strips the chamfers take of their faces: one for each edge and each face beside it that can be read
-    private static List<FaceStrip> Strips(Neighbours neighbours, EdgeChamfer[] specs, Face[] referenceFaces)
+    private static List<FaceStrip> Strips(Neighbours neighbours, EdgeChamfer[] specs, (Edge Edge, int Spec, Face On)[] asked)
     {
         var outlines = new Dictionary<Shape, List<FaceEdge>>(ShapeHasher.Instance);
         var sides = new List<ChamferSide>();
-        for (int i = 0; i < specs.Length; i++)
+        foreach ((Edge edge, int i, Face on) in asked)
         {
             Cancellation.ThrowIfRequested();
-            Edge edge = specs[i].Edge;
             IReadOnlyList<Face> beside = neighbours.Faces(edge);
             if (beside.Count != 2 || Tool.Degenerated(edge))
             {
@@ -255,7 +277,7 @@ internal static partial class FilletLimits
             }
             foreach (Face face in beside)
             {
-                bool reference = face.IsSame(referenceFaces[i]);
+                bool reference = face.IsSame(on);
                 double length = reference ? specs[i].Distance : specs[i].SecondDistance ?? specs[i].Distance, perDistance = 0;
                 if (specs[i].Angle?.Radians is { } angle)
                 {
@@ -271,7 +293,7 @@ internal static partial class FilletLimits
                         length *= perDistance;
                     }
                 }
-                sides.Add(new ChamferSide(i, edge, face, length, perDistance, neighbours.Normal(beside[0].IsSame(face) ? beside[1] : beside[0])));
+                sides.Add(new ChamferSide(i, reference, edge, face, length, perDistance, neighbours.Normal(beside[0].IsSame(face) ? beside[1] : beside[0])));
             }
         }
         var strips = new List<FaceStrip>();
@@ -292,14 +314,14 @@ internal static partial class FilletLimits
                 {
                     outlines[side.Face] = bounds = [.. neighbours.Edges(side.Face).Where(e => !Tool.Degenerated(e) && !Tool.IsClosed(e, side.Face)).Select(e => new FaceEdge(neighbours, side.Face, e))];
                 }
-                strips.Add(new FaceStrip(side.Spec, side.Face, chart, side.Length, side.PerDistance, bounds, side.Other));
+                strips.Add(new FaceStrip(side.Spec, side.OnReference, side.Face, chart, side.Length, side.PerDistance, bounds, side.Other));
             }
         }
         return strips;
     }
 
     // One chamfer beside one of its faces. Other: the normal of the face across the edge, where it's flat
-    private sealed record ChamferSide(int Spec, Edge Edge, Face Face, double Length, double PerDistance, Direction3D? Other)
+    private sealed record ChamferSide(int Spec, bool OnReference, Edge Edge, Face Face, double Length, double PerDistance, Direction3D? Other)
     {
         public bool GoesOnAs(ChamferSide next) => Face.IsSame(next.Face) && Math.Abs(Length - next.Length) <= 1e-12 * Length && Math.Abs(PerDistance - next.PerDistance) <= 1e-12
             && (Other is { } one ? next.Other is { } two && new Vector3D(one).Dot(new Vector3D(two)) > 1 - 1e-12 : next.Other is null);
@@ -713,13 +735,13 @@ internal static partial class FilletLimits
         private readonly Direction3D? _other;
         private readonly (Point3D Centre, double Radius) _ball;
 
-        // Spec: which chamfer. PerDistance: for one by an angle, this length for each unit of its distance; otherwise nought. Other: the normal of the
+        // Spec: which chamfer. OnReference: on the face its first length is on. PerDistance: for one by an angle, this length for each unit of its distance; otherwise nought. Other: the normal of the
         // other face beside the edge, where it's flat
-        public FaceStrip(int spec, Face face, FaceChart chart, double asked, double perDistance, List<FaceEdge> bounds, Direction3D? other)
+        public FaceStrip(int spec, bool onReference, Face face, FaceChart chart, double asked, double perDistance, List<FaceEdge> bounds, Direction3D? other)
         {
             _other = other;
             _ball = new EdgeCurveAdaptor(chart.Edge) is var own && own.GetType() == CurveKind.Line ? (chart.OnEdge(chart.Length / 2), chart.Length / 2) : FaceEdge.BallOf(own);
-            (Spec, Face, Chart, Asked, PerDistance, _bounds) = (spec, face, chart, asked, perDistance, bounds);
+            (Spec, OnReference, Face, Chart, Asked, PerDistance, _bounds) = (spec, onReference, face, chart, asked, perDistance, bounds);
             double tolerance = Math.Max(FilletLimits.Tolerance, Tool.Tolerance(face));
             (_atStart, _atEnd, _clear) = (new bool[bounds.Count], new bool[bounds.Count], new bool[bounds.Count]);
             (_paths, _spans) = (new (double, double)[]?[bounds.Count], new (double, double, double, double)[bounds.Count]);
@@ -806,6 +828,9 @@ internal static partial class FilletLimits
         }
 
         public int Spec { get; }
+
+        /// <summary>Whether it's on the face the chamfer's first length is measured on.</summary>
+        public bool OnReference { get; }
 
         public Face Face { get; }
 

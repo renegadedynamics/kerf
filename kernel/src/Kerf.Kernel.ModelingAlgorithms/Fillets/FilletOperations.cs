@@ -1289,7 +1289,7 @@ public static class FilletOperations
             // Refused as too large for a face, with the most that fits where that builds
             Result<ShapeWithHistory<Shape>> TooNarrow(FilletLimits.Narrow narrow, FilletLimits.PastFace past)
             {
-                bool fits = FilletLimits.AtLimit(given, faces, narrow) is { } less && shape.Chamfer(less, options, null, cancellationToken).IsSuccess;
+                bool fits = FilletLimits.AtLimit(given, narrow) is { } less && shape.Chamfer(less, options, null, cancellationToken).IsSuccess;
                 return Result<ShapeWithHistory<Shape>>.Failure([FilletLimits.FaceTooNarrow(narrow, fits, past)]);
             }
 
