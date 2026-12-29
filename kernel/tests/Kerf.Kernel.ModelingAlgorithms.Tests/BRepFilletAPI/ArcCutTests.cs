@@ -80,6 +80,18 @@ public class ArcCutTests
         IsRight(part, Chamfered(part, Rim(part, 34, 0), size, size * Math.Tan(Math.PI / 6)), right, 1e-5);
     }
 
+    // A disc of radius 16 with a bore, a flat at x = 15 and four holes the chamfer reaches at 3, where 140.269 was taken for 147.288; 3.1 failed
+    [Theory]
+    [InlineData(2.9, 137.761)]
+    [InlineData(3, 147.288)]
+    [InlineData(3.1, 157.108)]
+    public void A_disc_s_rim_with_holes_at_the_chamfer_s_contact(double size, double right)
+    {
+        Shape part = Less(Rod(0, 0, 0, 16, 8), Rod(0, 0, -1, 6.5, 20), Rod(11.5, 0, -1, 1.5, 20), Rod(0, 11.5, -1, 1.5, 20), Rod(-11.5, 0, -1, 1.5, 20), Rod(0, -11.5, -1, 1.5, 20),
+            Block(15, -50, -5, 60, 50, 50));
+        IsRight(part, Chamfered(part, Rim(part, 16, 8), size, size * Math.Tan(Math.PI / 9)), right, 1e-5);
+    }
+
     // A shaft of radius 9 on a disc of 19, with a flat 1.5 deep from just over the disc, chamfered 2.5 by 60 degrees: 197.5 was taken for 244.2.
     // With the flat 4 down only, the chamfer 4.33 down failed
     [Theory]
@@ -108,6 +120,20 @@ public class ArcCutTests
         Shape part = Less(Rod(0, 0, 0, 10, 40), Block(9.4, -20, -5, 40, 20, 50), Block(-40, -20, -5, -7, 20, 50));
         double slope = Math.Tan(degrees * Math.PI / 180);
         IsRight(part, Chamfered(part, Rim(part, 10, 40), size, size * slope), Taken(10, size, r => (r - 10 + size) * slope, static (x, _) => x is < 9.4 and > -7));
+    }
+
+    // The cone's face cut across by four holes and a flat, where a volume at fixed points is 0.08 out and the right cut was turned down for it
+    [Fact]
+    public void A_thick_disc_s_rim_with_a_flat_and_holes()
+    {
+        Shape part = Rod(0, 0, 0, 34, 40);
+        Point2D[] holes = [new(29.25, 0), new(0, 29.25), new(-29.25, 0), new(0, -29.25)];
+        foreach (Point2D hole in holes)
+        {
+            part = Less(part, Rod(hole.X, hole.Y, -5, 2.75, 60));
+        }
+        part = Less(part, Block(31, -60, -5, 80, 60, 60));
+        IsRight(part, Chamfered(part, Rim(part, 34, 40), 8, 8), Taken(34, 8, static r => r - 26, (x, y) => x < 31 && holes.All(h => h.DistanceTo(new Point2D(x, y)) > 2.75)), 5e-4);
     }
 
     // Both ends of the shaft in one call

@@ -131,14 +131,18 @@ internal static partial class FilletLimits
     private static EngineOutcome? CutArcs(Shape shape, Edge[] arcs, Cutter[] cuts)
     {
         Shape[] tools = [.. cuts.Select(static c => c.Tool())];
-        if (Boolean(new EngineCut(), shape, tools, out History? made) is not { } result || result.AllSolids().Length != 1 || Boolean(new EngineCommon(), shape, tools, out _) is not { } taken
+        var cut = new EngineCut();
+        if (Boolean(cut, shape, tools, out History? made) is not { } result || result.AllSolids().Length != 1 || InCommon() is not { } taken
             || !InsideCorners(taken, cuts) || !Apart() || !EachOnAnArc() || Opens(shape, taken, cuts) || !StandsOnBoth())
         {
             return null;
         }
         double volume = Integral.Volume(taken);
         return Checked(shape, result.AllSolids()[0], made ?? new History(), -volume, null,
-                       [.. arcs.Select(a => ((Shape)a, (Func<Face, bool>)(f => cuts.Any(c => SameCircle(c.Rim!.Value, new EdgeCurveAdaptor(a).Circle()) && c.IsNewFace(f)))))], ownSize: true);
+                       [.. arcs.Select(a => ((Shape)a, (Func<Face, bool>)(f => cuts.Any(c => SameCircle(c.Rim!.Value, new EdgeCurveAdaptor(a).Circle()) && c.IsNewFace(f)))))], ownSize: true, finely: () => -Integral.FineVolume(taken));
+
+        // On the cut's own intersection, most of the time a Boolean takes; one built twice on can fail where the hole's wall touches the tool, and is made afresh
+        Shape? InCommon() => (cut.DSFiller() is { } met ? Boolean(new EngineCommon(met), shape, tools, out _) : null) ?? Boolean(new EngineCommon(), shape, tools, out _);
 
         // Not by volumes that add up: those of rounds are worked out too roughly for that
         bool Apart() => tools.Index().All(t => tools.Take(t.Index).All(other => Boolean(new EngineCommon(), t.Item, [other], out _) is { } common
@@ -149,7 +153,7 @@ internal static partial class FilletLimits
         {
             var edges = new HashSet<Shape>(result.AllFaces().Where(f => cuts.Any(c => c.IsNewFace(f))).SelectMany(static f => f.AllEdges()).Select(static e => (Shape)e), ShapeHasher.Instance);
             return cuts.All(c => new[] { c.Corner.One.Face, c.Corner.Two.Face }.All(f =>
-                (made?.Modified(f) is { Count: > 0 } left ? left : [f]).Any(g => g.Type == ShapeKind.Face && ShapeCasts.Face(g).AllEdges().Any(e => edges.Contains(e)))));
+                made?.IsRemoved(f) != true && (made?.Modified(f) is { Count: > 0 } left ? left : [f]).Any(g => g.Type == ShapeKind.Face && ShapeCasts.Face(g).AllEdges().Any(e => edges.Contains(e)))));
         }
 
         // Every piece taken has an arc on it: a tool that reaches across a gap takes a piece no arc is on
