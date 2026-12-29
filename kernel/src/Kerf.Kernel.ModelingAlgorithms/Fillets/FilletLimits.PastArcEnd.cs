@@ -39,7 +39,7 @@ internal static partial class FilletLimits
             Circle3D circle = curve.Circle();
             Point3D middle = curve.Value((curve.FirstParameter() + curve.LastParameter()) / 2);
             Vector3D towards = new(circle.Origin, middle), axis = new(circle.Axis.Direction);
-            Face first = own.MinBy(f => Distance(middle, f));
+            Face first = own.Length == 1 ? own[0] : own.MinBy(f => Distance(middle, f));
             var surface = new FaceSurfaceAdaptor(first);
             Neighbours around = after ??= new Neighbours(made.Shape);
             HashSet<Shape> known = accounted ??= Accounted();
