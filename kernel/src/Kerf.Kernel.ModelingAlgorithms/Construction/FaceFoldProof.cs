@@ -111,6 +111,10 @@ internal sealed partial class FaceFoldProof
             }
     }
 
+    // The proofs this thread has started, for the tests that hold their number down (decision 95452)
+    [ThreadStatic]
+    internal static int s_proofs;
+
     /// <summary>
     /// Proves <paramref name="surface"/> over [u0, u1] × [v0, v1] free of folds and self-crossings, or says where it
     /// couldn't. An engine failure is not proved; a cancellation is thrown, never read as not proved (decision 3694), so a
@@ -118,6 +122,7 @@ internal sealed partial class FaceFoldProof
     /// </summary>
     public static Finding Prove(BSplineSurface surface, double u0, double u1, double v0, double v1, CancellationToken cancellation = default)
     {
+        s_proofs++;
         try
         {
             return Run(surface, u0, u1, v0, v1, cancellation);
