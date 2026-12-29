@@ -6,7 +6,8 @@ internal static partial class QuietChecks
     /// Warns where a flat section starts the sweep more than 1° off square to the path (decision 3675). Two ways to draw one
     /// off square on purpose are left alone: a thread's or a coil's, drawn in a plane through its axis, which leans by the
     /// lead angle all the way along, on a cone or a flat spiral too; and one that stands along the direction the sweep keeps
-    /// (<see cref="ModelSweepFrame.Up(Vector3D)"/>), as a rail's plumb section does on a slope. The angle said, or 0.
+    /// (<see cref="ModelSweepFrame.Up(Vector3D)"/>), as a rail's plumb section does on a slope. At a
+    /// corner, a section square to either edge meeting there is square (decision 89211). The angle said, or 0.
     /// </summary>
     internal static Angle StartSquare(IEnumerable<Face> sections, Wire path, ModelSweepOptions options)
     {
@@ -19,7 +20,7 @@ internal static partial class QuietChecks
             if (!section.TryGetPlane(out var plane))
                 continue;
             var square = plane.Axis.Direction.ToVector();
-            double tilt = Math.Atan2(square.CrossMagnitude(tangent), Math.Abs(square.Dot(tangent)));
+            double tilt = LeansFrom(square, tangent);
             if (tilt <= Leaning)
                 continue;
             // In a plane through the axis the path winds round: along that axis, and off the way the path bends only as far as
@@ -41,8 +42,11 @@ internal static partial class QuietChecks
         return default;
     }
 
-    // A section drawn away from the path's start is swept from where the path passes it, so it is judged there: whether the path's
-    // nearest place to it is another than its start, and square to it
+    // A section drawn away from the path's start is swept from where the path passes it, so it is judged there: at the path's
+    // nearest place to it; else where the kernel puts it, the nearest of the places the section's plane meets the path, or the
+    // nearer end where it meets none (SurfaceSectionPlacement). Where that is a join, or a closed path's start, it is judged
+    // against both edges meeting there: square to either, it is mitred with the other as at any corner, and sweeps all of itself
+    // (decision 89211)
     private static bool SquareWhereItIs(Face section, Vector3D square, ShapeList<Edge> edges, Point3D start)
     {
         const int samples = 32;
@@ -51,11 +55,37 @@ internal static partial class QuietChecks
                               .MinBy(s => s.Edge.PositionAt(s.At).DistanceTo(middle));
         (at, double nearest) = Numerics.MinimizeBounded(u => edge.PositionAt(u).DistanceTo(middle),
                                                        Math.Max(0, at - 1.0 / samples), Math.Min(1, at + 1.0 / samples));
-        if (nearest >= start.DistanceTo(middle) - Constants.Tolerance)
-            return false;
-        var along = edge.TangentAt(at);
-        return Math.Atan2(square.CrossMagnitude(along), Math.Abs(square.Dot(along))) <= Leaning;
+        if (nearest < start.DistanceTo(middle) - Constants.Tolerance && LeansFrom(square, edge.TangentAt(at)) <= Leaning)
+            return true;
+
+        double Off(Edge e, double u) => (e.PositionAt(u) - middle).Dot(square);
+        var met = new List<(Edge Edge, double At)>();
+        foreach (var e in edges)
+        {
+            met.AddRange(new[] { 0.0, 1.0 }.Where(end => Math.Abs(Off(e, end)) <= Constants.Tolerance).Select(end => (e, end)));
+            for (int i = 0; i < samples; i++)
+            {
+                (double low, double high) = ((double)i / samples, (i + 1.0) / samples);
+                double below = Off(e, low);
+                if (Math.Abs(below) <= Constants.Tolerance || Math.Abs(Off(e, high)) <= Constants.Tolerance || below * Off(e, high) > 0)
+                    continue;
+                for (int halving = 0; halving < 40; halving++)
+                {
+                    double half = (low + high) / 2;
+                    (low, high) = below * Off(e, half) > 0 ? (half, high) : (low, half);
+                }
+                met.Add((e, low));
+            }
+        }
+        if (met.Count == 0)
+            met.AddRange(edges.SelectMany(e => new[] { (e, 0.0), (e, 1.0) }));
+        double Far((Edge Edge, double At) m) => m.Edge.PositionAt(m.At).DistanceTo(middle);
+        double least = met.Min(Far);
+        return met.Any(m => Far(m) <= least + Constants.Tolerance && LeansFrom(square, m.Edge.TangentAt(m.At)) <= Leaning);
     }
+
+    // The angle from square to a direction, either way round
+    private static double LeansFrom(Vector3D square, Vector3D along) => Math.Atan2(square.CrossMagnitude(along), Math.Abs(square.Dot(along)));
 
     // The path's start, the way it leaves it, the axis it winds round there (its Darboux vector's direction, a helix's own axis),
     // the way it bends, and the angle at which its radius of curvature changes along it (0 on a circle or a helix, the angle

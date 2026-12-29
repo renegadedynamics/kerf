@@ -2046,7 +2046,7 @@ public static class BooleanVolumes
             return null;
         }
         Point3D low = box.Minimum, high = box.Maximum;
-        (double aboutLow, double aboutHigh, double parts) = VolumesAbout(shared.Result.Shape, low, high);
+        (double aboutLow, double aboutHigh, double parts) = VolumesAbout(shared.Result.Shape, low, high, shared.Work);
         if (!double.IsFinite(aboutLow + aboutHigh + parts) || !(Math.Abs(aboutLow - aboutHigh) > OpenFaces * parts))
         {
             return null;
@@ -2058,7 +2058,7 @@ public static class BooleanVolumes
         double inherited = 0;
         foreach (Shape input in new[] { shared.Argument.Shape, shared.Tool.Shape })
         {
-            (double inputLow, double inputHigh, _) = VolumesAbout(input, low, high);
+            (double inputLow, double inputHigh, _) = VolumesAbout(input, low, high, shared.Work);
             inherited += Math.Abs(inputLow - inputHigh);
         }
         if (!(Math.Abs(aboutLow - aboutHigh) - inherited > OpenFaces * parts))
@@ -2371,19 +2371,36 @@ public static class BooleanVolumes
     // precision of Measured. The integrand about the second point differs from the first's only by the point, so its integration
     // asks for the face's surface at the same parameters in the same order wherever its steps fall where the first's did: the
     // first's evaluations are recorded and given back to the second where it asks for the same parameters, which is the same
-    // bits as evaluating them again, at about half the evaluations (decision 3021)
-    internal static (double AboutLow, double AboutHigh, double Parts) VolumesAbout(Shape shape, in Point3D low, in Point3D high)
+    // bits as evaluating them again, at about half the evaluations (decision 3021). A frozen face an earlier check of the operation
+    // integrated about the same two points is read back from its work (decision 89214)
+    internal static (double AboutLow, double AboutHigh, double Parts) VolumesAbout(Shape shape, in Point3D low, in Point3D high, CheckWork? work = null)
     {
+        using InexactFits.Scope fits = InexactFits.Watch();
+        using BoxFallbacks.Scope boxes = BoxFallbacks.Watch();
+        var made = new List<(Face, double, double)>();
         double aboutLow = 0, aboutHigh = 0, parts = 0;
         NormalTape tape = NormalTape.Rent();
         try
         {
             foreach (Face face in shape.AllFaces())
             {
-                tape.Clear();
-                double fromLow = MassPropertiesBuilder.VolumeAbout(face, low, Measured.Tolerance, tape);
-                tape.Replay();
-                double fromHigh = MassPropertiesBuilder.VolumeAbout(face, high, Measured.Tolerance, tape);
+                double fromLow, fromHigh;
+                bool keepable = work is not null && CheckWork.Keepable(face);
+                if (keepable && work!.Contribution(face, low, high) is { } read)
+                {
+                    (fromLow, fromHigh) = read;
+                }
+                else
+                {
+                    tape.Clear();
+                    fromLow = MassPropertiesBuilder.VolumeAbout(face, low, Measured.Tolerance, tape);
+                    tape.Replay();
+                    fromHigh = MassPropertiesBuilder.VolumeAbout(face, high, Measured.Tolerance, tape);
+                    if (keepable)
+                    {
+                        made.Add((face, fromLow, fromHigh));
+                    }
+                }
                 aboutLow += fromLow;
                 aboutHigh += fromHigh;
                 parts += Math.Abs(fromLow) + Math.Abs(fromHigh);
@@ -2392,6 +2409,11 @@ public static class BooleanVolumes
         finally
         {
             NormalTape.Return(tape);
+        }
+        // One that warned on the way is integrated, and warns, each time
+        if (made.Count > 0 && fits.Recorded.Count == 0 && boxes.Recorded.Count == 0)
+        {
+            work!.KeepContributions(made, low, high);
         }
         return (aboutLow, aboutHigh, parts);
     }
@@ -2534,6 +2556,10 @@ public static class BooleanVolumes
         // Kerf (decision 3124): the work of the operation the check is made in (BooleanChecks), where it fits; the
         // reports made before the check; whether the check ran to its end, and whether a classification failed in it
         private readonly CheckWork? _work = work;
+
+        /// <summary>The operation's work, for this check to read and add to; null for none.</summary>
+        public CheckWork? Work => _work;
+
         private readonly long _reports = ScopeReports.Count;
         private bool _done, _failed;
 

@@ -155,6 +155,7 @@ public static partial class OffsetOperations
                     fits = (attempt.Recorded.Largest, attempt.Recorded.Tolerance, attempt.Recorded.What);
                 }
             }
+            Cancellation.ThrowIfRequested(cancellationToken);
             if (!made.TryGetValue(out ShapeWithHistory<T>? local))
             {
                 return null;
