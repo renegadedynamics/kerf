@@ -152,50 +152,6 @@ public class FilletMixedCornerTests
         Assert.Contains("(20, 10, 0)", Assert.Single(Warned(made)).Message, StringComparison.Ordinal);
     }
 
-    // A boss turned 20 degrees on a plate, its lowest corner so far from the plate's front edge, and a peg by the back edge: a point of the boss's by its
-    // own axes, and the edge nearest a point
-    private static Part Turned(double gap) =>
-        Block(0, 0, 0, 60, 50, 10) + (Placement.Translation(25, gap, 0) * Placement.Rotation(z: Angle.FromDegrees(20)) * Block(0, 0, 9, 18, 18, 25))
-        + (Placement.Translation(50, 45, 14) * new Cylinder(3, 10));
-
-    private static Point3D OnBoss(double gap, double x, double y, double z)
-    {
-        (double sin, double cos) = Math.SinCos(Math.PI / 9);
-        return new(25 + (x * cos) - (y * sin), gap + (x * sin) + (y * cos), z);
-    }
-
-    private static Edge At(Part part, Point3D point) => part.Edges().Single(e => e.DistanceTo(point) < 1e-6);
-
-    // Where a convex edge and a concave one crowd each other anywhere in the call, one kind goes after the other (decision 95104): the ball ran on
-    // round the foot's other side past the upright, and nothing said so
-    [Fact]
-    public void Edges_that_crowd_elsewhere_leave_the_foot_not_asked_for_sharp()
-    {
-        Part part = Turned(5);
-        Edge upright = At(part, OnBoss(5, 0, 0, 18)), foot = At(part, OnBoss(5, 9, 0, 10));
-        Edge peg = At(part, new Point3D(50, 42, 10)), back = At(part, new Point3D(5, 50, 10));
-        Result<Part> made = Fillet(part, [upright, foot, peg, back], 1.5);
-        Assert.Equal(Change(part, Fillet(part, [upright, foot], 1.5)) + Change(part, Fillet(part, [peg, back], 1.5)), Change(part, made), 1e-4);
-        Assert.Contains(made.Value.Edges(), e => e.DistanceTo(OnBoss(5, 0, 12, 10)) < 1e-6);
-        Assert.Single(Warned(made));
-    }
-
-    [Theory]
-    [InlineData(5, true)]
-    [InlineData(3.5, false)]
-    [InlineData(3, false)]
-    public void Nor_is_it_rounded_where_the_corners_own_edges_crowd_another(double gap, bool builds)
-    {
-        Part part = Turned(gap);
-        Result<Part> made = Fillet(part, [At(part, OnBoss(gap, 0, 0, 18)), At(part, OnBoss(gap, 9, 0, 10)), At(part, new Point3D(5, 0, 10))], 2);
-        Assert.Equal(builds, made.IsSuccess);
-        if (builds)
-        {
-            Assert.Contains(made.Value.Edges(), e => e.DistanceTo(OnBoss(gap, 0, 12, 10)) < 1e-6);
-            Assert.Single(Warned(made));
-        }
-    }
-
     // A law that comes to one radius is that radius
     [Fact]
     public void A_radius_given_as_a_law_that_is_constant_is_built_the_same()

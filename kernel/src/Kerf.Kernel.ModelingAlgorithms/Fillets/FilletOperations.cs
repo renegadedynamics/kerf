@@ -653,10 +653,6 @@ public static class FilletOperations
                                                                          (shape, edges) => shape.Fillet(edges, options with { MeasureRounds = options.MeasureRounds && shape.IsSame(solid) }, null, cancellationToken));
                         // The convex edges' rounds are measured as they are made, before the others cover some of them, and nothing of the whole
                         laws.OneByOne = oneByOne is not null;
-                        if (oneByOne is null && !patches && AtMixedCorners(crowded: true) is { } inSteps)
-                        {
-                            return inSteps;
-                        }
                         return oneByOne is { } made
                             ? made with { Warnings = [.. made.Warnings.Where(static w => w.Code != FilletDiagnostics.RoundMeasured)] }
                             : new EngineOutcome(false, static () => default, Failure: both, MoreFailures: [both]);
@@ -664,16 +660,15 @@ public static class FilletOperations
 
                     // A corner where a convex edge and a concave one end and another is left sharp: the convex edges first and then the others over
                     // them, where ChFi3d would fill the corner with a patch (decision 95102)
-                    if (options.CheckResult && !patches && AtMixedCorners(crowded: false) is { } steps)
+                    if (options.CheckResult && !patches && AtMixedCorners() is { } steps)
                     {
                         return steps;
                     }
-                    EngineOutcome? AtMixedCorners(bool crowded)
+                    EngineOutcome? AtMixedCorners()
                     {
                         if (specs.Any(static s => s.Varies)
                             || FilletLimits.MixedInTurn(solid, specs, fillet.InternalBuilder(), true, static s => s.Edge, FilletLimits.Moved,
-                                                        (shape, edges) => shape.Fillet(edges, options with { MeasureRounds = options.MeasureRounds && shape.IsSame(solid), KeepsMixedPatches = true, IsStep = true }, null, cancellationToken),
-                                                        crowded) is not { } inTurn)
+                                                        (shape, edges) => shape.Fillet(edges, options with { MeasureRounds = options.MeasureRounds && shape.IsSame(solid), KeepsMixedPatches = true, IsStep = true }, null, cancellationToken)) is not { } inTurn)
                         {
                             return null;
                         }

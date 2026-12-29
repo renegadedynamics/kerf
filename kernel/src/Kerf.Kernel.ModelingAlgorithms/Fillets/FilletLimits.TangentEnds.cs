@@ -1,7 +1,6 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using Kerf.Engine.Construction.Api;
-using Kerf.Engine.Fillets.Api;
 using Kerf.Engine.Foundation;
 using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Adaptors;
@@ -120,29 +119,13 @@ internal static partial class FilletLimits
                 next.Add(there);
             }
         }
-
-        // Nothing but what was asked for: a ball that runs on along a round's own edge can come to one that was meant to stay sharp, as a boss's
-        // foot does past an upright of it (decision 95104)
-        Edge[] now = [.. middle.AllEdges()];
-        if (!OnlyAsked(shape, middle, [.. next.Select(edge)], [.. Along(shape, concave.Select(edge)).SelectMany(e => Pieces(e, now, history) ?? [])], history)
-            || build(middle, [.. next]) is not { IsSuccess: true } done)
+        if (build(middle, [.. next]) is not { IsSuccess: true } done)
         {
             return null;
         }
         history.Merge(done.Value.History.ToEngine(), keepsMakers: true);
         Shape result = done.Value.Shape;
         return new EngineOutcome(true, () => result, history, Valid: true, Warnings: [.. first.Diagnostics, .. done.Diagnostics]);
-    }
-
-    // The edges blended with those given: they and what runs on smoothly from them
-    private static List<Edge> Along(Shape shape, IEnumerable<Edge> edges)
-    {
-        var chains = new MakeFillet(shape);
-        foreach (Edge edge in edges)
-        {
-            chains.Add(1.0, edge);
-        }
-        return [.. Enumerable.Range(1, chains.ContourCount).SelectMany(c => Enumerable.Range(1, chains.NbEdges(c)).Select(i => chains.Edge(c, i)))];
     }
 
     // Whether an edge lies on another all along
