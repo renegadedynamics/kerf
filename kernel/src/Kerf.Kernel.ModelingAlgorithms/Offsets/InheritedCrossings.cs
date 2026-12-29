@@ -540,7 +540,8 @@ internal sealed class InheritedCrossings
 
     // Whether one of all the crossings the bodies had that the two faces came from is what became of this one. Asking near the place alone can stop at a pole
     // or a seam, or where a face ends, and miss it. One counts that isn't in the result as it was, and that comes within reach of the place, followed along the line its
-    // two faces share; or, however far off, one of a face that lies as it did with one that is gone, where the operation made the other. Where not all could be listed and the
+    // two faces share; or, however far off, one of the very two surfaces, which may only run on as a face beside them moves, or of a face that lies as it did with one that is
+    // gone, where the operation made the other. Where not all could be listed and the
     // operation made one of the two, it can't be told whose it is
     private CrossingFrom Listed(Shape a, Shape b, in Point3D at, HashSet<int>? from, double size)
     {
@@ -570,6 +571,10 @@ internal sealed class InheritedCrossings
                     }
                     foreach (IGrouping<(Shape A, Shape B), CrossingFaces.Listing.Crossing> two in had.Found.GroupBy(static c => (c.A, c.B)))
                     {
+                        if (AreStill(a, b, two.Key.A, two.Key.B, size) || AreStill(b, a, two.Key.A, two.Key.B, size))
+                        {
+                            return CrossingFrom.NearInput;
+                        }
                         (int one, int other) = (input.Bodies[body].FindIndex(f => f.IsSame(two.Key.A)), input.Bodies[body].FindIndex(f => f.IsSame(two.Key.B)));
                         if (Became(a, b, two.Key.A, two.Key.B, map, size) || Became(a, b, two.Key.B, two.Key.A, map, size))
                         {
