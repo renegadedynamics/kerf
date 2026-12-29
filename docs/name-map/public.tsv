@@ -3203,6 +3203,7 @@ Kerf.Healing.SewOptions.GetHashCode			member	to fill
 Kerf.Healing.SewOptions.MaxTolerance			member	
 Kerf.Healing.SewOptions.MinTolerance			member	
 Kerf.Healing.SewOptions.NonManifold			member	
+Kerf.Healing.SewOptions.RefitEdges			member	new in 0.14.0 (decision 95352)
 Kerf.Healing.SewOptions.ToString			member	to fill
 Kerf.Healing.SewOptions.Tolerance			member	
 Kerf.Healing.ShapeProblem			type	

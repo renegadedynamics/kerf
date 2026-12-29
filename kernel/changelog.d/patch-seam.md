@@ -1,5 +1,5 @@
-### Added: an internal closer fit in the sewing, for Kerf.Modeling's second try (lane patch-seam)
+### Added: `SewOptions.RefitEdges` (lane patch-seam)
 
-- **Nothing changes for callers of the kernel**: the closer fit of an edge sewn from two that run along one curve at different
-  paces is off, not public, and asked for only by Kerf.Modeling, after its own check has refused an ordinary sewing
-  (decisions 95351 and 95352).
+- **`SewOptions.RefitEdges`**, false by default: `HealingOperations.Sew` fits an edge again, closer, where its own fit left the
+  edge further from its faces than the tolerance asked, though the two edges sewn meet (an arc and a rational B-spline of the
+  same arc, say). It can take several times as long. Without it, sewing gives what it gave (decisions 95351 to 95354).

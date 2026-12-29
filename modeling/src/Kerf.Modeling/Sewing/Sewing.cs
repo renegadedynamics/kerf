@@ -56,13 +56,8 @@ internal static class Sewing
         Failures.RaiseWarnings(first.Diagnostics);
         return make(Stated(result, gaps, what));
 
-        Result<ShapeWithHistory<Shape>> Kernel(bool refit)
-        {
-            var options = new SewOptions { Tolerance = tolerance, CheckResult = checkResult };
-            if (refit)
-                SetRefitEdges(options, true);
-            return HealingOperations.Sew(faces.Select(f => (Shape)f), options);
-        }
+        Result<ShapeWithHistory<Shape>> Kernel(bool refit) =>
+            HealingOperations.Sew(faces.Select(f => (Shape)f), new SewOptions { Tolerance = tolerance, CheckResult = checkResult, RefitEdges = refit });
 
         // The second try. A cancel is no refusal, and is thrown
         bool TryCloser([System.Diagnostics.CodeAnalysis.MaybeNullWhen(false)] out T made)
@@ -93,10 +88,6 @@ internal static class Sewing
             return true;
         }
     }
-
-    // The kernel's switch, which isn't public: only the second try above sets it
-    [System.Runtime.CompilerServices.UnsafeAccessor(System.Runtime.CompilerServices.UnsafeAccessorKind.Method, Name = "set_RefitEdges")]
-    private static extern void SetRefitEdges(SewOptions options, bool value);
 
     // Whether the edges sewn into a refused edge lie close enough together for some fit of it to pass: else a second try can't help
     private static bool WithinReach(ModelingException refused, double tolerance) =>

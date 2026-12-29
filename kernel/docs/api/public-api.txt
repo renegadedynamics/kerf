@@ -2864,6 +2864,7 @@ public sealed record Kerf.Healing.SewOptions : IEquatable<SewOptions>
   public SewOptions()
   public bool CheckResult { get; init; }
   public bool NonManifold { get; init; }
+  public bool RefitEdges { get; init; }
   public double Tolerance { get; init; }
   public double? MaxTolerance { get; init; }
   public double? MinTolerance { get; init; }

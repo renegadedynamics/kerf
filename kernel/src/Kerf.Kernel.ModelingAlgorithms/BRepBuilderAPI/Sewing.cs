@@ -84,7 +84,7 @@ internal class Sewing : Transient
     private readonly HashSet<Shape> _mergedEdges = new(ShapeHasher.Instance);
 
     // Kerf (decision 95351): whether an edge past the tolerance asked only by the fit is fitted again, closer (CloserFit).
-    // Off but where Kerf.Modeling sews a second time (SewOptions.RefitEdges)
+    // Off unless a caller asks (SewOptions.RefitEdges), as Kerf.Modeling does to sew a second time
     internal bool RefitEdges { get; init; }
 
     // The tolerance the next edge's curves on its faces are fitted to: BRepLib's own 1e-5, as in OCCT, but for the closer fit

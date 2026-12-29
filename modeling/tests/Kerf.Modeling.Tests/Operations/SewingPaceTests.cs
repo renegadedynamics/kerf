@@ -332,9 +332,6 @@ public class SewingPaceTests
                 while (reader.GetTypeDefinition(type).GetDeclaringType() is { IsNil: false } outer)
                     type = outer;
                 string from = reader.GetString(reader.GetTypeDefinition(type).Name);
-                // An accessor to it, whose attribute names it
-                if (method.GetCustomAttributes().Any(a => reader.GetBlobBytes(reader.GetCustomAttribute(a).Value).AsSpan().IndexOf("set_RefitEdges"u8) >= 0))
-                    setters.Add($"{Path.GetFileNameWithoutExtension(file)} {from} (accessor)");
                 if (method.RelativeVirtualAddress == 0 || tokens.Count == 0)
                     continue;
                 byte[] code = image.GetMethodBody(method.RelativeVirtualAddress).GetILBytes()!;
@@ -345,7 +342,7 @@ public class SewingPaceTests
             }
         }
         Assert.True(read >= 5, $"{read} assemblies read");
-        Assert.Equal(["Kerf.Kernel.ModelingAlgorithms HealingOperations", "Kerf.Modeling Sewing (accessor)"], setters.Order(StringComparer.Ordinal));
+        Assert.Equal(["Kerf.Kernel.ModelingAlgorithms HealingOperations", "Kerf.Modeling Sewing"], setters.Order(StringComparer.Ordinal));
     }
 
     // A network's edge circles run at another pace than the caps', which start elsewhere. The edges lie along their own curves
