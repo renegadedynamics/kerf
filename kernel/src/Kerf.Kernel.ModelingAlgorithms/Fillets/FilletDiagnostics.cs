@@ -114,8 +114,8 @@ public static class FilletDiagnostics
     /// <summary>
     /// A warning: the fillet or chamfer runs on over a sharp join, of 0.01 radians (0.57 degrees) or more, into edges that weren't asked for
     /// (decision 95006): <c>fillet.runs-on</c>. A blend goes on along a chain of edges while the faces beside them meet within 0.1 radians. The message
-    /// gives the join's angle and place and an edge it runs on into; the shapes are those edges. Asking for them too, or for an edge past the join,
-    /// gives the same result without the warning. A chain that is smooth to within 0.01 radians is one edge in pieces, and nothing is said.
+    /// gives each join's angle and place, or, of more than four, their number, the sharpest angle and the nearest place, once for the chain; the
+    /// shapes are the edges it runs on into, the nearest first. Asking for them too gives the same result without the warning. A chain that is smooth to within 0.01 radians is one edge in pieces, and nothing is said.
     /// </summary>
     public static DiagnosticCode RunsOn { get; } = new("fillet.runs-on");
 
