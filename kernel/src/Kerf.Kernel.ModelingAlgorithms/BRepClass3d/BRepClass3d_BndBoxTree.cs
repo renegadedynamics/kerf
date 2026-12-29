@@ -56,6 +56,7 @@ internal sealed class BndBoxTreeSelectorPoint : SpatialTree<int, Box>.Selector
             {
                 return false;
             }
+            Kerf.Cancellation.ThrowIfRequested(); // Kerf: a spline's search is global, tens of milliseconds an edge (decision 89215)
             edgeTSq *= edgeTSq;
             var c = new EdgeCurveAdaptor(e);
             Tool.Range(e, out double f, out double l);
@@ -120,6 +121,7 @@ internal sealed class BndBoxTreeSelectorLine : SpatialTree<int, Box>.Selector
     private readonly CurveAdaptor _lc = new();
     private bool _isValid;
     private (Point3D Middle, double Reach)? _only;
+    private (double From, double To)? _stretch;
 
     /// <summary>A selector over the shapes of <paramref name="mapOfShape"/> (the tree's objects are their indices).</summary>
     public BndBoxTreeSelectorLine(IndexedSet<Shape> mapOfShape)
@@ -146,11 +148,12 @@ internal sealed class BndBoxTreeSelectorLine : SpatialTree<int, Box>.Selector
         {
             Edge e = ShapeCasts.Edge(shp);
             double edgeTSq = Tool.Tolerance(e);
-            if (SplineHull.KeepsAway(e, edgeTSq, _l.Origin, _l.Direction)
+            if (SplineHull.KeepsAway(e, edgeTSq, _l.Origin, _l.Direction, _stretch)
                 || (_only is { } only && SplineHull.KeepsAway(e, edgeTSq + only.Reach, only.Middle, null)))
             {
                 return false;
             }
+            Kerf.Cancellation.ThrowIfRequested(); // Kerf: a spline's search is global, tens of milliseconds an edge (decision 89215)
             edgeTSq *= edgeTSq;
             var c = new EdgeCurveAdaptor(e);
             Tool.Range(e, out double f, out double l);
@@ -227,7 +230,16 @@ internal sealed class BndBoxTreeSelectorLine : SpatialTree<int, Box>.Selector
         _l = l;
         _lc.Load(new LineCurve3D(l), minParam, maxParam);
         _only = null;
+        _stretch = null;
     }
+
+    /// <summary>
+    /// Kerf (decision 89212): passes over, by their poles alone, the edges further than their tolerance from the segment of
+    /// the line the extrema are asked of, not only those further from the whole line: a point of an edge beside the line past
+    /// either end of the segment is no nearer the segment than that end, so the extrema find none there that counts. For the
+    /// line set last, by a caller that doesn't ask <see cref="IsCorrect"/>: an edge passed over isn't found parallel.
+    /// </summary>
+    public void OnlyBesideTheSegment() => _stretch = (_lc.FirstParameter(), _lc.LastParameter());
 
     /// <summary>
     /// Kerf (decision 78004): passes over, by their poles alone, the edges further than their tolerance from all of the line
@@ -298,9 +310,10 @@ internal static class SplineHull
     internal static int s_halvedAway;
 
     /// <summary>True if every point of <paramref name="e"/>'s spline is further than <paramref name="distance"/> from
-    /// <paramref name="origin"/>, or from the line through it along <paramref name="along"/>; false if that isn't shown, or
-    /// the edge's curve isn't a spline.</summary>
-    public static bool KeepsAway(in Edge e, double distance, in Point3D origin, Direction3D? along)
+    /// <paramref name="origin"/>, or from the line through it along <paramref name="along"/> (only the stretch of that line
+    /// between two parameters, for a spline, where <paramref name="stretch"/> is given: decision 89212); false if that isn't
+    /// shown, or the edge's curve isn't a spline.</summary>
+    public static bool KeepsAway(in Edge e, double distance, in Point3D origin, Direction3D? along, (double From, double To)? stretch = null)
     {
         Curve3D? curve = Tool.Curve(e, out Placement placement, out double from, out double to);
         if (curve is TrimmedCurve3D trimmed)
@@ -335,12 +348,21 @@ internal static class SplineHull
 
         // Axes to measure along: across the line, or the three of space
         Vector3D first, second, third;
+        // Measured from the stretch's middle, where there is one, and along it as far again as half of it
+        Point3D from0 = origin;
+        double halfStretch = 0;
         if (along is { } direction)
         {
             var d = new Vector3D(direction);
             first = d.Cross(Math.Abs(direction.X) < 0.6 ? new Vector3D(1, 0, 0) : new Vector3D(0, 1, 0)).Normalized();
             second = d.Cross(first);
             third = Vector3D.Zero;
+            if (stretch is { } between && double.IsFinite(between.From) && double.IsFinite(between.To))
+            {
+                third = d;
+                from0 = origin.Translated(d * (0.5 * (between.From + between.To)));
+                halfStretch = 0.5 * Math.Abs(between.To - between.From);
+            }
         }
         else
         {
@@ -348,7 +370,7 @@ internal static class SplineHull
         }
         bool moved = !placement.IsIdentity;
         Transform3D move = placement.Transform;
-        double reach = distance + global::Kerf.Engine.Foundation.Precision.Confusion();
+        double reach = distance + global::Kerf.Engine.Foundation.Precision.Confusion(), reachAlong = reach + halfStretch;
         int lower = poles.Lower(), count = poles.Length();
         if (count == 0 || span > count)
         {
@@ -365,7 +387,7 @@ internal static class SplineHull
                 {
                     pole = pole.Transformed(move);
                 }
-                var offset = new Vector3D(pole.X - origin.X, pole.Y - origin.Y, pole.Z - origin.Z);
+                var offset = new Vector3D(pole.X - from0.X, pole.Y - from0.Y, pole.Z - from0.Z);
                 double x = offset.Dot(first), y = offset.Dot(second), z = offset.Dot(third);
                 minX = Math.Min(minX, x);
                 maxX = Math.Max(maxX, x);
@@ -374,10 +396,10 @@ internal static class SplineHull
                 minZ = Math.Min(minZ, z);
                 maxZ = Math.Max(maxZ, z);
             }
-            if (minX <= reach && maxX >= -reach && minY <= reach && maxY >= -reach && minZ <= reach && maxZ >= -reach)
+            if (minX <= reach && maxX >= -reach && minY <= reach && maxY >= -reach && minZ <= reachAlong && maxZ >= -reachAlong)
             {
                 // The span's own poles don't show it, so its piece of the edge, halved, is asked (unit 15AH3)
-                if (spans is null || !spans.KeepsAway(poles, start, placement, origin, first, second, third, reach))
+                if (spans is null || !spans.KeepsAway(poles, start, placement, from0, first, second, third, reach, halfStretch))
                 {
                     s_extremaAsked++;
                     return false;
@@ -400,7 +422,7 @@ internal static class SplineHull
         // Halvings of a span's part before the extrema are asked after all: 2^6 pieces at most
         private const int Halvings = 6;
 
-        public bool KeepsAway(NCollection_Array1<Point3D> poles, int start, in Placement placement, in Point3D origin, Vector3D first, Vector3D second, Vector3D third, double reach)
+        public bool KeepsAway(NCollection_Array1<Point3D> poles, int start, in Placement placement, in Point3D origin, Vector3D first, Vector3D second, Vector3D third, double reach, double halfStretch)
         {
             int lowKnot = knots.Lower(), lowPole = poles.Lower();
             // The edge's range must lie on the spline, which the spans then cover, but for a rounding past an end where it is
@@ -447,14 +469,14 @@ internal static class SplineHull
                 local[(4 * j) + 3] = w;
             }
             // A rounding past an end, as a part `past` of the end's span, moves a polynomial's point no further than this
-            double widened = reach + (1e-13 * (size + reach)) + (4 * degree * past * size);
-            return PieceKeepsAway(local, start, a, b, 0, origin, first, second, third, widened);
+            double widened = reach + (1e-13 * (size + reach + halfStretch)) + (4 * degree * past * size);
+            return PieceKeepsAway(local, start, a, b, 0, origin, first, second, third, widened, widened + halfStretch);
         }
 
         // How far past an end of the spline, as a part of the span there
         private static double Past(double by, double span) => by > 0 ? by / span : 0;
 
-        private bool PieceKeepsAway(ReadOnlySpan<double> local, int start, double a, double b, int halvings, in Point3D origin, Vector3D first, Vector3D second, Vector3D third, double reach)
+        private bool PieceKeepsAway(ReadOnlySpan<double> local, int start, double a, double b, int halvings, in Point3D origin, Vector3D first, Vector3D second, Vector3D third, double reach, double reachAlong)
         {
             int n = degree + 1;
             Span<double> work = stackalloc double[4 * n];
@@ -491,7 +513,7 @@ internal static class SplineHull
                 minZ = Math.Min(minZ, pz);
                 maxZ = Math.Max(maxZ, pz);
             }
-            if (!(minX <= reach && maxX >= -reach && minY <= reach && maxY >= -reach && minZ <= reach && maxZ >= -reach))
+            if (!(minX <= reach && maxX >= -reach && minY <= reach && maxY >= -reach && minZ <= reachAlong && maxZ >= -reachAlong))
             {
                 return double.IsFinite(minX + maxX + minY + maxY + minZ + maxZ);
             }
@@ -500,8 +522,8 @@ internal static class SplineHull
                 return false;
             }
             double middle = (a + b) / 2;
-            return PieceKeepsAway(local, start, a, middle, halvings + 1, origin, first, second, third, reach)
-                && PieceKeepsAway(local, start, middle, b, halvings + 1, origin, first, second, third, reach);
+            return PieceKeepsAway(local, start, a, middle, halvings + 1, origin, first, second, third, reach, reachAlong)
+                && PieceKeepsAway(local, start, middle, b, halvings + 1, origin, first, second, third, reach, reachAlong);
         }
     }
 

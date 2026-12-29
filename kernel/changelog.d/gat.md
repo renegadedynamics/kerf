@@ -1,0 +1,16 @@
+### Fixed: a fillet or chamfer of one size could delete or cut what stands past its edge's end (lane GAT)
+
+- **Fixed: a lug, tab or plate at the end of the edge, flush with a face beside it or on a rounded corner, was taken away whole or in part
+  without a word** by a constant radius or a chamfer (decision 88401; as in 0.13). Taken whole, it is now refused, `fillet.reaches-feature`. Taken in
+  part, the result is as it was, with the warning `fillet.past-edge-end`.
+- **New warnings on results that don't change:** a fillet or chamfer deeper than a step past the edge's end goes on over the step's lower part, and one
+  past a notch over the notch's far side. It now says so (`fillet.past-edge-end`), as fillets of varying radius did. Kerf can't tell a step meant to be
+  rounded from a lug that isn't. A fill in an inside edge says so where it goes on over a lug flush with the floor.
+- **Fixed: a slanted hole across an edge's end could be filled in** where most of it, not all, was in the round. Refused.
+- **Also with more than one edge asked:** a second edge that meets the first at a corner doesn't hide what the first takes past its other end, nor does one on the lug itself or on the end face, nor a post or pin at the edge's own end (decision 88406). A gusset
+  whose slope starts at the edge's own end is said to be cut where it's narrower than the blend. A wider one is a slanted end, and the blend goes through it with
+  no warning (decision 88404).
+- **Fixed: a fillet could run for minutes and not stop when cancelled**, where the Boolean that puts a hole or a pin back on the blended part was tried with a
+  fuzzy value nearly as large as the part. The points it then finds on one line are counted, and too many refuse it. The loop, and the walks along a blend, stop when cancelled (decision 88405).
+- **Fixed: a small blend on a lug and a large one on the edge it stands at the end of**, asked together where the algorithm fails and the blend is cut as a region, could take a large notch out of the part (231 of 96,000), with only
+  `fillet.through-wall` said. Refused (decision 88407).

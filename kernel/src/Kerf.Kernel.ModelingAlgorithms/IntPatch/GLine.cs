@@ -183,6 +183,7 @@ internal class GLine : PatchLine
     /// <summary>Adds a vertex; on a closed conic whose first and last points are known, brought into their range.</summary>
     public void AddVertex(in PatchPoint pnt)
     {
+        RoomForOne(_svtx.Length());
         //-- On detecte le cas de 2 points 3d identiques
         //-- pour les ramener au meme parametre sur la
         //-- GLine
@@ -237,6 +238,7 @@ internal class GLine : PatchLine
     /// </summary>
     public void Replace(int index, in PatchPoint pnt)
     {
+        RoomForOne(_svtx.Length());
         _svtx.Append(pnt); // OCCT: Index is ignored, the point appended (see occt-issues.md)
         //--   svtx(Index) = Pnt;
     }
@@ -365,6 +367,7 @@ internal class GLine : PatchLine
             aPointDeleted = false;
             for (i = 1; (i <= nbvtx) && (!aPointDeleted); i++)
             {
+                ObeyToken(i);
                 PatchPoint vtXi = _svtx.Value(i);
                 if (vtXi.IsOnDomS1 || vtXi.IsOnDomS2)
                 {
@@ -407,6 +410,7 @@ internal class GLine : PatchLine
             aPointDeleted = false;
             for (i = 1; (i <= nbvtx) && (!aPointDeleted); i++)
             {
+                ObeyToken(i);
                 PatchPoint vtXi = _svtx.Value(i);
                 if (vtXi.IsOnDomS1 && (!vtXi.IsOnDomS2))
                 {
@@ -444,6 +448,7 @@ internal class GLine : PatchLine
             aPointDeleted = false;
             for (i = 1; (i <= nbvtx) && (!aPointDeleted); i++)
             {
+                ObeyToken(i);
                 PatchPoint vtXi = _svtx.Value(i);
                 if (vtXi.IsOnDomS2 && (!vtXi.IsOnDomS1))
                 {
@@ -538,6 +543,7 @@ internal class GLine : PatchLine
             sortIsOK = true;
             for (i = 2; i <= nbvtx && sortIsOK; i++)
             {
+                ObeyToken(i);
                 ref PatchPoint vtx = ref _svtx.ChangeValue(i);
                 for (j = 1; j <= nbvtx && sortIsOK; j++)
                 {
@@ -927,6 +933,15 @@ internal class GLine : PatchLine
 
             _indl = nbvtx;
             _indf = 1;
+        }
+    }
+
+    // Kerf: a line has a few vertices, but a tolerance as large as the part gives it 200,000, and these loops go through them for each one they remove (decision 88405)
+    private void ObeyToken(int index)
+    {
+        if (VertexCount > 64 && (index & 63) <= 2)
+        {
+            Cancellation.ThrowIfRequested();
         }
     }
 

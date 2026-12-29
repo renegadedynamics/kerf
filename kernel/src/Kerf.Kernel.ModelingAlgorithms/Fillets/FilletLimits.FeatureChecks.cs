@@ -23,6 +23,85 @@ internal static partial class FilletLimits
     private static bool IsElementary(FaceSurfaceAdaptor surface) =>
         surface.GetType() is SurfaceKind.Plane or SurfaceKind.Cylinder or SurfaceKind.Cone or SurfaceKind.Sphere or SurfaceKind.Torus;
 
+    // Points' feet on a surface that isn't elementary. Its projector keeps its grid of samples from one point to the next (decision 84202), and the same
+    // point is asked about for several blended edges with a face in common
+    private sealed class SurfaceFeet(Surface surface)
+    {
+        private readonly Dictionary<Point3D, (double U, double V)?> _known = [];
+        private readonly Profile? _profile = Profile.Of(surface);
+        private Kerf.Engine.Geometry.Api.ProjectPointOnSurface? _projector;
+
+        public (double U, double V)? Nearest(in Point3D at)
+        {
+            if (!_known.TryGetValue(at, out (double U, double V)? known))
+            {
+                known = _profile?.Nearest(at) ?? Whole(at);
+                _known[at] = known;
+            }
+            return known;
+        }
+
+        private (double U, double V)? Whole(in Point3D at)
+        {
+            _projector ??= Of(surface);
+            _projector.Perform(at);
+            if (_projector.NbPoints() == 0)
+            {
+                return null;
+            }
+            _projector.LowerDistanceParameters(out double u, out double v);
+            return (u, v);
+        }
+
+        private static Kerf.Engine.Geometry.Api.ProjectPointOnSurface Of(Surface surface)
+        {
+            surface.ParameterBounds(out double u1, out double u2, out double v1, out double v2);
+            var projector = new Kerf.Engine.Geometry.Api.ProjectPointOnSurface();
+            projector.Init(surface, u1, u2, v1, v2, Kerf.Engine.Foundation.Precision.Confusion());
+            return projector;
+        }
+
+        // A spline profile extruded: seen along the direction it's one curve, and the nearest point of that is the foot's. A tenth of the search over both parameters
+        private sealed class Profile(ExtrusionSurface surface, Curve3D seen, double first, double last)
+        {
+            private readonly Kerf.Engine.Geometry.Api.ProjectPointOnCurve _projector = Of(seen, first, last);
+
+            public static Profile? Of(Surface surface)
+            {
+                if (surface is not ExtrusionSurface { BasisCurve: BSplineCurve3D or BezierCurve3D } extruded)
+                {
+                    return null;
+                }
+                extruded.ParameterBounds(out double first, out double last, out _, out _);
+                var across = new PlaneSurface(Point3D.Origin, extruded.Direction);
+                return Kerf.Engine.Geometry.Projection.GeomProjLib.ProjectOnPlane(extruded.BasisCurve, across, extruded.Direction, true) is { } seen ? new Profile(extruded, seen, first, last) : null;
+            }
+
+            // Of the curve's ends too, as the whole surface's search has its borders
+            public (double U, double V)? Nearest(in Point3D at)
+            {
+                Vector3D way = surface.Direction.ToVector();
+                Point3D flat = at - (at - Point3D.Origin).Dot(way) * way;
+                double u = (seen.EvalD0(first) - flat).Magnitude <= (seen.EvalD0(last) - flat).Magnitude ? first : last;
+                _projector.Perform(flat);
+                if (_projector.NbPoints() > 0 && _projector.LowerDistance() <= (seen.EvalD0(u) - flat).Magnitude)
+                {
+                    u = _projector.LowerDistanceParameter();
+                }
+                return (u, (at - surface.BasisCurve.EvalD0(u)).Dot(way));
+            }
+
+            private static Kerf.Engine.Geometry.Api.ProjectPointOnCurve Of(Curve3D seen, double first, double last)
+            {
+                var projector = new Kerf.Engine.Geometry.Api.ProjectPointOnCurve();
+                projector.Init(seen, first, last);
+                return projector;
+            }
+        }
+    }
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<FaceSurfaceAdaptor, SurfaceFeet> FeetOn = [];
+
     // The foot of the perpendicular from a point on a face's surface, taken whole where it's elementary, and the surface's normal there, not
     // turned as the face is. False where there's none
     private static bool Foot(FaceSurfaceAdaptor surface, in Point3D at, out Point2D uv, out Point3D foot, out Vector3D normal)
@@ -47,12 +126,11 @@ internal static partial class FilletLimits
                 ElSLib.Parameters(surface.Torus(), at, out u, out v);
                 break;
             default:
-                var nearest = new Kerf.Engine.Geometry.Api.ProjectPointOnSurface(at, Tool.Surface(surface.Face())!);
-                if (nearest.NbPoints() == 0)
+                if (FeetOn.GetValue(surface, static s => new SurfaceFeet(Tool.Surface(s.Face())!)).Nearest(at) is not { } nearest)
                 {
                     return false;
                 }
-                nearest.LowerDistanceParameters(out u, out v);
+                (u, v) = nearest;
                 break;
         }
         uv = new Point2D(u, v);
@@ -432,8 +510,12 @@ internal static partial class FilletLimits
         }
     }
 
+    // Whether a face goes up from another over the edge between them
+    private static bool Rises(Face from, Edge edge, Face face) =>
+        SpotsOn(face, new HashSet<Shape>(ShapeHasher.Instance)) is not { } spots || spots.Any(s => Above(from, edge, s.At));
+
     // A hole's floor meets its wall as a boss's side meets the face it stands on. What is gone from rim to rim goes into the part, and its
-    // hole with it, where it meets the rest at convex edges only (review 4)
+    // hole with it, where it meets the rest at convex edges only, or smooth ones it goes down from (review 4; decision 88401)
     private static bool GoesIn(Neighbours neighbours, HashSet<Shape> beside, HashSet<Shape> gone, IReadOnlyCollection<Shape> group)
     {
         var all = new HashSet<Shape>(group, ShapeHasher.Instance);
@@ -449,7 +531,8 @@ internal static partial class FilletLimits
                         all.Add(other);
                         ask.Enqueue(other);
                     }
-                    else if (Turn(neighbours, edge) != -1)
+                    // A hole's wall that only just touches a face runs on from it, down and not up
+                    else if (Turn(neighbours, edge) is var turn && (turn == 1 || (turn == 0 && Rises(other, edge, ShapeCasts.Face(face)))))
                     {
                         return false;
                     }

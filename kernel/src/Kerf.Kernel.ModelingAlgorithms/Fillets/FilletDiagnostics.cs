@@ -49,7 +49,8 @@ public static class FilletDiagnostics
     /// <summary>
     /// The result passes the validity check with two of its edges crossing, so the fillet or chamfer's surfaces run through
     /// each other (OCCT #1570; decision 2123): <c>fillet.self-intersecting</c>. The failure carries the result and names the
-    /// edges; the message says where they cross.
+    /// edges; the message says where they cross. Also where a face it made passes through another part of the solid, crossing an edge
+    /// (decision 3175) or, with no edge there, the middle of a face (decision 88711): the shapes are then the two that cross.
     /// </summary>
     public static DiagnosticCode SelfIntersecting { get; } = new("fillet.self-intersecting");
 
@@ -90,9 +91,9 @@ public static class FilletDiagnostics
     /// <summary>
     /// A warning: the blend runs on past the end of its edge: <c>fillet.past-edge-end</c>. A chamfer, into (or, on a concave edge, out past) a
     /// wall the edge ends at, where it should stop and can't be stopped yet (decision 87802): the message gives the point the edge ends at and
-    /// how far past the wall the chamfer goes, and the shapes are the edge and the walls. A round of varying radius, over something there that is
-    /// level with a face beside the edge, as the lower part of a step or a lug flush with a wall, which takes its corner too, or fills over it in
-    /// an inside edge (decisions 81121 and 81124): the shapes are the edges asked and a face of what it went over, and a smaller size may keep
+    /// how far past the wall the chamfer goes, and the shapes are the edge and the walls. Any blend, over something there, as the
+    /// lower part of a step, a lug flush with a face beside the edge or the far side of a notch, where it takes its corner too, or fills over it in
+    /// an inside edge (decisions 81121, 81124 and 88401): the shapes are the edges asked and a face of what it went over, and a smaller size may keep
     /// clear of it.
     /// </summary>
     public static DiagnosticCode PastEdgeEnd { get; } = new("fillet.past-edge-end");
@@ -107,6 +108,9 @@ public static class FilletDiagnostics
     /// between two fillets (unit 16D; decision 2467): <c>fillet.tangent-end</c>. Such a chamfer can't be ended there, so
     /// another length is unlikely to help; chamfering before filleting can. The message names the first vertex and how many
     /// more; the diagnostic's shapes are the edges asked whose chamfer runs on. ChFi3d's own failure follows it.
+    /// Also a fillet or chamfer of convex and concave edges that end together where a face beside them runs smoothly into
+    /// a round wall, as a bar's top edge and the foot of a boss as wide as the bar, where what it is there couldn't be built:
+    /// the message says to do the convex edges first where that builds (decision 88703).
     /// </summary>
     public static DiagnosticCode TangentEnd { get; } = new("fillet.tangent-end");
 
@@ -134,6 +138,8 @@ public static class FilletDiagnostics
     /// it, its <see cref="DiagnosticValue.Limit"/>, where the faces are planes or square to one another; the diagnostic's
     /// shapes are the edges asked, then the feature's faces. A fillet over that size still builds where its ball can rest against
     /// the foot of what stands there (decision 86105): the limit is the size that is clear, not the largest that builds.
+    /// It's a warning where the blend is built and has only filled in, or taken away, a sliver of what is beside it: no more than a hundredth of a per cent of the volume
+    /// it changes (decision 88404).
     /// </summary>
     public static DiagnosticCode ReachesFeature { get; } = new("fillet.reaches-feature");
 

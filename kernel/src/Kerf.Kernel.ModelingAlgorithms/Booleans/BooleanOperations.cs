@@ -3,6 +3,7 @@
 using Kerf.Engine.Booleans.Api;
 using Kerf.Engine.Foundation;
 using Kerf.Engine.Healing.Analysis;
+using Kerf.Engine.Intersection.Tools;
 using Kerf.Healing;
 using Kerf.Engine.Measurement;
 using Kerf.Engine.Topology;
@@ -980,6 +981,7 @@ public static partial class BooleanOperations
         // The checks of all the attempts share their faces' work (decision 3124)
         using BooleanChecks.Scope checks = BooleanChecks.Use();
         using RunawayCurves.Scope runaways = RunawayCurves.Use();
+        using KeptCrossings.Scope crossings = KeptCrossings.Keep();
         Result<ShapeWithHistory<Shape>> result = make();
         // A split, a section or a partition has no such proof: an attempt at one that met such a curve failed (see Run)
         if (!RunawayCurves.Doubted || rule is not { } asked)

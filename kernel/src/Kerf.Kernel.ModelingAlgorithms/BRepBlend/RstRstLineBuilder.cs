@@ -504,6 +504,7 @@ internal class RstRstLineBuilder
 
         while (!arrive)
         {
+            Kerf.Cancellation.ThrowIfRequested(); // Kerf: OCCT walks on whatever is asked (decision 88405)
             bool bonpoint = true;
             // OCCT_DEBUG_BBPP_N_TRDERIV traces left out.
             func.Set(_param);

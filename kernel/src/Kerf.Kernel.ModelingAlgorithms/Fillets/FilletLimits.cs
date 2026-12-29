@@ -51,6 +51,7 @@ internal static partial class FilletLimits
         private readonly Dictionary<Shape, List<Face>> _facesOfEdge = new(ShapeHasher.Instance);
         private readonly Dictionary<Shape, Dictionary<Shape, Edge>> _edgesOfFace = new(ShapeHasher.Instance);
         private readonly Dictionary<Shape, Direction3D?> _normals = new(ShapeHasher.Instance);
+        private readonly Dictionary<Shape, int> _turns = new(ShapeHasher.Instance);
         private Dictionary<Shape, List<Face>>? _facesOfVertex;
         private Dictionary<Shape, List<Edge>>? _edgesOfVertex;
 
@@ -118,6 +119,16 @@ internal static partial class FilletLimits
 
         /// <summary>The edge as the face holds it, with its orientation there.</summary>
         public Edge Oriented(Face face, Edge edge) => OwnEdges(face)[edge];
+
+        /// <summary>Which way the edge bends (<see cref="FilletLimits.Turn"/>), worked out once.</summary>
+        public int Turn(Edge edge)
+        {
+            if (!_turns.TryGetValue(edge, out int turn))
+            {
+                _turns[edge] = turn = TurnOf(this, edge);
+            }
+            return turn;
+        }
 
         public IReadOnlyList<Face> Faces(Edge edge) => _facesOfEdge.TryGetValue(edge, out List<Face>? faces) ? faces : [];
 
@@ -376,6 +387,10 @@ internal static partial class FilletLimits
                 return $"the circular edge of radius {circle.Radius:G6} at {LocalFrame.Said(circle.Origin, Tidy)}";
             }
             return "this edge";
+        }
+        if (new EdgeCurveAdaptor(edges[0]) is var bent && bent.GetType() != CurveKind.Line) // the middle of its ends is off the edge
+        {
+            return $"the edge at {LocalFrame.Said(bent.Value((bent.FirstParameter() + bent.LastParameter()) / 2), Tidy)}";
         }
         Point3D a = Tool.Pnt(ends[0]), b = Tool.Pnt(ends[1]);
         return $"the edge at {LocalFrame.Said(new Point3D((a.X + b.X) / 2, (a.Y + b.Y) / 2, (a.Z + b.Z) / 2), Tidy)}";
@@ -1166,6 +1181,19 @@ internal static partial class FilletLimits
             Vector3D normal = new Vector3D(c1, c2).Cross(new Vector3D(Corner.Along));
             double side = normal.Dot(new Vector3D(c1, p)), edge = normal.Dot(new Vector3D(c1, Corner.Start));
             return side * Math.Sign(edge) >= -tolerance * normal.Magnitude;
+        }
+
+        // Whether a point behind both faces is in the section the cut takes, wherever along the edge: on the edge's side of the line between the contacts, and outside the round
+        public bool InSection(in Point3D p, double tolerance)
+        {
+            Point3D c1 = Contact1(Corner.Start), c2 = Contact2(Corner.Start), middle = Radius is null ? c1 : Centre(Corner.Start);
+            Direction3D across = new(new Vector3D(c1, c2));
+            // A rim has no way along, and its points are given in the one section
+            Vector3D along = Rim is null ? new(Corner.Along) : default;
+            Vector3D In(in Vector3D v) => v - along * v.Dot(along);
+            Vector3D towards = In(new Vector3D(c1, Corner.Start));
+            towards -= new Vector3D(across) * towards.Dot(new Vector3D(across));
+            return In(new Vector3D(c1, p)).Dot(towards) >= -tolerance * towards.Magnitude && (Radius is not { } r || In(new Vector3D(middle, p)).Magnitude >= r - tolerance);
         }
 
         /// <summary>Whether a face of the result lies on the fillet's cylinder, or the chamfer's plane.</summary>

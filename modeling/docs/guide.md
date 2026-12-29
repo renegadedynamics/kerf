@@ -1845,9 +1845,11 @@ its limit the wall's distance from the edge.
 
 **A chamfer stops where its edge ends.** Where that is at a wall, the wall's surface ends it; between two walls, the one
 the edge runs into most squarely. Beside some walls it can't be stopped yet, as one that reaches less far down beside the
-edge than the chamfer does: it runs on past, with the warning `fillet.past-edge-end`. Fillets of varying radius
-give the same warning where they go on over something level with a face beside the edge; fillets of one radius are not
-checked for this.
+edge than the chamfer does: it runs on past, with the warning `fillet.past-edge-end`. Fillets and
+chamfers give the same warning where they are deeper than a step past the edge's end, or a lug there flush with a face
+beside the edge, and go on over it. What would be gone whole there is refused. A gusset whose slope starts at the edge's own
+end gives the warning where it's narrower than the blend; a wider one is a slanted end, which the blend runs out through with no
+warning.
 
 **A fillet or chamfer that reaches something on a face beside its edges**: a pocket or a hole is cut through it, as if
 drilled after it. A pin or a boss has no such answer, and fails, the message naming it and, where the faces are flat or
@@ -2087,17 +2089,24 @@ joins) the offset is refused with `offset.too-large`, which names the face, the 
 `Offset` of a shell by itself cuts the fold away too. `Offset` of a single `Face` throws there, as the crease parts it into
 two faces: the kernel's `face.AsShape().Offset(distance)`, in `Kerf.Offsets`, returns both, as a `Result`.
 
-**Faces thickened together aren't joined at a corner.** `Thicken` makes a slab of each face, square to it at its edges, and
-fuses them. Outside a corner that leaves a gap between two slabs, and inside one sharper than 90° their ends stick out
-through each other's face; either is warned of, `modeling.thicken-corner-not-joined`, with the edges, a point and how far.
-Faces that run on smoothly (a rounded edge and its flats) come out whole, as does the inside of a corner of 90° or more.
-For a wall that turns the corner, `Offset` or `Hollow` the solid the faces bound.
+**Faces thickened together are one sheet.** `Thicken` joins faces that meet at bends: outside a bend the two far sides run on straight
+to where they meet (a mitre, which on a bend of φ adds thickness² × tan(φ/2) for each mm of it), and at a corner of three
+faces to their common point. The sheet's free edges get walls square to their own face. Faces needn't share the edge they
+meet at: lying edge to edge, within the sewing tolerance, is enough. Thickened one way, each face goes the way its own normal
+says: where two at a bend disagree they go to opposite sides, aren't joined, and `modeling.thicken-corner-not-joined` says so. Turn one
+over, or give a `NormalOverride`. With `BothDirections` it doesn't matter which way they look.
 
 ```csharp
 var box = new Box(20, 20, 20);
-var corner = Thicken(box.Faces().Where(f => f.Center().Z > 9 || f.Center().X > 9), 2);   // two slabs, a gap 2.83 wide between their ends
-bool said = corner.Diagnostics.Any(d => d.Code == ModelingDiagnostics.ThickenCornerNotJoined);   // true
+var corner = Thicken(box.Faces().Where(f => f.Center().Z > 9 || f.Center().X > 9), 2).Value;   // one L, its outside corner sharp
+double volume = corner.Volume;   // 1680: two slabs of 800, and 20 × 2 × 2 at the corner
 ```
+
+Two warnings say where that wasn't so. Where curved faces bend askew to their own lines (two crossing pipes), or their bend
+runs out to nothing (the rounds of a filleted lid), no mitre can be built, and the bend is round outside:
+`modeling.thicken-corner-rounded`. Where the sheet couldn't be built as one, runs into itself, or has more than two faces at an edge,
+each face is a slab of its own and a wedge may be missing between them: `modeling.thicken-corner-not-joined`, with the
+edges, a point, how wide the gap is, and why.
 
 **A pointed cone's side thickened outwards.** Thickening the side of a cone that comes to a point outwards gives a thick
 cone whose outer side runs on to its own tip, the thickness divided by the sine of its half-angle beyond the first

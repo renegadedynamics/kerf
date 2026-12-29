@@ -1870,6 +1870,7 @@ internal partial class UnifySameDomain
             {
                 continue;
             }
+            Kerf.Cancellation.ThrowIfRequested();
             if (MergeSubSeq(seqOfSubSeqOfEdges[i].SeqsEdges, vFmap, ref ue))
             {
                 seqOfSubSeqOfEdges[i].UnionEdges = ue;
