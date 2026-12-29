@@ -69,7 +69,7 @@ public class FilletTightCornersTests
     private static Shape Pocket((double X, double Y)[] p, double[] r)
     {
         (double X, double Y)[] around = [(-30, -30), (90, -30), (90, 90), (-30, 90)];
-        return Prism(around, [0, 0, 0, 0], 0, 20).Subtract(Prism(p, r, 5, 40)).Value.Shape;
+        return Prism(around, [0, 0, 0, 0], 0, 20).Cut(Prism(p, r, 5, 40)).Value.Shape;
     }
 
     private static Edge[] At(Shape shape, double z, Func<Point3D, bool>? keep = null) => [.. shape.AllEdges().Where(e =>
@@ -111,7 +111,7 @@ public class FilletTightCornersTests
     {
         // SolidCore's 17346-pocket-floor-round cases, compared: the chain ends at the front
         Shape block = Prism(Rectangle(40, 20), [0, 0, 0, 0], 0, 20);
-        Shape tray = block.Subtract(Prism([(10, -10), (30, -10), (30, 10), (10, 10)], [0, 0, 2, 2], 10, 30)).Value.Shape;
+        Shape tray = block.Cut(Prism([(10, -10), (30, -10), (30, 10), (10, 10)], [0, 0, 2, 2], 10, 30)).Value.Shape;
         Shape made = tray.Fillet(At(tray, 10, static p => p.Y > 1e-9), radius, Collapse).Value.Shape;
         Assert.Null(Kerf.Engine.Foundation.Validity.Problem(made, "It"));
         Assert.Equal(expected, made.IntegrateVolume().Value, 1e-6);
@@ -202,13 +202,30 @@ public class FilletTightCornersTests
     }
 
     [Fact]
+    public void A_hole_or_a_post_the_rounds_reach_is_kept()
+    {
+        // The round over a disk of radius 2 whose middle is 4 from the wall holds 5.596025386922148 of what a round of 6 takes
+        double[] radii = [2, 2, 2, 2];
+        Shape Pin(double x) => Solid.Cylinder(2, 40, new Frame3D(new Point3D(x, 15, 5), Direction3D.UnitZ)).Value.Shape;
+        Edge[] Loop(Shape shape, double z, double x) => At(shape, z, p => Math.Abs(Math.Sqrt((p.X - x) * (p.X - x) + (p.Y - 15) * (p.Y - 15)) - 2) > 1e-6);
+        double change = Rounds(Rectangle(40, 30), radii, 6);
+        foreach ((double x, double shared) in new[] { (4.0, 5.596025386922148), (9.0, 0) })
+        {
+            Shape drilled = Prism(Rectangle(40, 30), radii, 0, 20).Cut(Pin(x)).Value.Shape;
+            Right(drilled, drilled.Fillet(Loop(drilled, 20, x), 6, Collapse), shared - change);
+            Shape posted = Pocket(Rectangle(40, 30), radii).Fuse(Pin(x)).Value.Shape;
+            Right(posted, posted.Fillet(Loop(posted, 5, x), 6, Collapse), change - shared);
+        }
+    }
+
+    [Fact]
     public void Top_and_bottom_at_once_and_each_with_its_own_radius()
     {
         double[] radii = [2, 2, 2, 2];
         Shape box = Prism(Rectangle(40, 30), radii, 0, 20);
         double Of(double r) => Rounds(Rectangle(40, 30), radii, r);
-        Right(box, box.Fillet([.. At(box, 20), .. At(box, 0)], 5, Collapse), -2 * Of(5), 22);
-        Right(box, box.Fillet([.. At(box, 20).Select(static e => new EdgeFillet(e, 6)), .. At(box, 0).Select(static e => new EdgeFillet(e, 4))], Collapse), -Of(6) - Of(4), 22);
+        Right(box, box.Fillet([.. At(box, 20), .. At(box, 0)], 5, Collapse), -2 * Of(5), 26);
+        Right(box, box.Fillet([.. At(box, 20).Select(static e => new EdgeFillet(e, 6)), .. At(box, 0).Select(static e => new EdgeFillet(e, 4))], Collapse), -Of(6) - Of(4), 26);
         Assert.False(box.Fillet([.. At(box, 20), .. At(box, 0)], 10, Collapse).IsSuccess);
     }
 
@@ -256,7 +273,7 @@ public class FilletTightCornersTests
             Point2D uv = Kerf.Engine.Topology.Brep.Tool.CurveOnSurface(edge, face, out _, out _)!.Value(t);
             new FaceSurfaceAdaptor(face).D1(uv.X, uv.Y, out _, out Vector3D du, out Vector3D dv);
             Vector3D normal = du.Cross(dv);
-            return face.Orientation == Kerf.Engine.Topology.Orientation.Reversed ? normal.Reversed() : normal;
+            return face.Orientation == Orientation.Reversed ? normal.Reversed() : normal;
         }
     }
 
@@ -320,17 +337,17 @@ public class FilletTightCornersTests
                 asked = asked.Append(new EdgeFillet(box.AllEdges().First(static e => e.AllVertices().All(static v => v.Point.X < 1e-9 && v.Point.Y > 20 - 1e-9)), 5));
                 break;
             case "varies":
-                asked = [new EdgeFillet(At(box, z)[0], 5, 4)];
+                asked = [EdgeFillet.Along(At(box, z)[0], RadiusLaw.Spline(2, [0, 0, 0, 1, 1, 1], [5, 3, 5]))];
                 break;
             case "hole":
                 // A hollow under the top, within the round, which only touches nothing: a void the round would open
-                box = box.Subtract(Solid.Sphere(new Point3D(20, 1.5, 18.5), 0.6).Value).Value.Shape;
+                box = box.Cut(Solid.Sphere(0.6, new Frame3D(new Point3D(20, 1.5, 18.5), Direction3D.UnitZ)).Value.Shape).Value.Shape;
                 asked = At(box, z).Select(static e => new EdgeFillet(e, 5));
                 break;
             case "one":
                 // The front cut off square through the end of a corner's arc
-                box = box.Subtract(Prism([(-1, -1), (2, -1), (2, 21), (-1, 21)], [0, 0, 0, 0], -1, 21)).Value.Shape;
-                box = box.Subtract(Prism([(37, 1), (50, 1), (50, 30), (37, 30)], [0, 0, 0, 0], -1, 21)).Value.Shape;
+                box = box.Cut(Prism([(-1, -1), (2, -1), (2, 21), (-1, 21)], [0, 0, 0, 0], -1, 21)).Value.Shape;
+                box = box.Cut(Prism([(37, 1), (50, 1), (50, 30), (37, 30)], [0, 0, 0, 0], -1, 21)).Value.Shape;
                 asked = At(box, z, static p => p.Y < 1).Select(static e => new EdgeFillet(e, 5));
                 break;
         }

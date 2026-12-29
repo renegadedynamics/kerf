@@ -60,7 +60,8 @@ Between the feet each line has (1 − π/4) R² a unit of length, as ever.
 | Walls drafted or curved, other curves in the outline, a radius that varies, radii that differ along a chain | Refused |
 | A tight corner beside another arc, or at a chain's end | Refused |
 | Another picked edge meeting a chain at a corner or its end (an upright one, say); a sharp re-entrant corner; a chain ending on a slant or on a curved face | Refused |
-| Walls no higher than R; a face between two chains with no room for both; anything of the part in what the rounds take or fill | Refused |
+| A hole, pocket or boss on the face or a wall that the rounds reach | As any fillet that reaches one (decisions 86101 and 81119): **built** where the part without it is rounded and the feature put back, which is checked; else refused, naming it |
+| Walls no higher than R; a face between two chains with no room for both; anything else of the part in what the rounds take or fill | Refused |
 
 A refusal is the default's, `fillet.too-large` with the most that fits, and says what stopped the collapse. Where no corner is
 tight, the option does nothing at all, and with `Refuse` nothing changes but the refusal's message, which says that `Collapse`

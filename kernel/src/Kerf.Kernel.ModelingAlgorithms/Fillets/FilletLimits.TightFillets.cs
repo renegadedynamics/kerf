@@ -69,30 +69,10 @@ internal static partial class FilletLimits
         public RoundJoint End(int i) => Joints[(i + 1) % Joints.Length];
     }
 
-    /// <summary>The fillet with tight corners collapsed, or a refusal saying what isn't built; null where no corner is tight, for ChFi3d
-    /// to build as it always has.</summary>
-    internal static EngineOutcome? CollapseTightFillets(Shape shape, EdgeFillet[] specs, FilletOptions options, Func<EdgeFillet[], MakeFillet> contours)
+    /// <summary>A fillet the default refuses at a convex arc (<paramref name="bent"/>), with its tight corners collapsed, or refused saying
+    /// what isn't built.</summary>
+    internal static EngineOutcome CollapseTightFillets(Shape shape, EdgeFillet[] specs, MakeFillet fillet, Diagnostic bent)
     {
-        if (options.TightCorners != TightCorners.Collapse)
-        {
-            return null;
-        }
-        MakeFillet fillet;
-        Diagnostic? bent;
-        try
-        {
-            // What the default refuses at a bend is what's tight
-            fillet = contours(specs);
-            bent = JudgeBends(FilletBends(shape, fillet), fillet, specs, [], out _);
-        }
-        catch (Exception e) when (Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e))
-        {
-            return null;
-        }
-        if (bent is null || specs.Any(s => fillet.Contour(s.Edge) == 0))
-        {
-            return null;
-        }
         if (Collapsed(shape, specs, fillet, out string why) is { } built)
         {
             return built;
@@ -101,12 +81,16 @@ internal static partial class FilletLimits
         return new EngineOutcome(false, static () => default, Failure: refused, MoreFailures: [refused]);
     }
 
-    /// <summary>A refusal at a convex arc, saying that <see cref="TightCorners.Collapse"/> builds it, where it does: it's tried on the shape
-    /// refused.</summary>
-    internal static Diagnostic SayingCollapse(Diagnostic bent, Shape shape, EdgeFillet[] specs, FilletOptions options, MakeFillet fillet) =>
-        options.TightCorners == TightCorners.Refuse && Collapsed(shape, specs, fillet, out _) is not null
-            ? bent with { Message = $"{bent.Message} With TightCorners set to Collapse in the fillet's options it's built: the corner is used up, and the rounds beside it are carried on until they meet." }
-            : bent;
+    /// <summary>A refusal at a convex arc (<paramref name="bent"/>), saying that <see cref="TightCorners.Collapse"/> builds it, where it
+    /// does: the whole operation is tried on the shape refused.</summary>
+    internal static Result<ShapeWithHistory<Shape>> SayingCollapse(Result<ShapeWithHistory<Shape>> done, Diagnostic bent, Func<Result<ShapeWithHistory<Shape>>> collapse)
+    {
+        bool Said(Diagnostic d) => d.Code == bent.Code && d.Message == bent.Message;
+        return done.IsSuccess || done.Error is not { } error || !Said(error) || !collapse().IsSuccess ? done
+            : Result<ShapeWithHistory<Shape>>.Failure([.. done.Diagnostics.Select(d => Said(d)
+                ? d with { Message = $"{d.Message} With TightCorners set to Collapse in the fillet's options it's built: the corner is used up, and the rounds beside it are carried on until they meet." }
+                : d)]);
+    }
 
     private static EngineOutcome? Collapsed(Shape shape, EdgeFillet[] specs, MakeFillet fillet, out string why)
     {
@@ -235,11 +219,6 @@ internal static partial class FilletLimits
                 return false;
             }
             int n = ring.Count;
-            if (n < 2)
-            {
-                why = "a whole circle is among the edges asked for: round it by itself";
-                return false;
-            }
             int first = ring.FindIndex(e => !radii.ContainsKey(e));
             if (first < 0)
             {
@@ -354,7 +333,7 @@ internal static partial class FilletLimits
             {
                 if (surface.GetType() != SurfaceKind.Plane || neighbours.Normal(wall) is not { } normal)
                 {
-                    why = "a wall along a straight edge isn't flat";
+                    why = "a wall along a straight edge isn't held as a plane";
                     return null;
                 }
                 if (Math.Abs(normal.Dot(frame.Up)) > SquareRound)
@@ -372,16 +351,16 @@ internal static partial class FilletLimits
                 Circle3D circle = curve.Circle();
                 if (surface.GetType() != SurfaceKind.Cylinder)
                 {
-                    why = "a wall along an arc isn't a cylinder square to the face";
+                    why = "a wall along an arc isn't held as a cylinder square to the face";
                     return null;
                 }
                 Cylinder3D cylinder = surface.Cylinder();
                 Flat centre = frame.Flatten(circle.Origin);
-                if (Math.Abs(Math.Abs(cylinder.Axis.Direction.Dot(frame.Up)) - 1) > SquareRound * SquareRound + 1e-15
-                    || Math.Abs(Math.Abs(circle.Axis.Direction.Dot(frame.Up)) - 1) > SquareRound * SquareRound + 1e-15
+                if (new Vector3D(cylinder.Axis.Direction).Cross(new Vector3D(frame.Up)).Magnitude > SquareRound
+                    || new Vector3D(circle.Axis.Direction).Cross(new Vector3D(frame.Up)).Magnitude > SquareRound
                     || Math.Abs(cylinder.Radius - circle.Radius) > TightTolerance(edge, face) || (frame.Flatten(cylinder.Axis.Origin) - centre).Length > TightTolerance(edge, face))
                 {
-                    why = "a wall along an arc isn't a cylinder square to the face";
+                    why = "a wall along an arc isn't held as a cylinder square to the face";
                     return null;
                 }
                 double middle = (first + last) / 2;
@@ -430,6 +409,9 @@ internal static partial class FilletLimits
         return along.Cross(direction).Magnitude <= SquareRound && along.Dot(direction) > 0 ? line.LastParameter() - line.FirstParameter() : null;
     }
 
+    private static bool IsSharp(Piece before, Piece after) =>
+        Math.Abs(before.EndTangent.Cross(after.StartTangent)) > TangentJoint || before.EndTangent.Dot(after.StartTangent) < 0;
+
     // Where two edges of a chain meet
     private static RoundJoint? ReadCorner(Neighbours neighbours, RoundChain chain, Piece before, Piece after, HashSet<Shape> picked, double near, out string? why)
     {
@@ -437,7 +419,7 @@ internal static partial class FilletLimits
         Vertex top = Exploration.FirstVertex(neighbours.Oriented(chain.Face, after.Edge), true);
         var joint = new RoundJoint(top) { Wall = after.Start };
         double turned = before.EndTangent.Cross(after.StartTangent);
-        bool sharp = Math.Abs(turned) > TangentJoint || before.EndTangent.Dot(after.StartTangent) < 0;
+        bool sharp = IsSharp(before, after);
         if (sharp && (before.IsArc || after.IsArc))
         {
             why = "an arc isn't tangent to the edge beside it";
@@ -460,7 +442,7 @@ internal static partial class FilletLimits
         }
         joint.Down = others[0];
         IReadOnlyList<Face> beside = neighbours.Faces(others[0]);
-        if (Straight(others[0], top, chain.Along) is not { } depth || beside.Count != 2 || !beside.Any(f => f.IsSame(before.Side)) || !beside.Any(f => f.IsSame(after.Side)))
+        if (Straight(others[0], top, chain.Along) is not { } depth || beside.Count != (before.Side.IsSame(after.Side) ? 1 : 2) || !beside.Any(f => f.IsSame(before.Side)) || !beside.Any(f => f.IsSame(after.Side)))
         {
             why = "the edge between two walls isn't straight and square to the face";
             return null;
@@ -551,7 +533,7 @@ internal static partial class FilletLimits
             double turn = Math.Atan2(before.Direction.Cross(after.Direction), before.Direction.Dot(after.Direction));
             if (turn is <= 0 or > MostTurned || Meet(before, radius, after) is not { } apex)
             {
-                why = "the walls beside a tight corner are parallel, or nearly, so their rounds don't meet";
+                why = "the walls beside a tight corner turn by more than 170 degrees, so their rounds don't meet, or only far off";
                 return false;
             }
             for (int k = i; ; k = (k + 1) % n)
@@ -565,7 +547,7 @@ internal static partial class FilletLimits
         }
         if (!pieces.Any(static p => !p.Tight))
         {
-            why = "there is no wall between the tight corners";
+            why = "a loop is a circle of no more than the radius, with no straight wall";
             return false;
         }
         for (int i = 0; i < n; i++)
@@ -582,11 +564,11 @@ internal static partial class FilletLimits
                 continue;
             }
             Piece? before = chain.Closed || i > 0 ? pieces[(i + n - 1) % n] : null, after = chain.Closed || i < n - 1 ? pieces[(i + 1) % n] : null;
-            piece.TopStart = before is { Tight: true } ? before.Apex : before is { IsArc: false } && Sharp(before, piece) ? Meet(before, radius, piece)!.Value : Inset(piece, radius);
-            piece.TopEnd = after is { Tight: true } ? after.Apex : after is { IsArc: false } && Sharp(piece, after) ? Meet(piece, radius, after)!.Value : piece.End + piece.Direction.Left * radius;
+            piece.TopStart = before is { Tight: true } ? before.Apex : before is { IsArc: false } && IsSharp(before, piece) ? Meet(before, radius, piece)!.Value : Inset(piece, radius);
+            piece.TopEnd = after is { Tight: true } ? after.Apex : after is { IsArc: false } && IsSharp(piece, after) ? Meet(piece, radius, after)!.Value : piece.End + piece.Direction.Left * radius;
             if ((piece.TopEnd - piece.TopStart).Dot(piece.Direction) <= near)
             {
-                why = $"a straight wall {piece.Length:G6} long has no room between the corners at its ends for rounds of this radius";
+                why = $"a straight edge {piece.Length:G6} long has no room for rounds of this radius between what is at its ends";
                 return false;
             }
         }
@@ -596,8 +578,6 @@ internal static partial class FilletLimits
             chain.End(i).Contact = pieces[i].TopEnd;
         }
         return true;
-
-        static bool Sharp(Piece one, Piece two) => Math.Abs(one.Direction.Cross(two.Direction)) > TangentJoint;
     }
 
     // The most a corner may turn, in radians: walls 10° apart, whose rounds meet 11 radii off

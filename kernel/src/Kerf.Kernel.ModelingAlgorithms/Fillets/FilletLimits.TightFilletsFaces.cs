@@ -176,6 +176,19 @@ internal static partial class FilletLimits
                 (Face made, Surface surface) = MakeRound(surgery, neighbours, chain, i);
                 rounds.Add((made, surface, chain.Pieces[i], chain.Face));
             }
+
+            // Tangent across their borders, but at a sharp corner's mitre
+            for (int i = 0; i < chain.Joints.Length; i++)
+            {
+                if (chain.Joints[i].EndFace is null)
+                {
+                    int n = chain.Pieces.Length, from = rounds.Count - n;
+                    if (!IsSharp(chain.Pieces[(i + n - 1) % n], chain.Pieces[i % n]))
+                    {
+                        builder.Continuity(chain.Joints[i].Section, rounds[from + (i + n - 1) % n].Face, rounds[from + i % n].Face, n == 1 ? Continuity.CN : Continuity.G1);
+                    }
+                }
+            }
         }
         if (!surgery.Shorten(near))
         {
@@ -196,6 +209,17 @@ internal static partial class FilletLimits
             if (chains.Any(c => InRounds(c, at, near)))
             {
                 why = $"the shape has something in the way of the rounds, at {At(at)}";
+                return null;
+            }
+        }
+
+        // Nor the contacts of two chains past each other, which need not bring their rounds together: a boss's foot filled over a plate's
+        // edge that is cut away
+        foreach ((RoundChain one, RoundChain other) in chains.SelectMany(a => chains.Where(b => b != a).Select(b => (a, b))))
+        {
+            if (other.Joints.Where(j => InRounds(one, Tool.Pnt(j.Top), near) || InRounds(one, other.At(j.Contact, 0), near)).Select(static j => (Vertex?)j.Top).FirstOrDefault() is { } reached)
+            {
+                why = $"two of the rounds have no room beside each other, at {At(Tool.Pnt(reached))}";
                 return null;
             }
         }
@@ -273,7 +297,7 @@ internal static partial class FilletLimits
                 Cancellation.ThrowIfRequested();
                 if (!Kerf.Measurement.MeasureOperations.Distance(round.Face, part).TryGetValue(out var distance) || !(distance.Value > near))
                 {
-                    return Tool.Pnt(ShapeCasts.Vertex(vertices.First()));
+                    return distance is { Solutions: [var closest, ..] } ? closest.PointOnB : Tool.Pnt(ShapeCasts.Vertex(vertices.First()));
                 }
             }
         }
@@ -338,6 +362,7 @@ internal static partial class FilletLimits
         // The wall's contact: the edge moved down the wall, its curve on the wall with it
         var curve = (Curve3D)Tool.Curve(piece.Edge, out Placement placement, out double first, out double last)!.Transformed(placement.Transform);
         Edge lower = NewEdge(builder, (Curve3D)curve.Translated(chain.Along * r), naturalFirst.Low, first, naturalLast.Low, last);
+        builder.Range(lower, first, last); // on a whole circle its one vertex has both ends
         builder.UpdateEdge(lower, tolerance);
         OnSide(builder, piece, lower, chain.Frame, chain.Concave ? -r : r);
         surgery.Replace(piece.Side, piece.Edge, lower);
@@ -391,11 +416,20 @@ internal static partial class FilletLimits
             (low0, low1, high1) = (new(us, onWall), new(ue, onWall), new(ue, quarter));
             builder.UpdateEdge(lower, Along(forward ? us : ue, forward ? ue : us, first, last, onWall, inU: true), surface, none, tolerance);
             Edge top = NewEdge(builder, new CircleCurve3D(new Circle3D(circle.Frame, major)), naturalFirst.Inner, first, naturalLast.Inner, last);
+            builder.Range(top, first, last);
             builder.UpdateEdge(top, Along(forward ? us : ue, forward ? ue : us, first, last, quarter, inU: true), surface, none, tolerance);
             inner = top;
-            foreach ((RoundJoint joint, double at) in new[] { (start, us), (end, ue) })
+            Curve2D Up(double at) => new LineCurve2D(new Point2D(at, onWall), new Direction2D(0, climb));
+            if (start == end)
             {
-                builder.UpdateEdge(joint.Section, new LineCurve2D(new Point2D(at, onWall), new Direction2D(0, climb)), surface, none, Tolerance);
+                // A whole circle's seam: run up at one end of the turn and down at the other, the first of its curves for the way up
+                bool upAtEnd = (ue - us) * (quarter - onWall) > 0;
+                builder.UpdateEdge(start.Section, Up(upAtEnd ? ue : us), Up(upAtEnd ? us : ue), surface, none, Tolerance);
+            }
+            else
+            {
+                builder.UpdateEdge(start.Section, Up(us), surface, none, Tolerance);
+                builder.UpdateEdge(end.Section, Up(ue), surface, none, Tolerance);
             }
         }
         else
@@ -438,6 +472,11 @@ internal static partial class FilletLimits
         }
         wire.Closed(true);
         builder.Add(face, wire);
+        builder.Continuity(lower, face, piece.Side, Continuity.G1);
+        if (inner is { } contact)
+        {
+            builder.Continuity(contact, face, chain.Face, Continuity.G1);
+        }
         bool isArc = piece.IsArc;
         double u = isArc ? (low0.X + low1.X) / 2 : quarter / 2, v = isArc ? (low1.Y + high1.Y) / 2 : (low0.Y + low1.Y) / 2;
         return (FacingOut(face, surface, u, v, chain.Frame), surface);
