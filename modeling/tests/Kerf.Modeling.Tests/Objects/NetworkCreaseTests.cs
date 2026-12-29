@@ -399,6 +399,32 @@ public class NetworkCreaseTests(ITestOutputHelper output)
         Assert.ThrowsAny<OperationCanceledException>(() => Surfaces.Folds(surface, surface.Bounds, cancelled.Token));
     }
 
+    [Fact]
+    public void A_proof_is_kept_of_a_frozen_surface_only_and_a_cancel_ends_it()
+    {
+        var (sections, rails) = Nose(1);
+        var surface = SurfaceOf(NetworkSurface.Make(sections, rails).Value);
+        BSplineSurface Copy() => new(surface.ControlPoints, [.. surface.UKnots], [.. surface.VKnots], [.. surface.UMultiplicities], [.. surface.VMultiplicities], surface.UDegree, surface.VDegree);
+
+        // A kept proof is given for the object, so the object mustn't change once it is asked about
+        BSplineSurface proved = Copy();
+        Assert.False(proved.IsFrozen);
+        Assert.True(Surfaces.IsProvedAndKept(proved));
+        Assert.True(proved.IsFrozen);
+
+        // A cancel comes out; it isn't taken for a surface that couldn't be proved, and leaves nothing kept
+        BSplineSurface stopped = Copy();
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+        using (Cancellation.Use(cancelled.Token))
+        {
+            Assert.ThrowsAny<OperationCanceledException>(() => Surfaces.IsProvedAndKept(stopped));
+        }
+        int start = FaceFoldProof.s_proofs;
+        Assert.Equal(SurfaceFoldOutcome.Proved, Surfaces.Folds(stopped, stopped.Bounds).Value.Outcome);
+        Assert.Equal(1, FaceFoldProof.s_proofs - start);
+    }
+
     [Theory]
     [InlineData("hull", false, 3600)]
     [InlineData("hull", true, null)]

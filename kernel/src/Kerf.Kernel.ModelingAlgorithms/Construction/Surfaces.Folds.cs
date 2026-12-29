@@ -117,7 +117,7 @@ public static partial class Surfaces
     }
 
     // Whether the surface is proved over its own bounds, the proof kept for whoever asks for it next
-    private static bool IsProvedAndKept(BSplineSurface surface)
+    internal static bool IsProvedAndKept(BSplineSurface surface)
     {
         surface.Freeze();
         var (u, v) = surface.Bounds;

@@ -1,0 +1,1141 @@
+// Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
+
+using Kerf.Construction;
+using Kerf.Engine.Fillets.Api;
+using Kerf.Engine.Foundation;
+using Kerf.Engine.Meshing.Tools;
+using Kerf.Engine.Topology;
+using Kerf.Engine.Topology.Adaptors;
+using Kerf.Engine.Topology.Brep;
+using Kerf.Engine.Topology.Tools;
+using Kerf.Geometry;
+using Kerf.Topology;
+
+namespace Kerf.Fillets;
+
+// Whether the faces beside a chamfer's edges are wide enough for it (lane CRN2, the owner's ruling of 28 December 2026; decisions 89621 on).
+//
+// The contact is the line on a face that the chamfer should end on, its length from the edge. A face is judged along the edge itself: at each place along
+// it, square to it, the way into the face either gets to the contact or leaves the face first. What the contact does beyond the edge's ends doesn't count.
+//   - It leaves over the edge that bounds the face at an end of the chamfered edge, and that edge goes on as far as the contact: an acute corner, as a
+//     triangle's. The contact ends there, and there is room. Where the chamfer takes the whole of that edge, as one that breaks the corner, the next edge
+//     round counts as the end's own if it turns away from the chamfered edge by 45 degrees or more, and so on round.
+//   - It leaves over another convex edge, and the contact doesn't come back onto the face before the edge's end: the face has run out.
+//   - It leaves over one and comes back, as at a hole: the lengths off the face are added up, and where they're more than half of the contact between the
+//     edge's two ends, the face has run out. Otherwise the hole's own rule holds (3178, 3189, 3194).
+//   - It leaves over a concave edge, where something stands on the face or beside it: the same, and it's said apart, as no chamfer goes on under that (89602).
+//   - It leaves onto a face that carries on smoothly: the rules of those stand (1899, 3197, 3199).
+// Two chamfers on one face that face each other have run out of room where the one's contact lies in what the other takes; of a convex and a concave edge, where
+// the one takes and the other adds, 88712's rule stands. A contact within the tolerance of
+// where it would leave is on the face.
+//
+// All of it is read in one flat frame for each face and edge, a place along the edge and a depth into the face, so that the contact is a line of
+// one depth and the way in is a line at one place: a plane's own beside a straight edge, turned about the axis beside a circle, unrolled on a cylinder.
+internal static partial class FilletLimits
+{
+    // Two chamfers on a face are facing where the ways in from them are more than 120 degrees apart; less, and they make a corner, whether or not a
+    // short edge lies between them
+    private const double Facing = -0.5 - 1e-9;
+
+    // How far an edge next to a corner taken whole turns away from the chamfered edge to count as that corner's own, as Kerf ruled: 45 degrees
+    private static readonly double LeastTurnAway = (Math.PI / 4) - 1e-7;
+
+    // How many steps of the length are tried for the most that fits, before the step it fails in is halved
+    private const int LimitSteps = 48;
+
+    /// <summary>A chamfer one of whose faces is too narrow for it.</summary>
+    /// <param name="Edge">The chamfered edge.</param>
+    /// <param name="Face">The face beside it that runs out.</param>
+    /// <param name="Spec">Which of the chamfers asked, also where it's on an edge that one runs on to.</param>
+    /// <param name="Length">The length asked on that face.</param>
+    /// <param name="Limit">The most that length can be; for a chamfer by an angle whose other face runs out, the most its distance can be.</param>
+    /// <param name="From">Where along the edge the face starts to run out.</param>
+    /// <param name="To">Where that ends.</param>
+    /// <param name="Opposite">The chamfered edge it meets, where that's why.</param>
+    /// <param name="What">The face, as a message says it.</param>
+    /// <param name="Walled">Whether it runs out at a concave edge somewhere, against what stands there.</param>
+    /// <param name="PerDistance">For a chamfer by an angle, the length on that face for each unit of its distance; otherwise nought.</param>
+    internal sealed record Narrow(Edge Edge, Face Face, int Spec, double Length, double Limit, Point3D From, Point3D To, Edge? Opposite, string What, bool Walled, double PerDistance);
+
+    /// <summary>What the faces beside a chamfer's edges have room for.</summary>
+    /// <param name="Narrow">The first chamfer a face is too narrow for, with the most that fits; null where all have room.</param>
+    /// <param name="Walls">The edges whose chamfer passes through a flat wall between the face beside it and an opening in the other.</param>
+    /// <param name="Length">The longest length asked.</param>
+    internal sealed record FaceRoom(Narrow? Narrow, Edge[] Walls, double Length);
+
+    /// <summary>Whether the faces beside the chamfers' edges have room; null where they have, or where this can't tell: an edge that is
+    /// neither straight nor a circle, or a face that is no plane, cylinder or cone beside it.</summary>
+    internal static FaceRoom? NarrowFaces(Shape shape, EdgeChamfer[] specs, Face[] referenceFaces, ChamferOptions options)
+    {
+        if (options.Mode != ChamferMode.ByDistances)
+        {
+            return null;
+        }
+        try
+        {
+            var neighbours = new Neighbours(shape);
+            List<FaceStrip> strips = Strips(neighbours, specs, RunOn(neighbours, specs) ? AlongChains(shape, neighbours, specs, referenceFaces) : [.. specs.Select((s, i) => (s.Edge, i, referenceFaces[i]))]);
+            Edge[] walls = [.. strips.Where(static s => s.ThroughWall()).SelectMany(static s => s.Chart.Edges)];
+            if (strips.Count == 0 || FirstOut(strips, static s => s.Asked, slack: true) is not { } found)
+            {
+                return walls.Length == 0 ? null : new FaceRoom(null, walls, strips.Max(static s => s.Asked));
+            }
+            FaceStrip strip = found.Strip;
+            double asked = strip.Asked;
+
+            // What is made shorter: all of them where one length is asked, and otherwise the one chamfer, by the length its caller gave
+            Func<FaceStrip, double, double> shorter = AllOneLength(specs) ? static (_, length) => length
+                : (s, length) => s.Spec != strip.Spec ? s.Asked
+                    : strip.PerDistance != 0 ? length / asked * s.Asked
+                    : s.OnReference == strip.OnReference || IsSymmetric(specs[strip.Spec]) ? length : s.Asked;
+            List<FaceStrip> held = AllOneLength(specs) ? strips : [.. strips.Where(s => s == strip || s == found.Opposite || shorter(s, 0) != s.Asked)]; // its other length may be too much for its own face
+            double limit = Most(held, asked, shorter);
+
+            // Given by an angle, what the caller sets is the distance on the reference face
+            limit = strip.PerDistance != 0 ? limit / strip.PerDistance : limit;
+            var narrow = new Narrow(strip.Chart.EdgeAt((found.From + found.To) / 2), strip.Face, strip.Spec, asked, limit, strip.Chart.OnEdge(found.From), strip.Chart.OnEdge(found.To),
+                                    found.Opposite?.Chart.Edge, FaceSaid(neighbours, strip.Face), found.Walled, strip.PerDistance);
+            return new FaceRoom(narrow, walls, strips.Max(static s => s.Asked));
+        }
+        catch (Exception e) when (ExpectedFailures.Is(e) || Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e))
+        {
+            return null; // nothing is known of the faces then, and the chamfer goes on as it did
+        }
+    }
+
+    private static bool IsSymmetric(EdgeChamfer spec) => spec.Angle is null && (spec.SecondDistance ?? spec.Distance) == spec.Distance;
+
+    private static bool AllOneLength(EdgeChamfer[] specs) => specs.All(s => IsSymmetric(s) && s.Distance == specs[0].Distance);
+
+    /// <summary>The most one length on all these edges can be before a face beside one runs out, where that's less than a bound known already.</summary>
+    internal static SizeBound? MostOnFaces(Shape shape, EdgeChamfer[] specs, Face[] referenceFaces, double? known)
+    {
+        if (known is not { } size)
+        {
+            Point3D[] points = [.. shape.AllVertices().Select(static v => Tool.Pnt(v))];
+            size = points.Length == 0 ? 0 : 2 * points.Max(p => p.DistanceTo(points[0]));
+        }
+        return size > Tolerance && NarrowFaces(shape, [.. specs.Select(s => s with { Distance = size })], referenceFaces, ChamferOptions.Default) is { Narrow: { } narrow }
+            && narrow.Limit > Tolerance ? new SizeBound(narrow.Limit, Math.Max(Tolerance, Tool.Tolerance(narrow.Face))) : null;
+    }
+
+    /// <summary>What a warning or a refusal says of where a face runs out.</summary>
+    internal static string Where(Narrow narrow) => narrow.Opposite is { } other
+        ? $"On {narrow.What}, it meets the chamfer of {Edges([other])} from {LocalFrame.Said(narrow.From, Tidy)} to {LocalFrame.Said(narrow.To, Tidy)} along {Edges([narrow.Edge])}."
+        : $"Along {Edges([narrow.Edge])}, {narrow.What} runs out from {LocalFrame.Said(narrow.From, Tidy)} to {LocalFrame.Said(narrow.To, Tidy)}{(narrow.Walled ? ", against what stands there" : "")}.";
+
+
+    /// <summary>The chamfer built, with the warnings that a face beside it is too narrow, or where it runs out added to the warning it has, and that it
+    /// opens a wall.</summary>
+    internal static Result<ShapeWithHistory<Shape>> Warned(Result<ShapeWithHistory<Shape>> made, FaceRoom room)
+    {
+        if (made.IsFailure)
+        {
+            return made;
+        }
+        List<Diagnostic> said = [.. made.Diagnostics];
+        if (room.Narrow is { } narrow)
+        {
+            int at = said.FindIndex(static d => d.Code == FilletDiagnostics.PastFaceEnd);
+            (double value, string own) = SizeSaid(narrow);
+            Diagnostic warning = at >= 0 && own.Length == 0 ? said[at]
+                : at >= 0 && IsPastBoth(said[at]) ? PastBothWarning([narrow.Edge], value, "chamfer", "length", narrow.Limit, sampled: false)
+                : PastFaceEndWarning([narrow.Edge], value, "chamfer", "length", narrow.Limit);
+            warning = warning with { Message = $"{warning.Message}{own} {Where(narrow)}" };
+            if (at >= 0)
+            {
+                said[at] = warning;
+            }
+            else
+            {
+                said.Add(warning);
+            }
+        }
+        if (room.Walls.Length > 0 && !said.Any(static d => d.Code == FilletDiagnostics.ThroughWall))
+        {
+            said.Add(ThroughWallWarning(room.Walls, room.Length, "chamfer", "length"));
+        }
+        return Result<ShapeWithHistory<Shape>>.Success(made.Value, [.. said]);
+    }
+
+    // The length asked, in the terms the limit is given in: for a chamfer by an angle its distance, on its reference face. Where it's the other face that runs out, that face's
+    // own length and the most it can be are said too
+    private static (double Value, string Own) SizeSaid(Narrow narrow) => narrow.PerDistance == 0 || Math.Abs(narrow.PerDistance - 1) <= 1e-12 ? (narrow.Length, "")
+        : (narrow.Length / narrow.PerDistance, $" The angle makes that {narrow.Length:G6} on the face that runs out, where the most is {narrow.Limit * narrow.PerDistance:G12}.");
+
+    private static string FaceSaid(Neighbours neighbours, Face face)
+    {
+        if (neighbours.Normal(face) is { } direction)
+        {
+            return $"the flat face facing ({Tidy(direction.X)}, {Tidy(direction.Y)}, {Tidy(direction.Z)})";
+        }
+        var surface = new FaceSurfaceAdaptor(face);
+        return surface.GetType() == SurfaceKind.Cylinder ? $"the round face of radius {Tidy(surface.Cylinder().Radius)}" : "the conical face";
+    }
+
+    // Whether another edge runs on smoothly from one of these, so that the chamfer follows it: only then are the chains worth finding
+    private static bool RunOn(Neighbours neighbours, EdgeChamfer[] specs)
+    {
+        foreach (EdgeChamfer spec in specs)
+        {
+            foreach (Vertex vertex in spec.Edge.AllVertices())
+            {
+                Vector3D? own = null;
+                foreach (Edge other in neighbours.Edges(vertex))
+                {
+                    if (other.IsSame(spec.Edge) || Tool.Degenerated(other))
+                    {
+                        continue;
+                    }
+                    own ??= Leaving(spec.Edge, vertex);
+                    if (own.Value.Dot(Leaving(other, vertex)) < -WellApart)
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    // The edges asked, and after them those the chamfer runs on to, each with its chain's spec and the face its first length is on
+    private static (Edge Edge, int Spec, Face On)[] AlongChains(Shape shape, Neighbours neighbours, EdgeChamfer[] specs, Face[] referenceFaces)
+    {
+        var maker = new MakeChamfer(shape);
+        foreach (EdgeChamfer spec in specs)
+        {
+            maker.Add(1, spec.Edge);
+        }
+        List<(Edge Edge, int Spec, Face On)> all = [.. specs.Select((s, i) => (s.Edge, i, referenceFaces[i]))];
+        for (int contour = 1; contour <= maker.ContourCount; contour++)
+        {
+            Edge[] chain = [.. Enumerable.Range(1, maker.NbEdges(contour)).Select(k => maker.Edge(contour, k))];
+            (int Spec, Face On)[] sides = SidesAlong(shape, chain, specs, referenceFaces);
+            for (int k = 0; k < chain.Length; k++)
+            {
+                // Where the side can't be told, which length is on which face isn't known
+                if (!specs.Any(s => s.Edge.IsSame(chain[k])) && (IsSymmetric(specs[sides[k].Spec]) || neighbours.Faces(chain[k]).Any(f => f.IsSame(sides[k].On))))
+                {
+                    all.Add((chain[k], sides[k].Spec, sides[k].On));
+                }
+            }
+        }
+        return [.. all];
+    }
+
+    // The strips the chamfers take of their faces: one for each edge and each face beside it that can be read
+    private static List<FaceStrip> Strips(Neighbours neighbours, EdgeChamfer[] specs, (Edge Edge, int Spec, Face On)[] asked)
+    {
+        var outlines = new Dictionary<Shape, List<FaceEdge>>(ShapeHasher.Instance);
+        var sides = new List<ChamferSide>();
+        foreach ((Edge edge, int i, Face on) in asked)
+        {
+            Cancellation.ThrowIfRequested();
+            IReadOnlyList<Face> beside = neighbours.Faces(edge);
+            if (beside.Count != 2 || Tool.Degenerated(edge))
+            {
+                continue;
+            }
+            bool concave = asked.Length > 1 && IsConcave(neighbours, edge);
+            foreach (Face face in beside)
+            {
+                bool reference = face.IsSame(on);
+                double length = reference ? specs[i].Distance : specs[i].SecondDistance ?? specs[i].Distance, perDistance = 0;
+                if (specs[i].Angle?.Radians is { } angle)
+                {
+                    perDistance = 1;
+                    if (!reference)
+                    {
+                        // The section's triangle, by the sines (3104)
+                        if ((Read(neighbours, edge) ?? ReadRim(neighbours, edge) ?? ReadRim(neighbours, edge, arc: true)) is not { } corner || corner.Angle + angle >= Math.PI - 1e-9)
+                        {
+                            continue;
+                        }
+                        perDistance = Math.Sin(angle) / Math.Sin(corner.Angle + angle);
+                        length *= perDistance;
+                    }
+                }
+                sides.Add(new ChamferSide(i, reference, concave, edge, face, length, perDistance, neighbours.Normal(beside[0].IsSame(face) ? beside[1] : beside[0])));
+            }
+        }
+        var strips = new List<FaceStrip>();
+        while (sides.Count > 0)
+        {
+            ChamferSide side = sides[0];
+            sides.RemoveAt(0);
+
+            // Chamfered edges of one face that go on along one line or circle are judged as one, as they'd be if nothing parted them
+            var run = new EdgeRun(side.Edge);
+            while (sides.FindIndex(s => side.GoesOnAs(s) && run.Add(s.Edge)) is >= 0 and var at)
+            {
+                sides.RemoveAt(at);
+            }
+            if (FaceChart.Of(neighbours, side.Face, run) is { } chart)
+            {
+                if (!outlines.TryGetValue(side.Face, out List<FaceEdge>? bounds))
+                {
+                    outlines[side.Face] = bounds = [.. neighbours.Edges(side.Face).Where(e => !Tool.Degenerated(e) && !Tool.IsClosed(e, side.Face)).Select(e => new FaceEdge(neighbours, side.Face, e))];
+                }
+                strips.Add(new FaceStrip(side.Spec, side.OnReference, side.Concave, side.Face, chart, side.Length, side.PerDistance, bounds, side.Other));
+            }
+        }
+        return strips;
+    }
+
+    // One chamfer beside one of its faces. Other: the normal of the face across the edge, where it's flat
+    private sealed record ChamferSide(int Spec, bool OnReference, bool Concave, Edge Edge, Face Face, double Length, double PerDistance, Direction3D? Other)
+    {
+        public bool GoesOnAs(ChamferSide next) => Concave == next.Concave && Face.IsSame(next.Face) && Math.Abs(Length - next.Length) <= 1e-12 * Length && Math.Abs(PerDistance - next.PerDistance) <= 1e-12
+            && (Other is { } one ? next.Other is { } two && new Vector3D(one).Dot(new Vector3D(two)) > 1 - 1e-12 : next.Other is null);
+    }
+
+    // Edges end to end along one line or circle, with where each starts from the first one's start, along it
+    private sealed class EdgeRun
+    {
+        private readonly EdgeCurveAdaptor _curve;
+        private Vertex _start, _end;
+
+        public EdgeRun(Edge edge)
+        {
+            _curve = new EdgeCurveAdaptor(edge);
+            (_start, _end, After) = Ends(edge, reversed: false);
+            Pieces.Add((edge, 0));
+        }
+
+        public List<(Edge Edge, double From)> Pieces { get; } = [];
+
+        // The run goes from here to there, from the first edge's start
+        public double Before { get; private set; }
+
+        public double After { get; private set; }
+
+        public Vertex[] AtEnds => [_start, _end];
+
+        // Takes an edge in at one of the ends, if it goes on from there
+        public bool Add(Edge edge)
+        {
+            var next = new EdgeCurveAdaptor(edge);
+            if (_start.IsSame(_end) || next.GetType() != _curve.GetType() || !(_curve.GetType() == CurveKind.Line ? OnLine(edge) : _curve.GetType() == CurveKind.Circle && SameCircle(next)))
+            {
+                return false;
+            }
+            bool reversed = _curve.GetType() == CurveKind.Line ? new Vector3D(next.Line().Direction).Dot(new Vector3D(_curve.Line().Direction)) < 0
+                : new Vector3D(next.Circle().Axis.Direction).Dot(new Vector3D(_curve.Circle().Axis.Direction)) < 0;
+            (Vertex start, Vertex end, double length) = Ends(edge, reversed);
+            if (start.IsSame(_end))
+            {
+                Pieces.Add((edge, After));
+                (_end, After) = (end, After + length);
+                return true;
+            }
+            if (end.IsSame(_start))
+            {
+                (_start, Before) = (start, Before - length);
+                Pieces.Add((edge, Before));
+                return true;
+            }
+            return false;
+        }
+
+        private bool OnLine(Edge edge)
+        {
+            Line3D line = _curve.Line();
+            return edge.AllVertices().All(v => line.DistanceTo(Tool.Pnt(v)) <= 10 * Math.Max(Tolerance, Tool.Tolerance(v)));
+        }
+
+        private bool SameCircle(EdgeCurveAdaptor next)
+        {
+            Circle3D one = _curve.Circle(), two = next.Circle();
+            return one.Origin.DistanceTo(two.Origin) <= 10 * Tolerance && Math.Abs(one.Radius - two.Radius) <= 10 * Tolerance
+                   && new Vector3D(one.Axis.Direction).Cross(new Vector3D(two.Axis.Direction)).Magnitude <= 1e-9;
+        }
+
+        private static (Vertex Start, Vertex End, double Length) Ends(Edge edge, bool reversed)
+        {
+            var curve = new EdgeCurveAdaptor(edge);
+            Point3D from = curve.Value(curve.FirstParameter()), to = curve.Value(curve.LastParameter());
+            Vertex[] ends = [.. edge.AllVertices()];
+            Vertex start = ends.MinBy(v => Tool.Pnt(v).DistanceTo(from)), end = ends.MinBy(v => Tool.Pnt(v).DistanceTo(to));
+            double length = curve.GetType() == CurveKind.Circle ? (curve.LastParameter() - curve.FirstParameter()) * curve.Circle().Radius : from.DistanceTo(to);
+            return reversed ? (end, start, length) : (start, end, length);
+        }
+    }
+
+    // One place where a face is too narrow
+    private readonly record struct RunsOut(FaceStrip Strip, double From, double To, FaceStrip? Opposite, bool Walled);
+
+    // The first strip that hasn't room at these lengths. slack: a length within the tolerance of the most that fits is taken as fitting
+    private static RunsOut? FirstOut(List<FaceStrip> strips, Func<FaceStrip, double> lengthOf, bool slack)
+    {
+        foreach (FaceStrip strip in strips)
+        {
+            if (strip.Out(lengthOf(strip) - (slack ? strip.Tolerance : 0)) is { } stretch)
+            {
+                return new RunsOut(strip, stretch.From, stretch.To, null, stretch.Walled);
+            }
+        }
+        foreach (IGrouping<Shape, FaceStrip> on in strips.GroupBy(static s => (Shape)s.Face, ShapeHasher.Instance))
+        {
+            FaceStrip[] own = [.. on];
+            double Length(FaceStrip strip) => lengthOf(strip) - (slack ? strip.Tolerance : 0);
+            for (int i = 0; i < own.Length; i++)
+            {
+                for (int j = 0; j < own.Length; j++)
+                {
+                    if (i != j && own[i].Meets(own[j], own, Length) is { } stretch)
+                    {
+                        return new RunsOut(own[i], stretch.From, stretch.To, own[j], false);
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    // The largest length up to the one asked, joined to the sizes below it, at which all have room: by steps and the depths of the faces' corners, and
+    // then the first step it fails in, halved
+    private static double Most(List<FaceStrip> strips, double asked, Func<FaceStrip, double, double> at)
+    {
+        bool Fits(double length) => FirstOut(strips, s => at(s, length), slack: false) is null;
+        double[] depths = [.. strips.SelectMany(static s => s.Depths()).Where(d => d > Tolerance && d < asked).Order()];
+        double[] steps = [.. Enumerable.Range(1, LimitSteps).Select(k => asked * k / LimitSteps).Concat(depths).Order()];
+        double below = 0, above = asked;
+        foreach (double step in steps)
+        {
+            Cancellation.ThrowIfRequested();
+            if (!Fits(step * (1 - 1e-12)))
+            {
+                above = step;
+                break;
+            }
+            below = step * (1 - 1e-12);
+        }
+        for (int k = 0; k < 60 && above - below > 1e-12 * asked; k++)
+        {
+            double middle = (above + below) / 2;
+            (below, above) = Fits(middle) ? (middle, above) : (below, middle);
+        }
+
+        // A corner's depth, where it's one, as what is narrower than the tolerance isn't seen, and without the last bits of the halving
+        double nearest = depths.Concat(depths.Select(static d => d / 2)).Append(double.PositiveInfinity).MinBy(d => Math.Abs(d - below));
+        return below <= 1e-6 ? below : Math.Round(Math.Abs(nearest - below) <= Tolerance ? nearest : below, 10);
+    }
+
+    // An edge of a face, with what's over it, asked once
+    private sealed class FaceEdge(Neighbours neighbours, Face face, Edge edge)
+    {
+        private Over? _over;
+
+        public Edge Edge { get; } = edge;
+
+        public EdgeCurveAdaptor Curve { get; } = new(edge);
+
+        public Vertex[] Ends { get; } = [.. edge.AllVertices()];
+
+        // A ball that holds the edge: its circle's, or on its line
+        public (Point3D Centre, double Radius) Ball { get; } = BallOf(new EdgeCurveAdaptor(edge));
+
+        public static (Point3D Centre, double Radius) BallOf(EdgeCurveAdaptor curve)
+        {
+            if (curve.GetType() == CurveKind.Circle)
+            {
+                return (curve.Circle().Origin, curve.Circle().Radius);
+            }
+            Point3D from = curve.Value(curve.FirstParameter()), to = curve.Value(curve.LastParameter());
+            return curve.GetType() == CurveKind.Line ? (from.Translated(new Vector3D(from, to) * 0.5), from.DistanceTo(to) / 2) : (from, double.PositiveInfinity);
+        }
+
+        public Over Turn => _over ??= Ask();
+
+        /// <summary>Whether over this edge there's an opening's flat wall, back to back with a face of this normal.</summary>
+        public bool Backs(in Direction3D normal)
+        {
+            Face[] beyond = [.. neighbours.Faces(Edge).Where(f => !f.IsSame(face))];
+            return Turn == Over.Convex && neighbours.Normal(beyond[0]) is { } wall && new Vector3D(wall).Dot(new Vector3D(normal)) < Facing
+                   && !BrepTools.OuterWire(face).AllEdges().Any(e => e.IsSame(Edge));
+        }
+
+        private Over Ask()
+        {
+            Face[] beyond = [.. neighbours.Faces(Edge).Where(f => !f.IsSame(face))];
+            if (beyond.Length != 1 || NormalAt(face) is not { } here || NormalAt(beyond[0]) is not { } next)
+            {
+                return Over.Unknown;
+            }
+
+            // A face it carries on to smoothly, or in its own plane, isn't its end (1899)
+            if (here.Dot(next) > WellApart && (here.Dot(next) > 1 - 1e-12 || Kerf.Engine.Fillets.ChFi3d.IsTangentFaces(Edge, face, beyond[0])))
+            {
+                return Over.Smooth;
+            }
+            Curve.D1((Curve.FirstParameter() + Curve.LastParameter()) / 2, out _, out Vector3D tangent);
+
+            // The face is to the left of its oriented edge, seen from outside, so out of it is to the right
+            Vector3D outward = tangent.Cross(here) * (neighbours.Oriented(face, Edge).Orientation == Orientation.Reversed ? -1 : 1);
+            return next.Dot(outward) > 0 ? Over.Convex : Over.Concave;
+        }
+
+        // A face's outward unit normal at the middle of the edge
+        private Vector3D? NormalAt(Face of)
+        {
+            if (neighbours.Normal(of) is { } flat)
+            {
+                return new Vector3D(flat);
+            }
+            if (Tool.CurveOnSurface(Edge, of, out double first, out double last) is not { } curve)
+            {
+                return null;
+            }
+            Point2D uv = curve.Value((first + last) / 2);
+            new FaceSurfaceAdaptor(of).D1(uv.X, uv.Y, out _, out Vector3D du, out Vector3D dv);
+            Vector3D normal = du.Cross(dv);
+            return normal.Magnitude <= 1e-12 ? null : normal * ((of.Orientation == Orientation.Reversed ? -1 : 1) / normal.Magnitude);
+        }
+    }
+
+    private enum Over
+    {
+        Unknown, Smooth, Convex, Concave,
+    }
+
+    // A face as it lies from an edge: places along the edge, from its start, and depths into the face from it, both as lengths on it
+    private abstract class FaceChart(EdgeRun run, double length)
+    {
+        /// <summary>The chamfered edge, or the first of the pieces it's in.</summary>
+        public Edge Edge => run.Pieces[0].Edge;
+
+        public IEnumerable<Edge> Edges => run.Pieces.Select(static p => p.Edge);
+
+        /// <summary>The vertices it starts and ends at.</summary>
+        public Vertex[] Ends { get; } = run.AtEnds;
+
+        public bool Holds(Edge edge) => run.Pieces.Exists(p => p.Edge.IsSame(edge));
+
+        /// <summary>The places where one piece ends and the next starts.</summary>
+        public double[] Joins { get; } = [.. run.Pieces.Select(p => p.From - run.Before).Where(static from => from > 0).Order()];
+
+        /// <summary>The piece at a place along it.</summary>
+        public Edge EdgeAt(double place) => run.Pieces.Where(p => p.From - run.Before <= place).DefaultIfEmpty(run.Pieces[0]).MaxBy(static p => p.From).Edge;
+
+        public double Length { get; } = length;
+
+        // The edge is a whole circle, with no ends
+        public virtual bool Closed => false;
+
+        // How far apart along the edge a point's places are, where the way round the axis comes back to it
+        public virtual double Period => double.PositiveInfinity;
+
+        /// <summary>A point's place, the nearest of them to another place.</summary>
+        public double Nearest(double place, double to) => double.IsInfinity(Period) ? place : place + (Period * Math.Round((to - place) / Period));
+
+        // No further into the face is there anything: a disc's centre, or the far side of a cylinder. Within it depths are lengths a chamfer may have
+        public virtual double Deepest => double.PositiveInfinity;
+
+        // The depth of a contact at a length from the edge, and back
+        public virtual double DepthOf(double length) => length;
+
+        public virtual double LengthOf(double depth) => depth;
+
+        public abstract (double Place, double Depth) At(in Point3D point);
+
+        public abstract Point3D OnEdge(double place);
+
+        public abstract Point3D Point(double place, double depth);
+
+        // The way into the face, at a place
+        public abstract Vector3D Way(double place);
+
+        // Straight lines stay straight
+        public virtual bool IsFlat => false;
+
+        public static FaceChart? Of(Neighbours neighbours, Face face, EdgeRun run)
+        {
+            Edge edge = run.Pieces[0].Edge;
+            var curve = new EdgeCurveAdaptor(edge);
+            double first = curve.FirstParameter(), last = curve.LastParameter();
+            Orientation held = neighbours.Oriented(face, edge).Orientation;
+            if (curve.GetType() == CurveKind.Line)
+            {
+                Point3D start = curve.Value(first);
+                Vector3D along = new(start, curve.Value(last));
+                along *= 1 / along.Magnitude;
+                start = start.Translated(along * run.Before);
+                double length = run.After - run.Before;
+                if (neighbours.Normal(face) is { } normal)
+                {
+                    return new Straight(run, length, start, along, new Vector3D(normal).Cross(along) * (held == Orientation.Reversed ? -1 : 1));
+                }
+                var surface = new FaceSurfaceAdaptor(face);
+                if (surface.GetType() != SurfaceKind.Cylinder || new Vector3D(surface.Cylinder().CoordinateSystem.ZDirection).Cross(along).Magnitude > 1e-9)
+                {
+                    return null;
+                }
+                var axis = new Line3D(surface.Cylinder().Axis);
+                Vector3D radial = new(axis.Origin, start);
+                radial -= along * radial.Dot(along);
+                double radius = radial.Magnitude;
+                radial *= 1 / radius;
+
+                // Du x Dv faces away from the axis on a direct surface
+                bool outside = surface.Cylinder().CoordinateSystem.IsRightHanded == (face.Orientation != Orientation.Reversed);
+                return new Unrolled(run, length, start, along, radial, (radial * (outside ? 1 : -1)).Cross(along) * (held == Orientation.Reversed ? -1 : 1), radius);
+            }
+            if (curve.GetType() != CurveKind.Circle)
+            {
+                return null;
+            }
+            Circle3D circle = curve.Circle();
+            Point3D at = curve.Value(first).Rotated(circle.Axis, Angle.FromRadians(run.Before / circle.Radius));
+            Direction3D tangent = new(new Vector3D(circle.Axis.Direction).Cross(new Vector3D(circle.Origin, at)));
+            if (RimNormal(neighbours, face, circle, at) is not { } normal1)
+            {
+                return null;
+            }
+            Vector3D way = new Vector3D(normal1).Cross(new Vector3D(tangent)) * (held == Orientation.Reversed ? -1 : 1);
+            return new Ringed(run, circle, at, (run.After - run.Before) / circle.Radius, way, neighbours.Normal(face) is not null);
+        }
+
+        private sealed class Straight(EdgeRun run, double length, Point3D start, Vector3D along, Vector3D way) : FaceChart(run, length)
+        {
+            public override bool IsFlat => true;
+
+            public override (double Place, double Depth) At(in Point3D point)
+            {
+                Vector3D from = new(start, point);
+                return (from.Dot(along), from.Dot(way));
+            }
+
+            public override Point3D OnEdge(double place) => start.Translated(along * place);
+
+            public override Point3D Point(double place, double depth) => start.Translated((along * place) + (way * depth));
+
+            public override Vector3D Way(double place) => way;
+        }
+
+        // Beside an edge along a cylinder, unrolled
+        private sealed class Unrolled(EdgeRun run, double length, Point3D start, Vector3D along, Vector3D radial, Vector3D way, double radius) : FaceChart(run, length)
+        {
+            public override double Deepest => 2 * radius;
+
+            public override double DepthOf(double length) => 2 * radius * Math.Asin(Math.Min(1, length / (2 * radius))); // a chamfer's length is a chord (3199)
+
+            public override double LengthOf(double depth) => 2 * radius * Math.Sin(Math.Min(depth / (2 * radius), Math.PI / 2));
+
+            public override (double Place, double Depth) At(in Point3D point)
+            {
+                Vector3D from = new(start.Translated(radial * -radius), point);
+                double angle = Math.Atan2(from.Dot(way), from.Dot(radial));
+                return (from.Dot(along), radius * (angle < -Math.PI / 2 ? angle + (2 * Math.PI) : angle));
+            }
+
+            public override Point3D OnEdge(double place) => start.Translated(along * place);
+
+            public override Point3D Point(double place, double depth) =>
+                start.Translated((along * place) + (radial * (radius * (Math.Cos(depth / radius) - 1))) + (way * (radius * Math.Sin(depth / radius))));
+
+            public override Vector3D Way(double place) => way;
+        }
+
+        // Beside a circle or a part of one, on a surface turned about its axis: a plane, a cylinder or a cone
+        private sealed class Ringed(EdgeRun run, Circle3D circle, Point3D start, double turn, Vector3D way, bool flat) : FaceChart(run, turn * circle.Radius)
+        {
+            private readonly Vector3D _axis = new(circle.Axis.Direction), _radial = new Vector3D(circle.Origin, start) * (1 / circle.Radius);
+
+            public override bool Closed => turn >= (2 * Math.PI) - 1e-9;
+
+            public override double Period => 2 * Math.PI * circle.Radius;
+
+            private double Outward => way.Dot(_radial);
+
+            public override double Deepest => Outward < -1e-9 ? circle.Radius / -Outward : double.PositiveInfinity;
+
+            public override (double Place, double Depth) At(in Point3D point)
+            {
+                Vector3D from = new(circle.Origin, point);
+                double height = from.Dot(_axis);
+                Vector3D across = from - (_axis * height);
+
+                // Of its places, the nearest to the middle of the edge
+                double angle = Math.Atan2(_radial.Cross(across).Dot(_axis), _radial.Dot(across));
+                return (Nearest(angle * circle.Radius, Length / 2), flat ? (across.Magnitude - circle.Radius) * Outward : height / way.Dot(_axis));
+            }
+
+            public override Point3D OnEdge(double place) => start.Rotated(circle.Axis, Angle.FromRadians(place / circle.Radius));
+
+            public override Point3D Point(double place, double depth) => start.Translated(way * depth).Rotated(circle.Axis, Angle.FromRadians(place / circle.Radius));
+
+            public override Vector3D Way(double place)
+            {
+                Point3D on = OnEdge(place);
+                return new Vector3D(on, Point(place, 1));
+            }
+        }
+    }
+
+    // What one chamfer takes of one face
+    private sealed class FaceStrip
+    {
+        private const int Samples = 48;
+
+        private readonly List<FaceEdge> _bounds;
+        private readonly bool[] _atStart, _atEnd;
+        private readonly double _startReach = double.PositiveInfinity, _endReach = double.PositiveInfinity;
+        private readonly (double Place, double Depth)[]?[] _paths;
+        private readonly (double Low, double High, double Left, double Right)[] _spans;
+        private readonly bool[] _clear;
+        private readonly bool _concave;
+        private readonly Direction3D? _other;
+        private readonly (Point3D Centre, double Radius) _ball;
+
+        // Spec: which chamfer. OnReference: on the face its first length is on. concave: its edge is, and the chamfer adds there; told only where several are asked. PerDistance: for one by an angle, this length for each unit of its distance; otherwise nought. Other: the normal of the
+        // other face beside the edge, where it's flat
+        public FaceStrip(int spec, bool onReference, bool concave, Face face, FaceChart chart, double asked, double perDistance, List<FaceEdge> bounds, Direction3D? other)
+        {
+            _other = other;
+            _ball = new EdgeCurveAdaptor(chart.Edge) is var own && own.GetType() == CurveKind.Line ? (chart.OnEdge(chart.Length / 2), chart.Length / 2) : FaceEdge.BallOf(own);
+            (Spec, OnReference, _concave, Face, Chart, Asked, PerDistance, _bounds) = (spec, onReference, concave, face, chart, asked, perDistance, bounds);
+            double tolerance = Math.Max(FilletLimits.Tolerance, Tool.Tolerance(face));
+            (_atStart, _atEnd, _clear) = (new bool[bounds.Count], new bool[bounds.Count], new bool[bounds.Count]);
+            (_paths, _spans) = (new (double, double)[]?[bounds.Count], new (double, double, double, double)[bounds.Count]);
+            foreach (Edge edge in chart.Edges)
+            {
+                tolerance = Math.Max(Math.Max(tolerance, Tool.Tolerance(edge)), edge.AllVertices().Max(static v => Tool.Tolerance(v)));
+            }
+            Tolerance = tolerance;
+            double depth = chart.DepthOf(asked);
+            for (int b = 0; b < bounds.Count; b++)
+            {
+                _clear[b] = chart.Holds(bounds[b].Edge) || Clear(b, depth);
+            }
+            if (chart.Closed || _clear.All(static c => c))
+            {
+                return;
+            }
+
+            // The edges that bound the face at the ends of this one, each with those that carry it on along the same line or circle
+            foreach (Vertex vertex in chart.Ends)
+            {
+                bool start = chart.OnEdge(0).DistanceTo(Tool.Pnt(vertex)) <= chart.OnEdge(chart.Length).DistanceTo(Tool.Pnt(vertex));
+                bool[] at = start ? _atStart : _atEnd;
+                double reach = 0;
+                for (int b = 0; b < bounds.Count; b++)
+                {
+                    if (!at[b] && !chart.Holds(bounds[b].Edge) && bounds[b].Ends.Any(v => v.IsSame(vertex)))
+                    {
+                        CarryOn(b, at);
+                    }
+                }
+                Reach();
+
+                // Taken whole: the next edge round, where it turns away enough
+                while (reach < depth && Next(at, start) is { } next)
+                {
+                    CarryOn(next, at);
+                    Reach();
+                }
+                (_startReach, _endReach) = start ? (reach, _endReach) : (_startReach, reach);
+
+                void Reach()
+                {
+                    for (int b = 0; b < _bounds.Count; b++)
+                    {
+                        if (at[b])
+                        {
+                            Path(b);
+                            reach = Math.Max(reach, _spans[b].High);
+                        }
+                    }
+                }
+            }
+        }
+
+        // The edge of the face next to those at one end of the chamfered edge, if it turns away from it by enough on its way in
+        private int? Next(bool[] own, bool start)
+        {
+            for (int b = 0; b < _bounds.Count; b++)
+            {
+                if (own[b] || Chart.Holds(_bounds[b].Edge) || _bounds[b].Ends.Length != 2)
+                {
+                    continue;
+                }
+                foreach (Vertex shared in _bounds[b].Ends)
+                {
+                    if (!Enumerable.Range(0, own.Length).Any(k => own[k] && _bounds[k].Ends.Any(v => v.IsSame(shared))) || Chart.Ends.Any(v => v.IsSame(shared)))
+                    {
+                        continue;
+                    }
+                    (double Place, double Depth)[] path = Path(b);
+                    (double place, double deep) = Chart.At(Tool.Pnt(shared));
+                    double Off((double Place, double Depth) end) => Math.Abs(Chart.Nearest(end.Place, place) - place) + Math.Abs(end.Depth - deep);
+                    bool forward = Off(path[0]) <= Off(path[^1]);
+                    ((double Place, double Depth) from, (double Place, double Depth) to) = forward ? (path[0], path[1]) : (path[^1], path[^2]);
+                    double along = (to.Place - from.Place) * (start ? 1 : -1), into = to.Depth - from.Depth;
+                    if (into > 0 && Math.Atan2(into, along) >= LeastTurnAway)
+                    {
+                        return b;
+                    }
+                }
+            }
+            return null;
+        }
+
+        public int Spec { get; }
+
+        /// <summary>Whether it's on the face the chamfer's first length is measured on.</summary>
+        public bool OnReference { get; }
+
+        public Face Face { get; }
+
+        public FaceChart Chart { get; }
+
+        public double Asked { get; }
+
+        public double PerDistance { get; }
+
+        public double Tolerance { get; }
+
+        // Marks an edge, and those that carry it on along its own line or circle
+        private void CarryOn(int bound, bool[] own)
+        {
+            own[bound] = true;
+            for (bool more = true; more;)
+            {
+                more = false;
+                for (int b = 0; b < _bounds.Count; b++)
+                {
+                    if (!own[b] && !Chart.Holds(_bounds[b].Edge) && SameCarrier(_bounds[b], _bounds[bound])
+                        && Enumerable.Range(0, _bounds.Count).Any(k => own[k] && _bounds[k].Ends.Any(v => _bounds[b].Ends.Any(w => w.IsSame(v)))))
+                    {
+                        own[b] = more = true;
+                    }
+                }
+            }
+        }
+
+        private static bool SameCarrier(FaceEdge one, FaceEdge two)
+        {
+            if (one.Curve.GetType() != two.Curve.GetType())
+            {
+                return false;
+            }
+            if (one.Curve.GetType() == CurveKind.Line)
+            {
+                Line3D line = two.Curve.Line();
+                return one.Ends.All(v => line.DistanceTo(Tool.Pnt(v)) <= 10 * Math.Max(FilletLimits.Tolerance, Tool.Tolerance(v)));
+            }
+            return one.Curve.GetType() == CurveKind.Circle && one.Curve.Circle() is var a && two.Curve.Circle() is var b
+                   && a.Origin.DistanceTo(b.Origin) <= 10 * FilletLimits.Tolerance && Math.Abs(a.Radius - b.Radius) <= 10 * FilletLimits.Tolerance;
+        }
+
+        // Whether an edge of the face keeps out of the strip: all of it deeper than the contact, or behind the edge, or beyond one of its ends
+        private bool Clear(int bound, double depth)
+        {
+            double low, high, left, right;
+            FaceEdge own = _bounds[bound];
+
+            // What is in the strip is no further from the edge than the contact, so most of a face with many holes needs no more than this
+            if (own.Ball.Centre.DistanceTo(_ball.Centre) > own.Ball.Radius + _ball.Radius + depth)
+            {
+                return true;
+            }
+            if (Chart.IsFlat && own.Curve.GetType() == CurveKind.Circle)
+            {
+                Circle3D circle = own.Curve.Circle();
+                (double place, double deep) = Chart.At(circle.Origin);
+                (low, high, left, right) = (deep - circle.Radius, deep + circle.Radius, place - circle.Radius, place + circle.Radius);
+                if (low > depth || left > Chart.Length || right < 0 || high < 0)
+                {
+                    return true;
+                }
+            }
+            Path(bound);
+            (low, high, left, right) = _spans[bound];
+            double near = Tolerance;
+
+            // Its places from the first turn that ends past the edge's start
+            double on = double.IsInfinity(Chart.Period) ? 0 : Chart.Period * (Math.Floor((near - right) / Chart.Period) + 1);
+            return low > depth || high <= near || (!Chart.Closed && (left + on >= Chart.Length - near || right + on <= near));
+        }
+
+        // An edge of the face in the chart: its ends where it's straight there, and otherwise points along it, their places running on round the axis with no jump
+        private (double Place, double Depth)[] Path(int bound)
+        {
+            if (_paths[bound] is { } known)
+            {
+                return known;
+            }
+            EdgeCurveAdaptor curve = _bounds[bound].Curve;
+            double first = curve.FirstParameter(), last = curve.LastParameter();
+            int count = Chart.IsFlat && curve.GetType() == CurveKind.Line ? 1 : Samples;
+            var path = new (double, double)[count + 1];
+            for (int k = 0; k <= count; k++)
+            {
+                (double place, double depth) = Chart.At(curve.Value(first + ((last - first) * k / count)));
+                path[k] = (k == 0 ? place : Chart.Nearest(place, path[k - 1].Item1), depth);
+            }
+            _spans[bound] = (path.Min(static p => p.Item2), path.Max(static p => p.Item2), path.Min(static p => p.Item1), path.Max(static p => p.Item1));
+            return _paths[bound] = path;
+        }
+
+        // Where an edge of the face crosses a line of one depth, as places, or one of one place, as depths
+        private IEnumerable<double> Crossings(int bound, double at, bool depth)
+        {
+            Path(bound);
+            (double Low, double High, double Left, double Right) span = _spans[bound];
+            if (depth || double.IsInfinity(Chart.Period))
+            {
+                return Crossed(bound, at, depth);
+            }
+
+            // At every turn of the place that the edge comes to
+            int first = (int)Math.Ceiling((span.Left - at) / Chart.Period), last = (int)Math.Floor((span.Right - at) / Chart.Period);
+            return Enumerable.Range(first, Math.Max(0, last - first + 1)).SelectMany(turn => Crossed(bound, at + (turn * Chart.Period), depth));
+        }
+
+        private IEnumerable<double> Crossed(int bound, double at, bool depth)
+        {
+            (double Place, double Depth)[] path = Path(bound);
+            (double Low, double High, double Left, double Right) span = _spans[bound];
+            if (depth ? at < span.Low || at > span.High : at < span.Left || at > span.Right)
+            {
+                yield break;
+            }
+            EdgeCurveAdaptor curve = _bounds[bound].Curve;
+            double first = curve.FirstParameter(), step = (curve.LastParameter() - first) / (path.Length - 1);
+            for (int k = 0; k + 1 < path.Length; k++)
+            {
+                (double Place, double Depth) p = path[k], q = path[k + 1];
+                double a = (depth ? p.Depth : p.Place) - at, b = (depth ? q.Depth : q.Place) - at;
+                if (a < 0 == b < 0)
+                {
+                    continue; // the same side
+                }
+                if (path.Length == 2)
+                {
+                    double share = a / (a - b);
+                    yield return depth ? p.Place + (share * (q.Place - p.Place)) : p.Depth + (share * (q.Depth - p.Depth));
+                    continue;
+                }
+                double low = first + (k * step), high = low + step;
+                (double Place, double Depth) middle = p;
+                for (int n = 0; n < 45; n++)
+                {
+                    double half = (low + high) / 2;
+                    middle = Chart.At(curve.Value(half));
+                    middle.Place = Chart.Nearest(middle.Place, p.Place);
+                    (low, high) = (depth ? middle.Depth : middle.Place) - at < 0 == a < 0 ? (half, high) : (low, half);
+                }
+                yield return depth ? Chart.Nearest(middle.Place, Chart.Length / 2) : middle.Depth;
+            }
+        }
+
+        /// <summary>The lengths at which a corner of the face is where the contact would be.</summary>
+        public IEnumerable<double> Depths() =>
+            Enumerable.Range(0, _bounds.Count).Where(b => !_clear[b]).SelectMany(b => new[] { Path(b)[0].Depth, Path(b)[^1].Depth }).Where(static d => d > 0).Select(Chart.LengthOf);
+
+        /// <summary>Where along the edge the face runs out for this length, or null where it has room. This is the one place that says what does.</summary>
+        public (double From, double To, bool Walled)? Out(double length)
+        {
+            if (length <= 0)
+            {
+                return null;
+            }
+            if (length > Chart.Deepest)
+            {
+                // Past a disc's centre all of it is; on a part of a circle that's a tight corner's, with rules of its own (1985, TightCorners)
+                return Chart.Closed ? (0, Chart.Length, false) : null;
+            }
+            if (_clear.All(static c => c))
+            {
+                return null;
+            }
+            double depth = Chart.DepthOf(length), whole = Chart.Length;
+            int[] near = [.. Enumerable.Range(0, _bounds.Count).Where(b => !_clear[b])];
+            double[] places = [0, .. near.SelectMany(b => Crossings(b, depth, depth: true).Append(Path(b)[0].Place).Append(Chart.Nearest(Path(b)[^1].Place, Chart.Length / 2))).Concat(Chart.Joins).Where(p => p > 0 && p < whole).Order(), whole];
+            var off = new List<(double From, double To, bool Walled)>();
+            double ended = 0, start = double.NaN, end = 0;
+            for (int k = 0; k + 1 < places.Length; k++)
+            {
+                double from = places[k], to = places[k + 1];
+                if (to - from <= 1e-9 * Math.Max(1, whole))
+                {
+                    continue;
+                }
+                Contact contact = Between(near, (from + to) / 2, depth, out int exit);
+                if (contact == Contact.Ended && ((_atStart[exit] && Chart.Joins.Any(j => Math.Abs(j - from) <= 1e-9 * Math.Max(1, whole))) || (_atEnd[exit] && Chart.Joins.Any(j => Math.Abs(j - to) <= 1e-9 * Math.Max(1, whole)))))
+                {
+                    // The corner is acute, and the contact ends in it before the edge's last piece starts: with nothing of the contact beside that piece ChFi3d stops the chamfer
+                    // short there, and says nothing
+                    contact = _bounds[exit].Turn == Over.Concave ? Contact.Walled : Contact.Off;
+                }
+                switch (contact)
+                {
+                    case Contact.Ended:
+                        ended += to - from;
+                        break;
+                    case Contact.Off or Contact.Walled:
+                        off = off is [.., var last] && from - last.To <= 1e-8 * Math.Max(1, whole) ? [.. off[..^1], (last.From, to, last.Walled || contact == Contact.Walled)] : [.. off, (from, to, contact == Contact.Walled)];
+                        (start, end) = (double.IsNaN(start) ? from : start, to);
+                        break;
+                    default:
+                        (start, end) = (double.IsNaN(start) ? from : start, to);
+                        break;
+                }
+            }
+            if (off.Count == 0)
+            {
+                return null;
+            }
+
+            // Off the face, and not back on it before the edge's end
+            if (!Chart.Closed)
+            {
+                double hair = 1e-8 * Math.Max(1, whole);
+                if (off[0].From - start <= hair)
+                {
+                    return off[0];
+                }
+                if (end - off[^1].To <= hair)
+                {
+                    return off[^1];
+                }
+            }
+
+            // Off it and back: for more than half of the contact between the edge's ends
+            return off.Sum(static s => s.To - s.From) > ((whole - ended) / 2) + Tolerance ? (off[0].From, off[^1].To, off.Any(static s => s.Walled)) : null;
+        }
+
+        /// <summary>Whether the contact lies over an opening in the face, past a flat wall of it that is back to back with the other face beside the edge: the
+        /// chamfer goes through the wall between the two.</summary>
+        public bool ThroughWall()
+        {
+            if (_other is not { } other || Asked > Chart.Deepest || !Enumerable.Range(0, _bounds.Count).Any(b => !_clear[b] && _bounds[b].Backs(other)))
+            {
+                return false;
+            }
+            double depth = Chart.DepthOf(Asked - Tolerance);
+            int[] near = [.. Enumerable.Range(0, _bounds.Count).Where(b => !_clear[b])];
+            double[] places = [0, .. near.SelectMany(b => Crossings(b, depth, depth: true).Append(Path(b)[0].Place).Append(Chart.Nearest(Path(b)[^1].Place, Chart.Length / 2))).Where(p => p > 0 && p < Chart.Length).Order(), Chart.Length];
+            return places.Zip(places.Skip(1)).Any(p => p.Second - p.First > Tolerance && Between(near, (p.First + p.Second) / 2, depth, out int exit) == Contact.Off && _bounds[exit].Backs(other));
+        }
+
+        private enum Contact
+        {
+            On, Ended, Off, Walled,
+        }
+
+        // What the contact is at a place: on the face, past where an end's own edge brought it to its end, off the face, or past a concave edge of it
+        private Contact Between(int[] near, double place, double depth, out int exit)
+        {
+            int crossed = 0;
+            exit = -1;
+            double deepest = 0;
+            foreach (int b in near)
+            {
+                foreach (double at in Crossings(b, place, depth: false))
+                {
+                    if (at > 0 && at <= depth)
+                    {
+                        crossed++;
+                        (deepest, exit) = at > deepest ? (at, b) : (deepest, exit);
+                    }
+                }
+            }
+            if (crossed % 2 == 0)
+            {
+                return Contact.On;
+            }
+            return (_atStart[exit] && _startReach >= depth) || (_atEnd[exit] && _endReach >= depth) ? Contact.Ended
+                : _bounds[exit].Turn switch { Over.Convex => Contact.Off, Over.Concave => Contact.Walled, _ => Contact.On }; // over another kind of edge its own rules stand
+        }
+
+        // How far along the edge the straight edge of the face at one of its ends goes for each unit it goes into the face, as the chamfer goes to it: nought
+        // where it isn't one that goes as deep as the chamfer
+        private double Slant(double end, double depth)
+        {
+            for (int b = 0; b < _bounds.Count; b++)
+            {
+                if (Chart.Holds(_bounds[b].Edge) || Path(b) is not [var p, var q])
+                {
+                    continue;
+                }
+                (p, q) = p.Depth <= q.Depth ? (p, q) : (q, p);
+                if (Math.Abs(p.Depth) <= Tolerance && Math.Abs(p.Place - end) <= Tolerance && q.Depth >= depth)
+                {
+                    return (q.Place - p.Place) / (q.Depth - p.Depth);
+                }
+            }
+            return 0;
+        }
+
+        private bool Touches(FaceStrip other) => Chart.Ends.Any(v => other.Chart.Ends.Any(w => w.IsSame(v)));
+
+        /// <summary>Where along the edge this contact lies in what a chamfer facing it takes of the same face, or null. The contact goes from one end of the edge to
+        /// the other, or to where the chamfer of the next edge cuts it: a tab chamfered all round has room till the sides' contacts meet short of its end's.</summary>
+        public (double From, double To)? Meets(FaceStrip other, FaceStrip[] all, Func<FaceStrip, double> lengthOf)
+        {
+            if (_concave != other._concave)
+            {
+                return null; // the one takes from the face what the other adds to: whether they overlap is asked of their shapes (88712)
+            }
+            double length = lengthOf(this), others = lengthOf(other);
+            if (_ball.Centre.DistanceTo(other._ball.Centre) > _ball.Radius + other._ball.Radius + Chart.DepthOf(Math.Max(0, length)) + other.Chart.DepthOf(Math.Max(0, others)))
+            {
+                return null; // too far apart to meet
+            }
+            if (length <= 0 || others <= 0 || length > Chart.Deepest || others > other.Chart.Deepest || Touches(other))
+            {
+                return null;
+            }
+            double depth = Chart.DepthOf(length), theirs = other.Chart.DepthOf(others), whole = Chart.Length;
+            FaceStrip[] next = [.. all.Where(s => s != this && Touches(s) && lengthOf(s) is > 0 and var l && l <= s.Chart.Deepest)];
+            if (Chart.IsFlat && other.Chart.IsFlat)
+            {
+                if (Chart.Way(0).Dot(other.Chart.Way(0)) > Facing)
+                {
+                    return null;
+                }
+                (double Place, double Depth) p = other.Chart.At(Chart.Point(0, depth)), q = other.Chart.At(Chart.Point(whole, depth));
+                double from = 0, to = 1;
+                foreach (FaceStrip beside in next.Where(static s => s.Chart.IsFlat))
+                {
+                    double a = beside.Chart.At(Chart.Point(0, depth)).Depth - lengthOf(beside), b = beside.Chart.At(Chart.Point(whole, depth)).Depth - lengthOf(beside);
+                    if (a < 0 != b < 0)
+                    {
+                        (from, to) = a < 0 ? (Math.Max(from, a / (a - b)), to) : (from, Math.Min(to, a / (a - b)));
+                    }
+                }
+                double start = other.Slant(0, theirs), end = other.Slant(other.Chart.Length, theirs);
+                foreach ((double a, double b) in new[] { (p.Place - (start * p.Depth), q.Place - (start * q.Depth)),
+                                                         (other.Chart.Length + (end * p.Depth) - p.Place, other.Chart.Length + (end * q.Depth) - q.Place), (p.Depth, q.Depth), (theirs - p.Depth, theirs - q.Depth) })
+                {
+                    // Where this is above nought, between the two ends
+                    if (Math.Abs(b - a) <= 1e-12 * Math.Max(1, whole))
+                    {
+                        (from, to) = a > 1e-12 ? (from, to) : (1, 0);
+                        continue;
+                    }
+                    double at = -a / (b - a);
+                    (from, to) = b > a ? (Math.Max(from, at), to) : (from, Math.Min(to, at));
+                }
+                return (to - from) * whole > Tolerance ? (from * whole, to * whole) : null;
+            }
+            double first = double.NaN, last = 0;
+            for (int k = 0; k < 2 * Samples; k++)
+            {
+                double place = whole * (k + 0.5) / (2 * Samples);
+                Point3D point = Chart.Point(place, depth);
+                (double there, double deep) = other.Chart.At(point);
+                if (next.Any(s => s.Chart.At(point) is var (along, into) && along > 0 && along < s.Chart.Length && into > 0 && into < s.Chart.DepthOf(lengthOf(s))))
+                {
+                    continue;
+                }
+                if (there > 0 && there < other.Chart.Length && deep > 0 && deep < theirs - 1e-12 && Chart.Way(place).Dot(other.Chart.Way(there)) < Facing)
+                {
+                    (first, last) = (double.IsNaN(first) ? place : first, place);
+                }
+            }
+            return double.IsNaN(first) ? null : (first, last);
+        }
+    }
+}
