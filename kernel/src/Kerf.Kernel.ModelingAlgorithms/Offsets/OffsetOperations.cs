@@ -471,8 +471,9 @@ public static partial class OffsetOperations
             // The kept faces' own offsets say where to look for a room here, where nothing was thrown away in making it
             Diagnostic? unmade = Wrong(wall, options.Join, out Diagnostic? wallUnverified);
             parted = unmade?.Code == OffsetDiagnostics.NotConnectedShell ? unmade : null;
+            // Nothing else vouches for a wall made so: where this can't be told, it isn't given
             unmade ??= Lost(input, openings, distance, options.Join, dropped, wall.Shape.AsShape(), isWall: true, what, cancellationToken, remade: true);
-            unlaid = unmade is null ? null : unmade with { Message = "Made another way, as the solid less its room, it was refused too: " + unmade.Message };
+            unlaid = unmade is null ? null : unmade with { Severity = Severity.Error, Message = "Made another way, as the solid less its room, it was refused too: " + unmade.Message };
             return unmade is null
                 ? Result<ShapeWithHistory<T>>.Success(wall, [.. laid.Diagnostics, .. Warned(wallUnverified)])
                 : default(Result<ShapeWithHistory<T>>?);
@@ -941,9 +942,9 @@ public static partial class OffsetOperations
         }
         Shape shape = made.Shape.AsShape();
         // Made without the engine, about plugs (decision 75003), it's asked everything, as one made another way is
-        return Lost(s, openings, distance, options.Join, engine?.DroppedFaces ?? [], reversed ? shape.Reversed() : shape, isWall, what, cancellationToken, remade: engine is null) is { } lost
-            ? Result<ShapeWithHistory<T>>.Failure([lost, .. built.Diagnostics])
-            : built;
+        return Lost(s, openings, distance, options.Join, engine?.DroppedFaces ?? [], reversed ? shape.Reversed() : shape, isWall, what, cancellationToken, remade: engine is null) is not { } lost ? built
+            : lost.IsError ? Result<ShapeWithHistory<T>>.Failure([lost, .. built.Diagnostics])
+            : Result<ShapeWithHistory<T>>.Success(made, [.. built.Diagnostics, lost]);
     }
 
     // What OffsetRooms says of a result, or why it couldn't
@@ -959,7 +960,8 @@ public static partial class OffsetOperations
         catch (Exception e) when (Refusal.IsFailure(e) || ExpectedFailures.Is(e) || e is Kerf.Engine.Foundation.UndecidedPointException)
         {
             Cancellation.ThrowIfRequested(cancellationToken);
-            return OperationDiagnostics.FromException(e)[0];
+            // The check failed, not the offset
+            return Diagnostic.Warning(OffsetDiagnostics.Unverified, $"{what} couldn't be checked for a small gap filled in: {OperationDiagnostics.FromException(e)[0].Message}");
         }
     }
 

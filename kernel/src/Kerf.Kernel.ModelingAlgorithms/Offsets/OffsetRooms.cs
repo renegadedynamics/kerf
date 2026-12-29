@@ -22,16 +22,34 @@ namespace Kerf.Offsets;
 /// <para>The faces dropped lie where the rooms' walls would, and so do the kept faces' own offsets. Points of both are looked at: of those no nearer
 /// than the thickness to any kept face, one carried a little off, either way, that is past the wall of every kept face by the one
 /// rule of where a wall can be (<see cref="OffsetWalls.Beyond"/>), on the side the offset is made on, must be empty in a wall and
-/// kept in a solid moved inwards. Where the result has it the other way a room is lost: a proof. A pass isn't: a room shallower than
-/// some fortieth of the thickness, or narrower than the points are apart, can be missed.</para>
+/// kept in a solid moved inwards. Where the result has it the other way a room is lost: a proof. A pass isn't: a room narrower than the
+/// points are apart can be missed.</para>
+/// <para><b>How far past the walls</b> a point must be is told from what is measured here, distances to the solid's own surfaces, and never from a
+/// tolerance recorded on a face, an edge or a corner: that says how far off a thing may be, not that it is. A hundred-thousandth of
+/// the thickness will do (<see cref="Sight"/>): on a wide plate a room that shallow still counts. Such a point is asked
+/// besides whether a face of the result is near it (<see cref="Past"/>): a wall that is a little out has its face right beside the point, and a room
+/// filled in, or a piece left out, has none. A point past the walls that proves nothing is said, with where it is and how deep
+/// (<see cref="OffsetDiagnostics.Unverified"/>, a warning).</para>
 /// <para>The work is counted, never timed, and most points are settled by a bound: where the count runs out, the result can't be vouched for,
-/// and is refused as that.</para>
+/// and the same warning says that.</para>
 /// </remarks>
 internal static class OffsetRooms
 {
-    // How far past the wall a point must be, in thicknesses, and in tolerances
+    // In thicknesses: how far past the walls a point is that proves a room whatever is beside it, and how far a point less far past them must lie
+    // from every face of the result to prove one
     private const double Past = 0.01;
-    private const double Tolerant = 10;
+
+    // How far past the walls a point must be at all, in thicknesses, and at least, in mm: well over what the distances are measured to (some 1e-9), and
+    // over the 1e-7 within which the engine takes two points for one
+    private const double Sight = 1e-5, Least = 1e-6;
+
+    // The same, in thicknesses, where a freeform face is among the nearest: it may stand for a round it was fitted to, and the room be there only by
+    // the fit. It rests on this: the fits this kernel makes are to 1e-4 mm or better, and those of most files to 1e-3, a thousandth of a wall of 1.
+    // A looser fit isn't known by anything the face holds. So beside a freeform face a shallower room is said, and no proof
+    private const double Fitted = 1e-3;
+
+    // The most of a recorded tolerance that is taken for how near a point is to a face, in thicknesses; and how many of them are
+    private const double Banded = 1e-3, Tolerant = 10;
 
     // The widest gap at a corner of a result made another way than the engine's own that its tolerance may close, in thicknesses
     private const double Gap = 0.1;
@@ -39,6 +57,9 @@ internal static class OffsetRooms
     // How far off a face its points are carried, in those margins: a shallow room is found by the first, and a room behind a mitre,
     // whose faces lie further off than the thickness, by the others
     private static readonly double[] Steps = [1.25, 4, 16];
+
+    // And in the least depth a room is told at, for a room shallower than the first of those
+    private static readonly double[] Fine = [1.25 * Fitted / Sight, 1.25];
 
     // Points a side of a face, at least and at most, as far apart as half the thickness between; at most of a kept face's offset, where something was dropped
     private const int Fewest = 6, Most = 24, MostOwn = 12;
@@ -61,8 +82,8 @@ internal static class OffsetRooms
     internal static readonly AsyncLocal<long?> Allowed = new();
 
     /// <summary>
-    /// The error where <paramref name="result"/>, the right way out, has lost a room, or where that couldn't be told for the work it
-    /// takes; or null.
+    /// The error where <paramref name="result"/>, the right way out, has lost a room; the warning <c>offset.unverified</c> where that couldn't be
+    /// told, for the work it takes or for what lies beside a point past the walls; or null.
     /// </summary>
     internal static Diagnostic? Lost(Shape input, IReadOnlyCollection<Face> openings, double distance, JoinKind join, IReadOnlyList<Face> dropped, Shape result,
                                      bool isWall, string what, CancellationToken cancellationToken, bool remade = false)
@@ -72,13 +93,17 @@ internal static class OffsetRooms
         {
             return null;
         }
-        double asked = Math.Abs(distance), tolerance = Math.Max(FaceTolerance(input), FaceTolerance(result));
-        double margin = Math.Max(Past * asked, Tolerant * tolerance);
+        // A solid moved inwards keeps what is past every wall; a wall, and a solid moved outwards, is empty there
+        Containment wrong = !isWall && distance < 0 ? Containment.Out : Containment.In, side = distance < 0 ? Containment.In : Containment.Out;
+        double asked = Math.Abs(distance), tolerance = Math.Min(Banded * asked, Math.Max(FaceTolerance(input), FaceTolerance(result)));
+        double margin = Past * asked, fine = Math.Max(Sight * asked, Least), fitted = Math.Max(Fitted * asked, fine);
         BoundingBox box = input.BoundsOrThrow(optimal: false);
-        if (asked <= 4 * margin || box.IsEmpty)
+        if (asked <= 4 * fine || box.IsEmpty)
         {
-            return null;
+            return Untold(box.IsEmpty ? "the solid's size isn't known" : string.Create(CultureInfo.InvariantCulture, $"{asked:G6} is too small a distance for the check to measure"));
         }
+        // The deepest of the points past the walls that proved nothing, with what is known of it
+        (Point3D At, double Depth, string Why)? doubt = null;
         // Outwards the offset lies up to the distance outside the solid, and a mitre further
         BoundingBox within = distance > 0 ? box.Enlarged(3 * asked) : box;
         Face[] kept = [.. input.AllFaces().Where(f => !openings.Any(o => o.IsSame(f)))];
@@ -86,8 +111,9 @@ internal static class OffsetRooms
         {
             return gaping;
         }
-        // Of such a result only the openings are asked about: one left shut is no matter of how near the walls are
-        bool apart = !remade && dropped.Count == 0 && Apart(kept, 2 * asked, round: join == JoinKind.Arc, inwards: distance < 0);
+        // Of such a result only the openings are asked about: one left shut is no matter of how near the walls are. Walls that only just come apart
+        // leave a shallow room, so a little more than twice the thickness
+        bool apart = !remade && dropped.Count == 0 && Apart(kept, 2.2 * asked, round: join == JoinKind.Arc, inwards: distance < 0);
         if (apart && (distance > 0 || openings.Count == 0))
         {
             return null;
@@ -96,8 +122,6 @@ internal static class OffsetRooms
         // at its plane (decision 89306)
         var all = new Walls([.. kept.Select(static f => new Bound(f))], input, openings, distance, join);
         Lid[] lids = distance < 0 && openings.Count > 0 ? Lid.Of(openings, all, new FaceTolerances(tolerance, margin)) : [];
-        // A solid moved inwards keeps what is past every wall; a wall, and a solid moved outwards, is empty there
-        Containment wrong = !isWall && distance < 0 ? Containment.Out : Containment.In, side = distance < 0 ? Containment.In : Containment.Out;
         long work = 0, budget = Allowed.Value ?? Budget + BudgetPerFace * kept.Length;
         Sides given = new(input, tolerance), got = new(result, tolerance);
         int touching = 0;
@@ -157,11 +181,11 @@ internal static class OffsetRooms
             foreach ((Point3D on, Vector3D normal) in round)
             {
                 bool right = false;
-                for (int k = 0; k < Steps.Length && !right; k++)
+                for (int k = 0; k < Steps.Length + Fine.Length && !right; k++)
                 {
                     foreach (int way in (ReadOnlySpan<int>)[1, -1])
                     {
-                        Point3D p = on + normal * (way * Steps[k] * margin);
+                        Point3D p = on + normal * (way * (k < Steps.Length ? Steps[k] * margin : Fine[k - Steps.Length] * fine));
                         if (work > budget)
                         {
                             return Spent();
@@ -191,15 +215,20 @@ internal static class OffsetRooms
             }
         }
         s_work = work;
-        return null;
+        return doubt is { } unsure ? Doubted(unsure.At, unsure.Depth, unsure.Why) : null;
 
         // Up from a point, away from the nearest walls, to where they are furthest: the point there, where it proves a room lost
         Point3D? Top(Point3D p)
         {
             double step = asked / 4, clear = Clear(p, step, out Vector3D away);
             bool asking = true;
-            for (int k = 0; k < Climb && step > margin / 4 && work <= budget; k++)
+            for (int k = 0; k < Climb && step > fine / 4 && work <= budget; k++)
             {
+                // The walls leave no room that a few such steps reach
+                if (step < margin / 4 && clear + 8 * step < asked)
+                {
+                    return null;
+                }
                 if (asking && clear > asked + 3 * margin)
                 {
                     asking = false;
@@ -219,7 +248,7 @@ internal static class OffsetRooms
                     clear = Clear(p, step, out away);
                 }
             }
-            return clear > asked + 1.25 * margin && Ask(p) is true ? p : null;
+            return clear > asked + 1.25 * fine && Ask(p) is true ? p : null;
         }
 
         // Whether a room at the point is lost, or there; null where it isn't told
@@ -274,8 +303,22 @@ internal static class OffsetRooms
         Diagnostic Spent()
         {
             s_work = work;
-            return Diagnostic.Error(OffsetDiagnostics.Unverified,
-                $"{what} couldn't be checked for a room filled in: that took more work than is allowed it, so it is refused rather than given unchecked.");
+            return Untold("the check ran out of the work it is allowed");
+        }
+
+        Diagnostic Untold(string why) => Diagnostic.Warning(OffsetDiagnostics.Unverified,
+            $"{what} couldn't be checked for {(wrong == Containment.Out ? "a small piece left out" : "a small gap filled in")}: {why}.");
+
+        Diagnostic Doubted(Point3D at, double depth, string why) => Diagnostic.Warning(OffsetDiagnostics.Unverified, string.Create(CultureInfo.InvariantCulture,
+            $"{what} couldn't be checked for {(wrong == Containment.Out ? "a small piece left out" : "a small gap filled in")} at {LocalFrame.Said(at, static c => c.ToString("G6", CultureInfo.InvariantCulture))}: that point lies {depth:G3} further than {asked:G6} from every face kept, {why}."))
+            .WithValue("x", at.X).WithValue("y", at.Y).WithValue("z", at.Z).WithValue("depth", depth);
+
+        void Doubt(Point3D p, double depth, string but)
+        {
+            if (doubt is null || depth > doubt.Value.Depth)
+            {
+                doubt = (p, depth, but);
+            }
         }
 
         // Whether a point proves a room lost, the cheapest of the questions first; and whether it is past the walls, by the bounds, and the
@@ -284,10 +327,11 @@ internal static class OffsetRooms
         {
             Lid? lid = Before(p);
             Walls walls = lid?.Behind ?? all;
-            if (walls.Nearer(p, asked + margin, ref work))
+            if (walls.Nearer(p, asked + fine, ref work))
             {
                 return false;
             }
+            bool isTold = true;
             try
             {
                 // The input first: many of the dropped faces' points are outside it, and the result has more faces to ask
@@ -295,32 +339,74 @@ internal static class OffsetRooms
                 {
                     return false;
                 }
-                if (got.Side(p, Classed, ref work) != wrong)
+                if (got.Side(p, Classed, ref work) is var there && there != wrong)
                 {
-                    right = true;
+                    // On a face of the result it is neither: a point further off will tell
+                    right = there != Containment.On;
                     return false;
                 }
             }
             catch (UndecidedPointException)
             {
                 // Neither a proof nor a pass: the next point
-                return false;
+                isTold = false;
             }
             work += Measured;
-            if (!walls.Exact.AllPast(p, asked + margin))
+            bool isFar = walls.Exact.AllPast(p, asked + margin) && IsPast(margin);
+            if (!isFar && !(walls.Exact.AllPast(p, asked + fine) && IsPast(fine)))
             {
                 return false;
             }
-            if (lid is not null)
+            double depth = (walls.Exact.To(p) ?? asked) - asked;
+            string holds = wrong == Containment.Out ? "and the result holds no material there, but" : "and the result holds material there, but";
+            if (!isTold)
             {
-                work += Measured;
-                if (lid.IsHeld(p, asked + margin))
+                if (depth > fitted)
                 {
+                    Doubt(p, depth, "and whether the result holds material there couldn't be told");
+                }
+                return false;
+            }
+            if (!isFar)
+            {
+                // Beside a face of the result, that face is only a little out of its place, by its own fit or its corners' tolerance: said
+                // from a thousandth of the thickness on
+                work += Measured;
+                if (!(nearest ??= new FaceDistances(result.AllFaces())).AllPast(p, margin))
+                {
+                    if (depth > fitted)
+                    {
+                        Doubt(p, depth, $"{holds} a face of the result lies right beside it, and may only be out of its place");
+                    }
+                    return false;
+                }
+                if (depth <= fitted && walls.Freeform(p, asked + fitted, ref work))
+                {
+                    Doubt(p, depth, $"{holds} a freeform face is nearest, and may be out by as much itself");
                     return false;
                 }
             }
-            work += Walled;
-            return walls.Whole.Beyond(p, margin, inFront: true) is not null && Sure(p);
+            if (Sure(p))
+            {
+                return true;
+            }
+            Doubt(p, depth, $"{holds} the result's corners are held together only by their tolerances, and its nearest face tells otherwise");
+            return false;
+
+            // Whether it is past what no distance to the faces tells: a wall that ends at an opening's plane, or a mitre
+            bool IsPast(double by)
+            {
+                if (lid is not null)
+                {
+                    work += Measured;
+                    if (lid.IsHeld(p, asked + by))
+                    {
+                        return false;
+                    }
+                }
+                work += Walled;
+                return walls.Whole.Beyond(p, by, inFront: true) is not null;
+            }
         }
 
         // Whether the result lacks a face's own wall at a point straight in from it, or out, through the solid's own side all the way
@@ -500,11 +586,7 @@ internal static class OffsetRooms
     /// </summary>
     internal static Diagnostic? Unsettled(Shape input, IReadOnlyCollection<Face> openings, double distance, string what, CancellationToken cancellationToken)
     {
-        double asked = -distance, tolerance = FaceTolerance(input), fine = Tolerant * tolerance, margin = Math.Max(Past * asked, fine);
-        if (asked <= 4 * margin)
-        {
-            return null;
-        }
+        double asked = -distance, tolerance = Math.Min(Banded * asked, FaceTolerance(input)), fine = Tolerant * tolerance, margin = Past * asked;
         Walls? all = null;
         long work = 0;
         foreach (Face opening in openings)
@@ -726,6 +808,19 @@ internal static class OffsetRooms
                 if (bounds[i].Within(p, than, ref work))
                 {
                     _near = i;
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        // Whether a freeform face is known to be that near
+        public bool Freeform(Point3D p, double than, ref long work)
+        {
+            foreach (Bound bound in bounds)
+            {
+                if (!bound.Elementary && bound.Within(p, than, ref work))
+                {
                     return true;
                 }
             }

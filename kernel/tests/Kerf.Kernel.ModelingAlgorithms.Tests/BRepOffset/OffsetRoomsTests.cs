@@ -159,6 +159,67 @@ public class OffsetRoomsTests
         Assert.Contains("lies 4 across the opening, nearer than the wall's thickness of 5", made.Error.Message, StringComparison.Ordinal);
     }
 
+    // A turned shaft, a disc of radius big between two stubs, with a hole through the disc from side to side. Mitred, the hole's lining and the disc's
+    // walls leave a room about the stub on either side, and the engine fills them in. How deep they are, and so how much is lost, goes from
+    // 0.35 of the wall to 0.0025; on a disc of 80 that is still 278 mm³. The volumes are sums over sections, by another hand than this check's
+    [Theory]
+    [InlineData(9.5, 8, 2, 98.15886, 3494.01175)]
+    [InlineData(9.5, 8, 2.86, 79.06041, 3267.89444)]
+    [InlineData(9.5, 8, 2.9, 78.55013, 3254.97375)]
+    [InlineData(9.5, 6.633, 2, 80.86883, 3123.71800)]
+    [InlineData(9.5, 6.6726, 2, 81.36161, 3134.45296)]
+    [InlineData(20, 6.6165, 2, 89.24870, 9284.63625)]
+    [InlineData(20, 6.633, 2, 98.03922, 9296.58024)]
+    [InlineData(20, 6.6726, 2, 119.13659, 9325.24570)]
+    [InlineData(40, 6.633, 2, 194.65986, 33702.81081)]
+    [InlineData(40, 6.6726, 2, 331.70220, 33764.81978)]
+    [InlineData(80, 6.633, 2, 636.88784, 132278.39960)]
+    [InlineData(80, 6.6726, 2, 1304.60413, 132406.88850)]
+    public void The_rooms_of_a_drilled_shaft_are_there_or_it_is_refused(double big, double step, double hole, double whole, double closed)
+    {
+        foreach (double scale in new[] { 1, 0.01, 100 })
+        {
+            Solid part = Shaft(5 * scale, big * scale, 3.5 * scale, 14 * scale, (14 + step) * scale, (26 + step) * scale, hole * scale, (14 + step / 2) * scale);
+            RightOrRefused(part, 3.3 * scale, scale * scale * scale, whole, closed);
+        }
+    }
+
+    // How loosely a part's faces, edges and corners are recorded to meet says nothing of where they are: the same shaft and disc, with nothing else changed
+    [Theory]
+    [InlineData(5, 9.5, 3.5, 14, 22, 34, 2, 18, 3.3, 98.15886, 3494.01175)]
+    [InlineData(1, 2.4, 0.8, 3, 5, 8, 0.4, 4, 0.4, 13.00828, 36.23517)]
+    [InlineData(5, 20, 3.5, 14, 20.699, 32.699, 2, 17.3495, 3.3, 133.20168, 9344.35582)]
+    public void A_loose_recorded_tolerance_hides_no_room(double low, double big, double top, double z1, double z2, double z3, double hole, double at, double t, double whole, double closed)
+    {
+        foreach (double loose in new[] { 1e-4, 1e-3, 0.005, 0.01, 0.05 })
+        {
+            Shape part = Shaft(low, big, top, z1, z2, z3, hole, at).AsShape();
+            part = new Kerf.Engine.Healing.Fixes.ShapeToleranceFixer().WithTolerance(part, loose);
+            RightOrRefused(One(part), t, 1, whole, closed);
+        }
+    }
+
+    private static Solid Shaft(double low, double big, double top, double z1, double z2, double z3, double hole, double at)
+    {
+        static Shape Turned(double r, double from, double to) => Solid.Cylinder(r, to - from, new Frame3D(new Point3D(0, 0, from), Direction3D.UnitZ, Direction3D.UnitX)).Value.Shape;
+        Shape part = Turned(low, 0, z1).Fuse(Turned(big, z1, z2)).Value.Shape.Fuse(Turned(top, z2, z3)).Value.Shape;
+        Shape drill = Solid.Cylinder(hole, 4 * big, new Frame3D(new Point3D(-2 * big, 0, at), Direction3D.UnitX, Direction3D.UnitY)).Value.Shape;
+        return One(part.Cut(drill).Value.Shape);
+    }
+
+    private static void RightOrRefused(Solid part, double t, double cubed, double whole, double closed)
+    {
+        Result<ShapeWithHistory<Shape>> moved = part.AsShape().Offset(-t, With(JoinKind.Intersection)), hollow = part.AsShape().ThickSolid([], -t, With(JoinKind.Intersection));
+        if (moved.IsSuccess)
+        {
+            Assert.Equal(whole, moved.Value.Shape.IntegrateVolumeOrThrow() / cubed, 1e-3);
+        }
+        if (hollow.IsSuccess)
+        {
+            Assert.Equal(closed, hollow.Value.Shape.IntegrateVolumeOrThrow() / cubed, 2e-3 + 1e-7 * closed);
+        }
+    }
+
     // What the check costs an ordinary hollow, counted and not timed: next to nothing where no faces but neighbors are within twice the wall
     [Theory]
     [InlineData(1, 1.5, false)]
@@ -176,18 +237,19 @@ public class OffsetRoomsTests
         Assert.InRange(OffsetRooms.s_work, asked ? 1_000 : 0, asked ? 20_000 * (1 + pads) : 2_000);
     }
 
-    // Where the work runs out the hollow is refused and says why; it isn't given unchecked
+    // Where the work runs out the hollow is given with a warning that says so
     [Fact]
-    public void A_check_that_runs_out_of_work_refuses()
+    public void A_check_that_runs_out_of_work_says_so()
     {
         Solid part = One(Box(0, 0, 0, 80, 40, 12).Fuse(Box(4, 10, 11, 12, 30, 20)).Value.Shape);
         OffsetRooms.Allowed.Value = 1;
         try
         {
             Result<ShapeWithHistory<Shape>> made = part.AsShape().ThickSolid([At(part, 40, 20, 0)], -2.5, With(JoinKind.Arc));
-            Assert.True(made.IsFailure);
-            Assert.Equal(OffsetDiagnostics.Unverified, made.Error!.Code);
-            Assert.Contains("couldn't be checked for a room filled in", made.Error.Message, StringComparison.Ordinal);
+            Assert.True(made.IsSuccess, made.Error?.Message);
+            Diagnostic said = Assert.Single(made.Diagnostics, static d => d.Code == OffsetDiagnostics.Unverified);
+            Assert.Equal(Severity.Warning, said.Severity);
+            Assert.Contains("ran out of the work it is allowed", said.Message, StringComparison.Ordinal);
         }
         finally
         {
