@@ -3,7 +3,8 @@
 - **Where an outside and an inside edge end at one corner and another edge there is left sharp, the inside edge is blended over
   the outside one** (decision 95102), for fillets and chamfers, as the same two calls make it. The corner was filled with a smooth patch
   that wasn't the exact shape, and nothing said so: a bracket's inner corner and one front edge rounded 2 took 7.929, and now take
-  8.207. **Results change** at such corners, and some calls that failed there now build. A call with several such corners can take up to
+  8.207. A round runs on along the short edge the outside round leaves, which is tangent to it; a chamfer stops at the outside
+  chamfer's plane, as the short edge there turns a corner. **Results change** at such corners, and some calls that failed there now build. A call with several such corners can take up to
   twice as long.
 - **New warning where such a corner is still a patch** (`fillet.corner-patched`, now of chamfers too; decision 95101): where the
   blend would run on along an edge that wasn't asked for, as from a boss's upright and one side of its foot to the other side, where

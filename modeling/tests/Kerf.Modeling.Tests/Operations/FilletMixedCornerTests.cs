@@ -79,6 +79,44 @@ public class FilletMixedCornerTests
         Assert.Empty(Warned(made));
     }
 
+    // A plate 90 x 80 x 11 with a rib 7 thick and 20 high as long as it, the rib's foot and its upright chamfered 1. By hand 90 * 80 * 11 + 90 * 7 * 20, less
+    // half the upright's 20, and half the foot's 90 less what the upright's chamfer, its plane carried on down to the plate, cuts off its end: 1/2 + 1/6.
+    // The short edge the upright's chamfer leaves on the plate wasn't asked for and isn't tangent to the foot, so it stays sharp (decision 95102)
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(1, false)]
+    [InlineData(2, false)]
+    [InlineData(0, true)]
+    [InlineData(1, true)]
+    [InlineData(2, true)]
+    public void A_chamfer_ends_at_the_outside_ones_plane(int drawn, bool away)
+    {
+        Part plate = Block(-45, -40, 0, 45, 40, 11);
+        Part part = drawn switch
+        {
+            0 => plate + Block(-45, 3.5, 11, 45, 10.5, 31),
+            1 => plate + Block(-45, 3.5, 0, 45, 10.5, 31),
+            _ => Placement.Rotation(y: Angle.FromDegrees(90)) * Extrude(new Polygon([new(0, -40, 0), new(0, 40, 0), new(-11, 40, 0), new(-11, 10.5, 0), new(-31, 10.5, 0), new(-31, 3.5, 0), new(-11, 3.5, 0), new(-11, -40, 0)]), 90).Value,
+        };
+        double end = drawn == 2 ? 90 : 45;
+        Edge foot = Along(part, p => Math.Abs(p.Y - 10.5) < 1e-6 && Math.Abs(p.Z - 11) < 1e-6);
+        Edge upright = Along(part, p => Math.Abs(p.Y - 10.5) < 1e-6 && Math.Abs(p.X - end) < 1e-6 && p.Z > 11 - 1e-6);
+        if (away)
+        {
+            // 150 m out and turned
+            Placement to = Placement.Translation(150000, 150000, 150000) * Placement.Rotation(x: Angle.FromDegrees(37), y: Angle.FromDegrees(20), z: Angle.FromDegrees(30));
+            Point3D f = to * foot.PositionAt(0.5), u = to * upright.PositionAt(0.5);
+            part = to * part;
+            (foot, upright) = (part.Edges().MinBy(e => e.DistanceTo(f))!, part.Edges().MinBy(e => e.DistanceTo(u))!);
+        }
+        foreach (Edge[] picked in new[] { new[] { foot, upright }, [upright, foot] })
+        {
+            Result<Part> made = Chamfer(part, picked, 1);
+            Assert.Equal(45 - 10 - (2 / 3.0), Change(part, made), away ? 1e-3 : 1e-6);
+            Assert.Empty(Warned(made));
+        }
+    }
+
     // At exactly 90 the edge over the round is an arc, whose closed-form round ends where the wall does and couldn't be walked on from (decision 95103)
     [Fact]
     public void A_square_corner_is_as_those_beside_it()

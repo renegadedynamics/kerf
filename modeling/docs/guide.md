@@ -1980,8 +1980,9 @@ smooth patch that is only near the round, with the warning `fillet.corner-patche
 
 **Where an outside edge and an inside one end at one corner,** as a bracket's inner corner and the front edge of one of
 its flats, and another edge there is left sharp, the outside edge is blended first and the inside one over it, as two
-calls in that order would: the ball in the inner corner rolls out over the front edge's round. Only the edges asked for
-are blended. Where the ball would run on along another, as from a boss's upright and one side of its foot to the
+calls in that order would. A round runs on along the short edge the outside edge's round leaves on the other face, as that
+edge is tangent to it: the ball rolls out over the front edge's round. A chamfer stops at the plane of the outside edge's
+chamfer, as the short edge there turns a corner and wasn't asked for. Only the edges asked for are blended. Where the ball would run on along another, as from a boss's upright and one side of its foot to the
 foot's other side, where a radius varies, or where the two steps can't be built, the corner is filled with a smooth
 patch between the two instead. That isn't the exact shape, and the result carries the warning `fillet.corner-patched`
 with the corner's place (this one has no `off`). Taking all of the corner's edges together usually gives the exact one.
