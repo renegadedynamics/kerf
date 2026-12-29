@@ -196,6 +196,7 @@ internal static partial class FilletLimits
             }
             if (build(current, next) is not { IsSuccess: true } done || done.Value.Shape.AllSolids().Length != shape.AllSolids().Length
                 || Validity.IsLoose(done.Value.Shape, [shape], Validity.LargestTolerance(done.Value.Shape), out _) is true
+                || done.Diagnostics.Any(static d => d.Code == FilletDiagnostics.PastArcEnd) // its shape past the arc's end is off (decision 95501)
                 || done.Diagnostics.Any(d => MixedCorners.IsMixed(d) && !left.Exists(v => v.Point.DistanceTo(ShapeCasts.Vertex(d.Shapes[0]).Point) < Tolerance)))
             {
                 return null;

@@ -2483,11 +2483,14 @@ public static class Kerf.Fillets.FilletDiagnostics
   public static DiagnosticCode NotRounded { get; }
   public static DiagnosticCode OffDistance { get; }
   public static DiagnosticCode OffRound { get; }
+  public static DiagnosticCode PastArcEnd { get; }
   public static DiagnosticCode PastEdgeEnd { get; }
   public static DiagnosticCode PastFaceEnd { get; }
   public static DiagnosticCode RadiusChangesAtACorner { get; }
   public static DiagnosticCode ReachesFeature { get; }
+  public static DiagnosticCode RestsOnRim { get; }
   public static DiagnosticCode RoundMeasured { get; }
+  public static DiagnosticCode RunsOn { get; }
   public static DiagnosticCode SelfIntersecting { get; }
   public static DiagnosticCode SizeNotComputed { get; }
   public static DiagnosticCode TangencyError { get; }

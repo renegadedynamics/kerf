@@ -21,6 +21,7 @@ public class FilletNotchedBlocksTests
         "T" => Less(Cube(4, 16, 3, 11), Cube(-16, -4, 3, 11)),
         "U" => Less(Cube(-5, 5, 2, 11)),
         "step" => Less(Cube(4, 16, 3, 11), Cube(9, 16, -3, 4)),
+        "wide step" => Less(Cube(0, 16, 3, 11), Cube(8, 16, -3.5, 4)),
         _ => Less(Cube(4, 16, 3, 11), Cube(-16, -4, -11, -3)),
     };
 
@@ -41,7 +42,7 @@ public class FilletNotchedBlocksTests
         return Enumerable.Range(0, n).Select(i => Math.PI * (i + 0.5) / n).Sum(a => 2 * radius * radius * Math.Sin(a) * Math.Sin(a) * height(at - radius * Math.Cos(a))) * Math.PI / n;
     }
 
-    // 42 of the 279 in 927 that came out wrong without a word; the last three numbers are where the hollow's middle is, and how far it is from the edge beside it
+    // All but the last three are from the 279 in 927 that came out wrong without a word; the last three numbers are where the hollow's middle is, and how far it is from the edge beside it
     [Theory]
     [InlineData("L", 1, 0.5, 10, 9.5, 1.8, 1.2)]
     [InlineData("L", 1, 0.3, 0.2, -14.2, 0, 0.8)]
@@ -85,6 +86,9 @@ public class FilletNotchedBlocksTests
     [InlineData("step", 2, 0.3, 0.2, 12, -4.2, 1.2)]
     [InlineData("step", 2, 0.5, 1, -9.3, 8.8, 1.2)]
     [InlineData("step", 2, 0.5, 10, -5.5, 8.8, 1.2)]
+    [InlineData("wide step", 3, 0.3, 0.2, -14.2, 0, 0.8)]
+    [InlineData("wide step", 3, 0.5, 1, 0, -8.8, 1.2)]
+    [InlineData("wide step", 3, 0.5, 10, -12.8, 0, 2.2)]
     public void A_hollow_beside_an_edge_leaves_the_edges_not_asked_for_alone(string shape, double size, double radius, double deep, double x, double y, double u)
     {
         Part block = Notched(shape), part = (Part)(block - Rod(radius, deep > 5 ? -6 : 5 - deep, 8, x, y));

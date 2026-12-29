@@ -1853,12 +1853,27 @@ face carries on smoothly as another, for `ChamferMode`s other than `ByDistances`
 the edge runs into most squarely. Beside some walls it can't be stopped yet, as one that reaches less far down beside the
 edge than the chamfer does: it runs on past, with the warning `fillet.past-edge-end`. Fillets and
 chamfers give the same warning where they are deeper than a step past the edge's end, or a lug there flush with a face
-beside the edge, and go on over it. What would be gone whole there is refused. A gusset whose slope starts at the edge's own
+beside the edge, and go on over it. So does one that reaches further in than a notch that breaks the edge in two: it goes on behind the notch and
+takes the rest of the edge as well. What would be gone whole there is refused. A gusset whose slope starts at the edge's own
 end gives the warning where it's narrower than the blend; a wider one is a slanted end, which the blend runs out through with no
 warning.
 
+**A fillet or chamfer goes on along edges that carry on from the ones asked for**, while the faces beside them meet within 0.1
+radians (5.7 degrees). Where it goes over a join of 0.01 radians (0.57 degrees) or more into an edge that wasn't asked for, the
+warning `fillet.runs-on` names the edge and the join's angle. Ask for that edge too and nothing is said.
+
+**A round edge that ends at a flat or a keyway** is an arc. Blended by a size below the depth of that cut, the blend goes on round
+to the cut's face, as if the edge had been blended first and cut afterwards. From that depth on it leaves the arc in a straight
+line and leaves material there, with the warning `fillet.past-arc-end`: on a shaft of radius 10 with a flat 1 deep, a chamfer of
+1.5 takes 1.4% too little, and on one with six such flats 55%. Blend the edge before making the cut. An arc that meets a wall at a
+slant gives the same warning. An arc whose end meets another edge blended with it isn't judged for this, nor are radii that vary
+along an edge, and a chamfer of a ball's or a ring's rim can be up to
+1.7% off there without it. `FindMaximumFilletRadius` and `FindMaximumChamferDistance` stop below that size.
+
 **A fillet or chamfer that reaches something on a face beside its edges**: a pocket or a hole is cut through it, as if
-drilled after it. A pin or a boss has no such answer, and fails, the message naming it and, where the faces are flat or
+drilled after it. Not so for the round of an inside edge that reaches a hole in the wall beside it: the ball rests on the hole's
+rim, where the wall is open, and fills less there (the information `fillet.rests-on-rim` says so). For the full round, make it
+before the hole. A pin or a boss has no such answer, and fails, the message naming it and, where the faces are flat or
 square to one another, the size under which the blend keeps clear of it (the `limit` of the kernel's
 `fillet.reaches-feature`). Use a smaller size, or add the pin after the blend. A fillet over that size can still build
 beside something wide enough for the ball to rest against: near a boss of radius 3 whose foot is 0.5 from the edge, a
@@ -1943,7 +1958,8 @@ Pass the part as the first argument (`Fillet(box, edges, r)`): the edges alone d
 from. **A chamfer can't be longer than the tightest convex arc in a face beside its edges:** on that face
 its edge is the outline stepped in by the length, and past the arc's radius that closes up and crosses itself. So
 `Chamfer` refuses such a length at once, saying what fits (`modeling.chamfer-failed`: "… the most that fits is 1.7,
-the radius of the tightest convex arc in a face beside them …"), as `Fillet` does for a radius wider than a face.
+the radius of the tightest convex arc in a face beside them …"). A radius or a length wider than a face beside the edge is refused
+in the same way, or is built past the face's end, with the warning `fillet.past-face-end`.
 At the arc's radius itself the arc's edge closes to a point, and that is built: a 30 mm cube whose upright edges are
 rounded 5, its bottom loop chamfered 5, is 25094.395 (the bottom face a 20 × 20 square, a cone from each corner up to
 its round). With two lengths, or a length and an angle, it's the length on that face that counts. A chain of tangent edges is
@@ -1952,7 +1968,7 @@ chamfered all round, so one straight edge of a rounded outline is held to the ar
 close to a point there), or else just under it, by twice the shape's tolerance there, where that builds, and otherwise
 a search to within 0.1. Both return a `Result<double>`, a failure with the fillet's or chamfer's
 code where the search finds none. The kernel's `ChamferDistanceBound` and `FilletRadiusBound` (on a `Part`, its own
-`part.FilletRadiusBound(edges)`) give the limit with that tolerance, without trying. **Within that tolerance of a limit, either way (1e-7 on most parts), a radius or length is the limit,** for
+`part.FilletRadiusBound(edges)`) give the limit with that tolerance, without trying: an upper bound, not a size known to build. **Within that tolerance of a limit, either way (1e-7 on most parts), a radius or length is the limit,** for
 fillets and chamfers alike: a chamfer of 5 + 1e-9 on the top rim of a cylinder of radius 5 gives the same cone as 5, and
 10 − 1e-9 on one edge of a 10 mm cube the same half. What a failure says fits is the real limit, the less of an arc's
 radius and a face's width: 4 for the top rim of a cylinder of radius 5 and height 4, and 2 with both rims. **At such a
