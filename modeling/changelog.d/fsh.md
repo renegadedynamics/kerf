@@ -7,8 +7,9 @@
   which is tightest in two bands, one near each face (about 0.60 of it at a square edge), and flatter between them (1.39 of it). Equal area between flat faces; beside a curved face the area
   differs a little.
 - **Built** on single straight edges between flat faces, or a flat face and the outside of a cylinder, and on circular edges between a cylinder and a flat face (a hole's
-  rim, a boss's root), inside and outside. Corners, edges that run on smoothly into another, varying radii and other faces fail, with
-  the kernel's `fillet.section-not-built`; it is never made circular without a word.
+  rim, a boss's root), inside and outside.
+- **Edges that meet at a corner, or join smoothly, aren't made with this section yet**, in one call or one after the other: round them with the circular section, or choose edges that don't meet. After such a round, an edge that meets it at a sharp corner can't be rounded at the same size by either section: round such corners with the circular section throughout. Those, varying
+  radii and other faces fail, with the kernel's `fillet.section-not-built`; it is never made circular without a word.
 - **Refused: a straight edge where the ball rolls inside a cylinder**, such as a bar cut by a flat (this section would pass through the
   flat close to its contact).
 - **Refused: a straight edge between two cylinders**, such as two bars side by side (the circular round it is made from is a fitted

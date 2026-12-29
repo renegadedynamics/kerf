@@ -1846,21 +1846,40 @@ the circular round of that radius ends on; between them it isn't one even swell:
 (at a square edge about 0.60 of that radius), with a flatter strip between them (1.39 of it in the middle). Between flat faces it takes off (or, on an inside edge, adds) the same area as the circular round, so the volume is the same
 at a straight edge; beside a curved face the area differs a little (2.368 against 2.250 mm² for a radius of 2 between a plate and a
 pipe of radius 10 sunk 4 into it). So the size sets where the round
-meets the faces, as a circular round's does, and isn't a constant radius. Some sizes the circular round takes are refused here: one that
-uses a face up exactly, and one that reaches a hole or a wall. `FindMaximumFilletRadius` gives the circular round's largest. On a 40 by
-30 by 20 box it says 20 for a long edge, which is refused here, where 19.99998 builds; with a hole of radius 2 through the top, 6 mm from
-that edge, it still says 20, and this round isn't built there however little less is asked: try a size that stops short of the hole.
+meets the faces, as a circular round's does, and isn't a constant radius.
 
-It is built on straight edges between flat faces, or a flat face and the outside of a cylinder along the edge, and on circular edges between a cylinder and a
-flat face square to it (a hole's rim, a boss's root), inside and outside edges both, as many as you like that don't meet. Edges that
-meet at a corner, edges that run on smoothly into another, radii that vary and any other face are refused for now
-(`fillet.section-not-built`, the kernel's code under `modeling.fillet-failed`), as is a round with a hole or a boss in the space where the
-two rounds differ: the message says why, and whether the circular round was made on the way, and so may do. It needs a little clear space beside it: something about 0.1 mm from a round of 5 may be refused
-though it is clear, less for smaller ones. So may a face or an edge close by that is an offset of a spline, as a shelled part's inner walls can be, since a thin ridge on it can't be ruled out;
-the message says that it is the offset. Refused too are two kinds of straight edge:
+**What it is built on:** straight edges between flat faces, or a flat face and the outside of a cylinder along the edge, and circular edges between a cylinder and a
+flat face square to it (a hole's rim, a boss's root). Inside and outside edges both, as many as you like that don't meet, each ending on flat faces or cylinders.
 
-- one where the ball rolls inside a cylinder, such as a bar cut by a flat: this section would pass through the flat close to its contact;
-- one between two cylinders, such as two bars side by side: the circular round it is made from is a fitted surface there.
+**What it isn't built on yet.** Each of these is refused, most with `fillet.section-not-built` (the kernel's code under `modeling.fillet-failed`), and the message says why and what may do
+instead, often the circular round:
+
+1. **Edges that meet at a corner, or join smoothly**: round them with the circular section, or choose edges that don't meet. Two opposite edges of a box's top can be done, but not all four;
+   nor can one edge of the top of a box whose uprights are already rounded, as it runs on into the next.
+2. **The next edge at a corner, after a curvature round.** An edge that meets it at a sharp corner can't be rounded at the same size by either section: round such corners with
+   the circular section throughout, or keep curvature rounds to edges that stand alone.
+3. **Two edges asked so close that their rounds meet** or use up the face between them: both rims of a thin tube's end.
+4. **Edges beside a cone, a ball, a ring or a spline face**: a dome's foot on a plate.
+5. **A straight edge between two cylinders** (two bars side by side), **or with the ball inside a cylinder** (a bar cut by a flat, where this section would pass through the flat).
+6. **An edge that is neither straight nor round**: the rim of a bar cut off at a slant, the line where two pipes cross, the top of a front drawn with a spline.
+7. **An arc whose ends aren't on flat faces through its axis**: the rim or the foot of a boss with a flat on it.
+8. **An edge that ends on anything but a flat face or a cylinder**: a rib that runs into a tapered post, a ball or another round. **Or on a cylinder that a side of it meets very nearly
+   tangent, but not quite**: a bar 16 wide running into a disc of radius 8, its side 3e-10 mm off, as the rounded numbers of a file can leave it. Drawn exactly tangent it is built, also from a
+   constrained sketch, and so is the circular round.
+9. **Faces that meet at less than about 4 degrees**, a knife's edge, or that are within about 0.02 degrees of flat, where the circular round isn't built either.
+10. **An edge of a surface that isn't a solid.**
+11. **A radius that varies** along the edge.
+12. **A size whose circular round is refused, comes with a warning, or uses a face up exactly.** `FindMaximumFilletRadius` gives the circular round's largest: 20 for a long edge of a 40 by
+    30 by 20 box, which is refused here, where 19.99998 builds. With a hole of radius 2 through the top, 6 mm from that edge, it still says 20, and this round isn't built there however
+    little less is asked: try a size that stops short of the hole. A bar drawn as one outline with a half-circle end, and a disc of the same radius joined on top, is another: the circular round
+    of its top edge comes with a warning there. Draw the bar as a rectangle up to the disc's centre, and both are built.
+13. **A round that comes out in more than one piece, ends on more than one face, or has its border cut into**: a hole through the line where it would meet the top face, a rib's foot that goes on
+    past a boss.
+14. **A corner at the rim of an opening that is itself already rounded.**
+15. **Something in the space where the two rounds differ, or too near it to be sure**: a hole, a boss, a pocket's wall, another loose solid standing in an inside corner, or a thin wall that the
+    edge runs into at a slant. Something that is clear may be refused too, where that can't be proved: as measured, faces and edges trimmed by splines up to about 0.005 mm away, the void
+    between two very large balls at 0.04 mm, and a leaning ring drawn with a spline at 0.09 mm. So is any shape whose own tolerance is
+    larger than the gap.
 
 It is never made circular without a word, and an edge you didn't ask for is never rounded (one that runs on smoothly from an edge you did ask for makes the whole call fail). It takes
 8 to 26 ms where the circular round takes 1 to 4, and 16 to 100 against 2 to 23 beside a cylinder or ending on one. A fine mesh of

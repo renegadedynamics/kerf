@@ -9,8 +9,8 @@
   ball of 2 between a plate and a pipe of radius 10 sunk 4 into it).
 - **Built** on straight edges between two planes, or a plane and the outside of a cylinder along the edge, and on circular edges
   between a plane and a cylinder square to it, inside and outside, one or several that don't meet. The face is an exact rational surface.
-- **Refused, never made circular instead** (new code `fillet.section-not-built`): edges that meet at a corner or run on
-  tangentially into another, radii that vary, other faces and edges, a hole, void, boss or another solid in the space where the two rounds differ or that the round fills, and a
+- **Edges that meet at a corner, or join smoothly, aren't made with this section yet**, in one call or one after the other: round them with the circular section, or choose edges that don't meet. After such a round, an edge that meets it at a sharp corner can't be rounded at the same size by either section: round such corners with the circular section throughout.
+- **Refused, never made circular instead** (new code `fillet.section-not-built`): those, radii that vary, other faces and edges, a hole, void, boss or another solid in the space where the two rounds differ or that the round fills, and a
   size that uses a face up. The message says why, and whether the circular round was made on the way, and so may do.
 - **Refused: a straight edge where the ball rolls inside a cylinder**, such as a bar cut by a flat (this section would pass through the
   flat close to its contact).
