@@ -493,10 +493,19 @@ public static class FilletOperations
                 // Far from the origin, worked on near it (decision 3602): 1e8 away a fillet of radius 0.5 failed that built at the origin
                 if (Kerf.Construction.LocalFrame.Shift(solid) is { } shift)
                 {
+                    return Near(shift, () => Here(solid, given));
+                }
+                // And from nearer than that, where it can't be built where it is (decision 95852)
+                return !options.CheckResult || options.IsStep ? Here(solid, given)
+                    : Kerf.Construction.LocalFrame.OrNear(solid, () => Here(solid, given), once => Near(once, null), FilletDiagnostics.WorkLimitReached);
+            }
+
+            // inPlace: null where it has failed
+            Result<ShapeWithHistory<Shape>> Near(Vector3D shift, Func<Result<ShapeWithHistory<Shape>>>? inPlace) =>
                     // Watched (decision 2797): the copy's fits, said where its result is taken, are this public member's to warn of
-                    return InexactFits.Watched(() => Kerf.Construction.LocalFrame.Run(solid, shift,
+                    InexactFits.Watched(() => Kerf.Construction.LocalFrame.Run(solid, shift,
                         (local, toLocal) => Here(local, [.. given.Select(s => s with { Edge = (Edge)toLocal(s.Edge) })]),
-                        () => Here(solid, given),
+                        inPlace ?? (static () => Result<ShapeWithHistory<Shape>>.Failure(Diagnostic.Error(FilletDiagnostics.Failed, "The fillet couldn't be built."))),
                         static error => Kerf.Construction.LocalFrame.AccuracyFailure(error, FilletDiagnostics.Failed, FilletDiagnostics.InterruptedByFault,
                             FilletDiagnostics.WalkingFailed, FilletDiagnostics.NoStartingSolution, FilletDiagnostics.ConnectionError,
                             FilletDiagnostics.TangencyError, FilletDiagnostics.TwistedSurface, FilletDiagnostics.NoFace),
@@ -504,9 +513,6 @@ public static class FilletOperations
                         // A radius that varies is built on the envelope of its balls, whose derivatives want the digits a shape
                         // under a placement doesn't have, copied as before (review 2): its copy's geometry is near the origin itself
                         unplaced: given.Any(static s => s.Varies) ? FilletLimits.WithoutPlacements : null));
-                }
-                return Here(solid, given);
-            }
 
             // The fillet worked out where the shape is, held to the features beside its edges (lane PIN; decision 86101)
             // asking: Whether this is a law scaled to fit, built to see that it does before it is said to (decision 81118)
@@ -576,7 +582,8 @@ public static class FilletOperations
             Diagnostic? FilletChecks(Shape solid, EdgeFillet[] given, IReadOnlyList<FilletLimits.LawChain>? chains, Shape made) =>
                 LooseCorners.Problem(solid, made, given, chains, () => FilletLimits.FilletReaches(solid, given, options))
                 ?? Validity.ToleranceProblem(made, ToleranceLimit(solid, given.Max(static s => s.Largest)), "The fillet's result")
-                ?? EdgeCrossings.Problem(solid, made, "The fillet's result", FilletDiagnostics.SelfIntersecting, () => FilletLimits.FilletReaches(solid, given, options));
+                ?? EdgeCrossings.Problem(solid, made, "The fillet's result", FilletDiagnostics.SelfIntersecting, () => FilletLimits.FilletReaches(solid, given, options))
+                ?? FilletLimits.LeftSharpProblem(solid, made, given.Select(static s => s.Edge), "The fillet's result", "rounded");
 
             // cut: whether the result is the round's own region cut from the shape (FilletLimits.RoundCut and PastFaceEnd), proved and right
             // whatever is beside the edge
@@ -1195,7 +1202,8 @@ public static class FilletOperations
                     LooseCorners.Problem(solid, made, specs, laws.Laws.Chains, () => filletReaches.Value)
                     ?? Validity.ToleranceProblem(made, ToleranceLimit(solid, specs.Max(static s => s.Largest)), "The fillet's result")
                     ?? EdgeCrossings.Problem(solid, made, "The fillet's result", FilletDiagnostics.SelfIntersecting, () => filletReaches.Value)
-                    ?? FilletLimits.VolumeChangeProblem(solid, made, filletReaches.Value, "The fillet's result", "a fillet of these radii", before: volume);
+                    ?? FilletLimits.VolumeChangeProblem(solid, made, filletReaches.Value, "The fillet's result", "a fillet of these radii", before: volume)
+                    ?? FilletLimits.LeftSharpProblem(solid, made, specs.Select(static s => s.Edge), "The fillet's result", "rounded");
 
                 // A face it made passes through another of the part, as a round wider than a wall beside its edge cuts into the space
                 // behind it: on a straight edge between planes, the round cut through, with a warning; otherwise the failure stands
@@ -1455,7 +1463,8 @@ public static class FilletOperations
             Result<ShapeWithHistory<Shape>> Checked(EdgeChamfer[] given, EngineOutcome outcome) =>
                 EngineOperation.Run<Shape>(_ => outcome, ChamferFailureDefault, progress, cancellationToken, "The chamfer's result",
                     made => Validity.ToleranceProblem(made, ToleranceLimit(solid, given.Max(static s => Math.Max(s.Distance, s.SecondDistance ?? 0.0))), "The chamfer's result")
-                            ?? EdgeCrossings.Problem(solid, made, "The chamfer's result", FilletDiagnostics.SelfIntersecting, () => FilletLimits.ChamferReaches(solid, given, options)));
+                            ?? EdgeCrossings.Problem(solid, made, "The chamfer's result", FilletDiagnostics.SelfIntersecting, () => FilletLimits.ChamferReaches(solid, given, options))
+                            ?? FilletLimits.LeftSharpProblem(solid, made, given.Select(static s => s.Edge), "The chamfer's result", "chamfered"));
 
             // Refused, as where it uses up a face beside it at a corner: cut as the region it takes, where that's proved, or refused with the most that fits (lane
             // CRN; decisions 89601 and 89604)
@@ -1487,7 +1496,8 @@ public static class FilletOperations
                     progress, cancellationToken, "The chamfer's result",
                     made => Validity.ToleranceProblem(made, ToleranceLimit(solid, given.Max(static s => Math.Max(s.Distance, s.SecondDistance ?? 0.0))), "The chamfer's result")
                             ?? EdgeCrossings.Problem(solid, made, "The chamfer's result", FilletDiagnostics.SelfIntersecting, () => FilletLimits.ChamferReaches(solid, given, options))
-                            ?? FilletLimits.VolumeChangeProblem(solid, made, FilletLimits.ChamferReaches(solid, given, options), "The chamfer's result", "a chamfer of these lengths", flatFacesOnly: true));
+                            ?? FilletLimits.VolumeChangeProblem(solid, made, FilletLimits.ChamferReaches(solid, given, options), "The chamfer's result", "a chamfer of these lengths", flatFacesOnly: true)
+                            ?? FilletLimits.LeftSharpProblem(solid, made, given.Select(static s => s.Edge), "The chamfer's result", "chamfered"));
                 return region.IsSuccess ? Held(given, region, true) : region;
             }
 
@@ -1903,7 +1913,8 @@ public static class FilletOperations
                     Validity.ToleranceProblem(made, ToleranceLimit(solid, specs.Max(s => Math.Max(s.Distance, s.SecondDistance ?? 0.0))), "The chamfer's result")
                     ?? FilletLimits.RolledChordsProblem(made, angled, "The chamfer's result")
                     ?? EdgeCrossings.Problem(solid, made, "The chamfer's result", FilletDiagnostics.SelfIntersecting, () => chamferReaches.Value)
-                    ?? FilletLimits.VolumeChangeProblem(solid, made, chamferReaches.Value, "The chamfer's result", "a chamfer of these lengths", flatFacesOnly: true, before: volume);
+                    ?? FilletLimits.VolumeChangeProblem(solid, made, chamferReaches.Value, "The chamfer's result", "a chamfer of these lengths", flatFacesOnly: true, before: volume)
+                    ?? FilletLimits.LeftSharpProblem(solid, made, specs.Select(static s => s.Edge), "The chamfer's result", "chamfered");
 
                 // ChFi3d said it was done but what it made is broken, or failed a check, on a straight edge between a plane and a cylinder
                 // along it (with the wall as the edge's first face, the knife edge's chamfer was "Bad orientation of subshape" where with
