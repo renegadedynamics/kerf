@@ -633,6 +633,7 @@ public class ChamferNarrowTests
         Judged(o => even.Chamfer([Near(even, 15, 0, 12), Near(even, 15, 10, 12)], 5, o), null);
     }
 
+<<<<<<< HEAD
     // A plate 4 thick, two edges of its top or all four chamfered 5: the sides run out at 4, and it's said however many edges are asked
     [Theory]
     [InlineData(2)]
@@ -646,6 +647,20 @@ public class ChamferNarrowTests
         Assert.True(refused.Error!.TryGetValue(DiagnosticValue.Limit, out double most), refused.Error.Message);
         Assert.Equal(4, most, 1e-9);
         Assert.True(plate.Chamfer(edges, most).IsSuccess);
+=======
+    // A rib's foot and a hole's rim 2 apart, level with the rib's end: at more than 1 their contacts cross on the flat, but the foot's chamfer ends at its corner's, before
+    // it comes to the rim's, and each is as it is alone (decision 88712). That's not a face that has run out
+    [Theory]
+    [InlineData(1.01)]
+    [InlineData(1.1)]
+    public void A_foot_and_a_rim_that_cross_on_the_flat_between_them_have_not_run_it_out(double d)
+    {
+        Shape plate = Block(0, 0, 0, 40, 30, 10).Fuse(Block(5, 0, 9, 15, 10, 16)).Value.Shape.Cut(Bore(19, 10, 2)).Value.Shape;
+        Edge rim = plate.AllEdges().First(static e => e.AllVertices() is [var v] && Math.Abs(v.Point.Z - 10) < 1e-9);
+        Edge[] edges = [Near(plate, 15, 5, 10), Near(plate, 10, 10, 10), Near(plate, 15, 10, 13), rim];
+        Face on = plate.AllFaces().First(f => f.AllEdges().Any(e => e.IsSame(rim)) && f.AllVertices().All(static v => Math.Abs(v.Point.Z - 10) < 1e-9));
+        Assert.Null(FilletLimits.NarrowFaces(plate, [.. edges.Select(e => EdgeChamfer.Symmetric(e, d))], [.. edges.Select(_ => on)], ChamferOptions.Default)?.Narrow);
+>>>>>>> m3/crn2-a
     }
 
     // A tab 2 wide at its top, 4 high, on a bar, its front's whole rim chamfered: the tab's sides close up at the top's contact at d where
