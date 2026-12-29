@@ -1,8 +1,13 @@
-// Lane patch-seam of 0.14.0 (decision 95351): an edge sewn from two that run along one curve at different paces, as an arc and
-// the edge of an exact patch of arcs do, comes out as near to its own faces as the edges given; and edges that truly lie
-// apart are warned of or refused as before. Every distance is measured here on the solid returned, and volumes are held to
-// integrals of the patch's own formula or to closed forms.
+// Lane patch-seam of 0.14.0 (decisions 95351 to 95354): an edge sewn from two that run along one curve at different paces, as
+// an arc and the edge of an exact patch of arcs do, is refused no more for the sewing's own coarse fit: the faces are sewn once
+// more with such edges fitted closer. Edges that truly lie apart are warned of or refused as before, faces accepted at the first
+// try are never sewn again, and nothing else ever asks for the closer fit. Every distance is measured here on the solid
+// returned, and volumes are held to integrals of the patch's own formula or to closed forms.
+using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
+using System.Reflection.PortableExecutable;
 using Kerf.Construction;
+using Kerf.Healing;
 using static Kerf.Modeling.Operations;
 
 namespace Kerf.Modeling.Tests.Operations;
@@ -91,6 +96,10 @@ public class SewingPaceTests
     private static Result<Part> Closed(IEnumerable<Face> faces, double? tolerance = null) =>
         Enclose(faces.Select(f => (IShape)f), tolerance is null ? null : new EncloseOptions { Tolerance = tolerance });
 
+    // How far the solid's edges may lie from their faces: where the first try was refused, the tolerance asked, with the tenth
+    // that the check adds, and never less than an edge can state; else the sewing's own 1e-5, off along the edge only (3632)
+    private static double Bound(List<Face> faces, double tolerance = 1e-6) => Refusal(faces, tolerance) is null ? 1e-5 : Math.Max(1e-7, tolerance / 1.1);
+
     private static Diagnostic? Raised<T>(Result<T> made) => made.Diagnostics.FirstOrDefault(d => d.Code == ModelingDiagnostics.SewToleranceRaised);
 
     [Theory]
@@ -109,8 +118,8 @@ public class SewingPaceTests
             var made = Closed([.. walls, patch]);
             Assert.True(made.IsSuccess, made.Error?.Message);
             Assert.True(made.Value.IsValid);
-            // Within the tolerance asked, 1e-6, with the tenth that the check adds; and what is warned of is the fit, not a gap
-            Assert.InRange(Furthest(made.Value.Shape), 0, 1e-6 / 1.1);
+            // What is warned of is the fit, not a gap
+            Assert.InRange(Furthest(made.Value.Shape), 0, Bound([.. walls, patch]));
             if (Raised(made) is { } raised)
                 Assert.True(raised.TryGetValue("gap", out double gap) && gap <= 1e-9, $"a gap of {gap}");
             Assert.Equal(Under(up), made.Value.Volume, 1e-3);
@@ -153,18 +162,200 @@ public class SewingPaceTests
             var (walls, patch) = Roofed(up, p => p);
             var made = Closed([.. walls, patch], tolerance);
             Assert.True(made.IsSuccess, made.Error?.Message);
-            Assert.InRange(Furthest(made.Value.Shape), 0, Math.Max(1e-7, tolerance));
+            Assert.InRange(Furthest(made.Value.Shape), 0, Bound([.. walls, patch], tolerance));
             Assert.Equal(Under(up), made.Value.Volume, 1e-3);
         }
     }
 
-    // A network's edge circles run at another pace than the caps', which start elsewhere: no gap, and none is warned of
+    // Many straight spans on one side and the same line run at another pace on the other, moved off by a little: accepted at the
+    // first try, whose edge is within the tolerance along its curve, so never fitted closer (which gave an edge of more spans
+    // than can be measured in full, and a refusal)
+    [Theory]
+    [InlineData(3, 2e-7)]
+    [InlineData(3, 4e-7)]
+    [InlineData(5, 2e-7)]
+    public void A_zigzag_wall_moved_off_a_little_closes_at_the_first_try(double pace, double off)
+    {
+        Edge Zigzag(double c, double y, double z)
+        {
+            // A line of degree 1, its weights growing by c along each span
+            Point3D[] points = [.. Enumerable.Range(0, 11).Select(i => P(4 * i, (i % 2 == 0 ? 0 : 3) + y, z))];
+            return ShapeFactory.FromCurve(new BSplineCurve3D(points, [.. Enumerable.Range(0, 11).Select(i => (double)i)],
+                [.. Enumerable.Range(0, 11).Select(i => i is 0 or 10 ? 2 : 1)], 1, false, [.. Enumerable.Range(0, 11).Select(i => Math.Pow(c, i))])).Value;
+        }
+        Face Cap(double z) => FillOutline((Edge[])[Zigzag(1, 0, z), .. new Polyline(P(40, 0, z), P(40, -20, z), P(0, -20, z), P(0, 0, z)).Edges()]).Value.Faces()[0];
+        Face Flat(double x0, double y0, double x1, double y1) => FillOutline(new Polyline([P(x0, y0, 0), P(x1, y1, 0), P(x1, y1, 10), P(x0, y0, 10)], close: true)).Value.Faces()[0];
+        var wall = new Sketch(SurfaceLoft((Shape[])[Zigzag(pace, off, 0), Zigzag(pace, off, 10)]).Value.Surface.Faces()).Faces();
+        List<Face> faces = [.. wall, Cap(0), Cap(10), Flat(40, 0, 40, -20), Flat(40, -20, 0, -20), Flat(0, -20, 0, 0)];
+        var made = Closed(faces);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Equal(1, Tries(faces));
+        Assert.True(made.Value.IsValid);
+        Assert.Equal(8600, made.Value.Volume, 1e-3);
+    }
+
+    // How many times the layer sews the faces: a second time only where its own check refuses the first
+    private static int Tries(List<Face> faces, double tolerance = 1e-6) =>
+        Failures.Try(() => new Part(Sewing.Sew(faces, tolerance, true, "enclose", s => s).Shape)).IsSuccess
+            ? Refusal(faces, tolerance) is null ? 1 : 2
+            : throw new InvalidOperationException("Refused.");
+
+    // The layer's refusal of the kernel's ordinary sewing: what the caller is told where the second try is refused as well
+    private static ModelingException? Refusal(List<Face> faces, double tolerance = 1e-6)
+    {
+        ModelingException? first = null;
+        _ = Failures.Try(() =>
+        {
+            try
+            {
+                return Sewing.Sew<Part>(faces, tolerance, true, "enclose", s => throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.EncloseInvalid, "Not this.")]));
+            }
+            catch (ModelingException e) when (e.Diagnostics.Any(d => d.Code == ModelingDiagnostics.SewInconsistent))
+            {
+                first = e;
+                throw;
+            }
+        });
+        return first;
+    }
+
+    [Fact]
+    public void A_second_try_refused_by_whatever_check_gives_the_first_refusal_and_none_of_its_warnings()
+    {
+        var (walls, patch) = Roofed([2, 2, 0, 0], p => p);
+        List<Face> faces = [.. walls, patch];
+        Assert.Equal(2, Tries(faces));
+        int made = 0;
+        var refused = Failures.Try<Part>(() => Sewing.Sew<Part>(faces, 1e-6, true, "enclose", _ =>
+        {
+            made++;
+            throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.EncloseInvalid, "Refused later.")]);
+        }));
+        Assert.Equal(1, made);
+        Assert.Equal(ModelingDiagnostics.SewInconsistent, refused.Error!.Code);
+        Assert.True(refused.Error.TryGetValue("distance", out double distance) && distance > 1e-6);
+        Assert.DoesNotContain(refused.Diagnostics, d => d.Code == ModelingDiagnostics.EncloseInvalid || d.Code == ModelingDiagnostics.SewToleranceRaised);
+    }
+
+    [Fact]
+    public void Faces_too_far_apart_for_any_fit_are_sewn_once()
+    {
+        var (walls, patch) = Roofed([2, 2, 0, 0], p => p, [2 + 9.5e-7, 2 + 9.5e-7, 0, 0]);
+        List<Face> faces = [.. walls, patch];
+        int made = 0;
+        var refused = Failures.Try<Part>(() => Sewing.Sew(faces, 1e-6, true, "enclose", s =>
+        {
+            made++;
+            return new Part(s.Shape);
+        }));
+        Assert.Equal(ModelingDiagnostics.SewInconsistent, refused.Error!.Code);
+        Assert.Equal(0, made);
+    }
+
+    [Fact]
+    public void A_cancel_during_either_try_is_a_cancel_and_never_a_refusal()
+    {
+        var (walls, patch) = Roofed([2, 2, 0, 0], p => p);
+        List<Face> faces = [.. walls, patch];
+        // In the second try, after its sewing
+        using (var cancel = new CancellationTokenSource())
+        using (Cancellation.Use(cancel.Token))
+            Assert.ThrowsAny<OperationCanceledException>(() => Failures.Try<Part>(() => Sewing.Sew<Part>(faces, 1e-6, true, "enclose", _ =>
+            {
+                cancel.Cancel();
+                Cancellation.ThrowIfRequested();
+                throw new InvalidOperationException("Not cancelled.");
+            })));
+        // At any moment of the whole: closed, or cancelled
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        Assert.True(Closed(faces).IsSuccess);
+        double whole = clock.Elapsed.TotalMilliseconds;
+        int cancelled = 0;
+        for (int i = 0; i < 40; i++)
+        {
+            using var cancel = new CancellationTokenSource(TimeSpan.FromMilliseconds(whole * i / 40));
+            try
+            {
+                Result<Part> made;
+                using (Cancellation.Use(cancel.Token))
+                    made = Closed(faces);
+                Assert.True(made.IsSuccess, made.Error?.Message);
+            }
+            catch (OperationCanceledException)
+            {
+                cancelled++;
+            }
+        }
+        Assert.True(cancelled > 0);
+    }
+
+    // The kernel's own sewing of the same faces, as anyone may ask for it: as coarse as before
+    [Fact]
+    public void The_kernels_sewing_fits_no_closer_unless_the_layer_asks()
+    {
+        var (walls, patch) = Roofed([2, 2, 0, 0], p => p);
+        Shape Sewn(SewOptions options) => HealingOperations.Sew(walls.Append(patch).Select(f => (Shape)f), options).Value.Shape;
+        Assert.False(new SewOptions().RefitEdges);
+        Assert.False(SewOptions.Default.RefitEdges);
+        Assert.InRange(Furthest(Sewn(SewOptions.Default)), 1e-6, 1e-5);
+        var asked = new SewOptions { RefitEdges = true };
+        Assert.InRange(Furthest(Sewn(asked)), 0, 1e-6 / 1.1);
+        // A copy carries it, as it does every option; what the layer sews leaves no other options touched, as it makes its own
+        Assert.True((asked with { Tolerance = 1e-5 }).RefitEdges);
+        Assert.True(Closed([.. walls, patch]).IsSuccess);
+        Assert.False(SewOptions.Default.RefitEdges);
+        Assert.InRange(Furthest(Sewn(SewOptions.Default)), 1e-6, 1e-5);
+    }
+
+    // Healing, STEP import, the fillets, the offsets and the rest sew too: none of them can reach the closer fit, as nothing in
+    // the compiled code sets the switch but HealingOperations.Sew, from its options, and nothing sets it on the options but the
+    // layer's second try
+    [Fact]
+    public void Nothing_else_in_Kerf_asks_for_the_closer_fit()
+    {
+        var setters = new List<string>();
+        string folder = Path.GetDirectoryName(typeof(SewOptions).Assembly.Location)!;
+        int read = 0;
+        foreach (string file in Directory.GetFiles(folder, "Kerf.*.dll").Where(f => !Path.GetFileName(f).Contains(".Tests", StringComparison.Ordinal)))
+        {
+            using var image = new PEReader(File.OpenRead(file));
+            var reader = image.GetMetadataReader();
+            read++;
+            // The setters by their tokens: defined here, or referred to from another assembly
+            var tokens = reader.MethodDefinitions.Where(m => reader.GetString(reader.GetMethodDefinition(m).Name) == "set_RefitEdges").Select(m => (EntityHandle)m)
+                .Concat(reader.MemberReferences.Where(m => reader.GetString(reader.GetMemberReference(m).Name) == "set_RefitEdges").Select(m => (EntityHandle)m))
+                .Select(h => BitConverter.GetBytes(MetadataTokens.GetToken(h))).ToList();
+            foreach (var handle in reader.MethodDefinitions)
+            {
+                var method = reader.GetMethodDefinition(handle);
+                var type = method.GetDeclaringType();
+                while (reader.GetTypeDefinition(type).GetDeclaringType() is { IsNil: false } outer)
+                    type = outer;
+                string from = reader.GetString(reader.GetTypeDefinition(type).Name);
+                // An accessor to it, whose attribute names it
+                if (method.GetCustomAttributes().Any(a => reader.GetBlobBytes(reader.GetCustomAttribute(a).Value).AsSpan().IndexOf("set_RefitEdges"u8) >= 0))
+                    setters.Add($"{Path.GetFileNameWithoutExtension(file)} {from} (accessor)");
+                if (method.RelativeVirtualAddress == 0 || tokens.Count == 0)
+                    continue;
+                byte[] code = image.GetMethodBody(method.RelativeVirtualAddress).GetILBytes()!;
+                // A call (0x28) or callvirt (0x6F) of a setter
+                for (int i = 0; i + 5 <= code.Length; i++)
+                    if (code[i] is 0x28 or 0x6F && tokens.Any(t => code.AsSpan(i + 1, 4).SequenceEqual(t)))
+                        setters.Add($"{Path.GetFileNameWithoutExtension(file)} {from}");
+            }
+        }
+        Assert.True(read >= 5, $"{read} assemblies read");
+        Assert.Equal(["Kerf.Kernel.ModelingAlgorithms HealingOperations", "Kerf.Modeling Sewing (accessor)"], setters.Order(StringComparer.Ordinal));
+    }
+
+    // A network's edge circles run at another pace than the caps', which start elsewhere. The edges lie along their own curves
+    // within the tolerance, so the first try stands, stating how far off along them they are (decision 3632)
     [Theory]
     [InlineData(1, 4)]
     [InlineData(5, 3)]
     [InlineData(5, 4)]
     [InlineData(20, 4)]
-    public void A_tube_capped_by_circles_that_start_elsewhere_closes_without_a_warning(double radius, int rails)
+    public void A_tube_capped_by_circles_that_start_elsewhere_closes_with_no_gap(double radius, int rails)
     {
         Edge Ring(double z, double start) => ShapeFactory.Circle(new Circle3D(Frame3D.At(P(0, 0, z), new Vector3D(Math.Cos(start), Math.Sin(start), 0), new Vector3D(0, 0, 1)), radius)).Value;
         double high = 2 * radius;
@@ -173,10 +364,33 @@ public class SewingPaceTests
             Enumerable.Range(0, rails).Select(i => 2 * Math.PI * i / rails).Select(a => (IShape)new Line(P(radius * Math.Cos(a), radius * Math.Sin(a), 0), P(radius * Math.Cos(a), radius * Math.Sin(a), high)).Edges()[0])).Value;
         var made = Closed([.. tube.Faces(), .. Patch.Make([Ring(0, 0.3)]).Value.Faces(), .. Patch.Make([Ring(high, 0.3)]).Value.Faces()]);
         Assert.True(made.IsSuccess, made.Error?.Message);
-        Assert.Null(Raised(made));
+        if (Raised(made) is { } raised)
+            Assert.True(raised.TryGetValue("gap", out double gap) && gap <= 1e-9, $"a gap of {gap}");
         Assert.True(made.Value.IsValid);
-        Assert.InRange(Furthest(made.Value.Shape), 0, 1e-6 / 1.1);
+        Assert.InRange(Furthest(made.Value.Shape), 0, 1.1e-5);
         double right = Math.PI * radius * radius * high;
         Assert.Equal(right, made.Value.Volume, 1e-8 * right);
+    }
+
+    // A sector of a bowed ring whose bowed face is taken out and patched. Its edges, fitted closer, leave the vertices no
+    // looser than they need themselves; Enclose's check for crossing faces needs more of them (decision 95353)
+    [Theory]
+    [InlineData(21, 18, 1.8, 7, 90)]
+    [InlineData(32, 31, 7.75, 5, 90)]
+    [InlineData(27, 17, 4.25, 6, 60)]
+    public void A_bowed_sector_patched_over_its_bowed_face_closes(double radius, double high, double bow, double thick, double turn)
+    {
+        var profile = FillOutline((Edge[])[
+            new ThreePointArc(P(radius, 0, 0), P(radius + bow, high / 2, 0), P(radius, high, 0)).Edges()[0],
+            .. new Polyline(P(radius, high, 0), P(radius - thick, high, 0), P(radius - thick, 0, 0), P(radius, 0, 0)).Edges()]).Value;
+        var faces = Revolve(Frame3D.XZ * profile, Axis3D.ZAxis, Angle.FromDegrees(turn)).Value.Faces().ToList();
+        var bowed = faces.Single(f => f.GeometryKind is not (GeometryKind.Plane or GeometryKind.Cylinder));
+        faces.Remove(bowed);
+        var made = Closed([.. faces, .. Patch.Make(bowed.Edges().Select(e => (IShape)e)).Value.Faces()]);
+        Assert.True(made.IsSuccess, string.Join("; ", made.Diagnostics));
+        Assert.True(made.Value.IsValid);
+        Assert.InRange(Furthest(made.Value.Shape), 0, Bound([.. faces, .. Patch.Make(bowed.Edges().Select(e => (IShape)e)).Value.Faces()]));
+        // The vertices reach no further than the looser fit left them
+        Assert.InRange(made.Value.Vertices().Max(v => v.Tolerance), 0, 1.2e-5);
     }
 }
