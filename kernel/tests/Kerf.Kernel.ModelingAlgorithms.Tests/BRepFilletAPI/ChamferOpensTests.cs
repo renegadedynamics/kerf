@@ -99,6 +99,22 @@ public class ChamferOpensTests
         Assert.Empty(made.Diagnostics);
     }
 
+    // A post that widens upwards, standing in a tray lower than it: the tray's rim goes round the post and isn't taken with its edge
+    [Fact]
+    public void Nor_is_a_rim_round_a_post()
+    {
+        static Shape Box(double x0, double y0, double z0, double x1, double y1, double z1) => Solid.Box(new Point3D(x0, y0, z0), new Point3D(x1, y1, z1)).Value.Shape;
+        static Shape Spread(Func<double, double, double, Point3D> at, Vector3D along) => Face.FromWire(Wire.Polygon([at(-2, -4, 0.5), at(2, -4, 0.5), at(3, -4, 7), at(-3, -4, 7)], closed: true).Value,
+            planarOnly: true).Value.Extrude(along).Value.Shape;
+        Shape tray = Box(-8, -8, 0, 8, 8, 4).Cut(Box(-6, -6, 1, 6, 6, 5)).Value.Shape;
+        Shape post = Spread(static (across, end, z) => new(across, end, z), new(0, 8, 0)).Intersect(Spread(static (across, end, z) => new(end, across, z), new(8, 0, 0))).Value.Shape;
+        Shape part = tray.Fuse(post).Value.Shape;
+        Edge edge = part.AllEdges().Single(static e => e.AllVertices() is [var a, var b] && Math.Abs(a.Point.Z - b.Point.Z) > 5.9 && a.Point.X > 0 && a.Point.Y < 0);
+        Result<ShapeWithHistory<Shape>> made = part.Chamfer([edge], 1);
+        Assert.True(made.IsSuccess);
+        Assert.DoesNotContain(made.Diagnostics, static d => d.Code == FilletDiagnostics.ThroughWall);
+    }
+
     // Undercut from its mouth, which starts at the contact: touched along a line, not opened. A V, whose walls can be seen from above
     [Fact]
     public void Nor_is_a_groove_it_comes_up_to()

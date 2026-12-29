@@ -70,15 +70,16 @@ internal static partial class FilletLimits
 
                 // Behind both faces, between the edge's ends, and past the chamfer or, all of the wall, in its plane: one that only touches it, as an undercut
                 // groove whose mouth starts at the contact, stands as it was
-                foreach (Face wall in walls.Select(static w => w.Face))
+                foreach (FlatFace hiding in walls)
                 {
+                    Face wall = hiding.Face;
                     bool level = wall.AllVertices().All(v => Math.Abs(plane.Height(Tool.Pnt(v))) <= Tolerance);
                     HalfSpace[] taken = [.. gone[..^1], new(plane.Normal * -1, plane.On.Translated(plane.Normal * (level ? -2 * Tolerance : 0)))];
 
                     // Not where the chamfer crosses the space's own mouth, in a face beside the edge, and leaves some of the wall: that opening was there to see
                     bool crossed = wall.AllVertices().Any(v => plane.Height(Tool.Pnt(v)) < -Tolerance)
                         && wall.AllEdges().Any(e => beside.Any(b => b.Edges.Contains(e)) && e.AllVertices() is [var a, var b] && Enters(Tool.Pnt(a), Tool.Pnt(b), taken[2..]));
-                    if (!crossed && Lines(wall).Any(l => Enters(l.A, l.B, taken)))
+                    if (!crossed && Lines(hiding).Any(l => Enters(l.A, l.B, taken)))
                     {
                         return true;
                     }
@@ -110,13 +111,19 @@ internal static partial class FilletLimits
             static bool Near(double reach, double asked) => Math.Abs(reach - asked) <= 1e-6 * Math.Max(1, asked);
         }
 
-        // A flat face's edges, and lines from its middle to its corners
-        static IEnumerable<(Point3D A, Point3D B)> Lines(Face face)
+        // A flat face's edges, and lines from its middle to its corners where it is convex: they'd leave another, as over the opening of a tray's rim
+        static IEnumerable<(Point3D A, Point3D B)> Lines(FlatFace wall)
         {
-            Point3D[] corners = [.. face.AllVertices().Select(static v => Tool.Pnt(v))];
+            Point3D[] corners = [.. wall.Face.AllVertices().Select(static v => Tool.Pnt(v))];
+            (Point3D A, Point3D B)[] edges = [.. wall.Face.AllEdges().Select(static e => e.AllVertices()).Where(static v => v.Length == 2).Select(static v => (Tool.Pnt(v[0]), Tool.Pnt(v[1])))];
+            bool convex = edges.All(e =>
+            {
+                Vector3D across = wall.Plane.Normal.Cross(new Vector3D(e.A, e.B));
+                double[] off = [.. corners.Select(c => across.Dot(new Vector3D(e.A, c)) / across.Magnitude)];
+                return off.Min() >= -Tolerance || off.Max() <= Tolerance;
+            });
             var middle = new Point3D(corners.Average(static p => p.X), corners.Average(static p => p.Y), corners.Average(static p => p.Z));
-            return face.AllEdges().Select(static e => e.AllVertices()).Where(static v => v.Length == 2).Select(static v => (Tool.Pnt(v[0]), Tool.Pnt(v[1])))
-                       .Concat(corners.Select(c => (middle, c)));
+            return convex ? edges.Concat(corners.Select(c => (middle, c))) : edges;
         }
 
         // Whether more than a point of a line is behind all the planes
