@@ -551,7 +551,7 @@ internal static partial class FilletLimits
             if (!rests.TryGetValue((closer, side), out (Face Face, FaceSurfaceAdaptor Surface)[]? on))
             {
                 var ends = new HashSet<(Surface?, Placement)>(closer.Ends.Where(static e => e.Old is not null).Select(static e => Placed(e.Old!.Value)), SamePlaced.Instance);
-                rests[(closer, side)] = on = [.. SmoothFrom(neighbours, side).Select(static f => ShapeCasts.Face(f)).Where(f => !f.IsSame(side) && ends.Contains(Placed(f)) && RunsOn(side, f)).Select(static f => (f, SurfaceOf(f)))];
+                rests[(closer, side)] = on = [.. RunsOnFrom(neighbours, side).Select(static f => ShapeCasts.Face(f)).Where(f => !f.IsSame(side) && ends.Contains(Placed(f)) && Stands(neighbours, beside, f, edge => RollsOver(neighbours, edge)) is null).Select(static f => (f, SurfaceOf(f)))];
             }
             return on.Any(o => Foot(o.Surface, at, out _, out Point3D foot, out Vector3D normal) && turn * (at - foot).Dot(Outward(o.Face, normal)) >= -near - Tool.Tolerance(o.Face));
         }
@@ -799,7 +799,15 @@ internal static partial class FilletLimits
     }
 
     // The faces that can be reached from one across smooth edges alone
-    private static HashSet<Shape> SmoothFrom(Neighbours neighbours, Face from)
+    private static HashSet<Shape> SmoothFrom(Neighbours neighbours, Face from) => ReachedFrom(neighbours, from, edge => Turn(neighbours, edge) == 0);
+
+    // And across those that turn so little that the algorithm rolls on over them (decision 95004)
+    private static HashSet<Shape> RunsOnFrom(Neighbours neighbours, Face from) =>
+        ReachedFrom(neighbours, from, edge => Turn(neighbours, edge) == 0 || RollsOver(neighbours, edge));
+
+    private static bool RollsOver(Neighbours neighbours, Edge edge) => neighbours.Faces(edge) is [var one, var other] && global::Kerf.Engine.Fillets.ChFi3d.IsTangentFaces(edge, one, other);
+
+    private static HashSet<Shape> ReachedFrom(Neighbours neighbours, Face from, Func<Edge, bool> across)
     {
         var found = new HashSet<Shape>(ShapeHasher.Instance) { from };
         var next = new Queue<Face>([from]);
@@ -807,7 +815,7 @@ internal static partial class FilletLimits
         {
             foreach (Edge edge in face.AllEdges())
             {
-                foreach (Face other in neighbours.Faces(edge).Where(f => !found.Contains(f) && Turn(neighbours, edge) == 0))
+                foreach (Face other in neighbours.Faces(edge).Where(f => !found.Contains(f) && across(edge)))
                 {
                     found.Add(other);
                     next.Enqueue(other);

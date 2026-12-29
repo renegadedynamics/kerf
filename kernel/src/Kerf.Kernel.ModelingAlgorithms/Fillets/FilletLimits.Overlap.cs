@@ -180,13 +180,54 @@ internal static partial class FilletLimits
                 }
                 Corners(i);
                 Corners(j);
-                if (Enumerable.Range(0, foot.Faces.Count).Any(side => foot.Faces[side] is var f && rim.Faces.Any(g => (g.IsSame(f) || (!shared && on![side].Contains(g))) && Overlaps(neighbours, foot, f, rim, g, touching(foot.Most + rim.Most), rolls))))
+                if (Enumerable.Range(0, foot.Faces.Count).Any(side => foot.Faces[side] is var f && rim.Faces.Any(g => (g.IsSame(f) || (!shared && on![side].Contains(g))) && Overlaps(neighbours, foot, f, rim, g, touching(foot.Most + rim.Most), rolls) && Shared(i, f, j, g, touching(foot.Most + rim.Most)))))
                 {
                     nearest = new Crowding(Math.Min(nearest?.Gap ?? double.PositiveInfinity, foot.Off(rim)), false);
                 }
             }
         }
         return nearest ?? (rolls && OverHole() ? new Crowding(0, true) : null);
+
+        // Whether two strips that overlap still do where corners have cut them back (decision 95002): a point counts only where both blends are the ones
+        // that shape the part. Looked for as the place deepest in both, from a grid and then closer, so that a narrow piece left is found
+        bool Shared(int i, Face f, int j, Face g, double touch)
+        {
+            BlendedEdge.Strip a = strips[i]!.On(f), b = strips[j]!.On(g);
+            if (neighbours.Normal(f) is null || neighbours.Normal(g) is null)
+            {
+                return true;
+            }
+            Func<Point3D, double>[] cuts = [.. CutBack(i, f), .. CutBack(j, g)];
+            return cuts.Length == 0 || a.DeepestWith(b, cuts) > touch || b.DeepestWith(a, cuts) > touch;
+        }
+
+        // How far inside what its corners leave of an edge's strip a point is, one function for each corner that cuts it back
+        IEnumerable<Func<Point3D, double>> CutBack(int i, Face face)
+        {
+            BlendedEdge one = strips[i]!;
+            for (int k = 0; k < chain.Length; k++)
+            {
+                if (k == i || strips[k] is not { } next || next.Vertices.FirstOrDefault(v => one.Vertices.Any(w => w.IsSame(v))) is not { IsDefault: false } at)
+                {
+                    continue;
+                }
+                if (concave[k] == concave[i])
+                {
+                    // Two alike that meet on the face: past the mitre between them the nearer edge's blend is the deeper
+                    if (next.Faces.Any(f => f.IsSame(face)) && one.IsLike(next, face))
+                    {
+                        // Where they turn away from each other, as round the corner of a post, both reach into the square past the corner, and there the
+                        // two together take what each would: up to the other's own reach (review of 95002)
+                        yield return one.TurnsFrom(next, face, at) ? next.Within(face, at) : p => (next.Off(p) - one.Off(p)) / 2;
+                    }
+                }
+                else if (!rolls && concave[i] && neighbours.Edges(at).All(e => chain.Any(c => c.IsSame(e))) && next.PlaneAt(at) is { } plane)
+                {
+                    // The upright at a foot's end, chamfered too: its flat takes the end of the foot's chamfer
+                    yield return p => new Vector3D(plane.Origin, p).Dot(plane.Inward);
+                }
+            }
+        }
 
         // Whether any convex edge's blend runs over a hole: ChFi3d closes over part of its mouth, and with a concave edge in the call nothing after it
         // looks. Over a hole beside a concave edge alone it was right
@@ -593,6 +634,57 @@ internal static partial class FilletLimits
             }
         }
 
+        /// <summary>How far a point is from the edge.</summary>
+        public double Off(Point3D point) => Nearest(point, double.PositiveInfinity).Distance;
+
+        /// <summary>Whether another edge's blend takes the same section of a face as this one's: straight edges of flats at one angle, with one reach.</summary>
+        public bool IsLike(BlendedEdge other, Face face)
+        {
+            if (_between is not { } mine || other._between is not { } theirs || Math.Abs(mine - theirs) > 1e-9 || Faces.Count != 2 || other.Faces.Count != 2)
+            {
+                return false;
+            }
+            return Same(On(face), other.On(face)) && Same(On(Beside(this)), other.On(Beside(other)));
+
+            Face Beside(BlendedEdge edge) => edge.Faces[0].IsSame(face) ? edge.Faces[1] : edge.Faces[0];
+
+            static bool Same(Strip a, Strip b) => a.Reach(a.Start) is var reach && Math.Abs(a.Most - reach) < Tolerance && Math.Abs(b.Most - reach) < Tolerance && Math.Abs(b.Reach(b.Start) - reach) < Tolerance;
+        }
+
+        /// <summary>Whether a straight edge that meets this one at a vertex goes from there to the side of the face this one's blend isn't on.</summary>
+        public bool TurnsFrom(BlendedEdge next, Face face, Vertex at) => On(face).Into(At(at)).Dot(next.Out(next.At(at) == next._b)) > 1e-9;
+
+        /// <summary>How far inside this straight edge's reach across a flat face a point is, the edge taken to go on for ever.</summary>
+        public Func<Point3D, double> Within(Face face, Vertex at)
+        {
+            Strip strip = On(face);
+            Point3D corner = Tool.Pnt(at);
+            Vector3D into = strip.Into(At(at));
+            double most = strip.Most;
+            return p => most - (p - corner).Dot(into);
+        }
+
+        // The parameter of the end at a vertex
+        private double At(Vertex vertex)
+        {
+            Point3D corner = Tool.Pnt(vertex);
+            return corner.DistanceTo(_curve.Value(_a)) <= corner.DistanceTo(_curve.Value(_b)) ? _a : _b;
+        }
+
+        /// <summary>The plane of a straight edge's chamfer between two flats, and the unit way into what it leaves; null for any other.</summary>
+        public (Point3D Origin, Vector3D Inward)? PlaneAt(Vertex vertex)
+        {
+            if (_between is null || Faces.Count != 2)
+            {
+                return null;
+            }
+            double t = At(vertex);
+            Strip one = On(Faces[0]), other = On(Faces[1]);
+            Vector3D first = one.Reach(t) * one.Into(t), second = other.Reach(t) * other.Into(t);
+            Vector3D inward = Unit((second - first).Cross(Out(false)));
+            return inward.Magnitude > 0 ? (_curve.Value(t) + first, inward.Dot(first) > 0 ? inward : inward.Reversed()) : null;
+        }
+
         /// <summary>The strip of one face between the edge and the blend's contact there.</summary>
         internal sealed class Strip(BlendedEdge edge, Face face)
         {
@@ -625,6 +717,76 @@ internal static partial class FilletLimits
             {
                 edge._curve.D1(t, out _, out Vector3D tangent);
                 return Unit(edge.Up(_side, t).Cross(_reversed ? tangent.Reversed() : tangent));
+            }
+
+            /// <summary>The parameter it starts at.</summary>
+            public double Start => edge._a;
+
+            /// <summary>The most a point of the face can be inside this strip, inside another and inside every cut there is, as looked for across this
+            /// one; infinite where that can't be settled.</summary>
+            public double DeepestWith(Strip other, Func<Point3D, double>[] cuts)
+            {
+                const int across = 12;
+                bool goesOn = _before > 0 || _after > 0;
+                double wide = Most, pitch = Math.Min(wide, other.Most) / 6, low = edge._a, high = edge._b;
+                edge._curve.D1(edge._a, out _, out Vector3D tangent);
+                double speed = tangent.Magnitude;
+                if (goesOn)
+                {
+                    if (edge._curve.GetType() != CurveKind.Line)
+                    {
+                        return double.PositiveInfinity;
+                    }
+                    (low, high) = (low - _before / speed, high + _after / speed);
+                }
+                double length = (edge.Points.Length - 1) * edge._step + _before + _after;
+                if (!(pitch > 0) || length / pitch > 4096)
+                {
+                    return double.PositiveInfinity;
+                }
+                int along = Math.Max(16, (int)Math.Ceiling(length / pitch));
+                double reach = wide + new Vector3D(other.Most, Math.Max(other._before, other._after), 0).Magnitude + pitch;
+                var found = new List<(double Value, double T, double S)>();
+                for (int i = 0; i <= along; i++)
+                {
+                    double t = low + (high - low) * i / along;
+                    if (other.Nearest(edge._curve.Value(t)).Distance <= reach)
+                    {
+                        found.AddRange(Enumerable.Range(0, across + 1).Select(k => (In(t, wide * k / across), t, wide * k / across)));
+                    }
+                }
+                double most = double.NegativeInfinity;
+                foreach ((double value, double t0, double s0) in found.OrderByDescending(static p => p.Value).Take(8))
+                {
+                    (double best, double t, double s) = (value, t0, s0);
+                    double dt = (high - low) / along, ds = wide / across;
+                    for (int i = 0; i < 200 && ds > 1e-4 * wide && !double.IsNegativeInfinity(best); i++)
+                    {
+                        (double Value, double T, double S) next = new[] { (1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1) }
+                            .Select(d => (T: Math.Clamp(t + d.Item1 * dt, low, high), S: Math.Clamp(s + d.Item2 * ds, 0, wide))).Select(p => (In(p.T, p.S), p.T, p.S)).MaxBy(static p => p.Item1);
+                        if (next.Value > best)
+                        {
+                            (best, t, s) = next;
+                        }
+                        else
+                        {
+                            (dt, ds) = (dt / 2, ds / 2);
+                        }
+                    }
+                    most = Math.Max(most, best);
+                }
+                return most;
+
+                double In(double t, double s)
+                {
+                    Point3D p = edge._curve.Value(t) + s * Into(t);
+                    double least = Math.Min(Holds(p, 1.0, 0.0), other.Holds(p, 1.0, 0.0));
+                    foreach (Func<Point3D, double> cut in cuts)
+                    {
+                        least = double.IsNegativeInfinity(least) ? least : Math.Min(least, cut(p));
+                    }
+                    return least;
+                }
             }
 
             /// <summary>The angle between the two faces where the edges are nearest.</summary>

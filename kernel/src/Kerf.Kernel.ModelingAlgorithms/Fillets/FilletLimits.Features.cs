@@ -602,8 +602,8 @@ internal static partial class FilletLimits
     // Where what the face is part of stands on faces beside the edges, a point of its foot; null where it isn't something standing on
     // them. All that can be reached from the face without crossing one of those faces meets them only at concave edges, or at smooth ones it
     // rises from: a pin with a rounded foot, whether its foot is a hole in the face or crosses its seam. The rest of a part
-    // meets them at convex ones too
-    private static Point3D? Stands(Neighbours neighbours, HashSet<Shape> beside, Face from)
+    // meets them at convex ones too, or at a hollow so slight that a blend rolls on over it, where that is asked about (rollsOver)
+    private static Point3D? Stands(Neighbours neighbours, HashSet<Shape> beside, Face from, Func<Edge, bool>? rollsOver = null)
     {
         var seen = new HashSet<Shape>(ShapeHasher.Instance) { from };
         var next = new Queue<Face>([from]);
@@ -624,7 +624,7 @@ internal static partial class FilletLimits
                         continue;
                     }
                     int turn = Turn(neighbours, edge);
-                    if (turn == -1 || (turn == 0 && !(SpotsOn(face, new HashSet<Shape>(ShapeHasher.Instance)) is { } spots && spots.Any(s => Above(other, edge, s.At)))))
+                    if (turn == -1 || (turn == 1 && rollsOver?.Invoke(edge) == true) || (turn == 0 && !(SpotsOn(face, new HashSet<Shape>(ShapeHasher.Instance)) is { } spots && spots.Any(s => Above(other, edge, s.At)))))
                     {
                         return null;
                     }
