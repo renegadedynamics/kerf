@@ -96,7 +96,7 @@ internal static partial class FilletLimits
         }
 
         var tools = new List<Shape>();
-        double volume = 0, area = 0;
+        double volume = 0, area = 0, around = 0;
         foreach ((Cutter cut, Face flat, List<Edge> arcs) in feet)
         {
             Circle3D rim = cut.Rim!.Value;
@@ -109,12 +109,24 @@ internal static partial class FilletLimits
             Vertex centre = new MakeVertex(rim.Origin).Vertex();
             foreach (Edge edge in neighbours.Edges(flat))
             {
-                if (arcs.Any(a => a.IsSame(edge)) || Tool.Degenerated(edge)
-                    || (MeasureOperations.Distance(edge, centre).TryGetValue(out var off) && off.Value > reach))
+                if (arcs.Any(a => a.IsSame(edge)) || Tool.Degenerated(edge))
+                {
+                    continue;
+                }
+                if (!MeasureOperations.Distance(edge, centre).TryGetValue(out var off))
+                {
+                    return null;
+                }
+                if (off.Value > reach)
                 {
                     continue;
                 }
                 if (neighbours.Faces(edge).FirstOrDefault(f => !f.IsSame(flat)) is not { IsDefault: false } wall)
+                {
+                    return null;
+                }
+                // Beside a whole circle only what touches it: a flat narrower than what is asked for is too narrow, as anywhere (decision 88716)
+                if (arcs.Any(static a => a.AllVertices().Length == 1) && off.Value > rim.Radius + 10 * Tolerance)
                 {
                     return null;
                 }
@@ -173,14 +185,16 @@ internal static partial class FilletLimits
                         SurfaceKind.Cone => !cut.IsNewFace(face),
                         _ => false,
                     };
-                    area += (against ? -1 : 1) * Integral.Area(face);
+                    double own = Integral.Area(face);
+                    area += against ? -own : own;
+                    around += own;
                 }
             }
         }
 
         // Against the flat and the wall all over, and against nothing else: the volume and the area say so
         Shape? result = Boolean(new EngineFuse(), shape, tools, out History? made, simplify: true);
-        if (result is null || result.Value.AllSolids().Length != 1
+        if (result is null || result.Value.AllSolids().Length != 1 || !ByItsOwnSize(shape, result.Value, volume, area, around)
             || Checked(shape, result.Value.AllSolids()[0], made ?? new History(), volume, area,
                        [.. feet.SelectMany(static f => f.Arcs.Select(a => ((Shape)a, (Func<Face, bool>)(face => f.Cutter.IsNewFace(face)))))], true) is not { } proved)
         {

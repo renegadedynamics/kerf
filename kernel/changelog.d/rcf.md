@@ -38,3 +38,14 @@
   was counted twice.
 - **Fixed: two radii at the corner of a block whose walls are split into several faces** (decision 88713). Both edges got the first radius:
   1 and 2 on a block of 40 took off 17.07 for 42.67, valid and without a warning. Where nothing else builds it, it is refused.
+
+### Fixed: rounds that go past a face's end, at rounded openings, and at a boss that touches a wall (lane RCF)
+
+- **Fillets past the end of a face beside the edge now build in more cases**, with the warning `fillet.past-face-end`, as single straight
+  edges already did: past both faces beside an edge, on the rim of a hole or an arc through a plate thinner than the radius, on
+  a whole outline that passes a notch, and on lofted walls (decision 88714). They were refused as too large. The part's other
+  features mustn't be in the way: then it is still refused. Chamfers and `FindMaximumFilletRadius` are as they were.
+- **Inside edges of a pocket in a block with rounded edges now build** where the pocket's corner ends at the rounding: flush with the
+  opening (decision 88715).
+- **The foot of a boss that just touches a wall builds** whichever way the boss's seam is turned, as a fillet or a chamfer, flush
+  with the wall (decision 88716).

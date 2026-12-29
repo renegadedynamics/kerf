@@ -295,7 +295,7 @@ internal static partial class FilletLimits
     {
         Diagnostic warned = Diagnostic.Warning(FilletDiagnostics.PastFaceEnd,
             $"The {what} with a {size} of {value:G6} on {Edges(edges)} runs past the end of a face beside the edge, "
-            + (sampled ? $"which is {limit:G12} wide where it's narrowest of the eleven points checked along the edge (it may be narrower between them): " : $"which a {size} of {limit:G12} uses up: ")
+            + (sampled ? $"which is {limit:G12} wide where it's narrowest of the points checked along the edge (it may be narrower between them): " : $"which a {size} of {limit:G12} uses up: ")
             + $"it's the edge's {(what == "fillet" ? "round" : "chamfer")} as if that face went on, cut where the part is, so it meets the face past that end at an edge, "
             + (sampled ? $"not tangent. A {size} less than the face's least width keeps the face." : $"not tangent. A {size} of {limit:G12} or less keeps the face."))
             .WithShapes(edges.Select(static e => (Shape)e));
@@ -686,7 +686,7 @@ internal static partial class FilletLimits
     {
         Diagnostic warned = Diagnostic.Warning(FilletDiagnostics.PastFaceEnd,
             $"The {what} with a {size} of {value:G6} on {Edges(edges)} runs past the ends of BOTH faces beside the edge at the same place along it, "
-            + (sampled ? $"the narrower {limit:G12} wide where it's narrowest of the eleven points checked along the edge (it may be narrower between them): "
+            + (sampled ? $"the narrower {limit:G12} wide where it's narrowest of the points checked along the edge (it may be narrower between them): "
                        : $"the narrower of which a {size} of {limit:G12} uses up: ")
             + $"it's the edge's {(what == "fillet" ? "round" : "chamfer")} as if both faces went on, cut where the part is, so there it touches neither face "
             + $"and meets the faces past their ends at edges, not tangent. "

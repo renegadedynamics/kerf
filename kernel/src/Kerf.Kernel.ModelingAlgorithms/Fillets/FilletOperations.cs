@@ -514,6 +514,12 @@ public static class FilletOperations
                         outcome => EngineOperation.Run<Shape>(_ => outcome, Failure, progress, cancellationToken, "The fillet's result",
                                                               made => FilletChecks(solid, given, laws.Laws.Chains, made))) { InTurn = laws.OneByOne }, cut);
 
+                // Flush with an opening is past no end, though it is level there with the walls beside the edge
+                if (laws.Flush && held.IsSuccess && done.IsSuccess && held.Value.Shape.IsSame(done.Value.Shape))
+                {
+                    held = Result<ShapeWithHistory<Shape>>.Success(held.Value, [.. held.Diagnostics.Where(static d => d.Code != FilletDiagnostics.PastEdgeEnd)]);
+                }
+
                 // A law that doesn't fit, and not for a hole that is cut through its round: said again with a scale that has been built (decision 81118)
                 return !asking && FilletLimits.SaysScale(held) ? OnShape(solid, given, new FilletLimits.Settled(), ref cut) : held;
             }
@@ -670,13 +676,13 @@ public static class FilletOperations
                             fillet = laws.Built = Contours(specs);
                         }
                     }
-                    // Rounds that meet where four edges or more do: their mitre, which ChFi3d fills with a plate instead (decision 87302). Where
-                    // ChFi3d has it itself, its own comes back built (decision 87308)
                     // The foot of a boss touching a wall at its seam, a whole circle, which ChFi3d fails on (decision 88716)
                     if (options.CheckResult && FilletLimits.ClosedAtTouch(solid, ChainOf(fillet)) && FilletLimits.Feet(solid, ChainOf(fillet), specs, options) is { } closedFoot)
                     {
                         return closedFoot;
                     }
+                    // Rounds that meet where four edges or more do: their mitre, which ChFi3d fills with a plate instead (decision 87302). Where
+                    // ChFi3d has it itself, its own comes back built (decision 87308)
                     EngineOutcome? own = null;
                     if (options.CheckResult && FilletLimits.ManyEdgeMitres(solid, specs, options, Contours, fillet, Check,
                                                                               own: (made, left) => (fillet, own) = (made, left)) is { } mitres)
@@ -817,7 +823,7 @@ public static class FilletOperations
                                 return standing;
                             }
                             // Inside edges ending at the rim of a rounded opening, whose corner ChFi3d carries on past the end and takes away (decision 88715)
-                            if (FilletLimits.AtOpenings(solid, specs, options, chain, Again) is { } opening)
+                            if (AtOpenings(chain) is { } opening)
                             {
                                 return opening;
                             }
@@ -914,7 +920,7 @@ public static class FilletOperations
                     {
                         return foot;
                     }
-                    if (options.CheckResult && (FilletLimits.AtOpenings(solid, specs, options, chain, Again) ?? CarriedOn(chain)) is { } further)
+                    if (options.CheckResult && (AtOpenings(chain) ?? CarriedOn(chain)) is { } further)
                     {
                         return further;
                     }
@@ -967,15 +973,24 @@ public static class FilletOperations
                 // The public operation on a shape made from this one. Its rounds are measured on the answer, not there
                 Result<ShapeWithHistory<Shape>> Again(Shape shape, EdgeFillet[] edges) => shape.Fillet(edges, options with { MeasureRounds = false }, null, cancellationToken);
 
-                // Past the end of a face beside the edges, on the part with that face carried on (decision 88714)
-                EngineOutcome? CarriedOn(Edge[] chain)
+                // Past the end of a face beside the edges, on the part with that face carried on (decision 88714); and inside edges at the rim of a
+                // rounded opening (decision 88715). Each is the rounds' own region, shown to be that and to meet nothing else
+                EngineOutcome? CarriedOn(Edge[] chain) => Own(FilletLimits.CarriedOn(solid, specs, options, chain, Again));
+
+                EngineOutcome? AtOpenings(Edge[] chain)
                 {
-                    EngineOutcome? carried = FilletLimits.CarriedOn(solid, specs, options, chain, Again);
-                    if (carried is not null)
+                    EngineOutcome? flush = Own(FilletLimits.AtOpenings(solid, specs, options, chain, Again));
+                    laws.Flush |= flush is not null;
+                    return flush;
+                }
+
+                EngineOutcome? Own(EngineOutcome? region)
+                {
+                    if (region is not null)
                     {
                         regionCut();
                     }
-                    return carried;
+                    return region;
                 }
 
                 // ChFi3d's contours of the specs: an edge whose corner is within the radius's tolerance of flat isn't asked (decision 2973)

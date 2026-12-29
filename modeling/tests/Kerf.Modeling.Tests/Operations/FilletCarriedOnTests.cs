@@ -229,4 +229,70 @@ public class FilletCarriedOnTests
         Right(made, 1296 + 153 * Math.PI + added, 1e-6);
         Assert.DoesNotContain(made.Diagnostics, static x => x.Severity == Severity.Warning);
     }
+
+    // The rest were found by an attack on the above: each was built wrong, without a word, or more than it should have been
+
+    [Fact]
+    public void An_inside_edge_that_ends_on_a_face_beside_a_rounded_opening_goes_all_the_way_to_it()
+    {
+        // An L-shaped pocket: three of its corners end at the rounding and two on the flat top
+        Part block = Block(0, 0, 0, 60, 50, 30);
+        block = Fillet(block, block.Edges(), 5).Value - Upright(12, 30, (5, 5), (55, 5), (55, 25), (30, 25), (30, 45), (5, 45));
+        Edge[] corners = [At(block, 5, 5, 20), At(block, 55, 5, 20), At(block, 55, 25, 20), At(block, 30, 45, 20), At(block, 5, 45, 20)];
+        Result<Part> made = Fillet(block, corners, 4);
+        Right(made, block.Volume + 5 * 18 * 16 * Corner);
+        Assert.DoesNotContain(made.Diagnostics, static x => x.Severity == Severity.Warning);
+    }
+
+    [Fact]
+    public void An_edge_that_ends_on_the_wall_another_round_goes_past_isnt_cut_short()
+    {
+        // An angle bracket 3 thick: the round of 4.5 on the upright's outer edge goes on past the wall, over the start of the foot's front edge
+        Part bracket = Block(0, 0, 0, 40, 20, 3) + Block(0, 0, 0, 3, 20, 18);
+        Edge upright = At(bracket, 0, 0, 10), foot = At(bracket, 20, 0, 3);
+        Assert.True(Fillet(bracket, [upright], 4.5).IsSuccess);
+        Assert.True(Fillet(bracket, [foot], 4.5).IsSuccess);
+        Assert.True(Fillet(bracket, [upright, foot], 4.5).IsFailure);
+    }
+
+    [Fact]
+    public void A_bolts_foot_is_no_wider_than_its_heads_flat()
+    {
+        double side = 6 * Math.Sqrt(3);
+        Part bolt = Upright(0, 8, (12, 0), (6, side), (-6, side), (-12, 0), (-6, -side), (6, -side)) + Rod(0, 0, 0, 6, 28);
+        Edge[] foot = [bolt.Edges().Single(static e => e.GeometryKind == GeometryKind.Circle && Math.Abs(e.PositionAt(0.5).Z - 8) < 1e-9)];
+        Assert.InRange(bolt.FindMaximumFilletRadius(foot).Value, 4.38, side - 6 + 1e-6);
+        Assert.True(Fillet(bolt, foot, 15).IsFailure);
+
+        Part shaft = Rod(0, 0, 0, 6.5, 8) + Rod(0, 0, 0, 6, 20);
+        Edge[] shoulder = [shaft.Edges().Single(static e => e.GeometryKind == GeometryKind.Circle && Math.Abs(e.PositionAt(0.5).Z - 8) < 1e-9 && Math.Abs(e.Radius!.Value - 6) < 1e-9)];
+        Assert.True(Chamfer(shaft, shoulder, 3).IsFailure);
+        Assert.True(Fillet(shaft, shoulder, 3).IsFailure);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(300)]
+    public void An_opening_that_falls_away_or_has_a_hole_by_it_is_refused_however_large_the_part(double slab)
+    {
+        // The bar's top is a cylinder, level at the pocket's edge only
+        Part crest = Block(6, -6, -40, 90, 6, -6) + Rod(6, 0, -40, 6, 34) + Placement.Translation(6, 0, -6) * (Placement.Rotation(y: Angle.FromDegrees(90)) * (Part)new Cylinder(6, 84, align: Centered))
+                     + Placement.Translation(6, 0, -6) * (Part)new Sphere(6) - Block(6, 0, -15, 60, 5, 5);
+        Part vented = Pocketed(40, 34, 30, 5, 20, out _) - Placement.Translation(6.4, 5.5, 29.8) * (Placement.Rotation(x: Angle.FromDegrees(90)) * (Part)new Cylinder(0.18, 7, align: Centered));
+        if (slab > 0)
+        {
+            crest += Block(-slab, -slab, -slab - 40, slab, slab, -39);
+            vented += Block(-slab, -slab, -slab, slab, slab, 1);
+        }
+        Assert.True(Fillet(crest, [At(crest, 6, 0, -5)], 4).IsFailure);
+        Assert.True(Fillet(vented, [At(vented, 5, 5, 20)], 4).IsFailure);
+    }
+
+    [Fact]
+    public void Where_a_ribs_upright_edge_goes_past_it_no_faces_are_left_split()
+    {
+        Part part = Block(0, 0, 0, 40, 30, 3) + Block(18, 0, 0, 20, 30, 20);
+        Part made = Fillet(part, [At(part, 20, 0, 12)], 5).Value;
+        Assert.Equal(made.Clean().Faces().Count, made.Faces().Count);
+    }
 }
