@@ -212,9 +212,13 @@ public static partial class Shape3DExtensions
         /// <see cref="ModelingDiagnostics.FilletFailed"/> and the kernel's diagnostics, or <see cref="ModelingDiagnostics.ForeignSelection"/>
         /// when an edge isn't this shape's own.
         /// </exception>
-        internal Shape FilletedOrThrow(double radius, IEnumerable<Edge> edges, Kerf.Fillets.FilletOptions? options = null) =>
-            self.FilletedWithOrThrow([.. edges], $"a radius of {Formatting.Number(radius)}", items => self.AsShape().Fillet(items, radius, options),
-                                     options is { Section: not Kerf.Fillets.FilletSection.Circular } ? Assured.Rounds : null);
+        /// <param name="radius">The radius.</param>
+        /// <param name="edges">The edges.</param>
+        /// <param name="options">The kernel's options.</param>
+        /// <param name="stated">States the rounds' figures where the kernel measured them, as <see cref="FilletedByOrThrow"/>'s does; none by default.</param>
+        internal Shape FilletedOrThrow(double radius, IEnumerable<Edge> edges, Kerf.Fillets.FilletOptions? options = null,
+                                       Action<Shape, ShapeWithHistory<Shape>, ImmutableArray<Diagnostic>>? stated = null) =>
+            self.FilletedWithOrThrow([.. edges], $"a radius of {Formatting.Number(radius)}", items => self.AsShape().Fillet(items, radius, options), stated);
 
         /// <summary>As <see cref="FilletedOrThrow"/>, each edge as its spec says; the rounds' figures the kernel measured are handed on to be stated.</summary>
         /// <param name="specs">Each edge with its radius or law.</param>

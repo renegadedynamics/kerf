@@ -165,7 +165,11 @@ public class CurvatureFilletTests
         (Shape shape, Point3D at, double radius, double volume) = Case(name);
         int which = shape.AllEdges().ToList().FindIndex(e => e.IsSame(EdgeAt(shape, at)));
         Shape there = shape.Moved(Placement.Translation(0.61 * far, -0.7 * far, 0.38 * far) * Placement.Rotation(Angle.FromDegrees(23), Angle.FromDegrees(41), Angle.FromDegrees(67)));
-        Built(there, volume, there.Fillet([there.AllEdges()[which]], radius, Curved));
+        Result<ShapeWithHistory<Shape>> result = there.Fillet([there.AllEdges()[which]], radius, Curved);
+        Built(there, volume, result);
+        // The deviation stated allows for the digits of where the part lies, not only for its size
+        Assert.True(Assert.Single(result.Diagnostics, static d => d.Code == FilletDiagnostics.RoundMeasured).TryGetValue("deviation", out double off));
+        Assert.True(off > Figure.RoundingAllowance(0, 0.6 * far), $"{off}");
     }
 
     [Fact]

@@ -1062,7 +1062,9 @@ public static partial class Operations
             {
                 if (!objectList.All(o => o.IsEdge()))
                     throw new LayerArgumentException("3D fillet operation takes only Edges");
-                var newPart = TopoUtil.As3D(target).FilletedOrThrow(radius, objectList.Select(o => (Edge)o), (options ?? ModelFilletOptions.Default).KernelFor(target, radius));
+                var newPart = TopoUtil.As3D(target).FilletedOrThrow(radius, objectList.Select(o => (Edge)o), (options ?? ModelFilletOptions.Default).KernelFor(target, radius),
+                                                                      // A round that isn't the ball's arc has its figures stated, as those of a law are
+                                                                      options is { Section: not Kerf.Fillets.FilletSection.Circular } ? Assured.Rounds : null);
                 return new Made([newPart], static s => new Part(s), ModelHistory.Of([newPart]), CreditRule.Carry, "Fillet") { Trust = TagTrust.Pieces };
             }
             case 2:
