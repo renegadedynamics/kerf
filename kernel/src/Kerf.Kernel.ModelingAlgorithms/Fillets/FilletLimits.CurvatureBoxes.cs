@@ -226,7 +226,7 @@ internal static partial class FilletLimits
         double most = 0;
         foreach (Face face in shape.AllFaces())
         {
-            if (HeldFace(face, out bool close) is not { } held || !close)
+            if (HeldFace(face, out bool close) is not { } held || !close || !RangeRead(face))
             {
                 return double.PositiveInfinity;
             }
@@ -291,6 +291,20 @@ internal static partial class FilletLimits
         }
     }
 
+    // Whether the search takes a face over all of its own range: it goes by the box of its edges' curves in the surface's parameters, which holds them where each is a line, a conic or a
+    // spline there (closed forms and the poles), cut to the surface's own bounds, past which a face may still go
+    private static bool RangeRead(Face face)
+    {
+        if (!Kerf.Engine.Measurement.Bounds.ProvedReach(face, out _, out _, out _, out _))
+        {
+            return false;
+        }
+        Kerf.Engine.Topology.Tools.BrepTools.UVBounds(face, out double u0, out double u1, out double v0, out double v1);
+        Kerf.Engine.Topology.Tools.BrepTools.ReachedUVBounds(face, out double a0, out double a1, out double b0, out double b1);
+        double slack = 1e-9 * (1 + Math.Max(Math.Abs(u1 - u0), Math.Abs(v1 - v0)));
+        return u0 - a0 <= slack && a1 - u1 <= slack && v0 - b0 <= slack && b1 - v1 <= slack;
+    }
+
     // What a refusal says of a shape that no search can clear, or nothing
     private static string Unread(Shape shape)
     {
@@ -300,6 +314,10 @@ internal static partial class FilletLimits
         }
         bool offset = shape.AllFaces().Any(static f => Tool.Surface(f, out _) is OffsetSurface or TrimmedSurface { BasisSurface: OffsetSurface })
             || shape.AllEdges().Any(static e => Tool.Curve(e, out _, out _, out _) is OffsetCurve3D or TrimmedCurve3D { BasisCurve: OffsetCurve3D });
+        if (!offset && shape.AllFaces().Any(static f => !RangeRead(f)))
+        {
+            return ": how far it goes on its own surface can't be told surely";
+        }
         return offset ? ": it is, or is bounded by, an offset of another surface or curve, which can't be checked so close by for a thin ridge or fin"
             : ": it is of a kind that can't be checked so close by for a thin ridge or fin";
     }
