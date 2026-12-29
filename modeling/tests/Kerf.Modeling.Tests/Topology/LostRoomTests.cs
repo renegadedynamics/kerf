@@ -126,10 +126,11 @@ public class LostRoomTests
         var thick = Box(-29.75, -19, 0, 29.75, 19, 24) - Across(-1.5, 16.838, 1.5, 25) - Placement.Translation(0, 0, 20 - Math.Sqrt(10)) * Placement.Rotation(x: Angle.FromDegrees(90)) * new Cylinder(3.5, 200);
         RightOrRefused(thick, 9.9, JoinKind.Intersection, null, 51236.8555);
         var ring = Box(-20, -16.5, 0, 20, 16.5, 20) - Placement.Translation(0, 0, 18.5) * new Cylinder(3.5, 5) - Placement.Translation(0, 0, 13.75) * new Cylinder(6.5, 4.5);
-        RightOrRefused(ring, 8.1, JoinKind.Arc, null, 25647.3943, "kerf.invalid-result");
+        RightOrRefused(ring, 8.1, JoinKind.Arc, null, 25647.3943);
     }
 
-    // Three bosses that run into one another on a plate, walls of 4.9: rooms between them were filled in, or a wall left out
+    // Three bosses that run into one another on a plate, walls of 4.9: rooms between them were filled in, or a wall left out. In the row
+    // the result that lost a room is given up for another way of making it, and as none succeeds the failure is that of the offset itself
     [Fact]
     public void Three_bosses_in_a_ring_or_a_row_are_right_or_refused()
     {
