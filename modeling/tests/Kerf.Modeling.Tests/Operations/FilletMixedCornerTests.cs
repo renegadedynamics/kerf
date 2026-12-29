@@ -260,10 +260,13 @@ public class FilletMixedCornerTests
     public void Nor_is_it_rounded_where_the_corners_own_edges_crowd_another(double gap, bool builds)
     {
         Part part = Turned(gap);
-        Result<Part> made = Fillet(part, [At(part, OnBoss(gap, 0, 0, 18)), At(part, OnBoss(gap, 9, 0, 10)), At(part, new Point3D(5, 0, 10))], 2);
+        Edge upright = At(part, OnBoss(gap, 0, 0, 18)), foot = At(part, OnBoss(gap, 9, 0, 10)), front = At(part, new Point3D(5, 0, 10));
+        Result<Part> made = Fillet(part, [upright, foot, front], 2);
         Assert.Equal(builds, made.IsSuccess);
         if (builds)
         {
+            // The patch at the corner is 0.03 more or less by the order its two edges are given in, and the round of the front edge barely meets it
+            Assert.Equal(Change(part, Fillet(part, [upright, foot], 2)) + Change(part, Fillet(part, [front], 2)), Change(part, made), 0.05);
             Assert.Contains(made.Value.Edges(), e => e.DistanceTo(OnBoss(gap, 0, 12, 10)) < 1e-6);
             Assert.Single(Warned(made));
         }
