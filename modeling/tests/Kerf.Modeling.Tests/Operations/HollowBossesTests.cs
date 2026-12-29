@@ -1,6 +1,9 @@
 // A hollow with edges lying off the faces they bound, hidden by the edges' own tolerances, came back valid and wrong
 // (kernel decision 89901). Each volume here is worked out by hand.
+using Kerf.Construction;
+using Kerf.Geometry;
 using Kerf.Offsets;
+using Kerf.Topology;
 using static Kerf.Modeling.Operations;
 
 namespace Kerf.Modeling.Tests;
@@ -119,5 +122,35 @@ public class HollowBossesTests
         // Less the part's own measured error, up to 2e-5
         double own = part.Volume - (500000 + 20 * Outer(spacing / 2));
         Assert.Equal(Mitred(spacing, t, open), made.Value.Volume - own, 5e-6);
+    }
+
+    // A prism on one closed curve with a sharp corner at its ends has no join there. The failure says so itself, not only in its details, and what to do, which
+    // is right for each of these; another join, which fails too, isn't suggested. The volumes are Steiner's: the part convex, its base's area and outline measured
+    [Theory]
+    [InlineData(false, 0.3)]
+    [InlineData(false, 1.5)]
+    [InlineData(true, 0.3)]
+    public void A_sharp_corner_at_a_seam_is_said_in_the_failure_with_what_to_do(bool hollow, double t)
+    {
+        var curve = new BSplineCurve3D([new(0, 0, 0), new(8, 8, 0), new(9.6, 18, 0), new(0, 24, 0), new(-9.6, 18, 0), new(-8, 8, 0), new(0, 0, 0)], [0.0, 1, 2, 3, 4], [4, 1, 1, 1, 4], 3);
+        Edge Piece(double from, double to) => ShapeFactory.FromCurve(curve, new Interval(from, to)).Value;
+        Part Up(params Edge[] edges) => Extrude(ShapeFactory.FromWire(ShapeFactory.FromEdges(edges).Value).Value, 10).Value;
+        Result<Part> Made(Part part) => hollow ? Hollow(part, t) : Offset(part, t);
+        Part one = Up(Piece(0, 4)), two = Up(Piece(0, 2), Piece(2, 4));
+        double area = two.Volume / 10, round = (two.Area - 2 * area) / 10, grown = two.Volume + t * two.Area + t * t * Math.PI / 2 * (round + 2 * 10) + 4 * Math.PI / 3 * t * t * t;
+
+        var right = Made(two);
+        Assert.True(right.IsSuccess, right.Error?.Message);
+        Assert.Equal(hollow ? grown - two.Volume : grown, right.Value.Volume, 1e-3);
+
+        var made = Made(one);
+        if (made.IsSuccess)
+        {
+            Assert.Equal(hollow ? grown - two.Volume : grown, made.Value.Volume, 1e-3);
+            return;
+        }
+        Assert.Equal(DiagnosticCode.InvalidResult, made.Error!.Code);
+        Assert.Contains("no join was made at the sharp corner", made.Error.Message, StringComparison.Ordinal);
+        Assert.EndsWith("draw the curve as two edges that meet at the corner.", made.Error.Message, StringComparison.Ordinal);
     }
 }
