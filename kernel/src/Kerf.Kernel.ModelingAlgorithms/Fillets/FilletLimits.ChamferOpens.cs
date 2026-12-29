@@ -88,12 +88,11 @@ internal static partial class FilletLimits
         }
         return false;
 
-        // The planes of the flat faces that weren't there, nor lie in one that was
+        // The planes of the flat faces that weren't there. One may lie in the plane of a face that was, as where the edge goes on past a slot, chamfered alike before
         static HalfSpace[] Cut(Shape made, FlatFace[] own)
         {
             var before = new HashSet<Shape>(own.Select(static o => (Shape)o.Face), ShapeHasher.Instance);
-            return [.. made.AllFaces().Where(f => !before.Contains(f)).Select(Flat).OfType<FlatFace>().Select(static f => f.Plane)
-                .Where(p => !own.Any(o => o.Plane.Normal.Dot(p.Normal) > 1 - 1e-6 && o.Face.AllVertices().All(v => Math.Abs(p.Height(Tool.Pnt(v))) <= Tolerance)))];
+            return [.. made.AllFaces().Where(f => !before.Contains(f)).Select(Flat).OfType<FlatFace>().Select(static f => f.Plane)];
         }
 
         // How far from the edge a plane along it meets the face beside it that faces this way, the other face facing that way

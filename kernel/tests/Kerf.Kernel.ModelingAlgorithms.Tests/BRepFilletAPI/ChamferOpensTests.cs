@@ -134,6 +134,30 @@ public class ChamferOpensTests
         Chamfered(halves.Chamfer([first], length).Value.Shape, length, volume, opens: false);
     }
 
+    // A T slot's arm opened beside a slot, the edge past the slot chamfered alike before: its chamfer lies in this one's plane (found in review)
+    [Theory]
+    [InlineData(1.7, 28.9, false)]
+    [InlineData(2, 39.96, true)]
+    public void A_space_is_opened_beside_a_chamfer_it_is_level_with(double length, double takenAlone, bool opens) =>
+        BesideAChamferLevelWithIt(new Point3D(14, -1, 2), new Point3D(15, 11, 5), length, takenAlone, opens);
+
+    // The same, the slot through the bottom: the arm's share of what is taken, 0.04 and 1.44, is taken twice, valid and without an error, and so before 89607
+    [Theory(Skip = "a face made in the plane of a face of the part isn't checked for crossings (EdgeCrossings.OnInputPlane): the volume is wrong")]
+    [InlineData(2, 39.96)]
+    [InlineData(3, 88.56)]
+    public void A_space_opened_beside_a_chamfer_level_with_it_is_cut_right(double length, double takenAlone) =>
+        BesideAChamferLevelWithIt(new Point3D(14, -1, -1), new Point3D(15, 5, 5), length, takenAlone, opens: true);
+
+    private static void BesideAChamferLevelWithIt(Point3D from, Point3D to, double length, double takenAlone, bool opens)
+    {
+        Shape part = Block((4.5, 5), (4.5, 3.2), (1, 3.2), (1, 1.5), (6, 1.5), (6, 3.2), (5.5, 3.2), (5.5, 5)).Cut(Solid.Box(from, to).Value.Shape).Value.Shape;
+        Edge past = part.AllEdges().First(static e => e.AllVertices().Length == 2 && e.AllVertices().All(static v => v.Point.Y == 0 && v.Point.Z == 4 && v.Point.X >= 15));
+        Shape before = part.Chamfer([past], length).Value.Shape;
+
+        // On the whole part it takes 20 of the edge, and here the 14 up to the slot
+        Chamfered(before, length, before.IntegrateVolume().Value - takenAlone + (3 * length * length), opens);
+    }
+
     // The same slit, and a chamfer short of its wall or past it
     [Theory]
     [InlineData(2, 745.75, false)]
