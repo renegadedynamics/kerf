@@ -190,6 +190,30 @@ public class FilletMixedCornerTests
         Assert.Equal(Change(part, made), Change(part, Chamfer(part, [front, root], 2)), 1e-6);
     }
 
+    // A rib as long as its plate, cut by a plane that leans in height, so that the upright stands at an angle to the foot. The angle is the material's at the corner, in the rib's side
+    // face, which both edges bound; the faces across the edges are square to that face, and the foot's fill stops at the plane of the rib's end. The figure is
+    // corner = (change in volume - (1 - pi/4) r² (foot's length - upright's length)) / r³: each round counted as its section times its edge's full length, with no slant taken off its
+    // end. The upright's far end is parallel to the plate, so the slants of its two ends cancel. Integrated in two ways without Kerf, to better than 1e-9; Kerf's came within 6.5e-7
+    [Theory]
+    [InlineData(50, -0.1930327952)]
+    [InlineData(70, -0.0614488557)]
+    [InlineData(90, 0.0470716608)]
+    [InlineData(110, 0.1529378551)]
+    [InlineData(130, 0.2815928471)]
+    public void The_corner_at_an_upright_that_leans_is_as_integrated(double degrees, double corner)
+    {
+        const double radius = 1.7;
+        double lean = 1 / Math.Tan((180 - degrees) * Math.PI / 180);
+        var side = new Polygon([new(-50, -10, 0), new(-10 * lean, -10, 0), new(25 * lean, 25, 0), new(-50, 25, 0)]);
+        Part part = (Block(-60, -30, -8, 40, 30, 0) + Block(-60, -8, -8, 40, 0, 20)) & (Placement.Translation(0, 40, 0) * (Placement.Rotation(x: Angle.FromDegrees(90)) * Extrude(side, 80).Value));
+        Edge foot = Along(part, p => Math.Abs(p.Y) < 1e-6 && Math.Abs(p.Z) < 1e-6);
+        Edge upright = Along(part, p => Math.Abs(p.Y) < 1e-6 && Math.Abs(p.X - (lean * p.Z)) < 1e-6 && p.Z > -1e-6);
+        Result<Part> made = Fillet(part, [foot, upright], radius);
+        double apart = (1 - (Math.PI / 4)) * radius * radius * (foot.Length - upright.Length);
+        Assert.Equal(corner, (Change(part, made) - apart) / (radius * radius * radius), 2e-6);
+        Assert.Empty(Warned(made));
+    }
+
     // A box with a notch, every second edge rounded, which was refused: nine outside edges and two inside ones, with two corners of both kinds. By hand from the edges alone: where
     // two of a kind meet at a corner their rounds share r³(5/3 - pi/2), at five outside corners and the notch's own; and each corner of both kinds adds the bracket's
     // (8.584073 - 8.207517) / 8 of r³
