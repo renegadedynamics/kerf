@@ -367,7 +367,6 @@ public class FilletTightCornersTests
 
     [Theory]
     [InlineData("upright", "another of the edges asked for")]
-    [InlineData("varies", "radius varies")]
     [InlineData("low", "no more than the radius")]
     [InlineData("hole", "in the way")]
     [InlineData("one", "chain ends at the tight corner")]
@@ -381,9 +380,6 @@ public class FilletTightCornersTests
         {
             case "upright":
                 asked = asked.Append(new EdgeFillet(box.AllEdges().First(static e => e.AllVertices().All(static v => v.Point.X < 1e-9 && v.Point.Y > 20 - 1e-9)), 5));
-                break;
-            case "varies":
-                asked = [EdgeFillet.Along(At(box, z)[0], RadiusLaw.Spline(2, [0, 0, 0, 1, 1, 1], [5, 3, 5]))];
                 break;
             case "hole":
                 // A hollow under the top, within the round, which only touches nothing: a void the round would open

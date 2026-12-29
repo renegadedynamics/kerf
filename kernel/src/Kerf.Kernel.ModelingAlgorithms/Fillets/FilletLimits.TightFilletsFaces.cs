@@ -157,6 +157,12 @@ internal static partial class FilletLimits
         }
     }
 
+    /// <summary>One piece's round as made: its face, and its edge on the face it's on; none over a tight corner, where that's a point.</summary>
+    private sealed record MadeRound(Face Face, Surface Surface, Piece Piece, RoundChain Chain, Edge? Contact)
+    {
+        public HashSet<Shape> Vertices { get; } = new(((Shape)Face).AllVertices().Select(static v => (Shape)v), ShapeHasher.Instance);
+    }
+
     // The solid with the rounds' faces in, checked; null, saying why, where it can't be shown right
     private static EngineOutcome? Rounded(Shape shape, Solid solid, Neighbours neighbours, List<RoundChain> chains, out string? why)
     {
@@ -164,7 +170,7 @@ internal static partial class FilletLimits
         var surgery = new RoundSurgery(neighbours);
         BrepBuilder builder = surgery.Builder;
         History history = surgery.History;
-        var rounds = new List<(Face Face, Surface Surface, Piece Piece, Shape On)>();
+        var rounds = new List<MadeRound>();
         double near = Tolerance;
         foreach (RoundChain chain in chains)
         {
@@ -173,8 +179,7 @@ internal static partial class FilletLimits
             MakeSections(surgery, chain);
             for (int i = 0; i < chain.Pieces.Length; i++)
             {
-                (Face made, Surface surface) = MakeRound(surgery, neighbours, chain, i);
-                rounds.Add((made, surface, chain.Pieces[i], chain.Face));
+                rounds.Add(MakeRound(surgery, neighbours, chain, i));
             }
 
             // Tangent across their borders, but at a sharp corner's mitre
@@ -213,15 +218,10 @@ internal static partial class FilletLimits
             }
         }
 
-        // Nor the contacts of two chains past each other, which need not bring their rounds together: a boss's foot filled over a plate's
-        // edge that is cut away
-        foreach ((RoundChain one, RoundChain other) in chains.SelectMany(a => chains.Where(b => b != a).Select(b => (a, b))))
+        if (TwoRoundsMeeting(chains, rounds, near) is { } reached)
         {
-            if (other.Joints.Where(j => InRounds(one, Tool.Pnt(j.Top), near) || InRounds(one, other.At(j.Contact, 0), near)).Select(static j => (Vertex?)j.Top).FirstOrDefault() is { } reached)
-            {
-                why = $"two of the rounds have no room beside each other, at {At(Tool.Pnt(reached))}";
-                return null;
-            }
+            why = $"two of the rounds have no room beside each other, at {At(reached)}";
+            return null;
         }
 
         // The shells, each face as it was or made again, and the rounds with the face they're on
@@ -252,7 +252,7 @@ internal static partial class FilletLimits
                 changed.Gone.Add((Face)member);
                 changed.Added.Add(again);
             }
-            foreach (var round in rounds.Where(r => here.Contains(r.On)))
+            foreach (MadeRound round in rounds.Where(r => here.Contains(r.Chain.Face)))
             {
                 builder.Add(shell, round.Face);
             }
@@ -272,38 +272,114 @@ internal static partial class FilletLimits
         return Checked(shape, result, history, chains.Sum(RoundVolume), chains.Sum(RoundArea), made2, ownSize: true, changed);
     }
 
-    /// <summary>A point of the result at a round that has no business there: of a face that shares no vertex with the round, or of an edge
-    /// that shares none, nearer than the tolerance.</summary>
-    private static Point3D? Meeting(Shape result, List<(Face Face, Surface Surface, Piece Piece, Shape On)> rounds, double near)
+    /// <summary>Where two rounds on one plane, not beside each other, reach one another, or pass each other without meeting, as a boss's foot
+    /// filled over a plate's edge that is cut away. Seen from above, a round lies between its edge and its contact on the face, so two are
+    /// apart where neither's contact comes to the other's contact or edge, and none of their ends is within the other.</summary>
+    private static Point3D? TwoRoundsMeeting(List<RoundChain> chains, List<MadeRound> rounds, double near)
     {
-        var parts = new List<(Shape Shape, Box Box, HashSet<Shape> Vertices)>();
-        foreach (Shape part in result.AllFaces().Select(static f => (Shape)f).Concat(result.AllEdges().Where(static e => !Tool.Degenerated(e)).Select(static e => (Shape)e)))
+        for (int i = 0; i < rounds.Count; i++)
         {
-            var box = new Box();
-            Bounds.Add(part, ref box, false);
-            parts.Add((part, box, VerticesOf(part)));
-        }
-        foreach (var round in rounds)
-        {
-            var box = new Box();
-            Bounds.Add(round.Face, ref box, false);
-            HashSet<Shape> own = VerticesOf(round.Face);
-            foreach ((Shape part, Box around, HashSet<Shape> vertices) in parts)
+            for (int j = 0; j < i; j++)
             {
-                if (box.IsOut(around) || own.Overlaps(vertices))
+                (MadeRound one, MadeRound other) = (rounds[i], rounds[j]);
+                if (one.Vertices.Overlaps(other.Vertices) || !OnePlane(one.Chain, other.Chain, near))
                 {
                     continue;
                 }
-                Cancellation.ThrowIfRequested();
-                if (!Kerf.Measurement.MeasureOperations.Distance(round.Face, part).TryGetValue(out var distance) || !(distance.Value > near))
+                if ((Close(one.Contact, other.Contact) ?? Close(one.Contact, other.Piece.Edge) ?? Close(other.Contact, one.Piece.Edge)) is { } at)
                 {
-                    return distance is { Solutions: [var closest, ..] } ? closest.PointOnB : Tool.Pnt(ShapeCasts.Vertex(vertices.First()));
+                    return at;
+                }
+            }
+        }
+        foreach (RoundChain chain in chains)
+        {
+            foreach (RoundJoint joint in chain.Joints)
+            {
+                Point3D top = Tool.Pnt(joint.Top), contact = chain.At(joint.Contact, 0);
+                foreach (MadeRound round in rounds)
+                {
+                    if (OnePlane(chain, round.Chain, near) && !round.Vertices.Contains(joint.Inner) && !round.Vertices.Contains(joint.Low)
+                        && (InRound(round.Chain, round.Piece, top, near) || InRound(round.Chain, round.Piece, contact, near)))
+                    {
+                        return top;
+                    }
                 }
             }
         }
         return null;
 
-        static HashSet<Shape> VerticesOf(Shape part) => new(part.AllVertices().Select(static v => (Shape)v), ShapeHasher.Instance);
+        Point3D? Close(Edge? a, Edge? b)
+        {
+            if (a is not { } one || b is not { } other)
+            {
+                return null; // a point, asked for with the ends
+            }
+            (Box here, Box there) = (new Box(), new Box());
+            Bounds.Add(one, ref here, false);
+            Bounds.Add(other, ref there, false);
+            return !here.IsOut(there) && (!Kerf.Measurement.MeasureOperations.Distance(one, other).TryGetValue(out var distance) || !(distance.Value > near))
+                ? distance is { Solutions: [var closest, ..] } ? closest.PointOnA : Tool.Pnt(Exploration.FirstVertex(one)) : null;
+        }
+    }
+
+    // Two chains' faces in one plane, whichever side of it their rounds are
+    private static bool OnePlane(RoundChain one, RoundChain other, double near) => one == other
+        || (new Vector3D(one.Frame.Up).Cross(new Vector3D(other.Frame.Up)).Magnitude <= SquareRound
+            && Math.Abs(one.Frame.Depth(other.Frame.Origin)) <= near);
+
+    /// <summary>A point of the result at a round that has no business there: of a face that shares no vertex with the round, or of an edge
+    /// that shares none, nearer than the tolerance. Two rounds on one plane have been shown apart (<see cref="TwoRoundsMeeting"/>).</summary>
+    /// <remarks>Asked with the solid turned to the face and a wall: boxes along the axes keep far more apart there, and what isn't kept
+    /// apart is measured, which is what costs.</remarks>
+    private static Point3D? Meeting(Shape result, List<MadeRound> rounds, double near)
+    {
+        var madeFor = new Dictionary<Shape, RoundChain>(ShapeHasher.Instance);
+        foreach (MadeRound round in rounds)
+        {
+            madeFor[round.Face] = round.Chain;
+            foreach (Edge edge in ((Shape)round.Face).AllEdges())
+            {
+                madeFor[edge] = round.Chain;
+            }
+        }
+        List<(Shape Shape, Box Box, HashSet<Shape> Vertices, RoundChain? Of)> parts = [];
+        Direction3D? up = null;
+        Placement turned = new();
+        foreach (MadeRound round in rounds)
+        {
+            RoundChain chain = round.Chain;
+            if (up is not { } last || new Vector3D(last).Cross(new Vector3D(chain.Frame.Up)).Magnitude > SquareRound)
+            {
+                up = chain.Frame.Up;
+                Direction3D x = chain.Pieces.FirstOrDefault(static p => !p.IsArc) is { } wall
+                    ? new Direction3D(new Vector3D(chain.Frame.X) * wall.Direction.X + new Vector3D(chain.Frame.Y) * wall.Direction.Y) : chain.Frame.X;
+                turned = Placement.FromFrame(new Frame3D(chain.Frame.Origin, chain.Frame.Up, x)).Inverted();
+                parts = [.. result.AllFaces().Select(static f => (Shape)f).Concat(result.AllEdges().Where(static e => !Tool.Degenerated(e)).Select(static e => (Shape)e)).Select(part =>
+                {
+                    Shape there = part.Moved(turned);
+                    var around = new Box();
+                    Bounds.Add(there, ref around, false);
+                    return (there, around, new HashSet<Shape>(part.AllVertices().Select(static v => (Shape)v), ShapeHasher.Instance), madeFor.GetValueOrDefault(part));
+                })];
+            }
+            Shape made = ((Shape)round.Face).Moved(turned);
+            var box = new Box();
+            Bounds.Add(made, ref box, false);
+            foreach ((Shape part, Box around, HashSet<Shape> vertices, RoundChain? of) in parts)
+            {
+                if (box.IsOut(around) || round.Vertices.Overlaps(vertices) || (of is not null && OnePlane(chain, of, near)))
+                {
+                    continue;
+                }
+                Cancellation.ThrowIfRequested();
+                if (!Kerf.Measurement.MeasureOperations.Distance(made, part).TryGetValue(out var distance) || !(distance.Value > near))
+                {
+                    return (distance is { Solutions: [var closest, ..] } ? closest.PointOnB : Tool.Pnt(ShapeCasts.Vertex(part.AllVertices()[0]))).Transformed(turned.Inverted().Transform);
+                }
+            }
+        }
+        return null;
     }
 
     // The vertices of the contacts, and the sections of the rounds between them: a quarter of the ball's circle where a round is square to
@@ -349,7 +425,7 @@ internal static partial class FilletLimits
 
     // One piece's round: its edges on the wall and the face, and the surface between them, whose second parameter (the first on a cylinder)
     // is the angle up the section from the wall to the face
-    private static (Face Face, Surface Surface) MakeRound(RoundSurgery surgery, Neighbours neighbours, RoundChain chain, int i)
+    private static MadeRound MakeRound(RoundSurgery surgery, Neighbours neighbours, RoundChain chain, int i)
     {
         BrepBuilder builder = surgery.Builder;
         Piece piece = chain.Pieces[i];
@@ -479,7 +555,7 @@ internal static partial class FilletLimits
         }
         bool isArc = piece.IsArc;
         double u = isArc ? (low0.X + low1.X) / 2 : quarter / 2, v = isArc ? (low1.Y + high1.Y) / 2 : (low0.Y + low1.Y) / 2;
-        return (FacingOut(face, surface, u, v, chain.Frame), surface);
+        return new MadeRound(FacingOut(face, surface, u, v, chain.Frame), surface, piece, chain, inner);
     }
 
     /// <summary>The surface over a tight corner: the arc at the wall's contact shrunk about its point by the cosine of the angle up the

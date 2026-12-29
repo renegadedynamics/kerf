@@ -654,7 +654,9 @@ internal static partial class FilletLimits
 
     /// <summary>Whether a point lies in what the rounds take or fill, its boundary counted in: between the walls, the face and the
     /// rounds.</summary>
-    private static bool InRounds(RoundChain chain, in Point3D p, double near)
+    private static bool InRounds(RoundChain chain, Point3D p, double near) => chain.Pieces.Any(piece => InRound(chain, piece, p, near));
+
+    private static bool InRound(RoundChain chain, Piece piece, in Point3D p, double near)
     {
         double height = chain.Height(p), r = chain.Radius;
         if (height < -near || height > r + near)
@@ -664,58 +666,55 @@ internal static partial class FilletLimits
         // The section's scale at that height, 0 at the face and 1 at the wall's contact
         double rise = Math.Clamp((r - height) / r, 0, 1), least = Math.Sqrt(Math.Max(0, 1 - rise * rise));
         Flat q = chain.Frame.Flatten(p);
-        foreach (Piece piece in chain.Pieces)
+        if (piece.Tight)
         {
-            if (piece.Tight)
+            // Out from the point: how far the arc is that way
+            Flat to = q - piece.Apex;
+            double length = to.Length;
+            if (length <= near)
             {
-                // Out from the point: how far the arc is that way
-                Flat to = q - piece.Apex;
-                double length = to.Length;
-                if (length <= near)
-                {
-                    if (least * r <= near)
-                    {
-                        return true;
-                    }
-                    continue;
-                }
-                Flat way = to * (1 / length), off = piece.Apex - piece.Centre;
-                double half = way.Dot(off), root = half * half - (off.Dot(off) - piece.Radius * piece.Radius);
-                if (root < 0)
-                {
-                    continue;
-                }
-                double reach = -half + Math.Sqrt(root);
-                Flat on = off + way * reach;
-                if (Within(piece, on, near) && length <= reach + near && length >= least * reach - near)
+                if (least * r <= near)
                 {
                     return true;
                 }
-                continue;
+                return false;
             }
-            double scale; // How far from the contact on the face to the wall
-            if (piece.IsArc)
+            Flat way = to * (1 / length), off = piece.Apex - piece.Centre;
+            double half = way.Dot(off), root = half * half - (off.Dot(off) - piece.Radius * piece.Radius);
+            if (root < 0)
             {
-                Flat off = q - piece.Centre;
-                scale = piece.Turn * (off.Length - (piece.Radius - piece.Turn * r)) / r;
-                if (!Within(piece, off, near))
-                {
-                    continue;
-                }
+                return false;
             }
-            else
-            {
-                scale = 1 - (q - piece.Start).Dot(piece.Direction.Left) / r;
-                Flat from = Flat.Mix(piece.TopStart, piece.Start, scale), to = Flat.Mix(piece.TopEnd, piece.End, scale);
-                if ((q - from).Dot(piece.Direction) < -near || (q - to).Dot(piece.Direction) > near)
-                {
-                    continue;
-                }
-            }
-            if (scale >= least - near / r && scale <= 1 + near / r)
+            double reach = -half + Math.Sqrt(root);
+            Flat on = off + way * reach;
+            if (Within(piece, on, near) && length <= reach + near && length >= least * reach - near)
             {
                 return true;
             }
+            return false;
+        }
+        double scale; // How far from the contact on the face to the wall
+        if (piece.IsArc)
+        {
+            Flat off = q - piece.Centre;
+            scale = piece.Turn * (off.Length - (piece.Radius - piece.Turn * r)) / r;
+            if (!Within(piece, off, near))
+            {
+                return false;
+            }
+        }
+        else
+        {
+            scale = 1 - (q - piece.Start).Dot(piece.Direction.Left) / r;
+            Flat from = Flat.Mix(piece.TopStart, piece.Start, scale), to = Flat.Mix(piece.TopEnd, piece.End, scale);
+            if ((q - from).Dot(piece.Direction) < -near || (q - to).Dot(piece.Direction) > near)
+            {
+                return false;
+            }
+        }
+        if (scale >= least - near / r && scale <= 1 + near / r)
+        {
+            return true;
         }
         return false;
 
