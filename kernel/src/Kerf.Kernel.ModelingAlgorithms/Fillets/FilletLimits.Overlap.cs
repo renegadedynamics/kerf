@@ -22,6 +22,7 @@ internal static partial class FilletLimits
     private const double OverlapSmooth = 0.05; // and to a chamfer, which stays on the face beside its edge
     private const double OverlapBent = 0.5; // radians between the faces at the two edges, past which no strip is measured and nearness settles it
     private const double OverlapSlack = 1.25; // on a curved face the strips are taken this much wider, for the bend they are measured across, and a ball that rolls over one
+    private const double OverlapPast = 0.3; // and taken to run past its edge's end by this much of the distance from it
 
     /// <summary>How near a convex edge and a concave one come that don't meet and whose rounds overlap on a face, or on faces that go smoothly on from
     /// one another; else null. The one round takes the flat the other's ball rests on there, and rounds worked out each on the shape as it was are
@@ -32,7 +33,7 @@ internal static partial class FilletLimits
     {
         // Contacts that overlap by d on a flat lift the second ball by d^2 / 2 (r1 + r2): under the tolerance they only touch
         return Overlap(shape, [.. chain.Select(static c => c.Edge)],
-                       (i, _, t, between) => chain[i].Radius(t) * Math.Tan(Math.Min(between, 0.95 * Math.PI) / 2),
+                       (i, _, t, _) => chain[i].Radius(t),
                        static sum => Math.Sqrt(2 * Tolerance * sum), true);
     }
 
@@ -129,7 +130,7 @@ internal static partial class FilletLimits
     private static Vector3D Unit(Vector3D v) => v.Magnitude is > 0 and var size ? v / size : default;
 
     // Each concave edge against each convex one: their boxes first, then whether they share a face, and only then the strips. The reach of an edge's
-    // blend is asked by its place in the chain, the face, the parameter and the angle between the faces' normals there
+    // blend is asked by its place in the chain, the face, the parameter and the angle between the faces' normals there: for a ball, its radius
     private static Crowding? Overlap(Shape shape, Edge[] chain, Func<int, Face, double, double, double> reach, Func<double, double> touching, bool rolls)
     {
         if (chain.Length < 2)
@@ -147,7 +148,7 @@ internal static partial class FilletLimits
         {
             Cancellation.ThrowIfRequested();
             int at = i;
-            strips[i] = neighbours.Faces(chain[i]).Count == 2 && !Tool.Degenerated(chain[i]) ? new BlendedEdge(neighbours, chain[i], (face, t, between) => reach(at, face, t, between)) : null;
+            strips[i] = neighbours.Faces(chain[i]).Count == 2 && !Tool.Degenerated(chain[i]) ? new BlendedEdge(neighbours, chain[i], (face, t, between) => reach(at, face, t, between), rolls ? concave[i] : null) : null;
         }
         double most = strips.Max(static s => s?.Most ?? 0);
         Crowding? nearest = null;
@@ -185,16 +186,17 @@ internal static partial class FilletLimits
                 }
             }
         }
-        return nearest ?? (rolls && Over(false) && Over(true) ? new Crowding(0, true) : null);
+        return nearest ?? (rolls && OverHole() ? new Crowding(0, true) : null);
 
-        // Whether the blend of any edge of a kind runs over a hole
-        bool Over(bool kind)
+        // Whether any convex edge's blend runs over a hole: ChFi3d closes over part of its mouth, and with a concave edge in the call nothing after it
+        // looks. Over a hole beside a concave edge alone it was right
+        bool OverHole()
         {
             asked ??= new HashSet<Shape>(chain.Select(static e => (Shape)e), ShapeHasher.Instance);
             for (int i = 0; i < chain.Length; i++)
             {
                 Cancellation.ThrowIfRequested();
-                if (concave[i] == kind && strips[i] is { } one)
+                if (!concave[i] && strips[i] is { } one)
                 {
                     Corners(i);
                     if (RunsOver(neighbours, one, asked, GoingOn(neighbours, one, 2 * one.Most, OverlapRolls, boxes).Select(static f => ShapeCasts.Face(f)), boxes, touching(one.Most)))
@@ -243,7 +245,7 @@ internal static partial class FilletLimits
                     continue;
                 }
                 var rim = new BlendedEdge(neighbours, edge, static (_, _, _) => 0.0);
-                if (!rim.Smooth && blend.Faces.Any(f => rim.On(face).Under(blend.On(f), touching, 1.0, false)))
+                if (!rim.Smooth && blend.Faces.Any(f => rim.On(face).Under(blend.On(f), touching, 1.0, 0.0)))
                 {
                     return true;
                 }
@@ -306,7 +308,7 @@ internal static partial class FilletLimits
 
     /// <summary>Why the blends of a convex edge and a concave one can't be built together.</summary>
     /// <param name="Gap">How near the edges come, where the blends overlap.</param>
-    /// <param name="Hole">Whether they don't overlap, and each runs over a hole.</param>
+    /// <param name="Hole">Whether they don't overlap, and the convex edge's runs over a hole.</param>
     public sealed record Crowding(double Gap, bool Hole);
 
     // Whether the strips of two edges on one flat, or on faces that go on from one another, overlap by more than a touch
@@ -316,7 +318,7 @@ internal static partial class FilletLimits
         BlendedEdge.Strip a = one.On(f), b = other.On(g);
         if (flat)
         {
-            return a.Under(b, touching, 1.0, false) || b.Under(a, touching, 1.0, false);
+            return a.Under(b, touching, 1.0, 0.0) || b.Under(a, touching, 1.0, 0.0);
         }
         // Past a bend a ball reaches further than on the face it started on
         double reach = (rolls && !f.IsSame(g) ? OverlapSlack : 1.0) * (a.Most + b.Most);
@@ -324,7 +326,14 @@ internal static partial class FilletLimits
         {
             return false;
         }
-        return a.BentFrom(b) > OverlapBent || a.Under(b, 0.0, OverlapSlack, true) || b.Under(a, 0.0, OverlapSlack, true);
+        double wider = OverlapSlack, past = OverlapPast;
+        if (!rolls && f.IsSame(g) && new FaceSurfaceAdaptor(f) is var round && round.GetType() == SurfaceKind.Cylinder)
+        {
+            // Within one cylinder a straight line square to the edge leaves a chamfer's strip by no more than it bends across the strip's width
+            double bend = Math.Max(a.Most, b.Most) / round.Cylinder().Radius;
+            (wider, past) = (Math.Min(1 + bend / 4, wider), Math.Min(bend / 2, past));
+        }
+        return a.BentFrom(b) > OverlapBent || a.Under(b, 0.0, wider, past) || b.Under(a, 0.0, wider, past);
     }
 
     // An edge blended, and the strip the blend takes of each face beside it
@@ -334,15 +343,20 @@ internal static partial class FilletLimits
         private readonly Func<Face, double, double, double> _reach;
         private readonly (Curve2D? Curve, FaceSurfaceAdaptor Surface)[] _sides;
         private readonly EdgeCurveAdaptor _curve;
+        private readonly bool? _ball;
         private readonly double _a, _b;
         private readonly double? _between;
         private readonly Dictionary<Shape, Strip> _strips = new(ShapeHasher.Instance);
         private (double T, Point3D Point)[]? _points;
         private double _step;
 
-        public BlendedEdge(Neighbours neighbours, Edge edge, Func<Face, double, double, double> reach)
+        /// <param name="neighbours">The shape's edges and faces.</param>
+        /// <param name="edge">The edge.</param>
+        /// <param name="reach">How far the blend reaches on a face at a parameter, given the angle between the faces' normals; for a ball, its radius.</param>
+        /// <param name="ball">For a ball's blend, whether the edge is concave; else null.</param>
+        public BlendedEdge(Neighbours neighbours, Edge edge, Func<Face, double, double, double> reach, bool? ball = null)
         {
-            (_neighbours, _reach, Edge, _curve) = (neighbours, reach, edge, new EdgeCurveAdaptor(edge));
+            (_neighbours, _reach, _ball, Edge, _curve) = (neighbours, reach, ball, edge, new EdgeCurveAdaptor(edge));
             Tool.Range(edge, out _a, out _b);
             Faces = neighbours.Faces(edge);
             _sides = [.. Faces.Select(f => (Tool.CurveOnSurface(edge, f, out _, out _), new FaceSurfaceAdaptor(f)))];
@@ -354,7 +368,7 @@ internal static partial class FilletLimits
             Most = Enumerable.Range(0, 9).Max(i =>
             {
                 double t = _a + (_b - _a) * i / 8, between = Between(t);
-                return Faces.Max(f => reach(f, t, between));
+                return Enumerable.Range(0, Faces.Count).Max(side => Reaches(side, t, between));
             });
         }
 
@@ -367,6 +381,62 @@ internal static partial class FilletLimits
             }
             Vector3D n1 = Up(0, t), n2 = Up(1, t);
             return Math.Atan2(n1.Cross(n2).Magnitude, n1.Dot(n2));
+        }
+
+        // How far the blend reaches on a face at a parameter
+        private double Reaches(int side, double t, double between)
+        {
+            double size = _reach(Faces[side], t, between);
+            if (_ball is not { } concave)
+            {
+                return size;
+            }
+            double flat = size * Math.Tan(Math.Min(between, 0.95 * Math.PI) / 2);
+            return _sides.All(static s => s.Surface.GetType() == SurfaceKind.Plane) ? flat : BallContact(side, t, between, concave ? size : -size) ?? flat;
+        }
+
+        // The distance from the edge to a ball's contact with a face, each face taken in the plane across the edge as the circle it bends by there: a
+        // bar's surface that falls away from the edge lets the ball on to it far further along the wall across it. The centre x is off each face by the
+        // radius r, positive outside: n.x - k x.x / 2 = r - k r^2 / 2 for its normal n and bend k. So x = r a + w b, with n.a = 1 and n.b = k for
+        // both faces, and w = (x.x - r^2) / 2, the lesser root of a quadratic. Null where the ball fits nowhere
+        private double? BallContact(int side, double t, double between, double r)
+        {
+            Vector3D n1 = Unit(Up(0, t)), n2 = Unit(Up(1, t));
+            double k1 = Bend(0, t, n1), k2 = Bend(1, t, n2), cos = n1.Dot(n2), under = 1 - cos * cos;
+            if (between > 0.95 * Math.PI || under < 1e-8)
+            {
+                return null;
+            }
+            Vector3D a = (n1 + n2) / (1 + cos), b = ((k1 - k2 * cos) * n1 + (k2 - k1 * cos) * n2) / under;
+            double half = 1 - r * a.Dot(b), last = r * r * (a.Dot(a) - 1), root = half * half - b.Dot(b) * last;
+            if (half <= 0 || root < 0)
+            {
+                return null;
+            }
+            Vector3D centre = r * a + last / (half + Math.Sqrt(root)) * b;
+            (Vector3D n, double k) = side == 0 ? (n1, k1) : (n2, k2);
+            double up = n.Dot(centre), along = (centre - up * n).Magnitude;
+            return Math.Abs(k) * along < 1e-9 ? along : Math.Abs(2 * Math.Sin(Math.Atan2(k * along, 1 - k * up) / 2) / k);
+        }
+
+        // How much a face bends across the edge, positive towards its outward side
+        private double Bend(int side, double t, Vector3D normal)
+        {
+            if (_sides[side].Surface.GetType() == SurfaceKind.Plane || _sides[side].Curve is not { } on)
+            {
+                return 0;
+            }
+            _curve.D1(t, out _, out Vector3D tangent);
+            Vector3D across = Unit(normal.Cross(tangent));
+            Point2D uv = on.Value(t);
+            _sides[side].Surface.D2(uv.X, uv.Y, out _, out Vector3D du, out Vector3D dv, out Vector3D duu, out Vector3D dvv, out Vector3D duv);
+            double e = du.Dot(du), f = du.Dot(dv), g = dv.Dot(dv), whole = e * g - f * f;
+            if (!(whole > 1e-14 * e * g))
+            {
+                return 0;
+            }
+            double u = (g * across.Dot(du) - f * across.Dot(dv)) / whole, v = (e * across.Dot(dv) - f * across.Dot(du)) / whole;
+            return u * u * normal.Dot(duu) + 2 * u * v * normal.Dot(duv) + v * v * normal.Dot(dvv);
         }
 
         // A face's outward normal at a parameter of the edge
@@ -552,7 +622,7 @@ internal static partial class FilletLimits
             /// <summary>The most the blend reaches on this face.</summary>
             public double Most => Reaches.Max();
 
-            private double[] Reaches => _reaches ??= [.. edge.Points.Select(p => edge._reach(face, p.T, edge.Between(p.T)))];
+            private double[] Reaches => _reaches ??= [.. edge.Points.Select(p => edge.Reaches(_side, p.T, edge.Between(p.T)))];
 
             /// <summary>The unit way into the face, square to the edge.</summary>
             public Vector3D Into(double t)
@@ -572,7 +642,7 @@ internal static partial class FilletLimits
             private (double T, Point3D Point, double Distance) Nearest(Point3D to) => edge.Nearest(to, 0.0);
 
             /// <summary>Whether a point across this strip, square to its edge, is in another by more than a touch.</summary>
-            public bool Under(Strip other, double touching, double wider, bool loose)
+            public bool Under(Strip other, double touching, double wider, double loose)
             {
                 (double T, Point3D Point)[] points = edge.Points;
                 double[] depth = [.. points.Select(p => Depth(p.T))];
@@ -634,7 +704,7 @@ internal static partial class FilletLimits
 
             // How deep in the strip a point of the face is, less than nothing where it is past the contact; -infinity where no foot of the edge is
             // square to it on the strip's side
-            private double Holds(Point3D point, double wider, bool loose)
+            private double Holds(Point3D point, double wider, double loose)
             {
                 (double t, Point3D foot, double off) = edge.Nearest(point, wider * edge.Most);
                 if (off <= Tolerance)
@@ -651,7 +721,7 @@ internal static partial class FilletLimits
                     }
                     Vector3D way = edge.Out(end);
                     double past = to.Dot(way), on = end ? _after : _before;
-                    if (past > (loose ? 0.3 : 1e-3) * off + Tolerance)
+                    if (past > Math.Max(loose, 1e-3) * off + Tolerance)
                     {
                         double beside = (to - past * way).Magnitude, contact = Reach(t);
                         if (!(contact > 0) || past > on * beside / contact + Tolerance)
@@ -661,7 +731,7 @@ internal static partial class FilletLimits
                         (to, off) = (to - past * way, beside);
                     }
                 }
-                return off > Tolerance && to.Dot(Into(t)) < (loose ? -0.5 : 0.0) * off - Tolerance ? double.NegativeInfinity : wider * Reach(t) - off;
+                return off > Tolerance && to.Dot(Into(t)) < (loose > 0 ? -0.5 : 0.0) * off - Tolerance ? double.NegativeInfinity : wider * Reach(t) - off;
             }
         }
     }

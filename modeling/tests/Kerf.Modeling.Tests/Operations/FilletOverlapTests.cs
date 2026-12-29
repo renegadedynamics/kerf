@@ -309,6 +309,47 @@ public class FilletOverlapTests
         Assert.Equal(one + two - part.Volume, both.Volume, 1e-4);
     }
 
+    // A blind bore across a round bar: the bar falls away from the rim at the bore's sides, so the ball there comes to rest on the wall at
+    // sqrt((R - r)^2 - (b + r)^2) above the floor, far below where it would by the angle at the rim. Past where the floor's ball rests on it the two
+    // overlap; built in one they gave -306.474 for -309.678
+    [Theory]
+    [InlineData(2.0, true)]
+    [InlineData(2.91, false)]
+    public void A_bores_rim_and_floor_in_a_round_bar_overlap_where_the_balls_rest_on_its_wall(double radius, bool clear)
+    {
+        Part bar = Placement.Rotation(y: Angle.FromDegrees(90)) * new Cylinder(13.1, 80);
+        Part part = bar - Boss(0, 0, 0, 7.2, 30);
+        Edge[] Ring(Func<double, bool> z) => [.. part.Edges().Where(e => new[] { 0.0, 0.31, 0.5 }.All(t => e.PositionAt(t) is var p && z(p.Z) && Math.Abs(Math.Sqrt(p.X * p.X + p.Y * p.Y) - 7.2) < 1e-5))];
+        Edge[] rim = Ring(static z => z > 5), floor = Ring(static z => Math.Abs(z) < 1e-6);
+        double rests = Math.Sqrt((13.1 - radius) * (13.1 - radius) - (7.2 + radius) * (7.2 + radius));
+        Assert.Equal(clear, rests > radius);
+        Result<Part> made = Fillet(part, [.. rim, .. floor], radius);
+        Assert.Equal(clear, made.IsSuccess);
+        if (clear)
+        {
+            Assert.Equal(Fillet(part, rim, radius).Value.Volume + Fillet(part, floor, radius).Value.Volume - part.Volume, made.Value.Volume, 1e-3);
+        }
+    }
+
+    // A keyway that stops short of a shoulder: its side's chamfer ends where the keyway does, clear of the shoulder's by more than it bends round the
+    // bar, though a quarter more of each would touch. Nearer than the shoulder's own length they overlap at the keyway's end
+    [Theory]
+    [InlineData(1.056, true)]
+    [InlineData(0.7, false)]
+    public void Chamfers_on_a_round_bar_are_measured_round_it(double gap, bool clear)
+    {
+        const double length = 0.81;
+        Part part = Boss(0, 0, 0, 9, 20) + Boss(0, 0, 20, 14, 20) - Block(5, -1.5, 4, 20, 1.5, 20 - gap);
+        Edge side = part.Edges().Single(e => e.Length > 10 && e.GeometryKind == GeometryKind.Line && new[] { 0.0, 1.0 }.All(t => e.PositionAt(t) is { X: > 8 and < 9 } p && Math.Abs(p.Y - 1.5) < 1e-6));
+        Edge foot = At(part, 20, static p => Math.Abs(Math.Sqrt(p.X * p.X + p.Y * p.Y) - 9) < 1e-6).Single();
+        Result<Part> made = Chamfer(part, [side, foot], length);
+        Assert.Equal(clear, made.IsSuccess);
+        if (clear)
+        {
+            Assert.Equal(Chamfer(part, [side], length).Value.Volume + Chamfer(part, [foot], length).Value.Volume - part.Volume, made.Value.Volume, 1e-5);
+        }
+    }
+
     // The flat bends a little between the edge and the boss's foot, and a ball rolls over the bend
     [Theory]
     [InlineData(2.0)]
