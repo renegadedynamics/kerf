@@ -1,0 +1,106 @@
+// Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
+
+using Kerf.Booleans;
+using Kerf.Construction;
+using Kerf.Engine.Topology.Adaptors;
+using Kerf.Fillets;
+using Kerf.Geometry;
+using Kerf.Measurement;
+using Kerf.Topology;
+
+namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepFilletAPI;
+
+/// <summary>
+/// A blend of an arc that runs on straight past the arc's end, where it should go on round, says so (decision 95501) and changes nothing. What is
+/// right is worked out by blending the whole rim first and making the cuts afterwards.
+/// </summary>
+public class PastArcEndTests
+{
+    private static Shape Rod(double x, double y, double z, double radius, double height) =>
+        Solid.Cylinder(radius, height, new Frame3D(new Point3D(x, y, z), Direction3D.UnitZ, Direction3D.UnitX)).Value.Shape;
+
+    private static Shape Block(double x0, double y0, double z0, double x1, double y1, double z1) => Solid.Box(new Point3D(x0, y0, z0), new Point3D(x1, y1, z1)).Value.Shape;
+
+    private static double Volume(Shape shape) => shape.IntegrateVolume().Value;
+
+    // The part before its cuts, the cuts, and the rim's radius; its top is at 20
+    private static (Shape Blank, Shape[] Cuts, double Radius) Part(string name)
+    {
+        Shape rod = Rod(0, 0, 0, 10, 20);
+        Shape Flat(double depth, double angle = 0) => Solid.Box(40, 40, 40,
+            new Frame3D(new Point3D(((10 - depth) * Math.Cos(angle)) + (20 * Math.Sin(angle)), ((10 - depth) * Math.Sin(angle)) - (20 * Math.Cos(angle)), -5),
+                Direction3D.UnitZ, new Direction3D(Math.Cos(angle), Math.Sin(angle), 0))).Value.Shape;
+        return name switch
+        {
+            "flat 1" => (rod, [Flat(1)], 10),
+            "flat 4" => (rod, [Flat(4)], 10),
+            "six flats" => (rod, [.. Enumerable.Range(0, 6).Select(k => Flat(1, k * Math.PI / 3))], 10),
+            "keyed bore" => (Rod(0, 0, 0, 20, 20).Cut(Rod(0, 0, -1, 4.2, 30)).Value.Shape, [Block(0, -1.5, -1, 7, 1.5, 21)], 4.2),
+            "keyway" => (rod, [Block(-3, 6.5, 8, 3, 20, 30)], 10),
+            "past the middle" => (rod, [Flat(12)], 10),
+            "slot" => (rod, [Block(-20, -1.5, 16, 20, 1.5, 30)], 10),
+            _ => throw new ArgumentException(name),
+        };
+    }
+
+    private static Edge[] Rim(Shape shape, double radius) => [.. shape.AllEdges().Where(e => new EdgeCurveAdaptor(e) is var curve && curve.GetType() == CurveKind.Circle
+        && Math.Abs(curve.Circle().Radius - radius) < 1e-6 && e.AllVertices().All(static v => Math.Abs(v.Point.Z - 20) < 1e-6))];
+
+    private static Shape Less(Shape shape, Shape[] cuts) => cuts.Aggregate(shape, static (s, c) => s.Cut(c).Value.Shape);
+
+    private static Result<ShapeWithHistory<Shape>> Blend(Shape shape, double radius, double size, bool chamfer) =>
+        chamfer ? shape.Chamfer(Rim(shape, radius), size) : shape.Fillet(Rim(shape, radius), size);
+
+    private static (Diagnostic[] Said, double Took, double Right) Made(string name, double size, bool chamfer)
+    {
+        (Shape blank, Shape[] cuts, double radius) = Part(name);
+        Shape part = Less(blank, cuts);
+        Result<ShapeWithHistory<Shape>> made = Blend(part, radius, size, chamfer);
+        Assert.True(made.IsSuccess, made.IsSuccess ? "" : $"{made.Error!.Code}: {made.Error.Message}");
+        return ([.. made.Diagnostics.Where(static d => d.Code == FilletDiagnostics.PastArcEnd)], Volume(part) - Volume(made.Value.Shape),
+            Volume(part) - Volume(Less(Blend(blank, radius, size, chamfer).Value.Shape, cuts)));
+    }
+
+    // From the size that is the cut's depth, or a little more on a bore, whose own walls lean in: up to 60 % short on six flats
+    [Theory]
+    [InlineData("flat 1", 1, true)]
+    [InlineData("flat 1", 1.5, true)]
+    [InlineData("flat 1", 1.5, false)]
+    [InlineData("flat 4", 5, true)]
+    [InlineData("flat 4", 5, false)]
+    [InlineData("six flats", 1, true)]
+    [InlineData("six flats", 2.1, true)]
+    [InlineData("six flats", 2.1, false)]
+    [InlineData("keyed bore", 3, true)]
+    [InlineData("keyed bore", 3, false)]
+    public void A_blend_that_leaves_an_arc_in_a_straight_line_says_so(string part, double size, bool chamfer)
+    {
+        (Diagnostic[] said, double took, double right) = Made(part, size, chamfer);
+        Assert.True(took < right * 0.9995, $"took {took:F4} of {right:F4}");
+        Diagnostic one = Assert.Single(said);
+        Assert.Equal(Severity.Warning, one.Severity);
+        Assert.Contains("runs on straight past the end of an arc", one.Message);
+        Assert.Equal(ShapeKind.Edge, Assert.Single(one.Shapes).Type);
+    }
+
+    // Below the cut's depth, which is what the message advises, and at cuts the arc meets steeply, the blend goes on round
+    [Theory]
+    [InlineData("flat 1", 0.9, true)]
+    [InlineData("flat 1", 0.9, false)]
+    [InlineData("flat 4", 3.9, true)]
+    [InlineData("six flats", 0.9, true)]
+    [InlineData("six flats", 0.9, false)]
+    [InlineData("keyed bore", 2.7, true)]
+    [InlineData("keyway", 3, true)]
+    [InlineData("keyway", 3, false)]
+    [InlineData("past the middle", 5, true)]
+    [InlineData("past the middle", 5, false)]
+    [InlineData("slot", 3, true)]
+    [InlineData("slot", 3, false)]
+    public void One_that_goes_on_round_says_nothing(string part, double size, bool chamfer)
+    {
+        (Diagnostic[] said, double took, double right) = Made(part, size, chamfer);
+        Assert.Equal(right, took, right * 5e-5);
+        Assert.Empty(said);
+    }
+}

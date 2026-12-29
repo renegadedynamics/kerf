@@ -100,6 +100,14 @@ public static class FilletDiagnostics
     /// </summary>
     public static DiagnosticCode PastEdgeEnd { get; } = new("fillet.past-edge-end");
 
+    /// <summary>
+    /// A warning: the fillet or chamfer of an arc runs on straight past the arc's end, along its tangent, where it should go on round the arc's axis to
+    /// the face the arc ends at, and leaves material there (decision 95501): <c>fillet.past-arc-end</c>. It comes up where the size reaches the depth of
+    /// the cut the arc ends at, as a shaft's flat or a bore's keyway, or where the arc meets a wall at a slant. The message gives the end; the shape is
+    /// the arc. A size below that depth, or blending the edge before making the cut or adding the wall, gives the right shape.
+    /// </summary>
+    public static DiagnosticCode PastArcEnd { get; } = new("fillet.past-arc-end");
+
     /// <summary>An error: the size of a 2D fillet or chamfer at a corner couldn't be computed (no arc or line of that size
     /// touches both edges there): <c>fillet.size-not-computed</c>.</summary>
     public static DiagnosticCode SizeNotComputed { get; } = new("fillet.size-not-computed");
