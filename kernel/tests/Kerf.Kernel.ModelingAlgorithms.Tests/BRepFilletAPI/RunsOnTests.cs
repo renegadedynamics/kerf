@@ -1,8 +1,11 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
+using Kerf.Booleans;
 using Kerf.Construction;
+using Kerf.Engine.Topology.Adaptors;
 using Kerf.Fillets;
 using Kerf.Geometry;
+using Kerf.Measurement;
 using Kerf.Topology;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepFilletAPI;
@@ -85,5 +88,73 @@ public class RunsOnTests
     {
         Shape plate = Plate(3, 20);
         Assert.Empty(Said(plate.Fillet([Front(plate)[0]], 1, new FilletOptions { CheckResult = false })));
+    }
+
+    // A rib 4 high, on nothing, whose top edge is broken at y = 22.3 by a round notch, an upright one, one across the rib or a ball's, or by a round post
+    private static Shape Broken(string by, double r = 1.5, double thick = 10)
+    {
+        double x = 5 + thick;
+        Shape rib = Solid.Box(new Point3D(5, 0, 10), new Point3D(x, 30, 14)).Value.Shape;
+        Shape round = (by switch
+        {
+            "ball" => Solid.Sphere(r, new Frame3D(new Point3D(x, 22.3, 14), Direction3D.UnitZ, Direction3D.UnitX)),
+            "across" => Solid.Cylinder(r, 40, new Frame3D(new Point3D(-5, 22.3, 14), Direction3D.UnitX, Direction3D.UnitY)),
+            "post" => Solid.Cylinder(r, 10, new Frame3D(new Point3D(x, 22.3, 8), Direction3D.UnitZ, Direction3D.UnitX)),
+            _ => Solid.Cylinder(r, 40, new Frame3D(new Point3D(x, 22.3, -1), Direction3D.UnitZ, Direction3D.UnitX)),
+        }).Value.Shape;
+        return (by == "post" ? rib.Fuse(round) : rib.Cut(round)).Value.Shape;
+    }
+
+    // The two pieces of the edge, the one from past the notch to y = 30 first
+    private static Edge[] Pieces(Shape rib, double x = 15)
+    {
+        Edge[] pieces = [.. rib.AllEdges().Where(e => new EdgeCurveAdaptor(e) is var c && new[] { c.FirstParameter(), (c.FirstParameter() + c.LastParameter()) / 2, c.LastParameter() }
+            .All(t => Math.Abs(c.Value(t).X - x) + Math.Abs(c.Value(t).Z - 14) < 1e-6)).OrderBy(static e => -e.AllVertices().Average(static v => v.Point.Y))];
+        Assert.Equal(2, pieces.Length);
+        return pieces;
+    }
+
+    // Past the notch the blend takes the rest of the edge too, which wasn't asked for (decision 95008): over four times what the edge's own takes
+    [Theory]
+    [InlineData(false, "upright", 1.8)]
+    [InlineData(false, "upright", 3)]
+    [InlineData(true, "upright", 3)]
+    [InlineData(false, "upright", 1.8, 1.5, 2)]
+    [InlineData(false, "upright", 1, 0.05)]
+    [InlineData(false, "across", 1.8)]
+    [InlineData(false, "across", 3)]
+    [InlineData(false, "across", 3.7)]
+    [InlineData(true, "across", 3)]
+    [InlineData(false, "ball", 3.7)]
+    [InlineData(true, "ball", 3.7)]
+    public void A_blend_that_goes_on_past_a_round_notch_into_the_rest_of_the_edge_says_so(bool chamfer, string by, double size, double notch = 1.5, double thick = 10)
+    {
+        Shape rib = Broken(by, notch, thick);
+        Edge[] pieces = Pieces(rib, 5 + thick);
+        Result<ShapeWithHistory<Shape>> one = chamfer ? rib.Chamfer([pieces[0]], size) : rib.Fillet([pieces[0]], size), both = chamfer ? rib.Chamfer(pieces, size) : rib.Fillet(pieces, size);
+        Assert.True(!one.IsSuccess || one.Diagnostics.Any(static d => d.Code == FilletDiagnostics.PastEdgeEnd),
+            one.IsSuccess ? $"took {Volume(rib) - Volume(one.Value.Shape):F3} and said {string.Join(", ", one.Diagnostics.Select(static d => d.Code))}" : "");
+        Assert.DoesNotContain(both.Diagnostics, static d => d.Code == FilletDiagnostics.PastEdgeEnd);
+    }
+
+    private static double Volume(Shape shape) => shape.IntegrateVolume(new MassOptions { Tolerance = 1e-9 }).Value;
+
+    // One that ends in the notch, or at a post in the way, takes nothing past it
+    [Theory]
+    [InlineData(false, "upright")]
+    [InlineData(false, "across")]
+    [InlineData(false, "ball")]
+    [InlineData(false, "post")]
+    [InlineData(true, "upright")]
+    [InlineData(true, "across")]
+    [InlineData(true, "ball")]
+    [InlineData(true, "post")]
+    public void A_blend_that_ends_at_the_notch_or_at_a_post_says_nothing(bool chamfer, string by)
+    {
+        Shape rib = Broken(by);
+        Edge edge = Pieces(rib)[0];
+        Result<ShapeWithHistory<Shape>> made = chamfer ? rib.Chamfer([edge], 1) : rib.Fillet([edge], 1);
+        Assert.True(made.IsSuccess, made.IsSuccess ? "" : made.Error!.Message);
+        Assert.Empty(made.Diagnostics);
     }
 }
