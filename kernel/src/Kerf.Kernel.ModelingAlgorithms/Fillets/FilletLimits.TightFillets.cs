@@ -81,34 +81,46 @@ internal static partial class FilletLimits
         return new EngineOutcome(false, static () => default, Failure: refused, MoreFailures: [refused]);
     }
 
-    /// <summary>A refusal at a convex arc (<paramref name="bent"/>), saying that <see cref="TightCorners.Collapse"/> builds it, where it
-    /// does: the whole operation is tried on the shape refused.</summary>
-    internal static Result<ShapeWithHistory<Shape>> SayingCollapse(Result<ShapeWithHistory<Shape>> done, Diagnostic bent, Func<Result<ShapeWithHistory<Shape>>> collapse)
+    /// <summary>A refusal at a convex arc (<paramref name="bent"/>), saying that <see cref="TightCorners.Collapse"/> may build it, where the
+    /// walls, the corners and the room for the rounds are what it needs. Nothing is built to say so: a search for the largest radius asks
+    /// often.</summary>
+    internal static Diagnostic SayingCollapse(Diagnostic bent, Shape shape, EdgeFillet[] specs, MakeFillet fillet)
     {
-        bool Said(Diagnostic d) => d.Code == bent.Code && d.Message == bent.Message;
-        return done.IsSuccess || done.Error is not { } error || !Said(error) || !collapse().IsSuccess ? done
-            : Result<ShapeWithHistory<Shape>>.Failure([.. done.Diagnostics.Select(d => Said(d)
-                ? d with { Message = $"{d.Message} With TightCorners set to Collapse in the fillet's options it's built: the corner is used up, and the rounds beside it are carried on until they meet." }
-                : d)]);
+        try
+        {
+            return Chains(shape, specs, fillet, out _, out _, out _) is null ? bent
+                : bent with { Message = $"{bent.Message} With TightCorners set to Collapse in the fillet's options it may be built: the corner is used up, and the rounds beside it are carried on until they meet." };
+        }
+        catch (Exception e) when (Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e))
+        {
+            return bent;
+        }
+    }
+
+    // The chains to round, where the shape is what the collapse is for; null, saying why
+    private static List<RoundChain>? Chains(Shape shape, EdgeFillet[] specs, MakeFillet fillet, out Solid solid, out Neighbours neighbours, out string? why)
+    {
+        (solid, neighbours) = (default, null!);
+        if (specs.Any(static s => s.Varies))
+        {
+            why = "a radius varies";
+            return null;
+        }
+        // The rounds' faces go in the place of the one solid's own
+        if (shape.AllSolids() is not [Solid one] || shape.AllFaces().Length != one.AllFaces().Length)
+        {
+            why = "the shape isn't one solid";
+            return null;
+        }
+        (solid, neighbours) = (one, new Neighbours(shape));
+        return ReadRounds(neighbours, specs, fillet, out why);
     }
 
     private static EngineOutcome? Collapsed(Shape shape, EdgeFillet[] specs, MakeFillet fillet, out string why)
     {
         try
         {
-            if (specs.Any(static s => s.Varies))
-            {
-                why = "a radius varies";
-                return null;
-            }
-            // The rounds' faces go in the place of the one solid's own
-            if (shape.AllSolids() is not [Solid solid] || shape.AllFaces().Length != solid.AllFaces().Length)
-            {
-                why = "the shape isn't one solid";
-                return null;
-            }
-            var neighbours = new Neighbours(shape);
-            if (ReadRounds(neighbours, specs, fillet, out string? unread) is not { } chains)
+            if (Chains(shape, specs, fillet, out Solid solid, out Neighbours neighbours, out string? unread) is not { } chains)
             {
                 why = unread!;
                 return null;

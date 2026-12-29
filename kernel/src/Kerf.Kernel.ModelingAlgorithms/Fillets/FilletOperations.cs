@@ -468,13 +468,11 @@ public static class FilletOperations
             }
             given = Alike(given);
 
-            Diagnostic? atBend = null; // the refusal at a convex arc, where that's what stopped it
-
             // Far from the origin, worked on near it (decision 3602): 1e8 away a fillet of radius 0.5 failed that built at the origin
             if (Kerf.Construction.LocalFrame.Shift(solid) is { } shift)
             {
                 // Watched (decision 2797): the copy's fits, said where its result is taken, are this public member's to warn of
-                return Said(InexactFits.Watched(() => Kerf.Construction.LocalFrame.Run(solid, shift,
+                return InexactFits.Watched(() => Kerf.Construction.LocalFrame.Run(solid, shift,
                     (local, toLocal) => Here(local, [.. given.Select(s => s with { Edge = (Edge)toLocal(s.Edge) })]),
                     () => Here(solid, given),
                     static error => Kerf.Construction.LocalFrame.AccuracyFailure(error, FilletDiagnostics.Failed, FilletDiagnostics.InterruptedByFault,
@@ -483,12 +481,9 @@ public static class FilletOperations
                     options.CheckResult,
                     // A radius that varies is built on the envelope of its balls, whose derivatives want the digits a shape
                     // under a placement doesn't have, copied as before (review 2): its copy's geometry is near the origin itself
-                    unplaced: given.Any(static s => s.Varies) ? FilletLimits.WithoutPlacements : null)));
+                    unplaced: given.Any(static s => s.Varies) ? FilletLimits.WithoutPlacements : null));
             }
-            return Said(Here(solid, given));
-
-            Result<ShapeWithHistory<Shape>> Said(Result<ShapeWithHistory<Shape>> done) => atBend is null ? done
-                : FilletLimits.SayingCollapse(done, atBend, () => solid.Fillet(given, options with { TightCorners = TightCorners.Collapse }, null, cancellationToken));
+            return Here(solid, given);
 
             // The fillet worked out where the shape is, held to the features beside its edges (lane PIN; decision 86101)
             // asking: Whether this is a law scaled to fit, built to see that it does before it is said to (decision 81118)
@@ -676,8 +671,8 @@ public static class FilletOperations
                                 laws.Built = null;
                                 return FilletLimits.CollapseTightFillets(solid, specs, fillet, bent);
                             }
-                            atBend = bent;
-                            return new EngineOutcome(false, static () => default, Failure: bent, MoreFailures: [bent]);
+                            Diagnostic refusal = FilletLimits.SayingCollapse(bent, solid, specs, fillet);
+                            return new EngineOutcome(false, static () => default, Failure: refusal, MoreFailures: [refusal]);
                         }
                         if (taken != specs && options.CheckResult)
                         {

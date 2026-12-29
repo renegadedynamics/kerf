@@ -66,8 +66,8 @@ Between the feet each line has (1 − π/4) R² a unit of length, as ever.
 
 A refusal is the default's, `fillet.too-large` with the most that fits, and says what stopped the collapse. The option is asked at
 the one place where the default refuses a radius at a bend, so where the default builds, it does nothing at all. With `Refuse`
-nothing changes but that refusal's message, which says that `Collapse` builds the fillet where it does: the whole fillet is tried
-with it on that shape first. `MeasureRounds` measures nothing on a collapsed fillet: over the corner there is no ball to measure
+nothing changes but that refusal's message, which says that `Collapse` may build the fillet where the walls, the corners and the room
+between them are what it needs. Nothing is built to say so, so something else of the part in the way can still stop it. `MeasureRounds` measures nothing on a collapsed fillet: over the corner there is no ball to measure
 against, and its faces are exact.
 
 `FilletRadiusBound`, and Kerf.Modeling's `FindMaximumFilletRadius`, take no options and answer for the default.

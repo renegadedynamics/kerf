@@ -351,6 +351,20 @@ public class FilletTightCornersTests
         Assert.Equal(off.AllEdges().Length, on.AllEdges().Length);
     }
 
+    [Fact]
+    public void A_radius_law_the_default_builds_is_the_same_with_the_option()
+    {
+        // A law's radius over the corner's arc is what counts there, not its largest: the default builds it
+        Shape box = Prism(Rectangle(60, 40), [2, 2, 2, 2], 0, 30);
+        foreach (RadiusLaw law in new[] { RadiusLaw.TaperToFit(5), RadiusLaw.Linear(1.9, 1.9) })
+        {
+            EdgeFillet[] asked = [EdgeFillet.Along(At(box, 30)[0], law)];
+            Shape off = box.Fillet(asked).Value.Shape, on = box.Fillet(asked, Collapse).Value.Shape;
+            Assert.Equal(off.IntegrateVolume().Value, on.IntegrateVolume().Value);
+            Assert.Equal(off.AllFaces().Length, on.AllFaces().Length);
+        }
+    }
+
     [Theory]
     [InlineData("upright", "another of the edges asked for")]
     [InlineData("varies", "radius varies")]

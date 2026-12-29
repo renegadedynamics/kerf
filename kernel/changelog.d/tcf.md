@@ -6,4 +6,4 @@
   they meet, tangent all round. A box 40 × 20 × 20 with upright rounds of 2, its top rounded 5: 15341.1798.
 - Drafted and curved walls, varying radii, other picked edges meeting the loop, walls without room and anything of the part in
   the way are refused, saying which. Default results are unchanged; the refusal at a tight corner now says that the option
-  builds it, where it does.
+  may build it, where the walls and corners are what it needs.
