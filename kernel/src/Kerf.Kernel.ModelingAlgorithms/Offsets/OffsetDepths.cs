@@ -484,6 +484,9 @@ internal sealed class OffsetWalls(Shape input, Face[] kept, IReadOnlyCollection<
     public static double? Before(Face face, Point3D p) =>
         Tool.Surface(face)!.TryProjectNearest(p, out var foot) && Normal(face, foot.Point) is { } normal ? (p - foot.Point).Dot(normal) : null;
 
+    /// <summary>How far a point is before a face, straight out from the face at a point of it; behind it, less than 0.</summary>
+    public static double? Before(Face face, Point3D from, Point3D p) => Normal(face, from) is { } normal ? (p - from).Dot(normal) : null;
+
     // How far a point is from a face's surface, run on, the way its wall goes: a round wall is carried on round its axis, not straight
     private double? Along(Face face, Point3D p) => Before(face, p) * Math.Sign(distance);
 
