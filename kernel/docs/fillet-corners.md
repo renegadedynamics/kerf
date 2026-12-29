@@ -60,6 +60,7 @@ Between the feet each line has (1 − π/4) R² a unit of length, as ever.
 | A straight wall too short: its length must be more than (R − r) tan(t/2) from each tight corner beside it (R tan(t/2) from a sharp one); a wall in several edges counts by the one beside the corner | Refused |
 | Walls drafted or curved, other curves in the outline, a radius that varies, radii that differ along a chain | Refused |
 | A tight corner beside another arc, or at a chain's end | Refused |
+| Walls, arcs and edges that miss being square or tangent by more than rounding (1e-9 square, 1e-7 radians tangent), as in some imported files; the ordinary fillet takes more of these | Refused, saying which |
 | A shape of several solids, or of a solid and loose faces | Refused; fillet the solid by itself |
 | Another picked edge meeting a chain at a corner or its end (an upright one, say); a sharp re-entrant corner; a chain ending on a slant or on a curved face; all of it also for a chain with no tight corner, asked for with one that has | Refused; ask for the others in a fillet of their own |
 | A hole, pocket or boss on the face or a wall that the rounds reach | As any fillet that reaches one (decisions 86101 and 81119): **built** where the part without it is rounded and the feature put back, which is checked; else refused, naming it |
