@@ -27,10 +27,12 @@ internal static partial class FilletLimits
     /// <param name="edge">A spec's edge.</param>
     /// <param name="moved">A spec for an edge that took its edge's place, on the shape the history leads to; null where it can't be.</param>
     /// <param name="build">The public operation, of a shape and its edges, which leaves such corners as patches.</param>
+    /// <param name="crowded">Whether a convex edge's blend and a concave one's overlap: every convex edge then goes before the concave ones it doesn't
+    /// share a corner with that stays a patch.</param>
     public static EngineOutcome? MixedInTurn<T>(Shape shape, T[] specs, FilletBuilderBase builder, bool rolls, Func<T, Edge> edge, Func<T, Edge, History, T?> moved,
-                                                Func<Shape, T[], Result<ShapeWithHistory<Shape>>> build) where T : struct
+                                                Func<Shape, T[], Result<ShapeWithHistory<Shape>>> build, bool crowded = false) where T : struct
     {
-        if (specs.Length < 2 || StepsAtMixedCorners(builder, rolls, out List<Vertex> left) is not { } steps)
+        if (specs.Length < 2 || StepsAtMixedCorners(builder, rolls, crowded, out List<Vertex> left) is not { } steps)
         {
             return null;
         }
@@ -43,7 +45,7 @@ internal static partial class FilletLimits
     // corner, or no order. Contours that share any other corner are built in one step, as a whole corner is ChFi3d's own
     // left: the corners that stay patches. A round's own edge with the third face is tangent to both edges it lies between, so at a corner of three edges
     // where an inside edge is the one left sharp the ball would run on along that one too, which nobody asked for: a boss's upright and one side of its foot
-    private static int[]? StepsAtMixedCorners(FilletBuilderBase builder, bool rolls, out List<Vertex> left)
+    private static int[]? StepsAtMixedCorners(FilletBuilderBase builder, bool rolls, bool crowded, out List<Vertex> left)
     {
         left = [];
         int count = builder.NbElements();
@@ -95,6 +97,11 @@ internal static partial class FilletLimits
                 }
                 Join([.. convex, .. concave]);
             }
+        }
+        if (crowded)
+        {
+            int[] inside = [.. Enumerable.Range(0, count).Where(i => kinds[i] == TypeOfConcavity.Concave).Select(Root).Distinct()];
+            order.AddRange(Enumerable.Range(0, count).Select(Root).Distinct().Except(inside).SelectMany(o => inside.Select(i => (o, i))));
         }
         if (order.Count == 0)
         {
