@@ -309,6 +309,22 @@ public class FilletOverlapTests
         Assert.Equal(one + two - part.Volume, both.Volume, 1e-4);
     }
 
+    // A slot that runs into a wall's foot: its long side is clear of the foot on the floor they share, and the wall doesn't go on into the floor. An
+    // edge of the wall asked for as well had the two taken for one face, and all were refused
+    [Fact]
+    public void A_slots_side_is_not_measured_against_the_wall_the_foot_beside_it_is_on()
+    {
+        const double x = 47.929, half = 2.35;
+        double at = Math.Sqrt(half * half - 1.3775 * 1.3775);
+        Part part = Block(0, 0, 0, 60, 30.1, 5.4) + Block(0, 0, 0, 60, 5.4, 24) + Block(0, 24.7, 0, 60, 30.1, 10.1) + Block(16.3755, 0, 0, 20.0755, 30.1, 13.9)
+                    - Block(x - half, 6.7775, -1, x + half, 12.8775, 60) - Boss(x, 6.7775, -1, half, 60) - Boss(x, 12.8775, -1, half, 60);
+        Edge On(double px, double py, double pz) => part.Edges().Single(e => e.DistanceTo(new Point3D(px, py, pz)) < 1e-6);
+        Edge[] edges = [On(x - at, 5.4, 15), On(x + half, 10, 5.4), On(20.0755, 27, 10.1), On(20.0755, 24.7, 8), On(55, 5.4, 5.4)];
+        Result<Part> made = Fillet(part, edges, 1.27);
+        Assert.True(made.IsSuccess, made.IsFailure ? made.Error!.Message : null);
+        Assert.True(made.Value.IsValid);
+    }
+
     // A blind bore across a round bar: the bar falls away from the rim at the bore's sides, so the ball there comes to rest on the wall at
     // sqrt((R - r)^2 - (b + r)^2) above the floor, far below where it would by the angle at the rim. Past where the floor's ball rests on it the two
     // overlap; built in one they gave -306.474 for -309.678

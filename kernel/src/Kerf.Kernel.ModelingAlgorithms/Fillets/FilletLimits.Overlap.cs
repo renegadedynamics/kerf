@@ -161,7 +161,7 @@ internal static partial class FilletLimits
             {
                 continue;
             }
-            HashSet<Shape>? on = null;
+            HashSet<Shape>[]? on = null; // from each face beside the foot, as what goes on from the one is beside the other only at the foot
             for (int j = 0; j < chain.Length; j++)
             {
                 // Twice each reach, for the corner two strips of one kind make where they meet
@@ -172,15 +172,15 @@ internal static partial class FilletLimits
                 bool shared = foot.Faces.Any(f => rim.Faces.Any(g => g.IsSame(f)));
                 if (!shared)
                 {
-                    on ??= GoingOn(neighbours, foot, 2 * (foot.Most + most), rolls ? OverlapRolls : OverlapSmooth, boxes);
-                    if (!rim.Faces.Any(g => on.Contains(g)))
+                    on ??= [.. foot.Faces.Select(f => GoingOn(neighbours, foot, f, 2 * (foot.Most + most), rolls ? OverlapRolls : OverlapSmooth, boxes))];
+                    if (!rim.Faces.Any(g => on.Any(its => its.Contains(g))))
                     {
                         continue;
                     }
                 }
                 Corners(i);
                 Corners(j);
-                if (foot.Faces.Any(f => rim.Faces.Any(g => (g.IsSame(f) || (on is not null && on.Contains(g))) && Overlaps(neighbours, foot, f, rim, g, touching(foot.Most + rim.Most), rolls))))
+                if (Enumerable.Range(0, foot.Faces.Count).Any(side => foot.Faces[side] is var f && rim.Faces.Any(g => (g.IsSame(f) || (!shared && on![side].Contains(g))) && Overlaps(neighbours, foot, f, rim, g, touching(foot.Most + rim.Most), rolls))))
                 {
                     nearest = new Crowding(Math.Min(nearest?.Gap ?? double.PositiveInfinity, foot.Off(rim)), false);
                 }
@@ -199,7 +199,7 @@ internal static partial class FilletLimits
                 if (!concave[i] && strips[i] is { } one)
                 {
                     Corners(i);
-                    if (RunsOver(neighbours, one, asked, GoingOn(neighbours, one, 2 * one.Most, OverlapRolls, boxes).Select(static f => ShapeCasts.Face(f)), boxes, touching(one.Most)))
+                    if (RunsOver(neighbours, one, asked, one.Faces.SelectMany(f => GoingOn(neighbours, one, f, 2 * one.Most, OverlapRolls, boxes)).Distinct(ShapeHasher.Instance).Select(static f => ShapeCasts.Face(f)), boxes, touching(one.Most)))
                     {
                         return true;
                     }
@@ -265,41 +265,36 @@ internal static partial class FilletLimits
         return box;
     }
 
-    // The faces that go smoothly on from those beside an edge, one after another, as far as its blend and another could reach together
-    private static HashSet<Shape> GoingOn(Neighbours neighbours, BlendedEdge from, double reach, double smooth, Dictionary<Shape, Box> boxes)
+    // The faces that go smoothly on from one beside an edge, one after another, and that one, as far as its blend and another could reach together
+    private static HashSet<Shape> GoingOn(Neighbours neighbours, BlendedEdge from, Face start, double reach, double smooth, Dictionary<Shape, Box> boxes)
     {
-        var found = new HashSet<Shape>(from.Faces.Select(static f => (Shape)f), ShapeHasher.Instance);
+        var found = new HashSet<Shape>(ShapeHasher.Instance) { start };
         Box within = from.Box.Enlarged(reach);
-        foreach (Face start in from.Faces)
+        Vector3D up = Unit(OutwardAt(start, from.Edge, from.Middle));
+        var left = new Queue<Face>([start]);
+        while (left.TryDequeue(out Face face))
         {
-            Vector3D up = Unit(OutwardAt(start, from.Edge, from.Middle));
-            var left = new Queue<Face>([start]);
-            var seen = new HashSet<Shape>(ShapeHasher.Instance) { start };
-            while (left.TryDequeue(out Face face))
+            foreach (Edge edge in neighbours.Edges(face))
             {
-                foreach (Edge edge in neighbours.Edges(face))
+                if (Tool.Degenerated(edge) || edge.IsSame(from.Edge) || neighbours.Faces(edge) is not { Count: 2 } sides)
                 {
-                    if (Tool.Degenerated(edge) || edge.IsSame(from.Edge) || neighbours.Faces(edge) is not { Count: 2 } sides)
-                    {
-                        continue;
-                    }
-                    Face next = sides[0].IsSame(face) ? sides[1] : sides[0];
-                    if (seen.Contains(next) || within.IsOut(Boxed(edge, boxes)))
-                    {
-                        continue;
-                    }
-                    Tool.Range(edge, out double a, out double b);
-                    Vector3D n1 = Unit(OutwardAt(face, edge, (a + b) / 2)), n2 = Unit(OutwardAt(next, edge, (a + b) / 2));
-                    if (n1.Dot(n2) <= 0 || n1.Cross(n2).Magnitude > smooth)
-                    {
-                        continue;
-                    }
-                    seen.Add(next);
-                    found.Add(next);
-                    if (n2.Dot(up) > Math.Cos(OverlapBent)) // round a corner of the part the strips don't lie side by side
-                    {
-                        left.Enqueue(next);
-                    }
+                    continue;
+                }
+                Face next = sides[0].IsSame(face) ? sides[1] : sides[0];
+                if (found.Contains(next) || within.IsOut(Boxed(edge, boxes)))
+                {
+                    continue;
+                }
+                Tool.Range(edge, out double a, out double b);
+                Vector3D n1 = Unit(OutwardAt(face, edge, (a + b) / 2)), n2 = Unit(OutwardAt(next, edge, (a + b) / 2));
+                if (n1.Dot(n2) <= 0 || n1.Cross(n2).Magnitude > smooth)
+                {
+                    continue;
+                }
+                found.Add(next);
+                if (n2.Dot(up) > Math.Cos(OverlapBent)) // round a corner of the part the strips don't lie side by side
+                {
+                    left.Enqueue(next);
                 }
             }
         }
