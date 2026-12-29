@@ -1,0 +1,30 @@
+## Offsets with an edge off its faces (placeholder 89901)
+
+89901. **An offset or a wall with an edge that really lies off a face it bounds is refused, whatever the edge's own tolerance says**
+(`OffsetSeams.Parted`; `kerf.invalid-result`, with the values `gap` and `tolerance`). **What was wrong:** two bosses of radius 10 and height 20,
+their centres 15 apart, on a block 100 × 100 × 50, hollowed by 4.9 with mitred joins and the bottom open, gave 148136.2457, valid, where 141290.2163
+is right (decision 2893's straight mitre), with only a warning that the tolerance had grown. 0.13.1 refused it.
+
+**Where it came from.** The room of the bosses parts in two there. The offset's own solid has faces whose outlines cross themselves, and is refused
+as invalid. `Kerf.Modeling` repairs such a solid, and the repair (`Shape.Fix`) cut four edges short at the crossing, up to 11.9 from the faces they
+bound, and gave them that tolerance. The validity check holds an edge to its own tolerance, so it passed. `Fix` does the same on 0.13.1, whose
+offset made no solid here for it to repair.
+
+**The rule.** An edge whose tolerance is larger than the distance, and than any edge's or corner's of the input, is measured. The result is refused
+only where that edge lies more than a twentieth of the distance off a face it bounds. The tolerance alone refuses nothing: right results have such
+edges too, a T-slotted block's hollow among them, with 11 times the wall as tolerance and edges on their faces to rounding. An earlier form of this
+rule, by the tolerance alone, refused six right results that 0.13.1 makes.
+
+**How it is measured.** The edge's own curve and its curve on the face are each followed in 200 equal steps, and at a spline's knots and the
+middles between them. The gap is the furthest any point of one is from the other, whichever way round, so a curve cut short shows though its own
+points all lie on the face. Every face the edge bounds is asked, and a seam on both its sides. On a plane without a stored curve the edge's
+projection stands for it, and on any other face without one the distance to the face's surface is measured. An edge with no curve of its own is
+passed over. The limit is a share of the distance, so a part and its scaled copy are judged alike.
+
+**Where it is asked.** Of every checked result of `Offset`, `ThickSolid` and `Hollow`, as a plain failure with no shape, as a repair would only hide
+the gap; in `OffsetVolumes.CheckFaces`, which `Kerf.Modeling` asks of a repaired offset, the place that catches the case above; and in
+`Kerf.Modeling`'s hollow without openings, of the solid put together from its two shells where that was repaired.
+
+**What it doesn't do.** It catches this fault, not every wrong hollow: one whose edges lie on its faces, or have tolerances smaller than the
+distance, is the other checks' matter. Thickened sheets and `OffsetFaces` aren't asked. It makes nothing right: the hollow above is refused, not
+mended. `Fix` itself, and the validity check that takes an edge's tolerance at its word, are unchanged.
