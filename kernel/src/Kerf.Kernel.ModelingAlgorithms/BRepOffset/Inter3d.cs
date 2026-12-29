@@ -9,6 +9,7 @@ using Kerf.Engine.Booleans.Algo;
 using Kerf.Engine.Booleans.Tools;
 using Kerf.Engine.Collections;
 using Kerf.Engine.Construction.Library;
+using Kerf.Engine.Extrema;
 using Kerf.Engine.Fillets.Data;
 using Kerf.Engine.Foundation;
 using Kerf.Engine.Geometry.Bounds;
@@ -750,10 +751,21 @@ internal sealed class Inter3d
                     NF2 = ShapeCasts.Face(mes.GetValue(of2));
                 }
                 //
-                if (!IsDone(NF1, NF2))
+                bool done = IsDone(NF1, NF2);
+                NCollection_List<Shape> LInt1 = new(), LInt2 = new();
+                // Kerf (decision 87901): two faces that share two edges (overlapping bosses, a rod with a flat) can meet along two
+                // sections, one for each edge; OCCT keeps the one nearest the first edge and gives it to the second as well
+                if (done && bEdge && _apart.Contains((NF1, NF2)))
                 {
-                    NCollection_List<Shape> LInt1 = new(), LInt2 = new();
-                    OffsetTool.Inter3D(NF1, NF2, LInt1, LInt2, curSide, E, F1, F2, straight: true);
+                    OwnSections(NF1, NF2, LInt1, LInt2, curSide, E, F1, F2);
+                }
+                if (!done || !LInt1.IsEmpty())
+                {
+                    if (!done && OffsetTool.Inter3D(NF1, NF2, LInt1, LInt2, curSide, E, F1, F2, straight: true))
+                    {
+                        _apart.Add((NF1, NF2));
+                        _apart.Add((NF2, NF1));
+                    }
                     SetDone(NF1, NF2);
                     if (!LInt1.IsEmpty())
                     {
@@ -1216,12 +1228,21 @@ internal sealed class Inter3d
                     {
                         nf = ShapeCasts.Face(mes.GetValue(of));
                     }
-                    if (!IsDone(nf, cf))
+                    bool done = IsDone(nf, cf);
+                    NCollection_List<Shape> lInt1 = new(), lInt2 = new();
+                    // Kerf (decision 87901), as in ConnexIntByInt
+                    if (done && bEdge && _apart.Contains((cf, nf)))
                     {
-                        NCollection_List<Shape> lInt1 = new(), lInt2 = new();
+                        OwnSections(wcf, nf, lInt1, lInt2, side, E, cf, F, stored: cf, cap: extentContext ? cf : default);
+                    }
+                    if (!done || !lInt1.IsEmpty())
+                    {
                         NCollection_List<Shape> loe = new();
                         loe.Append(oe);
-                        OffsetTool.Inter3D(wcf, nf, lInt1, lInt2, side, E, cf, F, straight: true, cap: extentContext ? cf : default);
+                        if (!done && OffsetTool.Inter3D(wcf, nf, lInt1, lInt2, side, E, cf, F, straight: true, cap: extentContext ? cf : default))
+                        {
+                            _apart.Add((cf, nf));
+                        }
                         SetDone(nf, cf);
                         if (!lInt1.IsEmpty())
                         {
@@ -1529,6 +1550,70 @@ internal sealed class Inter3d
     public IndexedSet<Shape> NewEdges() => _newEdges;
 
     //=================================================================================================
+
+    // Kerf (decision 87901): the pairs of faces whose sections lie apart, so that each edge the two share has its own
+    private readonly HashSet<(Shape, Shape)> _apart = new(PairComparer.Instance);
+
+    private sealed class PairComparer : IEqualityComparer<(Shape, Shape)>
+    {
+        public static readonly PairComparer Instance = new();
+
+        public bool Equals((Shape, Shape) a, (Shape, Shape) b) => a.Item1.IsSame(b.Item1) && a.Item2.IsSame(b.Item2);
+
+        public int GetHashCode((Shape, Shape) pair) => HashCode.Combine(ShapeHasher.Instance.GetHashCode(pair.Item1), ShapeHasher.Instance.GetHashCode(pair.Item2));
+    }
+
+    // The sections of two faces already intersected for another edge that are nearest this edge, less those already stored
+    // for the two (f1's under stored, where that is another face)
+    private void OwnSections(in Face f1, in Face f2, NCollection_List<Shape> lInt1, NCollection_List<Shape> lInt2, Containment side, in Edge edge,
+                             in Face ref1, in Face ref2, Face stored = default, Face cap = default)
+    {
+        OffsetTool.Inter3D(f1, f2, lInt1, lInt2, side, edge, ref1, ref2, straight: true, cap: cap);
+        var known = new List<Edge>();
+        NCollection_List<Shape> of1 = _asDes.Descendant(stored.IsDefault ? f1 : stored), of2 = _asDes.Descendant(f2);
+        for (NCollection_List<Shape>.Iterator i = new(of1); i.More(); i.Next())
+        {
+            for (NCollection_List<Shape>.Iterator j = new(of2); j.More(); j.Next())
+            {
+                if (i.Value().IsSame(j.Value()))
+                {
+                    known.Add(ShapeCasts.Edge(i.Value()));
+                    break;
+                }
+            }
+        }
+        NCollection_List<Shape>.Iterator it1 = new(lInt1), it2 = new(lInt2);
+        while (it1.More())
+        {
+            if (known.Exists(k => Runs(k, ShapeCasts.Edge(it1.Value()))))
+            {
+                lInt1.Remove(it1);
+                lInt2.Remove(it2);
+            }
+            else
+            {
+                it1.Next();
+                it2.Next();
+            }
+        }
+
+        // Whether the middle of the section lies on the one known
+        static bool Runs(in Edge known, in Edge section)
+        {
+            EdgeCurveAdaptor on = new(known), curve = new(section);
+            Point3D middle = curve.Value((curve.FirstParameter() + curve.LastParameter()) / 2);
+            double near = Math.Max(global::Kerf.Engine.Foundation.Precision.Confusion(), Tool.Tolerance(known) + Tool.Tolerance(section));
+            CurvePointExtrema projector = new(middle, on);
+            for (int k = 1; projector.IsDone && k <= projector.ExtCount; k++)
+            {
+                if (projector.SquareDistance(k) <= near * near)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+    }
 
     // Stores the intersection results into AsDes
     private void Store(in Face f1, in Face f2, NCollection_List<Shape> lInt1,
