@@ -441,6 +441,7 @@ internal sealed class Offset
                      bool offsetOutside = true, JoinKind joinType = Arc)
     {
         _shape = face;
+        Moves = offset != 0;
         double myOffset = offset;
         if (face.Orientation == global::Kerf.Topology.Orientation.Reversed)
         {
@@ -2462,6 +2463,9 @@ internal sealed class Offset
     }
 
     //=================================================================================================
+
+    /// <summary>Whether the face is moved, not left where it is (an offset of 0).</summary>
+    public bool Moves { get; private set; }
 
     /// <summary>The status of the offset surface.</summary>
     public OffsetStatus Status() => _status;
