@@ -47,9 +47,25 @@ internal static partial class FilletLimits
     public static bool AreArcs(IReadOnlyList<Edge> chain) =>
         chain.Count > 0 && chain.All(static e => !Tool.Degenerated(e) && new EdgeCurveAdaptor(e).GetType() == CurveKind.Circle && e.AllVertices().Length == 2);
 
+    // Or a whole circle, whose one vertex is where the flat's edge touches it (decision 88716)
+    private static bool AreFeet(IReadOnlyList<Edge> chain) =>
+        chain.Count > 0 && chain.All(static e => !Tool.Degenerated(e) && new EdgeCurveAdaptor(e).GetType() == CurveKind.Circle && e.AllVertices().Length is 1 or 2);
+
+    /// <summary>Whether one of the edges is a whole circle whose one vertex is on another edge of the flat it stands on, as the foot of a boss that
+    /// touches a wall at the boss's seam: ChFi3d can't read the ends of a round there (decision 88716).</summary>
+    public static bool ClosedAtTouch(Shape shape, IReadOnlyList<Edge> chain)
+    {
+        if (!chain.Any(static e => !Tool.Degenerated(e) && WholeCircle(e, new EdgeCurveAdaptor(e))))
+        {
+            return false;
+        }
+        var neighbours = new Neighbours(shape);
+        return chain.Any(e => WholeCircle(e, new EdgeCurveAdaptor(e)) && e.AllVertices().Any(v => neighbours.Faces(v).Count > neighbours.Faces(e).Count));
+    }
+
     private static EngineOutcome? BuildFeet(Shape shape, IReadOnlyList<Edge> chain, Func<Corner, Cutter> cutter)
     {
-        if (!AreArcs(chain) || shape.AllSolids().Length != 1 || shape.Type is not (ShapeKind.Solid or ShapeKind.Compound))
+        if (!AreFeet(chain) || shape.AllSolids().Length != 1 || shape.Type is not (ShapeKind.Solid or ShapeKind.Compound))
         {
             return null;
         }
@@ -58,7 +74,7 @@ internal static partial class FilletLimits
         foreach (Edge arc in chain)
         {
             Cancellation.ThrowIfRequested();
-            if (ReadRim(neighbours, arc, arc: true) is not { IsConvex: false } corner)
+            if (ReadRim(neighbours, arc, arc: arc.AllVertices().Length == 2) is not { IsConvex: false } corner)
             {
                 return null;
             }
