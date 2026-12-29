@@ -241,6 +241,19 @@ public static partial class Operations
         // Kernel faces given carry no class: the extrusion is no surer than Unverified then
         if (made.Exact)
             Assured.Inputs(given);
+        // A straight prism of a profile that is itself right by construction: each edge of its outline gives one flat or round wall,
+        // square to the profile, so two walls meet only where their edges do, and the caps are the profile and its copy, an ordinary
+        // height apart (kernel decision 88207)
+        if (made.OnePrism && ShapeBuilders.OrdinarySizes(Math.Abs(amount!.Value)) && given?.Take(2).ToList() is [ModelShape profile]
+            && GeneralChecks.ByConstruction(profile.AssuranceHeld) is { } plain)
+            WarningLog.ByConstruction("it is a straight extrusion of a plain outline, which how it is built can't give the fault",
+                                      Math.Min(plain.Least, Math.Abs(amount.Value)), Math.Max(plain.Most, Math.Abs(amount.Value)));
+        // A flat face moved straight along a line that leaves its plane sweeps each point of space at most once, so two walls meet only where two edges of
+        // the outline do, and a wall and an end only along an edge: the outline's own check, which was made, has said that its edges don't cross
+        // (kernel decision 88207)
+        else if (made.StraightPrisms)
+            WarningLog.CannotCross($"it is a straight extrusion of {(faces.Count == 1 ? "a flat face, whose outline was" : "flat faces, whose outlines were")} checked, so its walls can't cross"
+                                   + (faces.Count == 1 ? "" : "; its bodies weren't asked of each other"), Math.Abs(amount!.Value), Math.Abs(amount.Value));
         return (Part)made.Object();
     }
 
@@ -326,6 +339,12 @@ public static partial class Operations
         // A prism of the faces along a line, untapered and not fused, is exact by representation: its walls the profile's curves
         // extruded, its caps the faces moved (decision 3430); a taper, an extrusion up to a shape and two halves fused state nothing
         bool twoWays = both || options.SecondAmount > 0;
+        bool plain = faces.Count == 1 && walled is null && !sided && !both && dir is null && amount is not null && taper == 0
+                     && (!clean || TopoUtil.NothingToCleanAfterExtruding(faces[0], normals[0]))
+                     // A profile scaled since it was made is ordinary only if it is so still
+                     && faces[0].Edges().All(e => ShapeBuilders.OrdinarySizes(e.Length));
+        bool straight = walled is null && amount is { } far && taper == 0 && newSolids.Count == faces.Count
+                        && faces.Zip(normals).All(f => IsCheckedFlat(f.First, f.Second, Math.Abs(far), Math.Abs(far) + Math.Abs(options.SecondAmount ?? far)));
         bool prisms = sided ? sidesPrism && (!twoWays || newSolids.Count == 1) : amount is not null && taper == 0 && (!both || onePrism);
         if (prisms)
         {
@@ -344,12 +363,17 @@ public static partial class Operations
             var last = newSolids[^1];
             newSolids = [FusedAfterSteps(last, newSolids.Take(newSolids.Count - 1), newSolids)];
         }
+        straight &= prisms;
+        int parts = straight && clean ? PartsOf(newSolids) : 0;
         if (clean)
         {
             // Plain prisms line up with their profiles, and one with nothing to merge needs no clean: its record is the prism's
             newSolids = [.. newSolids.Select((s, i) => prisms && TopoUtil.NothingToCleanAfterExtruding(faces[i], normals[i]) ? s
                                                       : until is null ? s.Clean() : ShapeBuilders.CleanKeepingValid(s))];
         }
+
+        // A clean that merged nothing left the walls as they were made
+        straight &= !clean || PartsOf(newSolids) == parts;
 
         // A taper's record is kept only where it names what became of every part of the profile: a step that rebuilds the
         // profile's edges without naming them (the loft a taper falls back on) would have them called new. Then Select.New
@@ -363,9 +387,20 @@ public static partial class Operations
             (record, partial) = (null, record);
         return new Made(newSolids, static s => new Part(new ShapeList<Shape>(s).Solids()), record, CreditRule.ConsumeAll, "Extrude")
         {
-            Trust = TagTrust.Replaces, Partial = partial, Exact = prisms,
+            Trust = TagTrust.Replaces, Partial = partial, Exact = prisms, OnePrism = plain, StraightPrisms = straight,
         };
     }
+
+    // Whether a face is flat, bounded all round by its edges, its outline checked and right, and the direction leaves its plane by more than half a degree
+    private static bool IsCheckedFlat(Face face, Vector3D along, double least, double most) =>
+        face.GeometryKind == GeometryKind.Plane && ShapeBuilders.OrdinarySizes(least, most)
+        && Math.Abs(new Vector3D(FrameExtensions.NormalOf(face)).Dot(along.Normalized())) >= 1e-2
+        && TopoUtil.Explore(face, ShapeKind.Edge).All(static e => e.Orientation is Orientation.Forward or Orientation.Reversed && ((Edge)e).Tolerance <= 1e-5)
+        && Kerf.Measurement.MeasureOperations.Bounds(face, optimal: false).TryGetValue(out var box) && !box.IsEmpty && ShapeBuilders.OrdinarySizes(box.Minimum.DistanceTo(box.Maximum))
+        // The kernel's prism checks its profile too, and what a check has passed it needn't look at again
+        && Kerf.Healing.HealingOperations.Validate((Shape)face).IsValid;
+
+    private static int PartsOf(List<Shape> solids) => solids.Sum(static s => TopoUtil.Explore(s, ShapeKind.Face).Count + TopoUtil.Explore(s, ShapeKind.Edge).Count);
 
     // A point's largest coordinate, which the rounding of a distance measured there scales with
     private static double Reach(Point3D p) => Math.Max(Math.Abs(p.X), Math.Max(Math.Abs(p.Y), Math.Abs(p.Z)));

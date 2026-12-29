@@ -169,6 +169,10 @@ internal partial class FilletBuilderBase
             stat = spine.LastStatus();
         }
         bool onsame = (stat == State.OnSame) || wall is not null;
+        // Kerf (decision 88701): the contact in the air ends on a smooth edge at the vertex, short of it (an ordinary end on the face fv), or
+        // on that edge carried on past the vertex (decision 88702)
+        TangentEnd? tangentEnd = wall is null && !prepareOnSame ? EndsOnTangentEdge(vtx, spine, Fd, isfirst) : null;
+        onsame = tangentEnd is { } smooth ? smooth.Past : onsame;
         Face fv = new(), fad = new(), fop = new();
         Edge arcpiv = new(), arcprol = new(), arcspine = new();
         if (isfirst)
@@ -383,7 +387,8 @@ internal partial class FilletBuilderBase
             CommonPoint saveCPopArc = cPopArc;
             c3df = dStr.Curve(fiopArc.LineIndex()).Curve();
 
-            inters = IntersUpdateOnSame(hGs, hBs, c3df, fop, fv, arcprol, vtx, isfirst,
+            inters = tangentEnd is { } past ? EndPastVertex(past, isfirst, ref fiopArc, ref cPopArc, ref p2dbout, ref wop)
+                : IntersUpdateOnSame(hGs, hBs, c3df, fop, fv, arcprol, vtx, isfirst,
                                                                     10 * _tolapp3d, // in
                                                                     ref fiopArc, ref cPopArc, ref p2dbout,
                                                                     ref wop, within: wall is not null); // out
@@ -406,7 +411,11 @@ internal partial class FilletBuilderBase
         }
         else
         {
-            inters = FindFace(cv1, cv2, ref fv, fop);
+            if (tangentEnd is { } end)
+            {
+                fv = end.End;
+            }
+            inters = tangentEnd is not null || FindFace(cv1, cv2, ref fv, fop);
             if (!inters)
             {
                 PerformIntersectionAtEnd(index);
@@ -961,7 +970,12 @@ internal partial class FilletBuilderBase
             Curve3D? zob3d = null;
             Curve2D? zob2dop = null, zob2dv = null;
             // double tolreached;
-            if (!ChFi3d_ComputeCurves(hBop, hBs, pardeb, parfin, ref zob3d, ref zob2dop, ref zob2dv, _tolapp3d, _tol2d,
+            if (tangentEnd is { } carried) // Kerf (decision 88702): the two faces only touch there, along the edge carried on
+            {
+                (zob3d, zob2dop, zob2dv) = CarriedOn(carried, vtx, fop, fv);
+                tolreached = Tool.Tolerance(arcprol);
+            }
+            else if (!ChFi3d_ComputeCurves(hBop, hBs, pardeb, parfin, ref zob3d, ref zob2dop, ref zob2dv, _tolapp3d, _tol2d,
                                                                 out tolreached))
             {
                 throw new FailureException("OneCorner : echec calcul intersection");
@@ -3853,6 +3867,12 @@ internal partial class FilletBuilderBase
         }
 
         oksurf = false;
+
+        // Kerf (decision 88706): the walk went on past the end over the end face itself. That is surplus, which PerformOneCorner removes
+        if (nbsurf != 1 && inters && RunsOnEnd(fd, fv))
+        {
+            return false;
+        }
 
         if (nbsurf != 1 && inters)
         {

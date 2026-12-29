@@ -1,0 +1,40 @@
+### Fixed: rounds and chamfers beside a boss as wide as the bar it stands on (lane RCF)
+
+- **Fixed: edges that end where a face runs smoothly into a round wall now build** (decisions 88701 to 88705). On a bar
+  with a round boss as wide as the bar, the bar's top edges, the boss's foot, and the two together were refused, or in
+  a few cases built wrong. Now each builds, as a round or a chamfer, and is right against a volume worked out by slices
+  (640 of 670 bars and sizes tried, none wrong; 30 are refused, where the boss's seam splits its foot close to the
+  bar's side). A boss in the middle of the bar builds too, at one side of its
+  foot or both, at its top edges, or at one side's top edges and foot together. All of its level edges at once are refused.
+- **Rounds on a top edge and on the foot asked for together** give what they give one after the other, the convex edge
+  first, with one radius or a radius each. **Results change:** both top edges and the foot rounded together built valid and wrong (on a bar 40 x 16 x 10,
+  9404.378 for 9403.289 at radius 1 and 9139.193 for 9086.539 at 5).
+- **Results change: some rounds and chamfers that built wrong there are refused** (`fillet.tangent-end`):
+  a convex and a concave edge that end together on a leaning side, beside a bore, or where a boss in the middle of a bar touches the
+  bar's sides (all level edges chamfered 2 there gave 14544.537 for 14506.828, without a warning; decision 88710).
+- **Where another boss, a rib or a groove is nearer the boss's foot than the radius** the foot is built if it can be shown right and
+  refused otherwise (`fillet.off-round`, decision 88709).
+- **Chamfers of a convex and a concave edge that end together there are refused** (`fillet.tangent-end`), and where
+  chamfering the convex edge first builds, the message says so: the two orders give different solids.
+
+### Fixed: the foot of a square boss, and a top edge that runs on along a foot's round (lane RCF, round 2)
+
+- **Fixed: the foot of a boss with sharp uprights is rounded all the way round** (issue 211; decision 88707). Two foot edges that meet at a
+  sharp upright were refused at every radius. Now the round turns about the upright, a part of a ring, as the ball does: a 30 x 20 boss on a
+  plate gains 21.761369 at radius 1, which is the figure by hand. For walls square to the face they stand on and one radius, whatever the
+  outline, and for all of the edges or some (174 tried, all right).
+- **Where walls lean or the radii differ it is still refused, and the message now names the corner and says what Kerf can build there** (decision 88708).
+- **Fixed: a top edge that ends on the round at a boss's foot now builds where the body came from a file or was cleaned** (decision 88706).
+  The same body as first built was already right.
+- **Results change: a fillet or chamfer that runs into a face with no edge near is refused** (`fillet.self-intersecting`, decision 88711). A
+  rod passing just over the flat at a boss's foot was run into, valid and without a warning: a chamfer of 2 on a wide plate added 108.909 for
+  106.767.
+- **Fixed: a boss's foot and the edge of its plate rounded together, nearer than the two rounds reach** (decision 88712). The two were built as if
+  each were alone: at radius 5, 6 apart, 140.759 was added for 91.104, valid and without a warning. **Results change:** a convex and a
+  concave edge whose blends overlap on a face are now rounded one kind after the other, the convex first, or refused (`fillet.off-round`).
+  Chamfers there are refused. Rounded one kind after the other in the same way: a convex edge whose round runs over a hole, asked for with any concave
+  edge (part of the hole's mouth was closed over), and two edges on flats that meet at a few degrees.
+- **Results change: a fillet or chamfer that swallows a rod running along inside it is refused** (`fillet.self-intersecting`, decision 88711). The rod
+  was counted twice.
+- **Fixed: two radii at the corner of a block whose walls are split into several faces** (decision 88713). Both edges got the first radius:
+  1 and 2 on a block of 40 took off 17.07 for 42.67, valid and without a warning. Where nothing else builds it, it is refused.

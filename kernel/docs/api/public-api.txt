@@ -254,11 +254,15 @@ public sealed record Kerf.Diagnostic : IEquatable<Diagnostic>
 public readonly record struct Kerf.DiagnosticCode : IEquatable<DiagnosticCode>
   public DiagnosticCode(string value)
   public static DiagnosticCode Canceled { get; }
+  public static DiagnosticCode CrossingUndecided { get; }
   public static DiagnosticCode EngineFault { get; }
+  public static DiagnosticCode FacesCross { get; }
   public static DiagnosticCode InvalidArgument { get; }
   public static DiagnosticCode InvalidInput { get; }
   public static DiagnosticCode InvalidResult { get; }
   public static DiagnosticCode NotConverged { get; }
+  public static DiagnosticCode OutlineOpen { get; }
+  public static DiagnosticCode ToleranceGrown { get; }
   public static DiagnosticCode UninitializedResult { get; }
   public string Value { get; }
   public override string ToString()
@@ -2808,6 +2812,11 @@ public sealed record Kerf.Healing.BSplineConversionOptions : IEquatable<BSplineC
   public bool ConvertPlanes { get; init; }
   public bool ConvertRevolutions { get; init; }
   public static BSplineConversionOptions Default { get; }
+public enum Kerf.Healing.CheckOutcome
+  Passed = 1
+  Failed = 2
+  Undecided = 3
+  NotRun = 4
 public sealed record Kerf.Healing.FixOptions : IEquatable<FixOptions>
   public FixOptions()
   public bool CheckResult { get; init; }
@@ -2820,6 +2829,14 @@ public sealed record Kerf.Healing.FixOptions : IEquatable<FixOptions>
   public double MinTolerance { get; init; }
   public double Tolerance { get; init; }
   public static FixOptions Default { get; }
+public sealed record Kerf.Healing.GeneralCheck : IEquatable<GeneralCheck>
+  public GeneralCheck(DiagnosticCode Code, CheckOutcome Outcome, FigureBasis? Basis, string Reason)
+  public CheckOutcome Outcome { get; init; }
+  public Diagnostic? Diagnostic { get; init; }
+  public DiagnosticCode Code { get; init; }
+  public FigureBasis? Basis { get; init; }
+  public bool AlreadyInInput { get; init; }
+  public string Reason { get; init; }
 public static class Kerf.Healing.HealingDiagnostics
   public static DiagnosticCode ConversionFailed { get; }
   public static DiagnosticCode FixFailed { get; }
@@ -2842,6 +2859,8 @@ public static class Kerf.Healing.HealingOperations
   public static Result<ShapeWithHistory<Shape>> Simplify<TShape>(this TShape shape, SimplifyOptions? options = default) where TShape : struct, IShape<TShape>
   public static Result<ShapeWithHistory<Solid>> MakeSolid(this Shell shell)
   public static ValidationReport Validate<TShape>(this TShape shape, ValidationOptions? options = default) where TShape : struct, IShape<TShape>
+public static class Kerf.Healing.ResultChecks
+  public static ImmutableArray<GeneralCheck> CheckResult(Shape result, IReadOnlyList<Shape> inputs, bool cannotCross = false, CancellationToken cancellationToken = default)
 public sealed record Kerf.Healing.SewOptions : IEquatable<SewOptions>
   public SewOptions()
   public bool CheckResult { get; init; }
@@ -3066,6 +3085,7 @@ public static class Kerf.Meshing.MeshDiagnostics
   public static DiagnosticCode PointsUnshared { get; }
   public static DiagnosticCode SelfIntersecting { get; }
   public static DiagnosticCode TooLarge { get; }
+  public static DiagnosticCode VolumeMismatch { get; }
   public static DiagnosticCode VolumeShort { get; }
 public sealed record Kerf.Meshing.MeshOptions : IEquatable<MeshOptions>
   public MeshOptions()

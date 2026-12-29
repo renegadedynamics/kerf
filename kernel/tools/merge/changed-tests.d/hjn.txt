@@ -1,0 +1,1 @@
+Kerf.Kernel.PublicApi.Tests/Kerf.Kernel.PublicApi.Tests.OffsetFaceLeftOutTests.An_offset_inwards_that_loses_material_it_must_keep_fails 1+0 gone Lane HJN: such an offset is made now, with round joins; the test that replaces it is An_offset_inwards_that_loses_material_it_must_keep_is_made_with_round_joins

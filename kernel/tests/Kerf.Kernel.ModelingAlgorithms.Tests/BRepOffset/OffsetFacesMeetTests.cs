@@ -454,4 +454,23 @@ public class OffsetFacesMeetTests(ITestOutputHelper output)
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.Equal(volume, made.Value.Shape.IntegrateVolume().Value, 1e-9 * volume);
     }
+
+    // Two bosses that overlap share two edges, and neither is moved: the top goes past the lower one, alone or with a side. With a section
+    // for each edge (decision 87901) between faces that stay where they are, the lower boss came back upside down and the move was refused
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void A_top_moved_past_the_lower_of_two_bosses_that_overlap(bool side, bool pocket)
+    {
+        const double by = 4.8, high = 13.2;
+        Shape s = Box(-15.1, -12.7, -6.2, 30.2, 25.4, 12.4);
+        s = pocket ? Cut(s, Box(-3.1, 2, 4.9, 5.4, 4.7, 30)) : s;
+        s = Fuse(Fuse(s, Upright(-3.243, -1.284, -5.9, 2.532, high + 5.9)), Upright(-1.884, -3.925, -5.9, 2.602, 7.5 + 5.9));
+        Face top = On(s, p => Is(p.Z, 6.2));
+        Face[] faces = side ? [top, On(s, p => Is(p.Y, -12.7))] : [top];
+        double volume = 30.2 * (side ? 25.4 + by : 25.4) * (12.4 + by) - (pocket ? 5.4 * 4.7 * (6.2 + by - 4.9) : 0) + Math.PI * 2.532 * 2.532 * (high - 6.2 - by);
+        Made(s, faces, by, volume);
+    }
 }
