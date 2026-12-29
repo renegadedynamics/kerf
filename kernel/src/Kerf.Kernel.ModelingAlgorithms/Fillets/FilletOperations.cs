@@ -1528,7 +1528,7 @@ public static class FilletOperations
                     judged = width;
 
                     // Past a bend and past a face's width, what's said to fit is the less of the two (decision 2524)
-                    if (options.CheckResult && FilletLimits.TooTight(bends, specs, width) is { } refused)
+                    if (options.CheckResult && FilletLimits.TooTight(bends, specs, width, options) is { } refused)
                     {
                         return new EngineOutcome(false, static () => default, Failure: refused, MoreFailures: [refused]);
                     }

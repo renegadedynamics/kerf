@@ -50,7 +50,7 @@ public class ChamferLimitTests
             Assert.False(refused.TryGetInvalid(out _));
             Assert.Equal(ModelingDiagnostics.ChamferFailed, refused.Error!.Code);
             Assert.Equal($"The chamfer with a length of {length} is too large for these 8 edges: the most that fits is 1.7, the radius of the "
-                         + "tightest convex arc in a face beside them, where its edge on that face closes to a point.", refused.Error.Message);
+                         + "tightest convex arc in a face beside them, where its edge on that face closes to a point. ChamferOptions.TightCorners = Collapse goes past it, where the whole outline of a flat face is chamfered.", refused.Error.Message);
         }
     }
 

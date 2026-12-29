@@ -66,7 +66,7 @@ public class ChamferBendTests
             Result<ShapeWithHistory<Shape>> refused = Prism.Chamfer(Loop, d);
             AssertRefused(refused, "1.7");
             Assert.Equal($"The chamfer with a length of {d} is too large for these 8 edges: the most that fits is 1.7, the radius of the tightest "
-                         + "convex arc in a face beside them, where its edge on that face closes to a point.", refused.Error!.Message);
+                         + "convex arc in a face beside them, where its edge on that face closes to a point. ChamferOptions.TightCorners = Collapse goes past it, where the whole outline of a flat face is chamfered.", refused.Error!.Message);
 
             // The edges named are the four arcs, which don't fit
             Assert.Equal(4, refused.Error.Shapes.Length);

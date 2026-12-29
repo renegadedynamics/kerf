@@ -605,17 +605,21 @@ public class ChamferNarrowTests
         }
     }
 
-    // Round a corner, onto a side of the top that a slot leaves 3 wide: the length on the top is what counts there
+    // Round a corner, onto a side of the top that a slot leaves 3 wide: the length on the top is what counts there. 33 of the run's 61.57 is over the slot; with one 25 long it has room
     [Theory]
-    [InlineData(4, 2, 3.0)]
-    [InlineData(2, 4, null)]
-    public void What_a_chamfer_runs_on_to_round_a_corner_is_judged_too(double top, double side, double? limit)
+    [InlineData(4, 2, 5, 38, 3.0)]
+    [InlineData(2, 4, 5, 38, null)]
+    [InlineData(4, 2, 10, 35, null)]
+    public void What_a_chamfer_runs_on_to_round_a_corner_is_judged_too(double top, double side, double from, double to, double? limit)
     {
         Shape plate = Block(0, 0, 0, 30, 40, 12);
-        Shape rounded = plate.Fillet([Near(plate, 30, 0, 6)], 5).Value.Shape.Cut(Block(20, 10, -1, 27, 35, 13)).Value.Shape;
+        Shape rounded = plate.Fillet([Near(plate, 30, 0, 6)], 5).Value.Shape.Cut(Block(20, from, -1, 27, to, 13)).Value.Shape;
         Edge edge = Near(rounded, 12.5, 0, 12);
         Face on = rounded.AllFaces().First(f => f.AllEdges().Any(e => e.IsSame(edge)) && f.AllVertices().All(static v => v.Point.Z > 11));
-        Judged(o => rounded.Chamfer([EdgeChamfer.Distances(edge, top, side, on)], o), limit);
+
+        // The section on the straights, turned round the corner's axis on the arc, and less what of it is over the slot
+        double taken = (top * side / 2 * 60) + (Math.PI / 2 * side * ((5 * top / 2) - (top * top / 6))) - ((to - from) * side * Math.Pow(Math.Max(0, top - 3), 2) / (2 * top));
+        Judged(o => rounded.Chamfer([EdgeChamfer.Distances(edge, top, side, on)], o), limit, rounded.IntegrateVolume().Value - taken, 1e-5);
     }
 
     // Two chamfers that face each other on one face: 8 wide at one end and 2 at the other, they meet at the narrow end past about 1
@@ -754,6 +758,69 @@ public class ChamferNarrowTests
         Shape part = CutPlate(60, 3, 8, 4);
         Shape made = NoSizeSaid(o => part.Chamfer([Near(part, 30, 0, 12)], 6, o), 8 - Math.Sqrt(12));
         Assert.Equal(part.IntegrateVolume().Value - TakenByHole(60, 3, 8, 4, 6), made.IntegrateVolume().Value, 1e-4);
+    }
+
+    // A plate with one corner rounded, and a hole by it
+    private static Shape RoundedPlate(double length, double width, double corner, double x, double y, double radius)
+    {
+        Shape plate = Block(0, 0, 0, length, width, 12);
+        return plate.Fillet([Near(plate, 0, 0, 6)], corner).Value.Shape.Cut(Bore(x, y, radius)).Value.Shape;
+    }
+
+    // What a chamfer takes along its front, the corner's arc and its left side, which are one smooth run: the band's section round the whole of it, less what of it the hole has
+    private static double TakenRound(double length, double width, double corner, double x, double y, double radius, double d)
+    {
+        const int n = 2000;
+        double whole = (d * d / 2 * (length + width - (2 * corner))) + (Math.PI / 2 * ((corner * d * d / 2) - (d * d * d / 6))), hole = 0, cell = 2 * radius / n;
+        for (int i = 0; i < n; i++)
+        {
+            for (int j = 0; j < n; j++)
+            {
+                double u = ((i + 0.5) * cell) - radius, v = ((j + 0.5) * cell) - radius, px = x + u, py = y + v;
+                double deep = px < corner && py < corner ? corner - Math.Sqrt(((px - corner) * (px - corner)) + ((py - corner) * (py - corner))) : Math.Min(px, py);
+                hole += (u * u) + (v * v) < radius * radius ? Math.Max(0, d - deep) * cell * cell : 0;
+            }
+        }
+        return whole - hole;
+    }
+
+    // Edges that go on smoothly one from another are one run, and a hole closed inside the face counts by the half of it: more than half of the arc's contact, and the whole of it
+    [Theory]
+    [InlineData(8, 7, 4, 5)]
+    [InlineData(8, 9, 6, 6)]
+    public void A_hole_by_a_rounded_corner_counts_by_the_half_of_the_whole_run(double x, double y, double radius, double d)
+    {
+        Shape part = RoundedPlate(60, 40, 8, x, y, radius);
+        Judged(o => part.Chamfer([Near(part, 34, 0, 12)], d, o), null, part.IntegrateVolume().Value - TakenRound(60, 40, 8, x, y, radius, d), 1e-2);
+    }
+
+    // And with more than half of the run it has run the face out. The most: the two straights' chords and the arc's contact, u about the corner's centre, are half of the run's
+    [Fact]
+    public void A_hole_with_more_than_half_of_a_smooth_run_runs_the_face_out()
+    {
+        double low = 5, high = 6;
+        for (int k = 0; k < 60; k++)
+        {
+            double u = (low + high) / 2;
+            (low, high) = (2 * Math.Sqrt(36 - (u * u))) + (Math.PI / 4 * u) > 8 ? (u, high) : (low, u);
+        }
+        Shape part = RoundedPlate(16, 16, 8, 8, 8, 6);
+        Edge front = Near(part, 12, 0, 12);
+        Face top = part.AllFaces().First(f => f.AllEdges().Any(e => e.IsSame(front)) && f.AllVertices().All(static v => v.Point.Z > 11));
+        Assert.Equal(8 - low, FilletLimits.NarrowFaces(part, [EdgeChamfer.Symmetric(front, 4)], [top], ChamferOptions.Default)?.Narrow?.Limit ?? 0, 1e-6);
+        Assert.Equal(FilletDiagnostics.TooLarge, part.Chamfer([front], 4).Error?.Code);
+    }
+
+    // The face's own outline is judged edge by edge: a top that tapers has run out on its straight edge, however long the rounded corner's run is
+    [Fact]
+    public void A_top_that_tapers_beside_a_rounded_corner_has_run_out()
+    {
+        Shape wedge = Prism(12, (0, 0), (40, 0), (40, 2), (0, 12));
+        Shape part = wedge.Fillet([Near(wedge, 0, 0, 6)], 5).Value.Shape;
+        Result<ShapeWithHistory<Shape>> refused = part.Chamfer([Near(part, 22.5, 0, 12)], 4);
+        Assert.Equal(FilletDiagnostics.TooLarge, refused.Error?.Code);
+        Assert.Contains("runs out from", refused.Error!.Message, StringComparison.Ordinal);
+        Assert.Equal(2, refused.Error.TryGetValue(DiagnosticValue.Limit, out double most) ? most : 2, 1e-6);
     }
 
     // Two bores of radius 50 with a web of 6 between them: their rims' contacts meet at 3, at one place of each

@@ -353,6 +353,30 @@ internal static partial class FilletLimits
         {
             strip.Ground = grounds.FindIndex(g => g.Contains(strip.Face));
         }
+
+        // And those that go on smoothly one from another, as round a plate's rounded corner, are one run, which a hole in the face is counted against
+        for (int i = 0; i < strips.Count; i++)
+        {
+            strips[i].Run = i;
+        }
+        for (int i = 0; i < strips.Count; i++)
+        {
+            for (int j = i + 1; j < strips.Count; j++)
+            {
+                if (strips[i].Run != strips[j].Run && strips[i].GoesOnSmoothly(strips[j]))
+                {
+                    int gone = strips[j].Run;
+                    foreach (FaceStrip strip in strips.Where(s => s.Run == gone))
+                    {
+                        strip.Run = strips[i].Run;
+                    }
+                }
+            }
+        }
+        foreach (FaceStrip strip in strips)
+        {
+            strip.InRun = strips.Exists(s => s != strip && s.Run == strip.Run);
+        }
         return strips;
 
         List<FaceEdge> Outline(Face face)
@@ -446,6 +470,9 @@ internal static partial class FilletLimits
         }
     }
 
+    // How long the contact beside an edge is, and how much of it is off the face, from where to where
+    private readonly record struct OffFace(double Contact, double Off, double From, double To, bool Walled);
+
     // One place where a face is too narrow
     private readonly record struct RunsOut(FaceStrip Strip, double From, double To, FaceStrip? Opposite, bool Walled);
 
@@ -453,9 +480,10 @@ internal static partial class FilletLimits
     private static RunsOut? FirstOut(List<FaceStrip> strips, Func<FaceStrip, double> lengthOf, bool slack)
     {
         RunsOut? first = null;
+        var counts = new List<(FaceStrip Strip, OffFace Count)>();
         foreach (FaceStrip strip in strips)
         {
-            if (strip.Out(lengthOf(strip) - (slack ? strip.Tolerance : 0)) is { } stretch)
+            if (strip.Out(lengthOf(strip) - (slack ? strip.Tolerance : 0), out OffFace count) is { } stretch)
             {
                 // One against a wall is refused whatever is asked, so it's said before another; for the most that fits either will do
                 first = first is null || stretch.Walled ? new RunsOut(strip, stretch.From, stretch.To, null, stretch.Walled) : first;
@@ -463,6 +491,20 @@ internal static partial class FilletLimits
                 {
                     return first;
                 }
+            }
+            if (strip.InRun)
+            {
+                counts.Add((strip, count));
+            }
+        }
+
+        // A hole, over the whole run
+        foreach (IGrouping<int, (FaceStrip Strip, OffFace Count)> run in counts.GroupBy(static c => c.Strip.Run))
+        {
+            if (first is null && run.Sum(static c => c.Count.Off) > (run.Sum(static c => c.Count.Contact) / 2) + Tolerance)
+            {
+                (FaceStrip most, OffFace count) = run.MaxBy(static c => c.Count.Off);
+                first = new RunsOut(most, count.From, count.To, null, count.Walled);
             }
         }
         if (first is not null)
@@ -772,6 +814,7 @@ internal static partial class FilletLimits
     private sealed class FaceStrip
     {
         private const int Samples = 48;
+        private const double SmoothWays = 1 - 5e-5; // within a hundredth of a radian
 
         private readonly List<FaceEdge> _bounds;
         private readonly bool[] _atStart, _atEnd;
@@ -885,6 +928,31 @@ internal static partial class FilletLimits
 
         /// <summary>Which of the grounds it's on: its face, with those in its plane that a seam under a chamfered edge parts from it.</summary>
         public int Ground { get; set; }
+
+        /// <summary>The smooth run of edges it's in, and whether there are others in it.</summary>
+        public int Run { get; set; }
+
+        public bool InRun { get; set; }
+
+        /// <summary>Whether the other's edge goes on smoothly from this one's, beside the same face: at the end they share, the ways into the face are the same.</summary>
+        public bool GoesOnSmoothly(FaceStrip other)
+        {
+            if (other.Ground != Ground || other._concave != _concave || Chart.Closed || other.Chart.Closed)
+            {
+                return false;
+            }
+            foreach (Vertex shared in Chart.Ends.Where(v => other.Chart.Ends.Any(w => w.IsSame(v))))
+            {
+                Point3D at = Tool.Pnt(shared);
+                Vector3D WayAt(FaceChart chart) => chart.Way(chart.OnEdge(0).DistanceTo(at) <= chart.OnEdge(chart.Length).DistanceTo(at) ? 0 : chart.Length);
+                Vector3D one = WayAt(Chart), two = WayAt(other.Chart);
+                if (one.Dot(two) > SmoothWays * one.Magnitude * two.Magnitude)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
 
         public FaceChart Chart { get; }
 
@@ -1034,8 +1102,12 @@ internal static partial class FilletLimits
             Enumerable.Range(0, _bounds.Count).Where(b => !_clear[b]).SelectMany(b => new[] { Path(b)[0].Depth, Path(b)[^1].Depth }).Where(static d => d > 0).Select(Chart.LengthOf);
 
         /// <summary>Where along the edge the face runs out for this length, or null where it has room. This is the one place that says what does.</summary>
-        public (double From, double To, bool Walled)? Out(double length)
+        public (double From, double To, bool Walled)? Out(double length) => Out(length, out _);
+
+        // count: its share of its smooth run, over which a hole closed inside the face is judged
+        public (double From, double To, bool Walled)? Out(double length, out OffFace count)
         {
+            count = default;
             if (length <= 0)
             {
                 return null;
@@ -1045,11 +1117,12 @@ internal static partial class FilletLimits
                 // Past a disc's centre all of it is; on a part of a circle that's a tight corner's, with rules of its own (1985, TightCorners)
                 return Chart.Closed ? (0, Chart.Length, false) : null;
             }
+            double depth = Chart.DepthOf(length), whole = Chart.Length, scale = Scale(depth);
+            count = new OffFace(whole * scale, 0, 0, 0, false);
             if (_clear.All(static c => c))
             {
                 return null;
             }
-            double depth = Chart.DepthOf(length), whole = Chart.Length;
             int[] near = [.. Enumerable.Range(0, _bounds.Count).Where(b => !_clear[b])];
             double[] places = [0, .. near.SelectMany(b => Crossings(b, depth, depth: true).Append(Path(b)[0].Place).Append(Chart.Nearest(Path(b)[^1].Place, Chart.Length / 2))).Concat(Chart.Joins).Where(p => p > 0 && p < whole).Order(), whole];
             var off = new List<(double From, double To, bool Walled, bool Hole)>();
@@ -1084,6 +1157,7 @@ internal static partial class FilletLimits
                         break;
                 }
             }
+            count = count with { Contact = (whole - ended) * scale };
             if (off.Count == 0)
             {
                 return null;
@@ -1104,8 +1178,18 @@ internal static partial class FilletLimits
                 }
             }
 
-            // Off it and back: for more than half of the contact between the edge's ends
-            return off.Sum(static s => s.To - s.From) > ((whole - ended) / 2) + Tolerance ? (off[0].From, off[^1].To, off.Any(static s => s.Walled)) : null;
+            // Off it and back: for more than half of the contact between the edge's ends. In a smooth run of edges only what isn't over a hole closed inside the face counts here,
+            // and all of it against the run
+            double gone = off.Sum(static s => s.To - s.From), counted = InRun ? off.Where(static s => !s.Hole).Sum(static s => s.To - s.From) : gone;
+            count = count with { Off = gone * scale, From = off[0].From, To = off[^1].To, Walled = off.Any(static s => s.Walled) };
+            return counted > ((whole - ended) / 2) + Tolerance ? (off[0].From, off[^1].To, off.Any(static s => s.Walled)) : null;
+        }
+
+        // How long the contact is for each unit of the edge: beside an arc in a flat face it's shorter or longer
+        private double Scale(double depth)
+        {
+            double half = 1e-4 * Chart.Length, middle = Chart.Length / 2;
+            return Chart.Point(middle - half, depth).DistanceTo(Chart.Point(middle + half, depth)) / (2 * half);
         }
 
         // Whether an edge of a flat face is on the rim of a hole closed inside it: of a loop of its edges that isn't the outermost one, nor the chamfered edge's own

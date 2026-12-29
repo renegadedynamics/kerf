@@ -6,7 +6,9 @@
   NarrowFaceChamfer.Continue`** builds them as before, with the warning `fillet.past-face-end`, which says the same.
 - A face is judged along the edge itself, not past its ends. An acute corner has room; a corner that is broken has it too where the side beyond the break turns
   away from the edge by 45 degrees or more, and a sharper corner, broken, has run out. At a hole the face has run out only where the chamfer's contact is off it for
-  more than half of its length, also at a hole by the edge's end, if its rim is closed inside the face.
+  more than half of its length, also at a hole by the edge's end, if its rim is closed inside the face. Edges that go on smoothly, as round a rounded corner, are one run for that.
+- **Holes by a plate's rounded corner no longer make its chamfer fail** where they take less than half of the whole run's contact: 0.13.1 failed them (`fillet.failed`).
+- A chamfer past the radius of an arc beside it names `ChamferOptions.TightCorners` in its message.
 - Edges the chamfer runs on to are judged with those asked, also for two unequal lengths or an angle. **Not judged**, and built or refused as before: modes other than
   `ByDistances`, `CheckResult` off, edges other than lines, circles and arcs, faces other than planes, cylinders and cones, some chamfers by an angle, and what lies past a
   seam that a face carries on smoothly over (decision 89621).
