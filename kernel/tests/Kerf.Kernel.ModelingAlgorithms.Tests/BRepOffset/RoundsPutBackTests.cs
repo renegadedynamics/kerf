@@ -50,4 +50,28 @@ public class RoundsPutBackTests
         Assert.True(made.IsFailure || Math.Abs(Volume(made.Value.Shape) - Volume(Block(two ? a + by : a, b + by))) < 0.001,
             made.IsFailure ? "" : $"{Volume(made.Value.Shape)} for {Volume(Block(two ? a + by : a, b + by))}");
     }
+
+    // A block notched in one end, its top edges rounded, and the top moved: the end is two faces in one plane, and the round of one of them came back
+    // twice over and the other's not at all, with nothing said (at ab4ad50cb). Refused, unless both come back
+    [Theory]
+    [InlineData(-3, 12, 2, false)]
+    [InlineData(-3, 12, -2, false)]
+    [InlineData(-1, 20, 2, true)]
+    [InlineData(-1, 20, -2, true)]
+    public void A_notched_blocks_top_moves_and_the_rounds_of_both_halves_of_its_end_come_back(double notch, double half, double by, bool bottom)
+    {
+        Shape Block(double h)
+        {
+            Shape box = Solid.Box(new Point3D(0, -half, 0), new Point3D(26, half, h)).Value.Shape.Cut(
+                Solid.Box(new Point3D(21, notch, -9), new Point3D(60, notch + 6, 60)).Value.Shape).Value.Shape.AllSolids().Single();
+            bool Outer(Point3D p, Point3D q) => (p.X < 1e-6 && q.X < 1e-6) || (p.X > 26 - 1e-6 && q.X > 26 - 1e-6) || (Math.Abs(p.Y) > half - 1e-6 && Math.Abs(p.Y - q.Y) < 1e-6);
+            return box.Fillet([.. box.AllEdges().Where(e => (e.AllVertices()[0].Point, e.AllVertices()[1].Point) is var (p, q) && Outer(p, q)
+                && ((p.Z > h - 1e-6 && q.Z > h - 1e-6) || (bottom && p.Z < 1e-6 && q.Z < 1e-6)))], 1.5).Value.Shape;
+        }
+        Shape part = Block(14);
+
+        Result<ShapeWithHistory<Shape>> made = part.OffsetFaces([.. part.AllFaces().Where(static f => f.AllVertices().All(static v => Math.Abs(v.Point.Z - 14) < 1e-6))], by);
+
+        Assert.True(made.IsFailure || Math.Abs(Volume(made.Value.Shape) - Volume(Block(14 + by))) < 0.001, made.IsFailure ? "" : $"{Volume(made.Value.Shape)} for {Volume(Block(14 + by))}");
+    }
 }
