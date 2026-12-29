@@ -48,6 +48,9 @@ internal static partial class FilletLimits
     {
         private IReadOnlyList<(Edge Edge, double Reach)>? _reaches;
 
+        // Whether it was made one kind of edge after the other (decision 88712), each of them asked what it took from the shape it was made on
+        public bool InTurn { get; init; }
+
         // Worked out where first wanted, inside WithFeatures' own checks: it measures, and can fail
         public IReadOnlyList<(Edge Edge, double Reach)> Reaches => _reaches ??= ReachesOf.Reaches();
     }
@@ -347,7 +350,7 @@ internal static partial class FilletLimits
         over = null;
         var there = new Made(made.Shape);
         var neighbours = new Neighbours(shape);
-        return StoodAndGone(shape, made, there, neighbours, blend, rebuilt) ?? NotTheBlends(shape, made, there, neighbours, blend, proved, out over)
+        return StoodAndGone(shape, made, there, neighbours, blend, rebuilt) ?? (blend.InTurn && !rebuilt ? null : NotTheBlends(shape, made, there, neighbours, blend, proved, out over))
             ?? (region ? null : Climbed(shape, made.Shape, blend)) ?? OpenAtFoot(shape, made.Shape, blend);
     }
 

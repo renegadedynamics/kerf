@@ -229,6 +229,25 @@ public class FilletBlendGateTests(ITestOutputHelper output)
         Assert.Equal(Volume(alone.Value.Shape) + Volume(over), Volume(made.Value.Shape), 1e-5);
     }
 
+    /// <summary>The same compound, but where the blend adds: a fill that goes into another solid that stood clear of the first is a new crossing (decision 88711), and one of a solid that lay in it all along isn't.</summary>
+    [Theory]
+    [InlineData(2.3, true)]
+    [InlineData(-3, false)]
+    public void A_fill_into_another_solid_of_the_compound_is_refused(double gap, bool refused)
+    {
+        // An L, and a rod along the round of its inside edge's fill; or the rod down in the L's foot
+        Shape ell = Block(0, 0, 0, 60, 40, 10).Fuse(Block(0, 0, 9, 10, 40, 40)).Value.Shape;
+        Shape rod = Solid.Cylinder(0.8, 20, new Frame3D(new Point3D(10 + gap, 10, 10 + gap), Direction3D.UnitY, Direction3D.UnitX)).Value.Shape;
+        Result<ShapeWithHistory<Shape>> made = Blended(Compound.Create([ell, rod]), new Point3D(10, 20, 10), 8, "fillet");
+        if (refused)
+        {
+            Assert.True(made.IsFailure || made.Diagnostics.Any(), "the fill went into the rod without a word");
+            return;
+        }
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Equal(Volume(ell) + Volume(rod) + (1 - Math.PI / 4) * 64 * 40, Volume(made.Value.Shape), 1e-5);
+    }
+
     /// <summary>OCCT's own parts. The first's fillet leaves a tolerance of 7.5: the Boolean that puts the bore back was tried with a fuzzy value of 75, on a part 7 thick, and didn't end
     /// (decision 88405). The second's ends where six edges meet, in a loose patch, which is said (it was refused, for a face made again as it was; decision 88404).</summary>
     [Theory]
