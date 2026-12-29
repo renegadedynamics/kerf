@@ -372,6 +372,12 @@ internal static partial class FilletLimits
             {
                 continue;
             }
+            // Inside an edge the lens is partly beyond the circular solid. A face that meets the one the round ends on shares its edge, so its distance from it
+            // says nothing, and it could come in there by the lens's end and go out again with no edge in it
+            if (!round.Convex && ends.Any(e => face.AllVertices().Any(v => e.Face.AllVertices().Any(w => w.IsSame(v)))) && MayEnter(face))
+            {
+                throw new NotBuiltException("whether a face beside the one the round ends on reaches into the round's space couldn't be told");
+            }
             if (face.AllEdges().Any(e => !Tool.Degenerated(e) && InLens(e)) || Reaches(now, face) || ends.Any(e => !face.AllVertices().Any(v => e.Face.AllVertices().Any(w => w.IsSame(v))) && Reaches(e.Face, face)))
             {
                 throw new NotBuiltException(NearBy(face));
@@ -416,6 +422,20 @@ internal static partial class FilletLimits
                     throw new NotBuiltException(NearBy(face));
                 }
             }
+        }
+
+        // A plane with all of the lens's box on one side doesn't; of any other face the boxes, which meet, don't say
+        bool MayEnter(Face face)
+        {
+            var surface = new FaceSurfaceAdaptor(face, false);
+            if (surface.GetType() != SurfaceKind.Plane)
+            {
+                return true;
+            }
+            Plane3D plane = surface.Plane();
+            double[] off = [.. from x in new[] { lens.Minimum.X, lens.Maximum.X } from y in new[] { lens.Minimum.Y, lens.Maximum.Y } from z in new[] { lens.Minimum.Z, lens.Maximum.Z }
+                               select new Vector3D(plane.Origin, new Point3D(x, y, z)).Dot(new Vector3D(plane.Axis.Direction))];
+            return off.Min() < -10 * Tolerance && off.Max() > 10 * Tolerance;
         }
 
         bool InLens(Edge edge)

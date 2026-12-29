@@ -17,10 +17,11 @@ public enum FilletSection
     /// curvature is the faces' own at the ends and tightest in the middle, about 1.66 / r between square flat faces (a radius of 0.60 r).</para>
     /// <para>Between flat faces the section takes off, or on an inside edge adds, the same area as the circular round's. Beside a curved face the area
     /// differs a little from the circular round's (2.368 mm² against 2.250 for a ball of 2 between a plate and a pipe of radius 10 sunk 4 into it).</para>
-    /// <para><b>Built</b> on straight edges between planes and cylinders along the edge, and on circular edges between a cylinder and a plane square
-    /// to its axis, each with nothing else in the round's way: a straight edge's ends on planes or cylinders, square or not; an arc's on planes
-    /// through its axis. <b>Refused</b>, with <see cref="FilletDiagnostics.SectionNotBuilt"/>: edges that meet at a corner or run on tangentially into
-    /// another, radii that vary, and any other face or curve. A circular round may do there.</para>
+    /// <para><b>Built</b> on straight edges between two flat faces, or a flat face and the outside of a cylinder along the edge (the ball outside it), and on
+    /// circular edges between a cylinder and a plane square to its axis, each with nothing else in the round's way: a straight edge's ends on planes or cylinders,
+    /// square or not; an arc's on planes through its axis. <b>Refused</b>, with <see cref="FilletDiagnostics.SectionNotBuilt"/>: edges that meet at a corner or run on
+    /// tangentially into another, radii that vary, a straight edge with the ball inside a cylinder (this section would pass through the flat face close to its contact) or between two
+    /// cylinders, and any other face or curve. A circular round may do there.</para>
     /// </remarks>
     Curvature,
 }

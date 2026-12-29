@@ -1,0 +1,16 @@
+### Added: curvature-continuous fillets (lane FSH)
+
+- **Added: `FilletOptions.Section`, with `FilletSection.Curvature`** (decisions 95401 to 95406): a round that leaves each face
+  with that face's own curvature (G2), where the circular round is only tangent. The default is `Circular`, and a fillet that
+  doesn't ask is unchanged.
+- **The size is the rolling ball's radius, not the section's own.** The round runs between the lines where a ball of that radius
+  touches the faces, as the circular one does; its own curvature is tightest in its middle (a radius of 0.60 of the size at a
+  square edge). Equal area between flat faces; beside a curved face the area differs a little (2.368 against 2.250 mm² for a
+  ball of 2 between a plate and a pipe of radius 10 sunk 4 into it).
+- **Built** on straight edges between two planes, or a plane and the outside of a cylinder along the edge, and on circular edges
+  between a plane and a cylinder square to it, inside and outside, one or several that don't meet. The face is an exact rational surface.
+- **Refused, never made circular instead** (new code `fillet.section-not-built`): edges that meet at a corner or run on
+  tangentially into another, radii that vary, the inside of a cylinder along a straight edge, other faces and edges, a hole or boss in the space where the two rounds differ, and a
+  size that uses a face up. The message says why, and whether the circular round builds there.
+- **Stated on every result** (`fillet.round-measured`): the round's distance from its section, and `curvature-deviation`, how far
+  its curvature is from the faces' at the joins, both measured on the face as built.

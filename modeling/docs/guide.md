@@ -1833,6 +1833,29 @@ spherical face there, as the ball sweeps it. These results state how far each ro
 edges are measured; edges all given the one constant radius are the fillet `Fillet(part, edges, radius)` makes, stated as that
 is, whichever way they were given.
 
+**A round without a kink in its reflections.** A circular round is tangent to the faces beside it, but its curvature starts at
+once, and a polished or lit part shows the line. `FilletSection.Curvature` gives a round that leaves each face with that face's
+own curvature (G2):
+
+```csharp
+Part smooth = Fillet(box, [front], 2, new ModelFilletOptions { Section = FilletSection.Curvature }).Value;
+```
+
+**The size isn't the section's own radius.** It is the radius of the ball whose contacts the round runs between, the same two lines
+the circular round of that radius ends on; between them the round is tightest in its middle, about 0.60 of that radius at a square
+edge. Between flat faces it takes off (or, on an inside edge, adds) the same area as the circular round, so the volume is the same
+at a straight edge; beside a curved face the area differs a little (2.368 against 2.250 mm² for a radius of 2 between a plate and a
+pipe of radius 10 sunk 4 into it). The largest size that fits is the circular round's, but for a size that uses a face up exactly.
+
+It is built on straight edges between flat faces, or a flat face and the outside of a cylinder along the edge, and on circular edges between a cylinder and a
+flat face square to it (a hole's rim, a boss's root), inside and outside edges both, as many as you like that don't meet. Edges that
+meet at a corner, edges that run on smoothly into another, radii that vary, a round inside a cylinder along a straight edge and any
+other face are refused for now
+(`fillet.section-not-built`, the kernel's code under `modeling.fillet-failed`), as is a round with a hole or a boss in the space where the
+two rounds differ: the message says why, and whether a circular round builds there. It is never made circular without a word. Its
+`Assurance` states how far the round is from its section (`FigureReference.Section`), measured on the face as built, and the kernel's
+`fillet.round-measured` how far its curvature is from the faces' where they join.
+
 **A fillet or chamfer wider than a face beside its edge** runs past that face's end: on a straight edge between flat
 faces, where the face ends at an edge that turns away, it's the edge's round as if the face went on, cut where the part
 is, with the warning `fillet.past-face-end` (its `limit` the width that keeps the face). Past the ends of both faces at

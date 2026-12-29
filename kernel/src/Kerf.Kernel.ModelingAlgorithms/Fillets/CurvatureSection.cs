@@ -335,7 +335,9 @@ internal sealed class CurvatureSection
             }
             if (!Positive(off, 1e-12 * scale, 12))
             {
-                return "its section couldn't be shown to stay clear of the faces beside the edge between its contacts";
+                return _sides.Any(static s => s.Side.IsArc && s.Inside)
+                    ? "with the ball inside a cylinder, as here, this section would pass through a face beside the edge close to its contact"
+                    : "its section couldn't be shown to stay clear of the faces beside the edge between its contacts";
             }
         }
         Vector2D chord = new(_sides[0].C0, _sides[1].C0);

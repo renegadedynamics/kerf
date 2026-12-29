@@ -43,7 +43,7 @@ internal static partial class FilletLimits
                     FilletDiagnostics.TangencyError, FilletDiagnostics.TwistedSurface, FilletDiagnostics.NoFace),
                 options.CheckResult));
         }
-        return Here(shape, given);
+        return InexactFits.Watched(() => Here(shape, given));
 
         Result<ShapeWithHistory<Shape>> Here(Shape solid, EdgeFillet[] specs)
         {
@@ -146,6 +146,10 @@ internal static partial class FilletLimits
             if (kinds.Any(static k => k is not (SurfaceKind.Plane or SurfaceKind.Cylinder)))
             {
                 return NotBuilt(specs, $"a face beside {Edges([edge])} is neither flat nor a cylinder, and only those are built with this section yet", builds: false);
+            }
+            if (curve == CurveKind.Line && kinds.All(static k => k == SurfaceKind.Cylinder))
+            {
+                return NotBuilt(specs, $"{Edges([edge])} is between two cylinders, and a straight edge is only built with this section beside a flat face yet", builds: false);
             }
         }
         foreach (EdgeFillet spec in specs)
@@ -599,8 +603,9 @@ internal static partial class FilletLimits
             Vector3D o = Square(new Vector3D(cylinder.Axis.Origin, round.Origin));
             Vector3D ex = Square(round.X), ey = Square(round.Y);
 
-            // What rounding leaves of the number under the root where a line only touches the cylinder
-            double noise = a * radius * (1e-12 * radius + 1e-14 * (new Vector3D(Point3D.Origin, round.Origin).Magnitude + new Vector3D(Point3D.Origin, cylinder.Axis.Origin).Magnitude));
+            // The number under the root is twice the radius times how far inside the wall the line passes: within 1e-9 of touching it, it touches it, as rounding
+            // leaves that much where the part lay far from the origin
+            double noise = 2 * a * radius * (1e-9 + 1e-12 * radius);
 
             // Which of the two places a line along the edge meets the cylinder: the one where the circular round ends
             Point3D end = new EdgeCurveAdaptor(edge) is var mid ? mid.Value(0.5 * (mid.FirstParameter() + mid.LastParameter())) : default;

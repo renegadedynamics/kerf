@@ -225,7 +225,14 @@ public sealed record FilletOptions
     /// <summary>The curve of the round's section: the ball's arc (the default), or one that leaves each face with that face's own curvature
     /// (<see cref="FilletSection.Curvature"/>), on the edges it is built on. The radius is the rolling ball's with either: it sets the lines where the round
     /// meets the faces, not the curvature section's own radius.</summary>
-    public FilletSection Section { get; init; } = FilletSection.Circular;
+    /// <exception cref="ArgumentOutOfRangeException">Set to a value that is neither.</exception>
+    public FilletSection Section
+    {
+        get;
+        init => field = value is FilletSection.Circular or FilletSection.Curvature
+            ? value
+            : throw new KernelArgumentOutOfRangeException(nameof(value), value, "A fillet's section is circular or curvature continuous.");
+    }
 
     /// <summary>The continuity of the fillet surfaces between themselves.</summary>
     public Continuity InternalContinuity { get; init; } = Continuity.C1;

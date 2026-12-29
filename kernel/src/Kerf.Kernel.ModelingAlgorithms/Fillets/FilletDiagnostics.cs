@@ -186,6 +186,8 @@ public static class FilletDiagnostics
     /// solved apart from its construction: <c>fillet.round-measured</c>. Its shapes are the round's faces, and its value
     /// <c>deviation</c> the largest distance found (<see cref="Kerf.FigureBasis.Measured"/>); for a round sized by its width
     /// (<see cref="RadiusLaw.ChordWidth"/>) <c>width-deviation</c> is how far that is from the width asked, at most.
+    /// For a curvature-continuous round (<see cref="FilletSection.Curvature"/>), always stated, the distance is from its section swept along
+    /// the edge, and <c>curvature-deviation</c> the largest difference between its curvature and the faces' across its two joins, in 1/mm.
     /// </summary>
     public static DiagnosticCode RoundMeasured { get; } = new("fillet.round-measured");
 

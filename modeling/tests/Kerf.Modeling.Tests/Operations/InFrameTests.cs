@@ -183,7 +183,7 @@ public class InFrameTests
             "ModelOffsetOptions: Closed, Join, MinEdgeLength, Openings (ImmutableArray of Face), Side, Tolerance",
             "ModelRevolveOptions: BothDirections, Clean, SecondAngle",
             "ModelRibOptions: BothDirections, Depth, ExtendEnds",
-            "ModelFilletOptions: Tolerance",
+            "ModelFilletOptions: Section, Tolerance",
             "ChamferOptions: CheckResult, Mode, TightCorners, Tolerance, WorkLimitScale",
             "BooleanOptions: ApproximateSection, CheckInsideOutInputs, CheckResult, CoincidentFaces, FuzzyTolerance, Parallel, ParallelVolumes, SectionCurvesOnFaces, Simplify, UseOrientedBoxes",
         ], [Of(typeof(ModelExtrudeOptions)), Of(typeof(ThinWall)), Of(typeof(ModelOffsetOptions)), Of(typeof(ModelRevolveOptions)), Of(typeof(ModelRibOptions)),

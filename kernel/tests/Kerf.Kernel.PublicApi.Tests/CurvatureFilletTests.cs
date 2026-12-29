@@ -1,0 +1,296 @@
+// Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
+
+using Kerf.Booleans;
+using Kerf.Construction;
+using Kerf.Fillets;
+using Kerf.Geometry;
+using Kerf.Healing;
+using Kerf.Measurement;
+using Kerf.Topology;
+
+namespace Kerf.Kernel.PublicApi.Tests;
+
+/// <summary>
+/// Curvature-continuous fillets (lane FSH, decisions 95401 to 95406). The volumes are closed forms of the section's own definition, integrated apart from Kerf
+/// (Gauss-Legendre and tanh-sinh, the weight to 40 digits), and agree with SolidCore's recorded ones for the same shapes.
+/// </summary>
+public class CurvatureFilletTests
+{
+    private static readonly FilletOptions Curved = new() { Section = FilletSection.Curvature };
+
+    // The section's area between square flat sides, per r², and its first moment about a side, per r³
+    private const double Area = 1 - Math.PI / 4, Moment = 0.04745596706549772;
+
+    private static Shape Box(double x0, double y0, double z0, double x1, double y1, double z1) => Primitives.Box(new Point3D(x0, y0, z0), new Point3D(x1, y1, z1)).Value.Shape;
+
+    private static Shape Cylinder(double r, double h, Point3D at, Direction3D axis, Direction3D x) => Primitives.Cylinder(r, h, new Frame3D(at, axis, x)).Value.Shape;
+
+    private static Shape Upright(double r, double h, double x, double y, double z) => Cylinder(r, h, new Point3D(x, y, z), Direction3D.UnitZ, Direction3D.UnitX);
+
+    private static Shape Fused(Shape a, Shape b) => BooleanOperations.Fuse(a, b).Value.Shape;
+
+    private static Shape Cut(Shape a, Shape b) => BooleanOperations.Cut(a, b).Value.Shape;
+
+    private static Shape Prism(double height, params (double X, double Y)[] corners) =>
+        Face.FromWire(Wire.Polygon([.. corners.Select(c => new Point3D(c.X, c.Y, 0))], closed: true).Value).Value.Extrude(new Vector3D(0, 0, height)).Value.Shape;
+
+    private static Edge EdgeAt(Shape shape, Point3D at) =>
+        Assert.Single(shape.AllEdges().Where(e => !e.IsDegenerate).DistinctBy(e => e, ShapeSame.Instance), e => MeasureOperations.Distance(e, ShapeFactory.VertexAt(at)).Value.Value < 1e-6);
+
+    private sealed class ShapeSame : IEqualityComparer<Edge>
+    {
+        public static readonly ShapeSame Instance = new();
+
+        public bool Equals(Edge x, Edge y) => x.IsSame(y);
+
+        public int GetHashCode(Edge obj) => obj.Oriented(Orientation.Forward).GetHashCode();
+    }
+
+    private static readonly double Half = Math.Sqrt(0.5);
+
+    private static (Shape Shape, Point3D At, double Radius, double Volume) Case(string name) => name switch
+    {
+        "box edge" => (Box(0, 0, 0, 40, 30, 20), new Point3D(20, 30, 20), 3, 23922.743338823),
+        "cube edge" => (Box(0, 0, 0, 20, 20, 20), new Point3D(20, 0, 10), 6, 7845.486677646),
+        "inside corner" => (Prism2(), new Point3D(5, 10, 5), 3, 7538.628330588),
+        "hole rim" => (Cut(Box(0, 0, 0, 40, 40, 10), Upright(5, 20, 20, 20, -5)), new Point3D(20 + 5 * Half, 20 + 5 * Half, 10), 1, 15207.561746435),
+        "boss root" => (Fused(Box(0, 0, 0, 60, 40, 10), Upright(8, 20, 30, 20, 0)), new Point3D(30 + 8 * Half, 20 + 8 * Half, 10), 2, 26056.152954784),
+        "angled ends" => (Prism(20, (0, 0), (40, 0), (30, 20), (10, 20)), new Point3D(20, 0, 20), 5, 11791.330159265),
+        "into a cylinder" => (Fused(Box(0, -5, 0, 40, 5, 15), Upright(10, 30, 0, 0, 0)), new Point3D(25, 5, 15), 2, 13963.157561861),
+        "pipe on a plate" => (Fused(Box(0, 0, 0, 60, 40, 10), Cylinder(10, 60, new Point3D(0, 20, 16), Direction3D.UnitX, Direction3D.UnitY)), new Point3D(30, 28, 10), 2, 40307.8856312),
+        "to a touching cylinder" => (Fused(Box(0, 0, 0, 40, 16, 10), Upright(8, 20, 40, 8, 0)), new Point3D(20, 0, 10), 2, 9383.627243733),
+        _ => throw new ArgumentOutOfRangeException(nameof(name)),
+    };
+
+    private static Shape Prism2()
+    {
+        Shape l = Prism(20, (0, 0), (40, 0), (40, 5), (5, 5), (5, 40), (0, 40)); // in x and y, 20 up: laid so that up is z
+        return l.Moved(Placement.FromFrame(new Frame3D(new Point3D(0, 20, 0), -Direction3D.UnitY, Direction3D.UnitX)));
+    }
+
+    public static TheoryData<string> Cases =>
+        ["box edge", "cube edge", "inside corner", "hole rim", "boss root", "angled ends", "into a cylinder", "pipe on a plate", "to a touching cylinder"];
+
+    private static Shape Built(Shape shape, double expected, Result<ShapeWithHistory<Shape>> result, int rounds = 1)
+    {
+        Assert.True(result.IsSuccess, string.Join("; ", result.Diagnostics.Select(static d => d.Message)));
+        Shape made = result.Value.Shape;
+        Assert.True(made.Validate().IsValid);
+        Assert.Equal(expected, made.IntegrateVolume(new MassOptions { Tolerance = 1e-10 }).Value, 1e-9 * expected);
+        Diagnostic[] said = [.. result.Diagnostics.Where(static d => d.Code == FilletDiagnostics.RoundMeasured)];
+        Assert.Equal(rounds, said.Length);
+        foreach (Diagnostic one in said)
+        {
+            Assert.True(one.TryGetValue("deviation", out double off) && off < 1e-7);
+            Assert.True(one.TryGetValue("curvature-deviation", out double bend) && bend < 1e-7);
+            Assert.InRange(Joined(made, (Face)Assert.Single(one.Shapes)), 0, 1e-7);
+        }
+        return made;
+    }
+
+    // The largest difference in normal curvature across the edges where the round meets a face smoothly, both faces' own; there are two such edges
+    private static double Joined(Shape solid, Face round)
+    {
+        static (double Bend, Vector3D Normal) Bending(Face face, Edge edge, double t, Vector3D along)
+        {
+            FaceSurface surface = face.ToSurface().Value;
+            Point2D uv = edge.CurveOnFace(face).Value!.Value.Curve.Evaluate(t);
+            SurfaceDerivatives d = surface.Derivatives(uv.X, uv.Y, 2);
+            Vector3D n = surface.Normal(uv.X, uv.Y).ToVector(), across = n.Cross(along);
+            Vector3D du = d.DerivativeU, dv = d.DerivativeV;
+            double e = du.Dot(du), f = du.Dot(dv), g = dv.Dot(dv), det = e * g - f * f, p = across.Dot(du), q = across.Dot(dv);
+            double a = (p * g - q * f) / det, b = (q * e - p * f) / det;
+            return ((d.DerivativeUU * (a * a) + d.DerivativeUV * (2 * a * b) + d.DerivativeVV * (b * b)).Dot(n) / across.Dot(across), n);
+        }
+        double worst = 0;
+        int smooth = 0;
+        foreach (Edge edge in ((Shape)round).AllEdges())
+        {
+            Face[] others = [.. solid.AllFaces().Where(f => !f.IsSame(round) && ((Shape)f).AllEdges().Any(e => e.IsSame(edge)))];
+            if (others is not [var other])
+            {
+                continue;
+            }
+            EdgeCurve curve = edge.ToCurve();
+            double largest = 0;
+            bool tangent = true;
+            for (int k = 1; k < 8; k++)
+            {
+                double t = curve.Range.Minimum + (curve.Range.Maximum - curve.Range.Minimum) * k / 8;
+                Vector3D along = curve.Derivative(t, 1).Normalized();
+                (double here, Vector3D n) = Bending(round, edge, t, along);
+                (double there, Vector3D m) = Bending(other, edge, t, along);
+                tangent &= n.Cross(m).Magnitude < 1e-7;
+                largest = Math.Max(largest, Math.Abs(here - there));
+            }
+            if (tangent)
+            {
+                smooth++;
+                worst = Math.Max(worst, largest);
+            }
+        }
+        Assert.Equal(2, smooth);
+        return worst;
+    }
+
+    private static Diagnostic Refused(Result<ShapeWithHistory<Shape>> result, string says)
+    {
+        Assert.True(result.IsFailure, "it built");
+        Assert.Equal(FilletDiagnostics.SectionNotBuilt, result.Error!.Code);
+        Assert.Contains(says, result.Error.Message, StringComparison.Ordinal);
+        Assert.Contains("circular", result.Error.Message, StringComparison.Ordinal);
+        return result.Error;
+    }
+
+    [Theory]
+    [MemberData(nameof(Cases))]
+    public void The_volume_is_the_closed_form_and_the_curvature_the_faces_own(string name)
+    {
+        (Shape shape, Point3D at, double radius, double volume) = Case(name);
+        Edge edge = EdgeAt(shape, at);
+        Shape made = Built(shape, volume, shape.Fillet([edge], radius, Curved));
+        Assert.Equal(shape.Fillet([edge], radius).Value.Shape.AllFaces().Length, made.AllFaces().Length);
+        Built(shape, volume, shape.Fillet([edge.Reversed()], radius, Curved));
+        Built(shape, volume, shape.Fillet([new EdgeFillet(edge, radius)], Curved));
+    }
+
+    [Theory]
+    [InlineData("box edge", 1e3)]
+    [InlineData("boss root", 1e5)]
+    [InlineData("into a cylinder", 1e6)]
+    [InlineData("to a touching cylinder", 1e3)]
+    [InlineData("to a touching cylinder", 1e6)]
+    public void Far_away_and_turned_it_is_the_same(string name, double far)
+    {
+        (Shape shape, Point3D at, double radius, double volume) = Case(name);
+        int which = shape.AllEdges().ToList().FindIndex(e => e.IsSame(EdgeAt(shape, at)));
+        Shape there = shape.Moved(Placement.Translation(0.61 * far, -0.7 * far, 0.38 * far) * Placement.Rotation(Angle.FromDegrees(23), Angle.FromDegrees(41), Angle.FromDegrees(67)));
+        Built(there, volume, there.Fillet([there.AllEdges()[which]], radius, Curved));
+    }
+
+    [Fact]
+    public void Several_edges_that_do_not_meet_in_either_order()
+    {
+        Shape box = Box(0, 0, 0, 40, 30, 20);
+        Edge[] uprights = [EdgeAt(box, new Point3D(0, 0, 10)), EdgeAt(box, new Point3D(40, 0, 10)), EdgeAt(box, new Point3D(40, 30, 10)), EdgeAt(box, new Point3D(0, 30, 10))];
+        Built(box, 24000 - 4 * 20 * 25 * Area, box.Fillet(uprights, 5, Curved), rounds: 4);
+        Built(box, 24000 - 4 * 20 * 25 * Area, box.Fillet(uprights.Reverse(), 5, Curved), rounds: 4);
+        Built(box, 24000 - 20 * (25 + 49) * Area, box.Fillet([new EdgeFillet(uprights[0], 5), new EdgeFillet(uprights[2], 7)], Curved), rounds: 2);
+        Shape plate = Case("hole rim").Shape;
+        Edge[] rims = [EdgeAt(plate, new Point3D(20 + 5 * Half, 20 + 5 * Half, 0)), EdgeAt(plate, new Point3D(20 + 5 * Half, 20 + 5 * Half, 10))];
+        Built(plate, 16000 - 250 * Math.PI - 4 * Math.PI * (5 * Area + Moment), plate.Fillet(rims, 1, Curved), rounds: 2);
+    }
+
+    [Theory]
+    [InlineData(0.5)]
+    [InlineData(0.999)]
+    [InlineData(1 - 1e-6)]
+    public void Up_to_the_largest_size(double share)
+    {
+        Shape box = Box(0, 0, 0, 40, 30, 20), plate = Case("hole rim").Shape, boss = Case("boss root").Shape;
+        double r = 20 * share, h = 10 * share, b = 8 * share;
+        Built(box, 24000 - 40 * r * r * Area, box.Fillet([EdgeAt(box, new Point3D(20, 30, 20))], r, Curved));
+        Built(plate, 16000 - 250 * Math.PI - 2 * Math.PI * (5 * Area * h * h + Moment * h * h * h), plate.Fillet([EdgeAt(plate, new Point3D(20 + 5 * Half, 20 + 5 * Half, 10))], h, Curved));
+        Built(boss, 24000 + 640 * Math.PI - 2 * Math.PI * (8 * Area * b * b - Moment * b * b * b), boss.Fillet([EdgeAt(boss, new Point3D(30 + 8 * Half, 20 + 8 * Half, 20))], b, Curved));
+    }
+
+    [Fact]
+    public void At_the_largest_size_and_past_it_is_refused()
+    {
+        Shape box = Box(0, 0, 0, 40, 30, 20), plate = Case("hole rim").Shape;
+        Edge edge = EdgeAt(box, new Point3D(20, 30, 20)), rim = EdgeAt(plate, new Point3D(20 + 5 * Half, 20 + 5 * Half, 10));
+        Refused(box.Fillet([edge], 20, Curved), "uses up a face");
+        Refused(plate.Fillet([rim], 10, Curved), "uses up a face");
+        Refused(box.Fillet([edge], 20.001, Curved), "comes with a warning");
+        Assert.Equal(FilletDiagnostics.TooLarge, plate.Fillet([rim], 10.001, Curved).Error!.Code);
+    }
+
+    [Fact]
+    public void What_is_not_built_yet_says_so()
+    {
+        Shape box = Box(0, 0, 0, 40, 30, 20);
+        Edge front = EdgeAt(box, new Point3D(20, 0, 20)), side = EdgeAt(box, new Point3D(40, 15, 20)), up = EdgeAt(box, new Point3D(40, 0, 10));
+        Assert.Equal(3, Refused(box.Fillet([front, side, up], 3, Curved), "edges asked meet at (40, 0, 20)").Shapes.Length);
+        Refused(box.Fillet([front, side], 3, Curved), "edges asked meet at");
+        Refused(box.Fillet([new EdgeFillet(front, 2, 4)], Curved), "a radius that varies");
+        Shape cone = Primitives.Cone(10, 5, 10).Value.Shape;
+        Refused(cone.Fillet([cone.AllEdges().First(e => e.ToCurve().TryGetCircle(out Circle3D c) && Math.Abs(c.Origin.Z - 10) < 1e-9)], 1, Curved), "neither flat nor a cylinder");
+
+        // A bar cut by a flat, the ball inside it, and two bars side by side
+        Shape bar = Cut(Upright(8, 25, 0, 0, 0), Box(-20, -20, -1, 20, 0, 26)), bars = Fused(Upright(8, 25, 0, 0, 0), Upright(6, 25, 10, 0, 0));
+        Refused(bar.Fillet([EdgeAt(bar, new Point3D(8, 0, 12))], 1, Curved), "pass through a face beside the edge close to its contact");
+        double x = (100 + 64 - 36) / 20.0;
+        Refused(bars.Fillet([EdgeAt(bars, new Point3D(x, Math.Sqrt(64 - x * x), 12))], 1, Curved), "between two cylinders");
+
+        // SolidCore's front then side: the edge runs on along the first round
+        Shape rounded = box.Fillet([front], 3).Value.Shape;
+        Refused(rounded.Fillet([EdgeAt(rounded, new Point3D(40, 15, 20))], 3, Curved), "continues tangentially into another");
+        Assert.ThrowsAny<ArgumentOutOfRangeException>(() => new FilletOptions { Section = (FilletSection)2 });
+    }
+
+    /// <summary>The section passes inside the arc in its middle and outside it near the contacts: a hole in either place would be cut into, or filled, without a word.</summary>
+    [Theory]
+    [InlineData(1.8738, 0.05, true)] // under the middle, clear of the section by 0.0375
+    [InlineData(1.8385, 0.05, false)] // cut into by the section alone
+    [InlineData(1.8031, 0.05, false)] // wholly between the two
+    public void A_hole_between_the_two_sections_is_refused(double depth, double radius, bool builds)
+    {
+        Shape box = Box(0, 0, 0, 40, 30, 20);
+        foreach (Shape tool in new[]
+        {
+            Cylinder(radius, 60, new Point3D(-5, depth, 20 - depth), Direction3D.UnitX, Direction3D.UnitY),
+            Cylinder(radius, 5, new Point3D(15, depth, 20 - depth), Direction3D.UnitX, Direction3D.UnitY),
+            Primitives.Sphere(radius, new Frame3D(new Point3D(20, depth, 20 - depth), Direction3D.UnitX, Direction3D.UnitY)).Value.Shape,
+        })
+        {
+            Shape part = Cut(box, tool);
+            Edge edge = EdgeAt(part, new Point3D(39, 0, 20));
+            Result<ShapeWithHistory<Shape>> circular = part.Fillet([edge], 6), made = part.Fillet([edge], 6, Curved);
+            Assert.DoesNotContain(circular.Diagnostics, static d => d.Severity == Severity.Warning);
+            if (builds)
+            {
+                Built(part, part.IntegrateVolume(new MassOptions { Tolerance = 1e-10 }).Value - 40 * 36 * Area, made);
+            }
+            else
+            {
+                Refused(made, "within the space between");
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(5, 0.05)]
+    [InlineData(4, 0.3)]
+    public void A_hole_the_circular_round_takes_off_and_this_one_would_not_is_refused(double y, double depth)
+    {
+        Shape part = Cut(Box(0, 0, 0, 40, 30, 20), Cylinder(0.02, 60, new Point3D(-5, y, 20 - depth), Direction3D.UnitX, Direction3D.UnitY));
+        Edge edge = EdgeAt(part, new Point3D(39, 0, 20));
+        Assert.Equal(24000 - 40 * 36 * Area, part.Fillet([edge], 6).Value.Shape.IntegrateVolume().Value, 1e-4);
+        Refused(part.Fillet([edge], 6, Curved), "within the space between");
+    }
+
+    [Fact]
+    public void A_post_the_circular_round_swallows_and_this_one_would_not_is_refused()
+    {
+        Shape part = Fused(Prism2(), Box(5 + 4.98, 8, 4, 5 + 5.02, 12, 5.05));
+        Edge edge = EdgeAt(part, new Point3D(5, 1, 5));
+        Assert.True(part.Fillet([edge], 6).IsSuccess);
+        Refused(part.Fillet([edge], 6, Curved), "within the space between");
+    }
+
+    [Fact]
+    public void Its_history_names_the_round_and_a_circular_fillet_is_as_it_was()
+    {
+        (Shape shape, Point3D at, double radius, _) = Case("box edge");
+        Edge edge = EdgeAt(shape, at);
+        ShapeWithHistory<Shape> made = shape.Fillet([edge], radius, Curved).Value;
+        Shape round = Assert.Single(made.History.Generated(edge), static s => s.Type == ShapeKind.Face);
+        Assert.Contains(made.Shape.AllFaces(), f => f.IsSame(round));
+        Assert.True(made.History.IsRemoved(edge));
+        foreach (Face face in shape.AllFaces())
+        {
+            Assert.True(made.History.Modified(face).Count == 1 || made.Shape.AllFaces().Any(f => f.IsSame(face)));
+        }
+        Assert.DoesNotContain(shape.Fillet([edge], radius, new FilletOptions { Section = FilletSection.Circular }).Diagnostics, static d => d.Code == FilletDiagnostics.RoundMeasured);
+    }
+}

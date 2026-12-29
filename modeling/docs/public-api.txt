@@ -503,6 +503,7 @@ public enum Kerf.Modeling.FigureReference
   Boundary = 1
   Curves = 2
   RollingBall = 3
+  Section = 4
 public class Kerf.Modeling.FilletPolyline : BaseWireObject, IEquatable<ModelShape>, IShape, IShape1D, IShape3D
   public FilletPolyline(IEnumerable<Point3D> points, IEnumerable<double> radii, bool close = false)
   public FilletPolyline(IEnumerable<Point3D> points, double radius, bool close = false)
@@ -875,6 +876,7 @@ public sealed record Kerf.Modeling.ModelExtrudeOptions : IEquatable<ModelExtrude
   public static ModelExtrudeOptions Default { get; }
 public sealed record Kerf.Modeling.ModelFilletOptions : IEquatable<ModelFilletOptions>
   public ModelFilletOptions()
+  public FilletSection Section { get; init; }
   public double? Tolerance { get; init; }
   public static ModelFilletOptions Default { get; }
 public sealed class Kerf.Modeling.ModelHistory
