@@ -317,6 +317,12 @@ internal static class WarningLog
     /// </summary>
     internal static void CannotCross(string reason, double least, double most) => State(s => s.CannotCross = new(reason, least, most));
 
+    /// <summary>
+    /// The step running asked itself whether two faces of a solid it made cross, and none do (<paramref name="passed"/>): where what it gives
+    /// has the very same faces, the outermost step needn't ask again.
+    /// </summary>
+    internal static void AskedCrossing(Shape solid, Kerf.Healing.GeneralCheck passed) => State(s => s.Uncrossed.Add((solid, passed)));
+
     /// <summary>The step an object was made in, null outside any.</summary>
     internal readonly record struct Place(StepToken? Step);
 

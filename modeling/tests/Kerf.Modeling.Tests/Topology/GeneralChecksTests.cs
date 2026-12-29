@@ -903,6 +903,33 @@ public class GeneralChecksTests
         Assert.Contains(loose.Diagnostics, d => d.Code == DiagnosticCode.ToleranceGrown);
     }
 
+    // A step that asks of the solid it chooses whether its faces cross isn't asked again of that one, but is of any other (kernel decision 88806)
+    [Fact]
+    public void A_crossing_the_step_asked_of_itself_isnt_asked_again_of_the_same_solid()
+    {
+        Shape mine = Box(), other = new Box(5, 5, 5).Shape;
+        var passed = ResultChecks.CheckResult(mine, []).Single(c => c.Code == DiagnosticCode.FacesCross) with { Reason = "asked by the step" };
+        Assert.Equal(CheckOutcome.Passed, passed.Outcome);
+        using var log = WarningLog.Open();
+        WarningLog.AskedCrossing(mine, passed);
+        string Said(Shape shape) => GeneralChecks.Of(shape, log).Passed.Single(c => c.Code == passed.Code.Value).Note;
+        Assert.Equal("asked by the step", Said(mine));
+        Assert.Equal("asked by the step", Said(Compound.Create([mine])));
+        Assert.NotEqual("asked by the step", Said(other));
+        Assert.NotEqual("asked by the step", Said(Compound.Create([mine, other])));
+        Assert.NotEqual("asked by the step", Said(mine.Moved(Placement.Translation(1, 0, 0))));
+    }
+
+    // Cleaned with nothing to merge, a solid keeps its very faces, or the sheet Thicken asked of would be asked again
+    [Fact]
+    public void A_solid_with_nothing_to_clean_keeps_its_faces()
+    {
+        // A can without its lid
+        var walls = new Cylinder(10, 20).Faces().Where(f => f.Center().Z < 9).ToArray();
+        Shape solid = Thicken(Kerf.Topology.Shell.Create(walls), 1, new() { Clean = false }).Value.Shape.Solids()[0];
+        Assert.True(new HashSet<Face>(solid.SubShapes<Face>(), ShapeComparer<Face>.Same).SetEquals(ShapeTransforms.Clean(solid).Shape.SubShapes<Face>()));
+    }
+
     // ---- The kernel's own ----
 
     [Fact]

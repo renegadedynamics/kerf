@@ -477,6 +477,9 @@ internal sealed class AssuranceStatements
     /// <summary>Why no two faces of what the step makes can cross, so that they needn't be looked for; null where they must be.</summary>
     internal GeneralChecks.Plain? CannotCross { get; set; }
 
+    /// <summary>The solids the step asked whether two of their faces cross, with the check, which each passed.</summary>
+    internal List<(Shape Solid, Kerf.Healing.GeneralCheck Passed)> Uncrossed { get; } = [];
+
     /// <summary>Whether the step read its shape from a file.</summary>
     internal bool FromFile { get; set; }
 
@@ -519,12 +522,15 @@ internal sealed class AssuranceStatements
         Faces.AddRange(more.Faces);
         Checks.AddRange(more.Checks);
         Tolerances.AddRange(more.Tolerances);
+        Uncrossed.AddRange(more.Uncrossed);
     }
 
     /// <summary>These, their faces moved by <paramref name="by"/>.</summary>
     internal AssuranceStatements Moved(Passage by)
     {
         var moved = Copy();
+        for (int i = 0; i < moved.Uncrossed.Count; i++)
+            moved.Uncrossed[i] = moved.Uncrossed[i] with { Solid = Relocation.Of(moved.Uncrossed[i].Solid, by) };
         for (int i = 0; i < moved.Faces.Count; i++)
         {
             var f = moved.Faces[i];
@@ -544,6 +550,7 @@ internal sealed class AssuranceStatements
         copy.Faces.AddRange(Faces);
         copy.Checks.AddRange(Checks);
         copy.Tolerances.AddRange(Tolerances);
+        copy.Uncrossed.AddRange(Uncrossed);
         return copy;
     }
 

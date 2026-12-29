@@ -109,7 +109,10 @@ internal static class GeneralChecks
         // A file is its own input: what is wrong in it was so before, so it is said and never refused
         var inputs = fromFile ? [shape] : log.InputShapes;
         var uncrossed = SkipsNothing.Value ? null : log.Stated?.CannotCross ?? NotNeeded(held, DiagnosticCode.FacesCross);
-        var checks = ResultChecks.CheckResult(shape, inputs, cannotCross: uncrossed is not null, Cancellation.Current);
+        var asked = SkipsNothing.Value || uncrossed is not null ? null : Asked(shape, log);
+        var checks = ResultChecks.CheckResult(shape, inputs, cannotCross: uncrossed is not null || asked is not null, Cancellation.Current);
+        if (asked is not null)
+            checks = [.. checks.Select(c => c.Code == DiagnosticCode.FacesCross ? asked : c)];
         if (checks.IsEmpty)
             return new(shape, [], NoFaces, [], null);
         var passed = ImmutableArray.CreateBuilder<AssuranceCheck>();
@@ -153,6 +156,28 @@ internal static class GeneralChecks
         }
         not.Add(AtMeshing);
         return new(shape, passed.ToImmutable(), not.ToImmutable(), warnings.ToImmutable(), refusal);
+    }
+
+    // The step's own answer that no two faces cross, where it asked it of the solids it gives, and it gives nothing else; null otherwise. A solid is
+    // known by its faces, all it is asked of: a clean-up that merges none gives a new solid of the same ones. Of several, the one least sure
+    private static GeneralCheck? Asked(Shape shape, WarningLog.Collector log)
+    {
+        if (log.Stated?.Uncrossed is not { Count: > 0 } known)
+            return null;
+        GeneralCheck? least = null;
+        int faces = 0;
+        foreach (var solid in shape.Solids())
+        {
+            var own = Faces(solid);
+            if (known.Find(k => own.SetEquals(Faces(k.Solid))).Passed is not { } passed)
+                return null;
+            faces += own.Count;
+            if (least is null || passed.Basis > least.Basis)
+                least = passed;
+        }
+        return faces == Faces(shape).Count ? least : null;
+
+        static HashSet<Face> Faces(Shape of) => new(of.SubShapes<Face>(), ShapeComparer<Face>.Same);
     }
 
     // Whether the step's own warnings say it already, or its inputs' do: of a fault, only where it is the very one they had

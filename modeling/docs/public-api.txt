@@ -1272,6 +1272,7 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode TaperNotOffset { get; }
   public static DiagnosticCode TextFailed { get; }
   public static DiagnosticCode ThickenCornerNotJoined { get; }
+  public static DiagnosticCode ThickenCornerRounded { get; }
   public static DiagnosticCode ThickenFailed { get; }
   public static DiagnosticCode ThickenSideUnclear { get; }
   public static DiagnosticCode ThinWallFailed { get; }

@@ -130,7 +130,9 @@ public class ConcurrentQueriesTests
                     .Select(f => "Kerf.Modeling.PatchBuilder+Run." + f)]),
         ("The working of one check of a patch's surface, for folds and crossings, held only by that call (decisions 84306, 84308).",
             ["Kerf.Modeling.PatchBuilder+Sheets.<Nearest>k__BackingField", .. new[] { "_lowU", "_highU", "_lowV", "_highV" }
-                    .Select(f => "Kerf.Modeling.PatchBuilder+Pieces+Fans." + f)]));
+                    .Select(f => "Kerf.Modeling.PatchBuilder+Pieces+Fans." + f)]),
+        ("A sheet of one thickening as it is joined and checked, held only by that call, on its thread (decision 88806).",
+            [.. new[] { "Cleaned", "Uncrossed" }.Select(f => $"Kerf.Modeling.ThickenSheets+Sheet.<{f}>k__BackingField")]));
 
     private static Dictionary<string, string> Accept(params (string Why, string[] Fields)[] groups) =>
         groups.SelectMany(g => g.Fields.Select(f => (Field: f, g.Why))).ToDictionary(p => p.Field, p => p.Why);

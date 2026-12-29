@@ -61,6 +61,16 @@ public class LooseInputTests
                               static d => d.Code == BooleanDiagnostics.LooseInput);
     }
 
+    // Tried again with a fuzzy value of 0.02, over a hundredth of the size, which a limit on that value refused for a while (decision 88405)
+    [Fact]
+    public void A_small_loose_input_is_still_tried_with_ten_times_its_tolerance()
+    {
+        Shape other = new MakeBox(new Point3D(0, 0.004, 0.5), 0.6, 0.997, 1).Shape();
+        Result<ShapeWithHistory<Shape>> common = BooleanOperations.Intersect([Loosened(Box(0, 1, 1, 1), 0.002)], [Loosened(other, 0.002)]);
+        Assert.True(common.IsSuccess, common.Error?.Message);
+        Assert.Equal(0.6 * 0.5 * 0.998, common.Value.Shape.IntegrateVolume().Value, 0.002);
+    }
+
     // A common larger than its inputs by 40%, past the margin of size (0.1) and past what the loose tolerance reaches (its edges'
     // tubes and vertices' balls, 0.5 loose, 98 of volume): it was passed, and now fails, as only that tolerance could excuse it
     [Fact]

@@ -47,8 +47,8 @@ area and the test doesn't look inside it.
 | Sweeps | Sweep types and checks |
 | Tapers | Tapered extrusions and their outlines |
 | Exchange | Importers, exporters, DXF, meshes |
-| Operations | Generic, part, sketch and hole operations, and their options |
-| Fillets and shells | Fillet and offset shorthands, wire fillets, shell checks, thickening |
+| Operations | Generic, part, sketch and hole operations, thickening, and their options |
+| Fillets and shells | Fillet and offset shorthands, wire fillets, shell checks |
 | Build | Lists of placements |
 
 Each is a folder of `modeling/src/Kerf.Modeling` (`FilletsAndShells` for Fillets and shells), and a new file goes in the
@@ -62,7 +62,7 @@ arithmetic (142).
 |---|---|---|
 | Folder | `kernel/tests/Kerf.Kernel.PublicApi.Tests/Areas/` | `modeling/tests/Kerf.Modeling.Tests/Areas/` |
 | The map: areas in order (**lowest at the top**), and what is in each | `ModelingAlgorithms.areas.txt` | `Modeling.areas.txt` |
-| Today's links against the order | `ModelingAlgorithms.wrong-links.txt` (21) | `Modeling.wrong-links.txt` (142) |
+| Today's links against the order | `ModelingAlgorithms.wrong-links.txt` (21) | `Modeling.wrong-links.txt` (140) |
 
 Under each `area` in a map:
 

@@ -226,7 +226,7 @@ internal static class EdgeCrossings
 
                 // The exact distance from an edge to a face takes longer than the two faces' intersection, up to 50 ms for a circle and a round
                 // wall about its axis: asked last, of a crossing found
-                if (CrossInside(face, other, context) is { } point && from.Any(Near))
+                if (CrossInside(face, other, context) is { } point && from.Any(Near) && !Overlapped(face, other, from, point))
                 {
                     return new Crossing(default, default, point, false, Face: face, Other: other);
                 }
@@ -235,6 +235,23 @@ internal static class EdgeCrossings
         return null;
 
         Piece Whole(Face face) => pieces.TryGetValue(face, out Piece? known) ? known : pieces[face] = Piece.Of(face);
+
+        // Whether the other face is another solid's, in a compound, and lay in the solid blended there all along: that overlap is the caller's (decision 88408)
+        bool Overlapped(Face face, Face other, int[] from, Point3D point)
+        {
+            if (result.AllSolids().Any(s => Has(s, face) && Has(s, other)))
+            {
+                return false;
+            }
+            return input.AllSolids().Where(s => !from.Any(i => Has(s, faces[i].Face))).Any(s =>
+            {
+                var classifier = new Kerf.Engine.Classification.SolidClassifier(s);
+                classifier.Perform(point, Math.Max(Tool.Tolerance(face), Tool.Tolerance(other)));
+                return classifier.State() is Containment.In or Containment.On;
+            });
+
+            static bool Has(Shape solid, Face face) => solid.AllFaces().Any(f => f.IsSame(face));
+        }
 
         // The edges blended whose reach a face of the input may be within, by the boxes of their pieces and its, but those it ends where they do
         (Edge Edge, double Reach)[] Candidates(int i)
