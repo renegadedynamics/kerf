@@ -604,4 +604,20 @@ public class FilletTightCornersTests
         Assert.False(made.IsSuccess);
         Assert.Contains(made.Diagnostics, d => d.Message.Contains(why, StringComparison.Ordinal));
     }
+
+    [Theory]
+    [InlineData(3, false, true)]
+    [InlineData(3, true, false)]
+    [InlineData(0.3, false, false)]
+    public void A_collapsed_round_that_runs_on_over_a_sharp_join_says_so(double degrees, bool all, bool said)
+    {
+        // The far side of a plate asked for: the chain goes round by the tight corners, and on over two bends to the edge between them
+        double down = 15 * Math.Tan(degrees * Math.PI / 180);
+        (double X, double Y)[] p = [(0, 0), (15, -down), (25, -down), (40, 0), (40, 30), (0, 30)];
+        double[] r = [2, 0, 0, 2, 2, 2];
+        Shape plate = Prism(p, r, 0, 12);
+        Result<ShapeWithHistory<Shape>> made = plate.Fillet(At(plate, 12, all ? null : static q => q.Y > 29.9), 5, Collapse);
+        Right(plate, made, -Rounds(p, r, 5));
+        Assert.Equal(said ? ["fillet.runs-on"] : [], made.Diagnostics.Select(static d => d.Code.ToString()));
+    }
 }
