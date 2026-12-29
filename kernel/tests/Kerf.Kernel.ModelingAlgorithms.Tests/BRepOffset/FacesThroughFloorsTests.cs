@@ -216,13 +216,14 @@ public class FacesThroughFloorsTests
         Assert.Equal((40 * 20 - lean * 200) * 30 + 4.98 * 7 * 2, Volume(made.Value.Shape), 0.001);
     }
 
-    // Three feet round a pin in their middle, which no line through it meets on both sides: the feet leave no way out from between them, and the
-    // pin went in with them (22285.43031, valid and without a word) or is refused
+    // Three feet round a pin in their middle. The pin isn't picked and the feet's ends don't reach it: it stays as long as it was, as a post in a tray
+    // does when the rim goes down past its top (decision 88309, which withdraws 88308's ruling that the pin counts as between the feet and is cut
+    // flush with them, 22282.60288). The feet lose 3 * 16 * 1.5 and nothing else changes
     [Theory]
     [InlineData(0, 0)]
     [InlineData(0, 3)]
     [InlineData(4, -3)]
-    public void A_pin_with_three_feet_round_it_does_not_stand_out_past_them(double y, double z)
+    public void A_pin_with_three_feet_round_it_stays_when_the_feet_are_shortened(double y, double z)
     {
         Shape floor = Box(-20, -15, -10, 17, 15, 10), pin = Round(new Point3D(10, y, z), Direction3D.UnitX, 1.5);
         pin = pin.Intersect(Box(10, -15, -10, 18.9, 15, 10)).Value.Shape;
@@ -230,7 +231,8 @@ public class FacesThroughFloorsTests
             .Aggregate(floor, static (s, foot) => s.Fuse(foot).Value.Shape).AllSolids().Single();
         Assert.Equal(22357.43031, Volume(part), 0.001);
         Result<ShapeWithHistory<Shape>> made = part.OffsetFaces(Walls(part), -1.5);
-        Assert.True(made.IsFailure || Math.Abs(Volume(made.Value.Shape) - 22282.60288) < 0.001, "wrong");
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Equal(22357.43031 - 3 * 16 * 1.5, Volume(made.Value.Shape), 0.001);
     }
 
     // A shaft's two lands, on one cone, drafted out about its foot. The groove between them widens as it goes up, and carried on it comes out at

@@ -368,7 +368,7 @@ public static partial class OffsetOperations
 
         // Each way of moving them in turn, until one's solid passes every check. What stopped the last is what's said, with what stopped
         // the one before it that kept the solid's faces and edges
-        (string Why, IEnumerable<Shape> Shapes)? stopped = null;
+        (string Why, IEnumerable<Shape> Shapes)? stopped = null, judged = null;
         string? inPlace = null;
         foreach ((MoveWay way, SharpMove? made, string? why, int of) in Ways(sharp, images, distance, anew, budget, range))
         {
@@ -389,9 +389,11 @@ public static partial class OffsetOperations
             // Why it couldn't be made as what the faces pass through says least of what is wrong with the move
             stopped = way == MoveWay.Through && stopped is not null ? stopped : problem;
             inPlace = way == MoveWay.InPlace ? problem.Value.Why : inPlace;
+            // (a solid that was made and isn't what the rule gives says most: what the move would do, not how a way of making it failed)
+            judged = made is null && of == Unruly ? problem : judged;
         }
         (string last, IEnumerable<Shape> shapes) = stopped!.Value;
-        string all = inPlace is null || inPlace == last ? last : $"{last}; with the faces and edges it has, {inPlace}";
+        string all = judged is { } verdict ? verdict.Why : inPlace is null || inPlace == last ? last : $"{last}; with the faces and edges it has, {inPlace}";
         // (stopped, not shown wrong: said, so that the shape isn't blamed for it)
         return Refused(budget.RanOut is { } ran ? $"{all}; and whether it can be made by adding or taking away what the faces pass through isn't known: {ran}" : all, shapes);
     }
@@ -762,6 +764,9 @@ public static partial class OffsetOperations
         return null;
     }
 
+    // In place of a face's number, for a solid that was made and isn't what the rule of decision 88309 gives: all the faces' fault
+    private const int Unruly = -2;
+
     private static (SharpMove? Made, string? Why, int Of) Moved(Solid moved, History offsetting, Shape sharp, List<Face> images, double distance)
     {
         var movedFaces = new List<Face>();
@@ -779,9 +784,9 @@ public static partial class OffsetOperations
             }
             movedFaces.Add(inResult[0]);
         }
-        if (MovedThrough.Ledge(sharp, moved, [.. images.Select(i => (Face: i, To: MovedInPlace.SurfaceAt(i, distance))).Where(static i => i.To is not null).Select(static i => (i.Face, i.To!))]) is { } ledge)
+        if (MovedThrough.Judged(sharp, moved, [.. images.Select(i => (Face: i, To: MovedInPlace.SurfaceAt(i, distance))).Where(static i => i.To is not null).Select(static i => (i.Face, i.To!))], pull: null) is { } ledge)
         {
-            return (null, ledge, -1);
+            return (null, ledge, Unruly);
         }
         Face[] kept = [.. moved.AllFaces()];
         return (new SharpMove(moved, offsetting, [.. movedFaces], AreaOf(movedFaces),
