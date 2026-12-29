@@ -98,7 +98,11 @@ internal sealed class FlatFace
     {
         Vector3D off = new(Origin, point);
         CoordinateSystem at = _plane.CoordinateSystem;
-        _classifier ??= new FClass2d(_face, Tolerances.Linear);
-        return _classifier.Perform(new Point2D(off.Dot(new Vector3D(at.XDirection)), off.Dot(new Vector3D(at.YDirection)))) != Containment.Out;
+        // What is known of a face is shared between threads, and a classifier isn't safe to be
+        lock (_lines)
+        {
+            _classifier ??= new FClass2d(_face, Tolerances.Linear);
+            return _classifier.Perform(new Point2D(off.Dot(new Vector3D(at.XDirection)), off.Dot(new Vector3D(at.YDirection)))) != Containment.Out;
+        }
     }
 }

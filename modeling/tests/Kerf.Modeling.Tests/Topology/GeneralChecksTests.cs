@@ -414,17 +414,17 @@ public class GeneralChecksTests
     }
 
     // Narrow strips along a line, each turned about it from the one before and joined to it: every one's plane goes through all the
-    // others, and their boxes meet
+    // others, their boxes meet, and they pass so close that it takes many pieces to tell them apart
     private static Shape Fan()
     {
-        const int Strips = 340;
+        const int Strips = 380;
         var place = Placement.Rotation(Angle.FromDegrees(10), Angle.FromDegrees(40), Angle.FromDegrees(50)).Transform;
         var points = new List<Point3D>();
         var faces = new List<int[]>();
         for (int i = 0; i < Strips; i++)
         {
             (double y, double z) = (5 * Math.Cos(i * 0.02), 5 * Math.Sin(i * 0.02));
-            points.AddRange([place * new Point3D(0.01 * i, -y, -z), place * new Point3D(0.01 * i + 0.005, -y, -z), place * new Point3D(0.01 * i + 0.005, y, z), place * new Point3D(0.01 * i, y, z)]);
+            points.AddRange([place * new Point3D(1e-4 * i, -y, -z), place * new Point3D(1e-4 * i + 5e-5, -y, -z), place * new Point3D(1e-4 * i + 5e-5, y, z), place * new Point3D(1e-4 * i, y, z)]);
             int at = 4 * i;
             faces.Add([at, at + 1, at + 2, at + 3]);
             if (i < Strips - 1)
@@ -766,6 +766,41 @@ public class GeneralChecksTests
                         yield return ($"extruded ellipse {a} {b} {h}", () => Extrude(place * new Ellipse(a, b), h, new ModelExtrudeOptions { Clean = false }).Value, Math.PI * a * b * Math.Abs(h));
                     }
                 }
+        // Parts of turns, balls cut off level, pointed cones, and wedges with a flat top, a ridge or a point, leaning either way
+        foreach (var place in places)
+            foreach (double r in new[] { 0.1, 1, 7.3, 250, 1e4 })
+            {
+                foreach (double turn in new[] { 1, 17, 90, 179.5, 180, 181, 270, 359 })
+                {
+                    if (r * Math.Min(turn, 360 - turn) < 0.2)
+                        continue;
+                    var sweep = Angle.FromDegrees(turn);
+                    double share = turn / 360;
+                    yield return ($"part of a cylinder {r} {turn}", () => new Cylinder(r, 3, sweep, place), share * Math.PI * r * r * 3);
+                    yield return ($"part of a cone {r} {turn}", () => new Cone(r, 0.4 * r, 5, sweep, place), share * Math.PI * 5 / 3 * r * r * 1.56);
+                    yield return ($"part of a pointed cone {r} {turn}", () => new Cone(0, r, 2 * r, sweep, place), share * Math.PI * 2 / 3 * r * r * r);
+                    yield return ($"part of a ball {r} {turn}", () => new Sphere(r, sweepAngle: sweep, placement: place), share * 4 * Math.PI / 3 * r * r * r);
+                    yield return ($"part of a ring {r} {turn}", () => new Torus(r, 0.3 * r, majorAngle: sweep, placement: place), share * 2 * Math.PI * Math.PI * r * 0.09 * r * r);
+                }
+                yield return ($"pointed cone {r}", () => new Cone(r, 0, Math.Min(100 * r, 1e5), null, place), Math.PI * Math.Min(100 * r, 1e5) / 3 * r * r);
+                foreach ((double low, double high) in new[] { (-90.0, 0.0), (-30, 90), (0, 70), (-60, -40), (-80, 85), (20, 45) })
+                    foreach (double turn in new[] { 360.0, 60, 200 })
+                    {
+                        (double z0, double z1) = (Math.Sin(low * Math.PI / 180), Math.Sin(high * Math.PI / 180));
+                        yield return ($"part of a ball {r} {low} {high} {turn}", () => new Sphere(r, Angle.FromDegrees(low), Angle.FromDegrees(high), Angle.FromDegrees(turn), place),
+                                      turn / 360 * Math.PI * r * r * r * (z1 - z0 - (z1 * z1 * z1 - z0 * z0 * z0) / 3));
+                    }
+                foreach (double deep in new[] { 0.3 * r, 4, Math.Min(90 * r, 1e5) })
+                    foreach ((double x0, double x1, double z0, double z1) in new[] { (0.0, 1.0, 0.0, 1.0), (.2, .5, .2, .5), (0, 0, 0, 1), (.5, .5, 0, 1), (0, 1, 1, 1), (.4, .4, .7, .7), (-1, 3, -.5, .1), (1.5, 1.8, 0, 1), (-2, -2, .3, 2) })
+                    {
+                        (double w, double d) = (x1 - x0, z1 - z0);
+                        // None leans past ten to one
+                        if (r * Math.Max(Math.Max(Math.Abs(x0), Math.Abs(1 - x1)), Math.Max(Math.Abs(z0), Math.Abs(1 - z1))) > 10 * deep || r < 0.01 * deep)
+                            continue;
+                        yield return ($"wedge {r} {deep} {x0} {x1} {z0} {z1}", () => new Wedge(r, deep, r, (x0 * r, z0 * r), (x1 * r, z1 * r), place),
+                                      r * r * deep * (1 + (w - 1 + (d - 1)) / 2 + (w - 1) * (d - 1) / 3));
+                    }
+            }
         yield return ("the largest box", () => new Box(1e5, 1e5, 1e5), 1e15);
         yield return ("the largest ball", () => new Sphere(1e5), 4e15 * Math.PI / 3);
         yield return ("the largest cylinder", () => new Cylinder(1e5, 1e5), 1e15 * Math.PI);
@@ -819,8 +854,13 @@ public class GeneralChecksTests
         [
             ("a Boolean", new Box(1, 2, 3).Subtract(new Cylinder(0.2, 5)).Value),
             ("a tiny box", new Box(1e-4, 1, 1)), ("a huge ball", new Sphere(2e5)),
-            ("part of a cylinder", new Cylinder(5, 10, Angle.FromDegrees(90))),
-            ("part of a ball", new Sphere(5, Angle.FromDegrees(-30))),
+            ("a sliver of a cylinder", new Cylinder(5, 10, Angle.FromDegrees(0.5))), ("a cylinder almost closed", new Cylinder(5, 10, Angle.FromDegrees(359.5))),
+            ("a small cylinder's thin slice", new Cylinder(0.01, 10, Angle.FromDegrees(2))),
+            ("a needle", new Cone(0.005, 0, 10)), ("a ball cut near its pole", new Sphere(5, Angle.FromDegrees(-89.5))),
+            ("a slice of a ball", new Sphere(0.01, Angle.FromDegrees(10), Angle.FromDegrees(11))),
+            ("part of a ring's tube", new Torus(5, 1, Angle.FromDegrees(0), Angle.FromDegrees(90))),
+            ("a wedge almost a ridge", new Wedge(5, 5, 5, (2, 0), (2.0001, 5))), ("a wedge lying over", new Wedge(5, 1, 5, (20, 0), (25, 5))),
+            ("a blade", new Wedge(0.05, 10, 5, (0.02, 0), (0.02, 5))),
             ("a ring almost closed", new Torus(5, 4.9999)),
             ("a taper", Extrude(plate, 5, new ModelExtrudeOptions { Taper = Angle.FromDegrees(5) }).Value),
             ("both ways", Extrude(plate, 5, new ModelExtrudeOptions { BothDirections = true }).Value),
