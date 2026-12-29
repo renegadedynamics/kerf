@@ -57,7 +57,8 @@ internal static partial class FilletLimits
     /// <param name="Walled">Whether it runs out at a concave edge somewhere, against what stands there.</param>
     /// <param name="PerDistance">For a chamfer by an angle, the length on that face for each unit of its distance; otherwise nought.</param>
     /// <param name="OnReference">Whether the length is the chamfer's first, on its reference face.</param>
-    internal sealed record Narrow(Edge Edge, Face Face, int Spec, double Length, double Limit, Point3D From, Point3D To, Edge? Opposite, string What, bool Walled, double PerDistance, bool OnReference);
+    /// <param name="Both">Whether the face on the edge's other side runs out too, at the same place along it.</param>
+    internal sealed record Narrow(Edge Edge, Face Face, int Spec, double Length, double Limit, Point3D From, Point3D To, Edge? Opposite, string What, bool Walled, double PerDistance, bool OnReference, bool Both);
 
     /// <summary>What the faces beside a chamfer's edges have room for.</summary>
     /// <param name="Narrow">The first chamfer a face is too narrow for, with the most that fits; null where all have room.</param>
@@ -96,13 +97,25 @@ internal static partial class FilletLimits
             // Given by an angle, what the caller sets is the distance on the reference face
             limit = strip.PerDistance != 0 ? limit / strip.PerDistance : limit;
             var narrow = new Narrow(strip.Chart.EdgeAt((found.From + found.To) / 2), strip.Face, strip.Spec, asked, limit, strip.Chart.OnEdge(found.From), strip.Chart.OnEdge(found.To),
-                                    found.Opposite?.Chart.Edge, FaceSaid(neighbours, strip.Face), found.Walled, strip.PerDistance, strip.OnReference);
+                                    found.Opposite?.Chart.Edge, FaceSaid(neighbours, strip.Face), found.Walled, strip.PerDistance, strip.OnReference, found.Opposite is null && strips.Any(s => RunsOutBeside(s, found)));
             return new FaceRoom(narrow, walls, strips.Max(static s => s.Asked));
         }
         catch (Exception e) when (ExpectedFailures.Is(e) || Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e))
         {
             return null; // nothing is known of the faces then, and the chamfer goes on as it did
         }
+    }
+
+    // Whether the face on the edge's other side has run out as well somewhere along the stretch where this one has
+    private static bool RunsOutBeside(FaceStrip other, RunsOut found)
+    {
+        FaceChart own = found.Strip.Chart;
+        if (other == found.Strip || other.Face.IsSame(found.Strip.Face) || !other.Chart.Edge.IsSame(own.Edge) || other.Out(other.Asked - other.Tolerance) is not { } stretch)
+        {
+            return false;
+        }
+        const int places = 48;
+        return Enumerable.Range(0, places).Any(k => other.Chart.At(own.OnEdge(found.From + ((found.To - found.From) * (k + 0.5) / places))).Place is var place && place > stretch.From && place < stretch.To);
     }
 
     private static bool IsSymmetric(EdgeChamfer spec) => spec.Angle is null && (spec.SecondDistance ?? spec.Distance) == spec.Distance;
@@ -186,7 +199,10 @@ internal static partial class FilletLimits
         {
             int at = said.FindIndex(static d => d.Code == FilletDiagnostics.PastFaceEnd);
             (double value, string own) = SizeSaid(narrow);
-            Diagnostic warning = at >= 0 && own.Length == 0 ? said[at] : PastFaceEndWarning([narrow.Edge], value, "chamfer", "length", narrow.Limit);
+            bool saysBoth = at >= 0 && IsPastBoth(said[at]);
+            Diagnostic warning = at >= 0 && own.Length == 0 && (saysBoth || !narrow.Both) ? said[at]
+                : saysBoth || narrow.Both ? PastBothWarning([narrow.Edge], value, "chamfer", "length", narrow.Limit, sampled: false)
+                : PastFaceEndWarning([narrow.Edge], value, "chamfer", "length", narrow.Limit);
             warning = warning with { Message = $"{warning.Message}{own} {Where(narrow)}" };
             if (at >= 0)
             {

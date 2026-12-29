@@ -149,8 +149,12 @@ public class FilletLimitsTests
     {
         // It was only in the message's words (Swarf's request 14): "the most that fits is 10"
         Solid box = Solid.Box(10, 10, 10).Value;
-        Diagnostic above = box.Fillet([box.AllEdges()[0]], 11).Error!;
+        Diagnostic above = box.Fillet([box.AllEdges()[0]], 10.001).Error!;
         Assert.True(above.TryGetValue(DiagnosticValue.Limit, out double limit));
+        Assert.Equal(10, limit);
+        // Further past it the round is built past both faces (decision 88714), and its warning carries the number
+        Diagnostic past = Assert.Single(box.Fillet([box.AllEdges()[0]], 11).Diagnostics, d => d.Code == FilletDiagnostics.PastFaceEnd);
+        Assert.True(past.TryGetValue(DiagnosticValue.Limit, out limit));
         Assert.Equal(10, limit);
         // Where the size is the limit and can't be built yet, the limit is the size
         Diagnostic at = box.Fillet([box.AllEdges()[0]], 10 + 1e-8, new FilletOptions { SurfaceForm = FilletSurfaceForm.QuasiAngular }).Error!;

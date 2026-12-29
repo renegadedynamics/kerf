@@ -1858,13 +1858,16 @@ still be built past a face's end.
 **A fillet wider than a face beside its edge**, or a chamfer told to go on, runs past that face's end: on a straight edge between flat
 faces, where the face ends at an edge that turns away, it's the edge's round as if the face went on, cut where the part
 is, with the warning `fillet.past-face-end` (its `limit` the width that keeps the face). Past the ends of both faces at
-the same place along the edge it's the same, as if both went on, the warning saying it runs past both; the faces past
+the same place along the edge it's the same, as if both went on, the warning saying it runs past both (a fillet there was
+refused in 0.13.1); one that would leave a sliver there, under a hundredth of the narrower face across, is refused. The faces past
 their ends only at different places is past one at each. Past one or both, one that would take the whole of the
 section beside the corner at an end of the edge (the part's end) is refused. A notch under the round, a hole or one with a shelf or floor left in it, is the round less the notch, with
 no warning unless the round cuts into the notch's floor (`fillet.through-wall`), and refused where something stands
 proud of the faces there. A pocket whose near wall runs along the edge counts as the face's end: `fillet.past-face-end`,
 its limit the wall's distance from the edge, and for a chamfer `fillet.through-wall` too, as it opens the wall. (A chamfer is refused for a pocket only where the
-pocket takes more than half of its line, as above.)
+pocket takes more than half of its line, as above.) For a fillet the default
+will change in 0.15.0: the face's far edge will stay where it is, and today's way, where it moves in, will be an option. A wall wide enough at one end of the edge only
+(2 to 6 wide, radius 4, say) is rounded rightly all along, but without the warning.
 
 **A chamfer stops where its edge ends.** Where that is at a wall, the wall's surface ends it; between two walls, the one
 the edge runs into most squarely. Beside some walls it can't be stopped yet, as one that reaches less far down beside the
@@ -2044,8 +2047,8 @@ moved face (a cylinder, torus or sphere tangent to it and to one other face) kee
 the faces, and rounds the edge again at that radius with its fillet's checks. Every moved face is checked to lie at the
 distance from where it was, and the volume against what the moved faces' areas on the way account for. A face
 that meets a moved one tangentially and isn't such a round (a slot's round end beside its flat side) is refused, as is
-a round the fillet can't put back (past both its faces' ends) or a face moved through the solid, each saying which (a round
-past one face's end is put back as the fillet builds it there, with a `fillet.past-face-end` warning).
+a round the fillet can't put back or a face moved through the solid, each saying which (a round
+past one face's end, or both, is put back as the fillet builds it there, with a `fillet.past-face-end` warning).
 
 ```csharp
 // A 60 x 40 x 10 box with a boss of radius 10 on it, its foot rounded 2: the boss's wall out 1, the round following
