@@ -65,6 +65,13 @@ public static class FilletDiagnostics
     public static DiagnosticCode OffRound { get; } = new("fillet.off-round");
 
     /// <summary>
+    /// An error: the section asked (<see cref="FilletSection.Curvature"/>) isn't built on these edges, as where two of them meet at a corner, an edge runs on
+    /// tangentially into another, a radius varies, a face beside an edge is neither flat nor a cylinder, or something else of the part stands
+    /// in the round's way: <c>fillet.section-not-built</c>. The message says which, and whether a circular round builds there.
+    /// </summary>
+    public static DiagnosticCode SectionNotBuilt { get; } = new("fillet.section-not-built");
+
+    /// <summary>
     /// An error: a chamfer's faces came out off the lengths asked from their edges by more than its tolerance (a share of the
     /// length, and the edge's tolerance), and built again along guides kept to the edges they were off too, or that build
     /// failed: <c>fillet.off-distance</c>. ChFi3d keeps a chamfer's length from a guide it makes smooth by moving it off the

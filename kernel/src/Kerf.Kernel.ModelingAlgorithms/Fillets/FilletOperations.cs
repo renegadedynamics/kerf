@@ -222,6 +222,11 @@ public sealed record FilletOptions
     /// <summary>The kind of fillet surface.</summary>
     public FilletSurfaceForm SurfaceForm { get; init; } = FilletSurfaceForm.Rational;
 
+    /// <summary>The curve of the round's section: the ball's arc (the default), or one that leaves each face with that face's own curvature
+    /// (<see cref="FilletSection.Curvature"/>), on the edges it is built on. The radius is the rolling ball's with either: it sets the lines where the round
+    /// meets the faces, not the curvature section's own radius.</summary>
+    public FilletSection Section { get; init; } = FilletSection.Circular;
+
     /// <summary>The continuity of the fillet surfaces between themselves.</summary>
     public Continuity InternalContinuity { get; init; } = Continuity.C1;
 
@@ -462,6 +467,12 @@ public static class FilletOperations
                 given[i] = given[i].Checked(nameof(edges));
             }
             given = Alike(given);
+
+            // Another section than the ball's arc is made from the circular round (lane FSH, decision 95401)
+            if (options.Section != FilletSection.Circular)
+            {
+                return FilletLimits.CurvatureFillet(solid, given, options, (part, specs, how) => part.Fillet(specs, how, null, cancellationToken), progress, cancellationToken);
+            }
 
             // Far from the origin, worked on near it (decision 3602): 1e8 away a fillet of radius 0.5 failed that built at the origin
             if (Kerf.Construction.LocalFrame.Shift(solid) is { } shift)

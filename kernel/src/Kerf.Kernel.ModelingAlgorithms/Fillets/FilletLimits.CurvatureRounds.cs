@@ -1,0 +1,655 @@
+// Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
+
+using System.Collections.Immutable;
+using System.Globalization;
+using Kerf.Construction;
+using Kerf.Engine.Construction.Library;
+using Kerf.Engine.Foundation;
+using Kerf.Engine.Topology;
+using Kerf.Engine.Topology.Adaptors;
+using Kerf.Engine.Topology.Brep;
+using Kerf.Geometry;
+using Kerf.Topology;
+
+namespace Kerf.Fillets;
+
+/// <summary>
+/// The curvature-continuous round (<see cref="FilletSection.Curvature"/>; lane FSH, decisions 95401 to 95409): Kerf's circular fillet of the same radius, with
+/// all its checks, and each of its round faces then replaced by the surface that <see cref="CurvatureSection"/> sweeps between the same two contact lines.
+/// </summary>
+/// <remarks>
+/// <para><b>What makes a result right.</b> The circular round's solid is right. The new one differs from it only in the region between the arc and the new section, swept
+/// along the edge and ended by the same two end faces: the lens. So the new solid is right where (1) the round's face is bounded by its two contact lines
+/// and two ends, each on one face, or closes on itself; (2) the section meets each side with its curvature and stays off it in between, and doesn't cross itself;
+/// (3) the ends don't reach each other; and (4) nothing else of the solid is in the lens or touches it. (1) and (3) are read, (2) is proved from the section's
+/// polynomials (<see cref="CurvatureSection.Problem"/>), and (4) is measured. Where one doesn't hold, or can't be told, the round is refused.</para>
+/// </remarks>
+internal static partial class FilletLimits
+{
+    // A direction off parallel or square by more than this over the round's length isn't taken for it
+    private const double SquareWithin = 1e-9;
+
+    /// <summary>The fillet whose section is <see cref="FilletSection.Curvature"/>. <paramref name="circular"/> makes the circular fillet of the same specs on a shape.</summary>
+    internal static Result<ShapeWithHistory<Shape>> CurvatureFillet(Shape shape, EdgeFillet[] given, FilletOptions options,
+        Func<Shape, EdgeFillet[], FilletOptions, Result<ShapeWithHistory<Shape>>> circular, IProgress<double>? progress, CancellationToken cancellationToken)
+    {
+        if (LocalFrame.Shift(shape) is { } shift)
+        {
+            return InexactFits.Watched(() => LocalFrame.Run(shape, shift,
+                (local, toLocal) => Here(local, [.. given.Select(s => s with { Edge = (Edge)toLocal(s.Edge) })]),
+                () => Here(shape, given),
+                static error => LocalFrame.AccuracyFailure(error, FilletDiagnostics.Failed, FilletDiagnostics.InterruptedByFault,
+                    FilletDiagnostics.WalkingFailed, FilletDiagnostics.NoStartingSolution, FilletDiagnostics.ConnectionError,
+                    FilletDiagnostics.TangencyError, FilletDiagnostics.TwistedSurface, FilletDiagnostics.NoFace),
+                options.CheckResult));
+        }
+        return Here(shape, given);
+
+        Result<ShapeWithHistory<Shape>> Here(Shape solid, EdgeFillet[] specs)
+        {
+            // What can be told from the edges alone, before anything is built
+            Diagnostic? early;
+            using (Cancellation.Enter(Cancellation.Effective(cancellationToken)))
+            {
+                early = NotForCurvature(solid, specs, options);
+            }
+            if (early is not null)
+            {
+                return Result<ShapeWithHistory<Shape>>.Failure(early);
+            }
+
+            // The circular round with its checks, whatever the caller left out: this one stands on its being right
+            Result<ShapeWithHistory<Shape>> round = circular(solid, specs, options with { Section = FilletSection.Circular, CheckResult = true, MeasureRounds = false });
+            if (!round.TryGetValue(out ShapeWithHistory<Shape>? made))
+            {
+                return round;
+            }
+            if (round.Diagnostics.FirstOrDefault(static d => d.Severity == Severity.Warning) is { } warned)
+            {
+                return Result<ShapeWithHistory<Shape>>.Failure(NotBuilt(specs, $"the circular round of that size, which it is made from, comes with a warning ({warned.Message})", builds: true));
+            }
+            ImmutableArray<Diagnostic> stated = [];
+            Result<ShapeWithHistory<Shape>> done = EngineOperation.Run<Shape>(_ =>
+            {
+                try
+                {
+                    (EngineOutcome outcome, stated) = CurvatureFrom(solid, made, specs);
+                    return outcome;
+                }
+                catch (NotBuiltException e)
+                {
+                    Diagnostic refused = e.OffRound ? OffSection(specs, e.Message) : NotBuilt(specs, e.Message, builds: true);
+                    return new EngineOutcome(false, static () => default, Failure: refused, MoreFailures: [refused]);
+                }
+            }, Diagnostic.Error(FilletDiagnostics.Failed, "The curvature-continuous round couldn't be built."), progress, cancellationToken, "The fillet's result", Check);
+            return done.TryGetValue(out ShapeWithHistory<Shape>? value)
+                ? Result<ShapeWithHistory<Shape>>.Success(value, [.. round.Diagnostics, .. done.Diagnostics, .. stated])
+                : done;
+
+            Diagnostic? Check(Shape result)
+            {
+                var reaches = new Lazy<IReadOnlyList<(Edge Edge, double Reach)>>(() => FilletReaches(solid, specs, options), LazyThreadSafetyMode.None);
+                return Validity.ToleranceProblem(result, Math.Max(specs.Max(static s => s.Radius), Validity.LargestTolerance(solid)), "The fillet's result")
+                       ?? EdgeCrossings.Problem(solid, result, "The fillet's result", FilletDiagnostics.SelfIntersecting, () => reaches.Value)
+                       ?? VolumeChangeProblem(solid, result, reaches.Value, "The fillet's result", "a fillet of these radii");
+            }
+        }
+    }
+
+    /// <summary>Why a curvature-continuous round can't be given: thrown where it is found, said as one refusal.</summary>
+    private sealed class NotBuiltException(string message, bool offRound = false) : Exception(message)
+    {
+        /// <summary>Whether something was built that didn't measure up, rather than not tried.</summary>
+        public bool OffRound { get; } = offRound;
+    }
+
+    // builds: whether the circular round of that size is known to build there
+    private static Diagnostic NotBuilt(EdgeFillet[] specs, string why, bool builds)
+    {
+        string circular = builds ? "The circular round of the same radius (FilletSection.Circular, the default) builds there." : "A circular round (FilletSection.Circular, the default) may do.";
+        return Diagnostic.Error(FilletDiagnostics.SectionNotBuilt, string.Create(CultureInfo.InvariantCulture,
+                $"The curvature-continuous round (FilletSection.Curvature) of {specs.Max(static s => s.Largest):G6} on {Edges([.. specs.Select(static s => s.Edge)])} isn't built: {why}. {circular}"))
+            .WithShapes(specs.Select(static s => (Shape)s.Edge));
+    }
+
+    private static Diagnostic OffSection(EdgeFillet[] specs, string why) =>
+        Diagnostic.Error(FilletDiagnostics.OffRound, string.Create(CultureInfo.InvariantCulture,
+                $"The curvature-continuous round of {specs.Max(static s => s.Largest):G6} on {Edges([.. specs.Select(static s => s.Edge)])} was built and didn't measure up: {why}. The circular round of the same radius (FilletSection.Circular, the default) builds there."))
+            .WithShapes(specs.Select(static s => (Shape)s.Edge));
+
+    // What the edges asked, and those they run on into, say before anything is built
+    private static Diagnostic? NotForCurvature(Shape solid, EdgeFillet[] specs, FilletOptions options)
+    {
+        if (specs.Any(static s => s.Varies))
+        {
+            return NotBuilt(specs, "a radius that varies along the edge isn't built with this section yet", builds: false);
+        }
+        var asked = new HashSet<Shape>(specs.Select(static s => (Shape)s.Edge), ShapeHasher.Instance);
+        var neighbours = new Neighbours(solid);
+        foreach ((Edge edge, _) in FilletReaches(solid, specs, options))
+        {
+            if (!asked.Contains(edge))
+            {
+                return NotBuilt(specs, $"an edge asked continues tangentially into another, {Edges([edge])}, which a fillet runs on along, and a chain of edges isn't built with this section yet", builds: false);
+            }
+            IReadOnlyList<Face> beside = neighbours.Faces(edge);
+            if (Tool.Degenerated(edge) || beside.Count != 2)
+            {
+                return NotBuilt(specs, "an edge asked isn't between two faces", builds: false);
+            }
+            CurveKind curve = new EdgeCurveAdaptor(edge).GetType();
+            if (curve is not (CurveKind.Line or CurveKind.Circle))
+            {
+                return NotBuilt(specs, $"{Edges([edge])} is neither straight nor an arc of a circle, and only those are built with this section yet", builds: false);
+            }
+            SurfaceKind[] kinds = [.. beside.Select(static f => new FaceSurfaceAdaptor(f, false).GetType())];
+            if (kinds.Any(static k => k is not (SurfaceKind.Plane or SurfaceKind.Cylinder)))
+            {
+                return NotBuilt(specs, $"a face beside {Edges([edge])} is neither flat nor a cylinder, and only those are built with this section yet", builds: false);
+            }
+        }
+        foreach (EdgeFillet spec in specs)
+        {
+            foreach (Vertex end in spec.Edge.AllVertices())
+            {
+                if (specs.Any(s => !s.Edge.IsSame(spec.Edge) && s.Edge.AllVertices().Any(v => v.IsSame(end))))
+                {
+                    return NotBuilt(specs, $"edges asked meet at {LocalFrame.Said(Tool.Pnt(end), "G6")}, and the corner their rounds would leave isn't built with this section yet", builds: false);
+                }
+            }
+        }
+        return null;
+    }
+
+    // One end of a round: the edge that ends it, the face it lies on, and how far along the edge each point of the section is ended
+    private sealed class RoundEnd
+    {
+        public required Edge Old { get; init; }
+
+        public required Face Beside { get; init; }
+
+        /// <summary>How far along the round (a length on a straight edge, an angle on an arc) the section's point is ended, and its first two derivatives
+        /// for the section's.</summary>
+        public required Func<Point2D, Vector2D, Vector2D, (double At, double First, double Second)> Along { get; init; }
+
+        /// <summary>Whether that is a linear function of the point.</summary>
+        public required bool Flat { get; init; }
+
+        /// <summary>The other place a line along the edge from the section's point meets a cylinder it ends on; null for a plane.</summary>
+        public Func<Point2D, double>? Other { get; init; }
+
+        /// <summary><see cref="Along"/> beside a contact where the line along the edge only touches the cylinder, for the section's point moved from that contact: the
+        /// square root in it is then of a number near nought, and is taken from the move itself. Null for a plane.</summary>
+        public Func<int, Vector2D, Vector2D, Vector2D, (double At, double First, double Second)>? Touching { get; init; }
+
+        public Edge Made { get; set; }
+    }
+
+    // One face of the circular fillet and what takes its place. Points are in the frame of the section: X and Y in its plane, at the start of the round
+    private sealed class CurvatureRound
+    {
+        public required Face Old { get; init; }
+
+        public required Edge[] Contacts { get; init; }
+
+        public required Face[] Beside { get; init; }
+
+        /// <summary>The axis of an arc's round; null for a straight one.</summary>
+        public required bool Turned { get; init; }
+
+        public required Point3D Origin { get; init; }
+
+        public required Vector3D X { get; init; }
+
+        public required Vector3D Y { get; init; }
+
+        public required Vector3D Run { get; init; }
+
+        public required CurvatureSection Section { get; init; }
+
+        public required RoundEnd[] Ends { get; init; }
+
+        /// <summary>The material on the ball's side: the round of a convex edge.</summary>
+        public required bool Convex { get; init; }
+
+        public Surface Surface { get; set; } = null!;
+
+        public Face Made { get; set; }
+
+        public Edge[] NewContacts { get; } = new Edge[2];
+
+        /// <summary>The section's point p, that far along.</summary>
+        public Point3D At(Point2D p, double along)
+        {
+            if (!Turned)
+            {
+                return Origin.Translated(X * p.X + Y * p.Y + Run * along);
+            }
+            Vector3D radial = X * Math.Cos(along) + Run.Cross(X) * Math.Sin(along);
+            return Origin.Translated(radial * p.X + Y * p.Y);
+        }
+
+        /// <summary>The section's direction v, that far along.</summary>
+        public Vector3D Direction(Vector2D v, double along) => Turned ? (X * Math.Cos(along) + Run.Cross(X) * Math.Sin(along)) * v.X + Y * v.Y : X * v.X + Y * v.Y;
+
+        /// <summary>A point as the section's point and how far along it is.</summary>
+        public (Point2D P, double Along) Place(Point3D at)
+        {
+            Vector3D from = new(Origin, at);
+            if (!Turned)
+            {
+                return (new Point2D(from.Dot(X), from.Dot(Y)), from.Dot(Run));
+            }
+            double x = from.Dot(X), z = from.Dot(Run.Cross(X));
+            double angle = Math.Atan2(z, x);
+            return (new Point2D(Math.Sqrt(x * x + z * z), from.Dot(Y)), angle < -1e-9 ? angle + 2 * Math.PI : angle);
+        }
+
+        public (double Low, double High) Extent(Point2D p, Vector2D d = default)
+        {
+            if (Ends.Length == 0)
+            {
+                return (0, 2 * Math.PI);
+            }
+            return (Ends[0].Along(p, d, default).At, Ends[1].Along(p, d, default).At);
+        }
+    }
+
+    // The circular fillet with each of its round faces replaced
+    private static (EngineOutcome Outcome, ImmutableArray<Diagnostic> Stated) CurvatureFrom(Shape solid, ShapeWithHistory<Shape> filleted, EdgeFillet[] specs)
+    {
+        Shape before = filleted.Shape;
+        var neighbours = new Neighbours(before);
+        var rounds = new List<(EdgeFillet Spec, CurvatureRound Round)>();
+        foreach (EdgeFillet spec in specs)
+        {
+            Face[] made = [.. filleted.History.Generated(spec.Edge).Where(static s => s.Type == ShapeKind.Face).Select(static s => ShapeCasts.Face(s))];
+            if (made.Length != 1)
+            {
+                throw new NotBuiltException(made.Length == 0 ? "an edge asked has no round, as its faces meet smoothly there" : "an edge's round is in more than one piece, and that isn't built with this section yet");
+            }
+            Face face = before.AllFaces().FirstOrDefault(f => f.IsSame(made[0]));
+            if (face.IsDefault || rounds.Any(r => r.Round.Old.IsSame(face)))
+            {
+                throw new NotBuiltException("the edges' rounds run into one another");
+            }
+            rounds.Add((spec, ReadRound(neighbours, face, spec.Radius)));
+        }
+        Face[] old = [.. rounds.Select(static r => r.Round.Old)];
+        foreach ((_, CurvatureRound round) in rounds)
+        {
+            if (round.Beside.Concat(round.Ends.Select(static e => e.Beside)).Any(f => old.Any(o => o.IsSame(f))))
+            {
+                throw new NotBuiltException("two edges' rounds meet, at a corner or along a chain, and that isn't built with this section yet");
+            }
+        }
+
+        var builder = new BrepBuilder();
+        var reshape = new ReShape();
+        reshape.ModeConsiderLocation(true);
+        foreach ((_, CurvatureRound round) in rounds)
+        {
+            MakeRound(builder, round);
+            for (int i = 0; i < 2; i++)
+            {
+                reshape.Replace(round.Contacts[i].Oriented(Orientation.Forward), round.NewContacts[i]);
+            }
+            foreach (RoundEnd end in round.Ends)
+            {
+                // The new edge runs from the first side's contact to the second's; the old one either way
+                bool same = Tool.Pnt(FirstVertex(end.Old)).DistanceTo(round.At(round.Section.Contact(0), end.Along(round.Section.Contact(0), default, default).At))
+                            < Tool.Pnt(FirstVertex(end.Old)).DistanceTo(round.At(round.Section.Contact(1), end.Along(round.Section.Contact(1), default, default).At));
+                reshape.Replace(end.Old.Oriented(Orientation.Forward), end.Made.Oriented(same ? Orientation.Forward : Orientation.Reversed));
+            }
+            reshape.Replace(round.Old.Oriented(Orientation.Forward), round.Made.Oriented(OutwardAlike(round)));
+        }
+        Shape result = reshape.Apply(before);
+        if (result.IsDefault || result.AllFaces().Length != before.AllFaces().Length || result.AllSolids().Length != before.AllSolids().Length)
+        {
+            throw new NotBuiltException("the round's face couldn't be put in the place of the circular one's");
+        }
+        History history = new(filleted.History.ToEngine());
+        history.Merge(reshape.History(), keepsMakers: true);
+        Shape[] coded = [.. rounds.SelectMany(static r => r.Round.NewContacts).Select(static e => (Shape)e)];
+        result = BrepLibrary.RegularityEncoded(result, coded, out History smooth);
+        history.Merge(smooth, keepsMakers: true);
+
+        // On the solid as it came out: nothing in the lens, the volume the lens's, and the surfaces measured
+        var after = new Neighbours(result);
+        var stated = ImmutableArray.CreateBuilder<Diagnostic>();
+        double lens = 0;
+        foreach ((EdgeFillet spec, CurvatureRound round) in rounds)
+        {
+            Face now = result.AllFaces().FirstOrDefault(f => ReferenceEquals(Tool.Surface(f, out _), round.Surface));
+            if (now.IsDefault)
+            {
+                throw new NotBuiltException("the round's face couldn't be found in the result");
+            }
+            ClearLens(result, after, round, now);
+            lens += LensVolume(round);
+            (double off, double bend) = MeasuredRound(after, round, now);
+            double allowed = Math.Max(1e-7, 1e-9 * spec.Radius);
+            if (!(off <= allowed))
+            {
+                throw new NotBuiltException(string.Create(CultureInfo.InvariantCulture, $"it is {off:G3} from its section, where {allowed:G3} is allowed"), offRound: true);
+            }
+            if (!(bend * spec.Radius <= 1e-6))
+            {
+                throw new NotBuiltException(string.Create(CultureInfo.InvariantCulture, $"its curvature is {bend:G3} from a face's where they join"), offRound: true);
+            }
+            double extent = new[] { round.At(round.Section.Contact(0), 0) }.Max(static p => Math.Max(Math.Abs(p.X), Math.Max(Math.Abs(p.Y), Math.Abs(p.Z))));
+            Figure figure = Figure.Measured(off, Math.Max(extent, spec.Radius));
+            stated.Add(Diagnostic.Info(FilletDiagnostics.RoundMeasured, string.Create(CultureInfo.InvariantCulture,
+                    $"The curvature-continuous round on {Edges([spec.Edge])}, between the contacts of a ball of radius {spec.Radius:G6}, is within {figure.Value:G3} of its section, swept along the edge, and its curvature within {bend:G3} of the faces' along both joins (measured on the face as built and along its boundary)."))
+                .WithShapes([(Shape)now]).WithValue("deviation", figure.Value).WithValue("curvature-deviation", bend));
+        }
+        double change = VolumeApart(result, before, [.. rounds.Select(static r => r.Round)]);
+        double rough = rounds.Sum(static r => LensScale(r.Round));
+        if (!(Math.Abs(change - lens) <= 1e-6 * rough))
+        {
+            throw new NotBuiltException(string.Create(CultureInfo.InvariantCulture, $"its volume is {change - lens:G3} from what its section gives"), offRound: true);
+        }
+        return (new EngineOutcome(true, () => result, history), stated.ToImmutable());
+    }
+
+    private static Vertex FirstVertex(Edge edge) => Exploration.FirstVertex(ShapeCasts.Edge(edge.Oriented(Orientation.Forward)));
+
+    // The round's section, frame and ends read from the circular fillet's face
+    private static CurvatureRound ReadRound(Neighbours neighbours, Face face, double radius)
+    {
+        var adaptor = new FaceSurfaceAdaptor(face, false);
+        bool turned = adaptor.GetType() == SurfaceKind.Torus;
+        if (!turned && adaptor.GetType() != SurfaceKind.Cylinder)
+        {
+            throw new NotBuiltException("only a round whose section is the same all along the edge is built with this section yet (a straight edge along its faces, or an arc about their axis)");
+        }
+        double minor = turned ? adaptor.Torus().MinorRadius : adaptor.Cylinder().Radius;
+        if (Math.Abs(minor - radius) > 1e-7 + 1e-9 * radius)
+        {
+            throw new NotBuiltException("the circular round came out at another radius");
+        }
+        Axis3D axis = turned ? adaptor.Torus().Axis : adaptor.Cylinder().Axis;
+        Vector3D run = new(axis.Direction);
+
+        // The contact lines run along the axis, or about it; the other edges end the round
+        var contacts = new List<(Edge Edge, Face Beside)>();
+        var ends = new List<(Edge Edge, Face Beside)>();
+        foreach (Edge edge in neighbours.Edges(face))
+        {
+            Face[] beside = [.. neighbours.Faces(edge).Where(f => !f.IsSame(face))];
+            if (beside.Length == 0 && turned && Tool.IsClosed(edge, face))
+            {
+                continue; // the seam of a round that goes all the way
+            }
+            if (beside.Length != 1 || Tool.Degenerated(edge))
+            {
+                throw new NotBuiltException("an edge of the circular round isn't between it and one other face");
+            }
+            var curve = new EdgeCurveAdaptor(edge);
+            bool along = turned
+                ? curve.GetType() == CurveKind.Circle && curve.Circle() is var circle && new Vector3D(circle.Axis.Direction).Cross(run).Magnitude < SquareWithin
+                  && new Vector3D(axis.Origin, circle.Origin).Cross(run).Magnitude < Tolerance
+                : curve.GetType() == CurveKind.Line && new Vector3D(curve.Line().Direction).Cross(run).Magnitude < SquareWithin;
+            (along ? contacts : ends).Add((edge, beside[0]));
+        }
+        if (contacts.Count != 2)
+        {
+            throw new NotBuiltException("something beside the edge cuts into the line where the round meets a face, or the round uses that face up");
+        }
+        if (ends.Count != 2 && !(turned && ends.Count == 0))
+        {
+            throw new NotBuiltException("the round ends on more than one face");
+        }
+
+        // The frame: on the axis, X and Y across a straight round, or X out to the arc's start and Y the axis
+        Point3D from = Tool.Pnt(FirstVertex(contacts[0].Edge));
+        Point3D origin;
+        Vector3D x, y;
+        if (turned)
+        {
+            origin = axis.Origin;
+            Point3D start = from;
+            if (ends.Count == 2)
+            {
+                // Which of the ends the arc runs up from, about the axis: the way the first contact runs
+                var arc = new EdgeCurveAdaptor(contacts[0].Edge);
+                bool forward = new Vector3D(arc.Circle().Axis.Direction).Dot(run) > 0;
+                start = arc.Value(forward ? arc.FirstParameter() : arc.LastParameter());
+            }
+            Vector3D radial = new(origin, start);
+            radial -= run * radial.Dot(run);
+            x = radial * (1 / radial.Magnitude);
+            y = run;
+        }
+        else
+        {
+            origin = axis.Origin.Translated(run * new Vector3D(axis.Origin, from).Dot(run));
+            CoordinateSystem frame = adaptor.Cylinder().CoordinateSystem;
+            x = new Vector3D(frame.XDirection);
+            y = run.Cross(x);
+        }
+        Point2D near = turned ? new Point2D(adaptor.Torus().MajorRadius, 0) : new Point2D(0, 0);
+        double length = contacts.Max(static c => c.Edge.AllVertices().Max(v => c.Edge.AllVertices().Max(w => v.Point.DistanceTo(w.Point)))) + radius;
+        CurvatureSection.Side[] sides = [SideAt(contacts[0].Beside), SideAt(contacts[1].Beside)];
+        if (CurvatureSection.Of(sides[0], sides[1], radius, near) is not { } section || section.Centre.DistanceTo(near) > 1e-6 * Math.Max(1, radius))
+        {
+            throw new NotBuiltException("the faces beside the edge meet too nearly flat, or too sharply, for this section");
+        }
+        if (section.Problem() is { } unsound)
+        {
+            throw new NotBuiltException(unsound);
+        }
+
+        var round = new CurvatureRound
+        {
+            Old = face,
+            Contacts = [contacts[0].Edge, contacts[1].Edge],
+            Beside = [contacts[0].Beside, contacts[1].Beside],
+            Turned = turned,
+            Origin = origin,
+            X = x,
+            Y = y,
+            Run = run,
+            Section = section,
+            Ends = new RoundEnd[ends.Count],
+            Convex = OutwardFromBall(face, turned),
+        };
+
+        // The contacts found are the circular round's own lines
+        for (int i = 0; i < 2; i++)
+        {
+            var curve = new EdgeCurveAdaptor(round.Contacts[i]);
+            for (int k = 0; k <= 4; k++)
+            {
+                (Point2D p, _) = round.Place(curve.Value(curve.FirstParameter() + (curve.LastParameter() - curve.FirstParameter()) * k / 4));
+                if (p.DistanceTo(section.Contact(i)) > Math.Max(Tolerance, 1e-9 * length))
+                {
+                    throw new NotBuiltException("the circular round's own contact isn't where a ball between the two faces touches them");
+                }
+            }
+        }
+        if (ends.Count == 2)
+        {
+            RoundEnd one = EndOf(round, ends[0].Edge, ends[0].Beside), other = EndOf(round, ends[1].Edge, ends[1].Beside);
+            Point2D at = section.Contact(0);
+            bool swap = one.Along(at, default, default).At > other.Along(at, default, default).At;
+            (round.Ends[0], round.Ends[1]) = swap ? (other, one) : (one, other);
+        }
+        return round;
+
+        // A face as the section sees it
+        CurvatureSection.Side SideAt(Face beside)
+        {
+            var surface = new FaceSurfaceAdaptor(beside, false);
+            if (surface.GetType() == SurfaceKind.Plane)
+            {
+                Plane3D plane = surface.Plane();
+                Vector3D normal = new(plane.Axis.Direction);
+                double lean = turned ? normal.Cross(run).Magnitude : Math.Abs(normal.Dot(run));
+                if (lean * length < Tolerance && lean < 1e-6)
+                {
+                    var flat = new Vector2D(normal.Dot(x), normal.Dot(y));
+                    flat *= 1 / flat.Magnitude;
+                    double offset = new Vector3D(origin, plane.Origin).Dot(normal);
+                    return flat.X * near.X + flat.Y * near.Y > offset ? new(flat, offset, default, 0) : new(-flat, -offset, default, 0);
+                }
+            }
+            else if (surface.GetType() == SurfaceKind.Cylinder)
+            {
+                Cylinder3D cylinder = surface.Cylinder();
+                Vector3D direction = new(cylinder.Axis.Direction);
+                double lean = direction.Cross(run).Magnitude;
+                Vector3D to = new(origin, cylinder.Axis.Origin);
+                to -= direction * to.Dot(direction);
+                if (lean * length < Tolerance && lean < 1e-6)
+                {
+                    if (!turned)
+                    {
+                        return new(default, 0, new Point2D(to.Dot(x), to.Dot(y)), cylinder.Radius);
+                    }
+                    if (to.Magnitude < Tolerance)
+                    {
+                        return near.X > cylinder.Radius ? new(new Vector2D(1, 0), cylinder.Radius, default, 0) : new(new Vector2D(-1, 0), -cylinder.Radius, default, 0);
+                    }
+                }
+            }
+            throw new NotBuiltException("a face beside the edge is neither a plane nor a cylinder that keeps the section the same all along it");
+        }
+    }
+
+    // Whether the solid lies on the ball's side of the circular round's face: its outward normal points away from the ball's centre
+    private static bool OutwardFromBall(Face face, bool turned)
+    {
+        var surface = new FaceSurfaceAdaptor(face);
+        double u = 0.5 * (surface.FirstUParameter() + surface.LastUParameter()), v = 0.5 * (surface.FirstVParameter() + surface.LastVParameter());
+        surface.D1(u, v, out Point3D at, out Vector3D du, out Vector3D dv);
+        Point3D centre;
+        if (turned)
+        {
+            Torus3D torus = surface.Torus();
+            Vector3D axis = new(torus.Axis.Direction), from = new(torus.Origin, at);
+            Vector3D radial = from - axis * from.Dot(axis);
+            centre = torus.Origin.Translated(radial * (torus.MajorRadius / radial.Magnitude));
+        }
+        else
+        {
+            Axis3D axis = surface.Cylinder().Axis;
+            centre = axis.Origin.Translated(new Vector3D(axis.Direction) * new Vector3D(axis.Origin, at).Dot(new Vector3D(axis.Direction)));
+        }
+        double outward = du.Cross(dv).Dot(new Vector3D(centre, at));
+        return outward > 0 != (face.Orientation == Orientation.Reversed);
+    }
+
+    // The new face turned as the circular one it replaces, which is taken forward: its outward normal away from the ball, or towards it, alike
+    private static Orientation OutwardAlike(CurvatureRound round)
+    {
+        bool away = OutwardFromBall(ShapeCasts.Face(round.Old.Oriented(Orientation.Forward)), round.Turned);
+        (Point2D p, _, _) = round.Section.At(0.5);
+        (double low, double high) = round.Extent(p);
+        double along = 0.5 * (low + high);
+        round.Surface.D1(round.Turned ? along : 0.5, round.Turned ? 0.5 : along, out Point3D at, out Vector3D du, out Vector3D dv);
+        bool now = du.Cross(dv).Dot(new Vector3D(round.At(round.Section.Centre, along), at)) > 0;
+        return now == away ? Orientation.Forward : Orientation.Reversed;
+    }
+
+    // An end of the round, on a plane or a cylinder
+    private static RoundEnd EndOf(CurvatureRound round, Edge edge, Face beside)
+    {
+        var surface = new FaceSurfaceAdaptor(beside, false);
+        CurvatureSection section = round.Section;
+        if (surface.GetType() == SurfaceKind.Plane)
+        {
+            Plane3D plane = surface.Plane();
+            Vector3D normal = new(plane.Axis.Direction);
+            if (!round.Turned)
+            {
+                double across = normal.Dot(round.Run);
+                if (Math.Abs(across) < 0.05)
+                {
+                    throw new NotBuiltException("the round ends on a face that runs nearly along it");
+                }
+                double at = new Vector3D(round.Origin, plane.Origin).Dot(normal) / across, a = -normal.Dot(round.X) / across, b = -normal.Dot(round.Y) / across;
+                (a, b) = (Math.Abs(a) < SquareWithin ? 0 : a, Math.Abs(b) < SquareWithin ? 0 : b);
+                return End(true, (p, d, dd) => (at + a * p.X + b * p.Y, a * d.X + b * d.Y, a * dd.X + b * dd.Y));
+            }
+            if (Math.Abs(normal.Dot(round.Run)) * (round.Section.Contact(0).X + round.Section.Radius) < Tolerance && plane.DistanceTo(round.Origin) < Tolerance)
+            {
+                (_, double angle) = round.Place(new EdgeCurveAdaptor(edge) is var c ? c.Value(0.5 * (c.FirstParameter() + c.LastParameter())) : default);
+                angle = Math.Abs(angle - 2 * Math.PI) < 1e-9 || Math.Abs(angle) < 1e-9 ? 0 : angle;
+                return End(true, (_, _, _) => (angle, 0, 0));
+            }
+            throw new NotBuiltException("an arc's round that ends on a face not through the arc's axis isn't built with this section yet");
+        }
+        if (surface.GetType() == SurfaceKind.Cylinder && !round.Turned)
+        {
+            Cylinder3D cylinder = surface.Cylinder();
+            Vector3D axis = new(cylinder.Axis.Direction);
+            Vector3D e = round.Run - axis * round.Run.Dot(axis);
+            double a = e.Dot(e), radius = cylinder.Radius;
+            if (a < 0.05)
+            {
+                throw new NotBuiltException("the round ends on a cylinder that runs nearly along it");
+            }
+            Vector3D Square(Vector3D v) => v - axis * v.Dot(axis);
+            Vector3D o = Square(new Vector3D(cylinder.Axis.Origin, round.Origin));
+            Vector3D ex = Square(round.X), ey = Square(round.Y);
+
+            // Which of the two places a line along the edge meets the cylinder: the one where the circular round ends
+            Point3D end = new EdgeCurveAdaptor(edge) is var mid ? mid.Value(0.5 * (mid.FirstParameter() + mid.LastParameter())) : default;
+            double side = Math.Sign(Square(new Vector3D(cylinder.Axis.Origin, end)).Dot(e));
+            double Places(Point2D p, int which)
+            {
+                Vector3D q = o + ex * p.X + ey * p.Y;
+                double b = q.Dot(e);
+                return (Math.Sqrt(Math.Max(b * b - a * (q.Dot(q) - radius * radius), 0)) * which * side - b) / a;
+            }
+            return End(false, (p, d, dd) =>
+            {
+                Vector3D q = o + ex * p.X + ey * p.Y;
+                double b = q.Dot(e), under = b * b - a * (q.Dot(q) - radius * radius);
+                double root = Math.Sqrt(Math.Max(under, 0)) * side, s = (root - b) / a;
+                Vector3D n = q + e * s, q1 = ex * d.X + ey * d.Y, q2 = ex * dd.X + ey * dd.Y;
+                double s1 = -q1.Dot(n) / root;
+                Vector3D n1 = q1 + e * s1;
+                return (under < -1e-9 * radius * radius ? double.NaN : s, s1, -(n1.Dot(n1) + n.Dot(q2)) / root);
+            }, p => Places(p, -1), (contact, moved, d, dd) =>
+            {
+                Point2D at = section.Contact(contact);
+                Vector3D q = o + ex * at.X + ey * at.Y, by = ex * moved.X + ey * moved.Y;
+                Vector3D square = q - e * (q.Dot(e) / a); // from the axis square to the line along the edge
+                double under = -a * (2 * square.Dot(by) + by.Dot(by)) + by.Dot(e) * by.Dot(e), start = a * (radius * radius - square.Dot(square));
+                under += Math.Abs(start) < 1e-12 * a * radius * radius ? 0 : start;
+                double root = Math.Sqrt(Math.Max(under, 0)) * side;
+                Vector3D q1 = ex * d.X + ey * d.Y, q2 = ex * dd.X + ey * dd.Y;
+                double s = (root - by.Dot(e) - q.Dot(e)) / a;
+                if (root == 0)
+                {
+                    return (s, -q1.Dot(e) / a, -q2.Dot(e) / a);
+                }
+                Vector3D n = square + by + e * ((root - by.Dot(e)) / a);
+                double s1 = -q1.Dot(n) / root;
+                Vector3D n1 = q1 + e * s1;
+                return (s, s1, -(n1.Dot(n1) + n.Dot(q2)) / root);
+            });
+        }
+        throw new NotBuiltException("the round ends on a face that isn't flat or a cylinder, as another round, and that isn't built with this section yet");
+
+        RoundEnd End(bool flat, Func<Point2D, Vector2D, Vector2D, (double, double, double)> along, Func<Point2D, double>? other = null,
+                     Func<int, Vector2D, Vector2D, Vector2D, (double, double, double)>? touching = null)
+        {
+            // It meets the circular round's end at both contacts
+            var curve = new EdgeCurveAdaptor(edge);
+            Point3D[] was = [curve.Value(curve.FirstParameter()), curve.Value(curve.LastParameter())];
+            for (int i = 0; i < 2; i++)
+            {
+                Point2D contact = section.Contact(i);
+                Point3D now = round.At(contact, along(contact, default, default).Item1);
+                if (!(was.Min(p => p.DistanceTo(now)) <= Math.Max(Tolerance, 1e-9 * section.Radius)))
+                {
+                    throw new NotBuiltException("the round's end isn't where its section meets the face it ends on");
+                }
+            }
+            return new RoundEnd { Old = edge, Beside = beside, Along = along, Flat = flat, Other = other, Touching = touching };
+        }
+    }
+}

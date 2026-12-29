@@ -1,0 +1,26 @@
+// Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
+
+namespace Kerf.Fillets;
+
+/// <summary>The curve of a fillet's section, square to the edge.</summary>
+public enum FilletSection
+{
+    /// <summary>The arc of the rolling ball: tangent to the faces beside the edge, its curvature 1 / r. The default.</summary>
+    Circular,
+
+    /// <summary>
+    /// A section that leaves each face with that face's own curvature (G2), so that reflections run on over the join without a kink.
+    /// </summary>
+    /// <remarks>
+    /// <para><b>The size is not this section's own radius.</b> It is the radius of the ball whose contacts the section runs between: the
+    /// round starts and ends on the lines where the circular round of the same radius does. Between them it isn't an arc: its
+    /// curvature is the faces' own at the ends and tightest in the middle, about 1.66 / r between square flat faces (a radius of 0.60 r).</para>
+    /// <para>Between flat faces the section takes off, or on an inside edge adds, the same area as the circular round's. Beside a curved face the area
+    /// differs a little from the circular round's (2.368 mm² against 2.250 for a ball of 2 between a plate and a pipe of radius 10 sunk 4 into it).</para>
+    /// <para><b>Built</b> on straight edges between planes and cylinders along the edge, and on circular edges between a cylinder and a plane square
+    /// to its axis, each with nothing else in the round's way: a straight edge's ends on planes or cylinders, square or not; an arc's on planes
+    /// through its axis. <b>Refused</b>, with <see cref="FilletDiagnostics.SectionNotBuilt"/>: edges that meet at a corner or run on tangentially into
+    /// another, radii that vary, and any other face or curve. A circular round may do there.</para>
+    /// </remarks>
+    Curvature,
+}

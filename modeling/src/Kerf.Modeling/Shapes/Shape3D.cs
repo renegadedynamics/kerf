@@ -213,7 +213,8 @@ public static partial class Shape3DExtensions
         /// when an edge isn't this shape's own.
         /// </exception>
         internal Shape FilletedOrThrow(double radius, IEnumerable<Edge> edges, Kerf.Fillets.FilletOptions? options = null) =>
-            self.FilletedWithOrThrow([.. edges], $"a radius of {Formatting.Number(radius)}", items => self.AsShape().Fillet(items, radius, options));
+            self.FilletedWithOrThrow([.. edges], $"a radius of {Formatting.Number(radius)}", items => self.AsShape().Fillet(items, radius, options),
+                                     options is { Section: not Kerf.Fillets.FilletSection.Circular } ? Assured.Rounds : null);
 
         /// <summary>As <see cref="FilletedOrThrow"/>, each edge as its spec says; the rounds' figures the kernel measured are handed on to be stated.</summary>
         /// <param name="specs">Each edge with its radius or law.</param>
@@ -245,7 +246,9 @@ public static partial class Shape3DExtensions
                     }
                     // What doesn't fit says so, and with several edgeItems, which of them the algorithm failed on
                     // A feature on a face beside the edges in its way comes first, named, with the radius that keeps clear of it (decision 86101)
-                    string message = filleted.Diagnostics.FirstOrDefault(d => d.Code == FilletDiagnostics.ReachesFeature)?.Message is { } reaches ? reaches
+                    // A curvature-continuous round the kernel doesn't build is said before all: a smaller radius mayn't help, a circular round may
+                    string message = filleted.Diagnostics.FirstOrDefault(d => d.IsError && d.Code == FilletDiagnostics.SectionNotBuilt)?.Message is { } section ? section
+                        : filleted.Diagnostics.FirstOrDefault(d => d.Code == FilletDiagnostics.ReachesFeature)?.Message is { } reaches ? reaches
                         : Shape3DExtensions.TooLargeMessage(filleted.Diagnostics) is { } tooLarge
                         ? edgeItems.Count > 1 && details.Length > 0 ? $"{tooLarge} It failed{details}." : tooLarge
                         // An edge it would leave sharp, named (decision 2972)
