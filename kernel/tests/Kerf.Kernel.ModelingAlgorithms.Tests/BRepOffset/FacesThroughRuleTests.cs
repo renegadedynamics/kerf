@@ -119,4 +119,119 @@ public class FacesThroughRuleTests
         Assert.True(made.IsSuccess, made.IsFailure ? made.Error!.Message : "");
         Assert.Equal(expected, Volume(made.Value.Shape), 0.001);
     }
+
+    // A block 32 by 28 by 18 whose four sides lean (x = -16 + a z, y = -14 + b z, x = at + c z, y = 14 + d z), with boxes and cylinders added and cut:
+    // "+B x0 y0 z0 x1 y1 z1", "-C axis a b radius low high" (axis 0 along x at y = a, z = b; 2 along z at x = a, y = b)
+    private static Shape Leaning(double a, double b, double c, double d, string features, double at = 16)
+    {
+        static Shape Extruded(Point3D[] corners, Vector3D along) => Face.FromWire(Wire.Polygon(corners, closed: true).Value).Value.Extrude(along).Value.Shape;
+        Shape part = Extruded([new(-16 - 9 * a, -500, -9), new(at - 9 * c, -500, -9), new(at + 9 * c, -500, 9), new(-16 + 9 * a, -500, 9)], new Vector3D(0, 1000, 0))
+            .Intersect(Extruded([new(-500, -14 - 9 * b, -9), new(-500, 14 - 9 * d, -9), new(-500, 14 + 9 * d, 9), new(-500, -14 + 9 * b, 9)], new Vector3D(1000, 0, 0))).Value.Shape;
+        foreach (string feature in features.Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            double[] v = [.. feature[2..].Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(static t => double.Parse(t, System.Globalization.CultureInfo.InvariantCulture))];
+            Shape tool = feature[1] == 'B' ? Box(v[0], v[1], v[2], v[3], v[4], v[5])
+                : Solid.Cylinder(v[3], v[5] - v[4], v[0] == 0 ? new Frame3D(new Point3D(v[4], v[1], v[2]), Direction3D.UnitX) : new Frame3D(new Point3D(v[1], v[2], v[4]), Direction3D.UnitZ)).Value.Shape;
+            part = (feature[0] == '+' ? part.Fuse(tool) : part.Cut(tool)).Value.Shape;
+        }
+        return One(part);
+    }
+
+    // The faces of the leaning side x = 16 + lean z (not a face across it that only ends on it)
+    private static Face[] Wall(Shape part, double lean) =>
+        [.. part.AllFaces().Where(f => new FaceSurfaceAdaptor(f) is var a && a.GetType() == SurfaceKind.Plane && a.Plane().Axis.Direction is var n && Math.Abs(n.Y) < 1e-9 && Math.Abs(n.X * lean + n.Z) < 1e-9
+                                       && f.AllVertices().All(v => Math.Abs(v.Point.X - 16 - lean * v.Point.Z) < 1e-6))];
+
+    // Parts of the fourth review's random family (a leaning block, things across the rim of the face that moves) that one judge or another on the way
+    // to decision 88309 got wrong, each against the same part built anew with the wall where it goes. The x side at 16 + lean z is moved (by a
+    // distance) or drafted (by degrees about a height). "Made": the right solid is given. "Either": what stands by the wall could go as well as stay,
+    // so a refusal is right too; a wrong solid never is
+    [Theory]
+    // a notch's back, a hair proud of the wall at its top, isn't carried down as the wall (0.5% too much, valid and unsaid)
+    [InlineData("made", 0, -0.28, -0.13, 0.35, "+B 4.49 -5.16 3.88 19.46 0.22 8.63|-B 14.89 -1.29 5.22 45 5.23 10.97", "move", -3.223, 0)]
+    // a round notch's side goes on out to the wall drafted out
+    [InlineData("made", 0.31, 0, -0.23, -0.14, "-C 0 -2.4 9.17 3.12 14.36 45", "draft", -7.01, 3.7)]
+    [InlineData("made", -0.29, -0.02, -0.42, -0.27, "+B 6.96 3.57 6.23 18.18 8.79 10.84|-C 0 -0.63 9.48 1.69 12.57 45", "draft", -10.4, 4.21)]
+    // a notch's floor goes on out beside a bar, and a notch's side under a log that crosses it (refused by a judge that asked the nearest edge alone)
+    [InlineData("made", 0, 0.28, 0, 0.15, "+B 5.83 -8.35 2.78 21.82 -0.83 9.41|-B 11.7 -9.45 4.73 45 -3.42 10.04", "move", 1.4, 0)]
+    [InlineData("made", 0.21, 0.1, -0.37, -0.2, "+C 0 2.31 8.66 1.91 7.24 18.94|-B 11.81 -3.02 5.66 45 3.9 11.76", "draft", 4.83, -9)]
+    // a log on the top whose end is a hair out of the wall: its side goes on inwards where the wall is drafted in
+    [InlineData("made", -0.34, -0.04, 0.11, -0.35, "+C 0 10.75 1.47 2.21 6.25 19.48|+C 0 -6.72 9.06 1.53 2.56 17.04", "draft", 3.98, -3.5)]
+    // a log and a bar on the top that end short of the wall: cut off flush with the wall where it goes (1% and 0.4% too little, valid)
+    [InlineData("either", 0.33, 0.29, 0.22, 0, "+C 0 4.02 8.68 3.59 4.39 17.01", "move", -4.374, 0)]
+    [InlineData("either", -0.06, -0.22, 0.38, 0.24, "-C 0 14.66 2.6 1.45 7.2 45|+B 5.22 -6.96 5.86 17.75 -0.91 11.2", "move", -3.135, 0)]
+    public void A_wall_of_a_leaning_block_moved_or_drafted_past_what_crosses_its_rim(string want, double a, double b, double c, double d, string features, string how, double by, double about)
+    {
+        Shape part = Leaning(a, b, c, d, features);
+        Face[] wall = Wall(part, c);
+        double lean = -Math.Tan(by * Math.PI / 180);
+        Shape anew = how == "move" ? Leaning(a, b, c, d, features, 16 + by * Math.Sqrt(1 + c * c)) : Leaning(a, b, lean, d, features, 16 + (c - lean) * about);
+        double expected = Volume(anew);
+
+        Result<ShapeWithHistory<Shape>> made = how == "move"
+            ? part.OffsetFaces(wall, by)
+            : part.Draft(wall, Direction3D.UnitZ, Angle.FromDegrees(by), new Plane3D(new Point3D(0, 0, about), Direction3D.UnitZ));
+
+        Assert.True(made.IsSuccess || want == "either", made.IsFailure ? made.Error!.Message : "");
+        Assert.True(made.IsFailure || Math.Abs(Volume(made.Value.Shape) - expected) < 2e-6 * expected, made.IsFailure ? "" : $"{Volume(made.Value.Shape)} for {expected}");
+    }
+
+    // A boss that lies wholly inside the body near the top, and comes out of the leaning wall lower down. The wall moved in past where the boss's top
+    // would be: the solid has no face there, so the boss's sides are carried on up to the top face, which is still over them. A part built anew
+    // from the same boxes has the boss's top 0.16 lower: a known difference, not a fault (decision 88309)
+    [Fact]
+    public void A_boss_whose_top_the_solid_never_had_runs_up_to_the_top_face()
+    {
+        const string boss = "+B 5.46 -5.88 4.71 18.37 -1.19 8.84";
+        Shape part = Leaning(0.06, 0, 0.35, 0, boss);
+        Face[] wall = Wall(part, 0.35);
+        double now = 16 - 5.169 * Math.Sqrt(1 + 0.35 * 0.35);
+        // (the slab over the boss, from its top at 8.84 to the block's at 9: 4.69 wide, from the new wall out to the boss's end)
+        double slab = 4.69 * (0.16 * (18.37 - now) - 0.35 * (81 - 8.84 * 8.84) / 2);
+
+        Result<ShapeWithHistory<Shape>> made = part.OffsetFaces(wall, -5.169);
+
+        Assert.True(made.IsSuccess, made.IsFailure ? made.Error!.Message : "");
+        Assert.Equal(Volume(Leaning(0.06, 0, 0.35, 0, boss, now)) + slab, Volume(made.Value.Shape), 0.001);
+    }
+
+    // A round pocket across the rim of the top, the wall beside it leaning in: the edge of the pocket's floor lies out past the top's own edge, so
+    // it isn't straight behind the top; the pocket is closed in by the faces beside the top all the same, and goes with it (the base makes this;
+    // a judge that asked only the place refused it as what "could go as well as stay")
+    [Fact]
+    public void A_top_moved_down_past_a_pocket_across_its_rim_where_the_wall_leans_in()
+    {
+        Shape part = Leaning(0, -0.06, -0.14, 0, "-C 2 14.15 -6.89 3.46 7.54 34");
+        double expected = Volume(One(Leaning(0, -0.06, -0.14, 0, "").Cut(Box(-100, -100, 9 - 5.464, 100, 100, 100)).Value.Shape));
+
+        Result<ShapeWithHistory<Shape>> made = part.OffsetFaces(AtZ(part, 9), -5.464);
+
+        Assert.True(made.IsSuccess, made.IsFailure ? made.Error!.Message : "");
+        Assert.Equal(expected, Volume(made.Value.Shape), 2e-6 * expected);
+    }
+
+    // The attacker's: a feature thinner than 0.00001 beside the picked face is still a feature, and its side is made longer as any other's is
+    // (refused, where the base makes them: the side of a boss 0.0000075 proud of the wall wasn't taken to go on out past it)
+    [Theory]
+    [InlineData("boss")]
+    [InlineData("hole")]
+    [InlineData("ledge")]
+    public void A_feature_a_hair_proud_or_deep_beside_the_moved_face_is_carried_on(string which)
+    {
+        static Shape Along(double y, double z, double radius, double low, double high) => Solid.Cylinder(radius, high - low, new Frame3D(new Point3D(low, y, z), Direction3D.UnitX)).Value.Shape;
+        Shape block = Box(-20, -15, -10, 20, 15, 10);
+        const double proud = 7.52e-6, deep = 1.74e-6, step = 5e-6;
+        (Shape part, double by, double expected) = which switch
+        {
+            "boss" => (One(block.Fuse(Along(7.55, -4.55, 1.38, 14, 20 + proud)).Value.Shape), -2.151, 600 * (40 - 2.151) + Math.PI * 1.38 * 1.38 * (proud + 2.151)),
+            "hole" => (One(block.Cut(Along(2.62, 0.36, 1.57, 20 - deep, 25)).Value.Shape), 1.22, 600 * 41.22 - Math.PI * 1.57 * 1.57 * (1.22 + deep)),
+            _ => (One(block.Cut(Box(-17, -12, -7, 17, 12, 20)).Value.Shape.Cut(Box(-18, -13, 10 - step, 18, 13, 20)).Value.Shape), 2.0, 10656 - 120 * step),
+        };
+        Face[] picked = which == "ledge" ? AtZ(part, 10) : AtX(part, 20);
+
+        Result<ShapeWithHistory<Shape>> made = part.OffsetFaces(picked, by);
+
+        Assert.True(made.IsSuccess, made.IsFailure ? made.Error!.Message : "");
+        Assert.Equal(expected, Volume(made.Value.Shape), 0.001);
+    }
 }

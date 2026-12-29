@@ -2,7 +2,7 @@
 
 - **Fixed: `OffsetFaces` refused a face moved past a notch or a hole beside it**, a face that touches another in its plane at one
   corner, one piece of a split face, and a top beside a boss that hangs over a splined side (decision 88301). What the face passes
-  through is now added or taken away. A move that would leave a pit, a fin or a ledge standing on its own is refused (decision 88304). What these
+  through is now added or taken away. A move that would leave a pit, a fin or a ledge standing on its own is refused (decision 88309). What these
   ways may do is limited by counted work, the same on any machine, and a refusal says so where that stopped it (decision 88307).
 - **Fixed: `Draft` failed where the drafted face goes past where its neighbours meet**, past a hole near its rim, or in under what
   stands on its rim (decision 88302). Where neither way makes it, the error says what stopped each.
@@ -12,5 +12,13 @@
 - **`Draft` of a compound is refused where a solid of it would pass through itself, and of a shell warns `feature.unverified`** where it
   may (decision 88305). `Draft` gives the same warning where it can't settle whether a solid it made passes through itself (decision 88302).
 - **Fixed: `OffsetFaces` and `Draft` could leave part of a slot's or groove's floor standing out of the moved wall**, or a pit in a wall
-  moved out across a rib's top, where the floor bulges, or slopes two ways. The solid was valid and nothing was said. It's now
-  made right, or refused (decision 88308).
+  moved out across a rib's top, where the floor slopes, is stepped or bulges and comes out at a face beside the wall. The solid was
+  valid and nothing was said. It's now made right, or refused (decision 88309).
+- **What a moved or drafted face does to what it passes follows one rule** (decision 88309), and every result is held to it before
+  it is given. What the picked faces don't reach isn't changed: a post on a tray's floor stays when the rim is lowered past its top,
+  and a pin between feet when the feet are shortened. A slot or notch closed in by the faces beside them goes where they pass its
+  floor; a boss that stands out of a moved wall stays, and is never cut off flush with it. Where what they reach could go as well as
+  stay, the call fails and the error says both readings: a post in a pocket that the move does away with, or a bar on the top that
+  would be left hanging over a wall moved in. `Draft` still leaves a pad on the top hanging over a wall drafted in under it (decision 88302).
+- **A refused `OffsetFaces` says what the move would do** where a solid could be made and wasn't what the rule gives, in place of how
+  one way of making it failed.

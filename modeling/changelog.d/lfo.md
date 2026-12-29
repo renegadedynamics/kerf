@@ -11,4 +11,7 @@
 - **Changed: the search for the greatest angle a refused `Draft` allows is limited by counted work**, not by two seconds, so the message is
   the same on a busy machine. Where the limit ends it, the message gives the angles it lies between (kernel decision 88307).
 - **Fixed: a wall moved or drafted across the floor of a slot could leave part of the floor standing out of it**, with no warning
-  (kernel decision 88308).
+  (kernel decision 88309).
+- **Moving or drafting faces past other features follows one rule** (kernel decision 88309): what the picked faces don't reach stays as
+  it was (a post in a tray when the rim is lowered past its top); a slot or notch beside them goes where they pass its floor; a boss
+  that stands out of them stays. Where a feature could go as well as stay, the call fails and says both readings.
