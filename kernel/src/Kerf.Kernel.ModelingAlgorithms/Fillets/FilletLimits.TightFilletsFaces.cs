@@ -342,7 +342,11 @@ internal static partial class FilletLimits
         {
             foreach (RoundJoint joint in chain.Joints.Where(static j => j is { EndFace: not null, EndLoses: false }))
             {
-                Point3D[] corner = [Tool.Pnt(joint.Low), Tool.Pnt(joint.Top), Tool.Pnt(joint.Inner)];
+                // Between the corner and chords of the section, which are on the round's side of it
+                Point3D middle = chain.At(joint.Contact, chain.Radius);
+                (Vector3D low, Vector3D high) = (new Vector3D(middle, Tool.Pnt(joint.Low)), new Vector3D(middle, Tool.Pnt(joint.Inner)));
+                Point3D[] corner = [Tool.Pnt(joint.Low), Tool.Pnt(joint.Top), Tool.Pnt(joint.Inner),
+                    .. Enumerable.Range(1, 11).Select(k => middle.Translated(low * Math.Sin(k * Math.PI / 24) + high * Math.Cos(k * Math.PI / 24)))];
                 if (!Wire.Polygon(corner, closed: true).TryGetValue(out Wire around) || !Face.FromWire(around, planarOnly: true).TryGetValue(out Face end))
                 {
                     return corner[1];
@@ -388,7 +392,7 @@ internal static partial class FilletLimits
                     continue;
                 }
                 Cancellation.ThrowIfRequested();
-                if (ShownApart(made, part, near))
+                if (ShownApart(made, part, near, out _))
                 {
                     continue;
                 }
@@ -404,23 +408,29 @@ internal static partial class FilletLimits
     /// <summary>Whether two parts are shown to be further apart than the tolerance: each one's surface (its whole range, untrimmed) or curve
     /// is halved until the balls round the pieces are apart. False says nothing, but that they must be measured.</summary>
     /// <remarks>Measuring a cylinder against a plane it is well clear of takes up to 2 s, as their nearest points are looked for on the
-    /// whole surfaces; this takes microseconds.</remarks>
-    private static bool ShownApart(Shape one, Shape other, double near)
+    /// whole surfaces; this takes microseconds. Every pair asked about is a step, and no more than <see cref="MostSteps"/> are taken.</remarks>
+    internal static bool ShownApart(Shape one, Shape other, double near, out int steps)
     {
+        steps = 0;
         if (Tile.Of(one) is not { } a || Tile.Of(other) is not { } b)
         {
             return false;
         }
         var pairs = new Stack<(Tile, Tile)>();
         pairs.Push((a, b));
-        for (int left = 20000; pairs.TryPop(out (Tile One, Tile Other) pair); left--)
+        while (pairs.TryPop(out (Tile One, Tile Other) pair))
         {
+            if (steps == MostSteps)
+            {
+                return false;
+            }
+            steps++;
             (Tile x, Tile y) = pair;
             if (x.Middle.DistanceTo(y.Middle) > x.Reach + y.Reach + near)
             {
                 continue;
             }
-            if (left == 0 || Math.Max(x.Reach, y.Reach) <= near)
+            if (Math.Max(x.Reach, y.Reach) <= near)
             {
                 return false;
             }
@@ -431,6 +441,8 @@ internal static partial class FilletLimits
         }
         return true;
     }
+
+    internal const int MostSteps = 20000;
 
     // A piece of a surface or curve that moves no faster than SpeedU and SpeedV along its parameters, so is within Reach of its middle
     private readonly record struct Tile(Func<double, double, Point3D> At, double SpeedU, double SpeedV, double U0, double U1, double V0, double V1)

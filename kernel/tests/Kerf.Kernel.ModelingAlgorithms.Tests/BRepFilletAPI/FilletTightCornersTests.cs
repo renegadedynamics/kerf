@@ -346,6 +346,66 @@ public class FilletTightCornersTests
         }
     }
 
+    [Theory]
+    [InlineData(1e-3)]
+    [InlineData(1e-4)]
+    public void A_void_that_almost_touches_a_round_is_kept(double gap)
+    {
+        // A drum of 1.5 along the front round, its skin the gap below the ball's track
+        double[] radii = [2, 2, 2, 2];
+        double m = 5 - Math.Sqrt(0.5) * (5 - 1.5 - gap);
+        Shape drum = Solid.Cylinder(1.5, 10, new Frame3D(new Point3D(25, m, 30 - m), Direction3D.UnitX)).Value.Shape;
+        Shape part = Prism(Rectangle(60, 40), radii, 0, 30).Cut(drum).Value.Shape;
+        Right(part, part.Fillet(At(part, 30), 5, Collapse), -Rounds(Rectangle(60, 40), radii, 5));
+    }
+
+    [Fact]
+    public void Halving_two_parts_apart_ends_within_its_steps_and_never_says_so_wrongly()
+    {
+        // A drum and a ball inside a round of 5, their skins from 1e-1 to 1e-9 short of it, touching it and past it: along it, askew and across
+        Face Curved(Shape shape) => shape.AllFaces().First(static f => new FaceSurfaceAdaptor(f).GetType() != SurfaceKind.Plane);
+        Shape round = Curved(Solid.Cylinder(5, 50, new Frame3D(Point3D.Origin, Direction3D.UnitX)).Value.Shape);
+        int shown = 0, stopped = 0;
+        foreach (double gap in new[] { 1, 0.1, 1e-2, 5e-3, 1e-3, 5e-4, 1e-4, 1e-5, 1e-6, 1e-7, 1e-8, 1e-9, 0, -1e-9, -1e-6, -1e-3 })
+        {
+            foreach (double at in new[] { 20, 17.3, 25 })
+            {
+                double y = (5 - 1.5 - gap) * Math.Cos(0.8), z = (5 - 1.5 - gap) * Math.Sin(0.8);
+                Shape ball = Curved(Solid.Sphere(1.5, new Frame3D(new Point3D(at, y, z), Direction3D.UnitZ)).Value.Shape);
+                Shape drum = Curved(Solid.Cylinder(1.5, 10, new Frame3D(new Point3D(at, y, z), Direction3D.UnitX)).Value.Shape);
+                Shape askew = Curved(Solid.Cylinder(1.5, 10, new Frame3D(new Point3D(at, y, z), new Direction3D(1, 1e-3, 0))).Value.Shape);
+                foreach (Shape part in new[] { ball, drum, askew })
+                {
+                    bool apart = FilletLimits.ShownApart(round, part, 1e-7, out int steps);
+                    Assert.InRange(steps, 1, FilletLimits.MostSteps);
+                    if (apart)
+                    {
+                        shown++;
+                        Assert.True(gap > 1e-7, $"{gap} apart");
+                    }
+                    else if (steps == FilletLimits.MostSteps)
+                    {
+                        stopped++;
+                    }
+                }
+            }
+        }
+        Assert.True(shown >= 9 && stopped > 0, $"{shown} shown apart, {stopped} stopped at the limit");
+    }
+
+    [Fact]
+    public void A_drum_across_the_risers_plane_beside_the_rounds_end()
+    {
+        // The riser gains what's between the ball's arc and the corner, not all that's outside the arc's chord: a drum on the chord is clear
+        double[] radii = [2, 2, 2, 2];
+        Shape block = Prism(Rectangle(60, 40), radii, 0, 30).Cut(Prism([(-5, -5), (30, -5), (30, 45), (-5, 45)], [0, 0, 0, 0], 18, 35)).Value.Shape;
+        Shape drum = Solid.Cylinder(0.3, 2, new Frame3D(new Point3D(29.9, 2.2, 15.8), Direction3D.UnitX)).Value.Shape;
+        Shape hollow = block.Cut(drum).Value.Shape;
+        Edge[] low = At(hollow, 18, static p => p.X < 29.9);
+        // Its axis is 1.8 and 1.8 from the ball's, sqrt 2 times 1.8 = 2.55 out of 4: 1.15 clear of the round
+        Right(hollow, hollow.Fillet(low, 4, Collapse), -Rounds([(0, 0), (30, 0), (30, 40), (0, 40)], [2, 0, 0, 2], 4, 1));
+    }
+
     [Fact]
     public void A_round_on_the_wall_under_the_tops()
     {
