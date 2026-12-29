@@ -489,7 +489,7 @@ public class ChamferNarrowTests
                                 {
                                     continue; // too near a change, or a notch the contact comes to, which other tests are of
                                 }
-                                bool runsOut = share > 0.5 || off[0] < 0 || off[^1] < 0;
+                                bool runsOut = share > 0.5 || (boss && (off[0] < 0 || off[^1] < 0)); // a hole closed inside the face counts by the half at the arc's ends too
                                 (room, narrow) = runsOut ? (room, narrow + 1) : (room + 1, narrow);
                                 Face top = part.AllFaces().First(f => f.AllEdges().Any(e => e.IsSame(edge)));
                                 FilletLimits.Narrow? found = FilletLimits.NarrowFaces(part, [EdgeChamfer.Symmetric(edge, d)], [top], ChamferOptions.Default)?.Narrow;
@@ -662,6 +662,19 @@ public class ChamferNarrowTests
         Assert.Null(FilletLimits.NarrowFaces(plate, [.. edges.Select(e => EdgeChamfer.Symmetric(e, d))], [.. edges.Select(_ => on)], ChamferOptions.Default)?.Narrow);
     }
 
+    // Refused, with no size as the most that fits doesn't build here; the warning says it where the chamfer goes on
+    private static Shape NoSizeSaid(Func<ChamferOptions, Result<ShapeWithHistory<Shape>>> chamfer, double most)
+    {
+        Result<ShapeWithHistory<Shape>> asked = chamfer(ChamferOptions.Default), made = chamfer(GoOn);
+        Assert.Equal(FilletDiagnostics.TooLarge, asked.Error?.Code);
+        Assert.Contains("too narrow for it", asked.Error!.Message, StringComparison.Ordinal);
+        Assert.False(asked.Error.TryGetValue(DiagnosticValue.Limit, out _), asked.Error.Message);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.True(Assert.Single(made.Diagnostics, static d => d.Code == FilletDiagnostics.PastFaceEnd).TryGetValue(DiagnosticValue.Limit, out double said));
+        Assert.Equal(most, said, 1e-6);
+        return made.Value.Shape;
+    }
+
     // A top in two faces, a seam across it: a hole takes more than half of the one piece's contact and less than half of the whole edge's, and the edge is judged whole
     [Fact]
     public void A_top_that_a_seam_parts_across_the_edge_is_judged_as_one()
@@ -676,7 +689,11 @@ public class ChamferNarrowTests
 
         // And the seam makes no room: a slot that takes most of the whole edge has run both pieces out
         Shape narrow = two.Cut(Block(5, 4, -1, 45, 9, 13), new BooleanOptions { Simplify = false }).Value.Shape;
-        Judged(o => narrow.Chamfer([Near(narrow, 20, 0, 12), Near(narrow, 50, 0, 12)], 6, o), 4);
+        Edge[] pieces = [Near(narrow, 20, 0, 12), Near(narrow, 50, 0, 12)];
+        Assert.Equal(FilletDiagnostics.TooLarge, narrow.Chamfer(pieces, 6).Error?.Code);
+        Face[] tops = [.. pieces.Select(e => narrow.AllFaces().First(f => f.AllEdges().Any(g => g.IsSame(e)) && f.AllVertices().All(static v => v.Point.Z > 11)))];
+        FilletLimits.Narrow? found = FilletLimits.NarrowFaces(narrow, [.. pieces.Select(static e => EdgeChamfer.Symmetric(e, 6))], tops, ChamferOptions.Default)?.Narrow;
+        Assert.Equal(4, found!.Limit, 1e-9);
     }
 
     // All of a top's edges but its left end's: the front corner's contact crosses the back's only where the back corner's chamfer has taken the face already
@@ -735,7 +752,8 @@ public class ChamferNarrowTests
     public void A_hole_that_opens_through_the_end_runs_the_face_out()
     {
         Shape part = CutPlate(60, 3, 8, 4);
-        Judged(o => part.Chamfer([Near(part, 30, 0, 12)], 6, o), 8 - Math.Sqrt(12), part.IntegrateVolume().Value - TakenByHole(60, 3, 8, 4, 6), 1e-4);
+        Shape made = NoSizeSaid(o => part.Chamfer([Near(part, 30, 0, 12)], 6, o), 8 - Math.Sqrt(12));
+        Assert.Equal(part.IntegrateVolume().Value - TakenByHole(60, 3, 8, 4, 6), made.IntegrateVolume().Value, 1e-4);
     }
 
     // Two bores of radius 50 with a web of 6 between them: their rims' contacts meet at 3, at one place of each
