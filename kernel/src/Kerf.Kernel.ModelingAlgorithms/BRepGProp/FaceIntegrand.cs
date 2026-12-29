@@ -521,12 +521,18 @@ internal sealed class FaceIntegrand
     /// <summary>The point of parameters (U, V) on the face and the normal there (D1U ^ D1V, reversed with the face).</summary>
     public void Normal(double u, double v, out Point3D p, out Vector3D vNor)
     {
+        // The surface's own, so that what is kept of an integration across isn't read back along, nor the other way round
+        if (_across)
+        {
+            (u, v) = (v, u);
+        }
+
         // Kerf (decision 3021): what an integration of this face about another point evaluated here, given back
         if (Tape is { } tape && tape.TryRead(u, v, out p, out vNor))
         {
             return;
         }
-        _surface.D1(_across ? v : u, _across ? u : v, out p, out Vector3D d1U, out Vector3D d1V);
+        _surface.D1(u, v, out p, out Vector3D d1U, out Vector3D d1V);
         vNor = d1U.Cross(d1V);
         if (_sReverse)
         {

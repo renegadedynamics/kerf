@@ -886,6 +886,9 @@ internal sealed partial class MeasurementGauss
                 if (summed)
                 {
                     lMaxSubs = Min(lMaxSubs, iLSubEnd + Max(iLSubEnd, SplitsAcross));
+
+                    // What an earlier arc of more intervals left past that isn't cleared below, and isn't this arc's to split
+                    writtenL = 0;
                 }
 
                 MeasurementGauss.InitMass(0.0, 1, lMaxSubs, inertiaL);
@@ -1023,6 +1026,9 @@ internal sealed partial class MeasurementGauss
                                     if (summed)
                                     {
                                         uMaxSubs = Min(uMaxSubs, iUSubEnd + (lost > MostLost ? 1 : SplitsAcross));
+
+                                        // As L's: not an earlier line's
+                                        writtenU = 0;
                                     }
 
                                     MeasurementGauss.InitMass(0.0, 1, uMaxSubs, inertiaU);
