@@ -1,0 +1,126 @@
+// Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
+
+using System.Globalization;
+using Kerf.Construction;
+using Kerf.Engine.Topology;
+using Kerf.Engine.Topology.Adaptors;
+using Kerf.Geometry;
+using Kerf.Topology;
+using Tool = Kerf.Engine.Topology.Brep.Tool;
+
+namespace Kerf.Offsets;
+
+/// <summary>
+/// Whether the edges of an offset or a wall really lie on the faces they bound, where an edge's tolerance is too large to say so (decision 89901).
+/// </summary>
+/// <remarks>
+/// The validity check holds an edge to its own tolerance, so one with a tolerance larger than the distance is valid wherever its faces are. Such a
+/// tolerance is no fault by itself, as right results have it too: it only says which edges to measure.
+/// </remarks>
+internal static class OffsetSeams
+{
+    // How much of the distance an edge may really be off its faces
+    private const double Share = 0.05;
+
+    // The equal steps an edge is followed in, besides its curves' own knots and the middles between them
+    private const int Steps = 200;
+
+    /// <summary>The error where an edge of the result with a tolerance larger than the distance, and than any edge or corner of the input has, really lies off one of
+    /// its faces, or null.</summary>
+    internal static Diagnostic? Parted(Shape input, Shape result, double distance, string what)
+    {
+        double asked = Math.Abs(distance), inputs = -1;
+        for (var faces = new Explorer(result, ShapeKind.Face); faces.More(); faces.Next())
+        {
+            // A seam comes twice, once each way round, with the curve of each side
+            for (var edges = new Explorer(faces.Current(), ShapeKind.Edge); edges.More(); edges.Next())
+            {
+                var edge = (Edge)edges.Current();
+                double loose = Tool.Tolerance(edge);
+                if (!(loose > asked) || Tool.Degenerated(edge))
+                {
+                    continue;
+                }
+                if (inputs < 0)
+                {
+                    inputs = input.AllEdges().Select(static e => Tool.Tolerance(e)).Concat(input.AllVertices().Select(static v => Tool.Tolerance(v))).Append(0).Max();
+                }
+                if (loose > inputs && Off(edge, (Face)faces.Current()) is var (gap, at) && gap > Share * asked)
+                {
+                    return Diagnostic.Error(DiagnosticCode.InvalidResult, string.Create(CultureInfo.InvariantCulture,
+                        $"{what} is wrong: an edge of it lies {gap:G3} from a face it bounds, at {LocalFrame.Said(at, "G6")}, so its faces don't close; {asked:G6} was asked."))
+                        .WithValue("gap", gap).WithValue("tolerance", loose);
+                }
+            }
+        }
+        return null;
+    }
+
+    /// <summary>How far an edge's own curve and its curve on a face are apart, at most, and where, by their shapes alone, not by their parameters. On a face it has no
+    /// curve on, how far it is from the face's surface. Nothing for an edge without a curve of its own.</summary>
+    internal static (double Gap, Point3D At) Off(Edge edge, Face face)
+    {
+        if (Tool.Curve(edge, out double first, out double last) is not { } curve)
+        {
+            return default;
+        }
+        if (Tool.CurveOnSurface(edge, face, out double from, out double to) is not { } drawn)
+        {
+            (double Gap, Point3D At) most = default;
+            foreach (double share in Shares(Knots(curve, first, last)))
+            {
+                Point3D p = curve.Value(first + (last - first) * share);
+                if (Tool.Surface(face)!.TryProjectNearest(p, out var foot) && foot.Point.DistanceTo(p) is var off && off > most.Gap)
+                {
+                    most = (off, p);
+                }
+            }
+            return most;
+        }
+        var surface = new FaceSurfaceAdaptor(face, false);
+        double[] shares = [.. Shares(Knots(curve, first, last).Concat(Knots(drawn, from, to)))];
+        Point3D[] own = [.. shares.Select(s => curve.Value(first + (last - first) * s))];
+        Point3D[] on = [.. shares.Select(s => drawn.Value(from + (to - from) * s)).Select(q => surface.Value(q.X, q.Y))];
+        var there = Apart(on, own);
+        var back = Apart(own, on);
+        return there.Gap >= back.Gap ? there : back;
+    }
+
+    private static IEnumerable<double> Shares(IEnumerable<double> knots)
+    {
+        double[] ends = [.. knots.Where(static k => k is > 0 and < 1).Append(0).Append(1).Distinct().Order()];
+        return Enumerable.Range(0, Steps + 1).Select(static i => (double)i / Steps).Concat(ends).Concat(ends.Skip(1).Zip(ends, static (a, b) => (a + b) / 2)).Distinct().Order();
+    }
+
+    // A spline's knots, as shares of the range used
+    private static IEnumerable<double> Knots(object curve, double first, double last) => curve switch
+    {
+        BSplineCurve3D spline => spline.Knots.Select(k => (k - first) / (last - first)),
+        BSplineCurve2D spline => spline.Knots.Select(k => (k - first) / (last - first)),
+        TrimmedCurve3D trimmed => Knots(trimmed.BasisCurve, first, last),
+        TrimmedCurve2D trimmed => Knots(trimmed.BasisCurve, first, last),
+        _ => [],
+    };
+
+    // The furthest any point of one line is from the other, and where
+    private static (double Gap, Point3D At) Apart(Point3D[] points, Point3D[] line)
+    {
+        double most = 0;
+        Point3D at = points[0];
+        foreach (Point3D p in points)
+        {
+            double least = double.PositiveInfinity;
+            for (int i = 1; i < line.Length && least > most; i++)
+            {
+                Vector3D along = line[i] - line[i - 1], to = p - line[i - 1];
+                double length = along.Dot(along), share = length > 0 ? Math.Clamp(to.Dot(along) / length, 0, 1) : 0;
+                least = Math.Min(least, (to - along * share).Magnitude);
+            }
+            if (least > most)
+            {
+                (most, at) = (least, p);
+            }
+        }
+        return (most, at);
+    }
+}

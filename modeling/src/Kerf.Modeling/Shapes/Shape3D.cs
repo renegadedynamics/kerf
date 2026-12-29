@@ -425,9 +425,13 @@ public static partial class Shape3DExtensions
                 var solid = Failures.Get(Solid.FromShells(thickness > 0 ? [.. made1, .. own] : [.. own, .. made1], checkResult: false), () => "solid");
                 // The kernel's repair can leave the two shells apart, not one solid: where a rounding's radius is the thickness itself, its
                 // offset is a face of no width
-                if (!(solid.IsValid ? (Shape)solid : Failures.Uncarried(() => TopoUtil.Fix(solid))).TryAs(out Solid whole))
+                var isSound = solid.IsValid;
+                if (!(isSound ? (Shape)solid : Failures.Uncarried(() => TopoUtil.Fix(solid))).TryAs(out Solid whole))
                     throw Failures.Expected(ModelingDiagnostics.OffsetFailed,
                         $"The hollow solid couldn't be built: its inner and outer sides don't bound one solid. Where the thickness is the radius of a rounding, one a little more or less than {Formatting.Number(Math.Abs(thickness))} may work.");
+                // The repair can cut an edge short of the faces it bounds and give it a tolerance that hides it (kernel decision 89901)
+                if (!isSound && OffsetSeams.Parted(target, whole, thickness, "The hollow solid") is { } parted)
+                    throw Failures.Failed([parted, .. thick.Diagnostics]);
                 // An offset whose sides miss one another can be closed inside out, and pass every other check: outwards the wall's volume
                 // is then negative, and inwards more than the solid's
                 double volume = TopoUtil.VolumeAtHome(whole);
