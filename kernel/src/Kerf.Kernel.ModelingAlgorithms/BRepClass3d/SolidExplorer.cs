@@ -251,23 +251,49 @@ internal class SolidExplorer
                               ref vecD1V);
     }
 
-    /// <summary>The state of a UV point in a face: ON within the tolerance of an edge or vertex, otherwise the intersector's.</summary>
-    protected Containment ClassifyUVPoint(CurveSurfaceIntersector intersector,
-                                           FaceSurfaceAdaptor surf,
-                                           in Point2D p2d)
+    // OCCT's order, for the tests that compare the two
+    [ThreadStatic]
+    internal static bool s_edgesFirst;
+
+    /// <summary>Whether a UV point is in a face and further than their tolerances from every edge and vertex of the solid.</summary>
+    /// <remarks>
+    /// Kerf (decision 95451): the 2D classifier is asked first and the edges only of a point it finds In. OCCT asks them the
+    /// other way about, for a state (ON near an edge or vertex) that <see cref="PointInTheFace(in Face, ref Point3D, ref double, ref double, ref double, ref int, FaceSurfaceAdaptor, double, double, double, double, ref Vector3D, ref Vector3D)"/>,
+    /// the only caller, compares with IN alone; and most points of its grid over a narrow face are outside the face, each
+    /// asked of every spline edge near it. Where the 2D classifier throws, a point near an edge is still not in, as in OCCT's order.
+    /// </remarks>
+    private bool IsUVPointInside(CurveSurfaceIntersector intersector, FaceSurfaceAdaptor surf, in Point2D p2d)
     {
-        // first find if the point is near an edge/vertex
+        // Evaluated for every point, as in OCCT's order, so the adaptor is left as it was
         Point3D p3d = surf.Value(p2d.X, p2d.Y);
+        if (s_edgesFirst)
+        {
+            return !IsByAnEdge(p3d) && intersector.ClassifyUVPoint(p2d) == In;
+        }
+        try
+        {
+            if (intersector.ClassifyUVPoint(p2d) != In)
+            {
+                return false;
+            }
+        }
+        catch (Exception caught) when (caught is not OutOfMemoryException and not OperationCanceledException)
+        {
+            if (IsByAnEdge(p3d))
+            {
+                return false;
+            }
+            throw;
+        }
+        return !IsByAnEdge(p3d);
+    }
+
+    // Whether the point is within the tolerance of an edge or vertex
+    private bool IsByAnEdge(in Point3D p3d)
+    {
         var selectorPoint = new BndBoxTreeSelectorPoint(GetMapEV());
         selectorPoint.SetCurrentPoint(p3d);
-        int selsVE = GetTree().Select(selectorPoint);
-        if (selsVE > 0)
-        {
-            // The point is inside the tolerance area of vertices/edges => return ON state.
-            return On;
-        }
-
-        return intersector.ClassifyUVPoint(p2d);
+        return GetTree().Select(selectorPoint) > 0;
     }
 
     /// <summary>
@@ -321,7 +347,7 @@ internal class SolidExplorer
             {
                 CurveSurfaceIntersector theIntersector = ptr;
                 // Check if the point is already in the face
-                if (isInside && (ClassifyUVPoint(theIntersector, surf, new Point2D(u_, v_)) == In))
+                if (isInside && IsUVPointInside(theIntersector, surf, new Point2D(u_, v_)))
                 {
                     surf.D1(u_, v_, out Point3D pnt, out vecD1U, out vecD1V);
                     if (pnt.DistanceSquaredTo(APoint_) < global::Kerf.Engine.Foundation.Precision.Confusion() * global::Kerf.Engine.Foundation.Precision.Confusion())
@@ -344,7 +370,7 @@ internal class SolidExplorer
                         //--  0  0    v increases
                         if (++nbPntCalc >= indexPoint)
                         {
-                            if (ClassifyUVPoint(theIntersector, surf, new Point2D(u, v)) == In)
+                            if (IsUVPointInside(theIntersector, surf, new Point2D(u, v)))
                             {
                                 u_ = u;
                                 v_ = v;
@@ -364,7 +390,7 @@ internal class SolidExplorer
                         //--  X  0    v decreases
                         if (++nbPntCalc >= indexPoint)
                         {
-                            if (ClassifyUVPoint(theIntersector, surf, new Point2D(u, v)) == In)
+                            if (IsUVPointInside(theIntersector, surf, new Point2D(u, v)))
                             {
                                 u_ = u;
                                 v_ = v;
@@ -384,7 +410,7 @@ internal class SolidExplorer
                         //--  0  0    v increases
                         if (++nbPntCalc >= indexPoint)
                         {
-                            if (ClassifyUVPoint(theIntersector, surf, new Point2D(u, v)) == In)
+                            if (IsUVPointInside(theIntersector, surf, new Point2D(u, v)))
                             {
                                 u_ = u;
                                 v_ = v;
@@ -404,7 +430,7 @@ internal class SolidExplorer
                         //--  0  X     v decreases
                         if (++nbPntCalc >= indexPoint)
                         {
-                            if (ClassifyUVPoint(theIntersector, surf, new Point2D(u, v)) == In)
+                            if (IsUVPointInside(theIntersector, surf, new Point2D(u, v)))
                             {
                                 u_ = u;
                                 v_ = v;
@@ -435,7 +461,7 @@ internal class SolidExplorer
                     {
                         if (++nbPntCalc >= indexPoint)
                         {
-                            if (ClassifyUVPoint(theIntersector, surf, new Point2D(u, v)) == In)
+                            if (IsUVPointInside(theIntersector, surf, new Point2D(u, v)))
                             {
                                 u_ = u;
                                 v_ = v;
@@ -451,7 +477,7 @@ internal class SolidExplorer
                 v = (v1 + v2) * 0.5;
                 if (++nbPntCalc >= indexPoint)
                 {
-                    if (ClassifyUVPoint(theIntersector, surf, new Point2D(u, v)) == In)
+                    if (IsUVPointInside(theIntersector, surf, new Point2D(u, v)))
                     {
                         u_ = u;
                         v_ = v;
