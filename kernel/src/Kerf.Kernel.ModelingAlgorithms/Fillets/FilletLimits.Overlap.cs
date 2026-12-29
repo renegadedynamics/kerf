@@ -329,9 +329,10 @@ internal static partial class FilletLimits
         double wider = OverlapSlack, past = OverlapPast;
         if (!rolls && f.IsSame(g) && new FaceSurfaceAdaptor(f) is var round && round.GetType() == SurfaceKind.Cylinder)
         {
-            // Within one cylinder a straight line square to the edge leaves a chamfer's strip by no more than it bends across the strip's width
-            double bend = Math.Max(a.Most, b.Most) / round.Cylinder().Radius;
-            (wider, past) = (Math.Min(1 + bend / 4, wider), Math.Min(bend / 2, past));
+            // A chamfer lies in the plane square to its edge, and there a cylinder leaves the line the strip is measured by s^2 / 2R off to the side,
+            // which the other edge's strip, at an angle of no more than both bend together, sees as less than that angle squared over 4
+            double bend = (a.Most + b.Most) / round.Cylinder().Radius;
+            (wider, past) = (Math.Min(1 + bend * bend / 4, wider), Math.Min(bend * bend / 2, past));
         }
         return a.BentFrom(b) > OverlapBent || a.Under(b, 0.0, wider, past) || b.Under(a, 0.0, wider, past);
     }
