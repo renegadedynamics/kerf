@@ -79,9 +79,11 @@ public class FilletMixedCornerTests
         Assert.Empty(Warned(made));
     }
 
-    // A plate 90 x 80 x 11 with a rib 7 thick and 20 high as long as it, the rib's foot and its upright chamfered 1. By hand 90 * 80 * 11 + 90 * 7 * 20, less
-    // half the upright's 20, and half the foot's 90 less what the upright's chamfer, its plane carried on down to the plate, cuts off its end: 1/2 + 1/6.
-    // The short edge the upright's chamfer leaves on the plate wasn't asked for and isn't tangent to the foot, so it stays sharp (decision 95102)
+    // A plate 90 x 80 x 11 with a rib 7 thick and 20 high as long as it, the rib's foot and its upright blended. A chamfer of c by hand: half the foot's
+    // 90 less the upright's 20, times c squared, and what the upright's chamfer, its plane carried on down to the plate, cuts off the foot's end, 2/3 of c cubed.
+    // The rounds are as two calls make them.
+    // The short edge the upright's chamfer leaves on the plate wasn't asked for and isn't tangent to the foot, so it stays sharp; the one
+    // a round leaves is tangent to the foot, and the ball runs on along it (decision 95102)
     [Theory]
     [InlineData(0, false)]
     [InlineData(1, false)]
@@ -89,7 +91,7 @@ public class FilletMixedCornerTests
     [InlineData(0, true)]
     [InlineData(1, true)]
     [InlineData(2, true)]
-    public void A_chamfer_ends_at_the_outside_ones_plane(int drawn, bool away)
+    public void A_chamfer_ends_at_the_outside_ones_plane_and_a_round_runs_on(int drawn, bool away)
     {
         Part plate = Block(-45, -40, 0, 45, 40, 11);
         Part part = drawn switch
@@ -109,11 +111,14 @@ public class FilletMixedCornerTests
             part = to * part;
             (foot, upright) = (part.Edges().MinBy(e => e.DistanceTo(f))!, part.Edges().MinBy(e => e.DistanceTo(u))!);
         }
-        foreach (Edge[] picked in new[] { new[] { foot, upright }, [upright, foot] })
+        foreach ((bool chamfer, double size, double change) in new[] { (true, 1, 45 - 10 - (2 / 3.0)), (true, 2, 180 - 40 - (16 / 3.0)), (false, 1, 15.0692), (false, 2, 60.4651) })
         {
-            Result<Part> made = Chamfer(part, picked, 1);
-            Assert.Equal(45 - 10 - (2 / 3.0), Change(part, made), away ? 1e-3 : 1e-6);
-            Assert.Empty(Warned(made));
+            foreach (Edge[] picked in new[] { new[] { foot, upright }, [upright, foot] })
+            {
+                Result<Part> made = Blend(part, chamfer, size, picked);
+                Assert.Equal(change, Change(part, made), chamfer && !away ? 1e-6 : 1e-3);
+                Assert.Empty(Warned(made));
+            }
         }
     }
 
