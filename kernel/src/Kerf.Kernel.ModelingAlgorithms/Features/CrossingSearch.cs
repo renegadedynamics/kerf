@@ -36,7 +36,7 @@ internal sealed class CrossingSearch
     /// <summary>A search with the work it may do, in points measured.</summary>
     /// <param name="work">The points.</param>
     /// <param name="fine">Whether nothing is known of the crossing, so that a place counts as on an outline only right beside it, and a
-    /// seam isn't one: else no place on a pin thinner than the margin could be told from its seam.</param>
+    /// seam isn't one, as a place on it is inside the face: else no place on a pin thinner than the margin could be told from its seam.</param>
     internal CrossingSearch(long work, bool fine = false) => (_left, _fine) = (work, fine);
 
     /// <summary>How much of the work allowed is left; less than 0 where it ran out.</summary>
@@ -353,7 +353,9 @@ internal sealed class CrossingSearch
         BoundingBox common = x.Box, others = y.Box;
         Span<Point3D> seen = stackalloc Point3D[16];
         int count = 0;
-        double cell = size / 64;
+        // How near a place is one already asked: on a pin much longer than it is thick, by the cells and not its length, else the rest of a small loop
+        // would go for its first place
+        double cell = size / 64, same = _fine ? Math.Min(cell / 8, Math.Min(x.Reach, y.Reach) / 16) : cell / 8;
         for (int turn = 0; turn < 2; turn++)
         {
             (Cell lines, Cell sheet, BoundingBox box) = turn == 0 ? (x, y, others) : (y, x, common);
@@ -388,7 +390,7 @@ internal sealed class CrossingSearch
                                     bool again = false;
                                     for (int z = 0; z < count; z++)
                                     {
-                                        again |= seen[z].DistanceTo(about) < cell / 8;
+                                        again |= seen[z].DistanceTo(about) < same;
                                     }
                                     if (again)
                                     {
@@ -508,6 +510,7 @@ internal sealed class CrossingSearch
     // A face's surface in cells over the face's outline
     private sealed class Net
     {
+        private readonly bool _fine;
         private readonly Face _face;
         private readonly FaceParameterClassifier _classifier;
         private readonly (Edge Edge, BoundingBox Box)[] _edges;
@@ -517,6 +520,7 @@ internal sealed class CrossingSearch
 
         internal Net(Face face, bool fine, ref long left)
         {
+            _fine = fine;
             _face = FaceLoops.Forward(face);
             _face.TryGetSurface(out Surface? surface);
             Surface = surface!;
@@ -560,7 +564,8 @@ internal sealed class CrossingSearch
         // In the turn the face's outline starts in
         private static double Turned(double at, double from, double period) => at - period * Math.Floor((at - from) / period + 1e-9);
 
-        internal bool IsInside(Point2D at) => _classifier.Classify(at).TryGetValue(out Containment where) && where == Containment.In;
+        // On a seam a place is on the outline in the parameters, and inside the face: where seams are left out, the face's edges tell that from its real outline
+        internal bool IsInside(Point2D at) => _classifier.Classify(at).TryGetValue(out Containment where) && (where == Containment.In || (_fine && where == Containment.On));
 
         internal bool IsOnEdge(Point3D p, double within) => _edges.Any(e => e.Box.Enlarged(within).Contains(p)
             && e.Edge.Distance(Vertex.VertexAt(p)).TryGetValue(out DistanceResult? far) && far.Value <= within + e.Edge.Tolerance);

@@ -781,6 +781,51 @@ public class SurfaceOperationsTests
             Assert.Contains("; 3, at ", said.Message, StringComparison.Ordinal);
     }
 
+    // On a seam or a pole a hair-thin pin divides the face or is warned of, whether centred there, to one side or only grazing it: a pin along X
+    // meets a cylinder just on its seam, and one of radius 0.0001 was lost there with nothing said
+    [Theory]
+    [InlineData("rod")]
+    [InlineData("cone")]
+    [InlineData("ball")]
+    [InlineData("ball by its pole")]
+    [InlineData("ball at its pole")]
+    [InlineData("ring, inner seam")]
+    [InlineData("ring, tube's seam")]
+    [InlineData("ring, both seams")]
+    public void A_cut_lost_on_a_seam_is_warned_of(string which)
+    {
+        var upright = new Alignment(Align.Center, Align.Center, Align.Minimum);
+        (Part Body, Point3D Place, Vector3D Out, ModelShape Good) Ball(double up) =>
+            (new Sphere(15), new Point3D(15 * Math.Cos(up), 0, 15 * Math.Sin(up)), new Vector3D(Math.Cos(up), 0, Math.Sin(up)), Sheet(0, 0, -6));
+        Part ring = new Torus(14, 4), far = At(-14, 0, 0) * (Part)new Sphere(5);
+        (Part Body, Point3D Place, Vector3D Out, ModelShape Good) given = which switch
+        {
+            "rod" => (Upright(10, 30), new Point3D(10, 0, 8), new Vector3D(1, 0, 0), Sheet(0, 0, 20)),
+            "cone" => (new Cone(12, 6, 24, align: upright), new Point3D(10, 0, 8), new Vector3D(1, 0, 0), Sheet(0, 0, 18)),
+            "ball" => Ball(0.4),
+            "ball by its pole" => Ball(Math.PI / 2 - 1e-3),
+            "ball at its pole" => Ball(Math.PI / 2),
+            "ring, inner seam" => (ring, new Point3D(0, 18, 0), new Vector3D(0, 1, 0), At(14, 0, 0) * (Part)new Sphere(5)),
+            "ring, tube's seam" => (ring, new Point3D(14 + 4 * Math.Cos(1), 0, 4 * Math.Sin(1)), new Vector3D(Math.Cos(1), 0, Math.Sin(1)), far),
+            _ => (ring, new Point3D(18, 0, 0), new Vector3D(1, 0, 0), far),
+        };
+        Face side = given.Body.Faces().Single(IsRound);
+        int whole = Get(SplitFaces(given.Body, [side], given.Good)).Faces().Count;
+        Vector3D along = which == "ring, inner seam" ? new Vector3D(1, 0, 0) : new Vector3D(0, 1, 0);
+        foreach (double radius in new[] { 1e-3, 1e-4, 1e-5 })
+        {
+            foreach (double beside in new[] { 0, 0.5, 0.999, 1, 1.5 })
+            {
+                Part pin = Placement.FromFrame(new Frame3D(given.Place - given.Out + beside * radius * along, new Direction3D(given.Out.X, given.Out.Y, given.Out.Z))) * Upright(radius, 2);
+                Result<Part> made = SplitFaces(given.Body, [side], (ModelShape)Compound.Create([given.Good is Sketch sheet ? (Shape)sheet : (Shape)(Part)given.Good, (Shape)pin]));
+                if (!made.IsSuccess)
+                    continue;
+                bool said = made.Diagnostics.Any(d => d.Code == ModelingDiagnostics.FaceNotSplit);
+                Assert.True(made.Value.Faces().Count == whole + (said ? 0 : 1), $"{which}, a pin of radius {radius}, {beside} radii beside: {made.Value.Faces().Count} faces, {(said ? "warned" : "nothing said")}");
+            }
+        }
+    }
+
     // A body that touches a face, stands on it, meets its outline or cuts another of the faces misses nothing
     [Theory]
     [InlineData("a ball resting")]

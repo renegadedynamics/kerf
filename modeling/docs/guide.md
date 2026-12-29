@@ -2043,7 +2043,7 @@ Where a round face's seam lies makes no difference: one line along a tube doesn'
 Kerf looks for every crossing of free-form faces apart from the cut it makes, and refuses the split where it can't find them all. A cut thousands of times
 smaller than the faces can still be lost beside a good one where both faces are planes or round, as a post of radius 1e-4 through a rod of radius 10 was. A body given
 to split by that crosses a face and cuts nothing of it is warned of (`modeling.face-not-split`, saying which body and where). Not warned of: one body that crosses a face in
-several places and loses only a tiny one of them.
+several places and loses only a tiny one of them, or a cut no more than about 0.000003 across or that near the face's edge.
 A face fitted closely to many points can take long and then be refused: a post through a sheet of 25 x 25 points took 22 to 28 s, and a sheet of 130 spans
 20 to 110 s. Fit such a face more loosely, or split it by curves drawn on it.
 To draft one side of a parting line, split the face there and draft that piece alone. For a part read back from STEP, `Clean()` it and split its face again first: without that every piece
