@@ -59,7 +59,7 @@ internal static partial class FilletLimits
                     return Diagnostic.Warning(FilletDiagnostics.PastArcEnd,
                         $"The {blend.What} with a {SizeName(blend)} of {blend.Largest:G6} on {Edges(blend.Edges)} runs on straight past the end of an arc, at {At(Tool.Pnt(end))}, "
                         + $"and not on round its axis, which leaves it off the arc's own {blend.What} there. "
-                        + (others.Length > 0 ? $"It and the next edge's meet all along the neck there: use a smaller {SizeName(blend)}, or {(blend.What == "chamfer" ? "chamfer" : "round")} the parts before joining them."
+                        + (others.Length > 0 ? $"It and the next edge's meet all along the neck there: {(blend.What == "chamfer" ? "chamfer" : "round")} the parts before joining them."
                             : wall ? $"Make it before adding the wall the arc ends at, or use a smaller {SizeName(blend)}."
                             : $"If a cut ends the arc there, make it before the cut, or use a {SizeName(blend)} below the cut's depth."))
                         .WithShapes([arc]);
