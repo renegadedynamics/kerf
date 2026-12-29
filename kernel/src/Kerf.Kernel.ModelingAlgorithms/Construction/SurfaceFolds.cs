@@ -884,7 +884,7 @@ internal static partial class SurfaceFolds
 
     // Whether the face's boundary runs round its parameter box, every edge's curve on the face lying along a side of it: a
     // loft's and a sweep's sides; a face trimmed inside its box isn't
-    private static bool Natural(in Face face, double u0, double u1, double v0, double v1)
+    internal static bool Natural(in Face face, double u0, double u1, double v0, double v1)
     {
         double tu = 1e-7 * (u1 - u0), tv = 1e-7 * (v1 - v0);
         for (Explorer edges = new(face, ShapeKind.Edge); edges.More(); edges.Next())

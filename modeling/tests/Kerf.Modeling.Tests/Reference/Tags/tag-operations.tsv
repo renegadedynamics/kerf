@@ -160,6 +160,7 @@ Operations.CutHole(Part, IEnumerable<Placement>, Double, Nullable<Double>, Model
 Operations.Draft(IShape, Face, Frame3D, Angle)	carries
 Operations.Draft(IShape, IEnumerable<Face>, Frame3D, Angle)	carries
 Operations.Enclose(IEnumerable<IShape>, EncloseOptions)	carries
+Operations.ExtendSheet(Sketch, Edge, Double)	carries
 Operations.Extrude(IEnumerable<IShape>, Double, ModelExtrudeOptions)	carries
 Operations.Extrude(IEnumerable<IShape>, Until, Shape, ModelExtrudeOptions)	carries
 Operations.Extrude(IEnumerable<T>, Double, ModelExtrudeOptions)	takes no object
@@ -252,6 +253,8 @@ Operations.Split(Part, Frame3D, Keep)	can't tell
 Operations.Split(Part, IShape2D, Keep)	can't tell
 Operations.Split(Sketch, Frame3D, Keep)	can't tell
 Operations.Split(Sketch, IShape2D, Keep)	can't tell
+Operations.SplitFaces(Part, IEnumerable<Face>, IShape)	not judged
+Operations.SplitFaces(Sketch, IEnumerable<Face>, IShape)	carries
 Operations.SurfaceLoft(IEnumerable<Shape>, ModelLoftOptions)	takes no object
 Operations.SurfaceLoft(IEnumerable<T>, ModelLoftOptions)	carries
 Operations.Sweep(Curve, IShape1D, ModelSweepOptions)	can't tell
@@ -268,6 +271,8 @@ Operations.Thicken(IShape, Double, ModelThickenOptions)	carries
 Operations.Trace(IEnumerable<IShape>, Double)	can't tell
 Operations.Trace(IEnumerable<T>, Double)	takes no object
 Operations.Trace(IShape, Double)	can't tell
+Operations.UntrimFace(Face, IEnumerable<Edge>)	takes no object
+Operations.UntrimFace(Sketch, Face, IEnumerable<Edge>)	not judged
 Operations.Web(Part, IEnumerable<IShape>, Vector3D, Double, ModelRibOptions)	can't tell; carries
 ParabolicCenterArc.Make(Point3D, Double, Angle, CurveExtent, Angle)	takes no object
 ParabolicCenterArc.Make(Point3D, Double, Angle, Nullable<Angle>, Angle)	takes no object

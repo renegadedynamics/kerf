@@ -17,6 +17,19 @@ public static class ConstructionDiagnostics
     /// <summary>A primitive the engine couldn't build: <c>construction.failed</c>.</summary>
     public static DiagnosticCode Failed { get; } = new("construction.failed");
 
+    /// <summary>
+    /// A sheet's edge that can't be moved out along its face's surface (<see cref="SurfaceExtend.ExtendSheet"/>): it isn't free, the
+    /// surface has no lines of one length across it, the distance leaves the surface's range (the most that fits is the value
+    /// <c>limit</c>), or the sheet would meet itself: <c>construction.extend-failed</c>.
+    /// </summary>
+    public static DiagnosticCode ExtendFailed { get; } = new("construction.extend-failed");
+
+    /// <summary>
+    /// A face whose holes can't be filled along its surface (<see cref="SurfaceExtend.UntrimFace"/>): it has none, another face uses
+    /// a hole's edges, or the filled face would meet itself or another: <c>construction.untrim-failed</c>.
+    /// </summary>
+    public static DiagnosticCode UntrimFailed { get; } = new("construction.untrim-failed");
+
     /// <summary>A filling the engine couldn't build: <c>construction.fill-failed</c>.</summary>
     public static DiagnosticCode FillFailed { get; } = new("construction.fill-failed");
 

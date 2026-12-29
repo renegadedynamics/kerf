@@ -309,49 +309,34 @@ public class FilletTightCornersTests
         Right(pocket, pocket.Fillet([.. Outer(pocket, 10, true), .. both ? Outer(pocket, 0, false) : []], 4, Collapse), change);
     }
 
-    [Fact]
-    public void A_foot_that_would_run_on_along_the_first_rounds_end_is_refused()
-    {
-        // The riser's foot meets the rim of the lower half, whose round ends on the riser in an arc that goes on smoothly from the foot. The boss's
-        // foot is near enough to that round for the two steps, and closed: it runs on nowhere
-        const double foot = 1;
-        Shape block = Prism(Rectangle(60, 40), [2, 2, 2, 2], 0, 30).Cut(Prism([(-5, -5), (30, -5), (30, 45), (-5, 45)], [0, 0, 0, 0], 18, 35)).Value.Shape;
-        Shape part = block.Fuse(Prism([(8, 4.5), (18, 4.5), (18, 14.5), (8, 14.5)], [1, 1, 1, 1], 17, 40)).Value.Shape;
-        static bool Boss(Point3D p) => p.X > 7.9 && p.X < 18.1 && p.Y > 4.4 && p.Y < 14.6;
-        static bool Riser(Point3D p) => Math.Abs(p.X - 30) < 1e-6;
-        Edge[] rim = At(part, 18, static p => p.X < 29.9 && !Boss(p)), boss = At(part, 18, Boss), riser = At(part, 18, Riser);
-        Assert.Equal((5, 8, 1), (rim.Length, boss.Length, riser.Length));
-        Result<ShapeWithHistory<Shape>> Made(params Edge[] feet) => part.Fillet([.. rim.Select(static e => new EdgeFillet(e, 4)), .. feet.Select(static e => new EdgeFillet(e, foot))], Collapse);
-        Assert.True(Made(boss).IsSuccess);
-        Assert.False(Made(riser).IsSuccess);
-        Assert.False(Made([.. boss, .. riser]).IsSuccess);
-
-        Shape first = part.Fillet(rim, 4, Collapse).Value.Shape;
-        bool RunsOn(Func<Point3D, bool> which)
-        {
-            var asked = new Kerf.Engine.Fillets.Api.MakeFillet(part);
-            foreach (Edge edge in At(part, 18, which))
-            {
-                asked.Add(foot, edge);
-            }
-            return FilletLimits.RunsOn(first, [.. At(first, 18, which).Select(static e => new EdgeFillet(e, foot))], asked, Collapse);
-        }
-        Assert.False(RunsOn(Boss));
-        Assert.True(RunsOn(Riser));
-    }
-
     [Theory]
-    [InlineData(3, 2)]
-    [InlineData(3.9, 3.5)]
-    public void A_low_steps_foot_doesnt_run_on_along_the_rounds_end(double high, double foot)
+    [InlineData(3, 2, true)]
+    [InlineData(3.9, 3.5, true)]
+    [InlineData(12, 1, true)]
+    [InlineData(12, 4, true)]
+    [InlineData(3, 1, false)]
+    [InlineData(12, 1, false)]
+    public void A_foot_that_meets_the_rounds_end_runs_out_over_it_as_by_default(double high, double foot, bool flush)
     {
-        // The front and left edges of the lower half, and the riser's foot, which meets the front one: the step lower than the round, the two are
-        // done in turn. It was built, with the end of the front's round rounded too
-        Shape block = Prism(Rectangle(60, 40), [2, 2, 2, 0], 0, 18 + high).Cut(Prism([(-5, -5), (30, -5), (30, 45), (-5, 45)], [0, 0, 0, 0], 18, 35)).Value.Shape;
-        Edge[] rim = At(block, 18, static p => p.X < 29.9 && p.Y < 39.9), riser = At(block, 18, static p => Math.Abs(p.X - 30) < 1e-6);
-        Assert.Equal((3, 1), (rim.Length, riser.Length));
-        Assert.True(block.Fillet(rim, 4, Collapse).IsSuccess);
-        Assert.False(block.Fillet([.. rim.Select(static e => new EdgeFillet(e, 4)), new EdgeFillet(riser[0], foot)], Collapse).IsSuccess);
+        // The front and left edges of the lower half, and the riser's foot over them (decisions 88712 and 95102): the same either side of r = R.
+        // A riser wider than the plate has uprights beside the foot that nobody asked for, and they stay
+        (Result<ShapeWithHistory<Shape>> Made, double Change) At1(double r, FilletOptions options)
+        {
+            double[] radii = [r, flush ? r : 0, flush ? r : 0, 0];
+            Shape block = flush ? Prism(Rectangle(60, 40), radii, 0, 18 + high).Cut(Prism([(-5, -5), (30, -5), (30, 45), (-5, 45)], [0, 0, 0, 0], 18, 35)).Value.Shape
+                : Prism([(0, 0), (31, 0), (31, 40), (0, 40)], radii, 0, 18).Fuse(Prism([(30, -6), (70, -6), (70, 46), (30, 46)], [0, 0, 0, 0], 0, 18 + high)).Value.Shape;
+            Edge[] rim = At(block, 18, static p => p.X < 29.9 && p.Y < 39.9), riser = At(block, 18, static p => Math.Abs(p.X - 30) < 1e-6 && p.Y > 0 && p.Y < 40);
+            Assert.True(rim.Length == 3 && riser.Length >= 1);
+            Result<ShapeWithHistory<Shape>> made = block.Fillet([.. rim.Select(static e => new EdgeFillet(e, 4)), .. riser.Select(e => new EdgeFillet(e, foot))], options);
+            return (made, made.IsSuccess ? made.Value.Shape.IntegrateVolume().Value - block.Fillet(rim, 4, options).Value.Shape.IntegrateVolume().Value : 0);
+        }
+        (Result<ShapeWithHistory<Shape>> tight, double change) = At1(2, Collapse);
+        Assert.True(tight.IsSuccess || !flush, tight.Error?.Message);
+        if (tight.IsSuccess)
+        {
+            Assert.Equal(At1(4.0004, new FilletOptions()).Change, change, 1e-4);
+            Assert.True(flush || tight.Value.Shape.AllEdges().Any(static e => e.AllVertices().All(static v => Math.Abs(v.Point.X - 30) < 1e-6 && Math.Abs(v.Point.Y - 40) < 1e-6)));
+        }
     }
 
     [Fact]
