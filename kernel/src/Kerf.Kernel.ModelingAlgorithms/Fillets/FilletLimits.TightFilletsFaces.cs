@@ -270,8 +270,8 @@ internal static partial class FilletLimits
             return null;
         }
         why = "the solid made isn't what its geometry gives";
-        (Shape, Func<Face, bool>)[] made2 = [.. rounds.Select(static r => ((Shape)r.Piece.Edge, (Func<Face, bool>)(f => ReferenceEquals(Tool.Surface(f, out _), r.Surface))))];
-        return Checked(shape, result, history, chains.Sum(RoundVolume), chains.Sum(RoundArea), made2, ownSize: true, changed);
+        (Shape, Func<Face, bool>)[] made = [.. rounds.Select(static r => ((Shape)r.Piece.Edge, (Func<Face, bool>)(f => ReferenceEquals(Tool.Surface(f, out _), r.Surface))))];
+        return Checked(shape, result, history, chains.Sum(RoundVolume), chains.Sum(RoundArea), made, ownSize: true, changed);
     }
 
     /// <summary>Where two rounds on one plane, not beside each other, reach one another, or pass each other without meeting, as a boss's foot
@@ -586,7 +586,7 @@ internal static partial class FilletLimits
             double major = piece.Radius - piece.Turn * r, sweep = Math.Abs(piece.Sweep);
             Flat Way(double angle) => Flat.At(angle);
             Vector3D Space(Flat f) => new Vector3D(chain.Frame.X) * f.X + new Vector3D(chain.Frame.Y) * f.Y;
-            bool rising = piece.Turn > 0 == !chain.Concave ? true : false; // about the axis toward the face, up over a convex chain
+            bool rising = piece.Turn > 0 == !chain.Concave; // about the axis toward the face, up over a convex chain
             Flat zero = Way(rising ? piece.From : piece.From + piece.Sweep);
             surface = new ToroidalSurface(new CoordinateSystem(chain.At(piece.Centre, r), new Direction3D(up), new Direction3D(Space(zero))), major, r);
             (double us, double ue) = rising ? (0.0, sweep) : (sweep, 0.0);
