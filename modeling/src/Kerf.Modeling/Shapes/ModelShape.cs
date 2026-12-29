@@ -401,6 +401,8 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
             return copy;
         }
         based._shape = _shape;
+        // The shape is the same one, so it was made where it was: one given to a step that takes it as its base kind is still given (WarningLog.ReadShape)
+        based._madeIn = _madeIn;
         based._historyAt = _historyAt;
         based._lineage = _lineage;
         based._path = _path;
