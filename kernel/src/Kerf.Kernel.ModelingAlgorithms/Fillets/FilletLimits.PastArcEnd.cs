@@ -58,7 +58,7 @@ internal static partial class FilletLimits
                     bool wall = before.Edges(end).Any(e => Turn(before, e) > 0);
                     return Diagnostic.Warning(FilletDiagnostics.PastArcEnd,
                         $"The {blend.What} with a {SizeName(blend)} of {blend.Largest:G6} on {Edges(blend.Edges)} runs on straight past the end of an arc, at {At(Tool.Pnt(end))}, "
-                        + $"and not on round its axis, which leaves it off the arc's own {blend.What} there. "
+                        + $"and not on round its axis, which leaves it off the arc's own {blend.What} there, and by far where the {SizeName(blend)} is well past what is cut away. "
                         + (wall ? $"Make it before adding the wall the arc ends at, or use a smaller {SizeName(blend)}."
                             : $"If a cut ends the arc there, make it before the cut, or use a {SizeName(blend)} below the cut's depth."))
                         .WithShapes([arc]);

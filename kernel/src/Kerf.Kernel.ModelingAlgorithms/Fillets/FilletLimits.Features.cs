@@ -356,8 +356,7 @@ internal static partial class FilletLimits
             }
 
             // The rim's own region cut in its place, where cuts alone end the arc (decision 95502)
-            return ArcsCut(shape, given.Value, blend) is { } region && blend.Finish(region) is { IsSuccess: true } right && PastArcEnd(shape, right.Value, blend) is null
-                ? right : Result<ShapeWithHistory<Shape>>.Success(given.Value, [.. given.Diagnostics, leaves]);
+            return InItsPlace(shape, given.Value, blend) ?? Result<ShapeWithHistory<Shape>>.Success(given.Value, [.. given.Diagnostics, leaves]);
         }
         catch (Exception e) when (ExpectedFailures.Is(e) || Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e))
         {

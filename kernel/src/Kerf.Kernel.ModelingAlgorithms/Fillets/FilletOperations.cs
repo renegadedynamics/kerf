@@ -507,7 +507,11 @@ public static class FilletOperations
             {
                 // Built in turn for a corner of both kinds and then refused as a whole: left as ChFi3d makes it, with its warning (decision 95102)
                 Result<ShapeWithHistory<Shape>> made = Held(solid, given, asking, options.KeepsMixedPatches, out bool inTurn);
-                return inTurn && made.IsFailure ? Held(solid, given, asking, true, out _) : made;
+                made = inTurn && made.IsFailure ? Held(solid, given, asking, true, out _) : made;
+                using Cancellation.Scope heeded = Cancellation.Enter(Cancellation.Effective(cancellationToken));
+                return made.IsSuccess || asking || !options.CheckResult || options.IsStep || given.Any(static s => s.Varies) ? made : FilletLimits.OrArcsCut(solid, new FilletLimits.Asked(
+                    [.. given.Select(static s => s.Edge)], new FilletLimits.RoundKind(solid, given, options), null, given.Max(static s => s.Largest), "fillet", FilletLimits.Judged.Constant, (_, _, _) => made,
+                    outcome => EngineOperation.Run<Shape>(_ => outcome, Failure, progress, cancellationToken, "The fillet's result", shape => FilletChecks(solid, given, [], shape))), made);
             }
 
             Result<ShapeWithHistory<Shape>> Held(Shape solid, EdgeFillet[] given, bool asking, bool patches, out bool inTurn)
@@ -1422,7 +1426,9 @@ public static class FilletOperations
             }
 
             Result<ShapeWithHistory<Shape>> Held(EdgeChamfer[] given, Result<ShapeWithHistory<Shape>> made, bool cut) => !options.CheckResult ? made
-                : FilletLimits.WithFeatures(solid, made, new FilletLimits.Asked(
+                : FilletLimits.WithFeatures(solid, made, AskedOf(given), cut);
+
+            FilletLimits.Asked AskedOf(EdgeChamfer[] given) => new(
                     [.. given.Select(static s => s.Edge)],
                     new FilletLimits.ChamferKind(solid, given, options),
                     options.Mode == ChamferMode.ByDistances && given.All(s => s.Angle is null && s.Distance == given[0].Distance && (s.SecondDistance ?? s.Distance) == s.Distance)
@@ -1430,7 +1436,7 @@ public static class FilletOperations
                     given.Max(static s => Math.Max(s.Distance, s.SecondDistance ?? 0.0)), "chamfer", FilletLimits.Judged.Constant,
                     (plain, face, volume) => Chamfered(plain, [.. given.Select(s => s.ReferenceFace is { } own ? s with { ReferenceFace = face(own) } : s)],
                                                [.. faces.Select(face)], static () => { }, volume),
-                    outcome => Checked(given, outcome)) { InTurn = inTurn }, cut);
+                    outcome => Checked(given, outcome)) { InTurn = inTurn };
 
             Result<ShapeWithHistory<Shape>> Checked(EdgeChamfer[] given, EngineOutcome outcome) =>
                 EngineOperation.Run<Shape>(_ => outcome, ChamferFailureDefault, progress, cancellationToken, "The chamfer's result",
@@ -1444,6 +1450,10 @@ public static class FilletOperations
                 if (Region(given) is { IsSuccess: true } built)
                 {
                     return built;
+                }
+                if (FilletLimits.OrArcsCut(solid, AskedOf(given), refused) is { IsSuccess: true } arcs && refused.IsFailure)
+                {
+                    return arcs;
                 }
 
                 // The most that fits is said only where that length passes every check too, and a thousandth more isn't built the ordinary way either

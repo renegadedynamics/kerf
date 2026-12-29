@@ -19,7 +19,8 @@ internal static partial class FilletLimits
     /// at all, and leaves material. Null where an arc ends at anything but cuts, where part of its circle isn't blended, or where the cut doesn't check out:
     /// it takes something outside the corner, as from a part that isn't round there, or opens a wall.
     /// </summary>
-    private static EngineOutcome? ArcsCut(Shape shape, ShapeWithHistory<Shape> made, Asked blend) => Safely(() =>
+    // made: what ChFi3d built, whose blended edges have to be these arcs; null where it built nothing
+    private static EngineOutcome? ArcsCut(Shape shape, ShapeWithHistory<Shape>? made, Asked blend) => Safely(() =>
     {
         if (shape.AllSolids().Length != 1 || shape.Type is not (ShapeKind.Solid or ShapeKind.Compound))
         {
@@ -27,8 +28,12 @@ internal static partial class FilletLimits
         }
         var neighbours = new Neighbours(shape);
         Edge[] all = [.. shape.AllEdges().Where(static e => !Tool.Degenerated(e))];
-        Edge[] blended = [.. all.Where(e => made.History.Generated(e).Any(static g => g.Type == ShapeKind.Face))];
-        if (blended.Length == 0 || !AreArcs(blended) || !blend.Edges.All(e => blended.Any(b => b.IsSame(e))))
+        if (!AreArcs(blend.Edges))
+        {
+            return null;
+        }
+        Edge[] blended = OnTheirCircles();
+        if (made is not null && !all.All(e => made.History.Generated(e).Any(static g => g.Type == ShapeKind.Face) == blended.Any(b => b.IsSame(e))))
         {
             return null;
         }
@@ -68,6 +73,19 @@ internal static partial class FilletLimits
         }
         return CutArcs(shape, blended, [.. cuts]);
 
+        // The arcs asked for, and those that go on from them round the same circle, as over a seam, which a blend takes with them
+        Edge[] OnTheirCircles()
+        {
+            var chain = new List<Edge>(blend.Edges);
+            for (int i = 0; i < chain.Count; i++)
+            {
+                Circle3D circle = new EdgeCurveAdaptor(chain[i]).Circle();
+                chain.AddRange(chain[i].AllVertices().SelectMany(v => neighbours.Edges(v)).Where(e => !chain.Exists(c => c.IsSame(e)) && AreArcs([e]) && SameCircle(circle, new EdgeCurveAdaptor(e).Circle()))
+                    .DistinctBy(static e => (Shape)e, ShapeHasher.Instance).ToArray());
+            }
+            return [.. chain];
+        }
+
         // The lengths along the two faces, as they were asked for
         (double On1, double On2, double? Radius)? Sized(Edge arc, in Corner corner)
         {
@@ -93,22 +111,46 @@ internal static partial class FilletLimits
         }
     });
 
+    /// <summary>The same where nothing was built, so that the sizes that build have no gap in them: the failure as it is where the region isn't the answer either.</summary>
+    public static Result<ShapeWithHistory<Shape>> OrArcsCut(Shape shape, Asked blend, Result<ShapeWithHistory<Shape>> done)
+    {
+        // A size said not to fit doesn't
+        if (done.IsSuccess || !AreArcs(blend.Edges) || done.Diagnostics.Any(static d => d.Code == FilletDiagnostics.TooLarge || d.Code == FilletDiagnostics.WorkLimitReached || d.Code == FilletDiagnostics.NotRounded))
+        {
+            return done;
+        }
+        using InexactFits.Scope fits = InexactFits.WatchIsolated();
+        return InItsPlace(shape, null, blend) ?? done;
+    }
+
+    // Passed by every check a blend of these edges is
+    private static Result<ShapeWithHistory<Shape>>? InItsPlace(Shape shape, ShapeWithHistory<Shape>? made, Asked blend) =>
+        ArcsCut(shape, made, blend) is { } region && blend.Finish(region) is { IsSuccess: true } right && PastArcEnd(shape, right.Value, blend) is null ? right : default(Result<ShapeWithHistory<Shape>>?);
+
     // The shape less the turned tools, held to what they take, as CutWith's are. Two tools that overlap would be two blends that do, which isn't one cut
     private static EngineOutcome? CutArcs(Shape shape, Edge[] arcs, Cutter[] cuts)
     {
         Shape[] tools = [.. cuts.Select(static c => c.Tool())];
         if (Boolean(new EngineCut(), shape, tools, out History? made) is not { } result || result.AllSolids().Length != 1 || Boolean(new EngineCommon(), shape, tools, out _) is not { } taken
-            || !InsideCorners(taken, cuts) || !EachOnAnArc() || Opens(shape, taken, cuts))
+            || !InsideCorners(taken, cuts) || !Apart() || !EachOnAnArc() || Opens(shape, taken, cuts) || !StandsOnBoth())
         {
             return null;
         }
         double volume = Integral.Volume(taken);
-        if (cuts.Length > 1 && !(Math.Abs(tools.Sum(t => Boolean(new EngineCommon(), shape, [t], out _) is { } one ? Integral.Volume(one) : double.NaN) - volume) <= 1e-6 * volume))
-        {
-            return null;
-        }
         return Checked(shape, result.AllSolids()[0], made ?? new History(), -volume, null,
                        [.. arcs.Select(a => ((Shape)a, (Func<Face, bool>)(f => cuts.Any(c => SameCircle(c.Rim!.Value, new EdgeCurveAdaptor(a).Circle()) && c.IsNewFace(f)))))], ownSize: true);
+
+        // Not by volumes that add up: those of rounds are worked out too roughly for that
+        bool Apart() => tools.Index().All(t => tools.Take(t.Index).All(other => Boolean(new EngineCommon(), t.Item, [other], out _) is { } common
+            && (common.AllSolids().Length == 0 || Integral.Volume(common) <= 2 * Tolerance * Integral.Area(common))));
+
+        // Some of each face beside the arcs is left with the blend standing on it: one wider than the face is another matter, and refused or warned of as such
+        bool StandsOnBoth()
+        {
+            var edges = new HashSet<Shape>(result.AllFaces().Where(f => cuts.Any(c => c.IsNewFace(f))).SelectMany(static f => f.AllEdges()).Select(static e => (Shape)e), ShapeHasher.Instance);
+            return cuts.All(c => new[] { c.Corner.One.Face, c.Corner.Two.Face }.All(f =>
+                (made?.Modified(f) is { Count: > 0 } left ? left : [f]).Any(g => g.Type == ShapeKind.Face && ShapeCasts.Face(g).AllEdges().Any(e => edges.Contains(e)))));
+        }
 
         // Every piece taken has an arc on it: a tool that reaches across a gap takes a piece no arc is on
         bool EachOnAnArc()
