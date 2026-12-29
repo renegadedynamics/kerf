@@ -20,8 +20,6 @@ public static class OffsetOperations   // extension members on Shape, Face, Wire
     public static Result<ShapeWithHistory<Solid>> Hollow(Solid solid, IEnumerable<Face> openings, double thickness, OffsetOptions? options = null, …);
     // BRepOffset_MakeOffset with thickening: a face or shell made a solid
     public static Result<ShapeWithHistory<Solid>> Thicken(Shape faceOrShell, double thickness, OffsetOptions? options = null, …);
-    // No OCCT class: whether a shape's faces cross or touch away from what they share (decision 88806)
-    public static Diagnostic? CheckFacesMeet(Shape shape);
     // BRepOffsetAPI_MakeOffset: planar wires and faces offset in their plane
     public static Result<ShapeWithHistory<Shape>> Offset2D(Shape wireOrFace, double distance, Offset2DOptions? options = null);
 }

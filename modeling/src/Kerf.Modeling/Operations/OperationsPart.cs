@@ -879,13 +879,18 @@ public static partial class Operations
         double[][] ways = [.. way.Select(w => both ? new[] { w, -w } : [w])];
         // Faces that lie edge to edge at a corner without sharing the edge are sewn, to be one sheet
         double reach = faces.Count < 2 ? tolerance : Math.Min(tolerance, Sewing.Tolerance(null, [.. faces], state: false));
-        var touching = ThickenCorners.Touching(faces, ways, tolerance, reach);
+        // Where it isn't said to which side each goes, faces beside each other whose normals disagree are told of (decision 88808)
+        List<(int First, int Second, Edge Edge)>? disagree = both || normalOverride is not null ? null : [];
+        var touching = ThickenCorners.Touching(faces, ways, tolerance, reach, disagree);
         var sewn = ThickenSheets.Sewn(faces, touching, reach);
         var joinable = sewn?.Faces ?? faces;
         var corners = ThickenCorners.Of(joinable, ways, tolerance);
         var sheets = faces.Count < 2 ? [] : ThickenSheets.Of(joinable, way, corners, both);
         corners.AddRange(touching.Where(t => !corners.Exists(c => (c.First, c.Second) == (t.First, t.Second) || (c.Second, c.First) == (t.First, t.Second))));
-        var opposed = faces.Count < 2 || both || normalOverride is not null ? [] : ThickenSheets.Opposed(joinable, way, tolerance);
+        var opposed = faces.Count < 2 || disagree is null ? [] : ThickenSheets.Opposed(joinable, way, tolerance);
+        // Those that only touch, unless they were sewn with others
+        List<Edge> against = [.. opposed.Select(c => c.Edge),
+                              .. (disagree ?? []).Where(d => !opposed.Exists(c => (c.First, c.Second) == (d.First, d.Second) || (c.Second, c.First) == (d.First, d.Second))).Select(d => d.Edge)];
         // Each face's own slab, or one each way
         var slabs = new List<Shape>?[faces.Count];
         List<Shape> SlabsOf(int i) => slabs[i] ??= Slabs(faces[i]);
@@ -896,6 +901,8 @@ public static partial class Operations
         {
             foreach (var i in sheet.Faces)
                 whole[i] = i == sheet.Faces[0] ? [joined] : [];
+            if (sheet.Uncrossed is var (solid, passed))
+                WarningLog.AskedCrossing(solid, passed);
         }
         // The volume of a face's slab, to the side the sheet's shell is thickened to, or its other
         double SlabVolume(ThickenSheets.Sheet sheet, int i, bool other) =>
@@ -963,7 +970,7 @@ public static partial class Operations
             ThickenCorners.Warn([.. corners.Where(c => unjoined.Contains(c) || !sheets.Exists(s => s.Corners.Contains(c)))],
                                 (sheets.Find(s => s.Why is not null && s.SlabsWrong) ?? sheets.Find(s => s.Why is not null))?.Why
                                 ?? (touching.Exists(corners.Contains) ? "they lie edge to edge there but share no edge" : "more than two of them share an edge"));
-            ThickenCorners.WarnOpposed(opposed);
+            ThickenCorners.WarnOpposed(against);
         }
         if (clean)
             newSolids = [.. newSolids.Select(s => s.Clean())];

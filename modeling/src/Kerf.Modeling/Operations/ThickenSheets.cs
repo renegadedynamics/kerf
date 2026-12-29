@@ -27,6 +27,9 @@ internal static class ThickenSheets
         /// <summary>Whether the slabs were found to be the sheet, so that no other was made.</summary>
         internal bool SlabsHold { get; set; }
 
+        /// <summary>The solid last asked whether two of its faces cross, with the check, where it passed.</summary>
+        internal (Shape Solid, GeneralCheck Passed)? Uncrossed { get; set; }
+
         /// <summary>Why it couldn't be thickened as one, or null.</summary>
         internal string? Why { get; set; }
     }
@@ -136,7 +139,10 @@ internal static class ThickenSheets
     {
         if (sheet.Why is not null)
             return null;
-        var turned = sheet.Faces.Select(i => sheet.Turned[i] ? (Face)faces[i].Reversed() : faces[i]).ToList();
+        // As few as can be are turned over: where most would be, the others are, and the thickness is given the other sign. Turned
+        // over, a sheet can take the kernel ten times as long (decision 88811)
+        bool against = 2 * sheet.Faces.Count(i => sheet.Turned[i]) > sheet.Faces.Count;
+        var turned = sheet.Faces.Select(i => sheet.Turned[i] != against ? (Face)faces[i].Reversed() : faces[i]).ToList();
         var shared = ThickenCorners.Meeting(turned);
         if (shared.Exists(m => m.At.Count > 2))
         {
@@ -184,10 +190,16 @@ internal static class ThickenSheets
             var made = new List<Shape>();
             foreach (var other in both ? new[] { false, true } : [false])
             {
-                var thickened = shell.Thicken(other ? -Math.Abs(amount) : Math.Abs(amount), SolidExtensions.ThickenOptions(tolerance, join));
+                var thickened = shell.Thicken(other != against ? -Math.Abs(amount) : Math.Abs(amount), SolidExtensions.ThickenOptions(tolerance, join));
                 if (!thickened.TryGetValue(out var solid))
                 {
                     refused = Reason(thickened.Error);
+                    return null;
+                }
+                // Shown good, or not given: the kernel says where it couldn't tell
+                if (thickened.Diagnostics.Any(d => d.Code == DiagnosticCode.CrossingUndecided))
+                {
+                    refused = "whether it runs into itself couldn't be told";
                     return null;
                 }
                 foreach (var warning in thickened.Diagnostics)
@@ -201,7 +213,7 @@ internal static class ThickenSheets
                 // As a slab's of one face; a bend's edge has no wall
                 made.Add(slab.History is { } kernels ? slab.MadeBy(kernels.NamingWalls(sheet.Faces.Select(i => given[i]), slab)) : slab);
             }
-            var whole = both ? OfBothSides(made[0], made[1], Math.Abs(amount)) : made[0];
+            var whole = both ? OfBothSides(sheet, made[0], made[1], Math.Abs(amount)) : made[0];
             refused = whole is null ? "its two sides couldn't be made one solid" : null;
             if (whole is not null)
                 trial.Stands();
@@ -303,12 +315,25 @@ internal static class ThickenSheets
             sheet.SlabsHold = true;
             return null;
         }
-        return OffsetOperations.CheckFacesMeet(made) switch
+        return Faulty(sheet, made);
+    }
+
+    // Why a solid can't be given by what the general checks find of it, as a clause, or null where they find no fault and no two of its
+    // faces cross: made here, where another solid can still be given instead, and not again of the one that is (decision 88806)
+    private static string? Faulty(Sheet sheet, Shape made)
+    {
+        var checks = ResultChecks.CheckResult(made, [], cancellationToken: Cancellation.Current);
+        foreach (var check in checks)
         {
-            null => null,
-            { IsError: true } => "it runs into itself",
-            _ => "whether it runs into itself couldn't be told",
-        };
+            if (check.Code == DiagnosticCode.OutlineOpen && check.Outcome == CheckOutcome.Failed)
+                return "one of its faces came out with an outline that doesn't close";
+            if (check.Code != DiagnosticCode.FacesCross)
+                continue;
+            if (check.Outcome != CheckOutcome.Passed)
+                return check.Outcome == CheckOutcome.Failed ? "it runs into itself" : "whether it runs into itself couldn't be told";
+            sheet.Uncrossed = (made, check);
+        }
+        return null;
     }
 
     // How far the solid's edges and vertices are open at the most
@@ -319,7 +344,7 @@ internal static class ThickenSheets
     /// A sheet thickened to one side and to the other, made one solid by a fuse, which holds what each holds less what they share
     /// besides the sheet, as the sides of a sheet whose turns are close do; null where it doesn't, or can't be made (decision 88805).
     /// </summary>
-    private static Shape? OfBothSides(Shape one, Shape other, double thickness)
+    private static Shape? OfBothSides(Sheet sheet, Shape one, Shape other, double thickness)
     {
         using var trial = WarningLog.Trying();
         try
@@ -327,7 +352,8 @@ internal static class ThickenSheets
             var fused = Operations.FusedAfterSteps(one, [other], [one, other]);
             double sum = one.Volume + other.Volume, held = fused.Volume;
             if (fused.Solids().Count != 1 || !fused.IsValid || Loosened(fused) > Loosest * thickness
-                || Math.Abs(sum - held) > 1e-7 * sum && Math.Abs(sum - held - one.Intersect(other).Sum(s => s.Volume)) > 1e-6 * sum)
+                || Math.Abs(sum - held) > 1e-7 * sum && Math.Abs(sum - held - one.Intersect(other).Sum(s => s.Volume)) > 1e-6 * sum
+                || Faulty(sheet, fused) is not null)
                 return null;
             trial.Stands();
             return fused;

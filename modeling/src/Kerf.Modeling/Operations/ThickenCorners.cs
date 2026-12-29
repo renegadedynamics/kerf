@@ -79,7 +79,14 @@ internal static class ThickenCorners
     /// The corners between faces that lie edge to edge, within <paramref name="reach"/>, but share no edge there: found where an
     /// edge that only one face has lies along another such, at two or more of the places tried along it (decision 88804).
     /// </summary>
-    public static List<Corner> Touching(IReadOnlyList<Face> faces, IReadOnlyList<double[]> ways, double tolerance, double reach)
+    /// <param name="faces">The faces thickened.</param>
+    /// <param name="ways">Each face's thickness along its normal, as <see cref="Of"/> takes them.</param>
+    /// <param name="tolerance">The thickening's coincidence tolerance.</param>
+    /// <param name="reach">How far apart two edges may lie and still touch.</param>
+    /// <param name="opposed">Given the edges where two of the faces, and no third, lie so but are thickened to opposite sides of the
+    /// sheet they make, as their normals disagree there (decision 88808); null where that isn't asked.</param>
+    public static List<Corner> Touching(IReadOnlyList<Face> faces, IReadOnlyList<double[]> ways, double tolerance, double reach,
+                                        List<(int First, int Second, Edge Edge)>? opposed = null)
     {
         var corners = new List<Corner>();
         if (faces.Count < 2 || AllOneWay(faces, ways, tolerance))
@@ -98,11 +105,28 @@ internal static class ThickenCorners
                     continue;
                 foreach (var (one, box) in Own(i))
                     foreach (var (other, near) in Own(j))
-                        if (box.Intersects(near) && (Between(one, faces, ways, (i, one), (j, other), tolerance, reach)
-                                                     ?? Between(other, faces, ways, (j, other), (i, one), tolerance, reach)) is { } corner)
+                    {
+                        if (!box.Intersects(near))
+                            continue;
+                        var turned = false;
+                        if ((Between(one, faces, ways, (i, one), (j, other), tolerance, out var against, reach)
+                             ?? Between(other, faces, ways, (j, other), (i, one), tolerance, out turned, reach)) is { } corner)
                             corners.Add(corner);
+                        else if (opposed is not null && (against || turned) && (against ? one : other) is var edge && !Third(i, j, edge))
+                            opposed.Add((i, j, edge));
+                    }
             }
         return corners;
+
+        // Whether another face has an edge along there too: of three at one edge, two always disagree
+        bool Third(int i, int j, Edge edge)
+        {
+            var box = Box(edge).Enlarged(reach);
+            List<Point3D>? places = null;
+            return Enumerable.Range(0, faces.Count).Any(k => k != i && k != j && boxes[k].Intersects(box)
+                && faces[k].SubShapes<Edge>().Any(e => !e.IsDegenerate
+                    && (places ??= [.. Enumerable.Range(1, Samples).Select(s => edge.PositionAt(s / (Samples + 1.0)))]).Count(p => e.DistanceTo(p) <= reach) >= 2));
+        }
     }
 
     // Whether the faces are all flat and moved the same way, so that none can meet another at a corner
@@ -123,8 +147,14 @@ internal static class ThickenCorners
     // The corner of two faces at an edge of both, or, given a reach, where an edge of one lies that near one of the other; null
     // where there is none
     internal static Corner? Between(Edge edge, IReadOnlyList<Face> faces, IReadOnlyList<double[]> ways, (int Face, Edge As) a, (int Face, Edge As) b,
-                                   double tolerance, double? reach = null)
+                                   double tolerance, double? reach = null) => Between(edge, faces, ways, a, b, tolerance, out _, reach);
+
+    // The same, and whether the two would make a corner were one thickened the other way, as one leans over the other's face and the
+    // other away from it
+    private static Corner? Between(Edge edge, IReadOnlyList<Face> faces, IReadOnlyList<double[]> ways, (int Face, Edge As) a, (int Face, Edge As) b,
+                                   double tolerance, out bool opposed, double? reach = null)
     {
+        opposed = false;
         var (first, second) = (faces[a.Face], faces[b.Face]);
         var flat = reach is null && first.GeometryKind == GeometryKind.Plane && second.GeometryKind == GeometryKind.Plane;
         int along = 0;
@@ -162,6 +192,8 @@ internal static class ThickenCorners
                     continue;
                 if (out1 < 0 == out2 < 0)
                     furthest = Math.Max(furthest, apart);
+                else
+                    opposed |= (d1 + d2).Magnitude > tolerance;
                 // Both slabs lean away from the other's face: outside the corner, the gap its ends are apart
                 if (out1 < 0 && out2 < 0)
                 {
@@ -179,7 +211,10 @@ internal static class ThickenCorners
         }
         // Crossing at one place, they don't lie along each other
         if (reach is not null && along < 2)
+        {
+            opposed = false;
             return null;
+        }
         return gap.Size > 0 || inward is not null ? new(edge, a.Face, b.Face, gap.Size, gap.At, out_.Size, out_.At, inward, furthest) : null;
     }
 
@@ -221,15 +256,15 @@ internal static class ThickenCorners
 
     /// <summary>Warns (<see cref="ModelingDiagnostics.ThickenCornerNotJoined"/>) of the corners between faces thickened to opposite
     /// sides of the sheet they make, as their normals disagree (decision 88808).</summary>
-    public static void WarnOpposed(IReadOnlyList<Corner> corners)
+    public static void WarnOpposed(IReadOnlyList<Edge> edges)
     {
-        if (corners.Count == 0)
+        if (edges.Count == 0)
             return;
-        var at = corners[0].Edge.PositionAt(0.5);
+        var at = edges[0].PositionAt(0.5);
         WarningLog.Raise(Diagnostic.Warning(ModelingDiagnostics.ThickenCornerNotJoined, string.Create(CultureInfo.InvariantCulture,
-                $"Faces that meet at {(corners.Count == 1 ? "an edge" : $"{corners.Count} edges")} are thickened to opposite sides of the sheet they make, as their normals disagree, so they aren't joined and touch only along the edge, as at {Formatting.Point(at, "G6")}. Turn one over, or give a NormalOverride."))
-            .WithValue("count", corners.Count).WithValue("x", at.X).WithValue("y", at.Y).WithValue("z", at.Z)
-            .WithShapes([.. corners.Select(c => (Shape)c.Edge)]));
+                $"Faces that meet at {(edges.Count == 1 ? "an edge" : $"{edges.Count} edges")} are thickened to opposite sides of the sheet they make, as their normals disagree, so they aren't joined as one, as at {Formatting.Point(at, "G6")}. Turn one over, or give a NormalOverride."))
+            .WithValue("count", edges.Count).WithValue("x", at.X).WithValue("y", at.Y).WithValue("z", at.Z)
+            .WithShapes([.. edges.Select(e => (Shape)e)]));
     }
 
     /// <summary>

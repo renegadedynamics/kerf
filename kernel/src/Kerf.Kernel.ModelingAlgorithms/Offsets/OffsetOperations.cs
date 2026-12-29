@@ -639,6 +639,12 @@ public static partial class OffsetOperations
         {
             made = Thickened(s, thickness, options, progress, cancellationToken, splitAtApexes, slightBends: false, out _);
         }
+        // A round join can turn the sheet's end back over a wall beside it (decision 88806)
+        if (options.CheckResult && made.TryGetValue(out ShapeWithHistory<Solid>? whole) && CheckFacesMeet(whole.Shape, cancellationToken) is { } folded)
+        {
+            made = folded.IsError ? Result<ShapeWithHistory<Solid>>.Invalid(whole, folded, made.Diagnostics)
+                : Result<ShapeWithHistory<Solid>>.Success(whole, [.. made.Diagnostics, folded]);
+        }
         return made.TryGetValue(out ShapeWithHistory<Solid>? built) && ToleranceGrown(s, built.Shape, options.Tolerance, "The thickened solid") is { } grown
             ? Result<ShapeWithHistory<Solid>>.Success(built, [.. made.Diagnostics, grown])
             : made;

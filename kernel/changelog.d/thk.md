@@ -7,6 +7,6 @@
   is refused now (88807).
 - **Fixed: `Thicken`, `Offset` and `Hollow` could throw `NullObjectException`** where the result has a face that comes to a pole or a
   tip (88809).
-- **New: `OffsetOperations.CheckFacesMeet(shape)`** says whether two of a shape's faces cross or touch away from the edges they share,
-  which `IsValid` doesn't look for (88806).
+- **Fixed: a shell could be thickened to a solid whose end folds flat over a wall beside it,** valid and of the right volume. `Thicken` refuses it
+  now, `offset.faces-meet` (88806).
 - **`Thicken` of a shell can carry `offset.tolerance-grown`,** as `Offset` and `Hollow` do.

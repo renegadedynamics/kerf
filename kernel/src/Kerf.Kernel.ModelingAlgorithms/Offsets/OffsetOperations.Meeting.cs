@@ -7,21 +7,18 @@ namespace Kerf.Offsets;
 public static partial class OffsetOperations
 {
     /// <summary>
-    /// Whether two faces of <paramref name="shape"/> cross or touch away from the edges and vertices they share, which its
-    /// validity doesn't tell (each face is checked by itself there): null where none do, the error
-    /// <see cref="OffsetDiagnostics.FacesMeet"/> naming two that do, or the warning <see cref="OffsetDiagnostics.Unverified"/>
-    /// where it couldn't be told (decision 88806). For a caller that chooses between an offset's or a thickening's solid and
-    /// another it has, as Kerf.Modeling does; it costs about as much as a Boolean of the shape.
+    /// Whether two faces of a thickened sheet that share a corner, or lie on one surface, cross or touch away from what they share, which neither its
+    /// validity nor the general check of a result tells (<see cref="FoldedFaces"/>, decision 88806): null where none do, the error
+    /// <see cref="OffsetDiagnostics.FacesMeet"/> naming two that do, or the warning <see cref="DiagnosticCode.CrossingUndecided"/> where it couldn't be told.
     /// </summary>
-    public static Diagnostic? CheckFacesMeet(Shape shape)
+    internal static Diagnostic? CheckFacesMeet(Shape shape, CancellationToken cancellationToken = default)
     {
-        var faces = shape.AllFaces();
-        MovedFacesMeet.Meeting met = MovedFacesMeet.Among([.. faces], out Shape[] where);
+        MovedFacesMeet.Meeting met = FoldedFaces.Among([.. shape.AllFaces()], cancellationToken, out Shape[] where);
         return met switch
         {
             MovedFacesMeet.Meeting.Apart => null,
-            MovedFacesMeet.Meeting.Unknown => Diagnostic.Warning(OffsetDiagnostics.Unverified, "Whether the shape's faces cross or touch each other away from their edges couldn't be told.").WithShapes(where),
-            _ => Diagnostic.Error(OffsetDiagnostics.FacesMeet, $"The shape's faces {(met == MovedFacesMeet.Meeting.Crossing ? "cross" : "touch")} each other away from the edges they share.").WithShapes(where),
+            MovedFacesMeet.Meeting.Unknown => Diagnostic.Warning(DiagnosticCode.CrossingUndecided, "Whether faces of the thickened solid beside each other fold over one another couldn't be told.").WithShapes(where),
+            _ => Diagnostic.Error(OffsetDiagnostics.FacesMeet, "The thickened solid can't be made: two of its faces lie over or cross each other away from the edges they share.").WithShapes(where),
         };
     }
 }

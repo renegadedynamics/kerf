@@ -233,4 +233,48 @@ public class ThickenSheetReviewTests
         var next = Flat(new(20, 0, 0), new(20, 0, 30), new(x, y, 30), new(x, y, 0));
         Assert.Contains(Thicken([first, next], amount).Diagnostics, d => d.Code == ModelingDiagnostics.ThickenCornerNotJoined);
     }
+
+    // Of three faces at one edge two always disagree, so that isn't said of any two of them
+    [Theory]
+    [InlineData(1)]
+    [InlineData(-1)]
+    public void Three_faces_that_touch_along_one_edge_arent_said_to_disagree(double amount)
+    {
+        Face[] tee = [Flat(new(0, 0, 0), new(20, 0, 0), new(20, 0, 30), new(0, 0, 30)), Flat(new(20, 0, 0), new(40, 0, 0), new(40, 0, 30), new(20, 0, 30)),
+                      Flat(new(20, 0, 0), new(20, 20, 0), new(20, 20, 30), new(20, 0, 30))];
+        Assert.DoesNotContain(Thicken(tee, amount).Diagnostics, d => d.Message.Contains("opposite sides", StringComparison.Ordinal));
+    }
+
+    // A sheet of seven faces, one of them round, holds the same thickened down as the sheet turned over does thickened up: only the way it is
+    // given to the kernel differs (decision 88811)
+    [Fact]
+    public void A_sheet_thickened_down_holds_what_it_does_turned_over_and_thickened_up()
+    {
+        var block = new Box(20, 30, 10) - new Cylinder(4, 20);
+        List<Face> faces = [.. ((Shape)block).AllFaces().Where(f => f.Center().Z < 4)];
+        Shape sheet = Shell.Create(faces.ToArray()), over = Shell.Create(faces.Select(f => (Face)f.Reversed()).ToArray());
+        double down = Thicken(sheet, -1).Value.Volume;
+        Assert.Equal(down, Thicken(over, 1).Value.Volume, 1e-9 * down);
+        // The floor and walls inside a 20 x 30 x 10 block, open above, with a wall 1 thick round the hole
+        Assert.Equal(6000 - 18 * 28 * 9 - Math.PI * (16 * 10 - 25 * 9), down, 1e-6 * down);
+    }
+
+    // A flap hanging from one side of an inner corner of a plate, thickened away from the corner: the join outside its bend ends flat against the
+    // plate's own wall beside it, back to back with it. The volume is right and each face is valid, but the two walls are there, touching, where
+    // the solid has none. Neither the volume nor the general check of a result sees that (decision 88806)
+    [Fact]
+    public void A_sheet_whose_bend_ends_against_its_own_wall_isnt_given_with_the_two_walls_back_to_back()
+    {
+        var plate = Flat(new(-10, -10, 0), new(-10, 10, 0), new(10, 10, 0), new(10, 0, 0), new(0, 0, 0), new(0, -10, 0));
+        var flap = Flat(new(0, 0, 0), new(10, 0, 0), new(5, 0, -5));
+        Assert.Equal((-1.0, 1.0), (Math.Round(plate.NormalAt().Z, 9), Math.Round(Math.Abs(flap.NormalAt().Y), 9)));
+        if (flap.NormalAt().Y < 0)
+            flap = (Face)flap.Reversed();
+        var sheet = Sheet(plate, flap);
+        var kernel = Shell.Create(((Shape)sheet).AllFaces().ToArray()).Thicken(-0.2, new OffsetOptions { Join = JoinKind.Arc, IntersectAllFaces = true, RemoveInternalEdges = true });
+        Assert.True(kernel.IsFailure, "the kernel gave the sheet with two walls back to back");
+        Assert.Equal(OffsetDiagnostics.FacesMeet, kernel.Error!.Code);
+        var thick = Thicken(sheet, -0.2);
+        Assert.Contains(thick.Diagnostics, d => d.Code == ModelingDiagnostics.ThickenCornerNotJoined);
+    }
 }
