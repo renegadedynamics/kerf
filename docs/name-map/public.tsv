@@ -5781,6 +5781,7 @@ Kerf.Offsets.OffsetOptions.ToString			member	to fill
 Kerf.Offsets.OffsetOptions.Tolerance			member	
 Kerf.Offsets.OffsetVolumes			type	
 Kerf.Offsets.OffsetVolumes.Check			member	
+Kerf.Offsets.OffsetVolumes.CheckEdges			member	
 Kerf.Offsets.OffsetVolumes.CheckFaces			member	
 Kerf.ParallelVolumes			type	
 Kerf.ParallelVolumes.Current			member	

@@ -23,9 +23,11 @@ projection stands for it, and on any other face without one the distance to the 
 passed over. The limit is a share of the distance, so a part and its scaled copy are judged alike.
 
 **Where it is asked.** Of every checked result of `Offset`, `ThickSolid` and `Hollow`, as a plain failure with no shape, as a repair would only hide
-the gap; in `OffsetVolumes.CheckFaces`, which `Kerf.Modeling` asks of a repaired offset, the place that catches the case above; and in
-`Kerf.Modeling`'s hollow without openings, by the public `OffsetVolumes.Check`, of the solid put together from its two shells where that was
-repaired. There `Check` holds the wall to its volume's bounds as well.
+the gap; and in `OffsetVolumes.Check` and `CheckFaces`, which `Kerf.Modeling` asks of a repaired offset, the place that catches the case above.
+`Kerf.Modeling`'s hollow without openings, put together from its two shells, asks only this where that was repaired, by the public
+`OffsetVolumes.CheckEdges`. It asked `Check` first, whose rules of size are for offsets and for walls with openings, and right hollows were refused: a
+closed hollow's room may be as small as it likes, but a wall inwards had to hold at least 1e-4 less than its solid (decision 1939), so that a block
+58.5 × 31.5 × 20 hollowed by 9.996 was one. An imported part was refused by the rule on its box.
 
 **What it says.** Where the walls don't close, by how much and at which point. Where the input has a face that meets itself in a sharp corner at its
 seam there, and the gap is as wide as that corner's two sides are after the move, it says instead that no join was made at that corner, and to draw

@@ -104,6 +104,51 @@ public class HollowBossesTests
                - (Part)(Placement.Translation(12.5, 6, 12) * Placement.Rotation(z: Angle.FromDegrees(270)) * new Cylinder(2.5, 26));
     }
 
+    // A closed hollow's room may be as small as it likes: the walls nearly meet, and that is no fault. The last is 1e-6 of the block
+    [Theory]
+    [InlineData(9.7)]
+    [InlineData(9.996)]
+    [InlineData(9.99996)]
+    public void A_closed_hollow_of_a_plain_block_may_have_a_tiny_room(double t)
+    {
+        var part = Placement.Translation(29.25, 15.75, 10) * new Box(58.5, 31.5, 20);
+        foreach (var join in new[] { JoinKind.Arc, JoinKind.Intersection })
+            Assert.Equal((58.5 - 2 * t) * (31.5 - 2 * t) * (20 - 2 * t), RoomOf(part, t, join), 1e-6);
+    }
+
+    // The rooms of these two by integrating the section over the height: the block moved in, less a circle about each hole, and less the slot's
+    [Fact]
+    public void A_closed_hollow_between_two_counterbores_may_have_a_tiny_room()
+    {
+        static Part Bore(double x, double deep) => (Part)(Placement.Translation(x, 15.75, 10) * new Cylinder(2, 40)) + (Part)(Placement.Translation(x, 15.75, 30 - deep) * new Cylinder(3, 20));
+        var part = Placement.Translation(29.25, 15.75, 10) * new Box(58.5, 31.5, 20) - Bore(17.55, 10.5) - Bore(40.95, 4.5);
+        Assert.Equal(3.0854148, RoomOf(part, 9.7, JoinKind.Arc), 1e-4);
+    }
+
+    [Fact]
+    public void A_closed_hollow_beside_a_slot_may_have_a_tiny_room()
+    {
+        var part = Placement.Translation(18.25, 12, 8.25) * new Box(36.5, 24, 16.5) - Placement.Translation(18.25, 12, 20) * new Box(11, 30, 20)
+                   - (Part)(Placement.Translation(18.25, 12, 8) * new Cylinder(3, 40));
+        Assert.Equal(0.9497612, RoomOf(part, 6.7, JoinKind.Arc), 1e-4);
+    }
+
+    // An imported part, whose closed hollow with mitred joins has the same volume as with round ones, was refused as out of its box
+    [OcctStepFact("../brep/OCC380b.rle")]
+    public void A_closed_hollow_isnt_held_to_the_box_of_a_wall_with_openings()
+    {
+        var part = Importers.ImportBrep(OcctStep.File("../brep/OCC380b.rle")).Value.Solids().Single();
+        foreach (var join in new[] { JoinKind.Arc, JoinKind.Intersection })
+            Assert.Equal(0.3095484, part.Hollow(null, -0.0062, kind: join).Volume, 1e-6);
+    }
+
+    private static double RoomOf(Part part, double t, JoinKind join)
+    {
+        var made = Hollow(part, -t, new ModelOffsetOptions { Join = join });
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        return part.Volume - made.Value.Volume;
+    }
+
     // Sizes that were right stay right
     [Theory]
     [InlineData(6, 4.9, true)]

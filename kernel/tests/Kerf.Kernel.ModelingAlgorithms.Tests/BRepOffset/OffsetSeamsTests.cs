@@ -87,6 +87,21 @@ public class OffsetSeamsTests
         }
     }
 
+    // The public check asks this and no more, as a closed hollow's room may be as small as it likes; Check asks it too
+    [Fact]
+    public void The_public_check_of_the_edges_asks_nothing_else()
+    {
+        Shape input = Cylinder(0, 1e-7), off = Cylinder(2, 2.5), same = Cylinder(0, 2.5);
+        Diagnostic? wrong = OffsetVolumes.CheckEdges(input, -1, off, "The hollow solid");
+        Assert.Equal(DiagnosticCode.InvalidResult, wrong?.Code);
+        Assert.Equal(wrong!.Message, OffsetVolumes.Check(input, -1, JoinKind.Arc, off, "The hollow solid", isWall: true)?.Message);
+        Assert.Null(OffsetVolumes.CheckEdges(input, -1, same, "The hollow solid"));
+        Assert.NotNull(OffsetVolumes.Check(input, -1, JoinKind.Arc, same, "The hollow solid", isWall: true));
+        using var source = new CancellationTokenSource();
+        source.Cancel();
+        Assert.Throws<OperationCanceledException>(() => OffsetVolumes.CheckEdges(input, -1, same, "The hollow solid", source.Token));
+    }
+
     // Measuring a loose edge hears a cancel, given or in force; a result with none is not measured, and passes
     [Fact]
     public void Measuring_a_loose_edge_can_be_canceled()

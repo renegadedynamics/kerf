@@ -438,8 +438,9 @@ public static partial class Shape3DExtensions
                     throw Failures.Expected(ModelingDiagnostics.OffsetFailed,
                         $"The hollow solid is wrong: it came out inside out, with a volume of {Formatting.Number(volume)}. " + OtherJoin(target, faceList.Count > 0, join, "An alternative kind may resolve this error."),
                         shapes: [whole]);
-                // The repair can cut an edge short of the faces it bounds and give it a tolerance that hides it (kernel decision 89901)
-                if (!isSound && OffsetVolumes.Check(target, thickness, join, whole, "The hollow solid", isWall: true) is { IsError: true } wrong)
+                // The repair can cut an edge short of the faces it bounds and give it a tolerance that hides it (kernel decision 89901). Nothing
+                // else is asked: the rules of size are for walls with openings, and a closed one's room may be as small as it likes
+                if (!isSound && OffsetVolumes.CheckEdges(target, thickness, whole, "The hollow solid") is { IsError: true } wrong)
                     throw Failures.Failed([wrong, .. made.Diagnostics]);
                 return Refereed(target, Failures.Valid(whole, "The hollow solid", OtherJoin(target, faceList.Count > 0, join, "An alternative kind may resolve this error.")), thickness, join, faceList, check, bend);
             });
