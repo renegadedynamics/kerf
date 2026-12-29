@@ -614,7 +614,7 @@ public static partial class OffsetOperations
                 (SharpMove? made, string? why, int of) = through is { Solid: { } solid, History: { } history }
                     ? Validity.Problem(solid, FacesWhat) is { } invalid ? (null, $"the result isn't valid: {invalid.Message.TrimEnd('.')}", -1)
                         : Moved(solid, history, sharp, images, distance)
-                    : (null, through.Why, -1);
+                    : (null, through.Why, through.Unruly ? Unruly : -1);
                 yield return (MoveWay.Through, made, why, of);
             }
         }

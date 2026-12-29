@@ -188,11 +188,13 @@ public class FacesThroughFloorsTests
         Assert.True(made.IsFailure || Math.Abs(Volume(made.Value.Shape) - want) < 0.02, "wrong");
     }
 
-    // The same round a shaft: a waist of two cones between narrow lands
+    // Round a shaft: a waist of two cones between narrow lands, the lands moved in to less than the waist's middle. The waist meets the lands' ends at
+    // its foot, far inside where the lands go to, so the lands don't reach it and it stays whole, its middle 0.2 proud of them (decision 88309; cut off
+    // flush with the lands under 88308, as a slot's floor still is that comes out at a face beside the wall). Two lands and two whole cones
     [Theory]
     [InlineData(60, 1)]
     [InlineData(120, 3)]
-    public void A_shaft_with_narrow_lands_moved_in_past_the_middle_of_its_waist(double length, double land)
+    public void A_shaft_with_narrow_lands_moved_in_past_the_middle_of_its_waist_keeps_the_waist(double length, double land)
     {
         Frame3D At(double z) => new(new Point3D(0, 0, z), Direction3D.UnitZ);
         double half = length / 2 - land, now = 10 - 1.7;
@@ -201,8 +203,9 @@ public class FacesThroughFloorsTests
         Face[] side = [.. part.AllFaces().Where(static f => new FaceSurfaceAdaptor(f) is var a && a.GetType() == SurfaceKind.Cylinder)];
         Assert.Equal(2, side.Length);
         Result<ShapeWithHistory<Shape>> made = part.OffsetFaces(side, -1.7);
-        double top = (now - 7) / 1.5 * half, want = 2 * Math.PI * (now * now * (land + half - top) + top / 3 * (49 + 7 * now + now * now));
-        Assert.True(made.IsFailure || Math.Abs(Volume(made.Value.Shape) - want) < 0.02, "wrong");
+        double want = 2 * Math.PI * (now * now * land + half / 3 * (49 + 7 * 8.5 + 8.5 * 8.5));
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Equal(want, Volume(made.Value.Shape), 0.02);
     }
 
     // What stands on the block's top, past the wall's end, is beside the wall and not in it: it stays, hanging over the drafted wall

@@ -1,6 +1,7 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using Kerf.Construction;
+using Kerf.Engine.Topology.Adaptors;
 using Kerf.Booleans;
 using Kerf.Features;
 using Kerf.Fillets;
@@ -26,9 +27,9 @@ public class FacesThroughRuleTests
 
     private static Shape One(Shape s) => s.Simplify().Value.Shape.AllSolids().Single();
 
-    private static Face[] AtZ(Shape s, double z) => [.. s.AllFaces().Where(f => f.GeometryKind == GeometryKind.Plane && f.AllVertices().All(v => Math.Abs(v.Point.Z - z) < 1e-6))];
+    private static Face[] AtZ(Shape s, double z) => [.. s.AllFaces().Where(f => new FaceSurfaceAdaptor(f).GetType() == SurfaceKind.Plane && f.AllVertices().All(v => Math.Abs(v.Point.Z - z) < 1e-6))];
 
-    private static Face[] AtX(Shape s, double x) => [.. s.AllFaces().Where(f => f.GeometryKind == GeometryKind.Plane && f.AllVertices().All(v => Math.Abs(v.Point.X - x) < 1e-6))];
+    private static Face[] AtX(Shape s, double x) => [.. s.AllFaces().Where(f => new FaceSurfaceAdaptor(f).GetType() == SurfaceKind.Plane && f.AllVertices().All(v => Math.Abs(v.Point.X - x) < 1e-6))];
 
     // A tray 40 by 30, from z = -10 to 10, its pocket 34 by 24 down to z = -7, with a round post of radius 3 on the pocket's floor
     private static Shape Tray(double top) => One(Box(-20, -15, -10, 20, 15, 10).Cut(Box(-17, -12, -7, 17, 12, 20)).Value.Shape.Fuse(Pin(3, -8, top)).Value.Shape);
