@@ -97,6 +97,28 @@ internal static partial class FilletLimits
         }
     }
 
+    /// <summary>Whether concave edges rounded after the convex ones (decision 88712) would take a round on along an edge nobody asked for: the first
+    /// step's rounds have edges of their own, and one can go on smoothly from an edge asked for, as the end of a round on a riser does from its foot (decision 95203).</summary>
+    /// <param name="later">The shape with the convex edges rounded.</param>
+    /// <param name="specs">The concave edges on it.</param>
+    /// <param name="asked">The contours of all the edges, on the shape as it was.</param>
+    /// <param name="options">How.</param>
+    internal static bool RunsOn(Shape later, EdgeFillet[] specs, MakeFillet asked, FilletOptions options)
+    {
+        var next = new MakeFillet(later, options.SurfaceForm);
+        FilletTolerances t = options.Tolerances;
+        next.SetParams(t.Angular.Radians, t.EdgeChain, t.Parametric, t.Approximation3D, t.Approximation2D, t.Deflection);
+        next.SetContinuity(options.InternalContinuity, options.AngularTolerance.Radians);
+        foreach (EdgeFillet spec in specs)
+        {
+            next.Add(spec.Radius, spec.Edge);
+        }
+        Edge[] before = Of(asked);
+        return Of(next).Any(e => !before.Any(b => b.IsSame(e) || LiesAlong(e, b)));
+
+        static Edge[] Of(MakeFillet fillet) => [.. Enumerable.Range(1, fillet.ContourCount).SelectMany(c => Enumerable.Range(1, fillet.NbEdges(c)).Select(j => fillet.Edge(c, j)))];
+    }
+
     // The chains to round, where the shape is what the collapse is for; null, saying why
     private static List<RoundChain>? Chains(Shape shape, EdgeFillet[] specs, MakeFillet fillet, out Solid solid, out Neighbours neighbours, out string? why)
     {

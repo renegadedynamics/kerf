@@ -650,7 +650,9 @@ public static class FilletOperations
                     {
                         Diagnostic both = FilletLimits.OverlapFailure([.. specs.Select(static s => s.Edge)], apart, "fillet", "radius");
                         EngineOutcome? oneByOne = FilletLimits.ConvexEdgesFirst(solid, specs, static s => s.Edge, FilletLimits.Moved,
-                                                                         (shape, edges) => FilletLimits.NotCarried(() => shape.Fillet(edges, options with { MeasureRounds = options.MeasureRounds && shape.IsSame(solid) }, null, cancellationToken)));
+                                                                         (shape, edges) => options.TightCorners == TightCorners.Collapse && !shape.IsSame(solid) && FilletLimits.RunsOn(shape, edges, fillet, options)
+                                                                             ? Result<ShapeWithHistory<Shape>>.Failure(both) // decision 95203
+                                                                             : FilletLimits.NotCarried(() => shape.Fillet(edges, options with { MeasureRounds = options.MeasureRounds && shape.IsSame(solid) }, null, cancellationToken)));
                         // The convex edges' rounds are measured as they are made, before the others cover some of them, and nothing of the whole
                         laws.OneByOne = oneByOne is not null;
                         return oneByOne is { } made

@@ -310,6 +310,37 @@ public class FilletTightCornersTests
     }
 
     [Fact]
+    public void A_foot_that_would_run_on_along_the_first_rounds_end_is_refused()
+    {
+        // The riser's foot meets the rim of the lower half, whose round ends on the riser in an arc that goes on smoothly from the foot. The boss's
+        // foot is near enough to that round for the two steps, and closed: it runs on nowhere
+        const double foot = 1;
+        Shape block = Prism(Rectangle(60, 40), [2, 2, 2, 2], 0, 30).Cut(Prism([(-5, -5), (30, -5), (30, 45), (-5, 45)], [0, 0, 0, 0], 18, 35)).Value.Shape;
+        Shape part = block.Fuse(Prism([(8, 4.5), (18, 4.5), (18, 14.5), (8, 14.5)], [1, 1, 1, 1], 17, 40)).Value.Shape;
+        static bool Boss(Point3D p) => p.X > 7.9 && p.X < 18.1 && p.Y > 4.4 && p.Y < 14.6;
+        static bool Riser(Point3D p) => Math.Abs(p.X - 30) < 1e-6;
+        Edge[] rim = At(part, 18, static p => p.X < 29.9 && !Boss(p)), boss = At(part, 18, Boss), riser = At(part, 18, Riser);
+        Assert.Equal((5, 8, 1), (rim.Length, boss.Length, riser.Length));
+        Result<ShapeWithHistory<Shape>> Made(params Edge[] feet) => part.Fillet([.. rim.Select(static e => new EdgeFillet(e, 4)), .. feet.Select(static e => new EdgeFillet(e, foot))], Collapse);
+        Assert.True(Made(boss).IsSuccess);
+        Assert.False(Made(riser).IsSuccess);
+        Assert.False(Made([.. boss, .. riser]).IsSuccess);
+
+        Shape first = part.Fillet(rim, 4, Collapse).Value.Shape;
+        bool RunsOn(Func<Point3D, bool> which)
+        {
+            var asked = new Kerf.Engine.Fillets.Api.MakeFillet(part);
+            foreach (Edge edge in At(part, 18, which))
+            {
+                asked.Add(foot, edge);
+            }
+            return FilletLimits.RunsOn(first, [.. At(first, 18, which).Select(static e => new EdgeFillet(e, foot))], asked, Collapse);
+        }
+        Assert.False(RunsOn(Boss));
+        Assert.True(RunsOn(Riser));
+    }
+
+    [Fact]
     public void A_void_behind_a_step_that_the_rounds_end_would_open()
     {
         // A ball 30.5 along, 0.7 in from the riser's foot, reaches back under the lower half by 0.3 and stays clear of the round itself
