@@ -118,7 +118,7 @@ internal static class OffsetRooms
         long work = 0, budget = Allowed.Value ?? Budget + BudgetPerFace * kept.Length;
         Sides given = new(input, tolerance), got = new(result, tolerance);
         int touching = 0;
-        bool? loose = null;
+        double loosest = -1;
         FaceDistances? nearest = null;
         // The result's faces whose points can be told at once: a point on one has the room it is the wall of
         Bound[] made = [.. result.AllFaces().Select(static f => new Bound(f)).Where(static f => f.Elementary)];
@@ -435,10 +435,11 @@ internal static class OffsetRooms
             $"{what} is wrong: {(isWall ? "its wall lacks material" : distance < 0 ? "it keeps material" : "it lacks material")} at {LocalFrame.Said(at, static c => c.ToString("G6", CultureInfo.InvariantCulture))}, nearer to {OffsetReach.Describe(of)}, or to that face run on in a mitre, than {asked:G6}."))
             .WithShapes([of]).WithValue("x", at.X).WithValue("y", at.Y).WithValue("z", at.Z);
 
-        bool Loose() => loose ??= result.AllVertices().Any(v => Tool.Tolerance(v) > margin) || result.AllEdges().Any(e => Tool.Tolerance(e) > margin);
+        bool Loose() => (loosest = loosest >= 0 ? loosest : result.AllVertices().Select(static v => Tool.Tolerance(v)).Concat(result.AllEdges().Select(static e => Tool.Tolerance(e))).DefaultIfEmpty(0).Max()) > margin;
 
         // A result whose corners the engine holds together by a tolerance has gaps there, and a line that goes through one tells the side of a point
-        // wrongly, however far off (decision 75004). There the nearest of its faces must tell the same
+        // wrongly, however far off (decision 75004). There the nearest of its faces must tell the same: of those that are equally near, as at
+        // an edge, the one that looks most straight at the point
         bool Sure(Point3D p)
         {
             if (!Loose())
@@ -446,13 +447,19 @@ internal static class OffsetRooms
                 return true;
             }
             work += Measured;
-            if ((nearest ??= new FaceDistances(result.AllFaces())).To(p, out Face at) is not { } away || at.IsDefault || !Tool.Surface(at)!.TryProjectNearest(p, out var foot)
-                || foot.Point.DistanceTo(p) > away + tolerance)
+            nearest ??= new FaceDistances(result.AllFaces());
+            if (nearest.To(p) is not { } away)
             {
                 return false;
             }
-            new FaceSurfaceAdaptor(at, false).D1(foot.U, foot.V, out _, out Vector3D du, out Vector3D dv);
-            double before = du.Cross(dv).Dot(p - foot.Point) * (at.Orientation == Orientation.Reversed ? -1 : 1);
+            double before = 0;
+            foreach (Face at in nearest.Within(p, away + Math.Max(tolerance, Math.Min(loosest, away / 10))))
+            {
+                if (OffsetWalls.Before(at, p) is { } far && Math.Abs(far) > Math.Abs(before))
+                {
+                    before = far;
+                }
+            }
             return wrong == Containment.In ? before < 0 : before > 0;
         }
 

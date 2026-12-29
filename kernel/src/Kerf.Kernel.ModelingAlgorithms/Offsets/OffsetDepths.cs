@@ -480,9 +480,12 @@ internal sealed class OffsetWalls(Shape input, Face[] kept, IReadOnlyCollection<
         return true;
     }
 
+    /// <summary>How far a point is before a face's surface, run on, by its normal there; less than nothing behind it, and null where that isn't known.</summary>
+    public static double? Before(Face face, Point3D p) =>
+        Tool.Surface(face)!.TryProjectNearest(p, out var foot) && Normal(face, foot.Point) is { } normal ? (p - foot.Point).Dot(normal) : null;
+
     // How far a point is from a face's surface, run on, the way its wall goes: a round wall is carried on round its axis, not straight
-    private double? Along(Face face, Point3D p) =>
-        Tool.Surface(face)!.TryProjectNearest(p, out var foot) && Normal(face, foot.Point) is { } normal ? (p - foot.Point).Dot(normal) * Math.Sign(distance) : null;
+    private double? Along(Face face, Point3D p) => Before(face, p) * Math.Sign(distance);
 
     // The least and the furthest a point is from the surfaces, the way the walls go, of the kept faces an edge or a corner is of. A
     // mitre carries a round wall on straight from its edge (decision 2893), so there the nearer of round and straight, from that point, counts

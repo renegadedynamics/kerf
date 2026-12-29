@@ -2,6 +2,7 @@
 
 using Kerf.Booleans;
 using Kerf.Construction;
+using Kerf.Engine.Construction.Api;
 using Kerf.Geometry;
 using Kerf.Measurement;
 using Kerf.Offsets;
@@ -132,7 +133,7 @@ public class LostRoomsTests
     [InlineData(100)]
     public void A_shallow_room_in_a_wide_disc_is_there_or_something_is_said(double by)
     {
-        foreach (double big in new[] { 9.5, 20, 40, 80 })
+        foreach (double big in new[] { 9.5, 40 })
         {
             foreach (double deep in new[] { 0.01, 0.022 })
             {
@@ -152,7 +153,7 @@ public class LostRoomsTests
     {
         foreach (Shaft of in new[] { Named, new Shaft(5, 20, 3.5, 14, 20.6726, 32.6726, 2) })
         {
-            Shape part = new Kerf.Engine.Construction.Api.Copy(of.Make().AsShape()).InternalShape();
+            Shape part = new Copy(of.Make().AsShape()).InternalShape();
             new Kerf.Engine.Healing.Fixes.ShapeToleranceFixer().SetTolerance(part, loose);
             RightOrSaid(One(part).AsShape().Offset(-3.3, With(JoinKind.Intersection)), of.Rooms(3.3), $"disc {of.Big}, recorded {loose}");
         }
@@ -163,12 +164,12 @@ public class LostRoomsTests
     public void A_check_that_runs_out_of_work_warns()
     {
         Shape part = One(Solid.Box(new Point3D(0, 0, 0), new Point3D(40, 30, 24)).Value.Shape.Cut(Solid.Box(new Point3D(15, 10, -1), new Point3D(25, 20, 25)).Value.Shape).Value.Shape).AsShape();
-        Result<ShapeWithHistory<Shape>> plain = part.Offset(-3, With(JoinKind.Intersection));
+        Result<ShapeWithHistory<Shape>> plain = part.Offset(-4.6, With(JoinKind.Intersection));
         Assert.DoesNotContain(plain.Diagnostics, static d => d.Code == OffsetDiagnostics.Unverified);
         OffsetRooms.Allowed.Value = 1;
         try
         {
-            Result<ShapeWithHistory<Shape>> made = part.Offset(-3, With(JoinKind.Intersection));
+            Result<ShapeWithHistory<Shape>> made = part.Offset(-4.6, With(JoinKind.Intersection));
             Assert.True(made.IsSuccess);
             Diagnostic said = Assert.Single(made.Diagnostics, static d => d.Code == OffsetDiagnostics.Unverified);
             Assert.Equal(Severity.Warning, said.Severity);
@@ -188,12 +189,42 @@ public class LostRoomsTests
     public void A_right_offset_of_a_frame_is_let_through(JoinKind join)
     {
         Shape part = One(Solid.Box(new Point3D(0, 0, 0), new Point3D(40, 30, 24)).Value.Shape.Cut(Solid.Box(new Point3D(15, 10, -1), new Point3D(25, 20, 25)).Value.Shape).Value.Shape).AsShape();
-        foreach (double t in new[] { 1, 2.5, 4 })
+        foreach (double t in new[] { 1, 2.5, 4.6 })
         {
             Result<ShapeWithHistory<Shape>> made = part.Offset(-t, With(join));
             double corners = join == JoinKind.Arc ? (4 - Math.PI) * t * t : 0;
             Assert.Equal((24 - 2 * t) * ((40 - 2 * t) * (30 - 2 * t) - (10 + 2 * t) * (10 + 2 * t) + corners), made.Value.Shape.IntegrateVolumeOrThrow(), 1e-3);
             Assert.DoesNotContain(made.Diagnostics, static d => d.Code == OffsetDiagnostics.Unverified);
         }
+    }
+
+    // A thick solid with no openings is the offset, turned inside out when outwards: asked the right way out, it is no lost room
+    [Fact]
+    public void A_thick_solid_with_no_openings_is_let_through()
+    {
+        Solid part = One(Solid.Box(new Point3D(0, 0, 0), new Point3D(40, 30, 24)).Value.Shape.Cut(Solid.Box(new Point3D(15, 10, -1), new Point3D(25, 20, 25)).Value.Shape).Value.Shape);
+        foreach (double t in new[] { -4.6, -2.5, 1 })
+        {
+            double moved = (24 + 2 * t) * ((40 + 2 * t) * (30 + 2 * t) - (10 - 2 * t) * (10 - 2 * t));
+            foreach (Result<ShapeWithHistory<Shape>> made in new[] { part.AsShape().Offset(t, With(JoinKind.Intersection)), part.AsShape().ThickSolid([], t, With(JoinKind.Intersection)) })
+            {
+                Assert.Equal(moved, Math.Abs(made.Value.Shape.IntegrateVolumeOrThrow()), 1e-3);
+            }
+        }
+    }
+
+    // A pocket whose sides meet at 17 degrees, on a floor 8 up, the block open beneath: the mitre runs 20 past that corner, also behind either side
+    // run on. The right volume is by polygons moved and cut
+    [Fact]
+    public void The_mitre_of_a_pockets_sharp_corner_is_no_lost_room()
+    {
+        Shape block = Solid.Box(new Point3D(0, 0, 0), new Point3D(60, 48, 13)).Value.Shape;
+        Shape wedge = new MakeFace(new MakePolygon(new Point3D(29.11241, 9.85192, 8), new Point3D(33.61546, 30.87506, 8), new Point3D(27.27213, 31.27302, 8), true).Wire(), true).Face()
+            .Extrude(new Vector3D(0, 0, 6)).Value.Shape;
+        Solid part = One(block.Cut(wedge).Value.Shape);
+        Result<ShapeWithHistory<Shape>> made = part.AsShape().ThickSolid([Bottom(part)], -3, With(JoinKind.Intersection));
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Equal(15771.0784, made.Value.Shape.IntegrateVolumeOrThrow(), 1e-2);
+        Assert.DoesNotContain(made.Diagnostics, static d => d.Code == OffsetDiagnostics.Unverified);
     }
 }

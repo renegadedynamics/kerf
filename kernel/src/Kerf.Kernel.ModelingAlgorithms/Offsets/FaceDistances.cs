@@ -61,6 +61,9 @@ internal sealed class FaceDistances(IEnumerable<Face> faces)
         return true;
     }
 
+    /// <summary>The faces no further from a point than <paramref name="distance"/>.</summary>
+    public IEnumerable<Face> Within(Point3D p, double distance) => _faces.Where(f => f.Within(p, distance)).Select(static f => f.Face);
+
     internal sealed class One(Face face)
     {
         public Face Face => face;
