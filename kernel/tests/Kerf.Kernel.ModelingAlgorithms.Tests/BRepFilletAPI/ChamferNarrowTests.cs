@@ -160,11 +160,12 @@ public class ChamferNarrowTests
         double lean = Math.Tan(Math.PI / 3), rise = Math.Sin(Math.PI / 3);
         Shape sharp = Prism(12, (0, 0), (30, 0), (30, 10), (10 / lean, 10));
         Shape flat = Prism(12, (0.5, 0), (30, 0), (30, 10), (10 / lean, 10), (0.25, 0.5 * rise));
+        Shape bite = Solid.Cylinder(0.5, 60, new Frame3D(new Point3D(0, 0, -20), Direction3D.UnitZ, -Direction3D.UnitX)).Value.Shape; // its seam away from the edge, where no chamfer ends
         Shape twice = Prism(12, (1, 0), (30, 0), (30, 10), (10 / lean, 10), (0.5, rise), (0.6, 0.3));
         foreach ((Shape part, Func<double, double> left) in new (Shape, Func<double, double>)[]
         {
             (sharp, y => y / lean), (flat, y => Math.Max(y / lean, 0.5 - (y / lean))),
-            (sharp.Cut(Bore(0, 0, 0.5)).Value.Shape, y => Math.Max(y / lean, Math.Sqrt(Math.Max(0, 0.25 - (y * y))))),
+            (sharp.Cut(bite).Value.Shape, y => Math.Max(y / lean, Math.Sqrt(Math.Max(0, 0.25 - (y * y))))),
             (twice, y => y < 0.3 ? 1 - (y * 4 / 3) : y < rise ? 0.6 - ((y - 0.3) * 0.1 / (rise - 0.3)) : y / lean),
         })
         {
@@ -217,9 +218,13 @@ public class ChamferNarrowTests
     [Fact]
     public void Cuts_that_narrow_the_face_along_the_edge()
     {
-        Shape far = Prism(12, (0, 0), (30, 0), (30, 7), (27, 10), (3, 10), (0, 7));
+        Shape far = Prism(12, (0, 0), (30, 0), (30, 7), (25, 10), (5, 10), (0, 7));
         Judged(o => far.Chamfer([Near(far, 15, 0, 12)], 7, o), null);
         Judged(o => far.Chamfer([Near(far, 15, 0, 12)], 8, o), 7);
+
+        // Cut at 45 degrees, the far corners are the ends' own edges once the ends are taken whole
+        Shape even = Prism(12, (0, 0), (30, 0), (30, 7), (27, 10), (3, 10), (0, 7));
+        Judged(o => even.Chamfer([Near(even, 15, 0, 12)], 8, o), null);
         Shape leaning = Prism(12, (0, 0), (30, 0), (30, 10), (20, 10), (0, 1));
         Judged(o => leaning.Chamfer([Near(leaning, 15, 0, 12)], 1, o), null);
         Judged(o => leaning.Chamfer([Near(leaning, 15, 0, 12)], 2, o), 1);
