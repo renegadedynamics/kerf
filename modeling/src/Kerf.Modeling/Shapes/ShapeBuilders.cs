@@ -15,6 +15,41 @@ namespace Kerf.Modeling;
 /// </summary>
 internal static class ShapeBuilders
 {
+    // The sizes and distances at which the arithmetic of a plain primitive is far from the kernel's tolerance (1e-7): the
+    // smallest is 10,000 of it, and at the largest a coordinate's rounding is 1e-11
+    private const double LeastSize = 1e-3, MostSize = 1e5;
+
+    /// <summary>Whether every size given is one a plain shape is right by construction at (kernel decision 88207).</summary>
+    internal static bool OrdinarySizes(params ReadOnlySpan<double> sizes)
+    {
+        foreach (double size in sizes)
+            if (!(size >= LeastSize && size <= MostSize))
+                return false;
+        return true;
+    }
+
+    /// <summary>
+    /// <paramref name="made"/>, a plain primitive the step running made of the sizes given: where each is ordinary, it is right by
+    /// construction (<see cref="WarningLog.ByConstruction"/>). Its faces are planes and quadrics bounded by the lines and circles they
+    /// meet in, joined as the same few statements join them whatever the sizes, so no outline is left open; it has
+    /// nothing fitted, so its tolerances are the least there are; and no two of its faces meet but along those edges.
+    /// </summary>
+    internal static T Plainly<T>(this T made, string what, params ReadOnlySpan<double> sizes)
+    {
+        if (OrdinarySizes(sizes))
+        {
+            (double least, double most) = (double.PositiveInfinity, 0.0);
+            foreach (double size in sizes)
+                (least, most) = (Math.Min(least, size), Math.Max(most, size));
+            WarningLog.ByConstruction($"it is {what}, which how it is built can't give the fault", least, most);
+        }
+        return made;
+    }
+
+    /// <summary>As <see cref="Plainly{T}(T, string, ReadOnlySpan{double})"/>, where it is <paramref name="whole"/>.</summary>
+    internal static T Plainly<T>(this T made, string what, bool whole, params ReadOnlySpan<double> sizes) =>
+        whole ? made.Plainly(what, sizes) : made;
+
     // Before D3, the public Edge.MakeLine
     /// <summary>A line between two points.</summary>
     internal static Edge LineEdge(Point3D point1, Point3D point2)

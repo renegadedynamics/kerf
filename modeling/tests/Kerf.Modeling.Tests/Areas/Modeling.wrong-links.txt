@@ -9,15 +9,13 @@ Failures -> Sketch
 Failures -> TopoUtil
 
 # Errors -> Assurance
+Failures -> IReported
 Failures -> ShapeAssurance
 Failures -> WarningHistory
 Failures -> WarningLog
 
 # Errors -> Lofts
 Failures -> LoftedPart
-
-# Errors -> Sweeps
-Failures -> ISwept
 
 # Geometry -> Shapes
 AxisExtensions -> ShapeExtensions
@@ -178,9 +176,6 @@ Assured -> PatchBuilder
 Assured -> PatchEdgeReport
 Assured -> PatchOptions
 Assured -> PatchReport
-
-# Assurance -> Sweeps
-AssuranceOptions -> ISwept
 
 # Lofts -> Surfaces
 ControlledLoft -> PatchBuilder
