@@ -1,6 +1,8 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using Kerf.Engine.Fillets.Api;
+using Kerf.Engine.Foundation;
+using Kerf.Engine.Meshing.Tools;
 using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Adaptors;
 using Kerf.Engine.Topology.Brep;
@@ -20,6 +22,7 @@ internal static partial class FilletLimits
     /// <summary>
     /// A blend with a warning where it ran on over a sharp join into edges that weren't asked for (decision 95006): ChFi3d takes a chain on
     /// wherever the faces go on within 0.1 radians. One that an inner blend of the same call gave is dropped, as that wasn't told of all the edges.
+    /// It only says: the blend is as it was where the chains can't be found, and a fit kept past its tolerance in finding them isn't in the result.
     /// </summary>
     public static Result<ShapeWithHistory<Shape>> SaysRunsOn(Shape shape, Edge[] asked, Result<ShapeWithHistory<Shape>> made, string what)
     {
@@ -27,7 +30,16 @@ internal static partial class FilletLimits
         {
             return made;
         }
-        Diagnostic[] said = [.. RunsOn(shape, asked, value.Shape, what)];
+        using InexactFits.Scope fits = InexactFits.WatchIsolated();
+        Diagnostic[] said;
+        try
+        {
+            said = [.. RunsOn(shape, asked, value.Shape, what)];
+        }
+        catch (Exception e) when (ExpectedFailures.Is(e) || Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e))
+        {
+            return made;
+        }
         return said.Length == 0 && !made.Diagnostics.Any(static d => d.Code == FilletDiagnostics.RunsOn) ? made
             : Result<ShapeWithHistory<Shape>>.Success(value, [.. made.Diagnostics.Where(static d => d.Code != FilletDiagnostics.RunsOn), .. said]);
     }
