@@ -126,7 +126,7 @@ internal static partial class FilletLimits
                         return null;
                     }
                     Vector3D way = new(side.Inward);
-                    if (Facing(next, way) is not { } facing || (!straight && new FaceSurfaceAdaptor(side.Face).GetType() != SurfaceKind.Cylinder))
+                    if (WayFaces(next, way) is not { } facing || (!straight && new FaceSurfaceAdaptor(side.Face).GetType() != SurfaceKind.Cylinder))
                     {
                         return null;
                     }
@@ -499,7 +499,7 @@ internal static partial class FilletLimits
 
     // Whether a face looks the way given all over, by more than a hair, so that moved that way it stands clear of where it was (true), or runs
     // along it all over (false); null for anything between
-    private static bool? Facing(Face face, in Vector3D way)
+    private static bool? WayFaces(Face face, in Vector3D way)
     {
         double least = double.PositiveInfinity, most = 0;
         void Ask(in Vector3D normal, in Vector3D way)
