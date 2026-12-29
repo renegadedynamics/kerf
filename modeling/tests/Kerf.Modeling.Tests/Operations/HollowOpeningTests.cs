@@ -322,4 +322,57 @@ public class HollowOpeningTests
         else
             Assert.StartsWith("offset.", made.Error!.Code.Value);
     }
+
+    // A block with a lug under it, open at the top and at the lug's side. The engine makes the wall with a face turned the wrong way, which a repair turns back; read
+    // before that, the wall seemed to lack material and was refused. The room: the block's own, and over the lug the part of it further than the wall
+    // from the lug's three kept sides, rounded about their edges, and from its bottom. The wall of the block's bottom ends at the opened side
+    [Theory]
+    [InlineData(4.75)]
+    [InlineData(4.65)]
+    [InlineData(4.25)]
+    public void A_block_open_at_its_top_and_a_side_of_a_lug_under_it_is_hollowed(double t)
+    {
+        Part block = Block(0, 0, 0, 24, 43, 12) + Block(4, 5.5, -3, 12.5, 22, 1);
+        Assert.Equal(12804.75, block.Volume, 1e-6);
+        Face[] open = [Flat(block, 'z', 12, 1), Flat(block, 'x', 12.5, 1)];
+        double over = 0;
+        const int n = 200000;
+        for (int i = 0; i < n; i++)
+        {
+            // Square root ends: as the sine of an angle
+            double angle = Math.Asin((t - 3) / t) + (Math.PI / 2 - Math.Asin((t - 3) / t)) * (i + 0.5) / n, side = t * Math.Cos(angle);
+            over += Math.Max(0, 12.5 - Math.Max(4 + side, t)) * Math.Max(0, 16.5 - 2 * side) * side * (Math.PI / 2 - Math.Asin((t - 3) / t)) / n;
+        }
+        double room = (24 - 2 * t) * (43 - 2 * t) * (12 - t);
+        Assert.Equal(12804.75 - room - over, Made(block, t, JoinKind.Arc, open).Volume, 1e-4);
+        // Mitred, the room over the lug is a box; the wall there was given whole
+        var mitred = Hollow(block, -t, new ModelOffsetOptions { Openings = [.. open], Join = JoinKind.Intersection });
+        if (mitred.IsSuccess)
+            Assert.Equal(12804.75 - room - (8.5 - t) * (16.5 - 2 * t) * 3, mitred.Value.Volume, 1e-4);
+        else
+            Assert.StartsWith("offset.", mitred.Error!.Code.Value);
+    }
+
+    // A block with two bosses of radius 10 that overlap. A mitred round wall runs on along its tangent (decision 2893), so the two meet nearer the middle than the circles
+    // carried on round would. At 15 apart, wall 4.9, they shut before they meet, and the engine's result, joined by a corner's tolerance of 11.9, held 148136.2457
+    [Theory]
+    [InlineData(10, 2, JoinKind.Intersection, false, 0, 79172.30499051651)]
+    [InlineData(10, 2, JoinKind.Arc, false, 0, 79100.16856626428)]
+    [InlineData(10, 2, JoinKind.Intersection, true, 0, 60740.30499051652)]
+    [InlineData(15, 4.9, JoinKind.Intersection, true, 0, 141290.21626635693)]
+    [InlineData(15, 4.9, JoinKind.Intersection, true, 0.6131, 141290.21626635693)]
+    public void A_block_with_overlapping_bosses_is_hollowed_right_or_refused(double apart, double t, JoinKind join, bool open, double seam, double volume)
+    {
+        Part Boss(double y) => Placement.Translation(20, y, 60) * Placement.Rotation(z: Angle.FromRadians(seam)) * new Cylinder(10, 20);
+        Part block = Block(-50, -50, 0, 50, 50, 50) + Boss(-apart / 2) + Boss(apart / 2);
+        double half = Math.Asin(apart / 20), body = 500000 + 20 * (2 * Math.PI * 100 - 100 * (Math.PI - 2 * half) + 100 * Math.Sin(2 * half));
+        var made = Hollow(block, -t, new ModelOffsetOptions { Openings = open ? [Flat(block, 'z', 0, -1)] : [], Join = join });
+        if (made.IsSuccess)
+            Assert.Equal(volume, made.Value.Volume - (block.Volume - body), 5e-5);
+        else
+        {
+            Assert.Equal(15, apart);
+            Assert.StartsWith("offset.", made.Error!.Code.Value);
+        }
+    }
 }

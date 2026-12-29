@@ -929,17 +929,19 @@ public static partial class OffsetOperations
     }
 
     // Decision 89303: what was made, or a failure where a room was lost, most often with the shells the engine threw away. Asked of the result once
-    // it is frozen, as a classifier is kept only for a shape that is. A failure with nothing made, as one that is only not valid may be repaired, and so asked of one not valid too, where a shell was thrown away
+    // it is frozen, as a classifier is kept only for a shape that is. Not of one that isn't valid: a face
+    // turned the wrong way tells a point's side wrongly, and what a repair makes of it is asked in its turn (OffsetVolumes.CheckFaces)
     private static Result<ShapeWithHistory<T>> Whole<T>(Result<ShapeWithHistory<T>> built, MakeOffset? engine, Shape s, Face[] openings, double distance, OffsetOptions options,
                                              bool isWall, bool reversed, string what, CancellationToken cancellationToken)
         where T : struct, IShape<T>
     {
-        if (!options.CheckResult || engine is null || !built.TryGetValue(out ShapeWithHistory<T>? made) && !(engine.DroppedFaces.Count > 0 && built.TryGetInvalid(out made)))
+        if (!options.CheckResult || !built.TryGetValue(out ShapeWithHistory<T>? made))
         {
             return built;
         }
         Shape shape = made.Shape.AsShape();
-        return Lost(s, openings, distance, options.Join, engine.DroppedFaces, reversed ? shape.Reversed() : shape, isWall, what, cancellationToken) is { } lost
+        // Made without the engine, about plugs (decision 75003), it's asked everything, as one made another way is
+        return Lost(s, openings, distance, options.Join, engine?.DroppedFaces ?? [], reversed ? shape.Reversed() : shape, isWall, what, cancellationToken, remade: engine is null) is { } lost
             ? Result<ShapeWithHistory<T>>.Failure([lost, .. built.Diagnostics])
             : built;
     }

@@ -50,7 +50,7 @@ internal static class OffsetRooms
     private const int Rounds = 16;
 
     // The work of a step, in microseconds or so, and the most of it: so much, and more for each face kept
-    private const int Bounded = 1, Grid = 12, Gridded = 900, Classed = 300, Measured = 300, Walled = 1200, PatchesInOne = 2;
+    private const int Bounded = 1, Grid = 12, Gridded = 900, Classed = 300, Measured = 300, Walled = 1200, PatchesInOne = 2, MadePerFace = 600, Halved = 20, Searched = 1500;
     private const long Budget = 1_500_000, BudgetPerFace = 40_000;
 
     /// <summary>The work this thread's last check counted, for the tests.</summary>
@@ -99,6 +99,7 @@ internal static class OffsetRooms
         // A solid moved inwards keeps what is past every wall; a wall, and a solid moved outwards, is empty there
         Containment wrong = !isWall && distance < 0 ? Containment.Out : Containment.In, side = distance < 0 ? Containment.In : Containment.Out;
         long work = 0, budget = Allowed.Value ?? Budget + BudgetPerFace * kept.Length;
+        Sides given = new(input, tolerance), got = new(result, tolerance);
         int touching = 0;
         bool? loose = null;
         FaceDistances? nearest = null;
@@ -290,11 +291,11 @@ internal static class OffsetRooms
             try
             {
                 // The input first: many of the dropped faces' points are outside it, and the result has more faces to ask
-                if (Side(input, p, Classed / 4) != side)
+                if (given.Side(p, Classed / 4, ref work) != side)
                 {
                     return false;
                 }
-                if (Side(result, p, Classed) != wrong)
+                if (got.Side(p, Classed, ref work) != wrong)
                 {
                     right = true;
                     return false;
@@ -331,13 +332,13 @@ internal static class OffsetRooms
             }
             try
             {
-                if (Side(result, at, Classed) is var there && (there == wrong || there == Containment.On))
+                if (got.Side(at, Classed, ref work) is var there && (there == wrong || there == Containment.On))
                 {
                     return false;
                 }
                 foreach (double share in (ReadOnlySpan<double>)[1, 0.75, 0.5, 0.25, 0.05])
                 {
-                    if (Side(input, from + (at - from) * share, Classed) != side)
+                    if (given.Side(from + (at - from) * share, Classed, ref work) != side)
                     {
                         return false;
                     }
@@ -374,20 +375,6 @@ internal static class OffsetRooms
             new FaceSurfaceAdaptor(at, false).D1(foot.U, foot.V, out _, out Vector3D du, out Vector3D dv);
             double before = du.Cross(dv).Dot(p - foot.Point) * (at.Orientation == Orientation.Reversed ? -1 : 1);
             return wrong == Containment.In ? before < 0 : before > 0;
-        }
-
-        // The side of a solid a point is on. A line across a freeform face is proved by its patches, many of them where it runs along the face
-        Containment Side(in Shape solid, Point3D p, int least)
-        {
-            int before = RayProof.s_patches;
-            try
-            {
-                return KeptClassifiers.Decided(solid, p, tolerance);
-            }
-            finally
-            {
-                work += least + unchecked(RayProof.s_patches - before) / PatchesInOne;
-            }
         }
 
         Walls At(Point3D p) => Before(p)?.Behind ?? all;
@@ -672,6 +659,49 @@ internal static class OffsetRooms
     }
 
     private readonly record struct FaceTolerances(double Tolerance, double Margin);
+
+    // The side of a solid each point is on. A classifier isn't kept for a shape not frozen, nor where it kept a fit past its tolerance, and making
+    // one for every point of a freeform result took minutes: after the second, one made here is asked, as one kept would be
+    private sealed class Sides(Shape solid, double tolerance)
+    {
+        private readonly int _faces = solid.AllFaces().Length;
+        private SolidClassifier? _own;
+        private int _made;
+
+        // A line across a freeform face is proved by its patches, many of them where it runs along the face, and one is aimed at a point of a face
+        // clear of its edges, which a spline edge is asked by the parts of its spans and then by a search along it
+        public Containment Side(Point3D p, int least, ref long work)
+        {
+            int patches = RayProof.s_patches, made = KeptClassifiers.s_made, halved = SplineHull.s_halvedAway, searched = SplineHull.s_extremaAsked;
+            try
+            {
+                if (_own is null && _made < 2)
+                {
+                    return KeptClassifiers.Decided(solid, p, tolerance);
+                }
+                if (_own is null)
+                {
+                    work += MadePerFace * _faces;
+                    _own = new SolidClassifier(solid) { KeptForLater = true };
+                }
+                _own.Perform(p, tolerance);
+                return _own.State();
+            }
+            catch
+            {
+                // Part made
+                _own = null;
+                throw;
+            }
+            finally
+            {
+                bool isMade = KeptClassifiers.s_made != made;
+                _made += isMade ? 1 : 0;
+                work += least + unchecked(RayProof.s_patches - patches) / PatchesInOne + Halved * (long)unchecked(SplineHull.s_halvedAway - halved)
+                    + Searched * (long)unchecked(SplineHull.s_extremaAsked - searched) + (isMade ? MadePerFace * _faces : 0);
+            }
+        }
+    }
 
     // Some kept faces, with what tells whether a point is past their walls, the cheap and the dear
     private sealed class Walls(Bound[] bounds, Shape input, IReadOnlyCollection<Face> openings, double distance, JoinKind join)
