@@ -16,15 +16,18 @@ edges too, a T-slotted block's hollow among them, with 11 times the wall as tole
 rule, by the tolerance alone, refused hollows of that block that are right and that 0.13.1 makes.
 
 **How it is measured.** The edge's own curve and its curve on the face are each followed in 200 equal steps, and at a spline's knots and the
-middles between them. The gap is the furthest any point of one is from the other, whichever way round, so a curve cut short shows though its own
+middles between them, and in 3200 before anything is refused, as two curves of different speeds on one line are followed at different
+points. The gap is the furthest any point of one is from the other, whichever way round, so a curve cut short shows though its own
 points all lie on the face. Every face the edge bounds is asked, and a seam on both its sides. On a plane without a stored curve the edge's
 projection stands for it, and on any other face without one the distance to the face's surface is measured. An edge with no curve of its own is
 passed over. The limit is a share of the distance, so a part and its scaled copy are judged alike.
 
 **Where it is asked.** Of every checked result of `Offset`, `ThickSolid` and `Hollow`, as a plain failure with no shape, as a repair would only hide
-the gap; in `OffsetVolumes.CheckFaces`, which `Kerf.Modeling` asks of a repaired offset, the place that catches the case above; and in
-`Kerf.Modeling`'s hollow without openings, by the public `OffsetVolumes.Check`, of the solid put together from its two shells where that was
-repaired. There `Check` holds the wall to its volume's bounds as well.
+the gap; and in `OffsetVolumes.Check` and `CheckFaces`, which `Kerf.Modeling` asks of a repaired offset, the place that catches the case above.
+`Kerf.Modeling`'s hollow without openings, put together from its two shells, asks only this where that was repaired, by the public
+`OffsetVolumes.CheckEdges`. It asked `Check` first, whose rules of size are for offsets and for walls with openings, and right hollows were refused: a
+closed hollow's room may be as small as it likes, but a wall inwards had to hold at least 1e-4 less than its solid (decision 1939), so that a block
+58.5 × 31.5 × 20 hollowed by 9.996 was one. An imported part was refused by the rule on its box.
 
 **What it says.** Where the walls don't close, by how much and at which point. Where the input has a face that meets itself in a sharp corner at its
 seam there, and the gap is as wide as that corner's two sides are after the move, it says instead that no join was made at that corner, and to draw
@@ -40,7 +43,8 @@ Moved out, the sheet is open along the corner (an area of 43.844 where 45.258 is
 one-edge prism, or a fillet of its corner first, make nothing.
 
 **Why a twentieth.** Over 46 families of parts, an edge looser than the distance was either on its faces to about 1e-14 of the distance, or at least 1.4
-of the distance off. Nothing was found between, so the limit lies in empty space.
+of the distance off. Imported parts and parts with raised tolerances, in the review, gave edges nearer than that: 0.29 of the distance off at the least,
+on a hollow and an offset the other checks refuse too. No edge was refused nearer the limit than that, so the limit lies in empty space.
 
 **What it doesn't do.** It catches this fault, not every wrong hollow: one whose edges lie on its faces, or have tolerances smaller than the
 distance, is the other checks' matter. The same block offset whole with mitred joins is one: its volume is right, its corners are 0.45 out at a distance of 0.3,

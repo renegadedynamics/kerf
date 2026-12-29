@@ -1,6 +1,9 @@
 // A hollow with edges lying off the faces they bound, hidden by the edges' own tolerances, came back valid and wrong
 // (kernel decision 89901). Each volume here is worked out by hand.
+using Kerf.Construction;
+using Kerf.Geometry;
 using Kerf.Offsets;
+using Kerf.Topology;
 using static Kerf.Modeling.Operations;
 
 namespace Kerf.Modeling.Tests;
@@ -101,6 +104,51 @@ public class HollowBossesTests
                - (Part)(Placement.Translation(12.5, 6, 12) * Placement.Rotation(z: Angle.FromDegrees(270)) * new Cylinder(2.5, 26));
     }
 
+    // A closed hollow's room may be as small as it likes: the walls nearly meet, and that is no fault. The last is 1e-6 of the block
+    [Theory]
+    [InlineData(9.7)]
+    [InlineData(9.996)]
+    [InlineData(9.99996)]
+    public void A_closed_hollow_of_a_plain_block_may_have_a_tiny_room(double t)
+    {
+        var part = Placement.Translation(29.25, 15.75, 10) * new Box(58.5, 31.5, 20);
+        foreach (var join in new[] { JoinKind.Arc, JoinKind.Intersection })
+            Assert.Equal((58.5 - 2 * t) * (31.5 - 2 * t) * (20 - 2 * t), RoomOf(part, t, join), 1e-6);
+    }
+
+    // The rooms of these two by integrating the section over the height: the block moved in, less a circle about each hole, and less the slot's
+    [Fact]
+    public void A_closed_hollow_between_two_counterbores_may_have_a_tiny_room()
+    {
+        static Part Bore(double x, double deep) => (Part)(Placement.Translation(x, 15.75, 10) * new Cylinder(2, 40)) + (Part)(Placement.Translation(x, 15.75, 30 - deep) * new Cylinder(3, 20));
+        var part = Placement.Translation(29.25, 15.75, 10) * new Box(58.5, 31.5, 20) - Bore(17.55, 10.5) - Bore(40.95, 4.5);
+        Assert.Equal(3.0854148, RoomOf(part, 9.7, JoinKind.Arc), 1e-4);
+    }
+
+    [Fact]
+    public void A_closed_hollow_beside_a_slot_may_have_a_tiny_room()
+    {
+        var part = Placement.Translation(18.25, 12, 8.25) * new Box(36.5, 24, 16.5) - Placement.Translation(18.25, 12, 20) * new Box(11, 30, 20)
+                   - (Part)(Placement.Translation(18.25, 12, 8) * new Cylinder(3, 40));
+        Assert.Equal(0.9497612, RoomOf(part, 6.7, JoinKind.Arc), 1e-4);
+    }
+
+    // An imported part, whose closed hollow with mitred joins has the same volume as with round ones, was refused as out of its box
+    [OcctStepFact("../brep/OCC380b.rle")]
+    public void A_closed_hollow_isnt_held_to_the_box_of_a_wall_with_openings()
+    {
+        var part = Importers.ImportBrep(OcctStep.File("../brep/OCC380b.rle")).Value.Solids().Single();
+        foreach (var join in new[] { JoinKind.Arc, JoinKind.Intersection })
+            Assert.Equal(0.3095484, part.Hollow(null, -0.0062, kind: join).Volume, 1e-6);
+    }
+
+    private static double RoomOf(Part part, double t, JoinKind join)
+    {
+        var made = Hollow(part, -t, new ModelOffsetOptions { Join = join });
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        return part.Volume - made.Value.Volume;
+    }
+
     // Sizes that were right stay right
     [Theory]
     [InlineData(6, 4.9, true)]
@@ -119,5 +167,35 @@ public class HollowBossesTests
         // Less the part's own measured error, up to 2e-5
         double own = part.Volume - (500000 + 20 * Outer(spacing / 2));
         Assert.Equal(Mitred(spacing, t, open), made.Value.Volume - own, 5e-6);
+    }
+
+    // A prism on one closed curve with a sharp corner at its ends has no join there. The failure says so itself, not only in its details, and what to do, which
+    // is right for each of these; another join, which fails too, isn't suggested. The volumes are Steiner's: the part convex, its base's area and outline measured
+    [Theory]
+    [InlineData(false, 0.3)]
+    [InlineData(false, 1.5)]
+    [InlineData(true, 0.3)]
+    public void A_sharp_corner_at_a_seam_is_said_in_the_failure_with_what_to_do(bool hollow, double t)
+    {
+        var curve = new BSplineCurve3D([new(0, 0, 0), new(8, 8, 0), new(9.6, 18, 0), new(0, 24, 0), new(-9.6, 18, 0), new(-8, 8, 0), new(0, 0, 0)], [0.0, 1, 2, 3, 4], [4, 1, 1, 1, 4], 3);
+        Edge Piece(double from, double to) => ShapeFactory.FromCurve(curve, new Interval(from, to)).Value;
+        Part Up(params Edge[] edges) => Extrude(ShapeFactory.FromWire(ShapeFactory.FromEdges(edges).Value).Value, 10).Value;
+        Result<Part> Made(Part part) => hollow ? Hollow(part, t) : Offset(part, t);
+        Part one = Up(Piece(0, 4)), two = Up(Piece(0, 2), Piece(2, 4));
+        double area = two.Volume / 10, round = (two.Area - 2 * area) / 10, grown = two.Volume + t * two.Area + t * t * Math.PI / 2 * (round + 2 * 10) + 4 * Math.PI / 3 * t * t * t;
+
+        var right = Made(two);
+        Assert.True(right.IsSuccess, right.Error?.Message);
+        Assert.Equal(hollow ? grown - two.Volume : grown, right.Value.Volume, 1e-3);
+
+        var made = Made(one);
+        if (made.IsSuccess)
+        {
+            Assert.Equal(hollow ? grown - two.Volume : grown, made.Value.Volume, 1e-3);
+            return;
+        }
+        Assert.Equal(DiagnosticCode.InvalidResult, made.Error!.Code);
+        Assert.Contains("no join was made at the sharp corner", made.Error.Message, StringComparison.Ordinal);
+        Assert.EndsWith("draw the curve as two edges that meet at the corner.", made.Error.Message, StringComparison.Ordinal);
     }
 }
