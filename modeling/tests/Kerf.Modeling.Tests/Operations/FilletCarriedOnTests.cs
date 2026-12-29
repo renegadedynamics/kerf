@@ -149,7 +149,9 @@ public class FilletCarriedOnTests
     }
 
     [Theory]
+    [InlineData(9.999, false)]
     [InlineData(10, false)]
+    [InlineData(10.01, true)]
     [InlineData(12, true)]
     [InlineData(17, true)]
     public void A_holes_rim_is_rounded_past_the_plates_far_side(double r, bool past)
@@ -161,7 +163,9 @@ public class FilletCarriedOnTests
     }
 
     [Theory]
-    [InlineData(10, false)]
+    [InlineData(9.999, false)]
+    [InlineData(10, false)] // The wall used up exactly: past nothing
+    [InlineData(10.01, true)]
     [InlineData(13, true)]
     public void An_arc_over_a_round_wall_is_rounded_by_the_walls_height_and_more(double r, bool past)
     {
