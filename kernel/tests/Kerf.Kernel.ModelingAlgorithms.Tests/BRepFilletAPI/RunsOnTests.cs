@@ -162,6 +162,22 @@ public class RunsOnTests
         Assert.Empty(made.Diagnostics);
     }
 
+    // Two blocks that meet along a line: the edge of one goes on past the corner as an inside edge, which isn't the rest of it
+    [Fact]
+    public void An_edge_that_goes_on_as_an_inside_one_is_not_the_rest_of_it()
+    {
+        Shape blocks = Solid.Box(new Point3D(0, 0, 0), new Point3D(20, 20, 20)).Value.Shape.Fuse(Solid.Box(new Point3D(0, -20, 20), new Point3D(20, 20, 40)).Value.Shape).Value.Shape
+            .Fuse(Solid.Box(new Point3D(20, 0, 20), new Point3D(40, 20, 40)).Value.Shape).Value.Shape;
+        Edge[] corner = [.. blocks.AllEdges().Where(static e => e.AllVertices().Any(static v => v.Point.DistanceTo(new Point3D(20, 0, 20)) < 1e-6))];
+        Assert.Equal(6, corner.Length);
+        Assert.Contains(corner, e => blocks.Fillet([e], 2.5).IsSuccess);
+        foreach (Edge edge in corner)
+        {
+            Result<ShapeWithHistory<Shape>> made = blocks.Fillet([edge], 2.5);
+            Assert.DoesNotContain(made.Diagnostics, static d => d.Message.Contains("the rest of that edge", StringComparison.Ordinal));
+        }
+    }
+
     // Nor does one along the far end, whose own round takes the end of the rest of the edge
     [Theory]
     [InlineData(false)]
@@ -270,13 +286,22 @@ public class RunsOnTests
         Result<ShapeWithHistory<Shape>> Blend(Shape shaft) => chamfer ? shaft.Chamfer(Rim(shaft), 3) : shaft.Fillet(Rim(shaft), 3);
     }
 
-    // At a slot that stops a little below the rim the arc's end is closed by a patch, and the result is short there: that isn't silenced
-    [Fact]
-    public void A_notch_whose_corner_is_patched_still_says_so()
+    // At a slot or a flat that stops a little below the rim the arc's end is closed by a patch, and the result is 1.4 to 8 per cent short of blending first and cutting
+    // afterwards: that isn't silenced, unless it's mended
+    [Theory]
+    [InlineData(7, 10.5, 0.5, 2.2, 2.2, 128.97246)]
+    [InlineData(7, 10.5, 1.5, 2.2, 2.2, 112.67254)]
+    [InlineData(7, 10.5, 1.5, 3.1, 3.1, 231.2383)]
+    [InlineData(9, 30, 0.5, 0.8, 0.8, 17.538517)]
+    [InlineData(9, 30, 0.5, 1.3, 0.78, 27.825204)]
+    public void A_notch_whose_corner_is_patched_still_says_so(double from, double to, double down, double onTop, double onSide, double right)
     {
         Shape shaft = Solid.Cylinder(10, 20, new Frame3D(new Point3D(0, 0, 10), Direction3D.UnitZ, Direction3D.UnitX)).Value.Shape
-            .Cut(Solid.Box(new Point3D(-20, 7, 29.5), new Point3D(20, 10.5, 40)).Value.Shape).Value.Shape;
-        Assert.Contains(shaft.Chamfer(Rim(shaft), 2.2).Diagnostics, static d => d.Severity == Severity.Warning);
+            .Cut(Solid.Box(new Point3D(-20, from, 30 - down), new Point3D(20, to, 40)).Value.Shape).Value.Shape;
+        Result<ShapeWithHistory<Shape>> made = shaft.Chamfer([.. Rim(shaft).Select(e => onTop == onSide ? EdgeChamfer.Symmetric(e, onTop) : EdgeChamfer.Distances(e, onTop, onSide,
+            shaft.AllFaces().First(f => f.AllEdges().Any(x => x.IsSame(e)) && new FaceSurfaceAdaptor(f).GetType() == SurfaceKind.Plane)))]);
+        Assert.True(!made.IsSuccess || made.Diagnostics.Any(static d => d.Code.ToString().StartsWith("fillet.past-", StringComparison.Ordinal))
+            || Math.Abs(Volume(shaft) - Volume(made.Value.Shape) - right) <= 1e-3 * right, "short, and nothing said");
     }
 
     // A round boss through a rib's foot breaks it in two, and a fillet wider than the boss stands out goes round behind it: 27.738 of the edge asked for, or 9.938, and both filled

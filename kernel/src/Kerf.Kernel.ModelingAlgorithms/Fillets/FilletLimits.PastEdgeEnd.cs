@@ -41,7 +41,9 @@ internal static partial class FilletLimits
     /// <summary>
     /// What is said of a blend that went on past an end of its edge into the rest of that edge, which wasn't asked for (decision 95008): a notch breaks an
     /// edge in two, and one it is shallower than goes on behind it. An edge between the same two surfaces as one asked for that lost a point past that one's
-    /// end is the rest of it. The points another edge asked for reaches are that one's to take. A failure where a face of the rest is gone whole, else a warning.
+    /// end is the rest of it, if it turns the same way: where two blocks meet at a corner,
+    /// one's edge may go on as an inside edge of the other. The points another edge asked for reaches are that one's to take. A failure where a face of the
+    /// rest is gone whole, else a warning.
     /// </summary>
     private static Diagnostic? TakesTheRest(Shape shape, Shape result, Made made, Neighbours neighbours, Asked blend)
     {
@@ -55,9 +57,13 @@ internal static partial class FilletLimits
             {
                 continue;
             }
-            (Edge Edge, double Reach)[] same = [.. blend.Reaches.Where(r => !Tool.Degenerated(r.Edge) && neighbours.Faces(r.Edge) is [var a, var b]
+            if (Turn(neighbours, edge) is var turn && turn == 0)
+            {
+                continue;
+            }
+            (Edge Edge, double Reach)[] same = [.. blend.Reaches.Where(r => !Tool.Degenerated(r.Edge) && Turn(neighbours, r.Edge) == turn && neighbours.Faces(r.Edge) is [var a, var b]
                 && ((OneGround(neighbours, a, one) && OneGround(neighbours, b, other)) || (OneGround(neighbours, a, other) && OneGround(neighbours, b, one))))];
-            if (same.Length == 0 || Turn(neighbours, edge) == 0)
+            if (same.Length == 0)
             {
                 continue;
             }
@@ -77,7 +83,7 @@ internal static partial class FilletLimits
                 return gone.Length > 0
                     ? Diagnostic.Error(FilletDiagnostics.ReachesFeature, $"{start}, and would take the whole of a face there, at {At(at)}. A smaller {SizeName(blend)} may keep clear of it.")
                         .WithShapes([.. blend.Edges.Select(static e => (Shape)e), gone[0]])
-                    : Diagnostic.Warning(FilletDiagnostics.PastEdgeEnd, $"{start}, and {(Turn(neighbours, edge) < 0 ? "takes from" : "fills in")} the rest of that edge too, at {At(at)}, which wasn't asked for: "
+                    : Diagnostic.Warning(FilletDiagnostics.PastEdgeEnd, $"{start}, and {(turn < 0 ? "takes from" : "fills in")} the rest of that edge too, at {At(at)}, which wasn't asked for: "
                         + $"more is changed than along the edge's own length. A smaller {SizeName(blend)} may stop at its end.")
                         .WithShapes([.. blend.Edges.Select(static e => (Shape)e), edge]);
             }
