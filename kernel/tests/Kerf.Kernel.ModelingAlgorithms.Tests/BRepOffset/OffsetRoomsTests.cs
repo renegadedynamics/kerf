@@ -210,13 +210,16 @@ public class OffsetRoomsTests
     private static void RightOrRefused(Solid part, double t, double cubed, double whole, double closed)
     {
         Result<ShapeWithHistory<Shape>> moved = part.AsShape().Offset(-t, With(JoinKind.Intersection)), hollow = part.AsShape().ThickSolid([], -t, With(JoinKind.Intersection));
-        if (moved.IsSuccess)
+        IsRight(moved, whole, 1e-3);
+        IsRight(hollow, closed, 2e-3 + 1e-7 * closed);
+
+        void IsRight(Result<ShapeWithHistory<Shape>> made, double right, double within)
         {
-            Assert.Equal(whole, moved.Value.Shape.IntegrateVolumeOrThrow() / cubed, 1e-3);
-        }
-        if (hollow.IsSuccess)
-        {
-            Assert.Equal(closed, hollow.Value.Shape.IntegrateVolumeOrThrow() / cubed, 2e-3 + 1e-7 * closed);
+            if (made.IsSuccess)
+            {
+                double volume = made.Value.Shape.IntegrateVolumeOrThrow() / cubed;
+                Assert.True(Math.Abs(volume - right) <= within, $"{volume:F5} for {right:F5}, t {t}: {string.Join("; ", made.Diagnostics.Select(static d => d.Code + " " + d.Message))}");
+            }
         }
     }
 
