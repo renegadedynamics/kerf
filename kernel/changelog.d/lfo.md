@@ -37,4 +37,5 @@
 - **Fixed: `OffsetFaces` could round edges that weren't rounded, with only `offset.unverified` said**, where a side of a block with
   rounded top edges is moved: the round put back ran on down the uprights at that side. It's now refused (decision 88309).
 - **`OffsetFaces` and `Draft` refuse to fill a hollow that isn't in front of the moved faces** (decision 88309): a base raised past the
-  lowest point of a pin hole through the lugs or the post that stand on it. Such moves were refused before this change too.
+  lowest point of a pin hole through the lugs or the post that stand on it, by however little, or past a hollow in the underside of
+  something that hangs over it. Such moves were refused before this change too.

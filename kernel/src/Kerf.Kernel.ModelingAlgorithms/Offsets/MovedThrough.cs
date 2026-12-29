@@ -519,10 +519,10 @@ internal static class MovedThrough
             : kept ? Goes(ending, foot) && AlsoBehind(under) && !Clear(ending) ? Fate.Goes : Fate.Ledge
             // (skin that is gone went rightly where the picked faces lie round the place, or its floor is closed in by the faces beside them: a pocket
             // across the rim of a top whose wall leans in, where the floor's edge lies out past the top's own)
-            // (only what is taken away: faces that move out add only where they sweep, and a hollow beside them that they don't lie round, as a pin hole
-            // through the lugs of a clevis whose base is raised past the hole's lowest point, isn't filled: that was given, the hole flat-bottomed
-            // in the lugs, with nothing said, review 5)
-            : !Between(foot) && !(through == Containment.In && Goes(ending, foot, round: false)) ? Fate.Ledge : Clear(ending) ? Fate.Island : Alone(ending) ? Fate.Goes : Fate.Passed;
+            : !Between(foot) && !Goes(ending, foot, round: false) ? Fate.Ledge : Clear(ending) ? Fate.Island : Alone(ending) ? Fate.Goes : Fate.Passed;
+
+        /// <summary>The face at which the line from a place in the stuff to another first comes out of it; null where it doesn't.</summary>
+        public Face? Comes(Point3D from, Point3D to) => _rays.Leaves(from, to, 10 * Near);
 
         /// <summary>Whether the line from a place in the stuff to another comes out of it on the way.</summary>
         public bool Shut(Point3D from, Point3D to) => _rays.Leaves(from, to, 10 * Near) is not null;
@@ -1017,7 +1017,15 @@ internal static class MovedThrough
                         continue;
                     }
                     bool? stands = null;
-                    foreach (Point3D p in spots.Places(face, Within))
+                    // (and the place of the face that is deepest in the layer: of a face that only just comes into it, a hole a plate rises 0.2
+                    // past the lowest point of, none of the places spread over it is in the layer, and the hole was filled that deep with
+                    // nothing said, review 5)
+                    // (asked there only whether a hollow would be filled, and only where the faces add: what is taken away has its own questions,
+                    // made for the places spread over a face, and at a pad's far corner above a drafted side they refused a draft that is right)
+                    // (and places round it, out to where the face leaves the layer: a thin bit may be open to the sky at its deepest and lie
+                    // under the solid further along, a groove round a ball that a leaning plate rises past)
+                    HashSet<Point3D> thin = adds ? [.. spots.Deepest(face, q => Math.Min(Off(q), Past(q)), Within)] : [];
+                    foreach (Point3D p in thin.Count > 0 ? spots.Places(face, Within).Concat(thin) : spots.Places(face, Within))
                     {
                         reached ??= Reach(beside, picked, neighbours, Within);
                         if (Outward(face, p) is not { } side)
@@ -1036,17 +1044,31 @@ internal static class MovedThrough
                         }
                         // Faces that move out add where they sweep, and bury what lies wholly in their way; they don't fill a hollow of something
                         // that goes on past them. Skin that is gone was either straight in front of a picked face (the place taken straight to the
-                        // old surface lands on one, of these or of those on another surface), or has nothing of the solid beyond it, straight on
+                        // old surface comes to one, of these or of those on another surface, with nothing of the solid in the way), or has nothing of the solid beyond it, straight on
                         // from the old surface through the place: the top of a boss lower than the faces go. Where the solid comes again beyond
                         // it, the hollow is in something that stays, whatever carries it and whatever lies round it: a pin hole through a
                         // clevis's lugs or across a round post, the base raised past its lowest point, was filled inside the lug or post, where no
                         // part of the base is under it, with nothing said (review 5). Not proved, so refused: the faces had come to a face they
                         // didn't meet before
-                        if (adds && !kept && Foot(from, p) is { } below && below.DistanceTo(p) is > 0 and var height
-                            && !groups.Exists(g => Foot(g.From, p) is { } swept && g.Faces.Exists(f => LooseFaces.IsOn(f, swept, on) == true))
-                            && (rule ??= new Rule(solid, moved, neighbours, from, faces, through) { Pull = pull }).Shut(p + side * off, p + new Vector3D(below, p) * ((height + reach) / height)))
+                        // (and where such a hollow is still there, that is right: a bore along a rib that stands on a plate, the plate raised or
+                        // drafted past the bore's lowest point, was refused as a hollow of the faces' own left unfilled)
+                        if (adds && Foot(from, p) is { } below && below.DistanceTo(p) is > 0 and var height
+                            && (rule ??= new Rule(solid, moved, neighbours, from, faces, through) { Pull = pull }) is var asked
+                            // (in front of a picked face: straight to the old surface from the place nothing of the solid is in the way, and a picked
+                            // face is what the line comes to. A round hollow in the underside of a ball that hangs over the plate has the plate
+                            // straight under it, and the ball's own skin between: it was filled 0.49 deep, with nothing said)
+                            && !groups.Exists(g => Foot(g.From, p) is { } swept && asked.Comes(p + side * off, swept) is { } first && picked.Contains(first))
+                            && asked.Shut(p + side * off, p + new Vector3D(below, p) * ((height + reach) / height)))
                         {
+                            if (kept)
+                            {
+                                continue;
+                            }
                             return $"the moved faces would fill part of a hollow that isn't in front of them, by {LocalFrame.Said(p, "G6")}";
+                        }
+                        if (thin.Contains(p))
+                        {
+                            continue;
                         }
                         rule ??= new Rule(solid, moved, neighbours, from, faces, through) { Pull = pull };
                         switch (rule.Lost(p + side * (adds ? off : -off), reached, kept))
@@ -1506,6 +1528,79 @@ internal static class MovedThrough
                 if (spot.One is { } one && wanted?.Invoke(one) != false)
                 {
                     yield return one;
+                }
+            }
+        }
+
+        /// <summary>
+        /// The place of a face that is deepest by a measure, looked for from the best of the grid's places by steps over the face that halve: where only a
+        /// thin strip of a face lies in a layer, at its edge, none of the places spread over the face is in it, and this one is (the lowest
+        /// part of a hole a plate rises a little way past), and with it places round it on the face, half way, nine tenths and all but the whole of the way out in
+        /// sixteen directions to where the face stops being wanted. Nothing where the surface can't be read, no place of the grid is on the
+        /// face, or the deepest place isn't wanted.
+        /// </summary>
+        public IEnumerable<Point3D> Deepest(Face face, Func<Point3D, double> depth, Func<Point3D, bool> wanted)
+        {
+            Spot spot = Of(face);
+            if (Tool.Surface(face) is not { } surface)
+            {
+                yield break;
+            }
+            BrepTools.UVBounds(face, out double u0, out double u1, out double v0, out double v1);
+            (double U, double V, double Depth)? best = null;
+            // (from the three deepest of the grid's places that are on the face, since the deepest of all may lie in another lobe)
+            foreach (int at in Enumerable.Range(0, spot.Grid.Length).OrderByDescending(i => depth(spot.Grid[i])).Where(i => spot.On[i] ??= LooseFaces.IsOn(face, spot.Grid[i], Tolerances.Linear) == true).Take(3))
+            {
+                double u = u0 + (u1 - u0) * (at % Parts + 0.47) / Parts, v = v0 + (v1 - v0) * (at / Parts + 0.56) / Parts, now = depth(spot.Grid[at]);
+                for (double step = 0.5 / Parts; step > 1e-7;)
+                {
+                    bool moved = false;
+                    foreach ((double du, double dv) in new[] { (step, 0.0), (-step, 0), (0, step), (0, -step) })
+                    {
+                        double nu = Math.Clamp(u + du * (u1 - u0), u0, u1), nv = Math.Clamp(v + dv * (v1 - v0), v0, v1);
+                        Point3D q = surface.Value(nu, nv);
+                        if (depth(q) is var d && d > now + 1e-12 && LooseFaces.IsOn(face, q, Tolerances.Linear) == true)
+                        {
+                            (u, v, now, moved) = (nu, nv, d, true);
+                            break;
+                        }
+                    }
+                    if (!moved)
+                    {
+                        step /= 2;
+                    }
+                }
+                if (best is null || now > best.Value.Depth)
+                {
+                    best = (u, v, now);
+                }
+            }
+            if (best is not { } found || surface.Value(found.U, found.V) is var deepest && !wanted(deepest))
+            {
+                yield break;
+            }
+            yield return surface.Value(found.U, found.V);
+            for (int turn = 0; turn < 16; turn++)
+            {
+                double du = Math.Cos(turn * Math.PI / 8) * (u1 - u0), dv = Math.Sin(turn * Math.PI / 8) * (v1 - v0);
+                Point3D At(double t) => surface.Value(Math.Clamp(found.U + t * du, u0, u1), Math.Clamp(found.V + t * dv, v0, v1));
+                bool Still(double t) => At(t) is var q && wanted(q) && LooseFaces.IsOn(face, q, Tolerances.Linear) == true;
+                double last = 0, beyond = 1e-4;
+                while (beyond < 1 && Still(beyond))
+                {
+                    (last, beyond) = (beyond, beyond * 2);
+                }
+                beyond = Math.Min(beyond, 1);
+                for (int halving = 0; halving < 8; halving++)
+                {
+                    double middle = (last + beyond) / 2;
+                    (last, beyond) = Still(middle) ? (middle, beyond) : (last, middle);
+                }
+                if (last > 0)
+                {
+                    yield return At(0.5 * last);
+                    yield return At(0.9 * last);
+                    yield return At(0.98 * last);
                 }
             }
         }

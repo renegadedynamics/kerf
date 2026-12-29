@@ -177,4 +177,28 @@ public class FacesThroughReview5Tests
 
         Assert.True(made.IsFailure || made.Diagnostics.Any(d => d.Code == OffsetDiagnostics.CutLevel), made.IsFailure ? "" : $"{Volume(made.Value.Shape)}");
     }
+
+    // The plate only just past the lowest point of a hole or a hollow in what stands on it: the thin bit was filled with nothing said (at 1743e0650), for
+    // none of the places asked at lay on it
+    [Theory]
+    [InlineData("rib", 3.127)]
+    [InlineData("rib", 3.2)]
+    [InlineData("countersunk cone", 2.6)]
+    [InlineData("bitten ball", 3.4)]
+    public void A_plate_raised_just_past_a_hollows_lowest_point_doesnt_fill_it_unsaid(string kind, double by)
+    {
+        Shape stands = kind switch
+        {
+            "rib" => Box(-6.86, -1.68, -3, 6.86, 1.68, 13).Cut(Solid.Cylinder(1.37, 60, new Frame3D(new Point3D(-30, 0.84, 4.469), Direction3D.UnitX)).Value.Shape).Value.Shape,
+            "countersunk cone" => Solid.Cone(4, 6, 15, new Frame3D(new Point3D(0, 0, -3), Direction3D.UnitZ)).Value.Shape.Cut(
+                Solid.Cone(0.2, 1.8, 4.5, new Frame3D(new Point3D(0, 0.5, 4), Direction3D.UnitY)).Value.Shape).Value.Shape,
+            _ => Solid.Sphere(5.91, new Frame3D(new Point3D(0, 0, 4.89), Direction3D.UnitZ)).Value.Shape.Cut(
+                Solid.Sphere(1.87, new Frame3D(new Point3D(4.73, 0.5, 4.66), Direction3D.UnitZ)).Value.Shape).Value.Shape,
+        };
+        Shape part = One(Box(-16, -13, -6, 16, 13, 0).Fuse(stands).Value.Shape);
+
+        Result<ShapeWithHistory<Shape>> made = part.OffsetFaces(Top(part, 0), by);
+
+        Assert.True(made.IsFailure || made.Diagnostics.Any(d => d.Code == OffsetDiagnostics.CutLevel), made.IsFailure ? "" : $"{Volume(made.Value.Shape)}");
+    }
 }
