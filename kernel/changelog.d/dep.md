@@ -4,5 +4,6 @@
   seconds and more** (decision 96101). Such an edge can give the intersection of a curve and a surface a quarter of a
   million points to start from, and they were put in order by OCCT's bubble sorts, whose work grows as the square of
   them. They are now sorted in the same order, to the bit, and a cancel is heard there. The results are the same. **Such
-  a call can still take minutes** where nobody cancels it: an obround pocket's rim chamfered by its whole depth went
-  from 434 to 288 s.
+  a call can still take minutes, or longer,** where nobody cancels it. An obround pocket (23 by 12, 3 deep) with its rim
+  chamfered by its whole depth went from 434 to 288 s; two ordinary rounded pockets chamfered by theirs (24 by 16 with
+  corners of 5, 4 deep; 30 by 20 with corners of 3, 5 deep) still hadn't ended after 15 minutes. They can be cancelled.
