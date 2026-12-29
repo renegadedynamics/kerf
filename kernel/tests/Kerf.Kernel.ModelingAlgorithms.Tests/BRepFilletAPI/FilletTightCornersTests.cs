@@ -1,0 +1,341 @@
+// Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
+
+using Kerf.Booleans;
+using Kerf.Construction;
+using Kerf.Engine.Topology.Adaptors;
+using Kerf.Features;
+using Kerf.Fillets;
+using Kerf.Geometry;
+using Kerf.Measurement;
+using Kerf.Topology;
+
+namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepFilletAPI;
+
+/// <summary>Fillets past tight corners (decision 95201; docs/fillet-corners.md): what's built, against closed forms worked out here from
+/// the outline alone, and what's refused.</summary>
+public class FilletTightCornersTests
+{
+    private static readonly FilletOptions Collapse = new() { TightCorners = TightCorners.Collapse };
+
+    private static double Turn((double X, double Y) p, (double X, double Y) q, (double X, double Y) n) =>
+        Math.Atan2((q.X - p.X) * (n.Y - q.Y) - (q.Y - p.Y) * (n.X - q.X), (q.X - p.X) * (n.X - q.X) + (q.Y - p.Y) * (n.Y - q.Y));
+
+    /// <summary>What rounding by R the edges round an outline takes or adds: the outline anticlockwise, each corner rounded by its own
+    /// radius (0 for sharp); the sides left out, by the corner each starts at, end their neighbours square.</summary>
+    internal static double Rounds((double X, double Y)[] p, double[] r, double big, params int[] without)
+    {
+        int n = p.Length;
+        double sum = 0, kept = 1 - Math.PI / 4;
+        var used = new double[n];
+        for (int i = 0; i < n; i++)
+        {
+            if (without.Contains(i) || without.Contains((i + n - 1) % n))
+            {
+                continue;
+            }
+            double t = Turn(p[(i + n - 1) % n], p[i], p[(i + 1) % n]), half = Math.Tan(Math.Abs(t) / 2);
+            bool tight = t > 0 && r[i] <= big;
+            used[i] = (tight ? big : r[i]) * half;
+            sum += tight ? big / 3 * (big * big * half - r[i] * r[i] * (half - t / 2))
+                : t > 0 ? t * ((r[i] - big) * big * big * kept + big * big * big / 6)
+                : -t * ((r[i] + big) * big * big * kept - big * big * big / 6);
+        }
+        for (int i = 0; i < n; i++)
+        {
+            if (!without.Contains(i))
+            {
+                (double X, double Y) a = p[i], b = p[(i + 1) % n];
+                sum += kept * big * big * (Math.Sqrt((b.X - a.X) * (b.X - a.X) + (b.Y - a.Y) * (b.Y - a.Y)) - used[i] - used[(i + 1) % n]);
+            }
+        }
+        return sum;
+    }
+
+    private static Shape Prism((double X, double Y)[] p, double[] r, double from, double to)
+    {
+        Face face = Face.FromWire(Wire.Polygon([.. p.Select(q => new Point3D(q.X, q.Y, from))], closed: true).Value, planarOnly: true).Value;
+        for (int i = 0; i < p.Length; i++)
+        {
+            if (r[i] > 0)
+            {
+                var at = new Point3D(p[i].X, p[i].Y, from);
+                face = face.Fillet2D([face.AllVertices().First(v => v.Point.DistanceTo(at) < 1e-9)], r[i]).Value.Shape;
+            }
+        }
+        return face.Extrude(new Vector3D(0, 0, to - from)).Value.Shape;
+    }
+
+    // A block with the outline's pocket, its floor at 5 and its walls 15 high
+    private static Shape Pocket((double X, double Y)[] p, double[] r)
+    {
+        (double X, double Y)[] around = [(-30, -30), (90, -30), (90, 90), (-30, 90)];
+        return Prism(around, [0, 0, 0, 0], 0, 20).Subtract(Prism(p, r, 5, 40)).Value.Shape;
+    }
+
+    private static Edge[] At(Shape shape, double z, Func<Point3D, bool>? keep = null) => [.. shape.AllEdges().Where(e =>
+    {
+        var curve = new EdgeCurveAdaptor(e);
+        Point3D middle = curve.Value((curve.FirstParameter() + curve.LastParameter()) / 2);
+        return Math.Abs(middle.Z - z) < 1e-9 && e.AllVertices().All(v => Math.Abs(v.Point.Z - z) < 1e-9) && (keep is null || keep(middle));
+    })];
+
+    private static Shape Right(Shape before, Result<ShapeWithHistory<Shape>> made, double change, int? faces = null)
+    {
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Shape shape = made.Value.Shape;
+        Assert.Null(Kerf.Engine.Foundation.Validity.Problem(shape, "It"));
+        double was = before.IntegrateVolume().Value;
+        Assert.Equal(was + change, shape.IntegrateVolume().Value, 1e-9 * was);
+        if (faces is { } count)
+        {
+            Assert.Equal(count, shape.AllFaces().Length);
+        }
+        return shape;
+    }
+
+    private static (double X, double Y)[] Rectangle(double w, double h) => [(0, 0), (w, 0), (w, h), (0, h)];
+
+    [Fact]
+    public void A_boxs_top_is_rounded_past_its_corners()
+    {
+        // SolidCore's 17346-convex-box-top-round-r5-over-r2-corners, compared
+        Shape box = Prism(Rectangle(40, 20), [2, 2, 2, 2], 0, 20);
+        Shape made = Right(box, box.Fillet(At(box, 20), 5, Collapse), -Rounds(Rectangle(40, 20), [2, 2, 2, 2], 5), 18);
+        Assert.Equal(15341.179788058147, made.IntegrateVolume().Value, 1e-6);
+    }
+
+    [Theory]
+    [InlineData(4, 14139.952832593157)]
+    [InlineData(5, 14204.941040741447)]
+    public void An_open_pockets_floor_is_rounded_past_its_corners(double radius, double expected)
+    {
+        // SolidCore's 17346-pocket-floor-round cases, compared: the chain ends at the front
+        Shape block = Prism(Rectangle(40, 20), [0, 0, 0, 0], 0, 20);
+        Shape tray = block.Subtract(Prism([(10, -10), (30, -10), (30, 10), (10, 10)], [0, 0, 2, 2], 10, 30)).Value.Shape;
+        Shape made = tray.Fillet(At(tray, 10, static p => p.Y > 1e-9), radius, Collapse).Value.Shape;
+        Assert.Null(Kerf.Engine.Foundation.Validity.Problem(made, "It"));
+        Assert.Equal(expected, made.IntegrateVolume().Value, 1e-6);
+        Assert.Equal(17, made.AllFaces().Length);
+    }
+
+    [Theory]
+    [InlineData(30, 2)]
+    [InlineData(60, 1)]
+    [InlineData(90, 4.9)]
+    [InlineData(120, 3)]
+    [InlineData(150, 0.2)]
+    public void Corners_of_any_angle(double degrees, double r)
+    {
+        double a = degrees * Math.PI / 180;
+        (double X, double Y)[] p = [(0, 0), (50, 0), (50 + 50 * Math.Cos(a), 50 * Math.Sin(a)), (50 * Math.Cos(a), 50 * Math.Sin(a))];
+        double[] radii = [r, r, r, r];
+        Shape top = Prism(p, radii, 0, 20);
+        Right(top, top.Fillet(At(top, 20), 5, Collapse), -Rounds(p, radii, 5), 14 + 4);
+    }
+
+    [Fact]
+    public void Corners_of_different_radii_some_not_tight_one_sharp_and_a_re_entrant_one()
+    {
+        (double X, double Y)[] p = [(0, 0), (60, 0), (60, 25), (25, 25), (25, 60), (0, 60)];
+        double[] radii = [2, 9, 1, 1, 2, 0];
+        Shape top = Prism(p, radii, 0, 20);
+        Right(top, top.Fillet(At(top, 20), 5, Collapse), -Rounds(p, radii, 5));
+        Shape pocket = Pocket(p, radii);
+        Right(pocket, pocket.Fillet(At(pocket, 5), 5, Collapse), Rounds(p, radii, 5));
+    }
+
+    [Theory]
+    [InlineData(-1e-6)]
+    [InlineData(0)]
+    [InlineData(1e-8)]
+    [InlineData(2e-7)]
+    [InlineData(1e-6)]
+    [InlineData(1e-3)]
+    public void Either_side_of_the_corners_radius_the_volume_runs_on(double past)
+    {
+        double[] radii = [3, 3, 3, 3];
+        Shape box = Prism(Rectangle(40, 20), radii, 0, 20);
+        Shape made = Right(box, box.Fillet(At(box, 20), 3 + past, Collapse), -Rounds(Rectangle(40, 20), radii, 3 + past));
+        if (past < 1e-7)
+        {
+            Assert.Equal(box.Fillet(At(box, 20), 3 + past).Value.Shape.IntegrateVolume().Value, made.IntegrateVolume().Value);
+        }
+    }
+
+    [Theory]
+    [InlineData(9.99999, true)]
+    [InlineData(10, false)]
+    [InlineData(10.00001, false)]
+    [InlineData(11, false)]
+    public void Up_to_where_a_walls_round_is_used_up(double radius, bool fits)
+    {
+        double[] radii = [2, 2, 2, 2];
+        Shape box = Prism(Rectangle(40, 20), radii, 0, 20);
+        Result<ShapeWithHistory<Shape>> made = box.Fillet(At(box, 20), radius, Collapse);
+        Assert.Equal(fits, made.IsSuccess);
+        if (fits)
+        {
+            Right(box, made, -Rounds(Rectangle(40, 20), radii, radius), 18);
+            return;
+        }
+        Assert.Equal(FilletDiagnostics.TooLarge, made.Error!.Code);
+        Assert.Contains("no room between the corners", made.Error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Whichever_edges_are_picked_and_in_whatever_order()
+    {
+        double[] radii = [2, 2, 2, 2];
+        Shape box = Prism(Rectangle(40, 20), radii, 0, 20);
+        double change = -Rounds(Rectangle(40, 20), radii, 5);
+        Edge[] loop = At(box, 20);
+        foreach (Edge one in loop)
+        {
+            Right(box, box.Fillet([one], 5, Collapse), change, 18);
+        }
+        var order = new Random(4);
+        for (int i = 0; i < 4; i++)
+        {
+            order.Shuffle(loop);
+            Right(box, box.Fillet(loop, 5, Collapse), change, 18);
+        }
+    }
+
+    [Fact]
+    public void Top_and_bottom_at_once_and_each_with_its_own_radius()
+    {
+        double[] radii = [2, 2, 2, 2];
+        Shape box = Prism(Rectangle(40, 30), radii, 0, 20);
+        double Of(double r) => Rounds(Rectangle(40, 30), radii, r);
+        Right(box, box.Fillet([.. At(box, 20), .. At(box, 0)], 5, Collapse), -2 * Of(5), 22);
+        Right(box, box.Fillet([.. At(box, 20).Select(static e => new EdgeFillet(e, 6)), .. At(box, 0).Select(static e => new EdgeFillet(e, 4))], Collapse), -Of(6) - Of(4), 22);
+        Assert.False(box.Fillet([.. At(box, 20), .. At(box, 0)], 10, Collapse).IsSuccess);
+    }
+
+    [Fact]
+    public void Turned_and_far_away()
+    {
+        double[] radii = [2, 1, 3, 4.5];
+        Shape box = Prism(Rectangle(40, 20), radii, 0, 20);
+        int[] loop = [.. box.AllEdges().Select(static (e, i) => (e, i)).Where(x => At(box, 20).Any(t => t.IsSame(x.e))).Select(static x => x.i)];
+        double change = -Rounds(Rectangle(40, 20), radii, 5);
+        foreach (double far in new[] { 10.0, 1e4, 1e6 })
+        {
+            Shape moved = box.Moved(Placement.Translation(far, -far / 3, far / 7) * Placement.Rotation(Angle.FromDegrees(37), Angle.FromDegrees(-71), Angle.FromDegrees(13)));
+            Edge[] edges = [.. moved.AllEdges()];
+            Right(moved, moved.Fillet(loop.Select(i => edges[i]), 5, Collapse), change, 18);
+        }
+    }
+
+    [Fact]
+    public void The_corner_is_tangent_to_the_wall_and_to_the_rounds_beside_it()
+    {
+        double[] radii = [2, 2, 2, 2];
+        Shape box = Prism(Rectangle(40, 20), radii, 0, 20);
+        Shape made = box.Fillet(At(box, 20), 5, Collapse).Value.Shape;
+        Face[] corners = [.. made.AllFaces().Where(static f => new FaceSurfaceAdaptor(f).GetType() == SurfaceKind.BSplineSurface)];
+        Assert.Equal(4, corners.Length);
+        foreach (Face corner in corners)
+        {
+            Edge[] borders = [.. corner.AllEdges().Where(static e => !Kerf.Engine.Topology.Brep.Tool.Degenerated(e))];
+            Assert.Equal(3, borders.Length);
+            foreach (Edge border in borders)
+            {
+                Face other = made.AllFaces().First(f => !f.IsSame(corner) && f.AllEdges().Any(e => e.IsSame(border)));
+                Kerf.Engine.Topology.Brep.Tool.Range(border, out double first, out double last);
+                for (int i = 1; i < 10; i++)
+                {
+                    double t = first + (last - first) * i / 10;
+                    Assert.True(Normal(corner, border, t).AngleRadiansTo(Normal(other, border, t)) < 1e-8);
+                }
+            }
+        }
+
+        static Vector3D Normal(Face face, Edge edge, double t)
+        {
+            Point2D uv = Kerf.Engine.Topology.Brep.Tool.CurveOnSurface(edge, face, out _, out _)!.Value(t);
+            new FaceSurfaceAdaptor(face).D1(uv.X, uv.Y, out _, out Vector3D du, out Vector3D dv);
+            Vector3D normal = du.Cross(dv);
+            return face.Orientation == Kerf.Engine.Topology.Orientation.Reversed ? normal.Reversed() : normal;
+        }
+    }
+
+    [Fact]
+    public void The_history_says_what_became_of_each_part()
+    {
+        Shape box = Prism(Rectangle(40, 20), [2, 2, 2, 2], 0, 20);
+        ShapeWithHistory<Shape> made = box.Fillet(At(box, 20), 5, Collapse).Value;
+        foreach (Edge edge in At(box, 20))
+        {
+            Assert.Single(made.History.Generated(edge), static s => s.Type == ShapeKind.Face);
+            Assert.True(made.History.IsRemoved(edge));
+        }
+        Face bottom = box.AllFaces().Single(static f => f.AllVertices().All(static v => Math.Abs(v.Point.Z) < 1e-9));
+        Assert.Contains(made.Shape.AllFaces(), f => f.IsSame(bottom));
+        Assert.All(box.AllFaces().Where(f => !f.IsSame(bottom)), f => Assert.Single(made.History.Modified(f)));
+    }
+
+    [Fact]
+    public void By_default_its_refused_saying_that_the_option_builds_it_where_it_does()
+    {
+        Shape box = Prism(Rectangle(40, 20), [2, 2, 2, 2], 0, 20);
+        Result<ShapeWithHistory<Shape>> refused = box.Fillet(At(box, 20), 5);
+        Assert.Equal(FilletDiagnostics.TooLarge, refused.Error!.Code);
+        Assert.Contains("the most that fits is 2", refused.Error.Message, StringComparison.Ordinal);
+        Assert.Contains("TightCorners set to Collapse", refused.Error.Message, StringComparison.Ordinal);
+
+        // Not where it wouldn't
+        Result<ShapeWithHistory<Shape>> wide = box.Fillet(At(box, 20), 12);
+        Assert.False(wide.IsSuccess);
+        Assert.DoesNotContain("Collapse", wide.Error!.Message, StringComparison.Ordinal);
+
+        // And the bound is the default's
+        Assert.Equal(2, box.FilletRadiusBound(At(box, 20)).Value!.Value.Value, 1e-9);
+    }
+
+    [Fact]
+    public void Below_every_corner_the_option_changes_nothing()
+    {
+        Shape box = Prism(Rectangle(40, 20), [2, 3, 2, 3], 0, 20);
+        Shape on = box.Fillet(At(box, 20), 1.9, Collapse).Value.Shape, off = box.Fillet(At(box, 20), 1.9).Value.Shape;
+        Assert.Equal(off.IntegrateVolume().Value, on.IntegrateVolume().Value);
+        Assert.Equal(off.AllEdges().Length, on.AllEdges().Length);
+    }
+
+    [Theory]
+    [InlineData("upright", "another of the edges asked for")]
+    [InlineData("varies", "radius varies")]
+    [InlineData("low", "no more than the radius")]
+    [InlineData("hole", "in the way")]
+    [InlineData("one", "chain ends at the tight corner")]
+    public void What_isnt_built_is_refused_saying_why(string kind, string why)
+    {
+        double[] radii = [2, 2, 2, kind is "upright" ? 0 : 2];
+        Shape box = Prism(kind == "one" ? [(0, 0), (40, 0), (40, 20), (0, 20)] : Rectangle(40, 20), radii, 0, kind == "low" ? 4 : 20);
+        double z = kind == "low" ? 4 : 20;
+        IEnumerable<EdgeFillet> asked = At(box, z).Select(static e => new EdgeFillet(e, 5));
+        switch (kind)
+        {
+            case "upright":
+                asked = asked.Append(new EdgeFillet(box.AllEdges().First(static e => e.AllVertices().All(static v => v.Point.X < 1e-9 && v.Point.Y > 20 - 1e-9)), 5));
+                break;
+            case "varies":
+                asked = [new EdgeFillet(At(box, z)[0], 5, 4)];
+                break;
+            case "hole":
+                // A hollow under the top, within the round, which only touches nothing: a void the round would open
+                box = box.Subtract(Solid.Sphere(new Point3D(20, 1.5, 18.5), 0.6).Value).Value.Shape;
+                asked = At(box, z).Select(static e => new EdgeFillet(e, 5));
+                break;
+            case "one":
+                // The front cut off square through the end of a corner's arc
+                box = box.Subtract(Prism([(-1, -1), (2, -1), (2, 21), (-1, 21)], [0, 0, 0, 0], -1, 21)).Value.Shape;
+                box = box.Subtract(Prism([(37, 1), (50, 1), (50, 30), (37, 30)], [0, 0, 0, 0], -1, 21)).Value.Shape;
+                asked = At(box, z, static p => p.Y < 1).Select(static e => new EdgeFillet(e, 5));
+                break;
+        }
+        Result<ShapeWithHistory<Shape>> made = box.Fillet(asked, Collapse);
+        Assert.False(made.IsSuccess);
+        Assert.Contains(made.Diagnostics, d => d.Message.Contains(why, StringComparison.Ordinal));
+    }
+}

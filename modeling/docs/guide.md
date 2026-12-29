@@ -2220,6 +2220,22 @@ Below every corner's radius the option changes nothing. `FindMaximumChamferDista
 and give the default's limit, the arcs' radius; with `Collapse` the arcs set no limit, and what fits is set by the
 face's width, which they don't work out.
 
+**Fillets past tight corners** (a Kerf addition too). A fillet round a flat face can't have a radius larger than a convex
+corner round's, and is refused. With `new ModelFilletOptions { TightCorners = TightCorners.Collapse }` it's built: the
+corner's arc is used up, the rounds of the two walls beside it are carried on until they meet, and the round over the arc
+runs up to the point where they do, tangent to all of them. It's built for a box's top and for a pocket's floor, all the
+way round or along part of it with square ends, where the walls are straight or arcs and stand square to the face and
+the edges asked for meet others asked for only along the chain. A drafted wall, a tight corner beside another arc, a wall
+too short for the rounds to meet over it, and anything of the part in their way are refused, saying why:
+
+```csharp
+Result<Part> tooLarge = Fillet(body, end, 3);                        // more than the 1.7 corners
+Result<Part> round = Fillet(body, end, 3, new ModelFilletOptions { TightCorners = TightCorners.Collapse });   // 35668.013
+```
+
+`FindMaximumFilletRadius` answers for the default, as the chamfer's does. The shapes are in the kernel's
+`docs/fillet-corners.md`.
+
 **A fillet or chamfer whose edges meet** where no vertex is, or run along each other (the surfaces run through each
 other where two fillets' ends meet: OCCT #1570's part at 5.5), is a failure with the kernel's code
 `fillet.self-intersecting`, carrying the shape in `TryGetInvalid` and naming the edges, though the shape passes

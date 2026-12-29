@@ -237,6 +237,11 @@ public sealed record FilletOptions
     /// tolerance and radius allow: false by default. A round whose radius varies by a law is always measured, whatever this says.
     /// </summary>
     public bool MeasureRounds { get; init; }
+
+    /// <summary>What to do where the edges run round a convex arc of a planar face, its wall square to it, whose radius is less than the
+    /// fillet's: refuse (the default), saying the most that fits, or collapse the corner: the arc is used up, and the rounds of the walls
+    /// beside it are carried on until they meet (docs/fillet-corners.md). Where no corner is tight it changes nothing.</summary>
+    public TightCorners TightCorners { get; init; } = TightCorners.Refuse;
 }
 
 /// <summary>How a chamfer's distances are measured (OCCT's <c>ChFiDS_ChamfMode</c>).</summary>
@@ -582,6 +587,12 @@ public static class FilletOperations
                         return new EngineOutcome(false, static () => default, Failure: unfit, MoreFailures: [unfit]);
                     }
                     specs = given = laws.Laws.Specs;
+
+                    // Past a tight corner, where asked for (decision 95201): built, or refused saying why it can't be
+                    if (FilletLimits.CollapseTightFillets(solid, given, options, Contours) is { } collapsed)
+                    {
+                        return collapsed;
+                    }
                     fit = FilletLimits.Judge(solid, given);
 
                     // A caller who has left the check out has asked for what the algorithm makes
@@ -656,8 +667,9 @@ public static class FilletOperations
                     // within the band above its limit, the limit, where ChFi3d is right (it was wrong at the band's edge)
                     if (options.CheckResult && FilletLimits.FilletBends(solid, fillet) is { Count: > 0 } bends)
                     {
-                        if (FilletLimits.JudgeBends(bends, fillet, specs, laws.Laws.Chains, out EdgeFillet[] taken) is { } bent)
+                        if (FilletLimits.JudgeBends(bends, fillet, specs, laws.Laws.Chains, out EdgeFillet[] taken) is { } refusal)
                         {
+                            Diagnostic bent = FilletLimits.SayingCollapse(refusal, solid, specs, options, fillet);
                             return new EngineOutcome(false, static () => default, Failure: bent, MoreFailures: [bent]);
                         }
                         if (taken != specs)
@@ -1097,6 +1109,7 @@ public static class FilletOperations
         /// </summary>
         /// <returns>The bound, or null; an approximation kept past its tolerance on the way is the result's warning (decision
         /// 2797). Before 0.11 such an approximation threw (decision 3008).</returns>
+        /// <remarks>It's for the default options: <see cref="TightCorners.Collapse"/> builds past a corner's radius.</remarks>
         public Result<SizeBound?> FilletRadiusBound(IEnumerable<Edge> edges) =>
             ExpectedFailures.Run((shape, edges), static a => a.shape.FilletRadiusBoundOrThrow(a.edges));
 
