@@ -42,19 +42,21 @@ public class ChamferOpensTests
     public void A_slit_with_its_wall_in_the_chamfers_plane_is_said_to_be_opened(double gap, double volume, bool opens) =>
         Chamfered(Block((1.5 + gap, 1.5), (4 + gap, 4), (5 + gap, 5), (7 + gap, 5), (7 + gap, 1.5)), 4, volume, opens);
 
+    // An upright slit: silent, but where the chamfer ends in its mouth, its near wall gone at the top (decision 89623)
     [Theory]
-    [InlineData(1, 778)]
-    [InlineData(3, 702)]
-    [InlineData(3.9, 643.5)]
-    [InlineData(4, 636)]
-    public void A_slit_it_only_crosses_is_not(double length, double volume) => Chamfered(Block((1, 1), (3, 1), (3, 5), (1, 5)), length, volume, opens: false);
+    [InlineData(1, 778, false)]
+    [InlineData(2, 749, true)] // 89623 decides (lane CRN2)
+    [InlineData(3, 702, true)] // 89623 decides (lane CRN2)
+    [InlineData(3.9, 643.5, false)]
+    [InlineData(4, 636, false)]
+    public void A_slit_it_crosses_whole_is_not(double length, double volume, bool endsInIt) => Chamfered(Block((1, 1), (3, 1), (3, 5), (1, 5)), length, volume, endsInIt);
 
-    // A slit 1 wide leaning under the edge, its mouth crossed: the opening was there to see
+    // A slit 1 wide leaning under the edge, its mouth crossed: the opening was there to see. At 20 degrees the chamfer ends in the mouth (decision 89623)
     [Theory]
-    [InlineData(0)]
-    [InlineData(1)]
-    [InlineData(20)]
-    public void Nor_is_a_leaning_slit_whose_mouth_it_crosses(double degrees)
+    [InlineData(0, false)]
+    [InlineData(1, false)]
+    [InlineData(20, true)] // 89623 decides (lane CRN2)
+    public void Nor_is_a_leaning_slit_whose_mouth_it_crosses(double degrees, bool endsInIt)
     {
         double lean = 4 * Math.Tan(degrees * Math.PI / 180), length = 3.9, taken = 0;
         Shape part = Block((2, 1), (2 + lean, 5), (3 + lean, 5), (3, 1));
@@ -65,7 +67,7 @@ public class ChamferOpensTests
             double z = 1 + ((i + 0.5) * 3e-5), left = 2 + (lean * (z - 1) / 4);
             taken += Math.Clamp(z - 0.1 - left, 0, 1) * 3e-5 * 2;
         }
-        Chamfered(part, length, 800 - 6 - (10 * length * length) + taken, opens: false, 1e-5);
+        Chamfered(part, length, 800 - 6 - (10 * length * length) + taken, endsInIt, 1e-5);
     }
 
     // Broken into under an overhang, away from the mouth: a T slot at the corner of its arm, a dovetail under its lip
@@ -82,7 +84,20 @@ public class ChamferOpensTests
     // A step down inside a pocket: its lower walls end at its floor, not at the top, but nothing is over them
     [Fact]
     public void Nor_is_a_stepped_pocket() =>
-        Chamfered(Block((1, 5), (1, 3), (2, 3), (2, 1), (5, 1), (5, 5)), 3.5, 661.75, opens: false);
+        Chamfered(Block((1, 5), (1, 3), (2, 3), (2, 1), (3.4, 1), (3.4, 5)), 3.9, 642.86, opens: false);
+
+    // Several edges at once: each edge's own chamfer only, not the one across from it, behind whose plane lies all that is between them
+    [Fact]
+    public void Nor_is_what_lies_between_two_chamfers()
+    {
+        Shape part = Block((4, 1), (4, 2), (6, 2), (6, 1));
+        Edge[] top = [.. part.AllEdges().Where(static e => e.AllVertices().Length == 2 && e.AllVertices().All(static v => v.Point.Z == 4))];
+        Assert.Equal(4, top.Length);
+        Result<ShapeWithHistory<Shape>> made = part.Chamfer(top, 1);
+        Assert.True(made.IsSuccess);
+        Assert.Equal(800 - 4 - 30 + (4.0 / 3), made.Value.Shape.IntegrateVolume().Value, 1e-6);
+        Assert.Empty(made.Diagnostics);
+    }
 
     // Undercut from its mouth, which starts at the contact: touched along a line, not opened. A V, whose walls can be seen from above
     [Fact]

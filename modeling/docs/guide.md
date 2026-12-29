@@ -1841,11 +1841,13 @@ their ends only at different places is past one at each. Past one or both, one t
 section beside the corner at an end of the edge (the part's end) is refused. A notch under the round, a hole or one with a shelf or floor left in it, is the round less the notch, with
 no warning unless the round cuts into the notch's floor (`fillet.through-wall`), and refused where something stands
 proud of the faces there. A pocket whose near wall runs along the edge counts as the face's end: `fillet.past-face-end`,
-its limit the wall's distance from the edge.
+its limit the wall's distance from the edge. A chamfer has the warning wherever a face beside its edge is too narrow for it anywhere along the edge, saying where.
+Kerf doesn't judge the room along an edge that is neither straight nor circular, on a face that isn't flat, cylindrical or conical, past a seam where a
+face carries on smoothly as another, for `ChamferMode`s other than `ByDistances`, or with `CheckResult` off: such a chamfer may be built past a face's end without a word.
 
 **A chamfer that opens a hidden space says so**, with `fillet.through-wall`: a closed cavity it breaks into or leaves no wall
 to, a slit or pocket that leans under it, or the arm of a T slot, whose walls hide it from both faces beside the edge. An upright slit,
-hole or groove it only crosses has no warning. It isn't asked of a rolling-ball chamfer, and beside an arc, or of a wall that
+hole or groove it only crosses has no warning, unless the chamfer ends in its mouth, past a flat wall of it. It isn't asked of a rolling-ball chamfer, and beside an arc, or of a wall that
 isn't flat, only a closed cavity that is no longer closed is seen.
 
 **A chamfer stops where its edge ends.** Where that is at a wall, the wall's surface ends it; between two walls, the one
@@ -2375,6 +2377,10 @@ var cut = part - hole;
 foreach (Diagnostic w in cut.Warnings)                          // the Boolean's warnings, and part's and hole's
     Console.WriteLine(w);
 ```
+
+`Tessellate`'s first number is relative to each edge's size, not a distance: 0.005 on an edge 40 long allows 0.1 to 0.4,
+depending on the size of the whole part.
+To mesh to a distance in the model's units, use `part.Triangulate(0.005)`.
 
 ### How sure a stated figure is: Figure and FigureBasis
 

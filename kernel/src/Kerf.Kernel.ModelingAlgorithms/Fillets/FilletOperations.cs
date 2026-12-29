@@ -1164,7 +1164,10 @@ public static class FilletOperations
                 bend = new SizeBound(Math.Round(tightest.Radius, 9), tightest.Tolerance);
             }
             SizeBound? width = FilletLimits.LargestChamfer(solid, own);
-            return bend is { } b && width is { } w ? (b.Value <= w.Value ? b : w) : bend ?? width;
+            SizeBound? bound = bend is { } b && width is { } w ? (b.Value <= w.Value ? b : w) : bend ?? width;
+
+            // Faces that narrow along the edge, or that something in them uses up (decision 89621)
+            return FilletLimits.MostOnFaces(solid, specs, faces, bound?.Value) ?? bound;
         }
 
         /// <summary>The shape with <paramref name="edges"/> chamfered by <paramref name="distance"/> on both faces.</summary>
@@ -1235,12 +1238,17 @@ public static class FilletOperations
                 }
                 return RollingBallChamfer(shape.AsShape(), given, options, progress, cancellationToken);
             }
+
+            // Whether a face beside an edge is too narrow for its chamfer, asked before anything is built (lane CRN2, decision 89621)
+            FilletLimits.FaceRoom? room = options.CheckResult ? FilletLimits.NarrowFaces(solid, given, faces, options) : null;
             bool cut = false;
             using Kerf.Engine.Construction.Surfaces.ConstrainedFilling.Remembering corners = Kerf.Engine.Construction.Surfaces.ConstrainedFilling.Remember();
             Result<ShapeWithHistory<Shape>> chamfered = Chamfered(solid, given, faces, () => cut = true);
             using Cancellation.Scope heeded = Cancellation.Enter(Cancellation.Effective(cancellationToken)); // for the checks, as a fillet's
             Result<ShapeWithHistory<Shape>> held = Held(given, chamfered, cut);
-            return !options.CheckResult ? held : FilletLimits.SayingOpened(solid, given, FilletLimits.RegionAsked(solid, given, held) is { } otherwise ? ByRegion(otherwise) : held);
+            Result<ShapeWithHistory<Shape>> result = options.CheckResult && FilletLimits.RegionAsked(solid, given, held) is { } otherwise ? ByRegion(otherwise) : held;
+            result = room is null ? result : FilletLimits.Warned(result, room);
+            return options.CheckResult ? FilletLimits.SayingOpened(solid, given, options.Mode, result) : result;
 
             Result<ShapeWithHistory<Shape>> Held(EdgeChamfer[] given, Result<ShapeWithHistory<Shape>> made, bool cut) => !options.CheckResult ? made
                 : FilletLimits.WithFeatures(solid, made, new FilletLimits.Asked(
