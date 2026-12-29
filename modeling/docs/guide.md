@@ -1849,6 +1849,11 @@ A chamfer has the warning wherever a face beside its edge is too narrow for it a
 Kerf doesn't judge the room along an edge that is neither straight nor circular, on a face that isn't flat, cylindrical or conical, past a seam where a
 face carries on smoothly as another, for `ChamferMode`s other than `ByDistances`, or with `CheckResult` off: such a chamfer may be built past a face's end without a word.
 
+**A chamfer that opens a hidden space says so**, with `fillet.through-wall`: a closed cavity it breaks into or leaves no wall
+to, a slit or pocket that leans under it, or the arm of a T slot, whose walls hide it from both faces beside the edge. An upright slit,
+hole or groove it only crosses has no warning, unless the chamfer ends in its mouth, past a flat wall of it. It isn't asked of a rolling-ball chamfer, and beside an arc, or of a wall that
+isn't flat, only a closed cavity that is no longer closed is seen.
+
 **A chamfer stops where its edge ends.** Where that is at a wall, the wall's surface ends it; between two walls, the one
 the edge runs into most squarely. Beside some walls it can't be stopped yet, as one that reaches less far down beside the
 edge than the chamfer does: it runs on past, with the warning `fillet.past-edge-end`. Fillets and
@@ -2248,6 +2253,11 @@ rounded box's edges do or a fin thinner than twice the distance, passes. Where n
 no more than about 120 times the faces' tolerance) the operation succeeds with the warning `offset.unverified`, raised
 in the warnings scope, rather than as if it had been checked.
 
+An edge of the result with a tolerance larger than the distance is measured against the faces it bounds, and one that really
+lies off them fails with `kerf.invalid-result`, saying how far and where (kernel decision 89901). Two bosses on a block, their
+centres 1.5 radii apart, hollowed by 4.9 with mitred joins came back as 148,136.25 where 141,290.22 is right. A tolerance that
+large on an edge that does lie on its faces is no fault, and only warns (`kerf.tolerance-grown`).
+
 A wall ends at its openings, so its points are tried only where their way along the normal stays clear of each opening:
 of a flat opening's plane, of any other opening's box grown by the thickness. A wall around a flat opening is tried
 however near the opening (a plate 1 thick hollowed by 1 with its top open, every face within 1 of the opening); faces
@@ -2282,6 +2292,26 @@ Result<Part> past = Chamfer(body, end, 3, options: new ChamferOptions { TightCor
 Below every corner's radius the option changes nothing. `FindMaximumChamferDistance` and the kernel's `ChamferDistanceBound` take no options
 and give the default's limit, the arcs' radius; with `Collapse` the arcs set no limit, and what fits is set by the
 face's width, which they don't work out.
+
+**Fillets past tight corners** (a Kerf addition too). A fillet round a flat face can't have a radius larger than a convex
+corner round's, and is refused. With `new ModelFilletOptions { TightCorners = TightCorners.Collapse }` it's built: the
+corner's arc is used up, the rounds of the two walls beside it are carried on until they meet, and the round over the arc
+runs up to the point where they do, tangent to all of them. It's built for a box's top and for a pocket's floor, all the
+way round or along part of it with square ends, where the walls are straight or arcs and stand square to the face and
+the edges asked for meet others asked for only along the chain. A drafted wall, a tight corner beside another arc, a wall
+too short for the rounds to meet over it, and anything of the part in their way are refused, saying why:
+
+```csharp
+using Kerf.Fillets;   // TightCorners
+Part block = new Box(40, 30, 30);
+Part body = Fillet(block, block.Edges().ParallelTo(Axis3D.ZAxis), 1.7).Value;
+var end = body.Edges().GroupBy(Axis3D.ZAxis).Last();
+Result<Part> tooLarge = Fillet(body, end, 3);                        // more than the 1.7 corners
+Result<Part> round = Fillet(body, end, 3, new ModelFilletOptions { TightCorners = TightCorners.Collapse });   // 35668.013
+```
+
+`FindMaximumFilletRadius` answers for the default, as the chamfer's does. The shapes are in the kernel's
+`docs/fillet-corners.md`.
 
 **A fillet or chamfer whose edges meet** where no vertex is, or run along each other (the surfaces run through each
 other where two fillets' ends meet: OCCT #1570's part at 5.5), is a failure with the kernel's code

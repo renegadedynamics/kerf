@@ -875,6 +875,7 @@ public sealed record Kerf.Modeling.ModelExtrudeOptions : IEquatable<ModelExtrude
   public static ModelExtrudeOptions Default { get; }
 public sealed record Kerf.Modeling.ModelFilletOptions : IEquatable<ModelFilletOptions>
   public ModelFilletOptions()
+  public TightCorners TightCorners { get; init; }
   public double? Tolerance { get; init; }
   public static ModelFilletOptions Default { get; }
 public sealed class Kerf.Modeling.ModelHistory

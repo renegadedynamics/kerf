@@ -1629,7 +1629,8 @@ public partial class Part : ModelShape
     /// The most a fillet's radius on <paramref name="edges"/> can be, from their geometry, without trying (the kernel's
     /// <c>FilletRadiusBound</c>, on the part's shape): no fillet above it fits on the faces beside the edges (a larger one is
     /// refused, or built past a face's end with the warning <c>fillet.past-face-end</c>), and other things can stop one sooner. Null
-    /// if the edges say nothing. <see cref="Shape3DExtensions.FindMaximumFilletRadius"/> finds the largest that builds.
+    /// if the edges say nothing. <see cref="Shape3DExtensions.FindMaximumFilletRadius"/> finds the largest that builds. Both are
+    /// for the default options: <see cref="ModelFilletOptions.TightCorners"/> builds past a corner's radius.
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="edges"/> is null.</exception>
     /// <exception cref="ArgumentException">No edges are given.</exception>

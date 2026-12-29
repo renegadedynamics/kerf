@@ -2520,6 +2520,7 @@ public sealed record Kerf.Fillets.FilletOptions : IEquatable<FilletOptions>
   public Continuity InternalContinuity { get; init; }
   public FilletSurfaceForm SurfaceForm { get; init; }
   public FilletTolerances Tolerances { get; init; }
+  public TightCorners TightCorners { get; init; }
   public bool CheckResult { get; init; }
   public bool MeasureRounds { get; init; }
   public static FilletOptions Default { get; }
@@ -3229,6 +3230,7 @@ public sealed record Kerf.Offsets.OffsetOptions : IEquatable<OffsetOptions>
   public static OffsetOptions Default { get; }
 public static class Kerf.Offsets.OffsetVolumes
   public static Diagnostic? Check(Shape input, double distance, JoinKind join, Shape result, string operationName, bool isWall = false)
+  public static Diagnostic? CheckEdges(Shape input, double distance, Shape result, string operationName, CancellationToken cancellationToken = default)
   public static Diagnostic? CheckFaces(Shape input, double distance, JoinKind join, Shape result, IReadOnlyCollection<Face> openings, string operationName, CancellationToken cancellationToken = default)
 
 assembly Kerf.Kernel.ModelingData
