@@ -86,7 +86,7 @@ public class PastArcEndTests
         Diagnostic one = Assert.Single(said);
         Assert.Equal(Severity.Warning, one.Severity);
         Assert.Contains("runs on straight past the end of an arc, at (", one.Message);
-        Assert.Contains(part.EndsWith("wall", StringComparison.Ordinal) ? "before the wall was added" : "before the cut was made", one.Message);
+        Assert.Contains(part.EndsWith("wall", StringComparison.Ordinal) ? "before adding the wall" : "before the cut", one.Message);
         Assert.Equal(ShapeKind.Edge, Assert.Single(one.Shapes).Type);
     }
 
