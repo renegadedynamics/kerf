@@ -217,17 +217,49 @@ public class RibOtherFootTests
         Assert.Equal(Of(level) + Of(rib), Volume(made.Value.Shape) - Volume(bar), 1e-3);
     }
 
-    // The refusal where faces meet smoothly says to try two calls where the edges form two runs or more, and not for one run or where another order was found to build
+    // A dimple wholly inside the round of a convex edge asked for goes with it: its edges at the bottom, concave and not asked for, are cut away, not rounded (decision 95272)
     [Theory]
-    [InlineData(5, 0, 10, 5, 10, 10, true)]
-    [InlineData(5, 0, 10, 10, 5, 10, false)]
-    public void The_refusal_at_a_smooth_meeting_suggests_two_calls_for_edges_that_dont_touch(double x0, double y0, double z0, double x1, double y1, double z1, bool said)
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_dimple_inside_a_rounds_cut_goes_with_it(bool inTheRim)
+    {
+        // The rim's round, 4 wide, overlaps the foot's; the dimple, 0.3 in radius and 0.3 deep, is 0.5 from the rim, on the side away from the rib
+        Shape plate = Plate(90, -6, 8, 3), dimpled = plate.Cut(Rod(-6, inTheRim ? 11.5 : 20, -0.3, 0.3, 5)).Value.Shape;
+        (Edge, double)[] Asked(Shape shape) => [(EdgeAt(shape, -6, 0, 0), 2), (EdgeAt(shape, 0, 0, 3.5), 1), (EdgeAt(shape, -9, 8, 0), 4)];
+        double without = Volume(Round(plate, Asked(plate)).Value.Shape);
+        Result<ShapeWithHistory<Shape>> made = Round(dimpled, Asked(dimpled));
+        Assert.True(made.IsSuccess, made.IsSuccess ? "" : made.Error!.Message);
+        Assert.Equal(without - (inTheRim ? 0 : Math.PI * 0.027), Volume(made.Value.Shape), 1e-3);
+        Assert.False(Inside(made.Value.Shape, new Point3D(0.15, -7, 0.15)), "the foot not asked for is rounded");
+    }
+
+    // The upright waits for the second step, and is measured there; the foot, whose ball rolls over the rim's round, isn't, so nothing is stated
+    [Theory]
+    [InlineData(1.2)]
+    [InlineData(1.8)]
+    public void Measured_rounds_are_built_in_two_steps_too(double gap)
+    {
+        Shape plate = Plate(90, -6, gap + 1, 1);
+        EdgeFillet[] edges = [new(EdgeAt(plate, -6, 0, 0), 1), new(EdgeAt(plate, 0, 0, 3.5), 0.5), new(EdgeAt(plate, -6, gap + 2, 0), 1)];
+        Result<ShapeWithHistory<Shape>> made = plate.Fillet(edges, new FilletOptions { MeasureRounds = true });
+        Assert.True(made.IsSuccess, made.IsSuccess ? "" : made.Error!.Message);
+        Assert.Equal(Volume(plate.Fillet(edges).Value.Shape), Volume(made.Value.Shape), 1e-9);
+        Assert.DoesNotContain(made.Diagnostics, static d => d.Code == FilletDiagnostics.RoundMeasured);
+    }
+
+    // The refusal where faces meet smoothly says to try two calls where the edges, convex and concave, form two runs or more; not for one run, for one
+    // kind, or where another order was found to build
+    [Theory]
+    [InlineData(-6, 0, 0, 0, -5, 8, true)]
+    [InlineData(-6, 0, 0, 0, 0, 3.5, false)]
+    [InlineData(-6, 0, 8, -6, -10, 8, false)]
+    public void The_refusal_at_a_smooth_meeting_suggests_two_calls_for_edges_of_both_kinds_that_dont_touch(double x0, double y0, double z0, double x1, double y1, double z1, bool said)
     {
         const string hint = ". Blending the edges in two calls, those at the foot first and the others after, may build it.";
-        Shape box = Box(0, 0, 0, 10, 10, 10);
-        Edge[] edges = [EdgeAt(box, x0, y0, z0), EdgeAt(box, x1, y1, z1)];
-        Assert.Equal(said, FilletLimits.TangentEndsFailure(edges, "chamfer").Message.EndsWith(hint, StringComparison.Ordinal));
-        Assert.DoesNotContain(hint, FilletLimits.TangentEndsFailure(edges, "chamfer", convexFirst: true).Message, StringComparison.Ordinal);
-        Assert.EndsWith("couldn't be built there right.", FilletLimits.TangentEndsFailure([edges[0]], "fillet").Message, StringComparison.Ordinal);
+        Shape plate = Plate(90, 20, 20, 1);
+        Edge[] edges = [EdgeAt(plate, x0, y0, z0), EdgeAt(plate, x1, y1, z1)];
+        Assert.Equal(said, FilletLimits.TangentEndsFailure(plate, edges, "chamfer").Message.EndsWith(hint, StringComparison.Ordinal));
+        Assert.DoesNotContain(hint, FilletLimits.TangentEndsFailure(plate, edges, "chamfer", convexFirst: true).Message, StringComparison.Ordinal);
+        Assert.EndsWith("couldn't be built there right.", FilletLimits.TangentEndsFailure(plate, [edges[0]], "fillet").Message, StringComparison.Ordinal);
     }
 }

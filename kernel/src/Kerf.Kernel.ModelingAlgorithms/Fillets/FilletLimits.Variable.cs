@@ -722,7 +722,7 @@ internal static partial class FilletLimits
         var neighbours = new Neighbours(solid);
         // Where it rolls on over another edge's round, its ball rests on more than the faces beside its own edge, which is all the figure knows:
         // not measured, nor stated (decision 88703)
-        bool rolledOver = settled.AtTangentEnds && Enumerable.Range(1, fillet.ContourCount).Any(c => !IsConcave(neighbours, fillet.Edge(c, 1)));
+        bool rolledOver = options.MeasuresConvexOnly || (settled.AtTangentEnds && Enumerable.Range(1, fillet.ContourCount).Any(c => !IsConcave(neighbours, fillet.Edge(c, 1))));
         for (int ic = 1; ic <= fillet.ContourCount; ic++)
         {
             Edge[] edges = [.. Enumerable.Range(1, fillet.NbEdges(ic)).Select(j => fillet.Edge(ic, j))];
