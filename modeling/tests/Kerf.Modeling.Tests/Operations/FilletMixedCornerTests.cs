@@ -1,5 +1,5 @@
-// Corners where a convex edge and a concave one end together (kernel decision 95101): the warning where the corner is a patch, and
-// no warning where it isn't.
+// Corners where a convex edge and a concave one end together and another edge is left sharp (kernel decisions 95101 to 95103): built one kind
+// after the other, or else a patch with a warning.
 namespace Kerf.Modeling.Tests;
 
 using Kerf.Fillets;
@@ -8,7 +8,7 @@ using static Kerf.Modeling.Operations;
 
 public class FilletMixedCornerTests
 {
-    // Two flats 8 thick, 40 long and 30 wide that meet at an angle; the root is the y axis from 0 to -30
+    // Two flats 8 thick, 40 long and 30 wide that meet at an angle; the root is the y axis from 0 to 30
     internal static Part Bracket(double degrees)
     {
         double a = degrees * Math.PI / 180, m = 8 / Math.Tan(a / 2), c = Math.Cos(a), s = Math.Sin(a);
@@ -33,24 +33,160 @@ public class FilletMixedCornerTests
 
     internal static Diagnostic[] Warned(Result<Part> made) => [.. made.Diagnostics.Where(d => d.Code == FilletDiagnostics.CornerPatched)];
 
+    private static Part Block(double x0, double y0, double z0, double x1, double y1, double z1) =>
+        Placement.Translation((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2) * new Box(x1 - x0, y1 - y0, z1 - z0);
+
+    // A block with a square boss on it: its upright edge at the origin, and the two sides of its foot there
+    private static Part Bossed() =>
+        Block(-20, -20, -10, 40, 40, 0) + Block(0, 0, 0, 20, 20, 15);
+
+    private static double Change(Part part, Result<Part> made)
+    {
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.True(made.Value.IsValid);
+        return made.Value.Volume - part.Volume;
+    }
+
+    // The outside edge first, and the inside one on what that left, in two calls
+    private static double InTwo(Part part, bool chamfer, double size, double second, Edge outside, Edge inside)
+    {
+        Part middle = Blend(part, chamfer, size, outside).Value;
+        Edge left = middle.Edges().Single(e => new[] { 0.1, 0.5, 0.9 }.All(t => inside.DistanceTo(e.PositionAt(t)) < 1e-6));
+        return Change(part, Blend(middle, chamfer, second, left));
+    }
+
+    // The ball in the root rolls out over the front edge's round (decision 95102). By hand at 90: the front edge's round -(4 - pi) * 40, the root's
+    // up to where it leaves the flat, and what it adds over the round, integrated along the ball's path
     [Theory]
-    [InlineData(45, false)]
-    [InlineData(90, false)]
-    [InlineData(120, false)]
-    [InlineData(45, true)]
-    [InlineData(90, true)]
-    [InlineData(120, true)]
-    public void A_patched_corner_is_warned_of(double degrees, bool chamfer)
+    [InlineData(15, false, 691.9533)]
+    [InlineData(45, false, 113.2301)]
+    [InlineData(90, false, -8.2075)]
+    [InlineData(120, false, -27.3306)]
+    [InlineData(150, false, -32.6072)]
+    [InlineData(15, true, -70.5715)]
+    [InlineData(45, true, -42.4020)]
+    [InlineData(90, true, -25.33333)]
+    [InlineData(120, true, -31.7328)]
+    [InlineData(150, true, -50.0239)]
+    public void The_inside_edge_is_blended_over_the_outside_one(double degrees, bool chamfer, double change)
     {
         Part part = Bracket(degrees);
         Edge root = Root(part), front = Front(part);
         Result<Part> made = Blend(part, chamfer, 2, root, front);
-        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Equal(change, Change(part, made), 1e-3);
+        Assert.Equal(InTwo(part, chamfer, 2, 2, front, root), Change(part, made), 1e-7);
+        Assert.Equal(Change(part, made), Change(part, Blend(part, chamfer, 2, front, root)), 1e-7);
+        Assert.Empty(Warned(made));
+    }
+
+    // At exactly 90 the edge over the round is an arc, whose closed-form round ends where the wall does and couldn't be walked on from (decision 95103)
+    [Fact]
+    public void A_square_corner_is_as_those_beside_it()
+    {
+        double[] changes = [.. new[] { 89.99, 90, 90.01 }.Select(a => Bracket(a)).Select(b => Change(b, Fillet(b, [Root(b), Front(b)], 2)))];
+        Assert.Equal(changes[1], (changes[0] + changes[2]) / 2, 1e-4);
+        Assert.InRange(changes[0] - changes[2], 0.015, 0.025);
+    }
+
+    [Theory]
+    [InlineData(1, 2)]
+    [InlineData(2, 1)]
+    public void Each_edge_keeps_its_own_radius(double outside, double inside)
+    {
+        Part part = Bracket(75);
+        Edge root = Root(part), front = Front(part);
+        Result<Part> made = Fillet(part, [new EdgeFillet((Kerf.Topology.Edge)front, outside), new EdgeFillet((Kerf.Topology.Edge)root, inside)]);
+        Assert.Equal(InTwo(part, false, outside, inside, front, root), Change(part, made), 1e-7);
+        Assert.Empty(Warned(made));
+    }
+
+    // The two ends of the root are alike, so the second adds what the first did; and a whole corner at one end is left as it was
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_corner_at_each_end_of_one_edge(bool chamfer)
+    {
+        Part part = Bracket(90);
+        Edge root = Root(part), front = Front(part), riser = Riser(part, 90);
+        Edge back = Along(part, p => Math.Abs(p.Y - 30) < 1e-6 && Math.Abs(p.Z) < 1e-6 && p.X > -1e-6);
+        double alone = Change(part, Blend(part, chamfer, 2, root)), one = Change(part, Blend(part, chamfer, 2, root, front)), whole = Change(part, Blend(part, chamfer, 2, root, front, riser));
+        Result<Part> both = Blend(part, chamfer, 2, root, front, back), other = Blend(part, chamfer, 2, back, root, front, riser);
+        Assert.Equal((2 * one) - alone, Change(part, both), 1e-4);
+        Assert.Equal(whole + one - alone, Change(part, other), 1e-4);
+        Assert.Empty(Warned(both));
+        Assert.Empty(Warned(other));
+    }
+
+    // The ball would run on round the other side of the foot, which wasn't asked for: that corner stays a patch, and the side stays sharp
+    [Fact]
+    public void An_inside_edge_not_asked_for_stays_sharp_and_the_corner_is_warned_of()
+    {
+        Part part = Bossed();
+        Edge upright = Along(part, p => Math.Abs(p.X) < 1e-6 && Math.Abs(p.Y) < 1e-6 && p.Z > -1e-6);
+        Edge foot = Along(part, p => Math.Abs(p.Y) < 1e-6 && Math.Abs(p.Z) < 1e-6 && p.X > -1e-6 && p.X < 20 + 1e-6);
+        Result<Part> made = Fillet(part, [upright, foot], 2);
+        Assert.Equal(3.6366, Change(part, made), 1e-3);
+        Assert.Contains(made.Value.Edges(), e => e.DistanceTo(new Point3D(0, 10, 0)) < 1e-7 && e.DistanceTo(new Point3D(0, 18, 0)) < 1e-7);
         Diagnostic said = Assert.Single(Warned(made));
         Assert.False(said.IsError);
         Assert.Contains("(0, 0, 0)", said.Message, StringComparison.Ordinal);
         Assert.Contains("isn't the exact shape", said.Message, StringComparison.Ordinal);
         Assert.Equal(3, said.Shapes.Length);
+
+        // A chamfer's edge over the other isn't tangent to the foot, so nothing runs on
+        Result<Part> chamfered = Chamfer(part, [upright, foot], 2);
+        Assert.Equal(InTwo(part, true, 2, 2, upright, foot), Change(part, chamfered), 1e-7);
+        Assert.Contains(chamfered.Value.Edges(), e => e.DistanceTo(new Point3D(0, 10, 0)) < 1e-7 && e.DistanceTo(new Point3D(0, 18, 0)) < 1e-7);
+        Assert.Empty(Warned(chamfered));
+    }
+
+    // One corner that can't be built so beside others that can: they are, and it alone is warned of
+    [Fact]
+    public void A_corner_left_a_patch_leaves_the_others()
+    {
+        Part part = Bracket(90) + Block(20, 10, 0, 30, 20, 6);
+        Edge upright = Along(part, p => Math.Abs(p.X - 20) < 1e-6 && Math.Abs(p.Y - 10) < 1e-6 && p.Z > -1e-6);
+        Edge foot = Along(part, p => Math.Abs(p.Y - 10) < 1e-6 && Math.Abs(p.Z) < 1e-6 && p.X > 20 - 1e-6 && p.X < 30 + 1e-6);
+        Result<Part> made = Fillet(part, [Root(part), Front(part), upright, foot], 2);
+        Assert.Equal(Change(part, Fillet(part, [Root(part), Front(part)], 2)) + Change(part, Fillet(part, [upright, foot], 2)), Change(part, made), 1e-5);
+        Assert.Contains("(20, 10, 0)", Assert.Single(Warned(made)).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_radius_that_varies_leaves_the_patch_and_its_warning()
+    {
+        Part part = Bracket(90);
+        Result<Part> made = Fillet(part, [new EdgeFillet((Kerf.Topology.Edge)Front(part), 1, 2), new EdgeFillet((Kerf.Topology.Edge)Root(part), 2)]);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.NotEmpty(Warned(made));
+    }
+
+    // Tags go where the same two calls take them
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Tags_are_carried_as_by_two_calls(bool chamfer)
+    {
+        Part plain = Bracket(90);
+        var tags = plain.Faces().Select((f, i) => ($"f{i}", (IShape)f)).Concat(plain.Edges().Select((e, i) => ($"e{i}", (IShape)e))).ToList();
+        Part part = plain.WithTags(tags);
+        Edge root = Root(part), front = Front(part);
+        Part together = Blend(part, chamfer, 2, root, front).Value, first = Blend(part, chamfer, 2, front).Value;
+        Part inTwo = Blend(first, chamfer, 2, Along(first, p => Math.Abs(p.X) < 1e-6 && Math.Abs(p.Z) < 1e-6)).Value;
+        Assert.Equal(Said(inTwo), Said(together));
+
+        static string[] Said(Part made) =>
+            [.. made.Faces().Select(f => $"{f.Area:F4} {string.Join(",", made.TagsOf(f).Order(StringComparer.Ordinal))}").Order(StringComparer.Ordinal),
+             .. made.Edges().Select(e => $"{e.Length:F4} {string.Join(",", made.TagsOf(e).Order(StringComparer.Ordinal))}").Order(StringComparer.Ordinal)];
+    }
+
+    // A hole through the flat near the corner, clear of both rounds, takes nothing from either
+    [Fact]
+    public void A_hole_beside_the_corner()
+    {
+        Part part = Bracket(90), bored = part - (Placement.Translation(6, 6, -4) * new Cylinder(2, 20));
+        Assert.Equal(part.Volume - (32 * Math.PI), bored.Volume, 1e-6);
+        Assert.Equal(Change(part, Fillet(part, [Root(part), Front(part)], 2)), Change(bored, Fillet(bored, [Root(bored), Front(bored)], 2)), 1e-5);
     }
 
     [Theory]
@@ -74,13 +210,13 @@ public class FilletMixedCornerTests
         Assert.Empty(Warned(Fillet(part, [Front(part), Riser(part, 90)], 2)));
     }
 
-    // The corner far from the origin is worked on near it, and named where it is
+    // A corner far from the origin is worked on near it, and named where it is
     [Fact]
     public void The_place_said_is_the_callers()
     {
-        Part part = Placement.Translation(1e6, 0, 0) * Bracket(90);
-        Edge root = Along(part, p => Math.Abs(p.X - 1e6) < 1e-6 && Math.Abs(p.Z) < 1e-6), front = Along(part, p => Math.Abs(p.Y) < 1e-6 && Math.Abs(p.Z) < 1e-6 && p.X > 1e6 - 1e-6);
-        Diagnostic said = Assert.Single(Warned(Fillet(part, [root, front], 2)));
-        Assert.Contains("(1E+06, 0, 0)", said.Message, StringComparison.Ordinal);
+        Part part = Placement.Translation(1e6, 0, 0) * Bossed();
+        Edge upright = Along(part, p => Math.Abs(p.X - 1e6) < 1e-6 && Math.Abs(p.Y) < 1e-6 && p.Z > -1e-6);
+        Edge foot = Along(part, p => Math.Abs(p.Y) < 1e-6 && Math.Abs(p.Z) < 1e-6 && p.X > 1e6 - 1e-6 && p.X < 1e6 + 20 + 1e-6);
+        Assert.Contains("(1E+06, 0, 0)", Assert.Single(Warned(Fillet(part, [upright, foot], 2))).Message, StringComparison.Ordinal);
     }
 }

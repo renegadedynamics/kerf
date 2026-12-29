@@ -64,6 +64,11 @@ internal partial class FilletBuilderBase
     internal bool LeavesSharp(Vertex corner, List<Edge> blended) =>
         EdgesAt(corner).Exists(e => !blended.Exists(b => b.IsSame(e)) && !IsSmooth(e, ChFi3d.SmoothAngle));
 
+    /// <summary>Whether a concave edge at a vertex isn't among these.</summary>
+    internal bool LeavesConcave(Vertex corner, List<Edge> blended) =>
+        EdgesAt(corner).Exists(e => !blended.Exists(b => b.IsSame(e)) && Distinct<Face>(_efMap[e], static s => ShapeCasts.Face(s)) is [var one, var two]
+                                    && ChFi3d.DefineConnectType(e, one, two, 1e-4, true) == TypeOfConcavity.Concave);
+
     private List<Edge> EdgesAt(Vertex corner) => Distinct<Edge>(_veMap[corner], static s => ShapeCasts.Edge(s));
 
     // A mitre that couldn't be found is refused (decision 86502), as a patch in its place stands off both rounds. But not round an edge that

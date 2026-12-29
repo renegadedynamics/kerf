@@ -53,13 +53,16 @@ internal static class MixedCorners
     public static ImmutableArray<Diagnostic> Said(Result<ShapeWithHistory<Shape>> made) =>
         [.. made.Diagnostics.Where(static d => d.Code == FilletDiagnostics.CornerPatched && !d.IsError)];
 
+    /// <summary>Whether a warning is of such a corner.</summary>
+    public static bool IsMixed(Diagnostic said) => said.Code == FilletDiagnostics.CornerPatched && said.Message.Contains(Meets, StringComparison.Ordinal);
+
+    private const string Meets = "where an outside edge and an inside edge meet and another edge is left sharp";
+
     private static Diagnostic Warning(Corner corner, string what)
     {
-        string verb = what == "fillet" ? "round" : "chamfer";
         return Diagnostic.Warning(FilletDiagnostics.CornerPatched,
-                $"The {what}'s corner at {LocalFrame.Said(corner.At.Point, static c => c.ToString("G6", CultureInfo.InvariantCulture))}, where an outside edge and an inside edge meet and another edge is left sharp, "
-                + $"is filled with a smooth patch, which isn't the exact shape. The {what}s along the edges are right. Taking all of the corner's edges together usually gives the exact one, "
-                + $"and so does {verb}ing the outside edges first and then the inside ones, in a second call, where that builds.")
+                $"The {what}'s corner at {LocalFrame.Said(corner.At.Point, static c => c.ToString("G6", CultureInfo.InvariantCulture))}, {Meets}, "
+                + $"is filled with a smooth patch, which isn't the exact shape. The {what}s along the edges are right. Taking all of the corner's edges together usually gives the exact one.")
             .WithShapes([corner.At, .. corner.Convex, .. corner.Concave]);
     }
 }
