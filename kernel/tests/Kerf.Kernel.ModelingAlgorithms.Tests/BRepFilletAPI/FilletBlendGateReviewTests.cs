@@ -289,4 +289,37 @@ public class FilletBlendGateReviewTests
         Assert.InRange(taken, 0.99 * own, own + 1 + Volume(lug.Cut(body).Value.Shape));
         Assert.True(taken < own + 0.1 || made.Diagnostics.Any(static d => d.Code == FilletDiagnostics.PastEdgeEnd), $"{taken - own:G4} gone without a word");
     }
+
+    /// <summary>A blend whose tool only touches a face near by, along one line: that line is left on the face, with the face whole on both sides of it. It was taken for a border the blend had cut (<c>Borders</c>),
+    /// and a right result refused. A standoff in a case, as far from the wall as its own radius; a cup's rim by a rib, the same; and a pin that hangs over the part's end, touching the blend's contact.</summary>
+    [Theory]
+    [InlineData("standoff", "fillet", 2.05)]
+    [InlineData("standoff", "chamfer", 2.05)]
+    [InlineData("cup by a rib", "fillet", 2)]
+    [InlineData("cup by a rib", "fillet", 3)]
+    [InlineData("pin over the end", "fillet", 1)]
+    [InlineData("pin over the end", "fillet", 2)]
+    [InlineData("pin over the end", "fillet", 4)]
+    [InlineData("pin on the side over the end", "fillet", 2)]
+    public void A_line_the_tool_leaves_on_a_face_it_touches_is_no_cut(string what, string how, double size)
+    {
+        static Shape Rod(double x, double y, double z, double radius, double height) =>
+            Solid.Cylinder(radius, height, new Frame3D(new Point3D(x, y, z), Direction3D.UnitZ, Direction3D.UnitX)).Value.Shape;
+        Shape body = Block(0, 0, 0, 60, 40, 30);
+        (Shape part, Point3D at, double rim, double bore) = what switch
+        {
+            "standoff" => (Block(0, 0, 0, 60, 40, 20).Cut(Block(2, 2, 2, 58, 38, 21)).Value.Shape.Fuse(Rod(7, 7, 1.5, 2.5, 6.5)).Value.Shape.Cut(Rod(7, 7, 3, 1, 9)).Value.Shape, new Point3D(9.5, 7, 8), 2.5, 1.0),
+            "cup by a rib" => (Block(0, 0, 0, 60, 40, 5).Fuse(Rod(20, 20, 4, 5, 11).Cut(Rod(20, 20, 6, 3, 20)).Value.Shape).Value.Shape.Fuse(Block(30, 0, 4, 35, 40, 25)).Value.Shape, new Point3D(25, 20, 15), 5.0, 3.0),
+            "pin over the end" => (body.Fuse(Rod(58.5, size + 3, 29, 3, 8)).Value.Shape, new Point3D(20, 0, 30), 0.0, 0.0),
+            _ => (body.Fuse(Solid.Cylinder(3, 8, new Frame3D(new Point3D(58.5, 1, 27 - size), -Direction3D.UnitY, Direction3D.UnitX)).Value.Shape).Value.Shape, new Point3D(20, 0, 30), 0.0, 0.0),
+        };
+        Result<ShapeWithHistory<Shape>> made = Blended(part, how, size, at);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        // The section turned about the rim's axis, as far as the bore, or along the edge
+        double Height(double x) => x >= size ? 0 : how == "fillet" ? size - Math.Sqrt(size * size - (size - x) * (size - x)) : size - x;
+        double step = (rim - bore) / 30000;
+        double taken = rim > 0 ? Enumerable.Range(0, 30000).Select(i => (i + 0.5) * step).Sum(x => 2 * Math.PI * (rim - x) * Height(x) * step) : (1 - Math.PI / 4) * size * size * 60;
+        Assert.Equal(taken, Volume(part) - Volume(made.Value.Shape), 1e-3);
+        Assert.DoesNotContain(made.Diagnostics, static d => d.Code == FilletDiagnostics.PastEdgeEnd || d.Code == FilletDiagnostics.ReachesFeature);
+    }
 }
