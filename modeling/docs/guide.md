@@ -1841,7 +1841,9 @@ their ends only at different places is past one at each. Past one or both, one t
 section beside the corner at an end of the edge (the part's end) is refused. A notch under the round, a hole or one with a shelf or floor left in it, is the round less the notch, with
 no warning unless the round cuts into the notch's floor (`fillet.through-wall`), and refused where something stands
 proud of the faces there. A pocket whose near wall runs along the edge counts as the face's end: `fillet.past-face-end`,
-its limit the wall's distance from the edge.
+its limit the wall's distance from the edge. A chamfer has the warning wherever a face beside its edge is too narrow for it anywhere along the edge, saying where.
+Kerf doesn't judge the room along an edge that is neither straight nor circular, on a face that isn't flat, cylindrical or conical, past a seam where a
+face carries on smoothly as another, for `ChamferMode`s other than `ByDistances`, or with `CheckResult` off: such a chamfer may be built past a face's end without a word.
 
 **A chamfer stops where its edge ends.** Where that is at a wall, the wall's surface ends it; between two walls, the one
 the edge runs into most squarely. Beside some walls it can't be stopped yet, as one that reaches less far down beside the

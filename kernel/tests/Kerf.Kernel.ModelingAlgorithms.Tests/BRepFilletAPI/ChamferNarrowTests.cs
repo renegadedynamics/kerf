@@ -1,0 +1,511 @@
+// Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
+
+using Kerf.Booleans;
+using Kerf.Construction;
+using Kerf.Fillets;
+using Kerf.Geometry;
+using Kerf.Measurement;
+using Kerf.Topology;
+
+namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepFilletAPI;
+
+/// <summary>
+/// Chamfers on faces too narrow for them (lane CRN2; the owner's ruling of 28 December 2026, decision 89621). Parts stand on z = 0, and the edge chamfered is
+/// the one along y = 0 at their top but where said. Volumes are the section's, integrated along the edge.
+/// </summary>
+public class ChamferNarrowTests
+{
+    private static Shape Prism(double height, params (double X, double Y)[] outline) =>
+        Face.FromWire(Wire.Polygon([.. outline.Select(static p => new Point3D(p.X, p.Y, 0))], closed: true).Value, planarOnly: true).Value.Extrude(new Vector3D(0, 0, height)).Value.Shape;
+
+    private static Shape Block(double x0, double y0, double z0, double x1, double y1, double z1) => Solid.Box(new Point3D(x0, y0, z0), new Point3D(x1, y1, z1)).Value.Shape;
+
+    private static Shape Bore(double x, double y, double radius) => Solid.Cylinder(radius, 60, new Frame3D(new Point3D(x, y, -20), new Direction3D(0, 0, 1))).Value.Shape;
+
+    // 30 long, its top as wide as given at the two ends
+    private static Shape Tapered(double from, double to, double height) => Prism(height, (0, 0), (30, 0), (30, to), (0, from));
+
+    private static Edge Near(Shape shape, double x, double y, double z, Func<Edge, bool>? which = null) => shape.AllEdges().Where(which ?? (static _ => true)).MinBy(e =>
+    {
+        Vertex[] ends = [.. e.AllVertices()];
+        Point3D a = ends[0].Point, b = ends[^1].Point;
+        return Math.Abs(((a.X + b.X) / 2) - x) + Math.Abs(((a.Y + b.Y) / 2) - y) + Math.Abs(((a.Z + b.Z) / 2) - z);
+    });
+
+    // What a chamfer takes along a 30 long edge of a top from one width to another, on a part this high
+    private static double Taken(double from, double to, double height, double d)
+    {
+        const int n = 3000;
+        double taken = 0;
+        for (int i = 0; i < n; i++)
+        {
+            double wide = from + ((to - from) * (i + 0.5) / n), past = Math.Max(0, d - wide), below = Math.Max(0, d - height);
+            taken += ((d * d) - (past * past) - (below * below)) / 2 * 30 / n;
+        }
+        return taken;
+    }
+
+    // Has room: built with no word of a face's end. Hasn't: the warning, with the most that fits
+    private static Diagnostic? Judged(Func<ChamferOptions, Result<ShapeWithHistory<Shape>>> chamfer, double? limit, double? volume = null, double tolerance = 1e-6)
+    {
+        Result<ShapeWithHistory<Shape>> made = chamfer(ChamferOptions.Default);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Equal(volume ?? made.Value.Shape.IntegrateVolume().Value, made.Value.Shape.IntegrateVolume().Value, tolerance);
+        Diagnostic[] said = [.. made.Diagnostics.Where(static d => d.Code == FilletDiagnostics.PastFaceEnd)];
+        if (limit is not { } most)
+        {
+            Assert.Empty(said);
+            return null;
+        }
+        Diagnostic warning = Assert.Single(said);
+        Assert.True(warning.TryGetValue(DiagnosticValue.Limit, out double fits));
+        Assert.Equal(most, fits, 1e-6);
+        return warning;
+    }
+
+    // The owner's drawings: a top 10 wide, 4 wide, 8 to 2 and 8 to 5.5, and a plate 4 thick, chamfered 6
+    [Theory]
+    [InlineData(10, 10, 12, 3060, null)]
+    [InlineData(4, 4, 12, 960, 4.0)]
+    [InlineData(8, 2, 12, 1313.33333333, 2.0)]
+    [InlineData(8, 5.5, 12, 1890.25, 5.5)]
+    [InlineData(14, 14, 4, 1200, 4.0)]
+    public void The_owners_drawings(double from, double to, double height, double volume, double? limit)
+    {
+        Shape part = Tapered(from, to, height);
+        Judged(o => part.Chamfer([Near(part, 15, 0, height)], 6, o), limit, volume);
+    }
+
+    // From both sides of each limit, and a hair off it, within the tolerance or not
+    [Theory]
+    [InlineData(4, 4)]
+    [InlineData(8, 2)]
+    [InlineData(2, 8)]
+    [InlineData(8, 5.5)]
+    public void Either_side_of_the_limit(double from, double to)
+    {
+        double limit = Math.Min(from, to);
+        Shape part = Tapered(from, to, 12);
+        foreach ((double d, bool fits) in new[] { (0.5, true), (limit - 0.01, true), (limit, true), (limit + 5e-8, true), (limit + 1e-5, false), (limit + 0.01, false), (limit + 1.5, false) })
+        {
+            Judged(o => part.Chamfer([Near(part, 15, 0, 12)], d, o), fits ? null : limit, (15 * (from + to) * 12) - Taken(from, to, 12, d), 1e-3);
+        }
+    }
+
+    // The warning says which edge, which face, and from where to where along the edge
+    [Fact]
+    public void The_warning_says_which_edge_and_where_the_face_runs_out()
+    {
+        foreach ((double from, double to, string where) in new[] { (8.0, 2.0, "from (10, 0, 12) to (30, 0, 12)"), (8.0, 5.5, "from (24, 0, 12) to (30, 0, 12)"), (2.0, 8.0, "from (0, 0, 12) to (20, 0, 12)") })
+        {
+            Shape part = Tapered(from, to, 12);
+            Edge edge = Near(part, 15, 0, 12);
+            Diagnostic warning = Judged(o => part.Chamfer([edge], 6, o), Math.Min(from, to))!;
+            Assert.True(warning.Message.Contains("the edge at (15, 0, 12)", StringComparison.Ordinal), warning.Message);
+            Assert.True(warning.Message.Contains("the flat face facing (0, 0, 1)", StringComparison.Ordinal), warning.Message);
+            Assert.True(warning.Message.Contains(where, StringComparison.Ordinal), warning.Message);
+            Assert.Contains(warning.Shapes, s => s.IsSame(edge));
+        }
+    }
+
+    // Each face against its own length
+    [Fact]
+    public void Two_lengths_are_each_held_to_their_own_face()
+    {
+        Shape part = Tapered(8, 2, 12);
+        Edge edge = Near(part, 15, 0, 12);
+        Face top = part.AllFaces().First(static f => f.AllVertices().All(static v => v.Point.Z > 11)), front = part.AllFaces().First(static f => f.AllVertices().All(static v => Math.Abs(v.Point.Y) < 1e-9));
+        Judged(o => part.Chamfer([EdgeChamfer.Distances(edge, 1.5, 6, top)], o), null);
+        Judged(o => part.Chamfer([EdgeChamfer.Distances(edge, 6, 1.5, top)], o), 2);
+        Judged(o => part.Chamfer([EdgeChamfer.Distances(edge, 1.5, 6, front)], o), 2);
+
+        // At 30 degrees from the front, 6 there is 6 tan 30 = 3.4641 on the top, which is 2 where the front's length is 2 / tan 30
+        string said = Judged(o => part.Chamfer([EdgeChamfer.DistanceAngle(edge, 6, Angle.FromDegrees(30), front)], o), 2 / Math.Tan(Math.PI / 6))!.Message;
+
+        // Its distance is what the limit is of; the length the angle makes of it, on the top, is said as that face's own
+        Assert.Contains("The chamfer with a length of 6 on", said, StringComparison.Ordinal);
+        Assert.Contains("which a length of 3.46410161514 uses up", said, StringComparison.Ordinal);
+        Assert.Contains("The angle makes that 3.4641 on the face that runs out, where the most is 2.", said, StringComparison.Ordinal);
+        Judged(o => part.Chamfer([EdgeChamfer.DistanceAngle(edge, 3, Angle.FromDegrees(30), front)], o), null);
+        Judged(o => part.Chamfer([EdgeChamfer.DistanceAngle(edge, 3, Angle.FromDegrees(30), top)], o), 2);
+    }
+
+    // An ordinary acute corner has no width at the corner itself, and room as far as the edges there go
+    [Theory]
+    [InlineData(1)]
+    [InlineData(4)]
+    [InlineData(4.99)]
+    [InlineData(5)]
+    public void A_triangles_edge_has_room_up_to_its_apex(double d)
+    {
+        Shape part = Prism(12, (0, 0), (20, 0), (10, 5));
+        Judged(o => part.Chamfer([Near(part, 10, 0, 12)], d, o), null);
+    }
+
+    // An acute corner's edge in two pieces on one line is still that corner's edge
+    [Fact]
+    public void An_acute_corner_whose_edge_is_split_has_room()
+    {
+        Shape part = Prism(12, (0, 0), (30, 0), (30, 10), (10, 10), (2, 2));
+        Judged(o => part.Chamfer([Near(part, 15, 0, 12)], 5, o), null);
+    }
+
+    // What a chamfer of d takes from a part 12 high whose outline is this wide at each y
+    private static double Beside(double d, Func<double, double> width)
+    {
+        const int n = 200000;
+        return Enumerable.Range(0, n).Sum(k => (d - (d * (k + 0.5) / n)) * width(d * (k + 0.5) / n)) * d / n;
+    }
+
+    // A corner of 60 degrees with its upright edge broken, by a flat, a bite of a circle and two flats in a row: the chamfer takes the whole of the break,
+    // and the side beyond it, which turns away by 60, is then the corner's own edge
+    [Fact]
+    public void An_acute_corner_that_is_broken_has_room()
+    {
+        double lean = Math.Tan(Math.PI / 3), rise = Math.Sin(Math.PI / 3);
+        Shape sharp = Prism(12, (0, 0), (30, 0), (30, 10), (10 / lean, 10));
+        Shape flat = Prism(12, (0.5, 0), (30, 0), (30, 10), (10 / lean, 10), (0.25, 0.5 * rise));
+        Shape bite = Solid.Cylinder(0.5, 60, new Frame3D(new Point3D(0, 0, -20), Direction3D.UnitZ, -Direction3D.UnitX)).Value.Shape; // its seam away from the edge, where no chamfer ends
+        Shape twice = Prism(12, (1, 0), (30, 0), (30, 10), (10 / lean, 10), (0.5, rise), (0.6, 0.3));
+        foreach ((Shape part, Func<double, double> left) in new (Shape, Func<double, double>)[]
+        {
+            (sharp, y => y / lean), (flat, y => Math.Max(y / lean, 0.5 - (y / lean))),
+            (sharp.Cut(bite).Value.Shape, y => Math.Max(y / lean, Math.Sqrt(Math.Max(0, 0.25 - (y * y))))),
+            (twice, y => y < 0.3 ? 1 - (y * 4 / 3) : y < rise ? 0.6 - ((y - 0.3) * 0.1 / (rise - 0.3)) : y / lean),
+        })
+        {
+            double whole = part.IntegrateVolume().Value;
+            foreach (double d in new[] { 0.4, 1, 2, 5 })
+            {
+                Judged(o => part.Chamfer([Near(part, 15, 0, 12)], d, o), null, whole - Beside(d, y => 30 - left(y)), 1e-4);
+            }
+        }
+    }
+
+    // The side has to turn away by 45 degrees: at a hair less the broken corner has run out where the side comes over the edge, and a sharper corner so too
+    [Theory]
+    [InlineData(45, true)]
+    [InlineData(44.9, false)]
+    [InlineData(30, false)]
+    [InlineData(75, true)]
+    public void A_broken_corners_side_counts_from_45_degrees(double degrees, bool room)
+    {
+        double angle = degrees * Math.PI / 180;
+        Shape part = Prism(12, (0.5, 0), (30, 0), (30, 10), (10 / Math.Tan(angle), 10), (0.5 * Math.Cos(angle), 0.5 * Math.Sin(angle)));
+        Judged(o => part.Chamfer([Near(part, 15, 0, 12)], 2, o), room ? null : 0.5 * Math.Tan(angle));
+    }
+
+    // A wall rises at the far edge of a top 8 wide to 2: the face ends at a concave edge there, and a chamfer past it is cut off at the wall's plane
+    [Theory]
+    [InlineData(3, 7665.83333333)]
+    [InlineData(6, 7313.33333333)]
+    public void Past_a_face_that_ends_at_a_wall(double d, double volume)
+    {
+        Shape part = Tapered(8, 2, 12).Fuse(Prism(20, (0, 8), (30, 2), (30, 15), (0, 15))).Value.Shape;
+        Diagnostic warning = Judged(o => part.Chamfer([Near(part, 15, 0, 12)], d, o), 2, volume)!;
+        Assert.True(warning.Message.Contains("against what stands there", StringComparison.Ordinal), warning.Message);
+        Judged(o => part.Chamfer([Near(part, 15, 0, 12)], 2, o), null);
+    }
+
+    // A face is judged along the edge, not beyond its ends: with its upright corners cut by 1, 2 or 3 a plate has room for 2
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void Corners_cut_off_at_the_edges_ends_leave_room(double cut)
+    {
+        Shape part = Prism(12, (cut, 0), (30 - cut, 0), (30, cut), (30, 20), (0, 20), (0, cut));
+        Judged(o => part.Chamfer([Near(part, 15, 0, 12)], 2, o), null);
+        Judged(o => part.Chamfer([Near(part, 15, 0, 12), Near(part, 30, 10 + (cut / 2), 12)], 2, o), null);
+    }
+
+    // The limit is what the face is wide along the edge: at its end where the far corners are cut or rounded, and where a corner's cut leans in over it
+    [Fact]
+    public void Cuts_that_narrow_the_face_along_the_edge()
+    {
+        Shape far = Prism(12, (0, 0), (30, 0), (30, 7), (25, 10), (5, 10), (0, 7));
+        Judged(o => far.Chamfer([Near(far, 15, 0, 12)], 7, o), null);
+        Judged(o => far.Chamfer([Near(far, 15, 0, 12)], 8, o), 7);
+
+        // Cut at 45 degrees, the far corners are the ends' own edges once the ends are taken whole
+        Shape even = Prism(12, (0, 0), (30, 0), (30, 7), (27, 10), (3, 10), (0, 7));
+        Judged(o => even.Chamfer([Near(even, 15, 0, 12)], 8, o), null);
+        Shape leaning = Prism(12, (0, 0), (30, 0), (30, 10), (20, 10), (0, 1));
+        Judged(o => leaning.Chamfer([Near(leaning, 15, 0, 12)], 1, o), null);
+        Judged(o => leaning.Chamfer([Near(leaning, 15, 0, 12)], 2, o), 1);
+    }
+
+    // A tray's wall 4 thick: its opening takes 22 of the 30 of the contact, more than half. With end walls 8 it takes 14, and that's a hole's
+    [Fact]
+    public void An_opening_is_the_faces_end_where_it_takes_more_than_half_the_contact()
+    {
+        foreach ((double end, bool room) in new[] { (4.0, false), (7.49, false), (7.5, true), (7.51, true), (8.0, true) })
+        {
+            Shape tray = Block(0, 0, 0, 30, 20, 12).Cut(Block(end, 4, 4, 30 - end, 16, 13)).Value.Shape;
+            Judged(o => tray.Chamfer([Near(tray, 15, 0, 12)], 4, o), null);
+            Result<ShapeWithHistory<Shape>> made = tray.Chamfer([Near(tray, 15, 0, 12)], 6);
+            Assert.True(made.IsSuccess, made.Error?.Message);
+            Assert.Contains(made.Diagnostics, static d => d.Code == FilletDiagnostics.ThroughWall);
+            Diagnostic[] past = [.. made.Diagnostics.Where(static d => d.Code == FilletDiagnostics.PastFaceEnd && d.Message.Contains("runs out from", StringComparison.Ordinal))];
+            Assert.Equal(room ? 0 : 1, past.Length);
+            Assert.True(room || (past[0].TryGetValue(DiagnosticValue.Limit, out double fits) && Math.Abs(fits - 4) < 1e-6));
+        }
+    }
+
+    // A plate 14 long with a hole centred 8 from the edge. Of radius 3 it never takes more than 6 of the contact; of radius 5 its chord is 7 where
+    // (8 - d)^2 = 25 - 3.5^2
+    [Fact]
+    public void A_hole_has_run_the_face_out_where_its_chord_is_more_than_half_the_contact()
+    {
+        Shape small = Block(0, 0, 0, 14, 20, 12).Cut(Bore(7, 8, 3)).Value.Shape;
+        Judged(o => small.Chamfer([Near(small, 7, 0, 12)], 6, o), null);
+        Judged(o => small.Chamfer([Near(small, 7, 0, 12)], 8, o), null);
+        Shape wide = Block(0, 0, 0, 14, 20, 12).Cut(Bore(7, 8, 5)).Value.Shape;
+        double limit = 8 - Math.Sqrt(25 - (3.5 * 3.5));
+        Judged(o => wide.Chamfer([Near(wide, 7, 0, 12)], limit - 0.01, o), null);
+        Judged(o => wide.Chamfer([Near(wide, 7, 0, 12)], limit + 0.01, o), limit);
+        Judged(o => wide.Chamfer([Near(wide, 7, 0, 12)], 6, o), limit);
+    }
+
+    // Holes in a row are added up: three of radius 3 on 30 take 18 of it through their middles, and two take 12
+    [Fact]
+    public void Holes_in_a_row_are_added_up()
+    {
+        Shape two = Block(0, 0, 0, 30, 20, 12).Cut(Bore(6, 6, 3)).Value.Shape.Cut(Bore(24, 6, 3)).Value.Shape;
+        Judged(o => two.Chamfer([Near(two, 15, 0, 12)], 6, o), null);
+        Shape three = two.Cut(Bore(15, 6, 3)).Value.Shape;
+        Judged(o => three.Chamfer([Near(three, 15, 0, 12)], 6, o), 6 - Math.Sqrt(9 - (2.5 * 2.5)));
+    }
+
+    // A tube's rim is all taken by its bore; an off-centre bore takes a part of the way round
+    [Fact]
+    public void Rims()
+    {
+        static Edge Rim(Shape part) => part.AllEdges().First(static e => e.AllVertices() is [var v] && v.Point.Z > 11 && Math.Abs(Math.Sqrt((v.Point.X * v.Point.X) + (v.Point.Y * v.Point.Y)) - 10) < 1e-6);
+        Shape tube = Solid.Cylinder(10, 12).Value.Shape.Cut(Bore(0, 0, 6)).Value.Shape;
+        Judged(o => tube.Chamfer([Rim(tube)], 3.9, o), null);
+        Judged(o => tube.Chamfer([Rim(tube)], 5, o), 4);
+        Shape eccentric = Solid.Cylinder(10, 12).Value.Shape.Cut(Bore(3, 0, 4)).Value.Shape;
+        Judged(o => eccentric.Chamfer([Rim(eccentric)], 4, o), null);
+    }
+
+    // A plate's rounded corner with a hole or a boss across the corner's centre from it, nowhere near the contact, which is 8.5 about that centre
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void What_lies_across_an_arcs_centre_is_not_beside_it(bool boss)
+    {
+        static Shape Round(Shape plate, double x, double y) => plate.Fuse(Solid.Cylinder(10, 12, new Frame3D(new Point3D(x, y, 0), new Direction3D(0, 0, 1))).Value.Shape).Value.Shape;
+        Shape plate = Round(Round(Round(Round(Block(10, 0, 0, 50, 40, 12).Fuse(Block(0, 10, 0, 60, 30, 12)).Value.Shape, 10, 10), 50, 10), 10, 30), 50, 30);
+        Shape part = boss ? plate.Fuse(Solid.Cylinder(3, 20, new Frame3D(new Point3D(14, 14, 0), new Direction3D(0, 0, 1))).Value.Shape).Value.Shape : plate.Cut(Bore(14, 14, 3)).Value.Shape;
+        double corner = 10 - (10 / Math.Sqrt(2)), taken = 1.5 * 1.5 / 2 * (120 + (2 * Math.PI * (10 - (1.5 / 3))));
+        Judged(o => part.Chamfer([Near(part, corner, corner, 12)], 1.5, o), null, part.IntegrateVolume().Value - taken);
+        Assert.True(part.ChamferDistanceBound([Near(part, corner, corner, 12)]).Value is not { } most || most.Value > 7);
+    }
+
+    // Arcs of 80 to 300 degrees, the face inside or outside, with a hole, a boss or a notch in the arc's end all the way round. What has run out is worked out from
+    // distances to centres alone: the contact is an arc about the same centre, and what of it is on the feature is counted along it
+    [Theory]
+    [InlineData(80)]
+    [InlineData(180)]
+    [InlineData(250)]
+    [InlineData(300)]
+    public void Arcs_with_something_all_the_way_round_them(double degrees)
+    {
+        const int n = 4000;
+        double half = degrees * Math.PI / 360, chord = 10 * Math.Cos(half);
+        Shape disc = Solid.Cylinder(10, 12).Value.Shape.Intersect(Block(chord, -20, -1, 20, 20, 13)).Value.Shape;
+        int room = 0, narrow = 0;
+        var wrong = new List<string>();
+        foreach (bool outer in new[] { true, false })
+        {
+            Shape whole = outer ? disc : Block(-30, -30, 0, 30, 30, 12).Cut(disc).Value.Shape;
+            foreach (double away in outer ? new[] { 0, 4, 6.5 } : new[] { 13.0, 15.5, 18 })
+            {
+                foreach (double radius in new[] { 1.5, 3, 5 })
+                {
+                    for (int turn = 0; turn < (away == 0 ? 1 : 9); turn++)
+                    {
+                        double at = turn * 40 * Math.PI / 180, x = away * Math.Cos(at), y = away * Math.Sin(at);
+                        if (outer ? away + radius > 9.7 || x + radius < chord + 0.3 : away - radius < 10.3)
+                        {
+                            continue;
+                        }
+                        bool notch = outer && x - radius < chord + 0.3;
+                        foreach (bool boss in notch ? new[] { false } : new[] { false, true })
+                        {
+                            Shape part = boss ? whole.Fuse(Solid.Cylinder(radius, 20, new Frame3D(new Point3D(x, y, 0), new Direction3D(0, 0, 1))).Value.Shape).Value.Shape : whole.Cut(Bore(x, y, radius)).Value.Shape;
+                            Edge edge = Near(part, 10, 0, 12, static e => new Kerf.Engine.Topology.Adaptors.EdgeCurveAdaptor(e) is var c && c.GetType() == CurveKind.Circle && Math.Abs(c.Circle().Radius - 10) < 1e-9);
+                            foreach (double d in new[] { 1.5, 4 })
+                            {
+                                double contact = outer ? 10 - d : 10 + d;
+                                double[] off = [.. Enumerable.Range(0, n).Select(k => half * ((2 * (k + 0.5) / n) - 1)).Where(a => !outer || contact * Math.Cos(a) > chord)
+                                    .Select(a => Math.Sqrt(Math.Pow((contact * Math.Cos(a)) - x, 2) + Math.Pow((contact * Math.Sin(a)) - y, 2)) - radius)];
+                                double share = off.Count(static o => o < 0) / Math.Max(1.0, off.Length);
+                                if (off.Length < n / 10 || (notch && share > 0) || Math.Abs(share - 0.5) < 0.02 || Math.Abs(off[0]) < 0.05 || Math.Abs(off[^1]) < 0.05)
+                                {
+                                    continue; // too near a change, or a notch the contact comes to, which other tests are of
+                                }
+                                bool runsOut = share > 0.5 || off[0] < 0 || off[^1] < 0;
+                                (room, narrow) = runsOut ? (room, narrow + 1) : (room + 1, narrow);
+                                Face top = part.AllFaces().First(f => f.AllEdges().Any(e => e.IsSame(edge)));
+                                FilletLimits.Narrow? found = FilletLimits.NarrowFaces(part, [EdgeChamfer.Symmetric(edge, d)], [top], ChamferOptions.Default)?.Narrow;
+                                if (found is not null != runsOut || (found is not null && found.Walled != boss))
+                                {
+                                    wrong.Add($"{(outer ? "outer" : "inner")} {(boss ? "boss" : notch ? "notch" : "hole")} {radius} at {away}, {turn * 40} chamfer {d}: {share:F3} of it off, and {(found is null ? "room" : "none past " + found.Limit)}");
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Assert.True(wrong.Count == 0, $"{wrong.Count} of {room + narrow}: {string.Join("; ", wrong.Take(8))}");
+        Assert.True(room > 40 && narrow > 3, $"{room} with room, {narrow} without");
+    }
+
+    // An edge in two pieces, as the front beside it is, over a hole that takes more than half of the one and less than half of both. The top is one face
+    [Fact]
+    public void An_edge_in_pieces_is_judged_as_one()
+    {
+        Point3D[] points = [new(0, 0, 0), new(12, 0, 0), new(30, 0, 0), new(30, 20, 0), new(0, 20, 0), new(0, 0, 12), new(12, 0, 12), new(30, 0, 12), new(30, 20, 12), new(0, 20, 12)];
+        Plane3D Plane(double x, double y, double z, double nx, double ny, double nz) => new(new Point3D(x, y, z), new Direction3D(nx, ny, nz));
+        Shell shell = Shell.FromPolygons(points, [(Plane(0, 0, 0, 0, 0, -1), [0, 4, 3, 2, 1]), (Plane(0, 0, 12, 0, 0, 1), [5, 6, 7, 8, 9]), (Plane(0, 0, 0, 0, -1, 0), [0, 1, 6, 5]), (Plane(0, 0, 0, 0, -1, 0), [1, 2, 7, 6]),
+                                                       (Plane(30, 0, 0, 1, 0, 0), [2, 3, 8, 7]), (Plane(0, 20, 0, 0, 1, 0), [3, 4, 9, 8]), (Plane(0, 0, 0, -1, 0, 0), [4, 0, 5, 9])]).Value;
+        Shape split = Solid.FromShells([shell]).Value, whole = Block(0, 0, 0, 30, 20, 12);
+        Assert.Equal(7200, split.IntegrateVolume().Value, 1e-9);
+        var raw = new BooleanOptions { Simplify = false };
+        foreach (double radius in new[] { 4.0, 5.9 })
+        {
+            Shape one = whole.Cut(Bore(6, 7, radius)).Value.Shape, two = split.Cut(Bore(6, 7, radius), raw).Value.Shape;
+            Edge[] pieces = [Near(two, 6, 0, 12), Near(two, 21, 0, 12)];
+            Assert.False(pieces[0].IsSame(pieces[1]));
+            Assert.Equal(2, pieces[0].AllVertices().Length);
+            Judged(o => one.Chamfer([Near(one, 15, 0, 12)], 6, o), null);
+            foreach (Edge[] asked in new[] { pieces, [pieces[0]], [pieces[1]] })
+            {
+                Judged(o => two.Chamfer(asked, 6, o), null, one.Chamfer([Near(one, 15, 0, 12)], 6).Value.Shape.IntegrateVolume().Value, 1e-5);
+            }
+        }
+
+        // And one that has run out is said for both
+        Shape wide = split.Cut(Block(2, 5, -1, 28, 9, 13), raw).Value.Shape;
+        Judged(o => wide.Chamfer([Near(wide, 6, 0, 12), Near(wide, 21, 0, 12)], 6, o), 5);
+    }
+
+    // An acute corner has room as far as its sides go, but where the edge there is in pieces the contact may end before the last of them starts, and what is built then stops
+    // short: 451.440 was taken for 462.862, without a word. So it's warned of, and up to there it's as the whole edge's
+    [Theory]
+    [InlineData(20)]
+    [InlineData(30)]
+    [InlineData(45)]
+    public void An_acute_corner_whose_edge_is_in_pieces(double degrees)
+    {
+        double slope = Math.Tan(degrees * Math.PI / 180);
+        Shape whole = Prism(12, (0, 0), (30, 0), (0, 30 * slope));
+        foreach (double[] at in new double[][] { [3], [10], [20], [26], [29], [8, 22], [22, 26] })
+        {
+            Shape part = Prism(12, [(0, 0), .. at.Select(static x => (x, 0.0)), (30, 0), (0, 30 * slope)]);
+            double fits = (30 - at[^1]) * slope;
+            foreach (double d in new[] { 0.4, 0.98 * fits, 1.02 * fits, 5.9 }.Where(d => d < 0.7 * 30 * slope && d < 11))
+            {
+                double right = whole.Chamfer([Near(whole, 15, 0, 12)], d).Value.Shape.IntegrateVolume().Value;
+                foreach (double beside in new[] { at[0] / 2, (30 + at[^1]) / 2 })
+                {
+                    if (d <= fits)
+                    {
+                        Judged(o => part.Chamfer([Near(part, beside, 0, 12)], d, o), null, right, 1e-5);
+                        continue;
+                    }
+                    Result<ShapeWithHistory<Shape>> made = part.Chamfer([Near(part, beside, 0, 12)], d);
+                    if (made.IsSuccess)
+                    {
+                        Diagnostic warning = Assert.Single(made.Diagnostics, static w => w.Code == FilletDiagnostics.PastFaceEnd);
+                        Assert.True(warning.TryGetValue(DiagnosticValue.Limit, out double most));
+                        Assert.Equal(fits, most, 1e-6);
+                    }
+                }
+            }
+        }
+    }
+
+    // A chamfer by two lengths, or an angle, goes on to the edges its edge runs on to with the same length on the same side, and those are judged as well: a top 8 wide to 2
+    // with its front in two pieces, the wide one asked, is as narrow as with the front whole
+    [Theory]
+    [InlineData(4, 3, 0)]
+    [InlineData(3, 4, 0)]
+    [InlineData(4, 0, 40)]
+    [InlineData(1.5, 4, 0)]
+    public void What_a_chamfer_runs_on_to_is_judged_by_its_own_two_lengths(double top, double front, double degrees)
+    {
+        Shape whole = Tapered(8, 2, 12), part = Prism(12, (0, 0), (10, 0), (30, 0), (30, 2), (0, 8));
+        foreach (bool onTop in new[] { true, false })
+        {
+            EdgeChamfer Of(Shape shape, double x)
+            {
+                Edge edge = Near(shape, x, 0, 12);
+                Face on = shape.AllFaces().First(f => f.AllEdges().Any(e => e.IsSame(edge)) && f.AllVertices().All(static v => v.Point.Z > 11) == onTop);
+                return degrees > 0 ? EdgeChamfer.DistanceAngle(edge, top, Angle.FromDegrees(degrees), on) : onTop ? EdgeChamfer.Distances(edge, top, front, on) : EdgeChamfer.Distances(edge, front, top, on);
+            }
+            Result<ShapeWithHistory<Shape>> right = whole.Chamfer([Of(whole, 15)]);
+            Assert.True(right.IsSuccess, right.Error?.Message);
+            Diagnostic? said = right.Diagnostics.SingleOrDefault(static d => d.Code == FilletDiagnostics.PastFaceEnd);
+            Assert.Equal(top > 2, said is not null);
+            Judged(o => part.Chamfer([Of(part, 5)], o), said is null ? null : said.TryGetValue(DiagnosticValue.Limit, out double most) ? most : -1, right.Value.Shape.IntegrateVolume().Value, 1e-5);
+        }
+    }
+
+    // Round a corner, onto a side of the top that a slot leaves 3 wide: the length on the top is what counts there
+    [Theory]
+    [InlineData(4, 2, 3.0)]
+    [InlineData(2, 4, null)]
+    public void What_a_chamfer_runs_on_to_round_a_corner_is_judged_too(double top, double side, double? limit)
+    {
+        Shape plate = Block(0, 0, 0, 30, 40, 12);
+        Shape rounded = plate.Fillet([Near(plate, 30, 0, 6)], 5).Value.Shape.Cut(Block(20, 10, -1, 27, 35, 13)).Value.Shape;
+        Edge edge = Near(rounded, 12.5, 0, 12);
+        Face on = rounded.AllFaces().First(f => f.AllEdges().Any(e => e.IsSame(edge)) && f.AllVertices().All(static v => v.Point.Z > 11));
+        Judged(o => rounded.Chamfer([EdgeChamfer.Distances(edge, top, side, on)], o), limit);
+    }
+
+    // Two chamfers that face each other on one face: 8 wide at one end and 2 at the other, they meet at the narrow end past about 1
+    [Fact]
+    public void Chamfers_that_pass_each_other_on_a_face_have_run_it_out()
+    {
+        Shape part = Tapered(8, 2, 12);
+        Edge[] both = [Near(part, 15, 0, 12), Near(part, 15, 5, 12)];
+        Judged(o => part.Chamfer(both, 0.9, o), null);
+
+        // The far edge leans by atan(1 / 5): its contact is d / cos of that from it, along the way across at the near end
+        double limit = 2 / (1 + Math.Sqrt(1.04));
+        Judged(o => part.Chamfer(both, 1.5, o), limit);
+        Shape even = Tapered(10, 10, 12);
+        Judged(o => even.Chamfer([Near(even, 15, 0, 12), Near(even, 15, 10, 12)], 5, o), null);
+    }
+
+    // A rib's foot and a hole's rim 2 apart, level with the rib's end: at more than 1 their contacts cross on the flat, but the foot's chamfer ends at its corner's, before
+    // it comes to the rim's, and each is as it is alone (decision 88712). That's not a face that has run out
+    [Theory]
+    [InlineData(1.01)]
+    [InlineData(1.1)]
+    public void A_foot_and_a_rim_that_cross_on_the_flat_between_them_have_not_run_it_out(double d)
+    {
+        Shape plate = Block(0, 0, 0, 40, 30, 10).Fuse(Block(5, 0, 9, 15, 10, 16)).Value.Shape.Cut(Bore(19, 10, 2)).Value.Shape;
+        Edge rim = plate.AllEdges().First(static e => e.AllVertices() is [var v] && Math.Abs(v.Point.Z - 10) < 1e-9);
+        Edge[] edges = [Near(plate, 15, 5, 10), Near(plate, 10, 10, 10), Near(plate, 15, 10, 13), rim];
+        Face on = plate.AllFaces().First(f => f.AllEdges().Any(e => e.IsSame(rim)) && f.AllVertices().All(static v => Math.Abs(v.Point.Z - 10) < 1e-9));
+        Assert.Null(FilletLimits.NarrowFaces(plate, [.. edges.Select(e => EdgeChamfer.Symmetric(e, d))], [.. edges.Select(_ => on)], ChamferOptions.Default)?.Narrow);
+    }
+
+    // A tab 2 wide at its top, 4 high, on a bar, its front's whole rim chamfered: the tab's sides close up at the top's contact at d where
+    // 2 + d = 2 d sqrt(1.25), at the golden ratio, though nearer the tab's end the sides' contacts would cross at 2 / sqrt(5). Without the top's edge they do
+    [Fact]
+    public void Chamfers_round_a_tab_have_room_till_its_sides_meet_short_of_its_ends()
+    {
+        Shape tab = Prism(5, (0, 0), (20, 0), (20, 4), (13, 4), (11, 8), (9, 8), (7, 4), (0, 4));
+        Edge[] rim = [.. tab.AllEdges().Where(static e => e.AllVertices().All(static v => v.Point.Z > 4.9))];
+        Judged(o => tab.Chamfer(rim, 1.6, o), null, 417.692665);
+        Edge[] sides = [Near(tab, 12, 6, 5), Near(tab, 8, 6, 5)];
+        Judged(o => tab.Chamfer(sides, 0.89, o), null);
+    }
+}
