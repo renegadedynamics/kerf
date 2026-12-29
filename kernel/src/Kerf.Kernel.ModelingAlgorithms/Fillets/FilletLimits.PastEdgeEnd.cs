@@ -3,6 +3,7 @@
 using Kerf.Engine.Extrema;
 using Kerf.Engine.Fillets;
 using Kerf.Engine.Fillets.Api;
+using Kerf.Engine.Geometry;
 using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Adaptors;
 using Kerf.Engine.Topology.Brep;
@@ -35,6 +36,161 @@ internal static partial class FilletLimits
                     .WithShapes([end.Edge, .. end.Walls]);
             }
         }
+    }
+
+    /// <summary>
+    /// What is said of a blend that went on past an end of its edge into the rest of that edge, which wasn't asked for (decision 95008): a notch breaks an
+    /// edge in two, and one it is shallower than goes on behind it. An edge between the same two surfaces as one asked for that lost a point past that one's
+    /// end is the rest of it, if it turns the same way: where two blocks meet at a corner,
+    /// one's edge may go on as an inside edge of the other. The points another edge asked for reaches are that one's to take. A failure where a face of the
+    /// rest is gone whole, else a warning.
+    /// </summary>
+    private static Diagnostic? TakesTheRest(Shape shape, Shape result, Made made, Neighbours neighbours, Asked blend)
+    {
+        const int samples = 16;
+        var kept = new HashSet<Shape>(result.AllEdges().Select(static e => (Shape)e), ShapeHasher.Instance);
+        kept.UnionWith(blend.Reaches.Select(static r => (Shape)r.Edge));
+        foreach (Edge edge in shape.AllEdges().Where(e => !kept.Contains(e) && !Tool.Degenerated(e)))
+        {
+            Cancellation.ThrowIfRequested();
+            if (neighbours.Faces(edge) is not [var one, var other])
+            {
+                continue;
+            }
+            if (Turn(neighbours, edge) is var turn && turn == 0)
+            {
+                continue;
+            }
+            (Edge Edge, double Reach)[] same = [.. blend.Reaches.Where(r => !Tool.Degenerated(r.Edge) && Turn(neighbours, r.Edge) == turn && neighbours.Faces(r.Edge) is [var a, var b]
+                && ((OneGround(neighbours, a, one) && OneGround(neighbours, b, other)) || (OneGround(neighbours, a, other) && OneGround(neighbours, b, one))))];
+            if (same.Length == 0)
+            {
+                continue;
+            }
+            Tool.Range(edge, out double first, out double last);
+            var curve = new EdgeCurveAdaptor(edge);
+            double near = 10 * Tolerance + Tool.Tolerance(edge);
+            for (int i = 1; i < samples; i++)
+            {
+                Point3D at = curve.Value(first + (last - first) * i / samples);
+                if (!same.Any(r => PastItsEnd(r.Edge, at)) || blend.Reaches.Any(r => !same.Any(s => s.Edge.IsSame(r.Edge)) && Distance(at, r.Edge) <= r.Reach)
+                    || made.State(new Spot(one, at, near)) is not (Containment.Out or Containment.In) || made.State(new Spot(other, at, near)) == Containment.On)
+                {
+                    continue;
+                }
+                string start = $"The {blend.What} with a {SizeName(blend)} of {blend.Largest:G6} on {Edges(blend.Edges)} goes on past the end of {(blend.Edges.Length == 1 ? "the edge" : "one")}";
+                Face[] gone = [.. new[] { one, other }.Where(f => !same.Any(s => neighbours.Faces(s.Edge).Any(g => g.IsSame(f))) && !made.Left(f).Any())];
+                return gone.Length > 0
+                    ? Diagnostic.Error(FilletDiagnostics.ReachesFeature, $"{start}, and would take the whole of a face there, at {At(at)}. A smaller {SizeName(blend)} may keep clear of it.")
+                        .WithShapes([.. blend.Edges.Select(static e => (Shape)e), gone[0]])
+                    : Diagnostic.Warning(FilletDiagnostics.PastEdgeEnd, $"{start}, and {(turn < 0 ? "takes from" : "fills in")} the rest of that edge too, at {At(at)}, which wasn't asked for: "
+                        + $"more is changed than along the edge's own length. A smaller {SizeName(blend)} may stop at its end.")
+                        .WithShapes([.. blend.Edges.Select(static e => (Shape)e), edge]);
+            }
+        }
+        return null;
+
+        bool PastItsEnd(Edge asked, in Point3D at) => Nearest(asked, new EdgeCurveAdaptor(asked), at) is var nearest
+            && asked.AllVertices() is { Length: 2 } ends && ends.Any(v => Tool.Pnt(v).DistanceTo(nearest) <= 10 * Tolerance + Tool.Tolerance(v));
+    }
+
+    // One face, or two on one surface, as a notch leaves of a face it goes right across
+    private static bool OneGround(Neighbours neighbours, Face a, Face b) => a.IsSame(b)
+        || (Tool.Surface(a, out _) is { } && Placed(a) is var x && Placed(b) is var y && ReferenceEquals(x.Surface, y.Surface) && x.At.Equals(y.At))
+        || (neighbours.Normal(a) is { } n && neighbours.Normal(b) is { } m && n.AngleRadiansTo(m) <= 1e-9
+            && Math.Abs(new Vector3D(Tool.Pnt(a.AllVertices()[0]), Tool.Pnt(b.AllVertices()[0])).Dot(new Vector3D(n))) <= 10 * Tolerance);
+
+    /// <summary>
+    /// Whether a point is of a notch in a circle at the end of an arc asked for (decision 95009), as of a keyway in a shaft's rim: the walls the arcs on its
+    /// two sides end at look out at each other over it, and the point's face is one of those walls, one smooth from them, or the floor they stand on. Nothing
+    /// there is past an end where both arcs were asked for, nor as far as the middle where one was: whether the other arc lost any of itself is asked by
+    /// <see cref="TakesTheRest"/>. An arc's end that was closed by a patch is one the blend's own face doesn't come to, and its result may be wrong there: it's still said.
+    /// </summary>
+    private static bool InANotch(Shape shape, ShapeHistory history, Neighbours neighbours, Wedge[] wedges, Shape on, in Point3D at)
+    {
+        RimEnd[] asked = [.. wedges.Where(static w => w.Turn < 0).SelectMany(static w => RimEnds(w.Edge))];
+        if (asked.Length == 0)
+        {
+            return false;
+        }
+        var blended = new HashSet<Shape>(wedges.Select(static w => (Shape)w.Edge), ShapeHasher.Instance);
+        RimEnd[] others = [.. asked, .. shape.AllEdges().Where(e => !blended.Contains(e)).SelectMany(RimEnds)];
+        foreach (RimEnd end in asked)
+        {
+            // The next arc's end round from this one, which may be the same arc's other
+            RimEnd? next = others.Where(o => end.Faces(o) && (o.Edge.IsSame(end.Edge) || SameGrounds(o.Edge, end.Edge))).MinBy(o => end.To(o.At));
+            if (next is null || end.At.DistanceTo(next.At) <= 100 * Tolerance || Patched(end) || Patched(next))
+            {
+                continue;
+            }
+            // How far over the notch, from 0 at this end to 1 at the other. Its walls may lean back under the rim, so half as much again is let by at both
+            var over = new Vector3D(end.At, next.At);
+            double along = new Vector3D(end.At, at).Dot(over) / over.Dot(over);
+            if (along < -0.5 || along > (blended.Contains(next.Edge) ? 1.5 : 0.5) || Walls(end) is not { } one || Walls(next) is not { } two)
+            {
+                continue;
+            }
+            // Walls that run into each other are the floor too, and what meets them stands on it
+            if (one.Contains(on) || two.Contains(on) || (!one.Overlaps(two) && Meets(one) && Meets(two)))
+            {
+                return true;
+            }
+        }
+        return false;
+
+        bool Patched(RimEnd end) => history.Generated(end.Vertex).Any(static g => g.Type == ShapeKind.Face);
+
+        bool SameGrounds(Edge a, Edge b) => neighbours.Faces(a) is [var a0, var a1] && neighbours.Faces(b) is [var b0, var b1]
+            && ((OneGround(neighbours, a0, b0) && OneGround(neighbours, a1, b1)) || (OneGround(neighbours, a0, b1) && OneGround(neighbours, a1, b0)));
+
+        // The walls an arc ends at and what is smooth from them, if they all look out of its end; one that looks back at the arc is of something in its way
+        HashSet<Shape>? Walls(RimEnd end)
+        {
+            Face[] walls = [.. neighbours.Faces(end.Vertex).Where(f => !neighbours.Faces(end.Edge).Any(s => s.IsSame(f)))];
+            return walls.Length > 0 && walls.All(f => Foot(SurfaceOf(f), end.At, out _, out _, out Vector3D up) && Outward(f, up).Dot(end.Out) > Stop.Leaves)
+                ? new HashSet<Shape>(walls.SelectMany(f => SmoothFrom(neighbours, f)), ShapeHasher.Instance) : null;
+        }
+
+        // Whether walls stand on the point's face, or on another piece of it, as something in the notch may break its floor in two
+        bool Meets(HashSet<Shape> walls)
+        {
+            Face floor = ShapeCasts.Face(on);
+            return walls.SelectMany(w => neighbours.Edges(ShapeCasts.Face(w))).SelectMany(e => neighbours.Faces(e)).Any(f => !walls.Contains(f) && OneGround(neighbours, f, floor));
+        }
+
+        static IEnumerable<RimEnd> RimEnds(Edge edge)
+        {
+            if (Tool.Degenerated(edge) || edge.AllVertices().ToArray() is not [var a, var b] || a.IsSame(b) || new EdgeCurveAdaptor(edge) is var curve && curve.GetType() != CurveKind.Circle)
+            {
+                yield break;
+            }
+            Tool.Range(edge, out double first, out double last);
+            foreach ((double t, int way) in new[] { (first, -1), (last, 1) })
+            {
+                curve.D1(t, out Point3D end, out Vector3D along);
+                yield return new RimEnd(edge, (Tool.Pnt(a) - end).Magnitude <= (Tool.Pnt(b) - end).Magnitude ? a : b, curve.Circle(), end, way, way / along.Magnitude * along);
+            }
+        }
+    }
+
+    // An end of an arc: which way round its circle leads out of it, and the direction it does there
+    private sealed record RimEnd(Edge Edge, Kerf.Topology.Vertex Vertex, Circle3D Circle, Point3D At, int Way, Vector3D Out)
+    {
+        private Vector3D Axis => new(Circle.Axis.Direction);
+
+        // Whether another is of the same circle, and leads out the other way round
+        public bool Faces(RimEnd other) => other.Way * Math.Sign(other.Axis.Dot(Axis)) == -Way && Math.Abs(other.Circle.Radius - Circle.Radius) <= Near
+            && (other.Circle.Origin - Circle.Origin).Magnitude <= Near && other.Axis.Cross(Axis).Magnitude * Circle.Radius <= Near;
+
+        // How far round from here, out of the arc, to a point
+        public double To(in Point3D point)
+        {
+            double round = Way * (ElCLib.Parameter(Circle, point) - ElCLib.Parameter(Circle, At));
+            round -= 2 * Math.PI * Math.Floor(round / (2 * Math.PI));
+            return round * Circle.Radius <= Near || (2 * Math.PI - round) * Circle.Radius <= Near ? 0 : round;
+        }
+
+        private double Near => 10 * Tolerance + Tool.Tolerance(Edge);
     }
 
     // A corner on the wall is as near it as the chamfer's own tolerance; past it by less isn't said

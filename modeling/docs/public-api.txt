@@ -1123,6 +1123,7 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode ExtentSampled { get; }
   public static DiagnosticCode ExtrudeFailed { get; }
   public static DiagnosticCode FaceFailed { get; }
+  public static DiagnosticCode FaceNotSplit { get; }
   public static DiagnosticCode FilletFailed { get; }
   public static DiagnosticCode FilletInterrupted { get; }
   public static DiagnosticCode ForeignSelection { get; }
@@ -1459,6 +1460,7 @@ public static class Kerf.Modeling.Operations
   public static Result<Part> Split(IEnumerable<Part> shapes, IShape2D tool, Keep keep = Keep.Top)
   public static Result<Part> Split(Part shape, Frame3D plane, Keep keep = Keep.Top)
   public static Result<Part> Split(Part shape, IShape2D tool, Keep keep = Keep.Top)
+  public static Result<Part> SplitFaces(Part target, IEnumerable<Face> faces, IShape by)
   public static Result<Part> Thicken(IEnumerable<IShape> faces, double amount, ModelThickenOptions? options = default)
   public static Result<Part> Thicken(IShape sheet, double amount, ModelThickenOptions? options = default)
   public static Result<Part> Thicken<T>(IEnumerable<T> faces, double amount, ModelThickenOptions? options = default) where T : struct, IShape
@@ -1470,6 +1472,7 @@ public static class Kerf.Modeling.Operations
   public static Result<Sketch> Chamfer(Sketch target, IEnumerable<Vertex> vertices, double distance, double secondDistance, Edge? reference = default)
   public static Result<Sketch> ConvexHull(Edge edge)
   public static Result<Sketch> ConvexHull(IEnumerable<Edge> edges)
+  public static Result<Sketch> ExtendSheet(Sketch sheet, Edge edge, double distance)
   public static Result<Sketch> FillOutline(IEnumerable<IShape> edges)
   public static Result<Sketch> FillOutline(IShape edges)
   public static Result<Sketch> FillOutline<T>(IEnumerable<T> edges) where T : struct, IShape
@@ -1487,9 +1490,12 @@ public static class Kerf.Modeling.Operations
   public static Result<Sketch> Split(IEnumerable<Sketch> shapes, IShape2D tool, Keep keep = Keep.Top)
   public static Result<Sketch> Split(Sketch shape, Frame3D plane, Keep keep = Keep.Top)
   public static Result<Sketch> Split(Sketch shape, IShape2D tool, Keep keep = Keep.Top)
+  public static Result<Sketch> SplitFaces(Sketch target, IEnumerable<Face> faces, IShape by)
   public static Result<Sketch> Trace(IEnumerable<IShape> lines, double lineWidth = 1)
   public static Result<Sketch> Trace(IShape lines, double lineWidth = 1)
   public static Result<Sketch> Trace<T>(IEnumerable<T> lines, double lineWidth = 1) where T : struct, IShape
+  public static Result<Sketch> UntrimFace(Face face, IEnumerable<Edge>? holes = default)
+  public static Result<Sketch> UntrimFace(Sketch sheet, Face face, IEnumerable<Edge>? holes = default)
   public static Result<Swept<ModelShape>> Sweep(IEnumerable<IShape> sections, IEnumerable<Edge> path, ModelSweepOptions? options = default)
   public static Result<Swept<ModelShape>> Sweep(IEnumerable<IShape> sections, IShape1D path, ModelSweepOptions? options = default)
   public static Result<Swept<ModelShape>> Sweep(IShape section, IEnumerable<Edge> path, ModelSweepOptions? options = default)

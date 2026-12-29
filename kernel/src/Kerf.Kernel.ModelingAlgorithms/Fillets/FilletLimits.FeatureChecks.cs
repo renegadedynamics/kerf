@@ -156,9 +156,10 @@ internal static partial class FilletLimits
     /// rim of a hole that is cut through the round touches one of the two and the feature, and doesn't pass; against a pin beside a convex edge
     /// it does, as that stands (decision 86105), if the faces it left meet. False says only that it isn't known (decision 86107).
     /// Beside another round it's held to a distance given (within) and not to what ChFi3d fits, as the ball just gone on up that round is less
-    /// off than that (decision 87103).
+    /// off than that (decision 87103). The hollows whose rim a ball rests on are added to a list given (decision 95007): where the ball is off the face
+    /// by no more than is allowed it only grazes the rim, and none is.
     /// </summary>
-    private static bool Rolled(Shape shape, Shape made, List<Feature> features, Neighbours neighbours, Asked blend, double? within)
+    private static bool Rolled(Shape shape, Shape made, List<Feature> features, Neighbours neighbours, Asked blend, double? within, List<Feature>? hollows = null)
     {
         if (blend.Size is not { } radius || blend.ReachesOf is not RoundKind kind)
         {
@@ -315,10 +316,17 @@ internal static partial class FilletLimits
 
             // Or it came to rest against what stands beside a convex edge, or a hollow beside a concave one, for which no other answer is known
             // (decisions 3186 and 86105): not on a foot that slopes or is rounded, as the ball rests above it
-            bool rests = features.Any(f => f.Volume > 0 == roll.Turn < 0 && f.Leaning.Count == 0
-                && f.Feet.Any(x => x.Support.IsSame(narrow) && Ends(x.Foot).Any(e => Rests(e))));
-            rested |= rests;
-            return rests;
+            if (features.Find(f => f.Volume > 0 == roll.Turn < 0 && f.Leaning.Count == 0
+                && f.Feet.Any(x => x.Support.IsSame(narrow) && Ends(x.Foot).Any(e => Rests(e)))) is not { } on)
+            {
+                return false;
+            }
+            rested = true;
+            if (on.Volume < 0 && hollows?.Contains(on) == false)
+            {
+                hollows.Add(on);
+            }
+            return true;
 
             bool Rests((Edge Edge, BoundingBox Box) e) => e.Box.Contains(center) && Distance(center, e.Edge) <= radius + allowed
                 && made.AllEdges().Any(own => !Tool.Degenerated(own) && Distance(Along(own).ElementAt(16), e.Edge) <= allowed);

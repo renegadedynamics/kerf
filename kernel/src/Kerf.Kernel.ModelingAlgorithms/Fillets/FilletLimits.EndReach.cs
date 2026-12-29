@@ -68,6 +68,41 @@ internal static partial class FilletLimits
         return nearest;
     }
 
+    /// <summary>How near a wall comes to the foot of a round boss, where the wall stands on the boss's flat, all round it, within the blend's reach;
+    /// else null. ChFi3d brings its ball to rest on the wall's foot there, and leaves less than the blend, valid (decision 88718).</summary>
+    /// <param name="shape">The shape.</param>
+    /// <param name="chain">Every edge blended.</param>
+    /// <param name="size">The radius, or the longest length.</param>
+    /// <param name="chamfer">Whether the size is a length along the faces.</param>
+    public static double? WallWithinReach(Shape shape, IReadOnlyList<Edge> chain, double size, bool chamfer)
+    {
+        if (!chain.Any(static e => !Tool.Degenerated(e) && new EdgeCurveAdaptor(e).GetType() == CurveKind.Circle))
+        {
+            return null;
+        }
+        var neighbours = new Neighbours(shape);
+        double? nearest = null;
+        foreach (Edge foot in chain)
+        {
+            if (Tool.Degenerated(foot) || new EdgeCurveAdaptor(foot).GetType() != CurveKind.Circle || neighbours.Faces(foot) is not { Count: 2 } faces || !IsConcave(neighbours, foot))
+            {
+                continue;
+            }
+            foreach (Face flat in faces.Where(f => neighbours.Normal(f) is not null))
+            {
+                foreach (Edge wall in Kerf.Engine.Topology.Tools.BrepTools.OuterWire(flat).AllEdges())
+                {
+                    if (!Tool.Degenerated(wall) && !chain.Any(e => e.IsSame(wall)) && neighbours.Faces(wall).Count == 2 && IsConcave(neighbours, wall)
+                        && Gap(wall, foot) is { } gap && gap > Tolerance && gap < Reach(neighbours, foot, size, chamfer) - Tolerance)
+                    {
+                        nearest = Math.Min(nearest ?? double.PositiveInfinity, gap);
+                    }
+                }
+            }
+        }
+        return nearest;
+    }
+
     // How far a blend's contact is from its edge, at the most: a chamfer's length, or what the angle between the faces makes of the radius
     private static double Reach(Neighbours neighbours, Edge edge, double size, bool chamfer)
     {

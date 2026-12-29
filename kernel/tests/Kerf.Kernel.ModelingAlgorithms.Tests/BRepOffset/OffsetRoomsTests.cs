@@ -244,7 +244,9 @@ public class OffsetRoomsTests
     {
         Result<ShapeWithHistory<Shape>> moved = part.AsShape().Offset(-t, With(JoinKind.Intersection)), hollow = part.AsShape().ThickSolid([], -t, With(JoinKind.Intersection));
         IsRight(moved, whole, 1e-3);
-        IsRight(hollow, closed, 2e-3 + 1e-7 * closed);
+        // With nothing open the kernel's thick solid is the room alone
+        IsRight(hollow, whole, 1e-3);
+        Assert.Equal(closed, part.AsShape().IntegrateVolumeOrThrow() / cubed - whole, 2e-3 + 1e-7 * closed);
 
         void IsRight(Result<ShapeWithHistory<Shape>> made, double right, double within)
         {
@@ -253,6 +255,17 @@ public class OffsetRoomsTests
                 double volume = made.Value.Shape.IntegrateVolumeOrThrow() / cubed;
                 Assert.True(Math.Abs(volume - right) <= within, $"{volume:F5} for {right:F5}, t {t}: {string.Join("; ", made.Diagnostics.Select(static d => d.Code + " " + d.Message))}");
             }
+        }
+    }
+
+    // As on the shaft, with a wide flat bar a little thicker than two walls, a hole across it
+    [Fact]
+    public void A_loose_recorded_tolerance_hides_no_room_in_a_flat_bar()
+    {
+        Shape bar = Box(-10, -30, 0, 10, 30, 6.06).Cut(Solid.Cylinder(1.8, 40, new Frame3D(new Point3D(-20, 0, 3.03), Direction3D.UnitX, Direction3D.UnitY)).Value.Shape).Value.Shape;
+        foreach (double loose in new[] { 1e-7, 1e-3, 0.01, 0.05 })
+        {
+            RightOrRefused(One(new Kerf.Engine.Healing.Fixes.ShapeToleranceFixer().WithTolerance(One(bar).AsShape(), loose)), 3, 1, 37.29605, 7031.12875);
         }
     }
 

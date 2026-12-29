@@ -282,7 +282,7 @@ public static partial class Shape3DExtensions
 
         /// <summary>
         /// The largest fillet radius the edgeItems take without cutting through a wall beside them or running past the end of a face beside
-        /// them (which build, with a warning): for straight edgeItems between planes and circles between planes, cylinders and cones, what the geometry gives, if that can be
+        /// them, or leaving an arc in a straight line past its end (which build, with a warning): for straight edgeItems between planes and circles between planes, cylinders and cones, what the geometry gives, if that can be
         /// built, or else that less what the shape's tolerance there needs, if that can; otherwise found by a binary search to within
         /// <paramref name="tolerance"/>, which doesn't try what the geometry says can't fit. It can be more than the size that keeps clear
         /// of a boss beside the edges, where the round can rest against the boss's foot.
@@ -312,7 +312,7 @@ public static partial class Shape3DExtensions
 
         /// <summary>
         /// The largest chamfer length the edgeItems take, as one length on both faces, without cutting through a wall beside them or running
-        /// past the end of a face beside them (which build, with a warning): what the geometry gives (the tightest convex arc
+        /// past the end of a face beside them, or leaving an arc in a straight line past its end (which build, with a warning): what the geometry gives (the tightest convex arc
         /// in a face beside them, or the width of a face beside straight edgeItems and rims), if that can be built, or else that less what
         /// the shape's tolerance there needs, if that can (an arc's radius, where the edge closes to a point, less twice its tolerance);
         /// otherwise found by the same binary search as <c>FindMaximumFilletRadius</c>, to within <paramref name="tolerance"/> (null for
@@ -425,7 +425,8 @@ public static partial class Shape3DExtensions
                 var solid = Failures.Get(Solid.FromShells(thickness > 0 ? [.. made1, .. own] : [.. own, .. made1], checkResult: false), () => "solid");
                 // The kernel's repair can leave the two shells apart, not one solid: where a rounding's radius is the thickness itself, its
                 // offset is a face of no width
-                if (!(solid.IsValid ? (Shape)solid : Failures.Uncarried(() => TopoUtil.Fix(solid))).TryAs(out Solid whole))
+                var isSound = solid.IsValid;
+                if (!(isSound ? (Shape)solid : Failures.Uncarried(() => TopoUtil.Fix(solid))).TryAs(out Solid whole))
                     throw Failures.Expected(ModelingDiagnostics.OffsetFailed,
                         $"The hollow solid couldn't be built: its inner and outer sides don't bound one solid. Where the thickness is the radius of a rounding, one a little more or less than {Formatting.Number(Math.Abs(thickness))} may work.");
                 // An offset whose sides miss one another can be closed inside out, and pass every other check: outwards the wall's volume
@@ -435,6 +436,9 @@ public static partial class Shape3DExtensions
                     throw Failures.Expected(ModelingDiagnostics.OffsetFailed,
                         $"The hollow solid is wrong: it came out inside out, with a volume of {Formatting.Number(volume)}. " + OtherJoin(target, faceList.Count > 0, join, "An alternative kind may resolve this error."),
                         shapes: [whole]);
+                // The repair can cut an edge short of the faces it bounds and give it a tolerance that hides it (kernel decision 89901)
+                if (!isSound && OffsetVolumes.Check(target, thickness, join, whole, "The hollow solid", isWall: true) is { IsError: true } wrong)
+                    throw Failures.Failed([wrong, .. made.Diagnostics]);
                 return Refereed(target, Failures.Valid(whole, "The hollow solid", OtherJoin(target, faceList.Count > 0, join, "An alternative kind may resolve this error.")), thickness, join, faceList, check, bend);
             });
 
@@ -793,7 +797,7 @@ public static partial class Shape3DExtensions
     // Whether a fillet or chamfer of a size fits, for the largest one's search: built, and not by cutting through a wall beside its
     // edges or running past the end of a face beside them, which build only with a warning (lane FF; decisions 3179 and 3183). Before them the search took the shelled box's whole side, 42, as the largest round of its 2 mm wall's edge
     private static bool Fits<T>(Result<T> made) =>
-        made.IsSuccess && !made.Diagnostics.Any(d => d.Code == FilletDiagnostics.ThroughWall || d.Code == FilletDiagnostics.PastFaceEnd);
+        made.IsSuccess && !made.Diagnostics.Any(d => d.Code == FilletDiagnostics.ThroughWall || d.Code == FilletDiagnostics.PastFaceEnd || d.Code == FilletDiagnostics.PastArcEnd);
 
     private static string? TooLargeMessage(System.Collections.Immutable.ImmutableArray<Diagnostic> diagnostics) =>
         diagnostics.FirstOrDefault(d => d.Code == FilletDiagnostics.TooLarge)?.Message;

@@ -693,6 +693,9 @@ internal static partial class FilletLimits
 
         /// <summary>Whether it was built one kind after the other because the rounds overlap (decision 88712).</summary>
         public bool OneByOne { get; set; }
+
+        // Built flush with an opening, on nothing past it (decision 88715)
+        public bool Flush { get; set; }
     }
 
     // One chain's round to measure: its radius over the chain's stations, and what it is called

@@ -289,11 +289,11 @@ public static partial class OffsetOperations
         {
             return Result<ShapeWithHistory<T>>.Failure([unsettled]);
         }
-        // One whose faces are further apart at a corner than the distance itself isn't made at all, whichever check it passed (decision 89303). Not a corner the input had so
-        if (options.CheckResult && made.TryGetValue(out ShapeWithHistory<T>? whole) && Math.Max(Math.Abs(distance), input.AllVertices().Select(static v => Engine.Topology.Brep.Tool.Tolerance(v)).Append(0).Max()) is var most
-            && OffsetRooms.Gaping(whole.Shape.AsShape(), most, Math.Abs(distance), what) is { } gaping)
+        // Decision 89901: whichever way it was made, and whichever check it passed. A plain failure, as Kerf.Modeling would repair an invalid result, and the
+        // repair leaves the gap
+        if (options.CheckResult && made.TryGetValue(out ShapeWithHistory<T>? whole) && OffsetSeams.Parted(input, whole.Shape.AsShape(), distance, what) is { } parted)
         {
-            return Result<ShapeWithHistory<T>>.Invalid(whole, gaping, made.Diagnostics);
+            return Result<ShapeWithHistory<T>>.Failure([parted, .. made.Diagnostics]);
         }
         // Decision 89307: a wall of several solids says so every time, whichever way it was made
         if (isWall && openings.Length > 0 && made.TryGetValue(out ShapeWithHistory<T>? walls) && walls.Shape.AsShape().AllSolids().Length is var solids && solids > Math.Max(1, input.AllSolids().Length))

@@ -83,6 +83,48 @@ public class HollowOpeningTests
         Assert.True(made.IsFailure || Math.Abs(made.Value.Volume - part.Volume) < 1e-6, made.IsFailure ? "" : $"{made.Value.Volume - part.Volume}");
     }
 
+    // Walls so thick that little room is left, rooms counted by another hand: two counterbores side by side, a T-slot open at one side, and two
+    // holes that cross. The first two lose a room by the engine's own way, and are refused or right; the last is made
+    [Fact]
+    public void A_small_room_between_thick_walls_is_there_or_the_hollow_is_refused()
+    {
+        var bored = Block(0, 0, 0, 39, 39, 20);
+        foreach (var (x, deep) in new[] { (11.7, 4.5), (27.3, 5.0) })
+            bored = bored - Placement.Translation(x, 19.5, 10) * new Cylinder(3.5, 40) - Placement.Translation(x, 19.5, 30 - deep) * new Cylinder(7, 20);
+        AssertRooms(bored, 8, JoinKind.Arc, 39.12, mayRefuse: true);
+        var slotted = Block(0, 0, 0, 47.5, 32.5, 24.5) - Block(20.75, -1, 20.5, 26.75, 34, 26) - Block(17, -1, 15, 30.5, 34, 20.5)
+            - Placement.Translation(23.75, 16.25, 24.5 / 3) * Placement.Rotation(y: Angle.FromDegrees(90)) * new Cylinder(2, 200);
+        AssertRooms(slotted, 7.6, JoinKind.Arc, 151.69, mayRefuse: true, Flat(slotted, 'x', 17, 1));
+        var crossed = Block(0, 0, 0, 42.5, 39.5, 16.5) - Placement.Translation(0, 19.75, 8.25) * Placement.Rotation(y: Angle.FromDegrees(90)) * new Cylinder(2.5, 200)
+            - Placement.Translation(21.25, 20.25, 8.25) * new Cylinder(2.5, 40);
+        Assert.Equal(26620.2661, crossed.Volume, 1e-3);
+        AssertRooms(crossed, 7.2, JoinKind.Intersection, 334.021, mayRefuse: false);
+    }
+
+    private static void AssertRooms(Part part, double t, JoinKind join, double rooms, bool mayRefuse, params Face[] openings)
+    {
+        var made = Hollow(part, -t, new ModelOffsetOptions { Openings = [.. openings], Join = join });
+        Assert.True(mayRefuse || made.IsSuccess, made.Error?.Message);
+        if (made.IsSuccess)
+            Assert.Equal(part.Volume - rooms, made.Value.Volume, 0.01);
+    }
+
+    // A block walled outwards, a half round notch in one side of its top, its rim rounded, and beside it a round pocket: the engine filled the notch,
+    // and gave 10749.334. Open at an end, it is the same less that end's slab
+    [Theory]
+    [InlineData(false, 10720.690)]
+    [InlineData(true, 9101.190)]
+    public void A_notch_with_a_round_rim_walled_outwards_is_not_filled(bool open, double right)
+    {
+        Part Sunk(double y) => (Part)(Placement.Translation(10.5, y, 34) * new Cylinder(3, 3));
+        var notched = Block(0, 0, 0, 33, 16.5, 35.5) - Sunk(0);
+        notched = Fillet(notched, notched.Edges().Where(e => e.GeometryKind == GeometryKind.Circle && Math.Abs(e.Center().Z - 35.5) < 1e-6), 0.5).Value;
+        var part = notched - Sunk(7);
+        Assert.Equal(19201.991, part.Volume, 0.01);
+        var made = Hollow(part, 2, new ModelOffsetOptions { Openings = open ? [Flat(part, 'x', 33, 1)] : [], Join = JoinKind.Intersection });
+        Assert.True(made.IsFailure || Math.Abs(made.Value.Volume - right) < 0.01, made.IsFailure ? "" : $"{made.Value.Volume}");
+    }
+
     // A block 60 x 40 x 30, pockets sunk in its top
     private static Part Pocketed(double depth, params (double X0, double X1)[] pockets) =>
         pockets.Aggregate(Block(0, 0, 0, 60, 40, 30), (block, at) => block - Block(at.X0, 12, 30 - depth, at.X1, 28, 31));
@@ -382,7 +424,7 @@ public class HollowOpeningTests
         else
         {
             Assert.Equal(15, apart);
-            Assert.StartsWith("offset.", made.Error!.Code.Value);
+            Assert.True(made.Error!.Code.Value is "kerf.invalid-result" || made.Error.Code.Value.StartsWith("offset.", StringComparison.Ordinal), made.Error.Message);
         }
     }
 }

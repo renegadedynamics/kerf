@@ -138,7 +138,9 @@ internal static partial class FilletLimits
         {
             int at = said.FindIndex(static d => d.Code == FilletDiagnostics.PastFaceEnd);
             (double value, string own) = SizeSaid(narrow);
-            Diagnostic warning = at >= 0 && own.Length == 0 ? said[at] : PastFaceEndWarning([narrow.Edge], value, "chamfer", "length", narrow.Limit);
+            Diagnostic warning = at >= 0 && own.Length == 0 ? said[at]
+                : at >= 0 && IsPastBoth(said[at]) ? PastBothWarning([narrow.Edge], value, "chamfer", "length", narrow.Limit, sampled: false)
+                : PastFaceEndWarning([narrow.Edge], value, "chamfer", "length", narrow.Limit);
             warning = warning with { Message = $"{warning.Message}{own} {Where(narrow)}" };
             if (at >= 0)
             {

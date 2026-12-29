@@ -51,9 +51,6 @@ internal static class OffsetRooms
     // The most of a recorded tolerance that is taken for how near a point is to a face, in thicknesses; and how many of them are
     private const double Banded = 1e-3, Tolerant = 10;
 
-    // The widest gap at a corner of a result made another way than the engine's own that its tolerance may close, in thicknesses
-    private const double Gap = 0.1;
-
     // How far off a face its points are carried, in those margins: a shallow room is found by the first, and a room behind a mitre,
     // whose faces lie further off than the thickness, by the others
     private static readonly double[] Steps = [1.25, 4, 16];
@@ -107,10 +104,6 @@ internal static class OffsetRooms
         // Outwards the offset lies up to the distance outside the solid, and a mitre further
         BoundingBox within = distance > 0 ? box.Enlarged(3 * asked) : box;
         Face[] kept = [.. input.AllFaces().Where(f => !openings.Any(o => o.IsSame(f)))];
-        if (remade && Gaping(result, Gap * asked, asked, what) is { } gaping)
-        {
-            return gaping;
-        }
         // Of such a result only the openings are asked about: one left shut is no matter of how near the walls are. Walls that only just come apart
         // leave a shallow room, so a little more than twice the thickness
         bool apart = !remade && dropped.Count == 0 && Apart(kept, 2.2 * asked, round: join == JoinKind.Arc, inwards: distance < 0);
@@ -717,22 +710,6 @@ internal static class OffsetRooms
         // The side of a round hole: the solid is all outside it
         static bool IsBore(FaceSurfaceAdaptor surface, Face face) =>
             surface.GetType() == SurfaceKind.Cylinder && face.Orientation == Orientation.Reversed == surface.Cylinder().CoordinateSystem.IsRightHanded;
-    }
-
-    /// <summary>The error where a gap between a result's faces wider than <paramref name="most"/> is closed by nothing but a corner's tolerance: valid by its
-    /// record, and no solid; or null.</summary>
-    internal static Diagnostic? Gaping(Shape result, double most, double asked, string what)
-    {
-        foreach (Vertex vertex in result.AllVertices())
-        {
-            if (Tool.Tolerance(vertex) is var loose && loose > most)
-            {
-                return Diagnostic.Error(OffsetDiagnostics.FaceLeftOut, string.Create(CultureInfo.InvariantCulture,
-                    $"{what} is wrong: its faces don't meet at {LocalFrame.Said(vertex.Point, static c => c.ToString("G6", CultureInfo.InvariantCulture))}, where only a tolerance of {loose:G3} joins them; {asked:G6} was asked."))
-                    .WithValue("tolerance", loose);
-            }
-        }
-        return null;
     }
 
     private static double FaceTolerance(Shape shape) => shape.AllFaces().Select(static f => Tool.Tolerance(f)).Append(Tolerances.Linear).Max();
