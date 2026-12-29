@@ -8,6 +8,7 @@ using Kerf.Engine.Healing.Upgrade;
 using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Adaptors;
 using Kerf.Engine.Topology.Brep;
+using Kerf.Engine.Topology.Tools;
 using Kerf.Geometry;
 using Kerf.Topology;
 using EngineCommon = Kerf.Engine.Booleans.Api.Common;
@@ -845,11 +846,11 @@ internal static partial class FilletLimits
             }
         }
         if (Tools(region, low, high) is not { } tools || Boolean(new EngineCut(), shape, tools, out History? made) is not { } cut || cut.AllSolids().Length != 1
-            || Boolean(new EngineCommon(), shape, tools, out _) is not { } taken || taken.AllSolids().Length == 0)
+            || Boolean(new EngineCommon(), shape, tools, out History? kept) is not { } taken || taken.AllSolids().Length == 0)
         {
             return null;
         }
-        return Accepted(shape, neighbours, region, cut.AllSolids()[0], made ?? new History(), taken);
+        return Accepted(shape, neighbours, region, cut.AllSolids()[0], made ?? new History(), taken, kept ?? new History());
     }
 
     // The box round a cell of half-spaces, from the middle of all; null for an arc's piece
@@ -936,10 +937,11 @@ internal static partial class FilletLimits
     /// past it by more than the tolerance, measured in the face, however the face beyond slants: the half-spaces would build that as if the face
     /// went on, and past what 3183 covers that isn't decided (89602). No chamfer has an edge under ten tolerances long.</item>
     /// <item>Every piece taken away meets a chamfered edge.</item>
+    /// <item>The chamfers open no space behind a wall: the faces they border are known by themselves, not by their planes (OpensBehind).</item>
     /// <item>The volume left and the volume taken, by a second Boolean, make up the shape's, and the result is valid (Checked).</item>
     /// </list>
     /// </summary>
-    private static EngineOutcome? Accepted(Shape shape, Neighbours neighbours, TakenRegion region, Shape solid, History history, Shape taken)
+    private static EngineOutcome? Accepted(Shape shape, Neighbours neighbours, TakenRegion region, Shape solid, History history, Shape taken, History takenFrom)
     {
         double tolerance = LoosestOf(region);
 
@@ -956,6 +958,7 @@ internal static partial class FilletLimits
             chamfers[i] = [];
         }
         var walls = new List<Face>();
+        var across = new List<Face>(); // to be triangles across corners
         foreach (Face face in solid.AllFaces())
         {
             if (kept.Contains(face))
@@ -976,15 +979,23 @@ internal static partial class FilletLimits
                 walls.Add(face);
                 known = true;
             }
-            if (!known && !region.Triangles.Any(t => t.Plane.Holds(face, 10 * tolerance)))
+            if (!known)
             {
-                return null;
+                across.Add(face);
             }
+        }
+
+        // A triangle is beside its corner's chamfers
+        bool Beside(Face face, int i) => chamfers[i].SelectMany(static c => c.AllEdges()).Any(e => face.AllEdges().Any(f => f.IsSame(e)));
+        if (across.Any(face => !Enumerable.Range(0, region.Triangles.Count).Any(t => IsAcross(region, t, face, 10 * tolerance)
+                                                     && Enumerable.Range(0, region.Bevels.Length).Any(i => region.Bevels[i].Corner.Edge.AllVertices().Any(v => v.IsSame(region.Triangles[t].At)) && Beside(face, i)))))
+        {
+            return null;
         }
 
         // A wall carried on is beside a chamfer that ends at it, not one that runs past its own end into the same plane
         if (walls.Any(face => !region.Walls.Any(w => w.Plane.Holds(face, 10 * tolerance)
-                                                     && w.Bevels.Any(i => chamfers[i].SelectMany(static c => c.AllEdges()).Any(e => face.AllEdges().Any(f => f.IsSame(e)))))))
+                                                     && w.Bevels.Any(i => Beside(face, i)))))
         {
             return null;
         }
@@ -1004,13 +1015,18 @@ internal static partial class FilletLimits
         }
 
         // 3. The pieces taken
-        Cutter[] cuts = [.. region.Bevels.Select(static b => b.Cut)];
         if (!EachMeets(taken, region.Bevels))
         {
             return null;
         }
 
-        // 4. The volume, once a wall carried on is one face with the wall
+        // 4. No way into a space behind a wall (3185 builds that on straight chamfers with square ends, and only there)
+        if (OpensBehind(shape, neighbours, region, solid, history, taken, takenFrom))
+        {
+            return null;
+        }
+
+        // 5. The volume, once a wall carried on is one face with the wall
         if (walls.Count > 0)
         {
             (solid, History joined) = WithWalls(solid, walls);
@@ -1022,26 +1038,121 @@ internal static partial class FilletLimits
             int bevel = i;
             sources.Add((region.Bevels[i].Corner.Edge, f => Owns(region, bevel, f, 10 * tolerance)));
         }
-        foreach ((HalfSpace plane, Vertex vertex) in region.Triangles)
+        for (int t = 0; t < region.Triangles.Count; t++)
         {
-            sources.Add((vertex, f => plane.Holds(f, 10 * tolerance)));
+            int triangle = t;
+            sources.Add((region.Triangles[t].At, f => IsAcross(region, triangle, f, 10 * tolerance)));
         }
-        if (Checked(shape, solid, history, -Integral.Volume(taken), null, [.. sources], ownSize: true) is not { IsDone: true } done)
-        {
-            return null;
-        }
-
-        // Into a space behind a wall (3185 builds that on straight chamfers with square ends, and only there): refused here
-        Face[] own = [.. taken.AllFaces().Where(f => !region.Triangles.Any(t => Turned(t.Plane).Holds(f, 10 * tolerance)))];
-        return Opens(shape, Faces([.. own]), cuts) ? null : done;
+        return Checked(shape, solid, history, -Integral.Volume(taken), null, [.. sources], ownSize: true) is { IsDone: true } done ? done : null;
     }
 
-    // Whether a face is a chamfer's. Arcs chamfered alike share a cone, as two of one circle do, or one above the other: there the middle of the arc's own
+    // Whether the chamfers break through a wall into a void, a duct or a pocket. The boundary they come in by is the faces beside the edges, those round them and in them, and
+    // those at the edges' ends, each known as itself and never by its plane, which another feature may share. Two things are asked:
+    //   - in the result, every edge of a face the cut made is shared with another it made or with what's left of a known face: a space whose wall lies on the
+    //     chamfer's own plane, or within the tolerance of it, loses nothing to the chamfer but shows here;
+    //   - in each solid taken, the part's own faces are known, and one skin with a face beside an edge
+    private static bool OpensBehind(Shape shape, Neighbours neighbours, TakenRegion region, Shape solid, History solidFrom, Shape taken, History takenFrom)
+    {
+        var sides = new HashSet<Shape>(ShapeHasher.Instance);
+        var known = new HashSet<Shape>(ShapeHasher.Instance);
+        foreach (Corner corner in region.Bevels.Select(static b => b.Corner))
+        {
+            foreach (Face side in new[] { corner.One.Face, corner.Two.Face })
+            {
+                if (!sides.Add(side))
+                {
+                    continue;
+                }
+                known.Add(side);
+                Wire outer = BrepTools.OuterWire(side);
+                foreach (Wire wire in side.AllWires())
+                {
+                    foreach (Face round in wire.AllEdges().SelectMany(e => neighbours.Faces(e)).Where(f => !f.IsSame(side)))
+                    {
+                        known.Add(round);
+                        if (!wire.IsSame(outer))
+                        {
+                            // A hole's floor too, one step from its walls (3194), but not what opens out of a wall
+                            known.UnionWith(BrepTools.OuterWire(round).AllEdges().SelectMany(e => neighbours.Faces(e)).Select(static f => (Shape)f));
+                        }
+                    }
+                }
+            }
+            known.UnionWith(corner.Edge.AllVertices().SelectMany(v => neighbours.Faces(v)).Select(static f => (Shape)f));
+        }
+
+        Dictionary<Shape, List<Shape>> left = Pieces(solidFrom), from = Pieces(takenFrom);
+        var cut = new HashSet<Shape>(solid.AllFaces().Where(f => !left.ContainsKey(f)).SelectMany(static f => f.AllEdges()).Select(static e => (Shape)e), ShapeHasher.Instance);
+        if (solid.AllFaces().Any(f => left.TryGetValue(f, out List<Shape>? of) && !of.Any(known.Contains) && f.AllEdges().Any(e => cut.Contains(e))))
+        {
+            return true;
+        }
+        foreach (Solid piece in taken.AllSolids())
+        {
+            List<Face> skin = [.. piece.AllFaces().Where(f => from.ContainsKey(f))];
+            if (skin.Any(f => !from[f].Any(known.Contains)))
+            {
+                return true;
+            }
+            var reached = new HashSet<Shape>(skin.Where(f => from[f].Any(sides.Contains)).SelectMany(static f => f.AllEdges()).Select(static e => (Shape)e), ShapeHasher.Instance);
+            skin.RemoveAll(f => from[f].Any(sides.Contains));
+            while (skin.Find(f => f.AllEdges().Any(e => reached.Contains(e))) is { IsDefault: false } next)
+            {
+                reached.UnionWith(next.AllEdges().Select(static e => (Shape)e));
+                skin.Remove(next);
+            }
+            if (skin.Count > 0)
+            {
+                return true;
+            }
+        }
+        return false;
+
+        // The part's faces that each piece of its boundary comes from
+        Dictionary<Shape, List<Shape>> Pieces(History history)
+        {
+            var pieces = new Dictionary<Shape, List<Shape>>(ShapeHasher.Instance);
+            foreach (Face face in shape.AllFaces())
+            {
+                foreach (Shape piece in history.Modified(face).Append(face))
+                {
+                    (pieces.TryGetValue(piece, out List<Shape>? of) ? of : pieces[piece] = []).Add(face);
+                }
+            }
+            return pieces;
+        }
+    }
+
+    // Whether a face is the triangle across one corner: on its plane, and not nearer to another corner whose triangle is in the same plane
+    private static bool IsAcross(TakenRegion region, int triangle, Face face, double tolerance)
+    {
+        (HalfSpace plane, Vertex at) = region.Triangles[triangle];
+        if (!plane.Holds(face, tolerance))
+        {
+            return false;
+        }
+        Point3D place = Tool.Pnt(face.AllVertices()[0]);
+        double near = place.DistanceTo(Tool.Pnt(at));
+        return !region.Triangles.Where((t, k) => k != triangle && t.Plane.Holds(face, tolerance)).Any(t => place.DistanceTo(Tool.Pnt(t.At)) < near);
+    }
+
+    // Whether a face is a chamfer's: on its plane, and with an edge along one of its contacts, where its own pieces go. Another chamfer, or a step one leaves, may lie in the same
+    // plane. Arcs chamfered alike share a cone, as two of one circle do, or one above the other: there the middle of the arc's own
     // section has to be on the face, at some place along its contacts
     private static bool Owns(TakenRegion region, int bevel, Face face, double tolerance)
     {
         Bevel own = region.Bevels[bevel];
-        if (!own.Holds(face, tolerance) || !own.IsArc || !region.Bevels.Where((other, i) => i != bevel && other.IsArc && other.Holds(face, tolerance)).Any())
+        if (own.Holds(face, tolerance) && !own.IsArc)
+        {
+            // Beside its own edge, or past the end of it where no other chamfer in the plane is beside its own
+            bool Beside(Bevel at) => Enumerable.Range(0, 2).Any(side => Met([face], at, side, tolerance).Any(m => Math.Min(m.To, at.Corner.Length) - Math.Max(m.From, 0) > Tolerance));
+            return Beside(own) || (Enumerable.Range(0, 2).Any(side =>
+            {
+                (double From, double To)[] places = [.. region.Cells.Where(c => c.Bevels.Contains(bevel)).Select(c => Along(c, own, side, tolerance)).OfType<(double, double)>()];
+                return Met([face], own, side, tolerance).Any(m => places.Any(p => Math.Min(m.To, p.To) - Math.Max(m.From, p.From) > Tolerance));
+            }) && !region.Bevels.Where((other, i) => i != bevel && !other.IsArc && other.Holds(face, tolerance)).Any(Beside));
+        }
+        if (!own.Holds(face, tolerance) || !region.Bevels.Where((other, i) => i != bevel && other.IsArc && other.Holds(face, tolerance)).Any())
         {
             return own.Holds(face, tolerance);
         }

@@ -337,6 +337,97 @@ public class ChamferRegionTests
         Assert.DoesNotContain(refused.Diagnostics, static d => d.TryGetValue(DiagnosticValue.Limit, out double most) && most < 1.6);
     }
 
+    // A closed space in a 20 x 10 x 4 block, partly in the wedge a chamfer of 4 takes, which would be left open. Pockets from the top and the front, or a lug behind, have
+    // their walls in the planes of its own, and that made it known
+    [Theory]
+    [InlineData(8, 10, "")]
+    [InlineData(8, 10, "top")]
+    [InlineData(8, 10, "top front")]
+    [InlineData(8, 10, "lug")]
+    [InlineData(8, 10, "top front lug")]
+    [InlineData(5, 15, "")]
+    [InlineData(5, 15, "top")]
+    [InlineData(5, 15, "top front")]
+    public void A_chamfer_that_opens_a_closed_space_is_refused_whatever_is_level_with_its_walls(double from, double to, string beside)
+    {
+        Shape part = Cavity(from, to, beside, hollow: true);
+        Assert.True(part.Chamfer([At(part, 10, 0, 4)], 4).IsFailure);
+    }
+
+    // With the front pocket alone 3185 opens the space, as before, and says so
+    [Theory]
+    [InlineData(8, 10, 637)]
+    [InlineData(5, 15, 625)]
+    public void Where_it_was_opened_before_it_comes_with_the_warning(double from, double to, double volume)
+    {
+        Shape part = Cavity(from, to, "front", hollow: true);
+        Result<ShapeWithHistory<Shape>> made = part.Chamfer([At(part, 10, 0, 4)], 4);
+        Assert.Equal(volume, made.Value.Shape.IntegrateVolume().Value, 1e-7);
+        Assert.Contains(made.Diagnostics, static d => d.Code == FilletDiagnostics.ThroughWall);
+    }
+
+    // The same parts without the space, whose pockets the chamfer takes away whole
+    [Theory]
+    [InlineData("")]
+    [InlineData("top")]
+    [InlineData("front")]
+    [InlineData("top front")]
+    [InlineData("top front lug")]
+    public void And_with_no_space_there_it_builds(string beside)
+    {
+        Shape part = Cavity(8, 10, beside, hollow: false);
+        ShapeWithHistory<Shape> made = part.Chamfer([At(part, 10, 0, 4)], 4).Value;
+        Assert.Equal(640 + (beside.Contains("lug") ? 4 : 0), made.Shape.IntegrateVolume().Value, 1e-7);
+    }
+
+    // A pocket that leans back under the top as it goes down: its rim is past the contact, and the chamfer breaks into it below
+    [Fact]
+    public void A_pocket_that_leans_under_the_contact_isnt_broken_into()
+    {
+        Point3D[] section = [new(8, 6 - (1.0 / 6), 5), new(8, 0.5, 1), new(8, 6, 1), new(8, 6, 5)];
+        Shape pocket = Face.FromWire(Wire.Polygon(section, closed: true).Value, planarOnly: true).Value.Extrude(new Vector3D(2, 0, 0)).Value.Shape;
+        Shape part = Block(0, 0, 0, 20, 10, 4).Cut(pocket).Value.Shape.AllSolids()[0];
+        Assert.True(part.Chamfer([At(part, 10, 0, 4)], 4).IsFailure);
+    }
+
+    // A space with a wall on the chamfer's own plane, closed or out through the back: the chamfer takes nothing of it, but would leave it open
+    [Theory]
+    [InlineData(false, 0)]
+    [InlineData(false, 1e-8)]
+    [InlineData(true, 0)]
+    [InlineData(true, 1e-8)]
+    public void A_space_with_a_wall_on_the_chamfers_own_plane_is_not_opened(bool back, double gap)
+    {
+        Point3D[] section = back ? [new(8, 1.5 + gap, 1.5), new(8, 11, 1.5), new(8, 11, 3), new(8, 3 + gap, 3)] : [new(8, 1.5 + gap, 1.5), new(8, 3 + gap, 1.5), new(8, 3 + gap, 3)];
+        Shape space = Face.FromWire(Wire.Polygon(section, closed: true).Value, planarOnly: true).Value.Extrude(new Vector3D(4, 0, 0)).Value.Shape;
+        Shape part = Block(0, 0, 0, 20, 10, 4).Cut(space).Value.Shape.AllSolids()[0];
+        Assert.True(part.Chamfer([At(part, 10, 0, 4)], 4).IsFailure);
+        double was = part.IntegrateVolume().Value;
+        Assert.Equal(was - (20 * 3.5 * 3.5 / 2), part.Chamfer([At(part, 10, 0, 4)], 3.5).Value.Shape.IntegrateVolume().Value, 1e-7);
+    }
+
+    private static Shape Cavity(double from, double to, string beside, bool hollow)
+    {
+        Shape part = Block(0, 0, 0, 20, 10, 4);
+        if (beside.Contains("lug"))
+        {
+            part = part.Fuse(Block(from, 10, 1, to, 12, 2)).Value.Shape;
+        }
+        if (hollow)
+        {
+            part = part.Cut(Block(from, 0.5, 1, to, 3, 2)).Value.Shape;
+        }
+        if (beside.Contains("top"))
+        {
+            part = part.Cut(Block(from, 0.5, 3.7, to, 1, 5)).Value.Shape;
+        }
+        if (beside.Contains("front"))
+        {
+            part = part.Cut(Block(12, -1, 1, 14, 0.2, 2)).Value.Shape;
+        }
+        return part.AllSolids()[0];
+    }
+
     // Part of a disc 1 high, y from c up, its arc chamfered: the end's plane leans away under the chamfer where c is below the middle. By shells at each radius
     [Theory]
     [InlineData(12, -8.7, 1)]
