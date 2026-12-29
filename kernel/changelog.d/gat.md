@@ -29,3 +29,9 @@
   upright and a hole's rim level with it, chamfered together, or edges of a slot's floor that meet at an angle.
 - **An edge beside a narrow flat that bends by a few degrees is rounded and chamfered over the bend as before** (decision 95004): the check of what a blend takes refused it.
 - **Fixed: the check for crossing faces could end the program** (stack overflow) on shelled parts with spline sides (decision 95005).
+
+### New: a warning where a fillet or chamfer runs on into an edge nobody asked for (lane GAT)
+
+- A blend carries on along the chain of edges while the faces beside it meet within 0.1 radians, as before. Where it goes over a join of 0.01 radians
+  (0.57 degrees) or more into an edge that wasn't asked for, it now says so, `fillet.runs-on`, with the join's angle and the edge (decision 95006).
+  No result changes; ask for that edge too and nothing is said.

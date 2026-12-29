@@ -98,6 +98,14 @@ public static class FilletDiagnostics
     /// </summary>
     public static DiagnosticCode PastEdgeEnd { get; } = new("fillet.past-edge-end");
 
+    /// <summary>
+    /// A warning: the fillet or chamfer runs on over a sharp join, of 0.01 radians (0.57 degrees) or more, into edges that weren't asked for
+    /// (decision 95006): <c>fillet.runs-on</c>. A blend goes on along a chain of edges while the faces beside them meet within 0.1 radians. The message
+    /// gives the join's angle and place and an edge it runs on into; the shapes are those edges. Asking for them too, or for an edge past the join,
+    /// gives the same result without the warning. A chain that is smooth to within 0.01 radians is one edge in pieces, and nothing is said.
+    /// </summary>
+    public static DiagnosticCode RunsOn { get; } = new("fillet.runs-on");
+
     /// <summary>An error: the size of a 2D fillet or chamfer at a corner couldn't be computed (no arc or line of that size
     /// touches both edges there): <c>fillet.size-not-computed</c>.</summary>
     public static DiagnosticCode SizeNotComputed { get; } = new("fillet.size-not-computed");

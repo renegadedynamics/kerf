@@ -462,23 +462,29 @@ public static class FilletOperations
                 given[i] = given[i].Checked(nameof(edges));
             }
             given = Alike(given);
+            Result<ShapeWithHistory<Shape>> made = Framed();
+            using Cancellation.Scope walked = Cancellation.Enter(Cancellation.Effective(cancellationToken));
+            return options.CheckResult ? FilletLimits.SaysRunsOn(solid, [.. given.Select(static s => s.Edge)], made, "fillet") : made;
 
-            // Far from the origin, worked on near it (decision 3602): 1e8 away a fillet of radius 0.5 failed that built at the origin
-            if (Kerf.Construction.LocalFrame.Shift(solid) is { } shift)
+            Result<ShapeWithHistory<Shape>> Framed()
             {
-                // Watched (decision 2797): the copy's fits, said where its result is taken, are this public member's to warn of
-                return InexactFits.Watched(() => Kerf.Construction.LocalFrame.Run(solid, shift,
-                    (local, toLocal) => Here(local, [.. given.Select(s => s with { Edge = (Edge)toLocal(s.Edge) })]),
-                    () => Here(solid, given),
-                    static error => Kerf.Construction.LocalFrame.AccuracyFailure(error, FilletDiagnostics.Failed, FilletDiagnostics.InterruptedByFault,
-                        FilletDiagnostics.WalkingFailed, FilletDiagnostics.NoStartingSolution, FilletDiagnostics.ConnectionError,
-                        FilletDiagnostics.TangencyError, FilletDiagnostics.TwistedSurface, FilletDiagnostics.NoFace),
-                    options.CheckResult,
-                    // A radius that varies is built on the envelope of its balls, whose derivatives want the digits a shape
-                    // under a placement doesn't have, copied as before (review 2): its copy's geometry is near the origin itself
-                    unplaced: given.Any(static s => s.Varies) ? FilletLimits.WithoutPlacements : null));
+                // Far from the origin, worked on near it (decision 3602): 1e8 away a fillet of radius 0.5 failed that built at the origin
+                if (Kerf.Construction.LocalFrame.Shift(solid) is { } shift)
+                {
+                    // Watched (decision 2797): the copy's fits, said where its result is taken, are this public member's to warn of
+                    return InexactFits.Watched(() => Kerf.Construction.LocalFrame.Run(solid, shift,
+                        (local, toLocal) => Here(local, [.. given.Select(s => s with { Edge = (Edge)toLocal(s.Edge) })]),
+                        () => Here(solid, given),
+                        static error => Kerf.Construction.LocalFrame.AccuracyFailure(error, FilletDiagnostics.Failed, FilletDiagnostics.InterruptedByFault,
+                            FilletDiagnostics.WalkingFailed, FilletDiagnostics.NoStartingSolution, FilletDiagnostics.ConnectionError,
+                            FilletDiagnostics.TangencyError, FilletDiagnostics.TwistedSurface, FilletDiagnostics.NoFace),
+                        options.CheckResult,
+                        // A radius that varies is built on the envelope of its balls, whose derivatives want the digits a shape
+                        // under a placement doesn't have, copied as before (review 2): its copy's geometry is near the origin itself
+                        unplaced: given.Any(static s => s.Varies) ? FilletLimits.WithoutPlacements : null));
+                }
+                return Here(solid, given);
             }
-            return Here(solid, given);
 
             // The fillet worked out where the shape is, held to the features beside its edges (lane PIN; decision 86101)
             // asking: Whether this is a law scaled to fit, built to see that it does before it is said to (decision 81118)
@@ -1227,14 +1233,16 @@ public static class FilletOperations
                     throw new KernelArgumentException("A rolling-ball chamfer takes one distance, the ball's radius, on each edge: not a second distance or an angle.",
                                                       nameof(edges));
                 }
-                return RollingBallChamfer(shape.AsShape(), given, options, progress, cancellationToken);
+                Result<ShapeWithHistory<Shape>> rolled = RollingBallChamfer(shape.AsShape(), given, options, progress, cancellationToken);
+                using Cancellation.Scope walked = Cancellation.Enter(Cancellation.Effective(cancellationToken));
+                return options.CheckResult ? FilletLimits.SaysRunsOn(solid, [.. given.Select(static s => s.Edge)], rolled, "chamfer") : rolled;
             }
             bool cut = false;
             using Kerf.Engine.Construction.Surfaces.ConstrainedFilling.Remembering corners = Kerf.Engine.Construction.Surfaces.ConstrainedFilling.Remember();
             Result<ShapeWithHistory<Shape>> chamfered = Chamfered(solid, given, faces, () => cut = true);
             using Cancellation.Scope heeded = Cancellation.Enter(Cancellation.Effective(cancellationToken)); // for the checks, as a fillet's
             return !options.CheckResult ? chamfered
-                : FilletLimits.WithFeatures(solid, chamfered, new FilletLimits.Asked(
+                : FilletLimits.SaysRunsOn(solid, [.. given.Select(static s => s.Edge)], FilletLimits.WithFeatures(solid, chamfered, new FilletLimits.Asked(
                     [.. given.Select(static s => s.Edge)],
                     new FilletLimits.ChamferKind(solid, given, options),
                     options.Mode == ChamferMode.ByDistances && given.All(s => s.Angle is null && s.Distance == given[0].Distance && (s.SecondDistance ?? s.Distance) == s.Distance)
@@ -1244,7 +1252,7 @@ public static class FilletOperations
                                                [.. faces.Select(face)], static () => { }, volume),
                     outcome => EngineOperation.Run<Shape>(_ => outcome, ChamferFailureDefault, progress, cancellationToken, "The chamfer's result",
                         made => Validity.ToleranceProblem(made, ToleranceLimit(solid, given.Max(static s => Math.Max(s.Distance, s.SecondDistance ?? 0.0))), "The chamfer's result")
-                                ?? EdgeCrossings.Problem(solid, made, "The chamfer's result", FilletDiagnostics.SelfIntersecting, () => FilletLimits.ChamferReaches(solid, given, options)))), cut);
+                                ?? EdgeCrossings.Problem(solid, made, "The chamfer's result", FilletDiagnostics.SelfIntersecting, () => FilletLimits.ChamferReaches(solid, given, options)))), cut), "chamfer");
 
             // The chamfer by ChFi3d and Kerf's constructions beside it. volume: the shape's, where it's known. regionCut: called where its own region is cut from the shape, as a
             // fillet's

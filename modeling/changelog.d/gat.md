@@ -6,3 +6,9 @@
 - The same warning now comes with a fillet or chamfer deeper than a step past the edge's end, which goes on over the step. The result is as before.
 - A gusset whose slope starts at the edge's own end gives the warning where it's narrower than the blend. A wider one counts as a slanted end, and the blend goes
   through it with no warning (kernel decision 88404).
+
+### New: a warning where a fillet or chamfer runs on into an edge nobody asked for (lane GAT)
+
+- A blend carries on along the chain of edges while the faces beside it meet within 0.1 radians, as before. Where it goes over a join of 0.01 radians
+  (0.57 degrees) or more into an edge that wasn't asked for, it now says so, `fillet.runs-on`, with the join's angle and the edge (kernel decision 95006).
+  No result changes; ask for that edge too and nothing is said.

@@ -1851,6 +1851,10 @@ beside the edge, and go on over it. What would be gone whole there is refused. A
 end gives the warning where it's narrower than the blend; a wider one is a slanted end, which the blend runs out through with no
 warning.
 
+**A fillet or chamfer goes on along edges that carry on from the ones asked for**, while the faces beside them meet within 0.1
+radians (5.7 degrees). Where it goes over a join of 0.01 radians (0.57 degrees) or more into an edge that wasn't asked for, the
+warning `fillet.runs-on` names the edge and the join's angle. Ask for that edge too and nothing is said.
+
 **A fillet or chamfer that reaches something on a face beside its edges**: a pocket or a hole is cut through it, as if
 drilled after it. A pin or a boss has no such answer, and fails, the message naming it and, where the faces are flat or
 square to one another, the size under which the blend keeps clear of it (the `limit` of the kernel's

@@ -2479,6 +2479,7 @@ public static class Kerf.Fillets.FilletDiagnostics
   public static DiagnosticCode RadiusChangesAtACorner { get; }
   public static DiagnosticCode ReachesFeature { get; }
   public static DiagnosticCode RoundMeasured { get; }
+  public static DiagnosticCode RunsOn { get; }
   public static DiagnosticCode SelfIntersecting { get; }
   public static DiagnosticCode SizeNotComputed { get; }
   public static DiagnosticCode TangencyError { get; }
