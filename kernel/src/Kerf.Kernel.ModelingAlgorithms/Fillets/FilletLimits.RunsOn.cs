@@ -14,6 +14,9 @@ internal static partial class FilletLimits
     // The turn at a join from which it is said to be sharp, in radians: below it a chain is one smooth edge drawn in pieces, and runs on in silence
     private const double SharpJoin = 0.01;
 
+    // The most joins a warning gives the places of, one by one; of more it gives the number and the nearest
+    private const int Listed = 4;
+
     /// <summary>
     /// A blend with a warning where it ran on over a sharp join into edges that weren't asked for (decision 95006): ChFi3d takes a chain on
     /// wherever the faces go on within 0.1 radians. One that an inner blend of the same call gave is dropped, as that wasn't told of all the edges.
@@ -62,17 +65,33 @@ internal static partial class FilletLimits
             // One the blend left as it was isn't run into, as where only the asked edge's own region was cut
             left ??= new HashSet<Shape>(made.AllEdges().Select(static e => (Shape)e), ShapeHasher.Instance);
             over.RemoveAll(o => left.Contains(o.Edge));
-            foreach (var lot in over.GroupBy(static o => o.Join))
+            if (over.Count == 0)
             {
-                Edge[] edges = [.. lot.Select(static o => o.Edge)];
-                var curve = new EdgeCurveAdaptor(edges[0]);
-                Point3D middle = curve.Value((curve.FirstParameter() + curve.LastParameter()) / 2);
-                string into = edges.Length == 1 ? $"an edge that wasn't asked for, at {At(middle)}" : FormattableString.Invariant($"{edges.Length} edges that weren't asked for, the first at ") + At(middle);
-                yield return Diagnostic.Warning(FilletDiagnostics.RunsOn,
-                    $"The {what} runs on over a join of {FormattableString.Invariant($"{lot.Key.Angle * 180 / Math.PI:G3}")} degrees at {At(lot.Key.At)} into {into}. "
-                    + $"Ask for {(edges.Length == 1 ? "it" : "them")} too if that is meant.")
-                    .WithShapes(edges.Select(static e => (Shape)e));
+                continue;
             }
+
+            // One warning for the chain, however many joins and edges it runs on over: those nearest to what was asked for first
+            Edge[] edges = [.. over.OrderBy(o => Away(Array.IndexOf(chain, o.Edge))).Select(static o => o.Edge)];
+            (double Angle, Point3D At)[] crossed = [.. Enumerable.Range(0, chain.Length)
+                .Where(i => joins[i].Angle >= SharpJoin && !double.IsPositiveInfinity(joins[i].Angle) && (edges.Contains(chain[i]) || edges.Contains(chain[(i + 1) % chain.Length])))
+                .OrderBy(i => Math.Min(Away(i), Away((i + 1) % chain.Length))).Select(i => joins[i])];
+            // None where an edge that stayed as it was lies between
+            crossed = crossed.Length == 0 ? [.. over.Select(static o => o.Join).Distinct()] : crossed;
+            string places = crossed.Length switch
+            {
+                1 => "a join of " + Place(crossed[0]),
+                <= Listed => "joins of " + string.Join(", ", crossed[..^1].Select(Place)) + " and " + Place(crossed[^1]),
+                _ => $"{crossed.Length} joins of up to {Degrees(crossed.Max(static j => j.Angle))} degrees, the nearest at {At(crossed[0].At)},",
+            };
+            var curve = new EdgeCurveAdaptor(edges[0]);
+            Point3D middle = curve.Value((curve.FirstParameter() + curve.LastParameter()) / 2);
+            string into = edges.Length == 1 ? $"an edge that wasn't asked for, at {At(middle)}" : $"{edges.Length} edges that weren't asked for, the nearest at {At(middle)}";
+            yield return Diagnostic.Warning(FilletDiagnostics.RunsOn, $"The {what} runs on over {places} into {into}. Ask for {(edges.Length == 1 ? "it" : "them")} too if that is meant.")
+                .WithShapes(edges.Select(static e => (Shape)e));
+
+            // How many edges along the chain, round it where it is closed, to the nearest one asked for
+            int Away(int from) => Enumerable.Range(0, chain.Length).Where(i => picked.Contains(chain[i]))
+                .Select(i => Math.Abs(i - from)).Select(d => double.IsPositiveInfinity(joins[^1].Angle) ? d : Math.Min(d, chain.Length - d)).DefaultIfEmpty(0).Min();
 
             // The sharpest join on the way from an edge of the chain to the nearest one asked for that way; infinitely sharp where there is none
             (double Angle, Point3D At) SharpestJoin(int from, int way)
@@ -95,6 +114,10 @@ internal static partial class FilletLimits
             }
         }
     }
+
+    private static string Place((double Angle, Point3D At) join) => $"{Degrees(join.Angle)} degrees at {At(join.At)}";
+
+    private static string Degrees(double angle) => FormattableString.Invariant($"{angle * 180 / Math.PI:G3}");
 
     // How much a chain turns from one edge to the next, and where; infinite where the one doesn't end where the other starts, as at an open chain's ends
     private static (double Angle, Point3D At) Join(Edge from, Edge to)

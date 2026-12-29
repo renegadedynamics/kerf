@@ -50,15 +50,42 @@ public class RunsOnTests
     }
 
     [Fact]
-    public void Two_joins_are_said_as_one_or_two_and_an_edge_between_two_asked_for_is_said()
+    public void Two_joins_are_said_in_one_warning_and_an_edge_between_two_asked_for_is_said()
     {
         Shape plate = Plate(3, 2);
         Edge[] front = Front(plate);
         Diagnostic both = Assert.Single(Said(plate.Fillet([front[0]], 1)));
-        Assert.Contains("join of 3 degrees", both.Message);
-        Assert.Contains("into 2 edges that weren't asked for", both.Message);
-        Assert.Equal(["2", "3"], Said(plate.Fillet([front[1]], 1)).Select(static d => d.Message.Split("join of ")[1].Split(' ')[0]).Order());
+        Assert.StartsWith("The fillet runs on over joins of 3 degrees at (20, 0, 10) and 2 degrees at (40, ", both.Message);
+        Assert.Contains("into 2 edges that weren't asked for, the nearest at (30, ", both.Message);
+        Assert.True(both.Shapes[0].IsSame(front[1]) && both.Shapes[1].IsSame(front[2]));
+        Diagnostic beside = Assert.Single(Said(plate.Fillet([front[1]], 1)));
+        Assert.Contains("over joins of 3 degrees at (20, 0, 10) and 2 degrees at (40, ", beside.Message);
+        Assert.Equal(2, beside.Shapes.Length);
         Assert.True(Assert.Single(Assert.Single(Said(plate.Fillet([front[0], front[2]], 1))).Shapes).IsSame(front[1]));
+    }
+
+    // An edge drawn as 20 straight pieces that turn by 0.7 degrees each
+    [Theory]
+    [InlineData(0)]
+    [InlineData(7)]
+    [InlineData(19)]
+    public void A_chain_of_many_pieces_is_said_once(int asked)
+    {
+        var outline = new List<Point3D> { new(0, 0, 0) };
+        for (int i = 0; i < 20; i++)
+        {
+            double a = 0.7 * i * Math.PI / 180;
+            outline.Add(new Point3D(outline[^1].X + 5 * Math.Cos(a), outline[^1].Y + 5 * Math.Sin(a), 0));
+        }
+        Shape plate = Face.FromWire(Wire.Polygon([.. outline, new Point3D(outline[^1].X, 60, 0), new Point3D(0, 60, 0)], closed: true).Value).Value.Extrude(new Vector3D(0, 0, 10)).Value.Shape;
+        Edge[] front = [.. plate.AllEdges().Where(static e => e.AllVertices().All(static v => v.Point.Z > 9.9) && e.AllVertices().Max(static v => v.Point.Y) < 59
+            && e.AllVertices().ToArray() is [var a, var b] && Math.Abs(a.Point.DistanceTo(b.Point) - 5) < 1e-6).OrderBy(static e => e.AllVertices().Average(static v => v.Point.X))];
+        Assert.Equal(20, front.Length);
+        Diagnostic said = Assert.Single(Said(plate.Fillet([front[asked]], 0.5)));
+        Assert.StartsWith("The fillet runs on over 19 joins of up to 0.7 degrees, the nearest at (", said.Message);
+        Assert.Contains(", into 19 edges that weren't asked for, the nearest at (", said.Message);
+        Assert.Equal(19, said.Shapes.Length);
+        Assert.Contains(new[] { asked - 1, asked + 1 }, i => i is >= 0 and < 20 && said.Shapes[0].IsSame(front[i]));
     }
 
     [Theory]

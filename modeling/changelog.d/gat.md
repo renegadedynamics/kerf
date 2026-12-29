@@ -10,7 +10,7 @@
 ### New: a warning where a fillet or chamfer runs on into an edge nobody asked for (lane GAT)
 
 - A blend carries on along the chain of edges while the faces beside it meet within 0.1 radians, as before. Where it goes over a join of 0.01 radians
-  (0.57 degrees) or more into an edge that wasn't asked for, it now says so, `fillet.runs-on`, with the join's angle and the edge (kernel decision 95006).
+  (0.57 degrees) or more into an edge that wasn't asked for, it now says so, `fillet.runs-on`, with the join's angle and the edge, once for each chain (kernel decision 95006).
   No result changes; ask for that edge too and nothing is said.
 
 ### New: a round whose ball rests on a hole's rim says so (lane GAT)
@@ -28,3 +28,4 @@
 
 - A fillet or chamfer of a rim with a keyway across it warned `fillet.past-edge-end`, though the result was right: near the keyway's full depth where its floor
   is flat, and from less than half of it where it is round. It says nothing now (kernel decision 95009).
+- Such a chamfer that is too large was refused with a limit that was too small: 1.604, where 1.89 builds right. It is still refused, now without a limit.
