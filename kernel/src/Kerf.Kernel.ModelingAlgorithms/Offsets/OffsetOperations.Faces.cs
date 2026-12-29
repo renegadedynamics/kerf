@@ -382,8 +382,11 @@ public static partial class OffsetOperations
                 taken.Add(way);
                 history.Merge(made!.History, keepsMakers: true);
                 Shape built = made.Solid;
-                return new EngineOutcome(true, () => built, history, Valid: true, Warnings: unsure.Count == 0 ? [] :
-                    [Diagnostic.Warning(OffsetDiagnostics.Unverified, "The faces' offset couldn't be checked for whether the moved faces sweep over the whole of the faces gone from it.")
+                // (the faces as the caller gave them: the judge has their images in the solid with its rounds off)
+                IEnumerable<Diagnostic> through = OffsetDiagnostics.Said([.. made.Opened.Select(o => (images.FindIndex(i => i.IsSame(o.Face)) is >= 0 and var at ? faces[at] : o.Face, o.At))],
+                                                                         f => faces.Any(g => g.IsSame(f)), "A moved face");
+                return new EngineOutcome(true, () => built, history, Valid: true, Warnings: unsure.Count == 0 ? [.. through] :
+                    [.. through, Diagnostic.Warning(OffsetDiagnostics.Unverified, "The faces' offset couldn't be checked for whether the moved faces sweep over the whole of the faces gone from it.")
                                .WithShapes(unsure.Select(static f => (Shape)f))]);
             }
             // Why it couldn't be made as what the faces pass through says least of what is wrong with the move
@@ -549,7 +552,7 @@ public static partial class OffsetOperations
 
     // The sharp solid with the faces moved: the solid, its history from the sharp one, the moved faces in it and their area, and the
     // sharp solid's faces that it has none of
-    private sealed record SharpMove(Solid Solid, History History, Face[] Moved, double Area, Face[] Gone);
+    private sealed record SharpMove(Solid Solid, History History, Face[] Moved, double Area, Face[] Gone, List<(Face Face, Point3D At)> Opened);
 
     // How the faces were moved: made one with a flat face they come level with; kept with their edges and corners; every face made again; or
     // by what they pass through, added or taken away
@@ -784,13 +787,14 @@ public static partial class OffsetOperations
             }
             movedFaces.Add(inResult[0]);
         }
-        if (MovedThrough.Judged(sharp, moved, [.. images.Select(i => (Face: i, To: MovedInPlace.SurfaceAt(i, distance))).Where(static i => i.To is not null).Select(static i => (i.Face, i.To!))], pull: null) is { } ledge)
+        var opened = new List<(Face Face, Point3D At)>();
+        if (MovedThrough.Judged(sharp, moved, [.. images.Select(i => (Face: i, To: MovedInPlace.SurfaceAt(i, distance))).Where(static i => i.To is not null).Select(static i => (i.Face, i.To!))], pull: null, opened) is { } ledge)
         {
             return (null, ledge, Unruly);
         }
         Face[] kept = [.. moved.AllFaces()];
         return (new SharpMove(moved, offsetting, [.. movedFaces], AreaOf(movedFaces),
-                              [.. sharp.AllFaces().Where(f => !Images(offsetting, f).Any(m => kept.Any(k => k.IsSame(m))))]), null, -1);
+                              [.. sharp.AllFaces().Where(f => !Images(offsetting, f).Any(m => kept.Any(k => k.IsSame(m))))], opened), null, -1);
     }
 
     // BRepOffset_MakeOffset's history with each face's offset, which it says it generated, said to be the face modified: here a

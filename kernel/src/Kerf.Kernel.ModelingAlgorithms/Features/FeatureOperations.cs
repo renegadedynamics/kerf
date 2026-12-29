@@ -90,7 +90,7 @@ public static class FeatureOperations
         DraftAngle? done = null;
         Result<ShapeWithHistory<Shape>> made = EngineOperation.Run<Shape>(range =>
         {
-            var draft = new DraftAngle(s) { KeepsJoints = keepsJoints };
+            var draft = new DraftAngle(s) { KeepsJoints = keepsJoints, Asked = [.. list.Select(static p => p.Face)] };
             done = draft;
             foreach ((Face face, double angle) in list)
             {
@@ -149,14 +149,17 @@ public static class FeatureOperations
         // First whether a face drafted, or beside one, comes near any it shares no corner with: most drafts end here, for next to nothing
         Solid[] solids = [.. s.AllSolids()], after = [.. done.Shape.AllSolids()];
         // (judged as the other way's is: decision 88309)
+        var opened = new List<(Face Face, Point3D At)>();
         for (int i = 0; solids.Length == after.Length && i < after.Length; i++)
         {
             (Face, Surface)[] own = [.. turned.Where(t => solids[i].AllFaces().Any(f => f.IsSame(t.Face)))];
-            if (own.Length > 0 && MovedThrough.Judged(solids[i], after[i], own, pull) is { } ledge)
+            if (own.Length > 0 && MovedThrough.Judged(solids[i], after[i], own, pull, opened) is { } ledge)
             {
                 return Result<ShapeWithHistory<Shape>>.Failure([Diagnostic.Error(FeatureDiagnostics.DraftFaceFailed, $"The draft couldn't be built: {ledge}.").WithShapes(own.Select(static t => (Shape)t.Item1))]);
             }
         }
+        // (a drafted face that went right through its wall: given, and said)
+        made = opened.Count == 0 ? made : Result<ShapeWithHistory<Shape>>.Success(made.Value, [.. made.Diagnostics, .. OffsetDiagnostics.Said(opened, f => turned.Any(t => t.Face.IsSame(f)), "A drafted face")]);
         for (int i = 0; i < after.Length; i++)
         {
             Face[] now = [.. after[i].AllFaces()];
@@ -269,7 +272,7 @@ public static class FeatureOperations
         List<(Face Face, Surface Surface)> turned = [];
         return EngineOperation.Run<Shape>(_ =>
         {
-            var draft = new DraftAngle(s);
+            var draft = new DraftAngle(s) { Asked = [.. list.Select(static p => p.Face)] };
             foreach ((Face face, double angle) in list)
             {
                 draft.Add(face, pullDirection, angle, plane);
@@ -285,7 +288,7 @@ public static class FeatureOperations
             }
             MovedThrough.Outcome made = MovedThrough.Within(budget, () => MovedThrough.ByCells(s, turned, pull: new Vector3D(pullDirection)));
             return made is { Solid: { } solid, History: { } history }
-                ? new EngineOutcome(true, () => solid, history)
+                ? new EngineOutcome(true, () => solid, history, Warnings: [.. OffsetDiagnostics.Said(made.Opened ?? [], f => turned.Any(t => t.Face.IsSame(f)), "A drafted face")])
                 : new EngineOutcome(false, static () => default, Failure: Diagnostic.Error(FeatureDiagnostics.DraftFaceFailed, $"{made.Why}"));
         }, Failure, checkedAs: "The draft's result", alsoCheck: result => FeatureVolumes.DraftProblem(s, result, turned));
     }

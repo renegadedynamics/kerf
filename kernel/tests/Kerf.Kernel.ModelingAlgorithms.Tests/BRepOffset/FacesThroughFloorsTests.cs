@@ -80,7 +80,9 @@ public class FacesThroughFloorsTests
         double Out(double y, double z) => y > y0 && y < y1 && z > z0 && z < z1 ? at(y, z) : double.PositiveInfinity;
         Result<ShapeWithHistory<Shape>> made = part.Draft(Walls(part), Direction3D.UnitZ, Angle.FromDegrees(top ? -degrees : degrees), new Plane3D(new Point3D(0, 0, top ? 10 : -10), Direction3D.UnitZ));
         Assert.True(made.IsSuccess, made.Error?.Message);
-        Assert.Empty(made.Diagnostics);
+        // (a stepped floor whose upper step is cut level says so: decision 88309; nothing else is said)
+        Assert.Empty(made.Diagnostics.Where(static d => d.Code != OffsetDiagnostics.CutLevel));
+        Assert.True(floor == "stepped" || !made.Diagnostics.Any());
         Assert.Equal(Volume(made.Value.Shape), Behind((y, z) => Math.Min(Wall(z), Out(y, z)), z0, z1, y0, y1), 0.02);
     }
 

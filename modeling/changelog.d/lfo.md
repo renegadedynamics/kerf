@@ -15,3 +15,8 @@
 - **Moving or drafting faces past other features follows one rule** (kernel decision 88309): what the picked faces don't reach stays as
   it was (a post in a tray when the rim is lowered past its top); a slot or notch beside them goes where they pass its floor; a boss
   that stands out of them stays. Where a feature could go as well as stay, the call fails and says both readings.
+- **`OffsetFaces` and `Draft` warn where the result is what was asked for and may not be what was meant** (kernel decision 88309):
+  `offset.through-wall` where a face goes right through its own wall and opens the pocket behind it, `offset.cut-level` where the
+  faces go past the top of a rib or step that wasn't picked and cut it level.
+- **Fixed: `Draft` on one piece of a split side of an imported STEP part leant the other piece too** (kernel decision 88310).
+

@@ -22,3 +22,16 @@
   would be left hanging over a wall moved in. `Draft` still leaves a pad on the top hanging over a wall drafted in under it (decision 88302).
 - **A refused `OffsetFaces` says what the move would do** where a solid could be made and wasn't what the rule gives, in place of how
   one way of making it failed.
+- **New warnings on a right result, `offset.through-wall` and `offset.cut-level`** (`OffsetDiagnostics.ThroughWall`, `CutLevel`; from
+  `OffsetFaces` and `Draft`; decision 88309). The first where a face moved or drafted inwards goes right through the wall it is a side
+  of, so that the pocket or bore behind is open; it names the face. The second where the faces go past the top of something that
+  wasn't picked and is joined to the walls beside them (a rib across a tray, the rim lowered past its top; a step of a pocket's
+  floor): it is cut level with them, could as well have been left standing, and the warning names the faces lost. A post that stands
+  free stays, as before. The base refused all of these.
+- **Fixed: `Draft` leant a face nobody picked, and nothing said**, where it lies on the same surface as a picked face and the edge
+  between them is marked smooth, as a STEP reader marks the edge between two pieces of one side (decision 88310). Only the picked
+  piece leans now. A face tangent on another surface still goes with the picked one.
+
+- **`OffsetFaces` and `Draft` refuse a result that leaves a strip of a picked face where it was** (decision 88309): in front of a post
+  that stands on the face's edge, a fin of the old top was left with nothing said. A round log in a wall's top edge is no longer
+  made longer by a draft of the wall.

@@ -66,7 +66,9 @@ public class FacesThroughTests(ITestOutputHelper output)
     {
         output.WriteLine(made.IsSuccess ? $"{Volume(made.Value.Shape):R} for {volume:R}, {made.Value.Shape.AllFaces().Length} faces" : made.Error!.Message);
         Assert.True(made.IsSuccess, made.Error?.Message);
-        Assert.Empty(made.Diagnostics);
+        // (but that a face went right through the wall it stood on, or cut something not picked level, which is said of a right result:
+        // FacesThroughRuleTests has when)
+        Assert.Empty(made.Diagnostics.Where(static d => d.Code != OffsetDiagnostics.ThroughWall && d.Code != OffsetDiagnostics.CutLevel));
         Assert.Equal(volume, Volume(made.Value.Shape), relative * volume);
         Assert.True(made.Value.Shape.Validate().IsValid);
         Assert.Equal(faces, made.Value.Shape.AllFaces().Length);

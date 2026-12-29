@@ -5724,6 +5724,7 @@ Kerf.Offsets.OffsetDiagnostics.CannotTrimEdges			diagnostic	R1: new property for
 Kerf.Offsets.OffsetDiagnostics.ComputationFailed			diagnostic	R1: new property for the inline code offset.computation-failed
 Kerf.Offsets.OffsetDiagnostics.ConeApex			diagnostic	code offset.cone-apex; was Kerf.Offsets.OffsetOperations.ConeApex
 Kerf.Offsets.OffsetDiagnostics.CrossesItself			diagnostic	code offset.crosses-itself; to fill
+Kerf.Offsets.OffsetDiagnostics.CutLevel			diagnostic	code offset.cut-level; new in 0.14.0 (decision 88309)
 Kerf.Offsets.OffsetDiagnostics.FaceLeftOut			diagnostic	code offset.face-left-out; was Kerf.Offsets.OffsetOperations.FaceLeftOut
 Kerf.Offsets.OffsetDiagnostics.FacesMeet			diagnostic	code offset.faces-meet; was Kerf.Offsets.OffsetOperations.FacesMeet
 Kerf.Offsets.OffsetDiagnostics.Failed			diagnostic	code offset.failed; was Kerf.Offsets.OffsetOperations.Failed
@@ -5741,6 +5742,7 @@ Kerf.Offsets.OffsetDiagnostics.NullInput			diagnostic	R1: new property for the i
 Kerf.Offsets.OffsetDiagnostics.NullOffset			diagnostic	R1: new property for the inline code offset.null-offset
 Kerf.Offsets.OffsetDiagnostics.Scaled			diagnostic	code offset.scaled; new in 0.13.0 (decision 3631: a small part's offset retried on a copy scaled by 2^k)
 Kerf.Offsets.OffsetDiagnostics.ShellOpen			diagnostic	code offset.shell-open; was Kerf.Offsets.OffsetOperations.ShellOpen
+Kerf.Offsets.OffsetDiagnostics.ThroughWall			diagnostic	code offset.through-wall; new in 0.14.0 (decision 88309)
 Kerf.Offsets.OffsetDiagnostics.ToleranceGrown			diagnostic	code offset.tolerance-grown; new in 0.12.0
 Kerf.Offsets.OffsetDiagnostics.TooLarge			diagnostic	code offset.too-large; was Kerf.Offsets.OffsetOperations.TooLarge
 Kerf.Offsets.OffsetDiagnostics.Unverified			diagnostic	code offset.unverified; was Kerf.Offsets.OffsetOperations.Unverified

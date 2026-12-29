@@ -1,6 +1,8 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
+using Kerf.Construction;
 using Kerf.Geometry;
+using Kerf.Topology;
 
 namespace Kerf.Offsets;
 
@@ -136,6 +138,41 @@ public static class OffsetDiagnostics
     /// may fold over itself (decision 87501).
     /// </summary>
     public static DiagnosticCode Unverified { get; } = new("offset.unverified");
+
+    /// <summary>
+    /// A warning from <c>OffsetFaces</c> and <c>Draft</c>: a face moved or drafted inwards went right through the wall it was a side of, so the
+    /// wall's other side is gone there and the space behind it (a pocket, a bore) is open: <c>offset.through-wall</c> (decision 88309). The result
+    /// is what was asked for; a smaller distance or angle keeps the wall closed. It names the faces that went through, and the message a place.
+    /// </summary>
+    public static DiagnosticCode ThroughWall { get; } = new("offset.through-wall");
+
+    /// <summary>
+    /// A warning from <c>OffsetFaces</c> and <c>Draft</c>: the faces went past the top of something that wasn't picked and is joined to the faces
+    /// beside them (a rib from wall to wall of a tray whose rim is lowered past the rib's top, a bar across a bore, the upper step of a pocket's
+    /// floor), and it was cut level with them: <c>offset.cut-level</c>
+    /// (decision 88309). It could as well have been left standing; to keep it, move the faces less far. It names the faces lost, and the
+    /// message a place. A post that stands free in a hollow isn't reached and stays.
+    /// </summary>
+    public static DiagnosticCode CutLevel { get; } = new("offset.cut-level");
+
+    /// <summary>
+    /// The warnings <see cref="ThroughWall"/>, for picked faces that went through a wall, and <see cref="CutLevel"/>, for faces not picked that were
+    /// cut level, each with a place where; nothing where there are none.
+    /// </summary>
+    internal static IEnumerable<Diagnostic> Said(IReadOnlyList<(Face Face, Point3D At)> found, Func<Face, bool> picked, string what)
+    {
+        (Face Face, Point3D At)[] through = [.. found.Where(f => picked(f.Face))], level = [.. found.Where(f => !picked(f.Face))];
+        if (through.Length > 0)
+        {
+            yield return Diagnostic.Warning(ThroughWall, $"{what} went right through the wall behind {(through.Length == 1 ? "it" : "them")}, by {LocalFrame.Said(through[0].At, "G6")}: the wall's other side is gone there, and what lay behind it is open.")
+                                   .WithShapes(through.Select(static o => (Shape)o.Face));
+        }
+        if (level.Length > 0)
+        {
+            yield return Diagnostic.Warning(CutLevel, $"{what} went past something beside {(what.StartsWith("A ", StringComparison.Ordinal) ? "it" : "them")} that wasn't picked, by {LocalFrame.Said(level[0].At, "G6")}: it was cut level with the new face, and could as well have been left standing.")
+                                   .WithShapes(level.Select(static o => (Shape)o.Face));
+        }
+    }
 
     /// <summary>An error: a face's normal is undefined somewhere: <c>offset.bad-normals</c>.</summary>
     public static DiagnosticCode BadNormals { get; } = new("offset.bad-normals");
