@@ -88,7 +88,11 @@ public class ChamferTightCornersTests
         var top = prism.Edges().GroupBy(Axis3D.ZAxis).Last();
         Result<Part> refused = Chamfer(prism, top, 3.5, options: Collapse);
         Assert.False(refused.IsSuccess);
-        Assert.Contains("too narrow", refused.Error!.Message, StringComparison.Ordinal);
+        Diagnostic said = refused.Diagnostics.Single(static d => d.Code == Kerf.Fillets.FilletDiagnostics.TooLarge);
+        Assert.True(said.TryGetValue(DiagnosticValue.Limit, out double most), said.Message);
+        Assert.Equal(3, most, 1e-6);
+        Assert.Contains("the most that fits is 3, where it uses up a face beside the edge", refused.Error!.Message, StringComparison.Ordinal);
+        Assert.Equal(Removed(10, 6, 1.7, 2.999, 2.999), prism.Volume - Chamfer(prism, top, 2.999, options: Collapse).Value.Volume, 1e-5);
     }
 
     [Fact]

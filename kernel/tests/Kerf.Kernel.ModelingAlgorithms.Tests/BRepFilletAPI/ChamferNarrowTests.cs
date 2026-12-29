@@ -263,9 +263,9 @@ public class ChamferNarrowTests
     private static Edge[] Top(Shape part) => [part.AllEdges().First(static e => e.AllVertices().All(static v => Math.Abs(v.Point.Y) < 1e-9 && v.Point.Z > 11.9))];
 
     // Two flats at a right angle, the lying one's front face narrowing to 1: its front edge chamfered with the root, which ends there too, and the front's other edge left sharp.
-    // The corner is a patch and the face runs out, and each is said
+    // The face runs out, and is said once; the corner is as the convex edge chamfered first and the root over it, not a patch (decision 95102)
     [Fact]
-    public void A_patched_corner_and_a_face_that_runs_out_are_both_warned_of()
+    public void A_corner_of_both_kinds_beside_a_face_that_runs_out_is_built_in_turn()
     {
         Shape part = Face.FromWire(Wire.Polygon([new(0, 0, 0), new(40, 0, 0), new(40, 0, -1), new(-8, 0, -8), new(-8, 0, 40), new(0, 0, 40)], closed: true).Value, planarOnly: true).Value.Extrude(new Vector3D(0, -30, 0)).Value.Shape;
         Edge[] edges = [Near(part, 20, 0, 0), Near(part, 0, -15, 0)];
@@ -276,7 +276,9 @@ public class ChamferNarrowTests
         Result<ShapeWithHistory<Shape>> made = part.Chamfer(edges, 2, GoOn);
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.Single(made.Diagnostics, static d => d.Code == FilletDiagnostics.PastFaceEnd);
-        Assert.Single(made.Diagnostics, static d => d.Code == FilletDiagnostics.CornerPatched);
+        Assert.DoesNotContain(made.Diagnostics, static d => d.Code == FilletDiagnostics.CornerPatched);
+        Shape first = part.Chamfer([edges[0]], 2, GoOn).Value.Shape, second = first.Chamfer([Near(first, 0, -16, 0)], 2, GoOn).Value.Shape;
+        Assert.Equal(second.IntegrateVolume().Value, made.Value.Shape.IntegrateVolume().Value, 1e-6);
     }
 
     // Past a pocket's floor, whatever its shape: 5 deep and flat, 5 falling to 8, 5 and then 10, and round. All by the one rule, and refused either way

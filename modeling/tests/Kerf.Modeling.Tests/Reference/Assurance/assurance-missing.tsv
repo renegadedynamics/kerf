@@ -192,6 +192,7 @@ Operations.Split(Part, Frame3D, Keep)	states-no-figures
 Operations.Split(Part, IShape2D, Keep)	states-no-figures
 Operations.Split(Sketch, Frame3D, Keep)	states-no-figures
 Operations.Split(Sketch, IShape2D, Keep)	states-no-figures
+Operations.SplitFaces(Part, IEnumerable`1, IShape)	unjudged
 Operations.SurfaceLoft(IEnumerable`1, ModelLoftOptions)	unjudged
 Operations.Sweep(Curve, IShape1D, ModelSweepOptions)	states-no-figures
 Operations.Sweep(IEnumerable`1, IEnumerable`1, ModelSweepOptions)	states-no-figures
@@ -203,6 +204,8 @@ Operations.Thicken(IEnumerable`1, Double, ModelThickenOptions)	states-no-figures
 Operations.Thicken(IShape, Double, ModelThickenOptions)	states-no-figures
 Operations.Trace(IEnumerable`1, Double)	states-no-figures
 Operations.Trace(IShape, Double)	states-no-figures
+Operations.UntrimFace(Face, IEnumerable`1)	unjudged
+Operations.UntrimFace(Sketch, Face, IEnumerable`1)	unjudged
 ParabolicCenterArc.Make(Point3D, Double, Angle, CurveExtent, Angle)	unjudged
 ParabolicCenterArc.Make(Point3D, Double, Angle, Nullable`1, Angle)	unjudged
 ParabolicCenterArc.new(Point3D, Double, Angle, CurveExtent, Angle)	unjudged

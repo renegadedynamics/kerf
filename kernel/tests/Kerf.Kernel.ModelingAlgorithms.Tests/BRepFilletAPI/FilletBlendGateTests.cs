@@ -55,23 +55,28 @@ public class FilletBlendGateTests(ITestOutputHelper output)
     };
 
     /// <summary>What is sunk in the face at the edge's end, wholly or partly in the blend: cut from the plain part's blend, whichever way it goes in. Some the
-    /// algorithm itself can't build, and says so; none is refused as reached.</summary>
+    /// algorithm itself can't build, and says so; none is refused as reached. One that breaks the edge in two leaves a piece by the end, which the blend of the
+    /// long one takes too: said (decision 95008), and nothing is of the others.</summary>
     [Theory]
-    [InlineData("square", 1, 0, 0)]
-    [InlineData("square", 1, 0.4, -0.3)]
-    [InlineData("leaning in", 1, 0, 0)]
-    [InlineData("leaning out", 1, 0, 0)]
-    [InlineData("leaning out", 1, 0.5, 0.2)]
-    public void A_dimple_at_an_edges_end_is_cut_from_the_blend(string end, double x, double y, double z)
+    [InlineData("square", 1, 0, 0, 0)]
+    [InlineData("square", 1, 0.4, -0.3, 3)]
+    [InlineData("leaning in", 1, 0, 0, 0)]
+    [InlineData("leaning out", 1, 0, 0, 0)]
+    [InlineData("leaning out", 1, 0.5, 0.2, 0)]
+    public void A_dimple_at_an_edges_end_is_cut_from_the_blend(string end, double x, double y, double z, int broken)
     {
         Vector3D way = new(x, y, z);
         way *= 1 / way.Magnitude;
-        int built = 0;
+        int built = 0, said = 0;
         foreach (double depth in new[] { 0.4, 12 })
         {
             foreach ((double from, double down) in new[] { (1.0, 1.0), (2.5, 1.5), (0.8, 4) })
             {
                 Shape plain = Ended(end), tool = Rod(new Point3D(80, from, 40 - down) - depth * way, way, 0.4, 40), part = plain.Cut(tool).Value.Shape;
+                // The pieces the edge along y = 0, z = 40 is in
+                int pieces = part.AllEdges().Count(static e => new EdgeCurveAdaptor(e) is var c && new[] { c.FirstParameter(), (c.FirstParameter() + c.LastParameter()) / 2, c.LastParameter() }
+                    .All(t => Math.Abs(c.Value(t).Y) + Math.Abs(c.Value(t).Z - 40) < 1e-6));
+                Assert.InRange(pieces, 1, 2);
                 foreach (string how in Ways)
                 {
                     Result<ShapeWithHistory<Shape>> made = Blended(part, new Point3D(40, 0, 40), 5, how), alone = Blended(plain, new Point3D(40, 0, 40), 5, how);
@@ -83,10 +88,20 @@ public class FilletBlendGateTests(ITestOutputHelper output)
                     }
                     built++;
                     Assert.Equal(Volume(alone.Value.Shape.Cut(tool).Value.Shape), Volume(made.Value.Shape), 1e-5);
-                    Assert.DoesNotContain(made.Diagnostics, static d => d.Code == FilletDiagnostics.PastEdgeEnd);
+                    Diagnostic[] past = [.. made.Diagnostics.Where(static d => d.Code == FilletDiagnostics.PastEdgeEnd)];
+                    if (pieces == 2)
+                    {
+                        said++;
+                        Assert.Contains("the rest of that edge too", Assert.Single(past).Message, StringComparison.Ordinal);
+                    }
+                    else
+                    {
+                        Assert.Empty(past);
+                    }
                 }
             }
         }
+        Assert.Equal(broken, said);
         output.WriteLine($"{built} of 12 built");
         Assert.True(built >= 10, $"{built} built");
     }

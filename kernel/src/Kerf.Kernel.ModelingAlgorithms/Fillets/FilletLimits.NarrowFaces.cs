@@ -234,7 +234,10 @@ internal static partial class FilletLimits
 
     /// <summary>The chamfer built, with the warnings that a face beside it is too narrow, or where it runs out added to the warning it has, and that it
     /// opens a wall.</summary>
-    internal static Result<ShapeWithHistory<Shape>> Warned(Result<ShapeWithHistory<Shape>> made, FaceRoom room)
+    /// <param name="made">The chamfer built.</param>
+    /// <param name="room">What the faces beside the edges asked for have room for.</param>
+    /// <param name="inTurn">Whether it was built in steps, whose own warnings of a narrow face name the step's edges and limit: said once, of those asked for (decision 95105).</param>
+    internal static Result<ShapeWithHistory<Shape>> Warned(Result<ShapeWithHistory<Shape>> made, FaceRoom room, bool inTurn = false)
     {
         if (made.IsFailure)
         {
@@ -243,6 +246,10 @@ internal static partial class FilletLimits
         List<Diagnostic> said = [.. made.Diagnostics];
         if (room.Narrow is { } narrow)
         {
+            if (inTurn)
+            {
+                said.RemoveAll(static d => d.Code == FilletDiagnostics.PastFaceEnd && !IsPastBoth(d));
+            }
             int at = said.FindIndex(static d => d.Code == FilletDiagnostics.PastFaceEnd);
             (double value, string own) = SizeSaid(narrow);
             bool saysBoth = at >= 0 && IsPastBoth(said[at]);

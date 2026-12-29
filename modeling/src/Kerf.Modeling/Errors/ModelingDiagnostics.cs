@@ -839,10 +839,18 @@ public static class ModelingDiagnostics
     /// A face or shell given to <c>Split</c> doesn't divide a solid: a warning where the solid lies wholly on one side of a
     /// planar splitter's plane (it is kept whole, or left out, by that side), a failure where that plane passes through it or
     /// the splitter is curved (no side of it to keep), or where it divides a solid but every piece is judged to lie on one side
-    /// of it (a guard: the pieces' faces on the splitter tell their sides). The solid and the splitter are the diagnostic's shapes:
-    /// <c>modeling.not-split</c>.
+    /// of it (a guard: the pieces' faces on the splitter tell their sides). The solid and the splitter are the diagnostic's shapes.
+    /// Also the failure of <c>SplitFaces</c> where no face is divided, or a piece of what splits them bounds nothing (it ends
+    /// inside a face, or joins its outline to a hole), the faces its shapes: <c>modeling.not-split</c>.
     /// </summary>
     public static DiagnosticCode NotSplit { get; } = new("modeling.not-split");
+
+    /// <summary>
+    /// A warning on <c>SplitFaces</c>: a face given wasn't divided, while another was, and is as it was: what splits them doesn't
+    /// reach it, or only touches it at a point or runs along its edge. Or a body given to split by crosses a face, which others may
+    /// divide, and no cut of it was found: the message says which body. The face is its shape: <c>modeling.face-not-split</c>.
+    /// </summary>
+    public static DiagnosticCode FaceNotSplit { get; } = new("modeling.face-not-split");
 
     /// <summary>
     /// A piece of a split by a face or shell lies against the splitter from both sides (a sheet twisted through the solid,
