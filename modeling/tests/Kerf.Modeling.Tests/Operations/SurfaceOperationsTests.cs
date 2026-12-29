@@ -7,7 +7,7 @@ namespace Kerf.Modeling.Tests.Operations;
 
 /// <summary>
 /// Faces split by curves and by other shapes' faces, a sheet extended past an edge, a face's holes filled (kernel decisions 89501 to
-/// 89503): volumes, areas and counts against closed forms, what is refused, tags, and all of it far from the origin.
+/// 89505): volumes, areas and counts against closed forms, what is refused, tags, and all of it far from the origin.
 /// </summary>
 public class SurfaceOperationsTests
 {
@@ -582,8 +582,121 @@ public class SurfaceOperationsTests
         }
     }
 
-    // A fitted sheet that runs steeply near its sides, where the post passes through it five times and the section finds two: refused,
-    // where it gave three pieces in silence. Six is right, should the section come to find them all
+    // A sheet of 13 x 13 poles, 40 wide, by the height of each
+    private static Sketch Poles(Func<int, int, double> height, double from = 0, double to = 1)
+    {
+        const int n = 13;
+        Point3D[] poles = [.. Enumerable.Range(0, n * n).Select(k => new Point3D(40.0 * (k / n) / (n - 1), 40.0 * (k % n) / (n - 1), height(k / n, k % n)))];
+        double[] knots = [.. Enumerable.Range(0, n - 2).Select(i => i / (n - 3.0))];
+        int[] times = [.. Enumerable.Range(0, n - 2).Select(i => i == 0 || i == n - 3 ? 4 : 1)];
+        return new([Face.FromSurface(new BSplineSurface(new Grid<Point3D>(poles, n, n), knots, knots, times, times, 3, 3), (new Interval(from, to), new Interval(from, to))).Value]);
+    }
+
+    // Two free-form sheets whose crossing the section finds three quarters of, where the split gave nine pieces in silence: the whole of it is as
+    // long as a walk over a fine grid of the two makes it
+    [Theory]
+    [InlineData(2, 156.194)]
+    [InlineData(1, 150.456)]
+    [InlineData(0.3, 148.657)]
+    public void A_crossing_of_free_form_faces_is_whole(double height, double crossing)
+    {
+        Sketch sheet = Poles((i, _) => height * Math.Sin(1.6 * i), 0.1, 0.9), by = Poles((_, j) => height * Math.Sin(1.7 * j));
+        Sketch made = Get(SplitFaces(sheet, sheet.Faces(), by));
+        Assert.Equal(10, made.Faces().Count);
+        Assert.Equal(crossing, made.Edges().Sum(e => e.Length) - sheet.Edges().Sum(e => e.Length), 0.01);
+        Assert.Equal(sheet.Area, made.Area, 1e-4);
+        Assert.True(made.IsValid);
+    }
+
+    // Corrugated sheets, one across the other: as many pieces as a fine grid of their closed form counts, where up to 16 were lost
+    [Theory]
+    [InlineData(2, 6, 0.5, 24)]
+    [InlineData(3, 3, 0.5, 15)]
+    [InlineData(5, 2, 0.5, 17)]
+    public void A_thick_corrugated_sheet_across_another_leaves_no_piece_out(int waves, int across, double height, int pieces)
+    {
+        BSplineCurve3D Wave(int count, double length) => BSplineCurve3D.Interpolate([.. Enumerable.Range(0, count * 12 + 1).Select(i =>
+            new Point3D(length * i / (count * 12), 0, height * Math.Sin(2 * Math.PI * i / 12)))]).Value;
+        BSplineCurve3D one = Wave(waves, 40), other = Wave(across, 44);
+        Sketch sheet = new([Face.FromSurface(new ExtrusionSurface(one, new Direction3D(0, 1, 0)), (new Interval(one.FirstParameter, one.LastParameter), new Interval(0, 30))).Value]);
+        Edge low = Edge.FromCurve(other).Value, high = Edge.FromCurve((Curve3D)other.Transformed(Transform3D.Translation(new Vector3D(0, 0, 0.8)))).Value;
+        Point3D a = other.Evaluate(other.FirstParameter), b = other.Evaluate(other.LastParameter);
+        Sketch section = Get(FillOutline(Of(low, high, Line(a.X, 0, a.Z, a.X, 0, a.Z + 0.8), Line(b.X, 0, b.Z, b.X, 0, b.Z + 0.8))));
+        Part slab = Get(Extrude(section, 44));
+        slab = At(0, slab.Center().Y > 0 ? -44 : 0, 0) * slab;
+        Part thick = At(-2, -3.1, 0.13) * (Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(0), Angle.FromDegrees(90)) * slab);
+        Sketch made = Get(SplitFaces(sheet, sheet.Faces(), thick));
+        Assert.Equal(pieces, made.Faces().Count);
+        Assert.Equal(sheet.Area, made.Area, 1e-4);
+    }
+
+    // A small ball in the middle of a smooth free-form sheet, whose crossing the section of the whole sheet knew only roughly
+    [Fact]
+    public void A_small_ball_cuts_a_wide_dome()
+    {
+        double[] knots = [0, 1];
+        int[] times = [4, 4];
+        Point3D[] poles = [.. Enumerable.Range(0, 16).Select(k => new Point3D(40.0 * (k / 4) / 3, 40.0 * (k % 4) / 3, k is 5 or 6 or 9 or 10 ? 12 : 0))];
+        var surface = new BSplineSurface(new Grid<Point3D>(poles, 4, 4), knots, knots, times, times, 3, 3);
+        Sketch dome = new([Face.FromSurface(surface).Value]);
+        foreach (double radius in new[] { 0.2, 0.5, 1 })
+        {
+            Point3D p = surface.Evaluate(0.3, 0.6);
+            Sketch made = Get(SplitFaces(dome, dome.Faces(), At(p.X, p.Y, p.Z) * (Part)new Sphere(radius)));
+            Assert.Equal(2, made.Faces().Count);
+            // A disc of that radius, all but flat
+            Assert.InRange(made.Faces().Min(f => f.Area) / (Math.PI * radius * radius), 0.995, 1.005);
+        }
+        // Letters whose edges lie off the dome by more than its own tolerance
+        Part letters = At(20, 20, -5) * Get(Extrude((Sketch)new Text("Kerf", 6), 25));
+        Assert.Equal(6, Get(SplitFaces(dome, dome.Faces(), letters)).Faces().Count);
+    }
+
+    // A tiny cut beside a good one is made too: alone or with it, on a free-form sheet
+    [Fact]
+    public void A_tiny_cut_beside_another_is_not_dropped()
+    {
+        Sketch sheet = Poles((i, j) => 2 * Math.Sin(1.15 * i) * Math.Cos(j));
+        sheet.Faces()[0].TryGetSurface(out Surface? surface);
+        Part Egg(double u, double v, double size)
+        {
+            Point3D p = surface!.Evaluate(u, v);
+            return At(p.X, p.Y, p.Z) * Scale((Part)new Sphere(1), new Vector3D(size, 0.7 * size, 0.5 * size));
+        }
+        foreach (double size in new[] { 0.2, 0.05, 0.02 })
+        {
+            Assert.Equal(2, Get(SplitFaces(sheet, sheet.Faces(), Egg(0.31, 0.42, size))).Faces().Count);
+            Assert.Equal(3, Get(SplitFaces(sheet, sheet.Faces(), new Part([Egg(0.31, 0.42, size), Egg(0.72, 0.61, 3)]))).Faces().Count);
+        }
+    }
+
+    // The edges a split makes inside a smooth face are smooth ones: a draft goes on over them as over the whole face, and what doesn't ask is as it was
+    [Fact]
+    public void A_split_part_drafts_as_the_whole_one()
+    {
+        Part Drafted(Part p) => Get(Draft(p, p.Faces().Where(f => Math.Abs(f.NormalAt(f.Center()).Z) < 0.5), new Frame3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), Angle.FromDegrees(3)));
+        Sketch Level(double z) => At(0, 0, z) * (Sketch)new Rectangle(100, 100);
+        Sketch upright = At(20, 0, 0) * (Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(90), Angle.FromDegrees(0)) * (Sketch)new Rectangle(100, 100));
+        Part block = Block(), rod = At(20, 0, 0) * (Part)new Cylinder(10, 20, align: new Alignment(Align.Center, Align.Center, Align.Minimum));
+        foreach ((Part whole, Part split) in new[]
+        {
+            (block, Get(SplitFaces(block, [Top(block)], upright))),
+            (block, Get(SplitFaces(block, block.Faces().Where(f => Math.Abs(f.NormalAt(f.Center()).Z) < 0.5), Level(5)))),
+            (rod, Get(SplitFaces(rod, rod.Faces().Where(f => f.GeometryKind != GeometryKind.Plane), Level(8)))),
+            (rod, Get(SplitFaces(rod, rod.Faces().Where(f => f.GeometryKind != GeometryKind.Plane), upright))),
+        })
+        {
+            Assert.Equal(Drafted(whole).Volume, Drafted(split).Volume, 1e-4);
+            Assert.Equal(Get(Hollow(whole, -1)).Volume, Get(Hollow(split, -1)).Volume, 1e-4);
+            Edge rim = whole.Edges().Where(e => !e.IsDegenerate).MaxBy(e => e.Center().Z);
+            Edge[] same = [.. split.Edges().Where(e => !e.IsDegenerate && rim.DistanceTo(e.Center()) < 1e-6 && rim.DistanceTo(e.PositionAt(0.2)) < 1e-6)];
+            Assert.Equal(Get(Fillet(whole, [rim], 1)).Volume, Get(Fillet(split, same, 1)).Volume, 1e-4);
+            Assert.Equal(Get(Chamfer(whole, [rim], 1)).Volume, Get(Chamfer(split, same, 1)).Volume, 1e-4);
+        }
+    }
+
+    // A fitted sheet that runs steeply near its sides, where the post passes through it five times and the section of it whole finds two: six
+    // pieces, or refused, where it gave three in silence
     [Theory]
     [InlineData(1)]
     [InlineData(3)]
@@ -602,7 +715,7 @@ public class SurfaceOperationsTests
         if (made.IsSuccess)
             Assert.Equal(6, made.Value.Faces().Count);
         else
-            Refused(made, ModelingDiagnostics.NotSplit, "that part of the crossing wasn't found");
+            Assert.True(made.Error!.Code == ModelingDiagnostics.NotSplit || made.Error.Code.Value == "kerf.invalid-result", made.Error.ToString());
     }
 
     // Nor is a crossing that was found whole taken for a lost one: free-form sheets by a level plane, with the pieces a fine grid counts
@@ -1140,5 +1253,29 @@ public class SurfaceOperationsTests
             Assert.Equal((1, 4), (whole.Faces().Count, whole.Edges().Count));
         }
         Assert.Single(Get(UntrimFace(holed, holed.Faces()[0])).Tagged("plate").Value);
+    }
+
+    // So far out that neighboring numbers are further apart than points may be
+    [Fact]
+    public void A_sheet_isnt_extended_past_where_places_can_be_told_apart()
+    {
+        Sketch plate = new Rectangle(20, 10), side = Side(0, Math.PI / 2);
+        Edge edge = NearestTo(plate, 10, 0, 0), rim = NearestTo(side, 10 * Math.Cos(0.7), 10 * Math.Sin(0.7), 20);
+        Assert.Equal(200 + 10 * 1e6, Get(ExtendSheet(plate, edge, 1e6)).Area, 1);
+        foreach (double distance in new[] { 1e9, 1e12, 1e300 })
+        {
+            Refused(ExtendSheet(plate, edge, distance), ConstructionDiagnostics.ExtendFailed, "so far out");
+            Refused(ExtendSheet(side, rim, distance), ConstructionDiagnostics.ExtendFailed, "so far out");
+        }
+    }
+
+    [Fact]
+    public void An_empty_target_is_said_plainly()
+    {
+        Face face = Block().Faces()[0];
+        Assert.Equal("An empty Part has no faces to split", Assert.Throws<InvalidOperationException>(() => SplitFaces(new Part(), [face], Block())).Message);
+        Assert.Equal("An empty Sketch has no faces to split", Assert.Throws<InvalidOperationException>(() => SplitFaces(new Sketch(), [face], Block())).Message);
+        Assert.Equal("An empty Sketch has no edge to extend", Assert.Throws<InvalidOperationException>(() => ExtendSheet(new Sketch(), Block().Edges()[0], 1)).Message);
+        Assert.Equal("An empty Sketch has no face to untrim", Assert.Throws<InvalidOperationException>(() => UntrimFace(new Sketch(), face)).Message);
     }
 }

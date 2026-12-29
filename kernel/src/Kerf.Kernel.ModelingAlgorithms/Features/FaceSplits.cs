@@ -20,7 +20,9 @@ namespace Kerf.Features;
 /// The cut is what of the curves, or of the crossing with the other shape's faces, lies inside a given face. A result is given only
 /// where every piece of the cut borders two different pieces of its face, the pieces' areas sum to the face's, no other face is
 /// divided and, for a solid, its volume is unchanged. So a curve that ends inside a face, one that joins its outline to a hole,
-/// and a crossing part of which was lost are refused, never left out. So is a curve that passes over a given face without lying on it.
+/// and a curve that passes over a given face without lying on it, are refused, never left out. What of a crossing the section loses hangs from
+/// nothing, so it is looked for from the surfaces alone where one of them is free-form, found again from smaller pieces, or refused (decision 89504).
+/// Between two plane or round faces it isn't asked, and a cut thousands of times smaller than they are can be lost beside a good one.
 /// </para>
 /// <para>
 /// A seam is where a round surface's parameters start, not a cut and not an edge. Pieces of a face that meet along a seam the cut
@@ -85,11 +87,12 @@ public static class FaceSplits
         Face[] tools = curves ? [] : [.. by.AllFaces()];
         // Curves are met apart from faces, which would hide those lying in a face that touches a given one. Nothing in common is the Booleans'
         // failure, and here a cut that doesn't reach
+        double given = tools.Select(static t => t.Tolerance).Concat(lines.Select(static l => l.Tolerance)).Max();
         Edge[] crossings = [], drawn = [];
         bool touching = false;
         if (tools.Length > 0)
         {
-            Result<ShapeWithHistory<Shape>> section = BooleanOperations.Section(on, [lines.Length > 0 ? Compound.Create(tools.Select(static f => (Shape)f)) : by], Apart);
+            Result<ShapeWithHistory<Shape>> section = Crossed(chosen, tools, on, lines.Length > 0 ? Compound.Create(tools.Select(static f => (Shape)f)) : by, given);
             if (!section.TryGetValue(out ShapeWithHistory<Shape>? met) && section.Error?.Code != BooleanDiagnostics.EmptyResult)
             {
                 return section;
@@ -156,15 +159,9 @@ public static class FaceSplits
             return Result<ShapeWithHistory<Shape>>.Failure(astray);
         }
 
-        double given = tools.Select(static t => t.Tolerance).Concat(lines.Select(static l => l.Tolerance)).Max();
         if (cut.FirstOrDefault(c => IsRough(c.Edge, given, chosen[c.Faces[0]])) is { Edge.IsDefault: false } rough)
         {
             return Rough(rough.Edge, rough.Edge.Tolerance, rough.Faces);
-        }
-        if (tools.Length > 0 && Lost(chosen, places, tools, crossings) is { } lost)
-        {
-            return Refused($"The face can't be split so: what splits it crosses it at {Text(lost)}, and that part of the crossing wasn't found, so the pieces would be wrong. "
-                           + "Split it in two steps, by smaller faces, or by curves drawn on it.", [.. chosen, by]);
         }
 
         Result<ShapeWithHistory<Shape>> splitting = Apiece(shape, chosen, cut, onSeams);
@@ -199,6 +196,7 @@ public static class FaceSplits
             built = joined;
         }
 
+        built = Smoothed(built, cut);
         Diagnostic? problem = Problem(shape, all, chosen, places, cut, onSeams, built, out List<int> whole);
         problem ??= Validity.Problem(built.Shape, "The split shape");
         // Without a solid there is no volume, and the faces' areas have been compared already
@@ -215,11 +213,143 @@ public static class FaceSplits
         }
         return Result<ShapeWithHistory<Shape>>.Success(built, [.. warnings]);
 
-        static Edge[] Curves(ShapeWithHistory<Shape>? met) => [.. (met?.Shape.AllEdges() ?? []).Where(static e => !e.IsDegenerate && e.TryGetCurve(out _, out _))];
-
         Result<ShapeWithHistory<Shape>> Rough(Edge edge, double within, List<int> holders) => Refused(string.Create(CultureInfo.InvariantCulture,
             $"The face at {At(chosen[holders[0]])} can't be split so: the cut at {Text(Middle(edge))} is known only to within {within:G3}, too roughly for the pieces to be right. ")
             + "Split it by smaller faces, or by curves drawn on it more finely.", [.. chosen, by, edge]);
+    }
+
+    private static Edge[] Curves(ShapeWithHistory<Shape>? met) => [.. (met?.Shape.AllEdges() ?? []).Where(static e => !e.IsDegenerate && e.TryGetCurve(out _, out _))];
+
+    // How much may be done to see that all of a crossing was found, in points measured
+    private const long MostWork = 4_000_000;
+
+    // Where the tools' faces meet the faces given, and all of it: looked for apart from the section, which is made from meshes of free-form
+    // faces and can miss a loop whole. What it missed it finds between smaller pieces of them, which are meshed more finely (decision 89504)
+    private static Result<ShapeWithHistory<Shape>> Crossed(List<Face> chosen, Face[] tools, Shape[] on, Shape by, double given)
+    {
+        var search = new CrossingSearch(MostWork);
+        Result<ShapeWithHistory<Shape>>? kept = null;
+        Point3D? lost = null;
+        // As they are; the tools' free-form faces in pieces; those of both; smaller ones, round faces too; and those near a small tool
+        foreach ((int own, int others) in (ReadOnlySpan<(int, int)>)[(1, 1), (1, 4), (4, 4), (8, 8), (32, 4)])
+        {
+            if (own * others > 1)
+            {
+                bool any = false;
+                List<(Shape Shape, BoundingBox Box)> mine = Parts(chosen, own, ref any), its = Parts(tools, others, ref any);
+                // Only those that come near one another
+                Shape[] target = [.. mine.Where(m => its.Any(i => i.Box.Intersects(m.Box))).Select(static m => m.Shape)];
+                Shape[] tool = [.. its.Where(i => mine.Any(m => m.Box.Intersects(i.Box))).Select(static i => i.Shape)];
+                if (!any || target.Length == 0 || tool.Length == 0 || mine.Sum(m => its.Count(i => i.Box.Intersects(m.Box))) > MostPairs)
+                {
+                    continue;
+                }
+                (on, by) = ([Compound.Create(target)], Compound.Create(tool));
+            }
+            Result<ShapeWithHistory<Shape>> section = BooleanOperations.Section(on, [by], Apart);
+            if (!section.TryGetValue(out ShapeWithHistory<Shape>? met) && section.Error?.Code != BooleanDiagnostics.EmptyResult)
+            {
+                // One that stops short inside a face has lost a piece, and says so
+                if (own * others == 1 && section.Error?.Code != DiagnosticCode.InvalidResult)
+                {
+                    return section;
+                }
+                continue;
+            }
+            Edge[] found = Curves(met);
+            (Point3D? missed, bool told) = Lost(chosen, tools, found, search);
+            if (!told)
+            {
+                return kept ?? Refused("The face can't be split so: whether all of the crossing with what splits it was found couldn't be told in the work allowed, as the two run close to each other, "
+                                       + "or bend too finely, over too much of it. Split it by fewer or smaller faces at a time, or by curves drawn on it.", [.. chosen, by]);
+            }
+            if (missed is null)
+            {
+                kept ??= section;
+                if (!found.Any(e => chosen.Any(f => IsRough(e, given, f))))
+                {
+                    return section;
+                }
+            }
+            lost ??= missed;
+        }
+        return kept ?? Refused($"The face can't be split so: {(lost is { } at ? $"what splits it crosses it at {Text(at)}, and that part" : "a part")} of the crossing wasn't found, so the pieces would be wrong. "
+                               + "Split it in two steps, by smaller faces, or by curves drawn on it.", [.. chosen, by]);
+
+        static List<(Shape Shape, BoundingBox Box)> Parts(IEnumerable<Face> faces, int count, ref bool any)
+        {
+            var parts = new List<(Shape, BoundingBox)>();
+            foreach (Face face in faces)
+            {
+                Shape[] pieces = [face];
+                if (count > 1 && face.TryGetSurface(out Surface? surface) && surface is not PlaneSurface && (surface is not ElementarySurface || count > 4)
+                    && Pieces(face, surface!, count) is { } made)
+                {
+                    pieces = made;
+                    any = true;
+                }
+                parts.AddRange(pieces.Select(static p => (p, p.BoundsOrThrow(optimal: false).Enlarged(1e-5))));
+            }
+            return parts;
+        }
+    }
+
+    // How many pairs of pieces that come near one another a section is made of again
+    private const int MostPairs = 256;
+
+    // A face between lines of its surface's parameters; null where it can't be divided so
+    private static Shape[]? Pieces(Face face, Surface surface, int count)
+    {
+        Face forward = FaceLoops.Forward(face);
+        Point2D[] outline = [.. FaceLoops.Loops(forward).SelectMany(w => FaceLoops.Walk(w, forward)).SelectMany(e => FaceLoops.Sampled(e, forward, 32) ?? [])];
+        if (outline.Length == 0)
+        {
+            return null;
+        }
+        (double u0, double u1, double v0, double v1) = (outline.Min(static p => p.X), outline.Max(static p => p.X), outline.Min(static p => p.Y), outline.Max(static p => p.Y));
+        double[] us = Between(u0, u1), vs = Between(v0, v1);
+        if (FaceLoops.ParameterArea(forward) is { } area && Math.Abs(Math.Abs(area.Area) - (u1 - u0) * (v1 - v0)) <= 1e-9 * (u1 - u0) * (v1 - v0) + area.Slack)
+        {
+            var made = new List<Shape>();
+            for (int i = 0; i < count; i++)
+            {
+                for (int j = 0; j < count; j++)
+                {
+                    // Of its own knots alone: what follows takes longer the more a surface has
+                    Surface part = surface is BSplineSurface { IsUPeriodic: false, IsVPeriodic: false } spline ? spline.CheckedAndSegmented(us[i], us[i + 1], vs[j], vs[j + 1]) : surface;
+                    if (!Face.FromSurface(part, (new Interval(us[i], us[i + 1]), new Interval(vs[j], vs[j + 1]))).TryGetValue(out Face piece))
+                    {
+                        return null;
+                    }
+                    made.Add(piece);
+                }
+            }
+            return [.. made];
+        }
+        var lines = new List<Shape>();
+        for (int i = 1; i < count; i++)
+        {
+            if (!Edge.FromCurve(surface.UIsoCurve(us[i]), new Interval(v0, v1)).TryGetValue(out Edge one) || !Edge.FromCurve(surface.VIsoCurve(vs[i]), new Interval(u0, u1)).TryGetValue(out Edge other))
+            {
+                return null;
+            }
+            lines.Add(one);
+            lines.Add(other);
+        }
+        return BooleanOperations.Split([face], lines, Apart).TryGetValue(out ShapeWithHistory<Shape>? split) ? [.. split.Shape.AllFaces().Select(static f => (Shape)f)] : null;
+
+        // Not at the middle, where what is even about it crosses it
+        double[] Between(double from, double to) => [.. Enumerable.Range(0, count + 1).Select(k => from + (to - from) * (k == 0 ? 0 : k == count ? 1 : (k + 0.137) / count))];
+    }
+
+    // The edges the cut made marked smooth where the pieces beside them carry on into each other, as fillets' and sweeps' are: drafts and
+    // offsets go on over such an edge
+    private static ShapeWithHistory<Shape> Smoothed(ShapeWithHistory<Shape> built, List<(Edge Edge, List<int> Faces)> cut)
+    {
+        Shape[] made = [.. cut.SelectMany(c => built.History.Modified(c.Edge) is { Count: > 0 } images ? images : [c.Edge])];
+        Shape result = Kerf.Engine.Construction.Library.BrepLibrary.RegularityEncoded(built.Shape, made, out Kerf.Engine.Topology.History marked);
+        result.TShape()?.FreezeGraph();
+        return new ShapeWithHistory<Shape>(result, built.History.Then(ShapeHistory.FromEngine(marked)));
     }
 
     // The shape split by the cut, each body of it that a cut is on apart from the others. Bodies that only touch share no edge or corner, and
@@ -704,81 +834,37 @@ public static class FaceSplits
 
     // ---- crossings the section lost ----
 
-    // Which side of an elementary surface a point is, and how far off it near by; null of any other surface
-    private static Func<Point3D, double>? Side(Surface surface)
+    // Where a face given and one of the tools' cross and none of the crossings found runs, looked for from their surfaces; and whether
+    // that could be told. Two plane or round ones needn't be asked: theirs is solved and not met by meshes
+    private static (Point3D? At, bool Told) Lost(List<Face> chosen, Face[] tools, Edge[] found, CrossingSearch search)
     {
-        if (surface is not ElementarySurface round)
-        {
-            return null;
-        }
-        Point3D origin = round.Origin;
-        Vector3D axis = round.Axis.Direction.ToVector();
-        double Along(Point3D p) => (p - origin).Dot(axis);
-        double Off(Point3D p) => (p - origin).Cross(axis).Magnitude;
-        switch (round)
-        {
-            case PlaneSurface:
-                return Along;
-            case CylindricalSurface cylinder:
-                return p => Off(p) - cylinder.Radius;
-            case SphericalSurface sphere:
-                return p => p.DistanceTo(origin) - sphere.Radius;
-            case ConicalSurface cone:
-                double tan = Math.Tan(cone.SemiAngle.Radians), cos = Math.Cos(cone.SemiAngle.Radians);
-                return p => (Off(p) - Math.Abs(cone.ReferenceRadius + Along(p) * tan)) * cos;
-            case ToroidalSurface torus:
-                return p => Math.Sqrt(Math.Pow(Off(p) - torus.MajorRadius, 2) + Math.Pow(Along(p), 2)) - torus.MinorRadius;
-            default:
-                return null;
-        }
-    }
-
-    // Where a free-form face goes through a plane or round one, looked for on a grid of the free-form one, and none of the crossings found
-    // runs: a section of such faces starts from meshes of them, and can miss a loop whole. The grid is a 64th of the smaller face's size;
-    // a loop finer than that isn't seen
-    private static Point3D? Lost(List<Face> chosen, Place[] places, Face[] tools, Edge[] found)
-    {
-        BoundingBox[] boxes = [.. tools.Select(static t => t.BoundsOrThrow(optimal: false).Enlarged(1e-5))];
         Track[]? lines = null;
-        var grids = new Dictionary<Shape, Grid>(ShapeComparer.Same);
-        for (int i = 0; i < chosen.Count; i++)
+        BoundingBox[] boxes = [.. tools.Select(static t => t.BoundsOrThrow(optimal: false).Enlarged(1e-5))];
+        foreach (Face face in chosen)
         {
-            chosen[i].TryGetSurface(out Surface? own);
+            face.TryGetSurface(out Surface? own);
+            BoundingBox box = face.BoundsOrThrow(optimal: false);
             for (int j = 0; j < tools.Length; j++)
             {
                 tools[j].TryGetSurface(out Surface? other);
-                bool mine = own is not ElementarySurface;
-                if (mine == other is not ElementarySurface || !places[i].IsNear(boxes[j]) || Side(mine ? other! : own!) is not { } side)
+                if ((own is ElementarySurface && other is ElementarySurface) || !box.Intersects(boxes[j]))
                 {
                     continue;
                 }
                 lines ??= [.. found.Select(static e => new Track(e))];
-                (Face free, Face plain) = mine ? (chosen[i], tools[j]) : (tools[j], chosen[i]);
-                if (!grids.TryGetValue(free, out Grid? grid))
+                double cell = Math.Min(Size(face), Size(tools[j])) / 64;
+                Point3D? at = search.Unknown(face, tools[j], (p, near) => lines.Any(l => l.Has(p, Math.Max(near, Math.Min(20 * l.Edge.Tolerance, cell / 2)))));
+                if (at is not null)
                 {
-                    grids[free] = grid = new Grid(free);
+                    return (at, true);
                 }
-                double cell = Math.Min(Size(free), Size(plain)) / 64;
-                // As near as a crossing at a small angle is known, and no more than a part of a cell
-                double near = Math.Max(2e-6, Math.Min(1e-3, cell / 4));
-                FaceParameterClassifier? inside = null;
-                foreach ((Point2D at, Point3D p) in grid.Changes(side, mine ? boxes[j] : plain.BoundsOrThrow(optimal: false).Enlarged(1e-5), cell))
+                if (search.Left < 0)
                 {
-                    if (lines.Any(l => l.Has(p, Math.Max(near, Math.Min(20 * l.Edge.Tolerance, cell / 2)))))
-                    {
-                        continue;
-                    }
-                    inside ??= free.ParameterClassifier();
-                    if (inside.Classify(at).TryGetValue(out Containment where) && where == Containment.In && DistanceTo(plain, p) <= Tolerances.Linear + plain.Tolerance
-                        && free.AllEdges().Concat(plain.AllEdges()).All(e => e.IsDegenerate || DistanceTo(e, p) > near)
-                        && Normal(free, p) is { } a && Normal(plain, p) is { } b && a.Cross(b).Magnitude > 0.02)
-                    {
-                        return p;
-                    }
+                    return (null, false);
                 }
             }
         }
-        return null;
+        return (null, true);
     }
 
     private static double Size(Face face) => face.BoundsOrThrow(optimal: false).Size.Magnitude;
@@ -832,141 +918,26 @@ public static class FaceSplits
         }
     }
 
-    // A free-form face's surface on a grid of cells no wider than a 64th of the face, broken at its knots
-    private sealed class Grid
+    // Where a surface's pieces begin and end
+    internal static IEnumerable<double> Knots(Surface surface, bool inU) => surface switch
     {
-        private readonly Surface _surface;
-        private readonly double[] _us, _vs;
-        private readonly Point3D[,] _points;
-        private readonly double _width;
+        BSplineSurface spline => inU ? spline.UKnots : spline.VKnots,
+        ExtrusionSurface drawn when inU => Knots(drawn.BasisCurve),
+        RevolutionSurface turned when !inU => Knots(turned.BasisCurve),
+        OffsetSurface off => Knots(off.BasisSurface, inU),
+        TrimmedSurface part => Knots(part.BasisSurface, inU),
+        _ => [],
+    };
 
-        internal Grid(Face face)
-        {
-            Face forward = FaceLoops.Forward(face);
-            forward.TryGetSurface(out Surface? surface);
-            _surface = surface!;
-            _width = Size(face) / 64;
-            Point2D[] outline = [.. FaceLoops.Loops(forward).SelectMany(w => FaceLoops.Walk(w, forward)).SelectMany(e => FaceLoops.Sampled(e, forward, 32) ?? [])];
-            if (outline.Length == 0)
-            {
-                (_us, _vs, _points) = ([], [], new Point3D[0, 0]);
-                return;
-            }
-            (double u0, double u1, double v0, double v1) = (outline.Min(static p => p.X), outline.Max(static p => p.X), outline.Min(static p => p.Y), outline.Max(static p => p.Y));
-            (_us, _vs) = (Lines(true, u0, u1, v0, v1), Lines(false, v0, v1, u0, u1));
-            _points = new Point3D[_us.Length, _vs.Length];
-            for (int i = 0; i < _us.Length; i++)
-            {
-                for (int j = 0; j < _vs.Length; j++)
-                {
-                    _points[i, j] = _surface.Evaluate(_us[i], _vs[j]);
-                }
-            }
-        }
-
-        // The grid's lines one way: no more than a cell apart anywhere in space, however the parameters run
-        private double[] Lines(bool inU, double from, double to, double low, double high)
-        {
-            const int across = 32, most = 1024;
-            List<double> spans = [from, .. Knots(_surface, inU).Where(k => k > from && k < to).Order(), to];
-            if (spans.Count < 32)
-            {
-                int each = 32 / (spans.Count - 1) + 1;
-                spans = [from, .. Enumerable.Range(1, spans.Count - 1).SelectMany(s => Enumerable.Range(1, each).Select(m => spans[s - 1] + (spans[s] - spans[s - 1]) * m / each))];
-            }
-            var lines = new List<double> { from };
-            for (int k = 1; k < spans.Count; k++)
-            {
-                double a = spans[k - 1], b = spans[k];
-                double longest = Enumerable.Range(0, across + 1).Max(n =>
-                {
-                    double other = low + (high - low) * n / across, length = 0;
-                    Point3D before = On(a, other);
-                    for (int m = 1; m <= 4; m++)
-                    {
-                        Point3D here = On(a + (b - a) * m / 4, other);
-                        length += here.DistanceTo(before);
-                        before = here;
-                    }
-                    return length;
-                });
-                int parts = Math.Clamp((int)Math.Ceiling(longest / _width), 1, Math.Max(1, most / spans.Count));
-                lines.AddRange(Enumerable.Range(1, parts).Select(m => a + (b - a) * m / parts));
-            }
-            return [.. lines];
-
-            Point3D On(double along, double other) => inU ? _surface.Evaluate(along, other) : _surface.Evaluate(other, along);
-        }
-
-        // Where a surface's pieces begin and end
-        private static IEnumerable<double> Knots(Surface surface, bool inU) => surface switch
-        {
-            BSplineSurface spline => inU ? spline.UKnots : spline.VKnots,
-            ExtrusionSurface drawn when inU => Knots(drawn.BasisCurve),
-            RevolutionSurface turned when !inU => Knots(turned.BasisCurve),
-            OffsetSurface off => Knots(off.BasisSurface, inU),
-            TrimmedSurface part => Knots(part.BasisSurface, inU),
-            _ => [],
-        };
-
-        private static IEnumerable<double> Knots(Curve3D curve) => curve switch
-        {
-            // A periodic one's come again each period; a face runs over no more than two
-            BSplineCurve3D { IsPeriodic: true } spline => Enumerable.Range(-2, 5).SelectMany(turn => spline.Knots.Select(k => k + turn * spline.Period)).Distinct(),
-            BSplineCurve3D spline => spline.Knots,
-            OffsetCurve3D off => Knots(off.BasisCurve),
-            TrimmedCurve3D part => Knots(part.BasisCurve),
-            _ => [],
-        };
-
-        // Where the surface changes side near a box, between neighbors no more than a cell apart
-        internal IEnumerable<(Point2D At, Point3D Point)> Changes(Func<Point3D, double> side, BoundingBox box, double cell)
-        {
-            int parts = Math.Clamp((int)Math.Ceiling(_width / cell - 1e-9), 1, 64);
-            var sides = new double[parts + 1, parts + 1];
-            var places = new Point2D[parts + 1, parts + 1];
-            for (int i = 0; i + 1 < _us.Length; i++)
-            {
-                for (int j = 0; j + 1 < _vs.Length; j++)
-                {
-                    Point3D[] corners = [_points[i, j], _points[i + 1, j], _points[i, j + 1], _points[i + 1, j + 1]];
-                    BoundingBox round = BoundingBox.Of(corners);
-                    if (!round.Enlarged(round.Size.Magnitude / 2).Intersects(box))
-                    {
-                        continue;
-                    }
-                    for (int m = 0; m <= parts; m++)
-                    {
-                        for (int n = 0; n <= parts; n++)
-                        {
-                            places[m, n] = new Point2D(_us[i] + (_us[i + 1] - _us[i]) * m / parts, _vs[j] + (_vs[j + 1] - _vs[j]) * n / parts);
-                            sides[m, n] = m % parts == 0 && n % parts == 0 ? side(corners[(m > 0 ? 1 : 0) + (n > 0 ? 2 : 0)]) : At(places[m, n]);
-                            if (m > 0 && sides[m, n] > 0 != sides[m - 1, n] > 0)
-                            {
-                                yield return Between(places[m - 1, n], places[m, n], sides[m - 1, n] > 0);
-                            }
-                            if (n > 0 && sides[m, n] > 0 != sides[m, n - 1] > 0)
-                            {
-                                yield return Between(places[m, n - 1], places[m, n], sides[m, n - 1] > 0);
-                            }
-                        }
-                    }
-                }
-            }
-
-            double At(Point2D p) => side(_surface.Evaluate(p.X, p.Y));
-
-            (Point2D, Point3D) Between(Point2D low, Point2D high, bool above)
-            {
-                for (int n = 0; n < 40; n++)
-                {
-                    Point2D middle = low + (high - low) / 2;
-                    (low, high) = At(middle) > 0 == above ? (middle, high) : (low, middle);
-                }
-                return (low, _surface.Evaluate(low.X, low.Y));
-            }
-        }
-    }
+    private static IEnumerable<double> Knots(Curve3D curve) => curve switch
+    {
+        // A periodic one's come again each period; a face runs over no more than two
+        BSplineCurve3D { IsPeriodic: true } spline => Enumerable.Range(-2, 5).SelectMany(turn => spline.Knots.Select(k => k + turn * spline.Period)).Distinct(),
+        BSplineCurve3D spline => spline.Knots,
+        OffsetCurve3D off => Knots(off.BasisCurve),
+        TrimmedCurve3D part => Knots(part.BasisCurve),
+        _ => [],
+    };
 
     // A curve that passes over a given face without lying on it, nor on another face of the shape: not a cut, and not left out
     private static Diagnostic? Astray(Edge[] lines, Face[] all, List<Face> chosen, Place[] places)
@@ -1146,21 +1117,23 @@ public static class FaceSplits
 
         internal bool IsNear(BoundingBox other) => _box.Intersects(other);
 
-        // Any of three points inside the face: one of them may be where the edge touches the face's boundary
-        internal bool HoldsInside(Edge edge) => Holds(PointAt(edge, 0.5)) || Holds(PointAt(edge, 0.25)) || Holds(PointAt(edge, 0.75));
+        // Any of three points inside the face: one of them may be where the edge touches the face's boundary. An edge is off a face
+        // by no more than its tolerance
+        internal bool HoldsInside(Edge edge) => Holds(PointAt(edge, 0.5), edge.Tolerance) || Holds(PointAt(edge, 0.25), edge.Tolerance) || Holds(PointAt(edge, 0.75), edge.Tolerance);
 
         // All of three points on one of the face's seams, which are inside it
         internal bool HasOnSeam(Edge edge) => _seams.Any(s => new[] { 0.25, 0.5, 0.75 }.All(t => DistanceTo(s, PointAt(edge, t)) <= s.Tolerance + edge.Tolerance + Tolerances.Linear));
 
-        internal bool Holds(Point3D point)
+        internal bool Holds(Point3D point, double off = 0)
         {
+            double most = 1e-5 + face.Tolerance + off;
             (Point2D at, double gap) = face.ParametersOf(point);
-            if (gap <= 1e-5 + face.Tolerance)
+            if (gap <= most)
             {
                 return Holds(at, point);
             }
             // On a surface with hills the place found can be on another one than the point's; the distance to the face itself is surer
-            return face.TryGetSurface(out Surface? surface) && surface is not ElementarySurface && DistanceTo(face, point) <= 1e-5 + face.Tolerance
+            return face.TryGetSurface(out Surface? surface) && surface is not ElementarySurface && DistanceTo(face, point) <= most
                    && !OnEdge(point);
         }
 

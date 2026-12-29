@@ -14,7 +14,9 @@ public static partial class Operations
     /// <remarks>
     /// Only the faces given are divided, though <paramref name="by"/> may run on past them. Every piece of a face keeps its
     /// tags, and the other faces are the same faces. Where a round face's seam lies makes no difference: a line along a tube
-    /// doesn't divide its side, and two do.
+    /// doesn't divide its side, and two do. Where free-form faces cross, all of the crossing is looked for apart from the cut, and
+    /// a split that would leave some out is refused; between planes and round faces, a cut thousands of times smaller than they are
+    /// can be left out beside a good one.
     /// </remarks>
     /// <param name="target">The part.</param>
     /// <param name="faces">The faces to divide.</param>
@@ -43,7 +45,10 @@ public static partial class Operations
         LayerArgumentNullException.ThrowIfNull(target);
         LayerArgumentNullException.ThrowIfNull(by);
         var list = Selection(faces, nameof(faces), "face", "to split");
-        target.NeedsGeometry("split faces of");
+        if (target is Part whole)
+            whole.NeedsGeometry("faces to split");
+        else
+            ((Sketch)target).NeedsGeometry("faces to split");
         var tool = by.AsShape();
         if (tool.IsDefault || (tool.AllFaces().Length == 0 && tool.AllEdges().All(e => !e.TryGetCurve(out _, out _))))
             throw new LayerArgumentException("There is nothing to split by: give curves lying on the faces, or a shape with faces.", nameof(by));
@@ -91,8 +96,9 @@ public static partial class Operations
     /// <param name="distance">How far to move the edge, more than 1e-7.</param>
     /// <returns>
     /// The sheet, or a failure: <c>construction.extend-failed</c> where the edge isn't free or is a hole's, or isn't one that can be moved so
-    /// (every edge of a free-form surface), where the distance goes past the surface's range (a cone's tip, a sphere's pole,
-    /// all the way round, the end of an extruded curve), its <see cref="DiagnosticValue.Limit"/> the most there is, or where the
+    /// (every edge of a free-form surface), where the distance is 5e8 or more or goes past the surface's range (a cone's tip, a sphere's pole,
+    /// all the way round, the end of an extruded curve), its <see cref="DiagnosticValue.Limit"/> the most there is (too long by the distance between two places a thousandth of a
+    /// revolved curve apart where it meets its axis), or where the
     /// face would meet the sheet anywhere else; <see cref="ModelingDiagnostics.ForeignSelection"/> where the edge isn't the sheet's.
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="sheet"/> is null.</exception>
@@ -103,7 +109,7 @@ public static partial class Operations
             LayerArgumentNullException.ThrowIfNull(sheet);
             if (!double.IsFinite(distance) || !(distance > 1e-7))
                 throw new LayerArgumentOutOfRangeException(nameof(distance), distance, "The distance to extend a sheet by must be a number more than 1e-7.");
-            sheet.NeedsGeometry("extend an edge of");
+            sheet.NeedsGeometry("edge to extend");
             using var log = HistoryLog.Open();
             log.Bring(sheet);
             Assured.Exact("a face carried on along its own surface: exact by representation");
@@ -140,7 +146,7 @@ public static partial class Operations
         {
             LayerArgumentNullException.ThrowIfNull(sheet);
             var named = NamedHoles(holes);
-            sheet.NeedsGeometry("untrim a face of");
+            sheet.NeedsGeometry("face to untrim");
             using var log = HistoryLog.Open();
             log.Bring(sheet);
             Assured.Exact("a face with its holes filled along its own surface: exact by representation");

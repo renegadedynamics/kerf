@@ -2038,6 +2038,8 @@ A curve must run right across a face or close on itself; one that ends inside it
 is refused (`modeling.not-split`), saying where. A shape that only touches a face, as a rod lying on it does, doesn't cut it.
 A face beside the cut whose edge the cut ends on is a new face of the same shape, with the same tags. A given face that isn't divided while another is keeps whole, with the warning `modeling.face-not-split`.
 Where a round face's seam lies makes no difference: one line along a tube doesn't divide its side, two do.
+Kerf looks for every crossing of free-form faces apart from the cut it makes, and refuses the split where it can't find them all. A cut thousands of times
+smaller than the faces can still be left out beside a good one where both faces are planes or round: a post of radius 1e-4 through a rod of radius 10 was.
 
 `ExtendSheet(sheet, edge, distance)` moves a free edge of a sheet out, its face going on along its own surface: a
 cylinder's end along its axis, its side round it. It takes the edges all of whose points can go the same length: a

@@ -80,6 +80,11 @@ public static class SurfaceExtend
         {
             return Result<ShapeWithHistory<Shape>>.Failure(why!.WithShapes([edge, face]));
         }
+        // Neighboring numbers of that size are further apart than points may be
+        if (Math.BitIncrement(distance) - distance > Tolerances.Linear)
+        {
+            return NotExtended(string.Create(CultureInfo.InvariantCulture, $"The face can't be extended by {distance:G6}: so far out, places can't be told apart to within {Tolerances.Linear:G1}. Extend it by less than 5E+08."), edge, face);
+        }
 
         // The edge moved out, and the sides from its ends to the moved one's: one edge, a seam, where the edge goes all the way round
         var builder = new BrepBuilder();
