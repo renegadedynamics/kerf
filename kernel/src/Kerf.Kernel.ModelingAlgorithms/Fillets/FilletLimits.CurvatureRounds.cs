@@ -241,15 +241,15 @@ internal static partial class FilletLimits
         public Edge[] NewContacts { get; } = new Edge[2];
 
         /// <summary>The section's point p, that far along.</summary>
-        public Point3D At(Point2D p, double along)
-        {
-            if (!Turned)
-            {
-                return Origin.Translated(X * p.X + Y * p.Y + Run * along);
-            }
-            Vector3D radial = X * Math.Cos(along) + Run.Cross(X) * Math.Sin(along);
-            return Origin.Translated(radial * p.X + Y * p.Y);
-        }
+        public Point3D At(Point2D p, double along) => Origin.Translated(From(p, along));
+
+        /// <summary>The same with the round's origin moved to the model's, where what is measured against it is taken by <see cref="Home"/>: far away, rounding can
+        /// keep a distance from being proved.</summary>
+        public Point3D Near(Point2D p, double along) => Point3D.Origin.Translated(From(p, along));
+
+        public Placement Home => Placement.Translation(Point3D.Origin - Origin);
+
+        private Vector3D From(Point2D p, double along) => Direction(new Vector2D(p.X, p.Y), along) + (Turned ? Vector3D.Zero : Run * along);
 
         /// <summary>The section's direction v, that far along.</summary>
         public Vector3D Direction(Vector2D v, double along) => Turned ? (X * Math.Cos(along) + Run.Cross(X) * Math.Sin(along)) * v.X + Y * v.Y : X * v.X + Y * v.Y;

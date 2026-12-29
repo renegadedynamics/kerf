@@ -15,7 +15,7 @@ public enum FilletSection
     /// <para><b>The size is not this section's own radius.</b> It is the radius of the ball whose contacts the section runs between: the
     /// round starts and ends on the lines where the circular round of the same radius does. Between them it isn't an arc: its
     /// curvature is the faces' own at the ends and rises to a peak near each, with a flatter strip between: between square flat faces a radius of
-    /// 0.60 r at 13% of the way across from each contact, and 1.39 r in the middle.</para>
+    /// 0.60 r at 13% of the section's length from each contact, and 1.39 r in the middle.</para>
     /// <para>Between flat faces the section takes off, or on an inside edge adds, the same area as the circular round's. Beside a curved face the area
     /// differs a little from the circular round's (2.368 mm² against 2.250 for a ball of 2 between a plate and a pipe of radius 10 sunk 4 into it).</para>
     /// <para><b>Built</b> on straight edges between two flat faces, or a flat face and the outside of a cylinder along the edge (the ball outside it), and on

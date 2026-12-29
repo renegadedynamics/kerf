@@ -346,7 +346,7 @@ public class CurvatureFilletTests
             }
             else
             {
-                Refused(made, "within the space between");
+                Refused(made, "in or near the space between");
             }
         }
     }
@@ -359,7 +359,7 @@ public class CurvatureFilletTests
         Shape part = Cut(Box(0, 0, 0, 40, 30, 20), Cylinder(0.02, 60, new Point3D(-5, y, 20 - depth), Direction3D.UnitX, Direction3D.UnitY));
         Edge edge = EdgeAt(part, new Point3D(39, 0, 20));
         Assert.Equal(24000 - 40 * 36 * Area, part.Fillet([edge], 6).Value.Shape.IntegrateVolume().Value, 1e-4);
-        Refused(part.Fillet([edge], 6, Curved), "within the space between");
+        Refused(part.Fillet([edge], 6, Curved), "in or near the space between");
     }
 
     [Fact]
@@ -368,7 +368,7 @@ public class CurvatureFilletTests
         Shape part = Fused(Prism2(), Box(5 + 4.98, 8, 4, 5 + 5.02, 12, 5.05));
         Edge edge = EdgeAt(part, new Point3D(5, 1, 5));
         Assert.True(part.Fillet([edge], 6).IsSuccess);
-        Refused(part.Fillet([edge], 6, Curved), "within the space between");
+        Refused(part.Fillet([edge], 6, Curved), "in or near the space between");
     }
 
     // An inside corner along y at x = 5, z = 5, 30 long, ending on a wall at y = 30
@@ -404,7 +404,7 @@ public class CurvatureFilletTests
                 }
                 else
                 {
-                    Refused(made, "within the space between");
+                    Refused(made, "in or near the space between");
                 }
             }
         }
@@ -436,7 +436,7 @@ public class CurvatureFilletTests
             }
             else
             {
-                Refused(made, "within the space between");
+                Refused(made, "in or near the space between");
             }
         }
     }
@@ -543,7 +543,50 @@ public class CurvatureFilletTests
     public void A_small_round_on_a_large_part(double radius)
     {
         Shape half = Cut(Upright(10, 20, 0, 0, 0), Box(-30, 1, -5, 30, 30, 30));
-        Assert.True(half.Fillet([EdgeAt(half, new Point3D(0, 1, 20))], radius, Curved).Value.Shape.Validate().IsValid);
+        Shape made = half.Fillet([EdgeAt(half, new Point3D(0, 1, 20))], radius, Curved).Value.Shape;
+        Assert.True(made.Validate().IsValid);
+        // The edge is a chord 1 from the axis, and longer by 2 / sqrt(99) for each mm further in
+        double chord = 2 * Math.Sqrt(99);
+        Assert.Equal(Volume(half) - chord * radius * radius * Area - 2 / Math.Sqrt(99) * Moment * radius * radius * radius, Volume(made), 5e-6);
+    }
+
+    /// <summary>
+    /// At a small size the space between the two rounds is thinner than the distance within which the kernel can tell inside from outside: what lies in it, touching
+    /// neither round, is refused all the same.
+    /// </summary>
+    [Theory]
+    [InlineData(0.05)]
+    [InlineData(0.3)]
+    public void What_lies_in_the_space_of_a_small_round_is_refused(double radius)
+    {
+        // At the diagonal the section is 0.302 of the size from each face and the arc 0.293
+        double at = 0.2975 * radius, half = 0.002 * radius;
+        Shape Block(double x, double y, double z, double length) => Box(x, y - half, z - half, x + length, y + half, z + half);
+        Shape cube = Box(0, 0, 0, 40, 30, 20), bracket = Prism2();
+        foreach (double length in new[] { 0.01, 30 })
+        {
+            Shape part = Cut(cube, Block(5, at, 20 - at, length));
+            Assert.True(part.Fillet([EdgeAt(part, new Point3D(2, 0, 20))], radius, Curved).IsFailure);
+        }
+        Shape loose = Compound.Create([bracket, Box(5 + 0.1 * radius, 10, 5 + 0.1 * radius, 5 + 0.15 * radius, 12, 5 + 0.15 * radius)]);
+        Assert.True(loose.Fillet([EdgeAt(bracket, new Point3D(5, 1, 5))], radius, Curved).IsFailure);
+    }
+
+    /// <summary>A corner that runs into a leaning slab. The space is taken to the furthest of the slanted end, so where that passes the slab's far side it is refused, saying "in or near".</summary>
+    [Fact]
+    public void An_edge_into_a_leaning_slab()
+    {
+        Shape Leaning(double thick) => Fused(Fused(Prism(5, (0, 0), (35, 0), (65, 30), (0, 30)), Prism(30, (0, 0), (35, 0), (40, 5), (0, 5))),
+            Prism(30, (35, 0), (35 + thick, 0), (65 + thick, 30), (65, 30))).Simplify().Value.Shape;
+        void Builds(double thick, double radius)
+        {
+            Shape part = Leaning(thick);
+            Built(part, Volume(part) + 40 * radius * radius * Area + radius * radius * radius * Moment, part.Fillet([EdgeAt(part, new Point3D(5, 5, 5))], radius, Curved));
+        }
+        Builds(2, 1);
+        Builds(6, 3);
+        Shape thin = Leaning(2);
+        Assert.Contains("in or near", thin.Fillet([EdgeAt(thin, new Point3D(5, 5, 5))], 3, Curved).Error!.Message, StringComparison.Ordinal);
     }
 
     [Fact]
