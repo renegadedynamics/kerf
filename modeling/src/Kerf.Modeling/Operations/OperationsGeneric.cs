@@ -666,7 +666,8 @@ public static partial class Operations
     /// </summary>
     /// <remarks>
     /// Faces that cross one another are refused where a crossing is found. One that lies wholly inside both faces, touching no
-    /// edge of either, can be missed: a thin pit in one face that goes out through another, say.
+    /// edge of either, can be missed: a thin pit in one face that goes out through another, say. Faces that had to be sewn a
+    /// second time, with edges fitted closer, are enclosed only where they are proved not to cross.
     /// </remarks>
     /// <param name="surfaces">The faces, or shapes holding them.</param>
     /// <param name="options">The sewing tolerance; <see cref="EncloseOptions.Default"/> if null.</param>

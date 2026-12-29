@@ -1,4 +1,4 @@
-// Lane patch-seam of 0.14.0 (decisions 95351 to 95354): an edge sewn from two that run along one curve at different paces, as
+// Lane patch-seam of 0.14.0 (decisions 95351 to 95357): an edge sewn from two that run along one curve at different paces, as
 // an arc and the edge of an exact patch of arcs do, is refused no more for the sewing's own coarse fit: the faces are sewn once
 // more with such edges fitted closer. Edges that truly lie apart are warned of or refused as before, faces accepted at the first
 // try are never sewn again, and nothing else ever asks for the closer fit. Every distance is measured here on the solid
@@ -305,10 +305,155 @@ public class SewingPaceTests
             Assert.Equal(ModelingDiagnostics.SewInconsistent, made.Error!.Code);
             Assert.DoesNotContain(made.Diagnostics, d => d.Code == DiagnosticCode.FacesCross || d.Code == ModelingDiagnostics.EncloseSelfIntersects);
         }
-        // A sheet may be meant to cross itself: it is made, and the crossing said, as of one sewn at the first try
         var sheet = Sew(faces.Select(f => (IShape)f));
-        Assert.True(sheet.IsSuccess, sheet.Error?.Message);
-        Assert.Equal(!built, sheet.Diagnostics.Any(d => d.Code == DiagnosticCode.FacesCross && d.Severity == Severity.Warning));
+        Assert.Equal(built, sheet.IsSuccess);
+        if (!built)
+            Assert.Equal(ModelingDiagnostics.SewInconsistent, sheet.Error!.Code);
+    }
+
+    // Two sizes, and turned: faces made at their own size and place, then the same with the whole scaled and turned
+    private static Func<Point3D, Point3D> Placed(double scale, bool turned)
+    {
+        double cos = Math.Cos(0.7), sin = Math.Sin(0.7);
+        return p => turned ? P(scale * p.X, scale * (p.Y * cos - p.Z * sin), scale * (p.Y * sin + p.Z * cos)) : P(scale * p.X, scale * p.Y, scale * p.Z);
+    }
+
+    // Faces made at several sizes, as drawn and turned, that need the second try at some of them: both ways and two sizes at least
+    private static void AtSizes(Func<double, bool, List<Face>> make, bool built)
+    {
+        var seen = new HashSet<(double, bool)>();
+        foreach (double scale in new[] { 0.5, 1, 1.5, 2, 3 })
+            foreach (bool turned in new[] { false, true })
+            {
+                var faces = make(scale, turned);
+                if (Refusal(faces) is null)
+                    continue;
+                seen.Add((scale, turned));
+                foreach (var error in new[] { Closed(faces).Error, Sew(faces.Select(f => (IShape)f)).Error })
+                    Assert.Equal(built ? null : ModelingDiagnostics.SewInconsistent, error?.Code);
+            }
+        Assert.True(seen.Select(s => s.Item1).Distinct().Count() >= 2 && seen.Select(s => s.Item2).Distinct().Count() == 2, string.Join(" ", seen));
+    }
+
+    // The floor pushed out through the wall beside it, by past at most, its edges where they were; or held back inside. No section
+    // tells of it, as the crossing touches no edge: only the proof refuses it (decision 95356)
+    [Theory]
+    [InlineData(0.003)]
+    [InlineData(0.05)]
+    [InlineData(0.3)]
+    [InlineData(-1)]
+    public void A_floor_through_the_wall_beside_it_is_refused_as_at_the_first_try(double past) => AtSizes((scale, turned) => FloorThrough(past, scale, turned), built: past < 0);
+
+    private static List<Face> FloorThrough(double past, double scale, bool turned)
+    {
+        var place = Placed(scale, turned);
+        var (walls, patch) = Roofed([2, 2, 0, 0], place);
+        const int n = 8;
+        BSplineSurface Floor(double much, Func<Point3D, Point3D> at)
+        {
+            var poles = new Point3D[n * n];
+            for (int i = 0; i < n; i++)
+                for (int j = 0; j < n; j++)
+                {
+                    double u = i / (n - 1.0), v = j / (n - 1.0);
+                    bool pushed = i is 3 or 4 && j is 3 or 4;
+                    poles[i * n + j] = at(P(40 * u, pushed ? 30 * v - much : 30 * v, pushed ? 6 : 0));
+                }
+            double[] knots = [0, 0.2, 0.4, 0.6, 0.8, 1];
+            int[] times = [4, 1, 1, 1, 1, 4];
+            return new BSplineSurface(new Grid<Point3D>(poles, n, n), knots, knots, times, times, 3, 3);
+        }
+        double Past(double much)
+        {
+            var floor = Floor(much, p => p);
+            return Enumerable.Range(0, 201).Max(k => -floor.Evaluate(0.5, k / 200.0).Y);
+        }
+        double low = 0, high = 400;
+        for (int i = 0; i < 40 && past > 0; i++)
+            (low, high) = Past((low + high) / 2) > past / scale ? (low, (low + high) / 2) : ((low + high) / 2, high);
+        var made = ShapeFactory.FromSurface(Floor(past > 0 ? high : 5, place), (new Interval(0, 1), new Interval(0, 1)), checkResult: true).Value;
+        return [.. walls.Take(4), made, patch];
+    }
+
+    // Two patches, one over the other, that share nothing and whose middles go past each other, or not
+    [Theory]
+    [InlineData(0.01)]
+    [InlineData(-0.5)]
+    public void Two_patches_into_each_other_are_refused_as_at_the_first_try(double deep) => AtSizes((scale, turned) => Facing(deep, scale, turned), built: deep < 0);
+
+    private static List<Face> Facing(double deep, double scale, bool turned, double w = 40, double d = 30, double h = 6)
+    {
+        var place = Placed(scale, turned);
+        double rise = (h + deep / scale) / 4;
+        Point3D[] p = [P(0, 0, 0), P(w, 0, 0), P(w, d, 0), P(0, d, 0)];
+        Edge Side(int i, double z, double up)
+        {
+            Point3D a = p[i], b = p[(i + 1) % 4], m = a + (b - a) * 0.5;
+            return new ThreePointArc(place(P(a.X, a.Y, z)), place(P(m.X, m.Y, z + up)), place(P(b.X, b.Y, z))).Edges()[0];
+        }
+        var faces = new List<Face>();
+        for (int i = 0; i < 4; i++)
+        {
+            Point3D a = p[i], b = p[(i + 1) % 4];
+            faces.Add(FillOutline((Edge[])[Side(i, h, -rise), .. new Line(place(P(b.X, b.Y, h)), place(b)).Edges(), Side(i, 0, rise), .. new Line(place(a), place(P(a.X, a.Y, h))).Edges()]).Value.Faces()[0]);
+        }
+        faces.Add(Patch.Make(Enumerable.Range(0, 4).Select(i => (IShape)Side(i, h, -rise))).Value.Faces()[0]);
+        faces.Add(Patch.Make(Enumerable.Range(0, 4).Select(i => (IShape)Side(i, 0, rise))).Value.Faces()[0]);
+        return faces;
+    }
+
+    // Known limits (decision 95357): these sew at the first try, so the proof is never asked, and Enclose misses that they cross
+    [Theory(Skip = "Known limit, for 0.15.0 (decision 95357): built, with 12960203.68 mm3 and a warning of the edges alone, though the floor of this 400 x 300 x 100 part is through its wall by 0.058 (asked 0.05) or 0.307 (asked 0.3). 0.13.1 builds both too. Right is a refusal.")]
+    [InlineData(0.05, false)]
+    [InlineData(0.3, true)]
+    public void Ten_times_the_size_a_floor_through_the_wall_is_refused(double past, bool turned) => Assert.True(Closed(FloorThrough(past, 10, turned)).IsFailure);
+
+    [Theory(Skip = "Known limit, for 0.15.0 (decision 95357): built, though the two patches cross by 0.010: 40 x 30, 9 high, 3566.6715 mm3 and no warning; 60 x 25, 6 high, 2979.8276 mm3 and a warning of the edges alone. 0.13.1 refuses both, as its own patches cross by 0.090 and 0.036, and builds both from these patches. Right is a refusal.")]
+    [InlineData(40, 30, 9)]
+    [InlineData(60, 25, 6)]
+    public void Patches_a_little_into_each_other_are_refused_at_the_first_try_too(double w, double d, double h) => Assert.True(Closed(Facing(0.01, 1, false, w, d, h)).IsFailure);
+
+    // The patches sew at the first try there too, and Enclose's own check finds that they cross
+    [Fact]
+    public void Ten_times_the_size_two_patches_into_each_other_are_refused_for_crossing()
+    {
+        var faces = Facing(0.01, 10, turned: true);
+        Assert.Null(Refusal(faces));
+        Assert.Equal(ModelingDiagnostics.EncloseSelfIntersects, Closed(faces).Error?.Code);
+    }
+
+    // A side that shares a floor's edge, dips below the floor and comes up through it a little way in, exactly along a knot, where it is cut into
+    // pieces: each piece is on one side of the floor and only touches it, so each alone seems clear. Not so where it stays above
+    [Theory]
+    [InlineData(-0.1, false)]
+    [InlineData(0.1, true)]
+    public void Faces_that_cross_exactly_along_a_cut_are_not_proved_apart(double dip, bool apart)
+    {
+        Point3D[] poles = [.. new[] { P(0, 0, 0), P(0, 0.2, dip), P(0, 0.4, apart ? 0.2 : 0), P(0, 30, 20) }.SelectMany(q => new[] { q, P(40, q.Y, q.Z) })];
+        var side = ShapeFactory.FromSurface(new BSplineSurface(new Grid<Point3D>(poles, 4, 2), [0, 0.2, 0.4, 30], [0, 1], [2, 1, 1, 2], [2, 2], 1, 1), (new Interval(0, 30), new Interval(0, 1)), checkResult: true).Value;
+        var floor = FillOutline(new Polyline([P(0, 0, 0), P(40, 0, 0), P(40, 30, 0), P(0, 30, 0)], close: true)).Value.Faces()[0];
+        var sewn = HealingOperations.Sew([(Shape)side, (Shape)floor], new SewOptions { Tolerance = 1e-6, CheckResult = false }).Value.Shape;
+        var (one, other) = (sewn.SubShapes<Face>().First(), sewn.SubShapes<Face>().Last());
+        Assert.Single(one.SubShapes<Edge>(), e => other.SubShapes<Edge>().Any(o => o.IsSame(e)));
+        Assert.Equal(apart, FacesApart.AreProved(sewn, 1e-6, out _, out _));
+    }
+
+    [Fact]
+    public void A_proof_that_runs_out_of_its_budget_leaves_the_first_refusal()
+    {
+        var (walls, patch) = Roofed([2, 2, 0, 0], p => p);
+        List<Face> faces = [.. walls, patch];
+        Assert.True(Closed(faces).IsSuccess);
+        FacesApart.Budget = 20;
+        try
+        {
+            Assert.Equal(ModelingDiagnostics.SewInconsistent, Closed(faces).Error?.Code);
+        }
+        finally
+        {
+            FacesApart.Budget = null;
+        }
+        Assert.True(Closed(faces).IsSuccess);
     }
 
     [Fact]

@@ -80,9 +80,14 @@ internal static class Sewing
                 var (warning, raises) = GapsClosed(faces, closer, tolerance);
                 made = make(Stated(closer, (Loosened(faces, closer, tolerance, warning), raises), what));
                 // The general checks that every result has as its step ends would refuse it in their own words, too late for the
-                // first refusal to stand. A sheet has none that could: a crossing in one is only warned of, and an open outline isn't valid
+                // first refusal to stand
                 if (made is ModelShape { Shape: var shape }
                     && ResultChecks.CheckResult(shape, [.. faces.Select(f => (Shape)f)], cancellationToken: Cancellation.Current).Any(c => c.Diagnostic is { IsError: true }))
+                    return false;
+                // What was refused before isn't built now with faces that go through one another where none of those checks looks: it is
+                // built only where they are proved not to (kernel decision 95356)
+                Shape? whole = made switch { ModelShape model => model.Shape, Shell shell => shell, _ => null };
+                if (whole is { } all && !FacesApart.AreProved(all, tolerance, out _, out _))
                     return false;
             }
             catch (ModelingException)
