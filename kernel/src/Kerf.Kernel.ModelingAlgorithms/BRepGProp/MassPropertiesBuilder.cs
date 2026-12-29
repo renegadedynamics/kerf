@@ -101,10 +101,13 @@ internal static class MassPropertiesBuilder
     /// <param name="eps">The relative error each face's contribution is integrated to.</param>
     /// <param name="tape">Where a face's evaluations are recorded, or given back from where it was integrated about another
     /// point (decision 3021); for one face only.</param>
-    internal static double VolumeAbout(in Shape s, in Point3D reference, double eps, NormalTape? tape = null)
+    internal static double VolumeAbout(in Shape s, in Point3D reference, double eps, NormalTape? tape = null) => VolumeAbout(s, reference, eps, out _, tape);
+
+    /// <summary>The same, with the largest relative error a face's contribution was integrated to, or a negative figure where one failed.</summary>
+    internal static double VolumeAbout(in Shape s, in Point3D reference, double eps, out double reached, NormalTape? tape = null)
     {
         var props = new Properties(reference);
-        VolumePropertiesFaces(s, props, reference, eps, skipShared: false, useTriangulation: false, massOnly: true, closeGaps: true,
+        reached = VolumePropertiesFaces(s, props, reference, eps, skipShared: false, useTriangulation: false, massOnly: true, closeGaps: true,
                               tape: s.Type == ShapeKind.Face ? tape : null);
         return props.Mass();
     }

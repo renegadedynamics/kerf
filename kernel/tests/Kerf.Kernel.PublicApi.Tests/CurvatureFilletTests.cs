@@ -572,6 +572,74 @@ public class CurvatureFilletTests
         Assert.True(loose.Fillet([EdgeAt(bracket, new Point3D(5, 1, 5))], radius, Curved).IsFailure);
     }
 
+    /// <summary>A ball whose skin comes into the space through one of its faces, touching no edge of it and staying off the circular round, whichever way its seam lies.</summary>
+    [Fact]
+    public void A_ball_that_pokes_into_the_space_is_refused()
+    {
+        // The section is 2.5625 from the edge along the diagonal at a size of 6
+        const double Section = 2.5625283;
+        Shape cube = Box(0, 0, 0, 40, 30, 20), bracket = Prism2();
+        foreach (double into in new[] { 0.02, 1e-4, -0.003 })
+        {
+            foreach (Direction3D axis in new[] { Direction3D.UnitX, Direction3D.UnitZ, new Direction3D(0, 1, -1), new Direction3D(1, 1, 1) })
+            {
+                double at = (Section + 1 - into) * Half;
+                Shape Ball(Point3D centre) => Primitives.Sphere(1, new Frame3D(centre, axis, axis.X > 0.9 ? Direction3D.UnitY : new Direction3D(new Vector3D(axis).Cross(new Vector3D(1, 0, 0))))).Value.Shape;
+                Shape part = Cut(cube, Ball(new Point3D(20, at, 20 - at))), loose = Compound.Create([bracket, Ball(new Point3D(5 + at, 10, 5 + at))]);
+                Assert.Equal(into < 0, part.Fillet([EdgeAt(part, new Point3D(2, 0, 20))], 6, Curved).IsSuccess);
+                Assert.Equal(into < 0, loose.Fillet([EdgeAt(bracket, new Point3D(5, 1, 5))], 6, Curved).IsSuccess);
+            }
+        }
+    }
+
+    /// <summary>Of a ring in a void beside the space the kernel gives a distance not proved the least, with the bound it did prove: clear by that bound it builds, and by one of 0 it is refused, though it is clear.</summary>
+    [Theory]
+    [InlineData(0.05, true)] // proved clear by 0.047
+    [InlineData(1e-5, false)] // clear, but nothing proved
+    public void A_distance_not_proved_the_least_counts_by_its_proved_bound(double clear, bool builds)
+    {
+        const double Section = 2.5625283;
+        double at = (Section + 1 + clear + 2.2) * Half;
+        Shape part = Cut(Box(0, 0, 0, 40, 30, 20), Primitives.Torus(2.2, 1, new Frame3D(new Point3D(20, at, 20 - at), Direction3D.UnitX, Direction3D.UnitZ)).Value.Shape);
+        Result<ShapeWithHistory<Shape>> result = part.Fillet([EdgeAt(part, new Point3D(2, 0, 20))], 6, Curved);
+        if (builds)
+        {
+            Built(part, Volume(part) - (1 - Math.PI / 4) * 36 * 40, result);
+        }
+        else
+        {
+            Refused(result, "in or near the space");
+        }
+    }
+
+    /// <summary>The space filled is drawn in at its ends by 6e-7, so that a solid that only touches the round's end may stay. One that comes 1e-6 into it is refused.</summary>
+    [Fact]
+    public void A_solid_just_inside_the_end_of_the_space_filled_is_refused()
+    {
+        Shape bracket = Prism2(); // its end at y = 20
+        foreach (double into in new[] { 1e-6, 0 })
+        {
+            Shape ball = Primitives.Sphere(0.3, new Frame3D(new Point3D(5.7, 20.3 - into, 5.7), Direction3D.UnitZ, Direction3D.UnitX)).Value.Shape;
+            foreach (Shape other in new[] { Box(5.2, 20 - into, 5.2, 5.8, 25, 5.8), ball })
+            {
+                Assert.Equal(into == 0, Compound.Create([bracket, other]).Fillet([EdgeAt(bracket, new Point3D(5, 1, 5))], 6, Curved).IsSuccess);
+            }
+        }
+    }
+
+    /// <summary>What is far from the space of an arc's round, where the search for the nearest point can't be shown to have ended (every line of the space is as far from the axis as every other).</summary>
+    [Theory]
+    [InlineData(0.5)]
+    [InlineData(3)]
+    public void What_is_far_from_an_arcs_round_is_no_hindrance(double radius)
+    {
+        double Taken(double angle) => angle * (10 * Area * radius * radius - Moment * radius * radius * radius);
+        Shape quarter = BooleanOperations.Intersect(Upright(10, 5, 0, 0, 0), Box(0, 0, -1, 20, 20, 6)).Value.Shape;
+        Built(quarter, 125 * Math.PI - Taken(Math.PI / 2), quarter.Fillet([EdgeAt(quarter, new Point3D(10 * Half, 10 * Half, 5))], radius, Curved));
+        Shape drilled = Cut(Cut(Upright(10, 20, 0, 0, 0), Box(-20, -20, -1, 20, 0, 21)), Cylinder(0.2, 4, new Point3D(5, -1, 14), Direction3D.UnitY, Direction3D.UnitX));
+        Built(drilled, Volume(drilled) - Taken(Math.PI), drilled.Fillet([EdgeAt(drilled, new Point3D(0, 10, 20))], radius, Curved));
+    }
+
     /// <summary>A corner that runs into a leaning slab. The space is taken to the furthest of the slanted end, so where that passes the slab's far side it is refused, saying "in or near".</summary>
     [Fact]
     public void An_edge_into_a_leaning_slab()

@@ -39,15 +39,21 @@ internal static partial class FilletLimits
         {
             Vertex corner = shape.AllVertices()[0];
             far = Math.Max(Math.Abs(corner.Point.X), Math.Max(Math.Abs(corner.Point.Y), Math.Abs(corner.Point.Z)));
-            return InexactFits.Watched(() => LocalFrame.Run(shape, shift,
+            return Unwarned(InexactFits.Watched(() => LocalFrame.Run(shape, shift,
                 (local, toLocal) => Here(local, [.. given.Select(s => s with { Edge = (Edge)toLocal(s.Edge) })]),
                 () => Here(shape, given),
                 static error => LocalFrame.AccuracyFailure(error, FilletDiagnostics.Failed, FilletDiagnostics.InterruptedByFault,
                     FilletDiagnostics.WalkingFailed, FilletDiagnostics.NoStartingSolution, FilletDiagnostics.ConnectionError,
                     FilletDiagnostics.TangencyError, FilletDiagnostics.TwistedSurface, FilletDiagnostics.NoFace),
-                options.CheckResult));
+                options.CheckResult)));
         }
-        return InexactFits.Watched(() => Here(shape, given));
+        return Unwarned(InexactFits.Watched(() => Here(shape, given)));
+
+        // Nothing is given that something warned of, whichever stage it was
+        Result<ShapeWithHistory<Shape>> Unwarned(Result<ShapeWithHistory<Shape>> built) =>
+            built.IsSuccess && built.Diagnostics.FirstOrDefault(static d => d.Severity == Severity.Warning) is { } warned
+                ? Result<ShapeWithHistory<Shape>>.Failure(NotBuilt(given, $"it comes with a warning ({warned.Message})", builds: true))
+                : built;
 
         Result<ShapeWithHistory<Shape>> Here(Shape solid, EdgeFillet[] specs)
         {
@@ -144,7 +150,8 @@ internal static partial class FilletLimits
         }
         var asked = new HashSet<Shape>(specs.Select(static s => (Shape)s.Edge), ShapeHasher.Instance);
         var neighbours = new Neighbours(solid);
-        foreach ((Edge edge, _) in FilletReaches(solid, specs, options))
+        IReadOnlyList<(Edge Edge, double Reach)> reaches = FilletReaches(solid, specs, options);
+        foreach ((Edge edge, _) in reaches)
         {
             if (!asked.Contains(edge))
             {
@@ -169,6 +176,11 @@ internal static partial class FilletLimits
             {
                 return NotBuilt(specs, $"{Edges([edge])} is between two cylinders, where the circular round this one is made from is a fitted surface, and that isn't built with this section yet", builds: false);
             }
+        }
+        // Where the edges a fillet runs on along can't be found, or how far its round reaches, only the first is given, without a bound
+        if (specs.FirstOrDefault(s => !reaches.Any(r => r.Edge.IsSame(s.Edge) && double.IsFinite(r.Reach))) is { Edge.IsDefault: false } untold)
+        {
+            return NotBuilt(specs, $"how far the round on {Edges([untold.Edge])} reaches couldn't be told", builds: false);
         }
         foreach (EdgeFillet spec in specs)
         {
@@ -400,7 +412,7 @@ internal static partial class FilletLimits
             throw new NotBuiltException("only a round whose section is the same all along the edge is built with this section yet (a straight edge along its faces, or an arc about their axis)");
         }
         double minor = turned ? adaptor.Torus().MinorRadius : adaptor.Cylinder().Radius;
-        if (Math.Abs(minor - radius) > 1e-7 + 1e-9 * radius)
+        if (!(Math.Abs(minor - radius) <= 1e-7 + 1e-9 * radius))
         {
             throw new NotBuiltException("the circular round came out at another radius");
         }
@@ -468,11 +480,11 @@ internal static partial class FilletLimits
         double length = contacts.Max(static c => c.Edge.AllVertices().Max(v => c.Edge.AllVertices().Max(w => v.Point.DistanceTo(w.Point)))) + radius;
         CurvatureSection.Side[] sides = [SideAt(contacts[0].Beside), SideAt(contacts[1].Beside)];
         // At a size that fits exactly the round uses a face up, and its contact line lies on the face beyond, which it isn't tangent to
-        if (sides.Any(s => Math.Abs(Math.Min(Math.Abs(s.Off(near, true)), Math.Abs(s.Off(near, false))) - radius) > 1e-6 * Math.Max(1, radius)))
+        if (!sides.All(s => Math.Abs(Math.Min(Math.Abs(s.Off(near, true)), Math.Abs(s.Off(near, false))) - radius) <= 1e-6 * Math.Max(1, radius)))
         {
             throw new NotBuiltException(UsedUp);
         }
-        if (CurvatureSection.Of(sides[0], sides[1], radius, near) is not { } section || section.Centre.DistanceTo(near) > 1e-6 * Math.Max(1, radius))
+        if (CurvatureSection.Of(sides[0], sides[1], radius, near) is not { } section || !(section.Centre.DistanceTo(near) <= 1e-6 * Math.Max(1, radius)))
         {
             throw new NotBuiltException("the faces beside the edge meet too nearly flat, or too sharply, for this section");
         }
@@ -503,7 +515,7 @@ internal static partial class FilletLimits
             for (int k = 0; k <= 4; k++)
             {
                 (Point2D p, _) = round.Place(curve.Value(curve.FirstParameter() + (curve.LastParameter() - curve.FirstParameter()) * k / 4));
-                if (p.DistanceTo(section.Contact(i)) > Math.Max(Tolerance, 1e-9 * length))
+                if (!(p.DistanceTo(section.Contact(i)) <= Math.Max(Tolerance, 1e-9 * length)))
                 {
                     throw new NotBuiltException("the circular round's own contact isn't where a ball between the two faces touches them");
                 }
