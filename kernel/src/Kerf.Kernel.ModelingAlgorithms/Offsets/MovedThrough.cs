@@ -305,6 +305,27 @@ internal static class MovedThrough
         {
             return "a moved face passes through nothing";
         }
+        // The second try's result is given only if the judge passes it, and where all it does is add, one of the judge's refusals is certain before
+        // the pieces are joined: a hollow that isn't in front of the faces, its skin inside a piece to be added. Asked first, the same places and
+        // the same question: joining the pieces was half of what a refusal cost (a plate raised or tilted a little past a hole: 0.36 s at the
+        // median, 16 s at the worst), and what this try says when it fails is never the answer given
+        if (next && swept.TrueForAll(static s => s.Adds))
+        {
+            (Shape Piece, BoundingBox Box)[] added = [.. swept.SelectMany(static s => s.Solids).Select(static c => (c, c.BoundsOrThrow(optimal: false)))];
+            string? sure;
+            try
+            {
+                sure = Judged(solid, solid, moved, pull, filled: q => added.Any(a => a.Box.Contains(q) && KeptClassifiers.Decided(a.Piece, q, Tolerances.Linear) == Containment.In));
+            }
+            catch (Exception e) when (ExpectedFailures.Is(e) || Refusal.IsFailure(e))
+            {
+                sure = null;
+            }
+            if (sure is not null)
+            {
+                return new Outcome(null, null, sure, Unruly: true);
+            }
+        }
         if (Hopeless(solid, moved, passages, [.. groups.Select(static g => g.To)], stands, neighbours, out bool either) is { } hopeless)
         {
             // (told by points of pieces that may not be divided rightly)
@@ -890,7 +911,8 @@ internal static class MovedThrough
     // the result has lost must have been the picked faces' own: beside them, a hollow closed in by such faces, or the skin of what lay inside what went;
     // and skin of that kind which the result still has there is part of what they pass, left standing.
     // A face whose box is clear of the layer costs a look at its box
-    internal static string? Judged(Shape solid, Shape made, IReadOnlyList<(Face Face, Surface To)> moved, Vector3D? pull, List<(Face Face, Point3D At)>? opened = null)
+    internal static string? Judged(Shape solid, Shape made, IReadOnlyList<(Face Face, Surface To)> moved, Vector3D? pull, List<(Face Face, Point3D At)>? opened = null,
+                                   Func<Point3D, bool>? filled = null)
     {
         // (the result's new faces aren't frozen yet, and each question of one read the face again: half the judge's time on a plain move. Nothing
         // here changes a face, so what each needs is kept while the judge runs; the answers are the same)
@@ -920,7 +942,9 @@ internal static class MovedThrough
         Surface[] goals = [.. moved.Select(static m => Basis(m.To)).OfType<Surface>()];
         HashSet<Shape> picked = new(moved.Select(static m => (Shape)m.Face), ShapeHasher.Instance);
         (Face Face, BoundingBox Box)[] before = [.. solid.AllFaces().Select(static f => (f, f.BoundsOrThrow(optimal: false)))];
-        (Face Face, BoundingBox Box)[] after = [.. made.AllFaces().Select(static f => (f, f.BoundsOrThrow(optimal: false).Enlarged(on)))];
+        // (with <paramref name="filled"/>, before there is a result: only whether the faces, where they add, would fill a hollow that isn't in front
+        // of them, at the places the judge asks, a place's skin being gone where what is to be added holds the place just off it)
+        (Face Face, BoundingBox Box)[] after = filled is not null ? [] : [.. made.AllFaces().Select(static f => (f, f.BoundsOrThrow(optimal: false).Enlarged(on)))];
         var neighbours = new FilletLimits.Neighbours(solid);
         var bounds = new Dictionary<Shape, (Surface? Surface, bool Flat, List<Bound> Edges)>(ShapeHasher.Instance);
         var ends = new Dictionary<Bound, List<(Bound Of, (double U, double V)[] Line)>>(ReferenceEqualityComparer.Instance);
@@ -933,7 +957,7 @@ internal static class MovedThrough
         HashSet<Shape> had = new(before.Select(static b => (Shape)b.Face), ShapeHasher.Instance), still = new(after.Select(static a => (Shape)a.Face), ShapeHasher.Instance);
         // Outside the layers nothing changes: what a face beside the picked ones has past the old surface or behind the new one, of every picked face,
         // is still there (a boss that stands out of a wall isn't cut off flush with the wall where it is moved to)
-        if (groups.Sum(static g => g.Faces.Count) == moved.Count)
+        if (filled is null && groups.Sum(static g => g.Faces.Count) == moved.Count)
         {
             bool Apart(Point3D p) => groups.TrueForAll(g => Height(g.From, p) is var a && Height(g.To, p) * (g.From is PlaneSurface && Along(g.From).Dot(Along(g.To)) < 0 ? 1 : -1) is var b
                                                             && (a < -2 * off || b < -2 * off) && (a > 2 * off || b > 2 * off));
@@ -986,7 +1010,7 @@ internal static class MovedThrough
                     }
                 }
             }
-            foreach (bool adds in new[] { false, true })
+            foreach (bool adds in filled is not null ? [true] : new[] { false, true })
             {
                 Cancellation.ThrowIfRequested();
                 Containment through = adds ? Containment.Out : Containment.In;
@@ -1037,7 +1061,11 @@ internal static class MovedThrough
                         }
                         // (still there: what the solid had just under its skin, the result has too. Not asked of the result's faces, whose edges may
                         // be loose where the new face meets one nearly level with it)
-                        bool kept = whole || KeptClassifiers.Decided(made, p + side * (adds ? off : -off), Tolerances.Linear) == through;
+                        bool kept = whole || (filled is not null ? !filled(p + side * off) : KeptClassifiers.Decided(made, p + side * (adds ? off : -off), Tolerances.Linear) == through);
+                        if (filled is not null && kept)
+                        {
+                            continue;
+                        }
                         // (skin that is still there is asked only where it could be the top of what was left standing: of a face the picked ones reach,
                         // that looks towards the old surface, and doesn't itself go on out past it as the side of a boss does)
                         if (kept && (!reached.Contains(face) || Foot(from, p) is not { } over || new Vector3D(p, over) is var toward && toward.Dot(side) * (adds ? -1 : 1) <= 0.5 * toward.Magnitude
@@ -1068,6 +1096,10 @@ internal static class MovedThrough
                                 continue;
                             }
                             return $"the moved faces would fill part of a hollow that isn't in front of them, by {LocalFrame.Said(p, "G6")}";
+                        }
+                        if (filled is not null)
+                        {
+                            continue;
                         }
                         if (thin.Contains(p))
                         {
