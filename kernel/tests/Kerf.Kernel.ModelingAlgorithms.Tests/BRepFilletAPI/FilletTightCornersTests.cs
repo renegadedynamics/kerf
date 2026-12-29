@@ -340,6 +340,20 @@ public class FilletTightCornersTests
         Assert.True(RunsOn(Riser));
     }
 
+    [Theory]
+    [InlineData(3, 2)]
+    [InlineData(3.9, 3.5)]
+    public void A_low_steps_foot_doesnt_run_on_along_the_rounds_end(double high, double foot)
+    {
+        // The front and left edges of the lower half, and the riser's foot, which meets the front one: the step lower than the round, the two are
+        // done in turn. It was built, with the end of the front's round rounded too
+        Shape block = Prism(Rectangle(60, 40), [2, 2, 2, 0], 0, 18 + high).Cut(Prism([(-5, -5), (30, -5), (30, 45), (-5, 45)], [0, 0, 0, 0], 18, 35)).Value.Shape;
+        Edge[] rim = At(block, 18, static p => p.X < 29.9 && p.Y < 39.9), riser = At(block, 18, static p => Math.Abs(p.X - 30) < 1e-6);
+        Assert.Equal((3, 1), (rim.Length, riser.Length));
+        Assert.True(block.Fillet(rim, 4, Collapse).IsSuccess);
+        Assert.False(block.Fillet([.. rim.Select(static e => new EdgeFillet(e, 4)), new EdgeFillet(riser[0], foot)], Collapse).IsSuccess);
+    }
+
     [Fact]
     public void A_void_behind_a_step_that_the_rounds_end_would_open()
     {
