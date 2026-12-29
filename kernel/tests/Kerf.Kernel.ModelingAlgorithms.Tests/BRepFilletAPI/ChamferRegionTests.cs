@@ -406,6 +406,18 @@ public class ChamferRegionTests
         Assert.Equal(was - (20 * 3.5 * 3.5 / 2), part.Chamfer([At(part, 10, 0, 4)], 3.5).Value.Shape.IntegrateVolume().Value, 1e-7);
     }
 
+    // Two edges in one line, a slot between them, and an end that slants: their chamfers are in one plane, and each edge is said to have made its own
+    [Fact]
+    public void Chamfers_in_one_plane_are_each_their_own_edges()
+    {
+        Shape end = Face.FromWire(Wire.Polygon([new(-1, -4, -1), new(3, 12, -1), new(-1, 12, -1)], closed: true).Value, planarOnly: true).Value.Extrude(new Vector3D(0, 0, 6)).Value.Shape;
+        Shape part = Block(0, 0, 0, 20, 10, 4).Cut(Block(8, -1, -1, 12, 5, 5)).Value.Shape.Cut(end).Value.Shape.AllSolids()[0];
+        Edge[] edges = [At(part, 4, 0, 4), At(part, 16, 0, 4)];
+        ShapeWithHistory<Shape> made = part.Chamfer(edges, 4).Value;
+        Assert.Equal(800 - 80 - 50 - (8 * (8 - (1.0 / 3))) - 64, made.Shape.IntegrateVolume().Value, 1e-8);
+        Assert.False(Assert.Single(made.History.Generated(edges[0])).IsSame(Assert.Single(made.History.Generated(edges[1]))));
+    }
+
     private static Shape Cavity(double from, double to, string beside, bool hollow)
     {
         Shape part = Block(0, 0, 0, 20, 10, 4);
