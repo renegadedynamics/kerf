@@ -72,6 +72,13 @@ public class FilletCarriedOnTests
     }
 
     [Fact]
+    public void Two_such_edges_take_a_radius_each()
+    {
+        Part block = Pocketed(40, 34, 30, 5, 20, out double volume);
+        Right(Fillet(block, [new EdgeFillet(At(block, 5, 5, 20), 3), new EdgeFillet(At(block, 35, 5, 20), 6)]), volume + 20 * (9 + 36) * Corner);
+    }
+
+    [Fact]
     public void All_the_inside_edges_of_such_a_pocket_are_rounded_together()
     {
         Part block = Pocketed(40, 34, 30, 5, 20, out double volume);

@@ -34,15 +34,25 @@ internal static partial class FilletLimits
 
     private static Result<ShapeWithHistory<Shape>>? Carrying(Shape shape, EdgeFillet[] specs, Func<Shape, EdgeFillet[], Result<ShapeWithHistory<Shape>>> build)
     {
+        // What it warns of is of a shape the caller hasn't got: not built then
+        return NotCarried(() => build(shape, specs)) is { IsSuccess: true } done && done.Diagnostics.All(static d => d.Severity == Severity.Info) ? done : default(Result<ShapeWithHistory<Shape>>?);
+    }
+
+    /// <summary>Rounds without either of these, as for edges rounded one kind after the other: where a convex edge and a concave one meet, a round
+    /// past a face's end isn't settled yet (lane MXC).</summary>
+    /// <typeparam name="T">What is made.</typeparam>
+    /// <param name="round">Makes it.</param>
+    public static T NotCarried<T>(Func<T> round)
+    {
+        bool was = Continuing.Value;
         Continuing.Value = true;
         try
         {
-            // What it warns of is of a shape the caller hasn't got: not built then
-            return build(shape, specs) is { IsSuccess: true } done && done.Diagnostics.All(static d => d.Severity == Severity.Info) ? done : default(Result<ShapeWithHistory<Shape>>?);
+            return round();
         }
         finally
         {
-            Continuing.Value = false;
+            Continuing.Value = was;
         }
     }
 
