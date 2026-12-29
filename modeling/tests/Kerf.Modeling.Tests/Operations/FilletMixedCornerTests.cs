@@ -107,7 +107,7 @@ public class FilletMixedCornerTests
         {
             // 150 m out and turned
             Placement to = Placement.Translation(150000, 150000, 150000) * Placement.Rotation(x: Angle.FromDegrees(37), y: Angle.FromDegrees(20), z: Angle.FromDegrees(30));
-            Point3D f = to * foot.PositionAt(0.5), u = to * upright.PositionAt(0.5);
+            Point3D f = to.Transform * foot.PositionAt(0.5), u = to.Transform * upright.PositionAt(0.5);
             part = to * part;
             (foot, upright) = (part.Edges().MinBy(e => e.DistanceTo(f))!, part.Edges().MinBy(e => e.DistanceTo(u))!);
         }
