@@ -16,7 +16,8 @@ edges too, a T-slotted block's hollow among them, with 11 times the wall as tole
 rule, by the tolerance alone, refused hollows of that block that are right and that 0.13.1 makes.
 
 **How it is measured.** The edge's own curve and its curve on the face are each followed in 200 equal steps, and at a spline's knots and the
-middles between them. The gap is the furthest any point of one is from the other, whichever way round, so a curve cut short shows though its own
+middles between them, and in 3200 before anything is refused, as two curves of different speeds on one line are followed at different
+points. The gap is the furthest any point of one is from the other, whichever way round, so a curve cut short shows though its own
 points all lie on the face. Every face the edge bounds is asked, and a seam on both its sides. On a plane without a stored curve the edge's
 projection stands for it, and on any other face without one the distance to the face's surface is measured. An edge with no curve of its own is
 passed over. The limit is a share of the distance, so a part and its scaled copy are judged alike.

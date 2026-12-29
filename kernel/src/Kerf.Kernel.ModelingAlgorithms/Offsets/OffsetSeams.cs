@@ -25,6 +25,10 @@ internal static class OffsetSeams
     // The equal steps an edge is followed in, besides its curves' own knots and the middles between them
     private const int Steps = 200;
 
+    // The steps it is followed in again before anything is refused. Two curves on the same line at different speeds are followed at different points, each off
+    // the chords between the other's: by 1.2e-4 of a circle's radius in 200 steps, which is a gap to a thin enough wall, and 5e-7 of it in these
+    private const int FineSteps = 3200;
+
     /// <summary>The error where an edge of the result with a tolerance larger than the distance, and than any edge or corner of the input has, really lies off one of
     /// its faces, or null.</summary>
     internal static Diagnostic? Parted(Shape input, Shape result, double distance, string what, CancellationToken cancellationToken = default)
@@ -46,7 +50,8 @@ internal static class OffsetSeams
                 {
                     inputs = input.AllEdges().Select(static e => Tool.Tolerance(e)).Concat(input.AllVertices().Select(static v => Tool.Tolerance(v))).Append(0).Max();
                 }
-                if (loose > inputs && Off(edge, (Face)faces.Current(), cancellationToken) is var (gap, at) && gap > Share * asked)
+                if (loose > inputs && Off(edge, (Face)faces.Current(), Steps, cancellationToken).Gap > Share * asked
+                    && Off(edge, (Face)faces.Current(), FineSteps, cancellationToken) is var (gap, at) && gap > Share * asked)
                 {
                     var corner = Corner(input, at, gap, asked);
                     string where = corner is { } sharp
@@ -102,7 +107,7 @@ internal static class OffsetSeams
 
     /// <summary>How far an edge's own curve and its curve on a face are apart, at most, and where, by their shapes alone, not by their parameters. On a face it has no
     /// curve on, how far it is from the face's surface. Nothing for an edge without a curve of its own.</summary>
-    internal static (double Gap, Point3D At) Off(Edge edge, Face face, CancellationToken cancellationToken = default)
+    internal static (double Gap, Point3D At) Off(Edge edge, Face face, int steps, CancellationToken cancellationToken)
     {
         if (Tool.Curve(edge, out double first, out double last) is not { } curve)
         {
@@ -111,7 +116,7 @@ internal static class OffsetSeams
         if (Tool.CurveOnSurface(edge, face, out double from, out double to) is not { } drawn)
         {
             (double Gap, Point3D At) most = default;
-            foreach (double share in Shares(Knots(curve, first, last)))
+            foreach (double share in Shares(Knots(curve, first, last), steps))
             {
                 Cancellation.ThrowIfRequested(cancellationToken);
                 Point3D p = curve.Value(first + (last - first) * share);
@@ -123,7 +128,7 @@ internal static class OffsetSeams
             return most;
         }
         var surface = new FaceSurfaceAdaptor(face, false);
-        double[] shares = [.. Shares(Knots(curve, first, last).Concat(Knots(drawn, from, to)))];
+        double[] shares = [.. Shares(Knots(curve, first, last).Concat(Knots(drawn, from, to)), steps)];
         Point3D[] own = [.. shares.Select(s => curve.Value(first + (last - first) * s))];
         Point3D[] on = [.. shares.Select(s => drawn.Value(from + (to - from) * s)).Select(q => surface.Value(q.X, q.Y))];
         var there = Apart(on, own, cancellationToken);
@@ -131,10 +136,10 @@ internal static class OffsetSeams
         return there.Gap >= back.Gap ? there : back;
     }
 
-    private static IEnumerable<double> Shares(IEnumerable<double> knots)
+    private static IEnumerable<double> Shares(IEnumerable<double> knots, int steps)
     {
         double[] ends = [.. knots.Where(static k => k is > 0 and < 1).Append(0).Append(1).Distinct().Order()];
-        return Enumerable.Range(0, Steps + 1).Select(static i => (double)i / Steps).Concat(ends).Concat(ends.Skip(1).Zip(ends, static (a, b) => (a + b) / 2)).Distinct().Order();
+        return Enumerable.Range(0, steps + 1).Select(i => (double)i / steps).Concat(ends).Concat(ends.Skip(1).Zip(ends, static (a, b) => (a + b) / 2)).Distinct().Order();
     }
 
     // A spline's knots, as shares of the range used

@@ -96,4 +96,20 @@ public class OffsetSeamsTests
         Assert.Throws<OperationCanceledException>(() => OffsetSeams.Parted(Cylinder(0, 1e-7), Cylinder(0, 2.5), -1, "The offset's result", source.Token));
         Assert.Null(OffsetSeams.Parted(Cylinder(0, 1e-7), Cylinder(0, 1e-7), -1, "The offset's result", source.Token));
     }
+
+    // A circle written as a B-spline runs at another speed than the same circle drawn straight on the cylinder, so the points the two are followed at aren't
+    // the same, and lie off the chords between each other's by up to 1.2e-3 on a radius of 10. That is no gap, however thin the wall
+    [Theory]
+    [InlineData(0.01)]
+    [InlineData(0.001)]
+    public void A_curve_of_another_parameter_on_the_same_line_is_no_gap(double wall)
+    {
+        Shape cylinder = Cylinder(0, 1e-7);
+        foreach (Edge edge in cylinder.AllEdges().Where(e => e.BoundsOrThrow(optimal: true).Minimum.Z > 39))
+        {
+            var top = new CircleCurve3D(new Circle3D(new Frame3D(new Point3D(0, 0, 40), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0)), 10));
+            new BrepBuilder().UpdateEdge(edge, top.ToBSpline().Value, 0.1);
+        }
+        Assert.Null(OffsetSeams.Parted(Cylinder(0, 1e-7), cylinder, -wall, "The offset's result"));
+    }
 }
