@@ -62,7 +62,7 @@ public class FilletRibUprightRimTests
         ["long 5"] = (new(80, 65, 13, 7, 17, 80, -7, 2.5, 1.5, 19, Post: true, Boss: 5, SecondHole: true), 1.5, 78721.7070),
     };
 
-    [Theory(Skip = "Open: the foot at the rib's end is rounded too, silently; lane rib-other-foot")]
+    [Theory]
     [InlineData("crossed", 0)]
     [InlineData("two holes", 0)]
     [InlineData("with a post", 0)]
@@ -70,7 +70,7 @@ public class FilletRibUprightRimTests
     [InlineData("plain", 150_000)]
     public void The_foot_at_the_ribs_end_is_left_alone(string which, double away) => Holds(which, away);
 
-    [Theory(Skip = "Open: refused as fillet.off-round, where 0.13.1 built them right; lane rib-other-foot")]
+    [Theory]
     [InlineData("long 1")]
     [InlineData("long 2")]
     [InlineData("long 3")]
