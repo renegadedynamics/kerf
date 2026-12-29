@@ -2560,11 +2560,18 @@ on what the outermost operation gives:
 | `kerf.faces-cross` | two faces of one solid that pass through each other, at least one of them new (which `Validate()` passes); each solid is asked by itself, and faces that share a corner, or that came as they were from one part, aren't asked, which the check's `Note` says; `kerf.crossing-undecided` where it can't be told | the operation fails, with the shape attached; undecided, or in a sheet that bounds no solid, a warning |
 | `mesh.volume-mismatch` | a mesh that holds more or less than its deflection allows; asked when the part is meshed | a warning on the mesh |
 
-A fault that what you gave already had is never the operation's failure: it is a warning, said once. A crossing is that only at, or near, the place
-where what you gave crossed: another one is the operation's. `Assurance.Checks` lists those
+A fault that what you gave already had is a warning, not the operation's failure. For a crossing, Kerf looks for one in what you gave: at the place, near it (within a tenth of the part's size), or anywhere between
+the same two faces or what became of them. One it finds nowhere there is the operation's, and refused; where whose it is can't be told, it is a warning too. So a crossing your part had that was too shallow to see,
+and that an operation makes deeper, can still be laid to the operation.
+
+**Shallow crossings can be missed**, as Kerf looks for them with a mesh. A box's corner coming out of a face is seen at 1/333 of the part's size and missed at 1/1,000; a ball or a ring coming out of a flat face is
+first seen somewhere from 1/10,000 to 1/1,000. Flat faces through flat ones, and a round wall through a face along its length, are seen at a millionth. One that is found, but no deeper than ten times the
+looseness of the two faces' edges, is the warning `kerf.crossing-undecided`: the two may only touch.
+
+`Assurance.Checks` lists those
 passed, each with a `Note` of what it left out, if anything, and `Assurance.NotChecked` the rest, each an `AssuranceNotChecked` with a `Reason` and a `Kind`: `NotRun` (nobody looked),
 `Undecided` (Kerf looked and couldn't tell) or `NotNeeded` (how the shape was made can't give the fault: a box, a whole
-cylinder, cone, ball or ring, a rectangle, circle or ellipse, and a straight extrusion of one of those three, at sizes from 0.001 to 100,000). One that found something is
+cylinder, cone, ball or ring, a rectangle, circle or ellipse, and a straight extrusion of one of those three, at sizes from 0.001 to 100,000; and, for `kerf.faces-cross` alone, any other straight extrusion of flat faces, text for one, whose outlines were checked). One that found something is
 in neither: the part's `Warnings` say it. A rigid move or an even scale keeps its part's lists; a shape no operation made
 (`new Part(solid)`) has all of them `NotRun`, and so has an assembly, which only holds objects that each say their own.
 

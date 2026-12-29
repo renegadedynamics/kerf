@@ -5,7 +5,7 @@
   with the shape attached. So are two faces of one solid that pass through each other, `kerf.faces-cross`: in a sheet that bounds no solid they are a warning, and so is
   `kerf.crossing-undecided`, where it can't be told. Edges or corners much looser than those of what it was made from are a warning,
   `kerf.tolerance-grown`. Meshing a part warns, `mesh.volume-mismatch`, where the mesh holds more or less than its deflection
-  allows. A fault that was already in what the operation was given is only ever a warning.
+  allows. A fault found already in what the operation was given is a warning. A crossing shallower than about 1/300 of the part's size can be missed.
 - **New: `Assurance.NotChecked`** lists the general checks a result didn't pass by being made, each with why: not run, undecided, or
-  not needed because of how the shape was made. `Assurance.Checks` now lists those passed for every operation, not for
+  not needed because of how the shape was made (a straight extrusion of a checked flat face, text for one, isn't searched for crossings). `Assurance.Checks` now lists those passed for every operation, not for
   Booleans and a few others alone, and `AssuranceCheck.Note` says what one that passed left out.
