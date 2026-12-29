@@ -485,6 +485,7 @@ internal class SClassifier
             double nearFaultPar = RealLast(); // Parameter on line.
             selectorLine.ClearResults();
             selectorLine.SetCurrentLine(l, par);
+            selectorLine.OnlyBesideTheSegment(); // Kerf (decision 89212)
             int selsEVL = tree.Select(selectorLine); // SelsEE > 0 => Line/Edges & Line/Vertex intersection
             if (selsEVL > 0)
             {
@@ -604,6 +605,7 @@ internal class SClassifier
                 double counts = 2 * global::Kerf.Engine.Foundation.Precision.PConfusion();
                 selectorLine.SetCurrentLine(l, parmin < 0 ? -margin : par, parmin < 0 ? 0 : parmin + margin);
                 // no edge past the crossing counts below. A line aimed at a face often meets it a rounding past par
+                selectorLine.OnlyBesideTheSegment();
                 selectorLine.OnlyBetween(parmin < 0 ? parmin - counts : par, parmin < 0 ? 0 : parmin + counts);
                 tree.Select(selectorLine);
                 for (int i = asked + 1; i <= selectorLine.GetNbEdgeParam() && !isFaultyLine; i++)

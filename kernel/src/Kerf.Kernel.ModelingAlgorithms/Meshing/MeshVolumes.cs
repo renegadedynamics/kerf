@@ -35,9 +35,10 @@ internal static class MeshVolumes
     internal const double Threshold = 0.05;
 
     /// <summary>A closed solid's mesh, read while the meshes are on the faces: its place among the shape's solids, its
-    /// signed volume and its area, the sum of each face's area times the deflection it was meshed to, and how many
-    /// sides of its triangles have no other beside them (0 for a closed mesh: decision 84406).</summary>
-    internal readonly record struct SolidMesh(int Index, double Volume, double Area, double AreaTimesDeflection, int OpenSides = 0);
+    /// signed volume and its area, the sum of each face's area times the deflection it was meshed to, how many
+    /// sides of its triangles have no other beside them (0 for a closed mesh: decision 84406), and that sum again with the deflection
+    /// each face's edges raised its own to where they did (decision 88206).</summary>
+    internal readonly record struct SolidMesh(int Index, double Volume, double Area, double AreaTimesDeflection, int OpenSides = 0, double AreaTimesRaised = 0);
 
     /// <summary>
     /// The closed solids of <paramref name="meshed"/> and their meshes' volumes, read from its faces' triangulations (in the
@@ -110,7 +111,7 @@ internal static class MeshVolumes
 
         // Each face's triangles, wound as the mesher's readers wind them (outward: flipped for a reversed face, and again
         // by a mirroring location), about a point of the solid's own, so a part far from the origin loses no digits
-        double volume = 0, area = 0, areaTimesDeflection = 0;
+        double volume = 0, area = 0, areaTimesDeflection = 0, areaTimesRaised = 0;
         // Zero where each side, by its two points, is there an even number of times: the mesh is then closed
         ulong sides = 0;
         bool hasOrigin = false;
@@ -146,9 +147,10 @@ internal static class MeshVolumes
             area += faceArea / 2;
             double faceDeflection = deflection ?? tri.Deflection();
             areaTimesDeflection += faceArea / 2 * faceDeflection;
+            areaTimesRaised += faceArea / 2 * Math.Max(faceDeflection, tri.Deflection());
         }
 
-        return new SolidMesh(0, volume / 6, area, areaTimesDeflection, sides == 0 ? 0 : OpenSides(bounding));
+        return new SolidMesh(0, volume / 6, area, areaTimesDeflection, sides == 0 ? 0 : OpenSides(bounding), areaTimesRaised);
     }
 
     // How many sides are there an odd number of times, by the points the faces share through the shape's topology, as the mesh
@@ -199,7 +201,8 @@ internal static class MeshVolumes
     /// <summary>
     /// The warnings (<see cref="MeshDiagnostics.VolumeShort"/>) for the solids of <paramref name="input"/> whose meshes
     /// (<paramref name="meshes"/>, read by <see cref="Read"/>) hold less than the solid by more than <see cref="Threshold"/>
-    /// of its volume, and (<see cref="MeshDiagnostics.Open"/>) for those whose meshes are open, of the part named <paramref name="part"/> if given. The solid's volume is the one kept for it where it
+    /// of its volume, (<see cref="MeshDiagnostics.VolumeMismatch"/>) for those whose meshes hold more or less by more than a mesh so
+    /// near its faces could (<see cref="Mismatch"/>), and (<see cref="MeshDiagnostics.Open"/>) for those whose meshes are open, of the part named <paramref name="part"/> if given. The solid's volume is the one kept for it where it
     /// is (decision 3020), at its home placement, so a mirrored instance reads it too; where none is, it is measured coarsely
     /// (<see cref="CoarseTolerance"/>) and not kept, and again to the default, that figure kept, only where the coarse one's error could move the verdict
     /// (<see cref="SolidVolume"/>). A solid whose volume can't be measured, or has none, is passed over, as there is nothing
@@ -235,7 +238,7 @@ internal static class MeshVolumes
 
             double meshVolume = Math.Abs(mesh.Volume);
             CoarseFigure? measured = coarse is not null && mesh.Index < coarse.Length ? coarse[mesh.Index] : null;
-            if (!double.IsFinite(meshVolume) || SolidVolume(solid, meshVolume, measured) is not { } solidVolume)
+            if (!double.IsFinite(meshVolume) || SolidVolume(solid, meshVolume, measured) is not var (solidVolume, doubt))
             {
                 continue;
             }
@@ -245,9 +248,57 @@ internal static class MeshVolumes
             {
                 warnings.Add(Warning(solid, mesh, solids.Count, solidVolume, meshVolume, shortfall, deflection, relative, part));
             }
+            else if (mesh.OpenSides == 0 && Mismatch(solid, mesh, solidVolume, doubt) is { } off)
+            {
+                warnings.Add(MismatchWarning(solid, mesh, solids.Count, off, deflection, relative, part));
+            }
         }
 
         return warnings.ToImmutable();
+    }
+
+    // How much further a mesh's volume may be from its solid's than its area times its deflection: that is about the most a mesh
+    // that near its faces can be off by, to first order; past half as much again it can't be
+    private const double MismatchRoom = 1.5;
+
+    /// <summary>
+    /// The solid's volume where its mesh holds more or less than a mesh within its deflection could (decision 88206), or null:
+    /// off by more than half as much again as the mesh's area times the deflection. The mesh is then off its faces somewhere, or the
+    /// solid's volume isn't what its faces enclose (a face folded over, or lying in the solid). A coarse volume's doubt is allowed
+    /// for, and one that says so is measured again, finely, before anything is said; so no solid whose mesh is right pays for that.
+    /// </summary>
+    private static double? Mismatch(in Shape solid, in SolidMesh mesh, double solidVolume, double doubt)
+    {
+        double meshVolume = Math.Abs(mesh.Volume), room = MismatchRoom * Math.Max(mesh.AreaTimesDeflection, mesh.AreaTimesRaised);
+        if (!(Math.Abs(solidVolume - meshVolume) > room + Band * doubt + 1e-6 * solidVolume))
+        {
+            return null;
+        }
+
+        if (doubt > 0)
+        {
+            Shape home = Home(solid);
+            if (Isolated(() => (KeptVolumes.OfCheck(home), 0.0), out bool failed) is not { } fine || failed)
+            {
+                return null;
+            }
+
+            solidVolume = fine.Volume;
+        }
+
+        return Math.Abs(solidVolume - meshVolume) > room + 1e-6 * solidVolume ? solidVolume : null;
+    }
+
+    private static Diagnostic MismatchWarning(in Shape solid, SolidMesh mesh, int solidCount, double solidVolume, double deflection, bool relative, string? part)
+    {
+        var culture = CultureInfo.InvariantCulture;
+        double meshVolume = Math.Abs(mesh.Volume), bound = Math.Max(mesh.AreaTimesDeflection, mesh.AreaTimesRaised) / solidVolume;
+        string of = part is null ? "" : $" of {part}";
+        string which = solidCount == 1 ? $"the solid{of}" : string.Create(culture, $"solid {mesh.Index}{of}");
+        return Diagnostic.Warning(MeshDiagnostics.VolumeMismatch, string.Create(culture,
+                $"The mesh of {which} holds {meshVolume:G6}, where the solid's volume is {solidVolume:G6}: {Math.Abs(meshVolume - solidVolume) / solidVolume * 100:G3}% {(meshVolume > solidVolume ? "more" : "less")}, and a mesh within {(relative ? "a relative" : "a")} deflection of {deflection:G4} can be off by about {bound * 100:G3}%. Either the mesh is off the solid's faces somewhere, or the solid is wrong: its faces fold over or pass through each other."))
+            .WithShapes([solid]).WithValue("volume", solidVolume).WithValue("mesh-volume", meshVolume)
+            .WithValue("deflection", deflection).WithValue("bound", bound).WithValue("solid", mesh.Index);
     }
 
     /// <summary>
@@ -269,7 +320,7 @@ internal static class MeshVolumes
     internal const double DoubtFloor = 1e-4;
 
     /// <summary>
-    /// The solid's volume, unsigned, for the verdict on a mesh holding <paramref name="meshVolume"/>, or null where it can't
+    /// The solid's volume, unsigned, with its doubt (0 for one kept or measured finely), for the verdict on a mesh holding <paramref name="meshVolume"/>, or null where it can't
     /// be had. The figure kept for its <c>TShape</c> at home (no placement, forward: a volume's size doesn't change under a
     /// motion or a mirror, so a mirrored instance reads it as a moved one does, review 1's F7), read and nothing measured.
     /// Otherwise a coarse figure (<see cref="CoarseTolerance"/>), not kept, decides where its shortfall is clear of the
@@ -279,12 +330,12 @@ internal static class MeshVolumes
     /// measure runs in a scope of its own that keeps its fits from the mesh's result (review 1's F3), and one whose
     /// integration kept a fit past its tolerance, or failed, gives nothing: the mesh's warnings are about the mesh.
     /// </summary>
-    private static double? SolidVolume(in Shape solid, double meshVolume, CoarseFigure? started)
+    private static (double Volume, double Doubt)? SolidVolume(in Shape solid, double meshVolume, CoarseFigure? started)
     {
         Shape home = Home(solid);
         if (KeptVolumes.TryKept(home, out double kept))
         {
-            return Usable(Math.Abs(kept));
+            return Usable(Math.Abs(kept)) is { } usable ? (usable, 0.0) : null;
         }
 
         bool failed;
@@ -293,11 +344,11 @@ internal static class MeshVolumes
             double shortfall = (coarse.Volume - meshVolume) / coarse.Volume;
             if (Math.Abs(shortfall - Threshold) > Band * Math.Max(coarse.Doubt / coarse.Volume, DoubtFloor))
             {
-                return coarse.Volume;
+                return (coarse.Volume, Math.Max(coarse.Doubt, DoubtFloor * coarse.Volume));
             }
         }
 
-        return Isolated(() => (KeptVolumes.OfCheck(home), 0.0), out failed) is { } fine && !failed ? fine.Volume : null;
+        return Isolated(() => (KeptVolumes.OfCheck(home), 0.0), out failed) is { } fine && !failed ? (fine.Volume, 0.0) : null;
     }
 
     // A solid at home: no placement, forward, where its placement is rigid (a mirror's too); as placed where it scales

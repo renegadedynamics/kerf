@@ -52,6 +52,10 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     // placement of it (TagTable.AnswersFor); null for none (decision 3401)
     private TagTable? _tags;
 
+    // The step this object's shape was made in, null outside any: a step reading it tells an object it was given from one it
+    // made on the way (WarningLog.ReadShape)
+    private WarningLog.Place _madeIn = WarningLog.Here;
+
     private protected ModelShape(Shape? shape, string label = "", Color? color = null)
     {
         _shape = shape is { } s ? TopoUtil.Downcast(s) : TopoUtil.EmptyCompound();
@@ -70,6 +74,7 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
         using (log = WarningLog.Open())
             shape = Failures.WarningsOnFailure(log, build);
         _shape = TopoUtil.Downcast(shape);
+        Failures.CheckAsBuilt(_shape, log);
         Label = label;
         Color = color;
         _warnings = WarningHistory.Of(log.Raised, log.Inputs, log.Met);
@@ -141,6 +146,7 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
             WarningLog.Read(warnings);
         // What the step makes is no surer than this object (decision 3430)
         WarningLog.ReadAssurance(_assurance ?? ShapeAssurance.Unstated);
+        WarningLog.ReadShape(_shape, _madeIn);
         // A tagged object, or one made from tagged ones: what the step makes says what became of its tags (decision 77001)
         if (_tags is { IsBare: false })
             WarningLog.ReadTagged(this);
@@ -421,6 +427,7 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     {
         var copy = (ModelShape)MemberwiseClone();
         copy._shape = TopoUtil.Downcast(shape);
+        copy._madeIn = WarningLog.Here;
         copy._verified = null;
         if (!rigid)
             copy._assurance = null;
@@ -437,7 +444,7 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     {
         // A primitive of lines, planes, conics and quadrics, or of the poles given, is exact by representation (decision 3430)
         if (ShapeAssurance.IsExactPrimitive(GetType()))
-            _assurance = ShapeAssurance.ExactPrimitive();
+            _assurance = ShapeAssurance.ExactPrimitive().WithGeneralOf(_assurance);
         History = new ModelHistory();
         _historyAt = _shape.Placement;
         _lineage = Lineage.Uniform(new HistoryStep(GetType().Name), _shape);
