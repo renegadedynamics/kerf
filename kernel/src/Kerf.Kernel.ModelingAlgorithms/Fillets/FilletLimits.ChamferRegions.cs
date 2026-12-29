@@ -75,8 +75,8 @@ internal static partial class FilletLimits
         // The triangles across corners of three
         public required List<(HalfSpace Plane, Vertex At)> Triangles { get; init; }
 
-        // The walls edges end at, facing the edge: a chamfer ended by one has that wall carried on beside it
-        public required List<HalfSpace> Walls { get; init; }
+        // The walls edges end at, facing the edge, and whose edges those are: a chamfer ended by one has that wall carried on beside it
+        public required List<(HalfSpace Plane, int[] Bevels)> Walls { get; init; }
     }
 
     /// <summary>The chamfer cut as its region, where the edges are convex and straight between planes, each end a corner of three planar
@@ -370,7 +370,7 @@ internal static partial class FilletLimits
                                         .Where(d => d > TooNarrow * Tolerance && d < length - Tolerance).OrderDescending()];
             double last = double.PositiveInfinity;
             int tries = 0;
-            foreach (double most in meets.Select(static m => Math.Round(m, 9))) // as it's said, so that what is said is what was tried
+            foreach (double most in meets) // not rounded: a hair past where it meets a corner, ChFi3d may build an arc's chamfer wrong
             {
                 Cancellation.ThrowIfRequested();
                 if (last - most <= TooNarrow * Tolerance)
@@ -537,7 +537,7 @@ internal static partial class FilletLimits
                 ends[here[0]].Add(wall ? Turned(other[0]) : other[0]);
                 if (wall)
                 {
-                    region.Walls.Add(other[0]);
+                    region.Walls.Add((other[0], [here[0]]));
                 }
                 continue;
             }
@@ -574,7 +574,7 @@ internal static partial class FilletLimits
                                                     Turned(bevels[here[0]].Plane), Turned(bevels[here[1]].Plane)], [.. here], []));
 
                     // Where the walls lean differently one chamfer reaches further down than the other, and stops at the other's wall, carried on
-                    region.Walls.AddRange(other);
+                    region.Walls.AddRange(other.Select(w => (w, here.ToArray())));
                 }
                 continue;
             }
@@ -971,7 +971,7 @@ internal static partial class FilletLimits
                     known = true;
                 }
             }
-            if (!known && region.Walls.Any(w => w.Holds(face, 10 * tolerance)))
+            if (!known && region.Walls.Any(w => w.Plane.Holds(face, 10 * tolerance)))
             {
                 walls.Add(face);
                 known = true;
@@ -980,6 +980,13 @@ internal static partial class FilletLimits
             {
                 return null;
             }
+        }
+
+        // A wall carried on is beside a chamfer that ends at it, not one that runs past its own end into the same plane
+        if (walls.Any(face => !region.Walls.Any(w => w.Plane.Holds(face, 10 * tolerance)
+                                                     && w.Bevels.Any(i => chamfers[i].SelectMany(static c => c.AllEdges()).Any(e => face.AllEdges().Any(f => f.IsSame(e)))))))
+        {
+            return null;
         }
 
         // 2. The contacts

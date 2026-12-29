@@ -309,6 +309,19 @@ public class ChamferRegionTests
         Assert.All(rims, e => Assert.Contains(Assert.Single(made.History.Generated(e)), made.Shape.AllFaces().Select(static f => (Shape)f), ShapeHasher.Instance));
     }
 
+    // Two blocks side by side, the second set back by 1 and standing out by 1 behind: the front edge ends at a face, x = 5, and the back one runs into the wall in the
+    // same plane. Down the whole height the front chamfer leaves a step there, which was taken for the back one's wall carried on
+    [Fact]
+    public void Another_chamfers_wall_in_the_same_plane_doesnt_excuse_a_step()
+    {
+        Shape both = Block(0, 0, 0, 5, 5, 2).Fuse(Block(5, 1, 0, 9, 6, 2)).Value.Shape.AllSolids()[0];
+        Edge front = At(both, 2.5, 0, 2), back = At(both, 2.5, 5, 2);
+        Assert.True(both.Chamfer([front], 2).IsFailure);
+        Assert.True(both.Chamfer([front, back], 2).IsFailure);
+        ShapeWithHistory<Shape> made = both.Chamfer([back], 2).Value; // it stops at the wall
+        Assert.Equal(90 - 10, made.Shape.IntegrateVolume().Value, 1e-8);
+    }
+
     // Part of a disc 1 high, y from c up, its arc chamfered: the end's plane leans away under the chamfer where c is below the middle. By shells at each radius
     [Theory]
     [InlineData(12, -8.7, 1)]
