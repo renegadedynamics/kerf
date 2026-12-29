@@ -145,6 +145,62 @@ public class ChamferNarrowTests
         Judged(o => part.Chamfer([Near(part, 15, 0, 12)], 5, o), null);
     }
 
+    // What a chamfer of d takes from a part 12 high whose outline is this wide at each y
+    private static double Beside(double d, Func<double, double> width)
+    {
+        const int n = 200000;
+        return Enumerable.Range(0, n).Sum(k => (d - (d * (k + 0.5) / n)) * width(d * (k + 0.5) / n)) * d / n;
+    }
+
+    // A corner of 60 degrees with its upright edge broken, by a flat, a bite of a circle and two flats in a row: the chamfer takes the whole of the break,
+    // and the side beyond it, which turns away by 60, is then the corner's own edge
+    [Fact]
+    public void An_acute_corner_that_is_broken_has_room()
+    {
+        double lean = Math.Tan(Math.PI / 3), rise = Math.Sin(Math.PI / 3);
+        Shape sharp = Prism(12, (0, 0), (30, 0), (30, 10), (10 / lean, 10));
+        Shape flat = Prism(12, (0.5, 0), (30, 0), (30, 10), (10 / lean, 10), (0.25, 0.5 * rise));
+        Shape twice = Prism(12, (1, 0), (30, 0), (30, 10), (10 / lean, 10), (0.5, rise), (0.6, 0.3));
+        foreach ((Shape part, Func<double, double> left) in new (Shape, Func<double, double>)[]
+        {
+            (sharp, y => y / lean), (flat, y => Math.Max(y / lean, 0.5 - (y / lean))),
+            (sharp.Cut(Bore(0, 0, 0.5)).Value.Shape, y => Math.Max(y / lean, Math.Sqrt(Math.Max(0, 0.25 - (y * y))))),
+            (twice, y => y < 0.3 ? 1 - (y * 4 / 3) : y < rise ? 0.6 - ((y - 0.3) * 0.1 / (rise - 0.3)) : y / lean),
+        })
+        {
+            double whole = part.IntegrateVolume().Value;
+            foreach (double d in new[] { 0.4, 1, 2, 5 })
+            {
+                Judged(o => part.Chamfer([Near(part, 15, 0, 12)], d, o), null, whole - Beside(d, y => 30 - left(y)), 1e-4);
+            }
+        }
+    }
+
+    // The side has to turn away by 45 degrees: at a hair less the broken corner has run out where the side comes over the edge, and a sharper corner so too
+    [Theory]
+    [InlineData(45, true)]
+    [InlineData(44.9, false)]
+    [InlineData(30, false)]
+    [InlineData(75, true)]
+    public void A_broken_corners_side_counts_from_45_degrees(double degrees, bool room)
+    {
+        double angle = degrees * Math.PI / 180;
+        Shape part = Prism(12, (0.5, 0), (30, 0), (30, 10), (10 / Math.Tan(angle), 10), (0.5 * Math.Cos(angle), 0.5 * Math.Sin(angle)));
+        Judged(o => part.Chamfer([Near(part, 15, 0, 12)], 2, o), room ? null : 0.5 * Math.Tan(angle));
+    }
+
+    // A wall rises at the far edge of a top 8 wide to 2: the face ends at a concave edge there, and a chamfer past it cuts into the wall's foot
+    [Theory]
+    [InlineData(3, 7665.83333333)]
+    [InlineData(6, 7313.33333333)]
+    public void Past_a_face_that_ends_at_a_wall(double d, double volume)
+    {
+        Shape part = Tapered(8, 2, 12).Fuse(Prism(20, (0, 8), (30, 2), (30, 15), (0, 15))).Value.Shape;
+        Diagnostic warning = Judged(o => part.Chamfer([Near(part, 15, 0, 12)], d, o), 2, volume)!;
+        Assert.True(warning.Message.Contains("against what stands there", StringComparison.Ordinal), warning.Message);
+        Judged(o => part.Chamfer([Near(part, 15, 0, 12)], 2, o), null);
+    }
+
     // A face is judged along the edge, not beyond its ends: with its upright corners cut by 1, 2 or 3 a plate has room for 2
     [Theory]
     [InlineData(1)]
@@ -164,12 +220,9 @@ public class ChamferNarrowTests
         Shape far = Prism(12, (0, 0), (30, 0), (30, 7), (27, 10), (3, 10), (0, 7));
         Judged(o => far.Chamfer([Near(far, 15, 0, 12)], 7, o), null);
         Judged(o => far.Chamfer([Near(far, 15, 0, 12)], 8, o), 7);
-        Shape leaning = Prism(12, (0, 0), (30, 0), (30, 10), (8, 10), (0, 1));
+        Shape leaning = Prism(12, (0, 0), (30, 0), (30, 10), (20, 10), (0, 1));
         Judged(o => leaning.Chamfer([Near(leaning, 15, 0, 12)], 1, o), null);
         Judged(o => leaning.Chamfer([Near(leaning, 15, 0, 12)], 2, o), 1);
-        Shape over = Prism(12, (0, 0), (30, 0), (30, 10), (3, 10), (3, 1));
-        Judged(o => over.Chamfer([Near(over, 15, 0, 12)], 1, o), null);
-        Judged(o => over.Chamfer([Near(over, 15, 0, 12)], 2, o), 1);
     }
 
     // A tray's wall 4 thick: its opening takes 22 of the 30 of the contact, more than half. With end walls 8 it takes 14, and that's a hole's
