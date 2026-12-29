@@ -1319,7 +1319,8 @@ internal class Sewing : Transient
         }
         Edge best = new();
         int bestSec = whichSec;
-        double closest = Tool.SameParameter(made) ? Min(Asked, Tool.Tolerance(made)) : Asked, least = global::Kerf.Engine.Foundation.Precision.Confusion();
+        double closest = Tool.SameParameter(made) ? Min(Asked, Tool.Tolerance(made)) : Asked, nearest = double.PositiveInfinity;
+        double enough = Max(_tolerance / StatedMargin, global::Kerf.Engine.Foundation.Precision.Confusion());
         double close = Math.Clamp(0.1 * _tolerance, 1.0e-9, 1.0e-7);
         // The vertices stay as the looser fits left them: a fit not kept must raise nothing, and lowering them further could
         // leave ends bare where the edges sewn don't quite meet at a corner
@@ -1337,13 +1338,22 @@ internal class Sewing : Transient
         try
         {
             // On each section, then on each ten times closer: what an edge states is measured on the edge made, on every knot
-            // span (decision 3633), and a fit can end above what it was asked. The first that states no more than any edge must
-            for (int attempt = 0; attempt < 4 && (best.IsDefault || closest > least); attempt++)
+            // span (decision 3633), and a fit can end above what it was asked. The first within the tolerance over the margin
+            // will do; and where neither came within a fit's own distance of the tolerance, a closer one wouldn't either
+            for (int attempt = 0; attempt < 4 && !(closest <= enough && !best.IsDefault); attempt++)
             {
+                if (attempt == 2 && nearest > Asked + close)
+                {
+                    break;
+                }
                 _fitTolerance = attempt < 2 ? close : Max(0.1 * close, 1.0e-9);
                 // The call takes the section that it isn't told
                 int which = attempt % 2 == 0 ? 3 - whichSec : whichSec;
                 Edge fitted = SameParameterEdge(edgeFirst, edgeLast, listFacesFirst, listFacesLast, secForward, ref which, false);
+                if (!fitted.IsDefault && Tool.SameParameter(fitted))
+                {
+                    nearest = Min(nearest, Tool.Tolerance(fitted));
+                }
                 if (!fitted.IsDefault && Tool.SameParameter(fitted) && Tool.Tolerance(fitted) is var states
                     && (best.IsDefault ? states <= closest : states < closest)
                     && KeepsBoundary(fitted, which == 1 ? edgeLast : edgeFirst, which == 1 ? listFacesLast : listFacesFirst, secForward))

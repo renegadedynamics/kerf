@@ -1002,6 +1002,8 @@ Result<Patch> dome = Patch.Make([rim2], new PatchOptions { TangentTo = [side] })
   cross one another, `modeling.enclose-self-intersects`, the two faces its shapes; a solid with no volume,
   `modeling.enclose-no-volume`; a face given twice, and anything else that doesn't make one valid solid,
   `modeling.enclose-invalid`, with the reason. A closed surface of one face, a sphere or a torus, encloses its solid too.
+  `Enclose` can miss a crossing that lies wholly inside two faces, touching no edge of either: a thin pit in one that goes
+  out through another, say.
 
 ### Sewing: openings, gaps and quilts
 

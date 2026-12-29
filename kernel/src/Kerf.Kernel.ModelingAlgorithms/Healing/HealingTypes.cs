@@ -155,6 +155,10 @@ public sealed record SewOptions
     /// that of each other. It can't bring edges together that truly lie apart: they come out as without it. The closer curve
     /// has more spans, and sewing can take several times as long, so sew without it first.
     /// </para>
+    /// <para>
+    /// Sewing looks for no crossings between faces, with this or without it. Faces it now sews may still cross, and a crossing
+    /// that lies wholly inside two faces, touching no edge of either, can be missed by the checks that look for them too.
+    /// </para>
     /// </remarks>
     public bool RefitEdges { get; init; }
 }

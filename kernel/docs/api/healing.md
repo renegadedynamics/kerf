@@ -69,7 +69,8 @@ public sealed record SimplifyOptions
   B-spline of the same arc can state up to 1e-5 though the two meet exactly. Turn it on where a sewn edge's tolerance came
   out above `Tolerance` and the edges given lie within that of each other. Edges that truly lie apart come out as without it.
   Sewing can take several times as long, so sew without it first. Kerf.Modeling's `Enclose`, `Sew` and `Openings` do this:
-  they turn it on only for a second try, after refusing the first.
+  they turn it on only for a second try, after refusing the first. Sewing looks for no crossings between faces, and the
+  checks that do can miss one that lies wholly inside two faces.
 - **`MarkSmoothEdges` marks, never unmarks** (decision 86406): an edge whose two faces run on into each other within the angle
   all along it (1e-12 radians by default, an extrusion's own) is marked smooth, as sweeps, ruled lofts and STEP files mark theirs. Drafts and fillets go on over such an
   edge, and drawings give it as `LineKind.Smooth`, or `Seam` between two pieces of one surface. That it is smooth all along is

@@ -237,6 +237,29 @@ public class SewingPaceTests
         Assert.DoesNotContain(refused.Diagnostics, d => d.Code == ModelingDiagnostics.EncloseInvalid || d.Code == ModelingDiagnostics.SewToleranceRaised);
     }
 
+    // The floor raised in the middle into a hump, up through the roof or short of it
+    [Theory]
+    [InlineData(30, false)]
+    [InlineData(8, true)]
+    public void A_second_try_whose_faces_cross_gives_the_first_refusal(double hump, bool built)
+    {
+        var (walls, patch) = Roofed([2, 2, 0, 0], p => p);
+        var poles = new Point3D[49];
+        for (int i = 0; i < 7; i++)
+            for (int j = 0; j < 7; j++)
+                poles[i * 7 + j] = P(40 * i / 6.0, 30 * j / 6.0, i is >= 2 and <= 4 && j is >= 2 and <= 4 ? hump : 0);
+        var floor = ShapeFactory.FromSurface(new BSplineSurface(new Grid<Point3D>(poles, 7, 7), [0, 1], [0, 1], [7, 7], [7, 7], 6, 6), (new Interval(0, 1), new Interval(0, 1)), checkResult: true).Value;
+        List<Face> faces = [.. walls.Take(4), floor, patch];
+        Assert.NotNull(Refusal(faces));
+        var made = Closed(faces);
+        Assert.Equal(built, made.IsSuccess);
+        if (!built)
+        {
+            Assert.Equal(ModelingDiagnostics.SewInconsistent, made.Error!.Code);
+            Assert.DoesNotContain(made.Diagnostics, d => d.Code == DiagnosticCode.FacesCross || d.Code == ModelingDiagnostics.EncloseSelfIntersects);
+        }
+    }
+
     [Fact]
     public void Faces_too_far_apart_for_any_fit_are_sewn_once()
     {

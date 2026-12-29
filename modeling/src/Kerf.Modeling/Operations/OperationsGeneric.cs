@@ -664,6 +664,10 @@ public static partial class Operations
     /// the larger of 1e-6 mm and 1e-9 of the faces' size), any surface. The solid is turned outward, its volume positive. <see cref="Sew"/> makes an open sheet of
     /// faces; <see cref="Openings"/> finds what keeps faces from closing.
     /// </summary>
+    /// <remarks>
+    /// Faces that cross one another are refused where a crossing is found. One that lies wholly inside both faces, touching no
+    /// edge of either, can be missed: a thin pit in one face that goes out through another, say.
+    /// </remarks>
     /// <param name="surfaces">The faces, or shapes holding them.</param>
     /// <param name="options">The sewing tolerance; <see cref="EncloseOptions.Default"/> if null.</param>
     /// <returns>

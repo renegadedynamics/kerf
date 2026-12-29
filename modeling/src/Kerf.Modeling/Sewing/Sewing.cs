@@ -48,7 +48,7 @@ internal static class Sewing
         }
         catch (ModelingException refused)
         {
-            if (WithinReach(refused, tolerance) && TryCloser(out var made))
+            if (WithinReach(refused, tolerance) && TryCloser(refused, out var made))
                 return made;
             Failures.RaiseWarnings(first.Diagnostics);
             throw;
@@ -56,11 +56,11 @@ internal static class Sewing
         Failures.RaiseWarnings(first.Diagnostics);
         return make(Stated(result, gaps, what));
 
-        Result<ShapeWithHistory<Shape>> Kernel(bool refit) =>
-            HealingOperations.Sew(faces.Select(f => (Shape)f), new SewOptions { Tolerance = tolerance, CheckResult = checkResult, RefitEdges = refit });
+        Result<ShapeWithHistory<Shape>> Kernel(bool refit, List<Face>? some = null) =>
+            HealingOperations.Sew((some ?? faces).Select(f => (Shape)f), new SewOptions { Tolerance = tolerance, CheckResult = checkResult, RefitEdges = refit });
 
         // The second try. A cancel is no refusal, and is thrown
-        bool TryCloser([System.Diagnostics.CodeAnalysis.MaybeNullWhen(false)] out T made)
+        bool TryCloser(ModelingException refused, [System.Diagnostics.CodeAnalysis.MaybeNullWhen(false)] out T made)
         {
             made = default;
             IReadOnlyList<Diagnostic> raised;
@@ -70,6 +70,12 @@ internal static class Sewing
                 // What the second try warns of is said only once it is kept: refused, it is as if never made
                 using (var trial = WarningLog.Trying())
                 {
+                    // The faces along the refused edge alone first, as most that can't be mended are found out there, without
+                    // the cost of fitting every other edge
+                    var along = refused.Diagnostics.SelectMany(d => d.Shapes).ToList();
+                    var beside = faces.Where(f => (result.History.Modified(f) is { Count: > 0 } now ? now : [(Shape)f]).Any(n => along.Any(a => a.IsSame(n)))).ToList();
+                    if (beside.Count > 1 && beside.Count < faces.Count && Kernel(refit: true, beside).TryGetValue(out var pair))
+                        GapsClosed(beside, Indexed(pair.Shape, pair.History), tolerance);
                     var second = Kernel(refit: true);
                     if (!second.TryKeep(out var again))
                         return false;
@@ -78,6 +84,11 @@ internal static class Sewing
                     raised = trial.Raised;
                 }
                 made = make(closer);
+                // The general checks that every result has as its step ends would refuse it in their own words, too late for the
+                // first refusal to stand
+                if (made is ModelShape { Shape: var shape }
+                    && ResultChecks.CheckResult(shape, [.. faces.Select(f => (Shape)f)], cancellationToken: Cancellation.Current).Any(c => c.Diagnostic is { IsError: true }))
+                    return false;
             }
             catch (ModelingException)
             {
