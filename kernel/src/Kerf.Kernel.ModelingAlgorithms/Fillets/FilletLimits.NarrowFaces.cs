@@ -25,7 +25,8 @@ namespace Kerf.Fillets;
 //     edge's two ends, the face has run out. Otherwise the hole's own rule holds (3178, 3189, 3194).
 //   - It leaves over a concave edge, where something stands on the face or beside it: the same, and it's said apart, as no chamfer goes on under that (89602).
 //   - It leaves onto a face that carries on smoothly: the rules of those stand (1899, 3197, 3199).
-// Two chamfers on one face that face each other have run out of room where the one's contact lies in what the other takes. A contact within the tolerance of
+// Two chamfers on one face that face each other have run out of room where the one's contact lies in what the other takes; of a convex and a concave edge, where
+// the one takes and the other adds, 88712's rule stands. A contact within the tolerance of
 // where it would leave is on the face.
 //
 // All of it is read in one flat frame for each face and edge, a place along the edge and a depth into the face, so that the contact is a line of
@@ -233,6 +234,7 @@ internal static partial class FilletLimits
             {
                 continue;
             }
+            bool concave = asked.Length > 1 && IsConcave(neighbours, edge);
             foreach (Face face in beside)
             {
                 bool reference = face.IsSame(on);
@@ -251,7 +253,7 @@ internal static partial class FilletLimits
                         length *= perDistance;
                     }
                 }
-                sides.Add(new ChamferSide(i, reference, edge, face, length, perDistance, neighbours.Normal(beside[0].IsSame(face) ? beside[1] : beside[0])));
+                sides.Add(new ChamferSide(i, reference, concave, edge, face, length, perDistance, neighbours.Normal(beside[0].IsSame(face) ? beside[1] : beside[0])));
             }
         }
         var strips = new List<FaceStrip>();
@@ -272,16 +274,16 @@ internal static partial class FilletLimits
                 {
                     outlines[side.Face] = bounds = [.. neighbours.Edges(side.Face).Where(e => !Tool.Degenerated(e) && !Tool.IsClosed(e, side.Face)).Select(e => new FaceEdge(neighbours, side.Face, e))];
                 }
-                strips.Add(new FaceStrip(side.Spec, side.OnReference, side.Face, chart, side.Length, side.PerDistance, bounds, side.Other));
+                strips.Add(new FaceStrip(side.Spec, side.OnReference, side.Concave, side.Face, chart, side.Length, side.PerDistance, bounds, side.Other));
             }
         }
         return strips;
     }
 
     // One chamfer beside one of its faces. Other: the normal of the face across the edge, where it's flat
-    private sealed record ChamferSide(int Spec, bool OnReference, Edge Edge, Face Face, double Length, double PerDistance, Direction3D? Other)
+    private sealed record ChamferSide(int Spec, bool OnReference, bool Concave, Edge Edge, Face Face, double Length, double PerDistance, Direction3D? Other)
     {
-        public bool GoesOnAs(ChamferSide next) => Face.IsSame(next.Face) && Math.Abs(Length - next.Length) <= 1e-12 * Length && Math.Abs(PerDistance - next.PerDistance) <= 1e-12
+        public bool GoesOnAs(ChamferSide next) => Concave == next.Concave && Face.IsSame(next.Face) && Math.Abs(Length - next.Length) <= 1e-12 * Length && Math.Abs(PerDistance - next.PerDistance) <= 1e-12
             && (Other is { } one ? next.Other is { } two && new Vector3D(one).Dot(new Vector3D(two)) > 1 - 1e-12 : next.Other is null);
     }
 
@@ -679,16 +681,17 @@ internal static partial class FilletLimits
         private readonly (double Place, double Depth)[]?[] _paths;
         private readonly (double Low, double High, double Left, double Right)[] _spans;
         private readonly bool[] _clear;
+        private readonly bool _concave;
         private readonly Direction3D? _other;
         private readonly (Point3D Centre, double Radius) _ball;
 
-        // Spec: which chamfer. OnReference: on the face its first length is on. PerDistance: for one by an angle, this length for each unit of its distance; otherwise nought. Other: the normal of the
+        // Spec: which chamfer. OnReference: on the face its first length is on. concave: its edge is, and the chamfer adds there; told only where several are asked. PerDistance: for one by an angle, this length for each unit of its distance; otherwise nought. Other: the normal of the
         // other face beside the edge, where it's flat
-        public FaceStrip(int spec, bool onReference, Face face, FaceChart chart, double asked, double perDistance, List<FaceEdge> bounds, Direction3D? other)
+        public FaceStrip(int spec, bool onReference, bool concave, Face face, FaceChart chart, double asked, double perDistance, List<FaceEdge> bounds, Direction3D? other)
         {
             _other = other;
             _ball = new EdgeCurveAdaptor(chart.Edge) is var own && own.GetType() == CurveKind.Line ? (chart.OnEdge(chart.Length / 2), chart.Length / 2) : FaceEdge.BallOf(own);
-            (Spec, OnReference, Face, Chart, Asked, PerDistance, _bounds) = (spec, onReference, face, chart, asked, perDistance, bounds);
+            (Spec, OnReference, _concave, Face, Chart, Asked, PerDistance, _bounds) = (spec, onReference, concave, face, chart, asked, perDistance, bounds);
             double tolerance = Math.Max(FilletLimits.Tolerance, Tool.Tolerance(face));
             (_atStart, _atEnd, _clear) = (new bool[bounds.Count], new bool[bounds.Count], new bool[bounds.Count]);
             (_paths, _spans) = (new (double, double)[]?[bounds.Count], new (double, double, double, double)[bounds.Count]);
@@ -1069,6 +1072,10 @@ internal static partial class FilletLimits
         /// the other, or to where the chamfer of the next edge cuts it: a tab chamfered all round has room till the sides' contacts meet short of its end's.</summary>
         public (double From, double To)? Meets(FaceStrip other, FaceStrip[] all, Func<FaceStrip, double> lengthOf)
         {
+            if (_concave != other._concave)
+            {
+                return null; // the one takes from the face what the other adds to: whether they overlap is asked of their shapes (88712)
+            }
             double length = lengthOf(this), others = lengthOf(other);
             if (_ball.Centre.DistanceTo(other._ball.Centre) > _ball.Radius + other._ball.Radius + Chart.DepthOf(Math.Max(0, length)) + other.Chart.DepthOf(Math.Max(0, others)))
             {
