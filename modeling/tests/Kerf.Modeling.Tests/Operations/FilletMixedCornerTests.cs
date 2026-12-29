@@ -206,6 +206,23 @@ public class FilletMixedCornerTests
         Assert.Empty(Warned(made));
     }
 
+    // A block with a lug flush with its front, and the three edges of one corner all chamfered: the usual flat face through the three chamfers' ends. By hand the three
+    // chamfers and a third of the length cubed (decision 95106); the lug's side and top edge first, and then the foot, take 4/3 of it more
+    [Theory]
+    [InlineData(0.7)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void A_corner_whose_edges_are_all_chamfered_gets_the_flat_face_across_it(double size)
+    {
+        Part part = Block(0, 0, 0, 20, 10, 10) + Block(5, 0, 10, 12, 10, 14);
+        Edge top = Along(part, p => p.X > 12 - 1e-6 && Math.Abs(p.Y) < 1e-6 && Math.Abs(p.Z - 10) < 1e-6);
+        Edge side = Along(part, p => Math.Abs(p.X - 12) < 1e-6 && Math.Abs(p.Y) < 1e-6 && p.Z > 10 - 1e-6);
+        Edge foot = Along(part, p => Math.Abs(p.X - 12) < 1e-6 && Math.Abs(p.Z - 10) < 1e-6);
+        Result<Part> made = Chamfer(part, [top, side, foot], size);
+        Assert.Equal(((10 - 8 - 4) * size * size / 2) + (size * size * size / 3), Change(part, made), 1e-5);
+        Assert.Empty(Warned(made));
+    }
+
     // The ball would run on round the other side of the foot, which wasn't asked for: that corner stays a patch, and the side stays sharp
     [Fact]
     public void An_inside_edge_not_asked_for_stays_sharp_and_the_corner_is_warned_of()
