@@ -268,7 +268,7 @@ internal sealed partial class DraftModification
                         _badShape = edg;
                         _errStat = DraftErrorStatus.EdgeRecomputation;
                     }
-                    else if (!otherF.IsDefault && Tool.Continuity(edg, F, otherF) >= G1 && !LeftAlone(F, otherF))
+                    else if (!otherF.IsDefault && Tool.Continuity(edg, F, otherF) >= G1)
                     {
                         addface = true;
                         addedg = true;

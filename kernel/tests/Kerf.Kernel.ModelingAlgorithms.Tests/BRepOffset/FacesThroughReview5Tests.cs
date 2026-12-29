@@ -160,4 +160,21 @@ public class FacesThroughReview5Tests
 
         Assert.True(made.IsFailure || made.Diagnostics.Any(d => d.Code == OffsetDiagnostics.CutLevel), made.IsFailure ? "" : $"{Volume(made.Value.Shape)}");
     }
+
+    // The same on a round post with a cross hole or a slot through it, the plate it stands on raised past the hole's lowest point: the hole's lower part was
+    // filled in inside the post, with nothing said (at b382c3a71; the base refuses it)
+    [Theory]
+    [InlineData(2.5, 0.9, 2.7, 1.4)]
+    [InlineData(1.3, 0, 4, 3.8)]
+    [InlineData(1.5, 0, 3, 2.5)]
+    [InlineData(0, 0.9, 2.9, 3.7)]
+    public void A_plate_raised_past_the_hole_across_its_post_doesnt_fill_the_hole_unsaid(double radius, double x, double z, double by)
+    {
+        Shape across = radius > 0 ? Solid.Cylinder(radius, 60, new Frame3D(new Point3D(x, -30, z), Direction3D.UnitY)).Value.Shape : Box(x - 1.9, -30, z, x + 1.9, 30, z + 3.5);
+        Shape part = One(Box(-15, -12, -6, 15, 12, 0).Fuse(Pin(4.5, -3, 12).Cut(across).Value.Shape).Value.Shape);
+
+        Result<ShapeWithHistory<Shape>> made = part.OffsetFaces(Top(part, 0), by);
+
+        Assert.True(made.IsFailure || made.Diagnostics.Any(d => d.Code == OffsetDiagnostics.CutLevel), made.IsFailure ? "" : $"{Volume(made.Value.Shape)}");
+    }
 }

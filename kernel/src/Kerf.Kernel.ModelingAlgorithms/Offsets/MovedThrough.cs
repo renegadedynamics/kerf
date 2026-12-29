@@ -524,6 +524,9 @@ internal static class MovedThrough
             // in the lugs, with nothing said, review 5)
             : !Between(foot) && !(through == Containment.In && Goes(ending, foot, round: false)) ? Fate.Ledge : Clear(ending) ? Fate.Island : Alone(ending) ? Fate.Goes : Fate.Passed;
 
+        /// <summary>Whether the line from a place in the stuff to another comes out of it on the way.</summary>
+        public bool Shut(Point3D from, Point3D to) => _rays.Leaves(from, to, 10 * Near) is not null;
+
         /// <summary>The picked face that skin last asked of had the stuff under it run straight to.</summary>
         public Face Behind { get; private set; }
 
@@ -921,6 +924,8 @@ internal static class MovedThrough
         var spots = new Spots();
         // (whether the faces now asked about add: what bounds a face made longer differs, so the bounds are worked out for each)
         bool filling = false;
+        // (further than anything of the solid is from anything else of it)
+        double reach = solid.BoundsOrThrow(optimal: false) is var all ? all.Minimum.DistanceTo(all.Maximum) : 0;
         // (a face the result has as the solid had it has lost nothing and has nothing new)
         HashSet<Shape> had = new(before.Select(static b => (Shape)b.Face), ShapeHasher.Instance), still = new(after.Select(static a => (Shape)a.Face), ShapeHasher.Instance);
         // Outside the layers nothing changes: what a face beside the picked ones has past the old surface or behind the new one, of every picked face,
@@ -1028,6 +1033,20 @@ internal static class MovedThrough
                                      || (stands ??= face.AllEdges().Where(static e => !e.IsDegenerate).SelectMany(Spaced).Concat(spots.PointsOf(face)).Any(q => Off(q) < -2 * off))))
                         {
                             continue;
+                        }
+                        // Faces that move out add where they sweep, and bury what lies wholly in their way; they don't fill a hollow of something
+                        // that goes on past them. Skin that is gone was either straight in front of a picked face (the place taken straight to the
+                        // old surface lands on one, of these or of those on another surface), or has nothing of the solid beyond it, straight on
+                        // from the old surface through the place: the top of a boss lower than the faces go. Where the solid comes again beyond
+                        // it, the hollow is in something that stays, whatever carries it and whatever lies round it: a pin hole through a
+                        // clevis's lugs or across a round post, the base raised past its lowest point, was filled inside the lug or post, where no
+                        // part of the base is under it, with nothing said (review 5). Not proved, so refused: the faces had come to a face they
+                        // didn't meet before
+                        if (adds && !kept && Foot(from, p) is { } below && below.DistanceTo(p) is > 0 and var height
+                            && !groups.Exists(g => Foot(g.From, p) is { } swept && g.Faces.Exists(f => LooseFaces.IsOn(f, swept, on) == true))
+                            && (rule ??= new Rule(solid, moved, neighbours, from, faces, through) { Pull = pull }).Shut(p + side * off, p + new Vector3D(below, p) * ((height + reach) / height)))
+                        {
+                            return $"the moved faces would fill part of a hollow that isn't in front of them, by {LocalFrame.Said(p, "G6")}";
                         }
                         rule ??= new Rule(solid, moved, neighbours, from, faces, through) { Pull = pull };
                         switch (rule.Lost(p + side * (adds ? off : -off), reached, kept))
@@ -2132,10 +2151,6 @@ internal static class MovedThrough
         var curve = new EdgeCurveAdaptor(edge);
         return curve.Value((curve.FirstParameter() + curve.LastParameter()) / 2);
     }
-
-    /// <summary>Whether two faces lie on one plane, cylinder, cone, sphere or torus.</summary>
-    internal static bool OneSurface(Face one, Face other) =>
-        Basis(Tool.Surface(one)) is ElementarySurface a && Basis(Tool.Surface(other)) is ElementarySurface b && SameSurface(a, b);
 
     private static bool SameSurface(Surface a, Surface b)
     {

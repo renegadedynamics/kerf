@@ -90,7 +90,7 @@ public static class FeatureOperations
         DraftAngle? done = null;
         Result<ShapeWithHistory<Shape>> made = EngineOperation.Run<Shape>(range =>
         {
-            var draft = new DraftAngle(s) { KeepsJoints = keepsJoints, Asked = [.. list.Select(static p => p.Face)] };
+            var draft = new DraftAngle(s) { KeepsJoints = keepsJoints };
             done = draft;
             foreach ((Face face, double angle) in list)
             {
@@ -272,7 +272,7 @@ public static class FeatureOperations
         List<(Face Face, Surface Surface)> turned = [];
         return EngineOperation.Run<Shape>(_ =>
         {
-            var draft = new DraftAngle(s) { Asked = [.. list.Select(static p => p.Face)] };
+            var draft = new DraftAngle(s);
             foreach ((Face face, double angle) in list)
             {
                 draft.Add(face, pullDirection, angle, plane);

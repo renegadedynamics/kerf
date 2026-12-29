@@ -71,9 +71,6 @@ internal class DraftAngle : ModifyShape
     /// <summary>Kerf (decision 86407): whether the joints of sides in bands keep to their planes; set before <see cref="Add"/>.</summary>
     internal bool KeepsJoints { get => this.Draft().KeepsJoints; set => this.Draft().KeepsJoints = value; }
 
-    /// <summary>Kerf: every face that will be added; an unpicked piece of the same surface over a smooth edge is then left as it is.</summary>
-    internal IReadOnlyList<Face>? Asked { get => this.Draft().Asked; set => this.Draft().Asked = value; }
-
     /// <summary>Kerf (decision 86407): whether the shape has joints between bands.</summary>
     internal bool HasJoints => this.Draft().HasJoints;
 

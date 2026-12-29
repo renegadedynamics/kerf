@@ -21,30 +21,6 @@ internal sealed partial class DraftModification
     /// <summary>Whether joints keep to their planes; set before <see cref="Add"/>.</summary>
     internal bool KeepsJoints { get; set; }
 
-    /// <summary>
-    /// Kerf: every face that will be added, where the caller says so before adding any. A face on the same surface as one added, joined to it by an
-    /// edge marked smooth and not itself among them, is then left as it is: it is another piece of one face (a side split at mid height, the edge
-    /// marked smooth by a STEP reader), and drafting it with the piece asked for leant a face nobody picked, with nothing said. A neighbour that
-    /// is tangent on another surface still goes with the face, as in OCCT.
-    /// </summary>
-    internal IReadOnlyList<Face>? Asked { get; set; }
-
-    private bool LeftAlone(Face added, Face other)
-    {
-        if (Asked is null)
-        {
-            return false;
-        }
-        foreach (Face asked in Asked)
-        {
-            if (asked.IsSame(other))
-            {
-                return false;
-            }
-        }
-        return Kerf.Offsets.MovedThrough.OneSurface(added, other);
-    }
-
     /// <summary>Whether the shape has joints to keep.</summary>
     internal bool HasJoints => Joints().Count > 0;
 

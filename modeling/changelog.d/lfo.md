@@ -18,5 +18,3 @@
 - **`OffsetFaces` and `Draft` warn where the result is what was asked for and may not be what was meant** (kernel decision 88309):
   `offset.through-wall` where a face goes right through its own wall and opens the pocket behind it, `offset.cut-level` where the
   faces go past the top of a rib or step that wasn't picked and cut it level.
-- **Fixed: `Draft` on one piece of a split side of an imported STEP part leant the other piece too** (kernel decision 88310).
-

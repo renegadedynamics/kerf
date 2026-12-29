@@ -28,10 +28,6 @@
   wasn't picked and is joined to the walls beside them (a rib across a tray, the rim lowered past its top; a step of a pocket's
   floor): it is cut level with them, could as well have been left standing, and the warning names the faces lost. A post that stands
   free stays, as before. The base refused all of these.
-- **Fixed: `Draft` leant a face nobody picked, and nothing said**, where it lies on the same surface as a picked face and the edge
-  between them is marked smooth, as a STEP reader marks the edge between two pieces of one side (decision 88310). Only the picked
-  piece leans now. A face tangent on another surface still goes with the picked one.
-
 - **`OffsetFaces` and `Draft` refuse a result that leaves a strip of a picked face where it was** (decision 88309): in front of a post
   that stands on the face's edge, a fin of the old top was left with nothing said. A round log in a wall's top edge is no longer
   made longer by a draft of the wall.
@@ -40,3 +36,5 @@
   round post at its rim; and a shaft's land or a clevis base's top moved past a keyway, groove and bore together. To be mended in 0.15.0.
 - **Fixed: `OffsetFaces` could round edges that weren't rounded, with only `offset.unverified` said**, where a side of a block with
   rounded top edges is moved: the round put back ran on down the uprights at that side. It's now refused (decision 88309).
+- **`OffsetFaces` and `Draft` refuse to fill a hollow that isn't in front of the moved faces** (decision 88309): a base raised past the
+  lowest point of a pin hole through the lugs or the post that stand on it. Such moves were refused before this change too.
