@@ -41,7 +41,8 @@ Moved out, the sheet is open along the corner (an area of 43.844 where 45.258 is
 one-edge prism, or a fillet of its corner first, make nothing.
 
 **Why a twentieth.** Over 46 families of parts, an edge looser than the distance was either on its faces to about 1e-14 of the distance, or at least 1.4
-of the distance off. Nothing was found between, so the limit lies in empty space.
+of the distance off. Imported parts and parts with raised tolerances, in the review, gave edges nearer than that: 0.29 of the distance off at the least,
+on a hollow and an offset the other checks refuse too. No edge was refused nearer the limit than that, so the limit lies in empty space.
 
 **What it doesn't do.** It catches this fault, not every wrong hollow: one whose edges lie on its faces, or have tolerances smaller than the
 distance, is the other checks' matter. The same block offset whole with mitred joins is one: its volume is right, its corners are 0.45 out at a distance of 0.3,
