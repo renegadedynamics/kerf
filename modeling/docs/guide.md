@@ -1979,10 +1979,12 @@ smooth patch that is only near the round, with the warning `fillet.corner-patche
 `off` and `radius` say how far off the patch is. Radii less than 1e-7 apart count as one.
 
 **Where an outside edge and an inside one end at one corner,** as a bracket's inner corner and the front edge of one of
-its flats, and another edge there is left sharp, the corner is filled with a smooth patch between the two rounds, or
-chamfers. It isn't the exact shape, and the result carries the warning `fillet.corner-patched` with the corner's place
-(this one has no `off`). Taking all of the corner's edges together usually gives the exact corner; so does blending the
-outside edges first and then the inside ones, in a second call, where that builds.
+its flats, and another edge there is left sharp, the outside edge is blended first and the inside one over it, as two
+calls in that order would: the ball in the inner corner rolls out over the front edge's round. Only the edges asked for
+are blended. Where the ball would run on along another, as from a boss's upright and one side of its foot to the
+foot's other side, where a radius varies, or where the two steps can't be built, the corner is filled with a smooth
+patch between the two instead. That isn't the exact shape, and the result carries the warning `fillet.corner-patched`
+with the corner's place (this one has no `off`). Taking all of the corner's edges together usually gives the exact one.
 
 **Chamfers at their limit where faces close to a point or a line** are built on a box, a prism or any convex solid of
 flat faces, for one length on both faces: a 10 mm cube with every edge chamfered 5 is the octahedron of its faces'

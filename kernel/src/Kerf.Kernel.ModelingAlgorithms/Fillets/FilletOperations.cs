@@ -241,7 +241,7 @@ public sealed record FilletOptions
     // Whether a corner of a convex and a concave edge with another left sharp is left to ChFi3d's patch: a step of one built in turn (decision 95102)
     internal bool KeepsMixedPatches { get; init; }
 
-    // Whether it is such a step: where ChFi3d fails nothing else is tried, as the whole is then left to it, and what else can be is tried there
+    // Whether it is such a step: where ChFi3d fails, or loses a face beside the edge, nothing else is tried, as the whole is then left to it, and what else can be is tried there
     internal bool IsStep { get; init; }
 }
 
@@ -660,12 +660,20 @@ public static class FilletOperations
 
                     // A corner where a convex edge and a concave one end and another is left sharp: the convex edges first and then the others over
                     // them, where ChFi3d would fill the corner with a patch (decision 95102)
-                    if (options.CheckResult && !patches && !varies
-                        && FilletLimits.MixedInTurn(solid, specs, fillet.InternalBuilder(), true, static s => s.Edge, FilletLimits.Moved,
-                                                    (shape, edges) => shape.Fillet(edges, options with { MeasureRounds = options.MeasureRounds && shape.IsSame(solid), KeepsMixedPatches = true, IsStep = true }, null, cancellationToken)) is { } steps)
+                    if (options.CheckResult && !patches && AtMixedCorners() is { } steps)
                     {
+                        return steps;
+                    }
+                    EngineOutcome? AtMixedCorners()
+                    {
+                        if (specs.Any(static s => s.Varies)
+                            || FilletLimits.MixedInTurn(solid, specs, fillet.InternalBuilder(), true, static s => s.Edge, FilletLimits.Moved,
+                                                        (shape, edges) => shape.Fillet(edges, options with { MeasureRounds = options.MeasureRounds && shape.IsSame(solid), KeepsMixedPatches = true, IsStep = true }, null, cancellationToken)) is not { } inTurn)
+                        {
+                            return null;
+                        }
                         laws.OneByOne = laws.MixedInTurn = true;
-                        return steps with { Warnings = [.. steps.Warnings.Where(static w => w.Code != FilletDiagnostics.RoundMeasured)] };
+                        return inTurn with { Warnings = [.. inTurn.Warnings.Where(static w => w.Code != FilletDiagnostics.RoundMeasured)] };
                     }
 
                     // Every edge of the contours, with its radius along it: the chain's law, or the largest asked for on the chain
@@ -733,7 +741,7 @@ public static class FilletOperations
                     // And ends settled where faces meet smoothly, with a seam there (decision 88703)
                     bool arcsOnly = FilletLimits.AreArcs(chain);
                     if (outcome.IsDone && options.CheckResult && (arcsOnly || fillet.InternalBuilder().SettledTangentEnds)
-                        && Validity.Problem(outcome.Shape(), "The fillet") is not null && (FilletLimits.Feet(solid, chain, specs, options) ?? AtTangentEnds()) is { } feet)
+                        && !options.IsStep && Validity.Problem(outcome.Shape(), "The fillet") is not null && (FilletLimits.Feet(solid, chain, specs, options) ?? AtTangentEnds()) is { } feet)
                     {
                         return feet;
                     }
@@ -829,6 +837,11 @@ public static class FilletOperations
                                 }
                                 Diagnostic both = FilletLimits.PastBothFailure([.. specs.Select(static s => s.Edge)], specs.Max(static s => s.Radius), "fillet", "radius", filletEnd);
                                 return new EngineOutcome(false, static () => default, Failure: both);
+                            }
+                            // A step beside a corner stands on ChFi3d's own result: the cut alone took a hundred times the call's time (decision 95102)
+                            if (options.IsStep)
+                            {
+                                return new EngineOutcome(false, static () => default, Failure: FilletLimits.LostFailure([.. specs.Select(static s => s.Edge)], specs.Max(static s => s.Radius), "fillet", "radius"));
                             }
                             if (RoundCut(solid, specs, options, out bool lostOpens, out _) is { } recut)
                             {
@@ -1496,7 +1509,7 @@ public static class FilletOperations
 
                     // As a fillet's arcs at a foot (decision 88704), and its ends (decision 88703)
                     if (outcome.IsDone && options.CheckResult && Chain() is var arcs && (FilletLimits.AreArcs(arcs) || chamfer.InternalBuilder().SettledTangentEnds)
-                        && Validity.Problem(outcome.Shape(), "The chamfer") is not null && (FilletLimits.Feet(solid, arcs, specs, options) ?? AtTangentEnds()) is { } feet)
+                        && !options.IsStep && Validity.Problem(outcome.Shape(), "The chamfer") is not null && (FilletLimits.Feet(solid, arcs, specs, options) ?? AtTangentEnds()) is { } feet)
                     {
                         return feet;
                     }
@@ -1552,6 +1565,10 @@ public static class FilletOperations
                             }
                             Diagnostic both = FilletLimits.PastBothFailure([.. specs.Select(static s => s.Edge)], specs.Max(static s => Math.Max(s.Distance, s.SecondDistance ?? 0.0)), "chamfer", "length", chamferEnd);
                             return new EngineOutcome(false, static () => default, Failure: both);
+                        }
+                        if (options.IsStep)
+                        {
+                            return new EngineOutcome(false, static () => default, Failure: FilletLimits.LostFailure([.. specs.Select(static s => s.Edge)], specs.Max(static s => Math.Max(s.Distance, s.SecondDistance ?? 0.0)), "chamfer", "length"));
                         }
                         if (ChamferCut(solid, specs, faces, options, false, out bool lostOpens) is { } recut)
                         {

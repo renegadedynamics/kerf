@@ -152,6 +152,16 @@ public class FilletMixedCornerTests
         Assert.Contains("(20, 10, 0)", Assert.Single(Warned(made)).Message, StringComparison.Ordinal);
     }
 
+    // A law that comes to one radius is that radius
+    [Fact]
+    public void A_radius_given_as_a_law_that_is_constant_is_built_the_same()
+    {
+        Part part = Bracket(90);
+        Result<Part> made = Fillet(part, [new EdgeFillet((Kerf.Topology.Edge)Front(part), 2, 2), EdgeFillet.Along((Kerf.Topology.Edge)Root(part), RadiusLaw.Linear(2, 2))]);
+        Assert.Equal(-8.2075, Change(part, made), 1e-3);
+        Assert.Empty(Warned(made));
+    }
+
     [Fact]
     public void A_radius_that_varies_leaves_the_patch_and_its_warning()
     {
