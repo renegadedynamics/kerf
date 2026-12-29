@@ -646,7 +646,7 @@ public static class FilletOperations
                     {
                         Diagnostic both = FilletLimits.OverlapFailure([.. specs.Select(static s => s.Edge)], apart, "fillet", "radius");
                         EngineOutcome? oneByOne = FilletLimits.ConvexEdgesFirst(solid, specs, static s => s.Edge, FilletLimits.Moved,
-                                                                         (shape, edges) => FilletLimits.NotCarried(() => shape.Fillet(edges, options with { MeasuresConvexOnly = true }, null, cancellationToken)), ChainOf(fillet));
+                                                                         (shape, edges) => FilletLimits.NotCarried(() => shape.Fillet(edges, options with { MeasuresConvexOnly = true }, null, cancellationToken)), ChainOf(fillet), () => FilletLimits.FilletReaches(solid, specs, options));
                         // The convex edges' rounds are held to their limit in the step that makes them, the first or, for those that wait, the second
                         // (decision 95271). The concave ones aren't, as their ball may roll over a convex one. So nothing is stated: it would read as all of them
                         laws.OneByOne = oneByOne is not null;
@@ -715,7 +715,8 @@ public static class FilletOperations
                     EngineOutcome? AtTangentEnds()
                     {
                         EngineOutcome? other = FilletLimits.AtTangentEnds(solid, specs, static s => s.Edge, FilletLimits.Moved, together: true,
-                                                                          (shape, edges) => shape.Fillet(edges, options with { MeasureRounds = false }, null, cancellationToken), ChainOf(fillet));
+                                                                          (shape, edges) => shape.Fillet(edges, options with { MeasureRounds = false }, null, cancellationToken), ChainOf(fillet),
+                                                                          () => FilletLimits.FilletReaches(solid, specs, options));
                         laws.AtTangentEnds = other is not null;
                         return other;
                     }
