@@ -3066,7 +3066,7 @@ public static class FilletOperations
         return own;
     }
 
-    private static Face FirstFaceOf(Shape shape, Edge edge) =>
+    internal static Face FirstFaceOf(Shape shape, Edge edge) =>
         shape.AllFaces().FirstOrDefault(f => f.AllEdges().Any(e => e.IsSame(edge)));
 
     private static Vertex[] Corners(Face face, IEnumerable<Vertex> vertices)

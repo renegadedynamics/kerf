@@ -350,8 +350,14 @@ internal static partial class FilletLimits
 
             // This only says: a part that has passed stands if it can't be worked out
             passed = given;
-            return given.Diagnostics.Any(static d => d.Code == FilletDiagnostics.PastArcEnd) || PastArcEnd(shape, given.Value, blend) is not { } leaves
-                ? given : Result<ShapeWithHistory<Shape>>.Success(given.Value, [.. given.Diagnostics, leaves]);
+            if (given.Diagnostics.Any(static d => d.Code == FilletDiagnostics.PastArcEnd) || PastArcEnd(shape, given.Value, blend) is not { } leaves)
+            {
+                return given;
+            }
+
+            // The rim's own region cut in its place, where cuts alone end the arc (decision 95502)
+            return ArcsCut(shape, given.Value, blend) is { } region && blend.Finish(region) is { IsSuccess: true } right && PastArcEnd(shape, right.Value, blend) is null
+                ? right : Result<ShapeWithHistory<Shape>>.Success(given.Value, [.. given.Diagnostics, leaves]);
         }
         catch (Exception e) when (ExpectedFailures.Is(e) || Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e))
         {
