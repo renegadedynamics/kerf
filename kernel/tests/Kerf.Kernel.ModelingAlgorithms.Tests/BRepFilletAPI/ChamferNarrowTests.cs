@@ -429,6 +429,45 @@ public class ChamferNarrowTests
         }
     }
 
+    // A chamfer by two lengths, or an angle, goes on to the edges its edge runs on to with the same length on the same side, and those are judged as well: a top 8 wide to 2
+    // with its front in two pieces, the wide one asked, is as narrow as with the front whole
+    [Theory]
+    [InlineData(4, 3, 0)]
+    [InlineData(3, 4, 0)]
+    [InlineData(4, 0, 40)]
+    [InlineData(1.5, 4, 0)]
+    public void What_a_chamfer_runs_on_to_is_judged_by_its_own_two_lengths(double top, double front, double degrees)
+    {
+        Shape whole = Tapered(8, 2, 12), part = Prism(12, (0, 0), (10, 0), (30, 0), (30, 2), (0, 8));
+        foreach (bool onTop in new[] { true, false })
+        {
+            EdgeChamfer Of(Shape shape, double x)
+            {
+                Edge edge = Near(shape, x, 0, 12);
+                Face on = shape.AllFaces().First(f => f.AllEdges().Any(e => e.IsSame(edge)) && f.AllVertices().All(static v => v.Point.Z > 11) == onTop);
+                return degrees > 0 ? EdgeChamfer.DistanceAngle(edge, top, Angle.FromDegrees(degrees), on) : onTop ? EdgeChamfer.Distances(edge, top, front, on) : EdgeChamfer.Distances(edge, front, top, on);
+            }
+            Result<ShapeWithHistory<Shape>> right = whole.Chamfer([Of(whole, 15)]);
+            Assert.True(right.IsSuccess, right.Error?.Message);
+            Diagnostic? said = right.Diagnostics.SingleOrDefault(static d => d.Code == FilletDiagnostics.PastFaceEnd);
+            Assert.Equal(top > 2, said is not null);
+            Judged(o => part.Chamfer([Of(part, 5)], o), said is null ? null : said.TryGetValue(DiagnosticValue.Limit, out double most) ? most : -1, right.Value.Shape.IntegrateVolume().Value, 1e-5);
+        }
+    }
+
+    // Round a corner, onto a side of the top that a slot leaves 3 wide: the length on the top is what counts there
+    [Theory]
+    [InlineData(4, 2, 3.0)]
+    [InlineData(2, 4, null)]
+    public void What_a_chamfer_runs_on_to_round_a_corner_is_judged_too(double top, double side, double? limit)
+    {
+        Shape plate = Block(0, 0, 0, 30, 40, 12);
+        Shape rounded = plate.Fillet([Near(plate, 30, 0, 6)], 5).Value.Shape.Cut(Block(20, 10, -1, 27, 35, 13)).Value.Shape;
+        Edge edge = Near(rounded, 12.5, 0, 12);
+        Face on = rounded.AllFaces().First(f => f.AllEdges().Any(e => e.IsSame(edge)) && f.AllVertices().All(static v => v.Point.Z > 11));
+        Judged(o => rounded.Chamfer([EdgeChamfer.Distances(edge, top, side, on)], o), limit);
+    }
+
     // Two chamfers that face each other on one face: 8 wide at one end and 2 at the other, they meet at the narrow end past about 1
     [Fact]
     public void Chamfers_that_pass_each_other_on_a_face_have_run_it_out()
