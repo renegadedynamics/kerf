@@ -83,8 +83,11 @@ internal class Sewing : Transient
     private double _maxTolerance;
     private readonly HashSet<Shape> _mergedEdges = new(ShapeHasher.Instance);
 
-    // Kerf (decision 95351): the tolerance the next edge's curves on its faces are fitted to: BRepLib's own 1e-5, as in
-    // OCCT, but for the closer fit (CloserFit)
+    // Kerf (decision 95351): whether an edge past the tolerance asked only by the fit is fitted again, closer (CloserFit).
+    // Off but where Kerf.Modeling sews a second time (SewOptions.RefitEdges)
+    internal bool RefitEdges { get; init; }
+
+    // The tolerance the next edge's curves on its faces are fitted to: BRepLib's own 1e-5, as in OCCT, but for the closer fit
     private double _fitTolerance = CoarseFit;
     private const double CoarseFit = 1.0e-5;
 
@@ -1263,7 +1266,7 @@ internal class Sewing : Transient
             }
         }
 
-        if (firstCall && !edge.IsDefault && !(tolReached <= Max(_tolerance / StatedMargin, global::Kerf.Engine.Foundation.Precision.Confusion())))
+        if (RefitEdges && firstCall && !edge.IsDefault && !(tolReached <= Max(_tolerance / StatedMargin, global::Kerf.Engine.Foundation.Precision.Confusion())))
         {
             Edge closer = CloserFit(edge, edgeFirst, edgeLast, listFacesFirst, listFacesLast, secForward, ref whichSec);
             if (!closer.IsDefault)
@@ -1316,7 +1319,7 @@ internal class Sewing : Transient
         }
         Edge best = new();
         int bestSec = whichSec;
-        double closest = Asked, least = global::Kerf.Engine.Foundation.Precision.Confusion();
+        double closest = Tool.SameParameter(made) ? Min(Asked, Tool.Tolerance(made)) : Asked, least = global::Kerf.Engine.Foundation.Precision.Confusion();
         double close = Math.Clamp(0.1 * _tolerance, 1.0e-9, 1.0e-7);
         // The vertices stay as the looser fits left them: a fit not kept must raise nothing, and lowering them further could
         // leave ends bare where the edges sewn don't quite meet at a corner

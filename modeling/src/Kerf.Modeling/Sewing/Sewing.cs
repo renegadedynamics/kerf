@@ -24,11 +24,88 @@ internal static class Sewing
     /// and a sewn edge lying further from its own faces than its tolerance says given a tolerance that covers it (the kernel's
     /// <c>HealingOperations.RaiseTolerances</c>, decision 3712), the history running from the faces given to what is returned.
     /// </summary>
-    internal static Sewn Sew(List<Face> faces, double tolerance, bool checkResult, string what)
+    /// <param name="faces">The faces to sew.</param>
+    /// <param name="tolerance">The sewing tolerance.</param>
+    /// <param name="checkResult">Whether the kernel checks what it sewed.</param>
+    /// <param name="what">The operation, in words, for a failure.</param>
+    /// <param name="make">What the caller makes of the faces sewn, or its refusal of them.</param>
+    /// <remarks>
+    /// Where an edge is refused as too far from its own faces, though the edges sewn into it aren't that far apart, the
+    /// faces are sewn once more with such edges fitted closer (kernel decision 95351), and judged by the same checks, the
+    /// caller's included: refused again, by whichever, the first refusal stands. Faces accepted at the first try are never
+    /// sewn again.
+    /// </remarks>
+    internal static T Sew<T>(List<Face> faces, double tolerance, bool checkResult, string what, Func<Sewn, T> make)
     {
-        var sewing = Failures.Get(HealingOperations.Sew(faces.Select(f => (Shape)f), new SewOptions { Tolerance = tolerance, CheckResult = checkResult }), () => what);
-        var result = Indexed(sewing.Shape, sewing.History);
-        var (warning, raises) = GapsClosed(faces, result, tolerance);
+        var first = Kernel(refit: false);
+        if (!first.TryGetValue(out var sewing))
+            Failures.Get(first, () => what);
+        var result = Indexed(sewing!.Shape, sewing.History);
+        (Diagnostic? Warning, List<(Edge Edge, double Tolerance)> Raises) gaps;
+        try
+        {
+            gaps = GapsClosed(faces, result, tolerance);
+        }
+        catch (ModelingException refused)
+        {
+            if (WithinReach(refused, tolerance) && TryCloser(out var made))
+                return made;
+            Failures.RaiseWarnings(first.Diagnostics);
+            throw;
+        }
+        Failures.RaiseWarnings(first.Diagnostics);
+        return make(Stated(result, gaps, what));
+
+        Result<ShapeWithHistory<Shape>> Kernel(bool refit)
+        {
+            var options = new SewOptions { Tolerance = tolerance, CheckResult = checkResult };
+            if (refit)
+                SetRefitEdges(options, true);
+            return HealingOperations.Sew(faces.Select(f => (Shape)f), options);
+        }
+
+        // The second try. A cancel is no refusal, and is thrown
+        bool TryCloser([System.Diagnostics.CodeAnalysis.MaybeNullWhen(false)] out T made)
+        {
+            made = default;
+            IReadOnlyList<Diagnostic> raised;
+            try
+            {
+                Sewn closer;
+                // What the second try warns of is said only once it is kept: refused, it is as if never made
+                using (var trial = WarningLog.Trying())
+                {
+                    var second = Kernel(refit: true);
+                    if (!second.TryKeep(out var again))
+                        return false;
+                    closer = Indexed(again.Shape, again.History);
+                    closer = Stated(closer, GapsClosed(faces, closer, tolerance), what);
+                    raised = trial.Raised;
+                }
+                made = make(closer);
+            }
+            catch (ModelingException)
+            {
+                return false;
+            }
+            foreach (var warning in raised)
+                WarningLog.Raise(warning);
+            return true;
+        }
+    }
+
+    // The kernel's switch, which isn't public: only the second try above sets it
+    [System.Runtime.CompilerServices.UnsafeAccessor(System.Runtime.CompilerServices.UnsafeAccessorKind.Method, Name = "set_RefitEdges")]
+    private static extern void SetRefitEdges(SewOptions options, bool value);
+
+    // Whether the edges sewn into a refused edge lie close enough together for some fit of it to pass: else a second try can't help
+    private static bool WithinReach(ModelingException refused, double tolerance) =>
+        refused.Diagnostics.Any(d => d.Code == ModelingDiagnostics.SewInconsistent && d.TryGetValue("gap", out double gap) && Margin * gap <= tolerance);
+
+    // The sewn shape with its raised edges stated and the gaps' warning raised
+    private static Sewn Stated(Sewn result, (Diagnostic? Warning, List<(Edge Edge, double Tolerance)> Raises) gaps, string what)
+    {
+        var (warning, raises) = gaps;
         if (raises.Count > 0)
         {
             // Raised in a new shape sharing what didn't change (the sewn shape is the kernel's, but frozen as any); its history

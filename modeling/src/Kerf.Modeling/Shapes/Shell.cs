@@ -131,7 +131,12 @@ public static partial class ShellExtensions
         }
         // BRepBuilderAPI_Sewing's defaults but the tolerance; its history records the faces it rebuilt, the edges and vertices
         // it merged, and the faces it dropped
-        var sewing = Sewing.Sew(faces, Sewing.Tolerance(tolerance, faces, state), checkResult: false, "sew");
+        return Sewing.Sew(faces, Sewing.Tolerance(tolerance, faces, state), checkResult: false, "sew", sewing => Sheet(faces, records, sewing));
+    }
+
+    // The one shell that the sewn faces make, or why they don't
+    private static Shell Sheet(List<Face> faces, List<ModelHistory> records, Sewing.Sewn sewing)
+    {
         var sewn = TopoUtil.Downcast(sewing.Shape);
         var shell = sewn.IsFace() ? ShellExtensions.MakeFromFaces([(Face)sewn], Constants.Tolerance)   // one face is a sheet of one face
             : sewn.IsShell() ? (Shell)sewn

@@ -123,8 +123,8 @@ public static partial class Operations
         return Failures.Try(() =>
         {
             var faces = FacesOf(given, "find the openings of");
-            var sewn = Sewing.Sew(faces, Sewing.Tolerance(options.Tolerance, faces, state: true), checkResult: false, "openings");
-            return Sewing.Openings(sewn, faces).ToImmutableArray();
+            return Sewing.Sew(faces, Sewing.Tolerance(options.Tolerance, faces, state: true), checkResult: false, "openings",
+                              sewn => Sewing.Openings(sewn, faces).ToImmutableArray());
         });
     }
 

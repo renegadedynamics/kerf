@@ -693,7 +693,12 @@ public static partial class Operations
         if (faces.Count == 0)
             throw Failures.NoFaces("enclose", given.Select(g => g.AsShape()));
         double tolerance = Sewing.Tolerance(asked, faces, state: true);
-        var sewing = Sewing.Sew(faces, tolerance, checkResult: true, "enclose");
+        return Sewing.Sew(faces, tolerance, checkResult: true, "enclose", sewing => Enclosed(faces, sewing, tolerance));
+    }
+
+    // The one solid that the sewn faces bound, or why they don't
+    private static Part Enclosed(List<Face> faces, Sewing.Sewn sewing, double tolerance)
+    {
         var sewn = sewing.Shape;
         // Each edge's uses: once on each face it bounds, twice on a face it is a seam of
         var uses = sewing.FacesOf.ToDictionary(u => u.Key, u => u.Value.Count, ShapeComparer.Same);

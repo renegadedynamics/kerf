@@ -519,7 +519,7 @@ public static class HealingOperations
         options ??= SewOptions.Default;
         return EngineOperation.Run<Shape>(range =>
         {
-            var sewing = new Sewing(options.Tolerance, true, true, true, options.NonManifold);
+            var sewing = new Sewing(options.Tolerance, true, true, true, options.NonManifold) { RefitEdges = options.RefitEdges };
             if (options.MinTolerance is { } min)
             {
                 sewing.SetMinTolerance(min);

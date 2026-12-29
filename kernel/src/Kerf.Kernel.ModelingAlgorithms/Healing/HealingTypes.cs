@@ -138,6 +138,11 @@ public sealed record SewOptions
 
     /// <summary>Allow edges shared by more than two faces.</summary>
     public bool NonManifold { get; init; }
+
+    // Whether an edge further from its faces than the tolerance only by the sewing's own fit is fitted again, closer
+    // (decision 95351): Kerf.Modeling's alone, for a second try after its check has refused the first. Not public, so the
+    // layer sets it through an accessor; carried by the call, never ambient
+    internal bool RefitEdges { get; set; }
 }
 
 /// <summary>How faces and edges on the same surface or curve are merged (OCCT's <c>ShapeUpgrade_UnifySameDomain</c>).</summary>
