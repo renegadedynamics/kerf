@@ -120,9 +120,7 @@ internal static class OffsetRooms
             if (Lacks(from, at, of))
             {
                 s_work = work;
-                return Diagnostic.Error(OffsetDiagnostics.FaceLeftOut, string.Create(CultureInfo.InvariantCulture,
-                    $"{what} is wrong: {(isWall ? "its wall lacks material" : distance < 0 ? "it keeps material" : "it lacks material")} at {LocalFrame.Said(at, static c => c.ToString("G6", CultureInfo.InvariantCulture))}, straight {(distance < 0 ? "in" : "out")} from {OffsetReach.Describe(of)} and nearer it than {asked:G6}."))
-                    .WithShapes([of]).WithValue("x", at.X).WithValue("y", at.Y).WithValue("z", at.Z);
+                return Thin(at, of);
             }
         }
         if (work > budget)
@@ -239,6 +237,10 @@ internal static class OffsetRooms
             // A gap at a loose corner tells a line through it the wrong side
             return !Loose();
         }
+
+        Diagnostic Thin(Point3D at, Face of) => Diagnostic.Error(OffsetDiagnostics.FaceLeftOut, string.Create(CultureInfo.InvariantCulture,
+            $"{what} is wrong: {(isWall ? "its wall lacks material" : distance < 0 ? "it keeps material" : "it lacks material")} at {LocalFrame.Said(at, static c => c.ToString("G6", CultureInfo.InvariantCulture))}, nearer to {OffsetReach.Describe(of)} than {asked:G6}."))
+            .WithShapes([of]).WithValue("x", at.X).WithValue("y", at.Y).WithValue("z", at.Z);
 
         bool Loose() => loose ??= result.AllVertices().Any(v => Tool.Tolerance(v) > margin) || result.AllEdges().Any(e => Tool.Tolerance(e) > margin);
 

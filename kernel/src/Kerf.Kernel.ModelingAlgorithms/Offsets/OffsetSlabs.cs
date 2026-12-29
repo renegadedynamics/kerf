@@ -67,6 +67,10 @@ internal static class OffsetSlabs
             return null;
         }
         Shape input = solid;
+        if (options.Join == JoinKind.Intersection && openings.Any(o => Bends(input, o, wall)))
+        {
+            return null;
+        }
         Dictionary<Shape, List<Face>> beside = OffsetPlugs.Beside(input);
         BoundingBox around = input.BoundsOrThrow(optimal: false);
         // Whether some of the solid is above an opening's plane, where a slab may cover it
@@ -139,9 +143,7 @@ internal static class OffsetSlabs
             {
                 return Kept(input, openings, distance, options, dropped);
             }
-            // With round ones a face across a slot or a hole narrower than the wall, which the slab hides, would lose what of its wall comes
-            // round the slot's end and behind the opening's plane. Whether a wall is wanted there is no one's rule yet (decision 89306)
-            if (options.Join == JoinKind.Arc && Touches(slab.Shape, input, opening, openings, nearer: wall))
+            if (Touches(slab.Shape, input, opening, openings, nearer: wall))
             {
                 return null;
             }
@@ -212,6 +214,8 @@ internal static class OffsetSlabs
     }
 
     // Whether a slab touches a kept face that shares no edge with its opening, but at the opening itself, of those nearer the opening than that
+    // (a face across a slot or a hole narrower than the wall is nearer than the wall: what of its wall comes behind the opening's plane
+    // would be lost, and whether one is wanted there is no one's rule yet: decision 89306)
     private static bool Touches(Shape slab, Shape input, Face opening, IReadOnlyList<Face> openings, double nearer = double.PositiveInfinity)
     {
         Edge[] rim = [.. opening.AllEdges()];
@@ -270,9 +274,16 @@ internal static class OffsetSlabs
     // from an opening the engine can put the void wrongly
     private static EngineOutcome? Kept(Shape input, IReadOnlyList<Face> openings, double distance, OffsetOptions options, List<Face> dropped)
     {
-        if (openings.Any(o => Bends(input, o, wall: -distance)) || OffsetLimits.PointUnread(input, distance, openings, "") is not null || OffsetLimits.NotStraight(input, distance, options.Join, options.Tolerance, openings, "") is not null)
+        if (OffsetLimits.PointUnread(input, distance, openings, "") is not null || OffsetLimits.NotStraight(input, distance, options.Join, options.Tolerance, openings, "") is not null)
         {
             return null;
+        }
+        foreach (Face opening in openings)
+        {
+            if (!opening.AsShape().Extrude(OffsetPlugs.Normal(opening) * (Thick * -distance), null, null).TryGetValue(out ShapeWithHistory<Shape>? slab) || Touches(slab.Shape, input, opening, openings, nearer: -distance))
+            {
+                return null;
+            }
         }
         var offset = new MakeOffset();
         offset.Initialize(input, distance, options.Tolerance, OffsetMode.Skin, inter: true, selfInter: false, options.Join, thickening: false, removeIntEdges: true);
@@ -312,8 +323,8 @@ internal static class OffsetSlabs
         }
     }
 
-    // Whether a face beside an opening falls away from it and curves as it does. Its wall would be carried on to the opening's plane, and
-    // narrow to a knife edge there (decision 89305)
+    // Whether a curved face rises from an opening at a hollow edge, and not square to it. Its wall ends at the opening's plane (decision 89306),
+    // so there it stands on a wedge, a knife edge at the opening's rim. Until it is said whether that is wanted, no such wall is made (decision 89305)
     private static bool Bends(Shape input, Face opening, double wall)
     {
         Dictionary<Shape, List<Face>> beside = OffsetPlugs.Beside(input);
@@ -329,7 +340,7 @@ internal static class OffsetSlabs
             foreach ((Vector3D into, Vector3D away) in Across(edge, opening, next, up))
             {
                 Point3D on = curve.Value(first + (last - first) * (k++ + 0.5) / Steps), off = on + away * (wall / 2);
-                if (double.IsNaN(into.X) || away.Dot(into) < -Square && away.Dot(up) < -Square
+                if (double.IsNaN(into.X) || Math.Abs(away.Dot(into)) > Square && away.Dot(up) > Square
                     && !(surface.TryProjectNearest(off, out var foot) && foot.Point.DistanceTo(off) <= 1e-6 * wall + 10 * Tolerances.Linear))
                 {
                     return true;
