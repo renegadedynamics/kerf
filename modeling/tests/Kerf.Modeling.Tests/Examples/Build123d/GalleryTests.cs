@@ -475,9 +475,12 @@ public class GalleryTests(ITestOutputHelper output)
         Assert.Equal(94.9431, handle.Volume, 4);
     }
 
+    // The volume was worked out without Kerf: the convex edges' rounds by Pappus and by sections, which come to 74726.786818, and the round of
+    // the boss's foot over them by integrating along the ball's path, 16.942225 (kernel decision 95003); then the bores, by pi r^2 h. The
+    // top edges' rounds run right to the boss, three edges fewer than when they stopped short of it
     [Fact]
     public void CastBearingUnit_builds() =>
-        ModelCheck.Solid(output, "cast bearing unit", CastBearingUnit(), solids: 1, faces: 37, edges: 85);
+        ModelCheck.Solid(output, "cast bearing unit", CastBearingUnit(), solids: 1, volume: 46879.373002, relative: 1e-8, faces: 37, edges: 82);
 
     // About 8 s, so only with KERF_GALLERY_SLOW=1
     [Fact]

@@ -269,6 +269,7 @@ internal static partial class FilletLimits
         var builder = new BrepBuilder();
         var occurrences = new List<Edge>();
         var closed = new List<Edge>();
+        var kept = new HashSet<Shape>(ShapeHasher.Instance);
         var points = new List<Edge>();
         var spans = new List<(double From, double To)>();
         var open = new List<(Edge Edge, Curve2D Curve, double Low, double High)>();
@@ -315,14 +316,20 @@ internal static partial class FilletLimits
                 }
                 if (high - low > turn - 1e-9)
                 {
-                    // A whole circle, iso in v, whose one vertex is the seam's alone
+                    // A whole circle, iso in v, whose one vertex is the seam's alone, or the seam's and other faces' besides (a round of that
+                    // rim starts there too): that one keeps its vertex, and is cut in two at the new seam (decision 95003)
                     Exploration.Vertices(edge, out Vertex a, out Vertex b);
-                    if (!a.IsSame(b) || !RoundTheAxis(curve)
-                        || neighbours.Edges(a).Any(e => !e.IsSame(edge) && !IsSeam(e)) || closed.Any(c => c.IsSame(edge)))
+                    Edge[] others = [.. neighbours.Edges(a).Where(e => !e.IsSame(edge) && !IsSeam(e))];
+                    if (!a.IsSame(b) || !RoundTheAxis(curve) || closed.Any(c => c.IsSame(edge))
+                        || (others.Length > 0 && (asked.Contains(edge) || others.Any(e => times.ContainsKey(e)) || reshape.IsRecorded(edge.Oriented(Orientation.Forward)))))
                     {
                         return null;
                     }
                     closed.Add(edge);
+                    if (others.Length > 0)
+                    {
+                        kept.Add(edge);
+                    }
                 }
                 else
                 {
@@ -450,7 +457,7 @@ internal static partial class FilletLimits
             var vertex = new Vertex();
             builder.MakeVertex(ref vertex, p, Tool.Tolerance(edge));
             double ut = u0 + du * t;
-            if (closed.Any(c => c.IsSame(edge)))
+            if (closed.Any(c => c.IsSame(edge)) && !kept.Contains(edge))
             {
                 Edge remade = ShapeCasts.Edge(edge.EmptyCopied());
                 builder.Add(remade, vertex.Oriented(Orientation.Forward));
