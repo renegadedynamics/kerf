@@ -455,6 +455,7 @@ public class FilletFeatureTests
     }
 
     [Theory]
+    [InlineData(true, 1)]
     [InlineData(true, 2)]
     [InlineData(true, 3)]
     [InlineData(false, 1)]

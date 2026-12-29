@@ -48,7 +48,9 @@ public class InFrameTests
             "CleanNear: shape moved, kept moved",
             "CornerToolsNear: target moved, distinct moved, distance -",
             "ExtrudeNear: faces moved, walled moved, amount -, until -, target moved, options moved",
+            "FaceUntrimmedNear: shape moved, face moved, holes moved",
             "FacesOffsetNear: target moved, faces moved, distance -",
+            "FacesSplitNear: target moved, faces moved, by moved, part -",
             "FilletNear: target moved, objects moved, radius -, options -",
             "FilletsNear: shape moved, specs moved, options -",
             "HollowNear: target moved, thickness -, options moved",
@@ -57,6 +59,7 @@ public class InFrameTests
             "RevolveNear: profileFaces moved, axis moved, swept -, back -, options -",
             "RevolveUntilNear: faces moved, axis moved, until -, target moved, options -",
             "RibsNear: part moved, lines moved, along -, thickness -, options -, what -",
+            "SheetExtendedNear: sheet moved, edge moved, distance -",
             "SplitSortedNear: shape moved, splitter moved, sort -",
         ], said);
     }
@@ -80,6 +83,7 @@ public class InFrameTests
     {
         ["Add"] = "BoolOpNear", ["Subtract"] = "BoolOpNear", ["Intersect"] = "BoolOpNear", ["Chamfer"] = "ChamferNear, CornerToolsNear", ["Clean"] = "CleanNear",
         ["Extrude"] = "ExtrudeNear", ["Fillet"] = "FilletNear, FilletsNear", ["Hollow"] = "HollowNear", ["Offset"] = "OffsetNear", ["OffsetFaces"] = "FacesOffsetNear",
+        ["SplitFaces"] = "FacesSplitNear", ["ExtendSheet"] = "SheetExtendedNear", ["UntrimFace"] = "FaceUntrimmedNear",
         ["Revolve"] = "RevolveNear, RevolveUntilNear", ["Rib"] = "RibsNear", ["Web"] = "RibsNear", ["Split"] = "BoolOpNear, SplitSortedNear",
         ["CutHole"] = "BoolOpNear", ["CutCounterBoreHole"] = "BoolOpNear", ["CutCounterSinkHole"] = "BoolOpNear",
         ["Draft"] = Later, ["FullRound"] = Later, ["Loft"] = Later, ["SurfaceLoft"] = Later, ["Pipe"] = Later, ["Sweep"] = Later, ["Section"] = Later, ["Thicken"] = Later,
@@ -260,6 +264,14 @@ public class InFrameTests
         ["offset a curve"] = w => Get(Offset(C(w, new Polyline([new(0, 0, 0), new(20, 0, 0), new(20, 10, 0)])), 2)),
         ["hollow, an opening"] = w => { var p = Plate(w); return Get(Hollow(p, -1, new ModelOffsetOptions { Openings = [.. p.Faces().Where(f => Along(w, f, 0, 0, 1))] })); },
         ["offset faces"] = w => { var p = Plate(w); return Get(OffsetFaces(p, p.Faces().Where(f => Along(w, f, 1, 0, 0)), 3)); },
+        ["split faces by a curve"] = w => { var p = Plate(w); return Get(SplitFaces(p, p.Faces().Where(f => Along(w, f, 0, 0, 1)), C(w, At(3, 2, 5) * new Curve(new Circle(4).Edges())))); },
+        ["split faces by a part"] = w => { var p = Plate(w); return Get(SplitFaces(p, p.Faces().Where(f => Along(w, f, 0, 0, 1)), P(w, At(9, 6, 4) * (Part)new Sphere(8)))); },
+        ["extend a sheet"] = w =>
+        {
+            var k = K(w, new Rectangle(30, 20));
+            return Get(ExtendSheet(k, k.Edges().MinBy(e => e.Center().DistanceTo(w.Transform * new Point3D(15, 0, 0))), 3));
+        },
+        ["untrim a face"] = w => { var k = K(w, Get(new Rectangle(30, 20).Subtract(At(3, 2, 0) * (Sketch)new Circle(5)))); return Get(UntrimFace(k, k.Faces()[0])); },
         ["extrude"] = w => Get(Extrude(K(w, new Rectangle(20, 10)), 7)),
         ["extrude, tapered, a corner rounded"] = w =>
         {

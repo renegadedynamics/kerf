@@ -40,8 +40,8 @@ internal static partial class FilletLimits
 
     private static Result<ShapeWithHistory<Shape>>? Carrying(Shape shape, EdgeFillet[] specs, Func<Shape, EdgeFillet[], Result<ShapeWithHistory<Shape>>> build)
     {
-        // What it warns of is of a shape the caller hasn't got: not built then
-        return NotCarried(() => build(shape, specs)) is { IsSuccess: true } done && done.Diagnostics.All(static d => d.Severity == Severity.Info) ? done : default(Result<ShapeWithHistory<Shape>>?);
+        // What it warns of is of a shape the caller hasn't got: not built then. But for where it runs on, which is said again of the caller's own (95006)
+        return NotCarried(() => build(shape, specs)) is { IsSuccess: true } done && done.Diagnostics.All(static d => d.Severity == Severity.Info || d.Code == FilletDiagnostics.RunsOn) ? done : default(Result<ShapeWithHistory<Shape>>?);
     }
 
     /// <summary>Rounds without either of these, as for edges rounded one kind after the other: where a convex edge and a concave one meet, a round
@@ -280,7 +280,7 @@ internal static partial class FilletLimits
             Edge[] own = [.. strips.Where((_, i) => run[i] == one).Select(static s => s.Edge)];
             EdgeFillet[] some = [.. specs.Where(s => own.Any(e => e.IsSame(s.Edge)))];
             if (some.Length == 0 || build(shape, some) is not { IsSuccess: true } rounded
-                || rounded.Diagnostics.Any(static d => d.Severity != Severity.Info && d.Code != FilletDiagnostics.PastFaceEnd))
+                || rounded.Diagnostics.Any(static d => d.Severity != Severity.Info && d.Code != FilletDiagnostics.PastFaceEnd && d.Code != FilletDiagnostics.RunsOn))
             {
                 return null;
             }
