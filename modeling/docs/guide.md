@@ -2255,7 +2255,7 @@ large on an edge that does lie on its faces is no fault, and only warns (`kerf.t
 
 **A room filled in.** The kernel's offset can also lose a whole room, or part of one, and hand back a valid solid with it filled in. So a
 result is searched for a point that is further than the thickness from every face kept, by the rule of its joins, and yet is
-filled in; one is enough to refuse it, with `offset.face-left-out` saying where. The search is made where the offset threw a piece
+filled in; one is enough to refuse it, with `offset.face-left-out` saying where, unless another way of making it, tried as after any failure, gives a right one. The search is made where the offset threw a piece
 away, where the result was repaired, and where two faces that aren't neighbors lie within twice the thickness of each other.
 Where it can't decide, or runs out of the work it is limited to, the result is given with the warning `offset.unverified`, which says why. A
 room so small or narrow that none of the search's points leads to it can still be missed. So where a part has several small rooms, compare the volume

@@ -72,6 +72,17 @@ public class LostRoomsTests
 
     private static readonly Shaft Named = new(5, 9.5, 3.5, 14, 22, 34, 2);
 
+    // Right or refused: wrong with a warning won't do for rooms this large
+    private static void RightOrRefused(Result<ShapeWithHistory<Shape>> made, double right, string of)
+    {
+        if (made.IsSuccess)
+        {
+            Assert.True(Math.Abs(made.Value.Shape.IntegrateVolumeOrThrow() - right) <= 1e-5 * right, $"{of}: made {made.Value.Shape.IntegrateVolumeOrThrow()}, right {right}");
+            return;
+        }
+        Assert.Contains(made.Diagnostics, static d => d.Code == OffsetDiagnostics.FaceLeftOut);
+    }
+
     // Right, refused, or said not to be checked. The room is lost, so never made without a word
     private static void RightOrSaid(Result<ShapeWithHistory<Shape>> made, double right, string of)
     {
@@ -83,7 +94,7 @@ public class LostRoomsTests
 
     private static Face Bottom(Solid part) => part.AsShape().AllFaces().Single(f => f.BoundsOrThrow(optimal: true) is var b && Math.Abs(b.Maximum.Z) < 1e-6);
 
-    // The faults this was made for. The engine loses the room about the disc: 86.90 made of 98.16, valid and with nothing said
+    // The faults this was made for. The engine loses the room about the disc: 86.90 made of 98.16, valid and with nothing said. Refused now
     [Fact]
     public void The_shaft_that_lost_the_room_in_its_disc_is_right_or_refused()
     {
@@ -106,23 +117,41 @@ public class LostRoomsTests
         }
     }
 
-    // The same with other walls, holes and steps: the engine lost the room in most
+    // A flat bar with a hole across it: a room 0.06 deep at each end, of which one was lost. With nothing open a thick solid is the room too.
+    // Made right now, by round joins, as no edge of it is hollow
+    [Fact]
+    public void A_flat_bar_keeps_both_its_shallow_rooms()
+    {
+        Shape bar = Solid.Box(new Point3D(-10, -30, 0), new Point3D(10, 30, 6.06)).Value.Shape;
+        Shape hole = Solid.Cylinder(1.8, 80, new Frame3D(new Point3D(-40, 0, 3.03), Direction3D.UnitX, Direction3D.UnitY)).Value.Shape;
+        Shape part = One(bar.Cut(hole).Value.Shape).AsShape();
+        // Each 14 wide, from the end's wall at 27 to the hole's lining, of radius 4.8
+        double lining = 0.03 * Math.Sqrt(4.8 * 4.8 - 0.03 * 0.03) + 4.8 * 4.8 * Math.Asin(0.03 / 4.8);
+        double rooms = 2 * 14 * (27 * 0.06 - lining);
+        Assert.Equal(37.29605, rooms, 1e-4);
+        foreach (Result<ShapeWithHistory<Shape>> made in new[] { part.Offset(-3, With(JoinKind.Intersection)), part.ThickSolid([], -3, With(JoinKind.Intersection)) })
+        {
+            RightOrRefused(made, rooms, "flat bar");
+        }
+    }
+
+    // The same with other walls, holes and steps: the engine lost the room in most. Some are right, the others refused now
     [Fact]
     public void The_shafts_like_it_are_right_or_refused()
     {
         foreach (double t in new[] { 1.5, 2.6, 2.9, 3.1, 3.5, 3.8 })
         {
-            RightOrSaid(Named.Make().AsShape().Offset(-t, With(JoinKind.Intersection)), Named.Rooms(t), $"t {t}");
+            RightOrRefused(Named.Make().AsShape().Offset(-t, With(JoinKind.Intersection)), Named.Rooms(t), $"t {t}");
         }
         foreach (double hole in new[] { 1, 1.7, 2.3, 2.8, 2.9 })
         {
             Shaft of = Named with { Hole = hole };
-            RightOrSaid(of.Make().AsShape().Offset(-3.3, With(JoinKind.Intersection)), of.Rooms(3.3), $"hole {hole}");
+            RightOrRefused(of.Make().AsShape().Offset(-3.3, With(JoinKind.Intersection)), of.Rooms(3.3), $"hole {hole}");
         }
         foreach (double step in new[] { 7.5, 9, 16 })
         {
             Shaft of = Named with { Z2 = 14 + step, Z3 = 26 + step };
-            RightOrSaid(of.Make().AsShape().Offset(-3.3, With(JoinKind.Intersection)), of.Rooms(3.3), $"step {step}");
+            RightOrRefused(of.Make().AsShape().Offset(-3.3, With(JoinKind.Intersection)), of.Rooms(3.3), $"step {step}");
         }
     }
 
