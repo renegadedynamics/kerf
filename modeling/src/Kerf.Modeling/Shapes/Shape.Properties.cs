@@ -258,8 +258,12 @@ public static partial class ShapeExtensions
         // ---- Meshing ----
 
         /// <summary>A triangulated approximation: the vertices and the triangles as index triples into them.</summary>
-        /// <returns>The mesh, with what the mesher warned of (a face further from its surface than the deflection,
-        /// <c>mesh.deflection-exceeded</c>), or the mesher's failure. Before 0.11 it returned the mesh itself and raised its
+        /// <param name="linearDeflection">How far the mesh may be from the surface, relative to each edge's size and not a
+        /// distance in the model's units: this number times half to twice the edge's size, by how large the whole shape is
+        /// beside it. 0.005 on an edge 40 long allows 0.1 to 0.4. For a distance, use <c>Triangulate</c>.</param>
+        /// <param name="angularDeflection">The largest angle between neighbouring facets.</param>
+        /// <returns>The mesh, with what the mesher warned of (a face further from its surface than the deflection worked out
+        /// for it, <c>mesh.deflection-exceeded</c>), or the mesher's failure. Before 0.11 it returned the mesh itself and raised its
         /// warnings into the ambient scope (decision 3032).</returns>
         /// <remarks>Left null, <paramref name="angularDeflection"/> 0.1 radians (about 5.7°).</remarks>
         /// <exception cref="InvalidOperationException">The shape is empty.</exception>

@@ -2373,6 +2373,10 @@ foreach (Diagnostic w in cut.Warnings)                          // the Boolean's
     Console.WriteLine(w);
 ```
 
+`Tessellate`'s first number is relative to each edge's size, not a distance: 0.005 on an edge 40 long allows 0.1 to 0.4,
+depending on the size of the whole part.
+To mesh to a distance in the model's units, use `part.Triangulate(0.005)`.
+
 ### How sure a stated figure is: Figure and FigureBasis
 
 A report that states how far a result is from what was asked (a patch's `Deviation`, a loft's `PairingDeviation`, an
