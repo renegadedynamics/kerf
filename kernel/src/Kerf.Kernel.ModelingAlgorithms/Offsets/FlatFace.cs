@@ -30,6 +30,8 @@ internal sealed class FlatFace
     /// <summary>Whether only straight edges bound it, so that it lies within its corners.</summary>
     internal bool StraightSided => _circles.Count == 0;
 
+    internal IReadOnlyList<(Point3D From, Point3D To)> Lines => _lines;
+
     internal IEnumerable<Point3D> Corners => _lines.Select(static l => l.From).Concat(_lines.Select(static l => l.To));
 
     /// <summary>The face, or null where an edge of it is neither a line nor a circle.</summary>

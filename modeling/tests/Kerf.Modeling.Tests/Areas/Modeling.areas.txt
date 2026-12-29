@@ -51,7 +51,7 @@ area Operations                     # generic, part, sketch and hole operations,
   folders: Operations
   types: Operations QuietChecks     # partly written in the folders of what they do
 
-area Fillets and shells             # shorthands, wire fillets, thickening
+area Fillets and shells             # shorthands, wire fillets
   folders: FilletsAndShells
 
 area Build                          # the placement list
