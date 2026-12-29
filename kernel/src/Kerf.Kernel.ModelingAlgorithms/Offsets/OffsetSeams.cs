@@ -47,13 +47,56 @@ internal static class OffsetSeams
                 }
                 if (loose > inputs && Off(edge, (Face)faces.Current()) is var (gap, at) && gap > Share * asked)
                 {
-                    return Diagnostic.Error(DiagnosticCode.InvalidResult, string.Create(CultureInfo.InvariantCulture,
-                        $"{what} is wrong: an edge of it lies {gap:G3} from a face it bounds, at {LocalFrame.Said(at, "G6")}, so its faces don't close; {asked:G6} was asked."))
+                    var corner = Corner(input, at, gap, asked);
+                    string where = corner is { } sharp
+                        ? FormattableString.Invariant($"no join was made at the sharp corner where a face meets itself, at {LocalFrame.Said(sharp, "G6")}, whose two sides end {gap:G3} apart")
+                        : FormattableString.Invariant($"its walls don't close at {LocalFrame.Said(at, "G6")}, where an edge lies {gap:G3} from a face it bounds");
+                    // Tried on such a corner: right with round and mitred joins alike. Mitred joins, or a fillet of the corner first, fail there too
+                    string help = corner is null ? "" : " Where that face comes from one closed curve, draw the curve as two edges that meet at the corner.";
+                    return Diagnostic.Error(DiagnosticCode.InvalidResult, string.Create(CultureInfo.InvariantCulture, $"{what} is wrong: {where}; {asked:G6} was asked.{help}"))
                         .WithValue("gap", gap).WithValue("tolerance", loose);
                 }
             }
         }
         return null;
+    }
+
+    // The sharp corner a face of the input has at its seam, if the gap is there and is what that corner makes: its two sides, each moved along its own normal,
+    // are then exactly as far apart as the gap, so nothing joins them. Null where that isn't shown to be the cause
+    private static Point3D? Corner(Shape input, Point3D at, double gap, double asked)
+    {
+        foreach (Face face in input.AllFaces())
+        {
+            foreach (Edge edge in face.AllEdges())
+            {
+                if (Tool.Degenerated(edge) || !Tool.IsClosed(edge, face) || Tool.Curve(edge, out double first, out double last) is not { } curve)
+                {
+                    continue;
+                }
+                double[] steps = [.. Enumerable.Range(0, Steps + 1).Select(i => first + (last - first) * i / Steps)];
+                double t = steps.MinBy(s => curve.Value(s).DistanceTo(at));
+                Point3D corner = curve.Value(t);
+                if (corner.DistanceTo(at) <= asked * (1 + Share) && Normal(edge, face, t) is { } one && Normal((Edge)edge.Reversed(), face, t) is { } other
+                    && Math.Abs((one - other).Magnitude * asked - gap) <= Share * gap)
+                {
+                    return corner;
+                }
+            }
+        }
+        return null;
+    }
+
+    // A face's unit normal at a point of an edge, on the side of the face the edge's use is of
+    private static Vector3D? Normal(Edge edge, Face face, double t)
+    {
+        if (Tool.CurveOnSurface(edge, face, out _, out _) is not { } drawn)
+        {
+            return null;
+        }
+        Point2D q = drawn.Value(t);
+        new FaceSurfaceAdaptor(face, false).D1(q.X, q.Y, out _, out Vector3D u, out Vector3D v);
+        Vector3D normal = u.Cross(v);
+        return normal.Magnitude > 0 ? normal / normal.Magnitude : null;
     }
 
     /// <summary>How far an edge's own curve and its curve on a face are apart, at most, and where, by their shapes alone, not by their parameters. On a face it has no

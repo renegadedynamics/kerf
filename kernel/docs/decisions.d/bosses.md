@@ -13,7 +13,7 @@ offset made no solid here for it to repair.
 **The rule.** An edge whose tolerance is larger than the distance, and than any edge's or corner's of the input, is measured. The result is refused
 only where that edge lies more than a twentieth of the distance off a face it bounds. The tolerance alone refuses nothing: right results have such
 edges too, a T-slotted block's hollow among them, with 11 times the wall as tolerance and edges on their faces to rounding. An earlier form of this
-rule, by the tolerance alone, refused six right results that 0.13.1 makes.
+rule, by the tolerance alone, refused hollows of that block that are right and that 0.13.1 makes.
 
 **How it is measured.** The edge's own curve and its curve on the face are each followed in 200 equal steps, and at a spline's knots and the
 middles between them. The gap is the furthest any point of one is from the other, whichever way round, so a curve cut short shows though its own
@@ -26,6 +26,14 @@ the gap; in `OffsetVolumes.CheckFaces`, which `Kerf.Modeling` asks of a repaired
 `Kerf.Modeling`'s hollow without openings, by the public `OffsetVolumes.Check`, of the solid put together from its two shells where that was
 repaired. There `Check` holds the wall to its volume's bounds as well.
 
+**What it says.** Where the walls don't close, by how much and at which point. Where the input has a face that meets itself in a sharp corner at its
+seam there, and the gap is as wide as that corner's two sides are after the move, it says instead that no join was made at that corner, and to draw
+the closed curve as two edges.
+
+**Why a twentieth.** Over 46 families of parts, an edge looser than the distance was either on its faces to about 1e-14 of the distance, or at least 1.4
+of the distance off. Nothing was found between, so the limit lies in empty space.
+
 **What it doesn't do.** It catches this fault, not every wrong hollow: one whose edges lie on its faces, or have tolerances smaller than the
-distance, is the other checks' matter. Thickened sheets and `OffsetFaces` aren't asked. It makes nothing right: the hollow above is refused, not
+distance, is the other checks' matter. The same block offset whole with mitred joins is one: its volume is right, its corners are 0.45 out at a distance of 0.3,
+and it is still only warned of. Thickened sheets and `OffsetFaces` aren't asked. It makes nothing right: the hollow above is refused, not
 mended. `Fix` itself, and the validity check that takes an edge's tolerance at its word, are unchanged.
