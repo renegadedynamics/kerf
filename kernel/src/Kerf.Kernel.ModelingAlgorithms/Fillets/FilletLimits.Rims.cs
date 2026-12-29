@@ -98,7 +98,7 @@ internal static partial class FilletLimits
         }
         // Feet, or mouths, that aren't all circles, as slots': each whole, the smallest radius first too
         else if (others.Length > 0 && Feet(neighbours, specs) is { } feet && rest(shape, feet[0]) is { IsSuccess: true } foot
-            && ThenTheRest(new EngineOutcome(true, () => foot.Value.Shape, foot.Value.History.ToEngine(), Valid: true), [.. feet.Skip(1).SelectMany(static f => f)], rest) is { } all)
+            && ThenTheRest(new EngineOutcome(true, () => foot.Value.Shape, foot.Value.History.ToEngine(), Valid: true, Warnings: MixedCorners.Said(foot)), [.. feet.Skip(1).SelectMany(static f => f)], rest) is { } all)
         {
             return all;
         }
@@ -109,7 +109,7 @@ internal static partial class FilletLimits
         // The smaller rounds before the larger: beside a larger one there already that covers part of its foot, a smaller isn't the round of the edge asked
         bool smaller = others.Max(static o => o.Radius) < rims.Min(static r => r.Radius);
         if (smaller && rest(shape, others) is { IsSuccess: true } small
-            && ThenTheRest(new EngineOutcome(true, () => small.Value.Shape, small.Value.History.ToEngine(), Valid: true), rims, rest) is { } both)
+            && ThenTheRest(new EngineOutcome(true, () => small.Value.Shape, small.Value.History.ToEngine(), Valid: true, Warnings: MixedCorners.Said(small)), rims, rest) is { } both)
         {
             return both;
         }
@@ -151,7 +151,9 @@ internal static partial class FilletLimits
         }
         history.Merge(done.Value.History.ToEngine(), keepsMakers: true);
         Shape result = done.Value.Shape;
-        return new EngineOutcome(true, () => result, history, Valid: true);
+
+        // What either step said of its corners is said of the whole (decision 95101)
+        return new EngineOutcome(true, () => result, history, Valid: true, Warnings: [.. first.Warnings.IsDefault ? [] : first.Warnings, .. MixedCorners.Said(done)]);
     }
 
     // Convex and concave edges together: the concave ones' tools added, then the convex ones' cut from that, one Boolean each, and the

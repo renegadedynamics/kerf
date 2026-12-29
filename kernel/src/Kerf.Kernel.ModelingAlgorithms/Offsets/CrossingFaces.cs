@@ -24,7 +24,8 @@ namespace Kerf.Offsets;
 /// <remarks>
 /// <para>Two faces of one solid (or of one shell that is in none) are asked unless they came as they are from one body of the
 /// inputs, where their boxes meet, they share no corner, no flat face of the two has the other all on one side, and a round one isn't clear of the
-/// other about its axis (<see cref="RoundFace"/>). Most results have few such pairs or none; then, if nothing was passed over either, nothing
+/// other about its axis (<see cref="RoundFace"/>), and boxes of their pieces, worked out by arithmetic, don't prove them apart (<see cref="FacePieces"/>).
+/// Most results have no such pair; then, if nothing was passed over either, nothing
 /// crosses, proved. The faces of those that are left are meshed coarsely. Where the meshes of two cross,
 /// a point on both surfaces is sought from there (Newton's method); one that lies inside both faces, where they aren't parallel, is a
 /// crossing, whatever the meshes say. Two with none are meshed five times finer and asked again, and if none is found then either, they
@@ -48,6 +49,9 @@ internal static class CrossingFaces
     // share for each face: right ones take far fewer, and a bad one could take seconds), pairs of triangles, and places of a
     // pair a common point is sought from
     private const int MostBoxPairs = 20_000_000, MostPairs = 50_000, MostTriangles = 100_000, TrianglesFirst = 30_000, TrianglesEach = 500, MostTrianglePairs = 50_000_000, MostSeeds = 24;
+
+    // The most pairs of pieces of faces compared before faces are meshed instead
+    private const long MostPieces = 2_000_000;
 
     // The most faces of a body that came as it is that are looked at to say whether any were left out
     private const int MostGivenAsked = 64;
@@ -91,7 +95,7 @@ internal static class CrossingFaces
         Left left = Left.None;
         try
         {
-            OfGroup([.. faces.Select(static f => (f, Array.Empty<int>()))], Listed, ref boxPairs, ref left, cancellationToken, all);
+            OfGroup([.. faces.Select(static f => (f, Array.Empty<int>(), FaceFacts.Of(f)))], Listed, ref boxPairs, ref left, cancellationToken, all);
         }
         catch (Exception e) when (ExpectedFailures.Is(e) || Refusal.IsFailure(e))
         {
@@ -125,7 +129,7 @@ internal static class CrossingFaces
         // As drawn, near the origin, as the validity check looks: the faces' places in the shape are the same in both
         Validity.DrawnShape drawn = Validity.Drawn(shape);
         using LocalFrame.Scope? inUse = drawn.Frame?.Use();
-        // Proof: CrossingFaces.Beside, and RoundFace.IsClearOf: until a pair is told apart only by its meshes, or left out
+        // Proof: CrossingFaces.Beside, RoundFace.IsClearOf, and FacePieces.IsClearOf: until a pair is told apart only by its meshes, or left out
         FigureBasis basis = FigureBasis.Proved;
         Left left = Left.None;
         string? undecided = null;
@@ -133,11 +137,11 @@ internal static class CrossingFaces
         long boxPairs = 0;
         int bodies = 0;
         bool inSolid = false;
-        foreach ((List<(Shape Face, int[] From)> group, bool solid) in Groups(shape, drawn.Shape, inherited))
+        foreach ((List<(Shape Face, int[] From, FaceFacts Facts)> group, bool solid) in Groups(shape, drawn, inherited))
         {
             bodies++;
             inSolid = solid;
-            if (group.Exists(static f => MayCrossItself((Face)f.Face)))
+            if (group.Exists(static f => f.Facts.MayCrossItself))
             {
                 left |= Left.Itself;
             }
@@ -213,36 +217,48 @@ internal static class CrossingFaces
 
     // The faces that bound one thing together, each solid's, each shell's that is in no solid and each loose face, as drawn,
     // and which bodies of the inputs each came from as it is
-    private static IEnumerable<(List<(Shape Face, int[] From)> Faces, bool Solid)> Groups(Shape given, Shape drawn, InheritedCrossings inherited)
+    private static IEnumerable<(List<(Shape Face, int[] From, FaceFacts Facts)> Faces, bool Solid)> Groups(Shape given, Validity.DrawnShape asDrawn, InheritedCrossings inherited)
     {
+        // Moved only to be looked at, nothing is kept with the faces
+        (Shape drawn, bool keep) = (asDrawn.Shape, asDrawn.Frame is null);
+        bool inPlace = drawn.IsSame(given);
         foreach ((ShapeKind kind, ShapeKind avoid) in new[] { (ShapeKind.Solid, ShapeKind.Shape), (ShapeKind.Shell, ShapeKind.Solid), (ShapeKind.Face, ShapeKind.Shell) })
         {
             var seen = new HashSet<Shape>(ShapeComparer.Same);
-            var alike = new Explorer(drawn, kind, avoid);
+            var alike = inPlace ? default : new Explorer(drawn, kind, avoid);
             // Whichever way it is held: one held as internal is a body all the same
-            for (var all = new Explorer(given, kind, avoid); all.More(); all.Next(), alike.Next())
+            for (var all = new Explorer(given, kind, avoid); all.More(); all.Next())
             {
+                Shape asLies = inPlace ? all.Current() : Taken(ref alike);
                 if (!seen.Add(all.Current()))
                 {
                     continue;
                 }
-                var faces = new List<(Shape, int[])>();
+                var faces = new List<(Shape, int[], FaceFacts)>();
                 var held = new HashSet<Shape>(ShapeComparer.Same);
-                var its = new Explorer(alike.Current().Oriented(Orientation.Forward), ShapeKind.Face);
-                for (var own = new Explorer(all.Current().Oriented(Orientation.Forward), ShapeKind.Face); own.More(); own.Next(), its.Next())
+                var its = inPlace ? default : new Explorer(asLies.Oriented(Orientation.Forward), ShapeKind.Face);
+                for (var own = new Explorer(all.Current().Oriented(Orientation.Forward), ShapeKind.Face); own.More(); own.Next())
                 {
+                    Shape lies = inPlace ? own.Current() : Taken(ref its);
                     // One that bounds nothing may go through anything
                     if (own.Current().Orientation is Orientation.Forward or Orientation.Reversed && held.Add(own.Current()))
                     {
-                        faces.Add((its.Current(), inherited.Given.TryGetValue(own.Current(), out (int[] Bodies, bool Loose) from) ? from.Bodies : []));
+                        faces.Add((lies, inherited.Given.TryGetValue(own.Current(), out (int[] Bodies, bool Loose) from) ? from.Bodies : [], FaceFacts.Of(lies, keep)));
                     }
                 }
                 yield return (faces, kind == ShapeKind.Solid);
             }
         }
+
+        static Shape Taken(ref Explorer from)
+        {
+            Shape current = from.Current();
+            from.Next();
+            return current;
+        }
     }
 
-    private static Found OfGroup(List<(Shape Face, int[] From)> faces, Origin whose, ref long boxPairs, ref Left left, CancellationToken cancellationToken,
+    private static Found OfGroup(List<(Shape Face, int[] From, FaceFacts Facts)> faces, Origin whose, ref long boxPairs, ref Left left, CancellationToken cancellationToken,
                                  Listing? all = null)
     {
         int n = faces.Count;
@@ -250,16 +266,15 @@ internal static class CrossingFaces
         BoundingBox whole = BoundingBox.Empty;
         for (int i = 0; i < n; i++)
         {
-            boxes[i] = faces[i].Face.BoundsOrThrow(optimal: false);
+            boxes[i] = faces[i].Facts.Box;
             whole = whole.Union(boxes[i]);
         }
         cancellationToken.ThrowIfCancellationRequested();
+        double size = whole.IsEmpty ? 0 : whole.Minimum.DistanceTo(whole.Maximum);
         int[] order = [.. Enumerable.Range(0, n).Where(i => !boxes[i].IsEmpty).OrderBy(i => boxes[i].Minimum.X)];
-        var corners = new HashSet<Shape>?[n];
-        var planes = new (bool Read, Plane3D? Plane)[n];
-        var rounds = new (bool Read, RoundFace? Round)[n];
         var pairs = new HashSet<Two>();
-        var flats = new (bool Read, FlatFace? Flat)[n];
+        var pieces = new (bool Read, FacePieces? Pieces)[n];
+        long asked = 0;
         for (int x = 0; x < order.Length; x++)
         {
             int i = order[x];
@@ -274,7 +289,7 @@ internal static class CrossingFaces
                 {
                     continue;
                 }
-                Left passes = Given(faces[i].From, faces[j].From) ? Left.AsGiven : Corners(i).Overlaps(Corners(j)) ? Left.Neighbours : Left.None;
+                Left passes = Given(faces[i].From, faces[j].From) ? Left.AsGiven : faces[i].Facts.SharesCorner(faces[j].Facts) ? Left.Neighbours : Left.None;
                 if (passes != Left.None)
                 {
                     // Only whether anything was left out is wanted
@@ -284,7 +299,7 @@ internal static class CrossingFaces
                     }
                     continue;
                 }
-                if (Apart(i, j))
+                if (Apart(i, j) || ApartInPieces(i, j))
                 {
                     continue;
                 }
@@ -297,10 +312,10 @@ internal static class CrossingFaces
         }
         if (pairs.Count == 0)
         {
-            // Proof: CrossingFaces.Beside, and RoundFace.IsClearOf: every pair whose boxes meet lies on two sides of a plane, or is apart about an axis
+            // Proof: CrossingFaces.Beside, RoundFace.IsClearOf, and FacePieces.IsClearOf: every pair whose boxes meet lies on two sides of a plane, or is apart
+            // about an axis or by boxes of its pieces
             return new Found(CheckOutcome.Passed, FigureBasis.Proved, "", default, default, default);
         }
-        double size = whole.Minimum.DistanceTo(whole.Maximum);
         if (!(size < MostSize))
         {
             // Every distance here goes by it
@@ -370,35 +385,38 @@ internal static class CrossingFaces
             || Round(i) is { } round && (Round(j) is { } other ? round.IsClearOf(other) : Flat(j) is { } flat && round.IsClearOf(flat))
             || Round(i) is null && Round(j) is { } second && Flat(i) is { } first && second.IsClearOf(first);
 
-        FlatFace? Flat(int i)
+        // The same by boxes of their pieces, for two that are to be meshed otherwise. Not of two too loose to tell whether they cross, which are said to be so
+        bool ApartInPieces(int i, int j)
         {
-            if (!flats[i].Read)
+            if (asked > MostPieces || !(size < MostSize) || Past * Math.Max(faces[i].Facts.Loosest, faces[j].Facts.Loosest) > Coarse * Finer * size)
             {
-                flats[i] = (true, Plane(i) is { } plane ? FlatFace.Of((Face)faces[i].Face, plane) : null);
+                return false;
             }
-            return flats[i].Flat;
+            try
+            {
+                return Pieces(i) is { } one && Pieces(j) is { } two && one.IsClearOf(two, ref asked);
+            }
+            catch (Exception e) when (ExpectedFailures.Is(e) || Refusal.IsFailure(e))
+            {
+                return false;
+            }
         }
 
-        RoundFace? Round(int i)
+        FacePieces? Pieces(int i)
         {
-            if (!rounds[i].Read)
+            if (!pieces[i].Read)
             {
-                rounds[i] = (true, Plane(i) is not null ? null : RoundFace.Of((Face)faces[i].Face));
+                pieces[i] = (true, null);
+                pieces[i] = (true, FacePieces.Of((Face)faces[i].Face));
             }
-            return rounds[i].Round;
+            return pieces[i].Pieces;
         }
 
-        HashSet<Shape> Corners(int i) => corners[i] ??= new HashSet<Shape>(((Face)faces[i].Face).AllVertices().Select(static v => (Shape)v), ShapeComparer.Same);
+        FlatFace? Flat(int i) => faces[i].Facts.Flat;
 
-        Plane3D? Plane(int i)
-        {
-            if (!planes[i].Read)
-            {
-                var surface = new FaceSurfaceAdaptor((Face)faces[i].Face, false);
-                planes[i] = (true, surface.GetType() == SurfaceKind.Plane ? surface.Plane() : null);
-            }
-            return planes[i].Plane;
-        }
+        RoundFace? Round(int i) => faces[i].Facts.Round;
+
+        Plane3D? Plane(int i) => faces[i].Facts.Plane;
 
         // Whether a flat face has the whole of another on one side of it: its box, or its corners where straight edges bound it in a plane. Of
         // two straight-sided faces of one height, a gear's flanks, one always has the other so unless they cross
@@ -428,18 +446,6 @@ internal static class CrossingFaces
             }
             return low >= -Gap || high <= Gap;
         }
-    }
-
-    // A plane doesn't cross itself, nor does a cylinder, cone or ball, nor a ring whose tube is clear of its middle
-    private static bool MayCrossItself(Face face)
-    {
-        var surface = new FaceSurfaceAdaptor(face, false);
-        return surface.GetType() switch
-        {
-            SurfaceKind.Plane or SurfaceKind.Cylinder or SurfaceKind.Cone or SurfaceKind.Sphere => false,
-            SurfaceKind.Torus => surface.Torus() is var ring && ring.MinorRadius >= ring.MajorRadius,
-            _ => true,
-        };
     }
 
     private static bool Meet(in BoundingBox a, in BoundingBox b) =>
@@ -737,7 +743,7 @@ internal static class CrossingFaces
     }
 
     // Which of the pairs' meshes, made to a deflection, cross, and where; and why, if one couldn't be told
-    private static Dictionary<Two, List<Seed>> Near(List<(Shape Face, int[] From)> faces, HashSet<Two> pairs, double deflection,
+    private static Dictionary<Two, List<Seed>> Near(List<(Shape Face, int[] From, FaceFacts Facts)> faces, HashSet<Two> pairs, double deflection,
                                                         CancellationToken cancellationToken, out string? why)
     {
         int[] needed = [.. pairs.SelectMany(static p => new[] { p.A, p.B }).Distinct().Order()];
