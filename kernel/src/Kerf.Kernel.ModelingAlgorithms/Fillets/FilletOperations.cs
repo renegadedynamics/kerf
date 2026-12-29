@@ -1278,7 +1278,21 @@ public static class FilletOperations
             using Cancellation.Scope heeded = Cancellation.Enter(Cancellation.Effective(cancellationToken)); // for the checks, as a fillet's
             Result<ShapeWithHistory<Shape>> held = Held(given, chamfered, cut);
             Result<ShapeWithHistory<Shape>> result = options.CheckResult && FilletLimits.RegionAsked(solid, given, held) is { } otherwise ? ByRegion(otherwise) : held;
-            return room is null ? result : Past(result, room);
+            return room is null ? Narrowed(result) : Past(result, room);
+
+            // A size an error gives is one the faces have room for as well: past a notch the face can be wide enough for the length asked, and not for a smaller one
+            Result<ShapeWithHistory<Shape>> Narrowed(Result<ShapeWithHistory<Shape>> made)
+            {
+                if (made.IsSuccess || !options.CheckResult || options.NarrowFaces != NarrowFaceChamfer.Refuse || !made.Error!.TryGetValue(DiagnosticValue.Limit, out double limit) || !(limit > 0)
+                    || FilletLimits.NarrowestBelow(solid, given, faces, options, limit) is not { } fits)
+                {
+                    return made;
+                }
+                Diagnostic said = made.Error.WithValue(DiagnosticValue.Limit, fits);
+                said = said with { Message = $"{said.Message} At that size a face beside the edge is too narrow: the most it takes is {fits:G12}." };
+                ImmutableArray<Diagnostic> all = [.. made.Diagnostics.Select(d => ReferenceEquals(d, made.Error) ? said : d)];
+                return made.TryGetInvalid(out ShapeWithHistory<Shape>? broken) ? Result<ShapeWithHistory<Shape>>.Invalid(broken, all) : Result<ShapeWithHistory<Shape>>.Failure(all);
+            }
 
             // Built past a face's end as asked, but never into a closed space
             Result<ShapeWithHistory<Shape>> Past(Result<ShapeWithHistory<Shape>> made, FilletLimits.FaceRoom room) =>

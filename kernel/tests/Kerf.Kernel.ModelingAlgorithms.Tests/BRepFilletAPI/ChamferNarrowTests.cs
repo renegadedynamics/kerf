@@ -662,6 +662,66 @@ public class ChamferNarrowTests
         Assert.Null(FilletLimits.NarrowFaces(plate, [.. edges.Select(e => EdgeChamfer.Symmetric(e, d))], [.. edges.Select(_ => on)], ChamferOptions.Default)?.Narrow);
     }
 
+    // A top in two faces, a seam across it: a hole takes more than half of the one piece's contact and less than half of the whole edge's, and the edge is judged whole
+    [Fact]
+    public void A_top_that_a_seam_parts_across_the_edge_is_judged_as_one()
+    {
+        Shape far = Block(40, 0, 0, 60, 30, 12).Cut(Bore(50, 10, 6)).Value.Shape;
+        Shape two = Block(0, 0, 0, 40, 30, 12).Fuse(far, new BooleanOptions { Simplify = false }).Value.Shape, one = Block(0, 0, 0, 60, 30, 12).Cut(Bore(50, 10, 6)).Value.Shape;
+        double whole = one.Chamfer([Near(one, 30, 0, 12)], 8).Value.Shape.IntegrateVolume().Value;
+        foreach (double x in new[] { 20.0, 50 })
+        {
+            Judged(o => two.Chamfer([Near(two, x, 0, 12)], 8, o), null, whole, 1e-5);
+        }
+
+        // And the seam makes no room: a slot that takes most of the whole edge has run both pieces out
+        Shape narrow = two.Cut(Block(5, 4, -1, 45, 9, 13), new BooleanOptions { Simplify = false }).Value.Shape;
+        Judged(o => narrow.Chamfer([Near(narrow, 20, 0, 12), Near(narrow, 50, 0, 12)], 6, o), 4);
+    }
+
+    // All of a top's edges but its left end's: the front corner's contact crosses the back's only where the back corner's chamfer has taken the face already
+    [Fact]
+    public void Contacts_that_cross_in_what_a_third_chamfer_takes_have_room()
+    {
+        Shape part = Prism(12, (5, 0), (35, 0), (40, 5), (40, 15), (35, 20), (5, 20), (0, 15), (0, 5));
+        Edge[] edges = [.. part.AllEdges().Where(static e => e.AllVertices() is var v && v.All(static p => p.Point.Z > 11) && !v.All(static p => p.Point.X < 0.1))];
+        Assert.Equal(7, edges.Length);
+        Judged(o => part.Chamfer(edges, 9.5, o), null, part.IntegrateVolume().Value - 3869.037, 1e-3);
+    }
+
+    // A notch in the end of the top, 1.5 to 3 from the edge, and a pin that a chamfer of 4 reaches: 2 keeps clear of the pin, but the notch has run the top out at 1.5
+    [Fact]
+    public void A_size_that_keeps_clear_of_a_feature_is_one_the_faces_have_room_for()
+    {
+        Shape part = Block(0, 0, 0, 40, 30, 20).Cut(Block(35, 1.5, -1, 41, 3, 21)).Value.Shape.Fuse(Solid.Cylinder(1, 5, new Frame3D(new Point3D(20, 3, 20), new Direction3D(0, 0, 1))).Value.Shape).Value.Shape;
+        Result<ShapeWithHistory<Shape>> made = part.Chamfer([Near(part, 20, 0, 20)], 4);
+        Assert.Equal(FilletDiagnostics.ReachesFeature, made.Error?.Code);
+        Assert.True(made.Error!.TryGetValue(DiagnosticValue.Limit, out double most), made.Error.Message);
+        Assert.Equal(1.5, most, 1e-9);
+        Assert.True(part.Chamfer([Near(part, 20, 0, 20)], most).IsSuccess);
+    }
+
+    // Two bores of radius 50 with a web of 6 between them: their rims' contacts meet at 3, at one place of each
+    [Theory]
+    [InlineData(50, 6)]
+    [InlineData(100, 1)]
+    public void Facing_arcs_meet_where_they_come_closest(double radius, double web)
+    {
+        double apart = (2 * radius) + web;
+        Shape part = Block(-radius - 20, -radius - 20, 0, apart + radius + 20, radius + 20, 12).Cut(Solid.Cylinder(radius, 60, new Frame3D(new Point3D(0, 0, -20), new Direction3D(0, 0, 1))).Value.Shape).Value.Shape
+            .Cut(Solid.Cylinder(radius, 60, new Frame3D(new Point3D(apart, 0, -20), new Direction3D(0, 0, 1))).Value.Shape).Value.Shape;
+        Edge[] rims = [.. part.AllEdges().Where(static e => e.AllVertices() is [var v] && v.Point.Z > 11)];
+        Assert.Equal(2, rims.Length);
+        Judged(o => part.Chamfer(rims, 0.499 * web, o), null);
+        foreach (double d in new[] { 0.501, 0.6 })
+        {
+            Result<ShapeWithHistory<Shape>> refused = part.Chamfer(rims, d * web);
+            Assert.Equal(FilletDiagnostics.TooLarge, refused.Error?.Code);
+            Assert.True(refused.Error!.TryGetValue(DiagnosticValue.Limit, out double most), refused.Error.Message);
+            Assert.Equal(web / 2, most, 1e-6);
+        }
+    }
+
     // A tab 2 wide at its top, 4 high, on a bar, its front's whole rim chamfered: the tab's sides close up at the top's contact at d where
     // 2 + d = 2 d sqrt(1.25), at the golden ratio, though nearer the tab's end the sides' contacts would cross at 2 / sqrt(5). Without the top's edge they do
     [Fact]

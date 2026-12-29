@@ -161,6 +161,11 @@ internal static partial class FilletLimits
         return fits ? refused.WithValue(DiagnosticValue.Limit, narrow.Limit) : refused;
     }
 
+    /// <summary>The most the faces beside these edges take, where a size said to fit them all is more than that; null where they have room for it, or the edges' lengths aren't one.</summary>
+    internal static double? NarrowestBelow(Shape shape, EdgeChamfer[] specs, Face[] referenceFaces, ChamferOptions options, double size) =>
+        AllOneLength(specs) && size < specs[0].Distance && NarrowFaces(shape, [.. specs.Select(s => s with { Distance = size, SecondDistance = null })], referenceFaces, options)?.Narrow is { } narrow && narrow.Limit > Tolerance
+            ? narrow.Limit : null;
+
     /// <summary>What a warning or a refusal says of where a face runs out.</summary>
     internal static string Where(Narrow narrow) => narrow.Opposite is { } other
         ? $"On {narrow.What}, it meets the chamfer of {Edges([other])} from {LocalFrame.Said(narrow.From, Tidy)} to {LocalFrame.Said(narrow.To, Tidy)} along {Edges([narrow.Edge])}."
@@ -299,33 +304,56 @@ internal static partial class FilletLimits
             }
         }
         var strips = new List<FaceStrip>();
+        var grounds = new List<HashSet<Shape>>();
         while (sides.Count > 0)
         {
             ChamferSide side = sides[0];
             sides.RemoveAt(0);
 
-            // Chamfered edges of one face that go on along one line or circle are judged as one, as they'd be if nothing parted them
+            // Chamfered edges of one face that go on along one line or circle are judged as one, as they'd be if nothing parted them. So are those of flat faces in one plane that
+            // a seam parts, over all of these faces
             var run = new EdgeRun(side.Edge);
-            while (sides.FindIndex(s => side.GoesOnAs(s) && run.Add(s.Edge)) is >= 0 and var at)
+            var ground = new HashSet<Shape>(ShapeHasher.Instance) { side.Face };
+            while (sides.FindIndex(s => side.GoesOnAs(s, neighbours) && run.Add(s.Edge)) is >= 0 and var at)
             {
+                ground.Add(sides[at].Face);
                 sides.RemoveAt(at);
             }
             if (FaceChart.Of(neighbours, side.Face, run) is { } chart)
             {
-                if (!outlines.TryGetValue(side.Face, out List<FaceEdge>? bounds))
-                {
-                    outlines[side.Face] = bounds = [.. neighbours.Edges(side.Face).Where(e => !Tool.Degenerated(e) && !Tool.IsClosed(e, side.Face)).Select(e => new FaceEdge(neighbours, side.Face, e))];
-                }
+                List<FaceEdge> bounds = ground.Count == 1 ? Outline(side.Face)
+                    : [.. ground.SelectMany(f => Outline(ShapeCasts.Face(f))).GroupBy(static b => (Shape)b.Edge, ShapeHasher.Instance).Where(static g => g.Count() == 1).Select(static g => g.First())];
                 strips.Add(new FaceStrip(side.Spec, side.OnReference, side.Concave, side.Face, chart, side.Length, side.PerDistance, bounds, side.Other));
+                foreach (HashSet<Shape> known in grounds.Where(g => g.Overlaps(ground)).ToArray())
+                {
+                    ground.UnionWith(known);
+                    grounds.Remove(known);
+                }
+                grounds.Add(ground);
             }
         }
+        foreach (FaceStrip strip in strips)
+        {
+            strip.Ground = grounds.FindIndex(g => g.Contains(strip.Face));
+        }
         return strips;
+
+        List<FaceEdge> Outline(Face face)
+        {
+            if (!outlines.TryGetValue(face, out List<FaceEdge>? bounds))
+            {
+                outlines[face] = bounds = [.. neighbours.Edges(face).Where(e => !Tool.Degenerated(e) && !Tool.IsClosed(e, face)).Select(e => new FaceEdge(neighbours, face, e))];
+            }
+            return bounds;
+        }
     }
 
     // One chamfer beside one of its faces. Other: the normal of the face across the edge, where it's flat
     private sealed record ChamferSide(int Spec, bool OnReference, bool Concave, Edge Edge, Face Face, double Length, double PerDistance, Direction3D? Other)
     {
-        public bool GoesOnAs(ChamferSide next) => Concave == next.Concave && Face.IsSame(next.Face) && Math.Abs(Length - next.Length) <= 1e-12 * Length && Math.Abs(PerDistance - next.PerDistance) <= 1e-12
+        public bool GoesOnAs(ChamferSide next, Neighbours neighbours) => Concave == next.Concave
+            && (Face.IsSame(next.Face) || (neighbours.Normal(Face) is { } here && neighbours.Normal(next.Face) is { } there && new Vector3D(here).Dot(new Vector3D(there)) > 1 - 1e-12))
+            && Math.Abs(Length - next.Length) <= 1e-12 * Length && Math.Abs(PerDistance - next.PerDistance) <= 1e-12
             && (Other is { } one ? next.Other is { } two && new Vector3D(one).Dot(new Vector3D(two)) > 1 - 1e-12 : next.Other is null);
     }
 
@@ -424,7 +452,7 @@ internal static partial class FilletLimits
         {
             return first;
         }
-        foreach (IGrouping<Shape, FaceStrip> on in strips.GroupBy(static s => (Shape)s.Face, ShapeHasher.Instance))
+        foreach (IGrouping<int, FaceStrip> on in strips.GroupBy(static s => s.Ground))
         {
             FaceStrip[] own = [.. on];
             double Length(FaceStrip strip) => lengthOf(strip) - (slack ? strip.Tolerance : 0);
@@ -837,6 +865,9 @@ internal static partial class FilletLimits
 
         public Face Face { get; }
 
+        /// <summary>Which of the grounds it's on: its face, with those in its plane that a seam under a chamfered edge parts from it.</summary>
+        public int Ground { get; set; }
+
         public FaceChart Chart { get; }
 
         public double Asked { get; }
@@ -1141,6 +1172,10 @@ internal static partial class FilletLimits
             }
             double depth = Chart.DepthOf(length), theirs = other.Chart.DepthOf(others), whole = Chart.Length;
             FaceStrip[] next = [.. all.Where(s => s != this && Touches(s) && lengthOf(s) is > 0 and var l && l <= s.Chart.Deepest)];
+
+            // Where the chamfer next to the other one takes the face as well, it's the corner of those two that this one comes to, and not the other from across the face
+            FaceStrip[] third = [.. all.Where(s => s != this && s != other && !Touches(s) && other.Touches(s) && s._concave == _concave && lengthOf(s) is > 0 and var l && l <= s.Chart.Deepest)];
+            bool Taken(FaceStrip by, in Point3D point) => by.Chart.At(point) is var (along, into) && along > 0 && along < by.Chart.Length && into > 0 && into < by.Chart.DepthOf(lengthOf(by));
             if (Chart.IsFlat && other.Chart.IsFlat)
             {
                 if (Chart.Way(0).Dot(other.Chart.Way(0)) > Facing)
@@ -1170,24 +1205,41 @@ internal static partial class FilletLimits
                     double at = -a / (b - a);
                     (from, to) = b > a ? (Math.Max(from, at), to) : (from, Math.Min(to, at));
                 }
-                return (to - from) * whole > Tolerance ? (from * whole, to * whole) : null;
+                return (to - from) * whole > Tolerance && !Enumerable.Range(0, Samples).All(k => Chart.Point((from + ((to - from) * (k + 0.5) / Samples)) * whole, depth) is var point && third.Any(s => Taken(s, point)))
+                    ? (from * whole, to * whole) : null;
             }
-            double first = double.NaN, last = 0;
+            double first = double.NaN, last = 0, step = whole / (2 * Samples), closest = double.PositiveInfinity, closestAt = 0;
             for (int k = 0; k < 2 * Samples; k++)
             {
-                double place = whole * (k + 0.5) / (2 * Samples);
-                Point3D point = Chart.Point(place, depth);
-                (double there, double deep) = other.Chart.At(point);
-                if (next.Any(s => s.Chart.At(point) is var (along, into) && along > 0 && along < s.Chart.Length && into > 0 && into < s.Chart.DepthOf(lengthOf(s))))
-                {
-                    continue;
-                }
-                if (there > 0 && there < other.Chart.Length && deep > 0 && deep < theirs - 1e-12 && Chart.Way(place).Dot(other.Chart.Way(there)) < Facing)
+                double place = step * (k + 0.5), left = Left(place);
+                if (left < -1e-12)
                 {
                     (first, last) = (double.IsNaN(first) ? place : first, place);
                 }
+                (closest, closestAt) = left < closest ? (left, place) : (closest, closestAt);
             }
-            return double.IsNaN(first) ? null : (first, last);
+            if (!double.IsNaN(first) || closest > step)
+            {
+                return double.IsNaN(first) ? null : (first, last);
+            }
+
+            // They may cross between two of the places asked: where they come closest, by thirds
+            double low = Math.Max(0, closestAt - step), high = Math.Min(whole, closestAt + step);
+            for (int n = 0; n < 60; n++)
+            {
+                double one = low + ((high - low) / 3), two = high - ((high - low) / 3);
+                (low, high) = Left(one) <= Left(two) ? (low, two) : (one, high);
+            }
+            return Left((low + high) / 2) < -1e-12 ? ((low + high) / 2, (low + high) / 2) : null;
+
+            // How much of the face is left at a place between this contact and the other's: below nought, they've crossed
+            double Left(double place)
+            {
+                Point3D point = Chart.Point(place, depth);
+                (double there, double deep) = other.Chart.At(point);
+                return there > 0 && there < other.Chart.Length && deep > 0 && Chart.Way(place).Dot(other.Chart.Way(there)) < Facing && !next.Any(s => Taken(s, point)) && !third.Any(s => Taken(s, point))
+                    ? deep - theirs : double.PositiveInfinity;
+            }
         }
     }
 }
