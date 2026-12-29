@@ -13,7 +13,8 @@ namespace Kerf.Modeling;
 internal static class GeneralChecks
 {
     /// <summary>What the checks found of a result, <paramref name="Shape"/>: what its assurance lists, the warnings to add, and the error that refuses it, if any.</summary>
-    internal readonly record struct Verdict(Shape Shape, ImmutableArray<AssuranceCheck> Passed, ImmutableArray<AssuranceNotChecked> NotMade,
+    /// <remarks>An object, not a struct: a step's collector holds it, published by one write.</remarks>
+    internal sealed record Verdict(Shape Shape, ImmutableArray<AssuranceCheck> Passed, ImmutableArray<AssuranceNotChecked> NotMade,
                                             ImmutableArray<Diagnostic> Warnings, Diagnostic? Refusal);
 
     /// <summary>That a shape is right by construction (kernel decision 88207): why, and the least and the most of the sizes it was built to.</summary>
