@@ -119,6 +119,9 @@ internal static class EdgeCrossings
         /// <summary>Blends' faces asked against another face for a loop inside both (decision 88711).</summary>
         public int FacePairs { get; set; }
 
+        /// <summary>Pairs of faces halved until the depth allowed ran out, so not known to be apart.</summary>
+        public int TooDeep { get; set; }
+
         /// <summary>Edges asked against a made face (decision 3175).</summary>
         public int FaceIntersections { get; set; }
     }
@@ -127,6 +130,9 @@ internal static class EdgeCrossings
     // counts are its own whatever else runs beside it
     [ThreadStatic]
     private static Counts? s_counts;
+
+    /// <summary>Whether two faces may meet, by the boxes of their halves alone, for tests: true where it isn't known.</summary>
+    internal static bool MayMeet(Face one, Face other) => Piece.Meet(Piece.Of(one), Piece.Of(other));
 
     /// <summary>Runs <paramref name="act"/> and returns what the checks it made on this thread asked.</summary>
     internal static Counts Counting(Action act)
@@ -172,8 +178,7 @@ internal static class EdgeCrossings
         for (var exp = new Explorer(result, ShapeKind.Face); exp.More(); exp.Next())
         {
             Face face = ShapeCasts.Face(exp.Current());
-            Surface? on = Tool.Surface(face, out Placement at);
-            int[] from = [.. Enumerable.Range(0, faces.Count).Where(i => ReferenceEquals(faces[i].Face.TShape(), face.TShape()) || (ReferenceEquals(faces[i].Surface, on) && faces[i].At.Equals(at)))];
+            int[] from = From(face);
             if (from.Length > 0)
             {
                 others.Add((face, from));
@@ -203,6 +208,8 @@ internal static class EdgeCrossings
         var near = new Dictionary<int, bool>();
         var pieces = new Dictionary<Shape, Piece>(ShapeHasher.Instance);
         var candidates = new Dictionary<int, (Edge Edge, double Reach)[]>();
+        Shape[]? before = null, after = null; // the bodies of the input and of the result, asked for at the first crossing
+        var met = new Dictionary<(int, int), bool>();
         (Edge Edge, double Reach, Piece Around, HashSet<TShape> Ends)[]? blended = null;
         var blends = new HashSet<TShape>(made.SelectMany(static f => VerticesOf(f)), ReferenceEqualityComparer.Instance);
         foreach ((Face face, bool end) in made.Select(static f => (f, false)).Concat(remade.Where(f => VerticesOf(f).Overlaps(blends)).Select(static f => (f, true))))
@@ -226,7 +233,7 @@ internal static class EdgeCrossings
 
                 // The exact distance from an edge to a face takes longer than the two faces' intersection, up to 50 ms for a circle and a round
                 // wall about its axis: asked last, of a crossing found
-                if (CrossInside(face, other, context) is { } point && from.Any(Near) && !Overlapped(face, other, from, point))
+                if (CrossInside(face, other, context) is not null && from.Any(Near) && CrossInside(face, other, context, p => Inherited(face, other, from, p)) is { } point)
                 {
                     return new Crossing(default, default, point, false, Face: face, Other: other);
                 }
@@ -236,21 +243,78 @@ internal static class EdgeCrossings
 
         Piece Whole(Face face) => pieces.TryGetValue(face, out Piece? known) ? known : pieces[face] = Piece.Of(face);
 
-        // Whether the other face is another solid's, in a compound, and lay in the solid blended there all along: that overlap is the caller's (decision 88408)
-        bool Overlapped(Face face, Face other, int[] from, Point3D point)
+        // Whether the input had that crossing, which is the caller's then and not the blend's (decision 95001): the place is inside two of its own
+        // faces that these are parts of, or the faces are of two bodies that crossed or overlapped before the one was blended (decision 88408)
+        bool Inherited(Face face, Face other, int[] from, Point3D point)
         {
-            if (result.AllSolids().Any(s => Has(s, face) && Has(s, other)))
+            double within = Math.Max(Tool.Tolerance(face), Tool.Tolerance(other));
+            int[] own = From(face);
+            if (own.Any(i => context.IsPointInFace(point, faces[i].Face, within)) && from.Any(i => context.IsPointInFace(point, faces[i].Face, within)))
+            {
+                return true;
+            }
+            after ??= Bodies(result);
+            if (Array.Find(after, b => Has(b, face)) is not { IsDefault: false } blended || Has(blended, other))
             {
                 return false;
             }
-            return input.AllSolids().Where(s => !from.Any(i => Has(s, faces[i].Face))).Any(s =>
-            {
-                var classifier = new Kerf.Engine.Classification.SolidClassifier(s);
-                classifier.Perform(point, Math.Max(Tool.Tolerance(face), Tool.Tolerance(other)));
-                return classifier.State() is Containment.In or Containment.On;
-            });
+            before ??= Bodies(input);
+            int[] was = [.. blended.AllFaces().SelectMany(From).Select(BodyOf).Where(static b => b >= 0).Distinct()];
+            return was.Length > 0 && from.Select(BodyOf).Any(b => b >= 0 && !was.Contains(b) && was.Any(w => Met(Math.Min(b, w), Math.Max(b, w))));
+        }
 
-            static bool Has(Shape solid, Face face) => solid.AllFaces().Any(f => f.IsSame(face));
+        int[] From(Face face)
+        {
+            Surface? on = Tool.Surface(face, out Placement at);
+            return [.. Enumerable.Range(0, faces.Count).Where(i => ReferenceEquals(faces[i].Face.TShape(), face.TShape()) || (ReferenceEquals(faces[i].Surface, on) && faces[i].At.Equals(at)))];
+        }
+
+        int BodyOf(int i) => Array.FindIndex(before!, b => Has(b, faces[i].Face));
+
+        // Whether two bodies of the input cross, or the one is in the other
+        bool Met(int one, int other)
+        {
+            if (met.TryGetValue((one, other), out bool known))
+            {
+                return known;
+            }
+            Shape a = before![one], b = before[other];
+            (Face Face, Box Box)[] its = [.. b.AllFaces().Select(static f => (f, Boxed(f)))];
+            bool found = a.AllFaces().Select(static f => (Face: f, Box: Boxed(f))).Any(f => its.Any(g => !g.Box.IsOut(f.Box) && Piece.Meet(Whole(f.Face), Whole(g.Face)) && CrossInside(f.Face, g.Face, context) is not null));
+            return met[(one, other)] = found || Holds(a, b) || Holds(b, a);
+
+            static bool Holds(Shape solid, Shape body)
+            {
+                if (solid.Type != ShapeKind.Solid || body.AllVertices() is not [var first, ..])
+                {
+                    return false;
+                }
+                var classifier = new Kerf.Engine.Classification.SolidClassifier(solid);
+                classifier.Perform(Tool.Pnt(first), Tool.Tolerance(first));
+                return classifier.State() == Containment.In;
+            }
+        }
+
+        static bool Has(Shape body, Face face) => body.AllFaces().Any(f => f.IsSame(face));
+
+        // The solids, the shells in none, and the faces in neither
+        static Shape[] Bodies(Shape shape)
+        {
+            var bodies = new List<Shape>();
+            foreach ((ShapeKind kind, ShapeKind[] of) in new[] { (ShapeKind.Solid, Array.Empty<ShapeKind>()), (ShapeKind.Shell, [ShapeKind.Solid]), (ShapeKind.Face, [ShapeKind.Solid, ShapeKind.Shell]) })
+            {
+                var inside = new HashSet<Shape>(of.SelectMany(k => Of(shape, k)).SelectMany(b => Of(b, kind)), ShapeHasher.Instance);
+                bodies.AddRange(Of(shape, kind).Where(b => !inside.Contains(b)));
+            }
+            return [.. bodies];
+        }
+
+        static IEnumerable<Shape> Of(Shape shape, ShapeKind kind)
+        {
+            for (var exp = new Explorer(shape, kind); exp.More(); exp.Next())
+            {
+                yield return exp.Current();
+            }
         }
 
         // The edges blended whose reach a face of the input may be within, by the boxes of their pieces and its, but those it ends where they do
@@ -383,20 +447,29 @@ internal static class EdgeCrossings
         {
             const double fine = 1.0 / 64.0; // of the smaller whole
             int left = one.IsSpline || other.IsSpline ? 30 : 2000; // a spline's halves cost more, and the exact answer less than 30 of them
+            const int deepest = 64; // boxes still there have stopped closing in, as those of a surface offset from a spline's never do, and two thousand calls deep would end the program
             double smallest = fine * Math.Min(one._size, other._size);
-            return Halved(one, other);
+            return Halved(one, other, 0);
 
-            bool Halved(Piece a, Piece b)
+            bool Halved(Piece a, Piece b, int depth)
             {
                 if (a._outside || b._outside || (!a._box.IsVoid && !b._box.IsVoid && a._box.IsOut(b._box)))
                 {
                     return false;
                 }
+                if (depth > deepest)
+                {
+                    if (s_counts is { } counts)
+                    {
+                        counts.TooDeep++;
+                    }
+                    return true;
+                }
                 if (--left < 0 || Math.Max(a._size, b._size) <= smallest)
                 {
                     return true;
                 }
-                return a._size >= b._size ? a.Halves().Any(h => Halved(h, b)) : b.Halves().Any(h => Halved(a, h));
+                return a._size >= b._size ? a.Halves().Any(h => Halved(h, b, depth + 1)) : b.Halves().Any(h => Halved(a, h, depth + 1));
             }
         }
 
@@ -494,8 +567,8 @@ internal static class EdgeCrossings
         }
     }
 
-    // A point where the two faces cross, inside both and not merely touching there
-    private static Point3D? CrossInside(Face one, Face other, IntersectionContext context)
+    // A point where the two faces cross, inside both and not merely touching there, but for those passed over
+    private static Point3D? CrossInside(Face one, Face other, IntersectionContext context, Func<Point3D, bool>? passed = null)
     {
         const int samples = 16;
         const double touching = 1e-4; // radians between the faces: under it they touch
@@ -521,7 +594,7 @@ internal static class EdgeCrossings
             {
                 Point3D point = default;
                 if (line.D0(first + (last - first) * k / samples, ref point) && context.IsPointInFace(point, one, tolerance) && context.IsPointInFace(point, other, tolerance)
-                    && Normal(one, point, context) is { } n1 && Normal(other, point, context) is { } n2 && n1.Cross(n2).Magnitude > touching)
+                    && Normal(one, point, context) is { } n1 && Normal(other, point, context) is { } n2 && n1.Cross(n2).Magnitude > touching && passed?.Invoke(point) != true)
                 {
                     return point;
                 }

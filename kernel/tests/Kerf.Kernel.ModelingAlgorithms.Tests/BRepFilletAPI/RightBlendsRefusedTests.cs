@@ -12,7 +12,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepFilletAPI;
 
 /// <summary>
-/// Fillets and chamfers that were built right before decisions 88711 and 88712 and are refused since: the smallest shapes found for each of
+/// Fillets and chamfers that were built right before decisions 88711, 88712 and 88401 and were refused after: the smallest shapes found for each of
 /// the reasons. Volumes are by hand but for the nut's, which follows from smaller radii.
 /// </summary>
 public class RightBlendsRefusedTests
@@ -104,5 +104,43 @@ public class RightBlendsRefusedTests
         // Every edge is straight and every face flat: the volume goes by r^2 along the edges and r^3 at the corners
         double small = At(0.4) / 0.16, large = At(0.8) / 0.64;
         Assert.Equal((small + (large - small) * (radius - 0.4) / 0.4) * radius * radius, At(radius), 1e-5);
+    }
+
+    // A flat 0.6 wide beside the edge, and then one a few degrees off it, which the ball comes to rest on (RCF's sweeps of ridges). By the section: the round
+    // between the wall and the second flat, and the sliver between the two flats on the way
+    [Theory]
+    [InlineData(-4.5)]
+    [InlineData(-2.5)]
+    [InlineData(2.5)]
+    [InlineData(4.5)]
+    public void An_edge_beside_a_flat_that_bends_a_little_is_rounded_over_the_bend(double degrees)
+    {
+        double slope = Math.Tan(degrees * Math.PI / 180), end = 10 + 39.4 * slope;
+
+        // The edge at x = 0, convex; and the same flats at the foot of a wall there, concave
+        Point3D[] top = [new(0, 0, 0), new(40, 0, 0), new(40, 0, end), new(0.6, 0, 10), new(0, 0, 10)];
+        Point3D[] foot = [new(-10, 0, 0), new(40, 0, 0), new(40, 0, end), new(0.6, 0, 10), new(0, 0, 10), new(0, 0, 30), new(-10, 0, 30)];
+        foreach ((Point3D[] outline, int turn) in new[] { (top, -1), (foot, 1) })
+        {
+            Shape bar = Face.FromWire(Wire.Polygon(outline, closed: true).Value).Value.Extrude(new Vector3D(0, 30, 0)).Value.Shape;
+            double angle = Math.PI / 2 - turn * degrees * Math.PI / 180; // the wedge's, between the wall and the second flat
+            double section = 4 * (1 / Math.Tan(angle / 2) - (Math.PI - angle) / 2) - turn * 0.18 * slope;
+            Assert.Equal(turn * section * 30, Added(bar, bar.Fillet([new EdgeFillet(EdgeAt(bar, 0, 15, 10), 2)])), 1e-6);
+            Result<ShapeWithHistory<Shape>> flat = bar.Chamfer([EdgeChamfer.Symmetric(EdgeAt(bar, 0, 15, 10), 2)]);
+            Assert.True(flat.IsSuccess, flat.IsSuccess ? "" : $"{flat.Error!.Code}: {flat.Error.Message}");
+        }
+    }
+
+    // A shaft on a base that slopes in by 5 degrees: the slope is no foot of something standing, but part of the side the ball rolls up. By Pappus: the
+    // round of a plain shaft's rim, and the base's ring of a triangle past the shaft
+    [Fact]
+    public void A_shafts_rim_is_rounded_over_its_slightly_sloping_base()
+    {
+        const double high = 0.54;
+        double wide = high * Math.Tan(5 * Math.PI / 180);
+        Point3D[] outline = [new(0, 0, 0), new(20 + wide, 0, 0), new(20, 0, high), new(20, 0, 1.2), new(28, 0, 1.2), new(28, 0, 30), new(0, 0, 30)];
+        Shape shaft = Face.FromWire(Wire.Polygon(outline, closed: true).Value).Value.Revolve(new Axis3D(Point3D.Origin, Direction3D.UnitZ)).Value.Shape;
+        double plain = 2 * Math.PI * (19.5 - 19 * Math.PI / 4 - 1.0 / 3), ring = 2 * Math.PI * (wide * high / 2) * (20 + wide / 3);
+        Assert.Equal(-(plain + ring), Added(shaft, shaft.Fillet([new EdgeFillet(EdgeAt(shaft, -20 - wide, 0, 0), 1)])), 1e-5);
     }
 }

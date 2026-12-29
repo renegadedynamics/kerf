@@ -163,4 +163,23 @@ public class EdgeCrossingsTests
             Assert.Equal(0, counts.FacePairs);
         }
     }
+
+    // The box of a surface offset from a spline's is that of all of it however small the piece asked about, as in a shelled vase: halving never tells it
+    // from what is inside that box. It stops at a depth and leaves the two to the intersector, where it went 2,000 calls deep and could end the program
+    [Fact]
+    public void Faces_whose_boxes_never_close_in_are_not_known_apart_and_need_little_stack()
+    {
+        BSplineCurve3D side = BSplineCurve3D.Interpolate([new Point3D(12, 0, 0), new Point3D(22, 0, 20), new Point3D(16, 0, 45), new Point3D(24, 0, 60)]).Value;
+        var turned = new RevolutionSurface(side, new Axis3D(Point3D.Origin, Direction3D.UnitZ));
+        turned.ParameterBounds(out double u0, out double u1, out double v0, out double v1);
+        Face inner = ShapeFactory.FromSurface(new OffsetSurface(turned, 1), (new Interval(u0, u1), new Interval(v0, v1)), boundary: null).Value;
+        Face outer = ShapeFactory.FromSurface(turned, (new Interval(u0, u1), new Interval(v0, v1)), boundary: null).Value;
+        bool may = false;
+        int deep = 0;
+        var small = new Thread(() => deep = EdgeCrossings.Counting(() => may = EdgeCrossings.MayMeet(inner, outer)).TooDeep, 256 * 1024);
+        small.Start();
+        small.Join();
+        Assert.True(may);
+        Assert.Equal(1, deep);
+    }
 }
