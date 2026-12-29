@@ -103,7 +103,7 @@ internal static class MassPropertiesBuilder
     /// point (decision 3021); for one face only.</param>
     internal static double VolumeAbout(in Shape s, in Point3D reference, double eps, NormalTape? tape = null) => VolumeAbout(s, reference, eps, out _, tape);
 
-    /// <summary>The same, with the largest relative error a face's contribution was integrated to, or a negative figure where one failed.</summary>
+    /// <summary>The same, with the largest relative error a face's contribution was integrated to: infinite where one couldn't be, or negative.</summary>
     internal static double VolumeAbout(in Shape s, in Point3D reference, double eps, out double reached, NormalTape? tape = null)
     {
         var props = new Properties(reference);

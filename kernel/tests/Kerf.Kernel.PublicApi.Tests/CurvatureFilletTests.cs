@@ -73,7 +73,7 @@ public class CurvatureFilletTests
 
     private static Shape Built(Shape shape, double expected, Result<ShapeWithHistory<Shape>> result, int rounds = 1)
     {
-        Assert.True(result.IsSuccess, string.Join("; ", result.Diagnostics.Select(static d => d.Message)));
+        Assert.True(result.IsSuccess, "isn't built, or not at all: " + string.Join("; ", result.Diagnostics.Select(static d => d.Message)));
         Shape made = result.Value.Shape;
         Assert.True(made.Validate().IsValid);
         Assert.Equal(expected, made.IntegrateVolume(new MassOptions { Tolerance = 1e-10 }).Value, 1e-9 * expected);
@@ -625,6 +625,110 @@ public class CurvatureFilletTests
                 Assert.Equal(into == 0, Compound.Create([bracket, other]).Fillet([EdgeAt(bracket, new Point3D(5, 1, 5))], 6, Curved).IsSuccess);
             }
         }
+    }
+
+    /// <summary>The space filled about an axis, against a loose pin that stands on the plate beside the round, clear of it by 0.2, and a loose ball in the corner.</summary>
+    [Fact]
+    public void A_loose_solid_by_the_root_of_a_half_boss()
+    {
+        Shape boss = Fused(Box(-20, 0, 0, 20, 20, 5), Cut(Upright(8, 10, 0, 0, 5), Box(-20, -20, -1, 20, 0, 30)));
+        Shape With(Shape other) => Compound.Create([boss.AllSolids()[0], other]);
+        Shape pinned = With(Upright(0.5, 4, 11.7 * Half, 11.7 * Half, 5)), filled = With(Primitives.Sphere(0.1, new Frame3D(new Point3D(8.3 * Half, 8.3 * Half, 5.3), Direction3D.UnitZ, Direction3D.UnitX)).Value.Shape);
+        Built(pinned, Volume(pinned) + Math.PI * (8 * Area * 9 + Moment * 27), pinned.Fillet([EdgeAt(pinned, new Point3D(0, 8, 5))], 3, Curved));
+        Refused(filled.Fillet([EdgeAt(filled, new Point3D(0, 8, 5))], 3, Curved), "another solid");
+    }
+
+    /// <summary>The next one of the same, loose and end to end with the round; and about an axis a loose block against both the round's ends.</summary>
+    [Fact]
+    public void Another_solid_that_goes_on_where_the_round_ends_may_stay()
+    {
+        Shape bracket = Prism2(), half = Fused(Box(-20, 0, 0, 20, 20, 5), Cut(Upright(8, 10, 0, 0, 5), Box(-20, -20, -1, 20, 0, 30)));
+        Shape two = Compound.Create([bracket, bracket.Moved(Placement.Translation(new Vector3D(0, 20, 0)))]);
+        Built(two, Volume(two) + Area * 36 * 20, two.Fillet([EdgeAt(two, new Point3D(5, 1, 5))], 6, Curved));
+        Shape walled = Compound.Create([half.AllSolids()[0], Box(-20, -10, 0, 20, 0, 30)]);
+        Built(walled, Volume(walled) + Math.PI * (8 * Area * 9 + Moment * 27), walled.Fillet([EdgeAt(walled, new Point3D(0, 8, 5))], 3, Curved));
+    }
+
+    /// <summary>A shaft with four of its shoulders rounded in one call: the rounds are rings about one axis, 1 apart, and a ring's box holds the hole in it too.</summary>
+    [Fact]
+    public void The_shoulders_of_a_shaft_are_rounded_together()
+    {
+        Shape shaft = Fused(Fused(Upright(10, 20, 0, 0, 0), Upright(15, 8, 0, 0, 20)), Upright(8, 30, 0, 0, 28));
+        double Root(double r) => 2 * Math.PI * (r * Area * 4 + Moment * 8);
+        double Rim(double r) => 2 * Math.PI * (r * Area * 4 - Moment * 8);
+        (double R, double Z)[] at = [(10, 20), (8, 28), (15, 20), (15, 28)];
+        Edge[] edges = [.. at.Select(a => shaft.AllEdges().Single(e => e.AllVertices().Length == 1 && e.AllVertices()[0].Point is var p && Math.Abs(p.Z - a.Z) < 1e-9 && Math.Abs(double.Hypot(p.X, p.Y) - a.R) < 1e-9))];
+        Built(shaft, Math.PI * (2000 + 1800 + 1920) + Root(10) + Root(8) - 2 * Rim(15), shaft.Fillet(edges, 2, Curved), rounds: 4);
+        // And a loose ring about the first round, clear of it
+        Shape both = Compound.Create([shaft, Cut(Upright(18, 4, 0, 0, 14), Upright(14, 10, 0, 0, 12))]);
+        Edge root = both.AllEdges().Single(e => e.IsSame(edges[0]));
+        Built(both, Volume(both) + Root(10), both.Fillet([root], 2, Curved));
+    }
+
+    /// <summary>A loose pin on the axis of a boss's root, 7 clear of the space filled, where every point of the pin's side is as near as every other.</summary>
+    [Fact]
+    public void A_loose_pin_on_the_axis_of_the_round_may_stay()
+    {
+        Shape body = Cut(Fused(Box(-30, -30, 0, 30, 30, 5), Upright(10, 20, 0, 0, 5)), Upright(4, 40, 0, 0, -5));
+        Shape both = Compound.Create([body.AllSolids()[0], Upright(3, 40, 0, 0, -5)]);
+        Edge foot = both.AllEdges().Single(static e => e.AllVertices().Length == 1 && Math.Abs(e.AllVertices()[0].Point.Z - 5) < 1e-9 && Math.Abs(double.Hypot(e.AllVertices()[0].Point.X, e.AllVertices()[0].Point.Y) - 10) < 1e-9);
+        Built(both, Volume(both) + 2 * Math.PI * (10 * Area * 4 + Moment * 8), both.Fillet([foot], 2, Curved));
+    }
+
+    /// <summary>A corner that ends at the rim of a rounded opening: the circular round is carried on to the rim and ends in a face of its own there (decision 88715), which this one doesn't read.</summary>
+    [Fact]
+    public void A_corner_at_the_mouth_of_a_pocket_in_a_rounded_block_is_refused()
+    {
+        Shape block = Box(0, 0, 0, 40, 34, 30);
+        block = Cut(block.Fillet(block.AllEdges(), 5).Value.Shape, Box(5, 5, 10, 35, 29, 40));
+        Edge corner = EdgeAt(block, new Point3D(5, 5, 20));
+        Assert.True(block.Fillet([corner], 2).IsSuccess);
+        Refused(block.Fillet([corner], 2, Curved), "that is no asked edge's round");
+    }
+
+    /// <summary>
+    /// A void whose skin is a ball of rational splines, 1e-7 into the space through one of its faces and touching no edge. The kernel's search gave such a ball in a bore's
+    /// wall as 1.8e-4 clear, with a warning and a bound of 0, so no distance is taken without its proof.
+    /// </summary>
+    [Theory]
+    [InlineData(1e-4)]
+    [InlineData(1e-7)]
+    [InlineData(-1)]
+    public void A_ball_of_splines_that_only_just_pokes_into_the_space_is_refused(double into)
+    {
+        const double Section = 2.5625283;
+        double at = (Section + 1 - into) * Half;
+        Shape part = Cut(Box(0, 0, 0, 40, 30, 20), SplineBall(new Point3D(20, at, 20 - at), new Direction3D(1, 0.2, 0.3), 1));
+        Result<ShapeWithHistory<Shape>> result = part.Fillet([EdgeAt(part, new Point3D(2, 0, 20))], 6, Curved);
+        if (into < 0)
+        {
+            Built(part, Volume(part) - Area * 36 * 40, result);
+        }
+        else
+        {
+            Refused(result, "in or near the space");
+        }
+    }
+
+    // A ball less a cap at either end, its round face an exact rational B-spline surface
+    private static Shape SplineBall(Point3D centre, Direction3D axis, double r)
+    {
+        (double X, double Y, double W)[] ring = [(1, 0, 1), (1, 1, Half), (0, 1, 1), (-1, 1, Half), (-1, 0, 1), (-1, -1, Half), (0, -1, 1), (1, -1, Half), (1, 0, 1)];
+        (double A, double Z, double W)[] arc = [(0, -1, 1), (1, -1, Half), (1, 0, 1), (1, 1, Half), (0, 1, 1)];
+        Vector3D z = new(axis), x = z.Cross(new Vector3D(0, 0, 1)), y;
+        x /= x.Magnitude;
+        y = z.Cross(x);
+        Point3D[] poles = [.. ring.SelectMany(q => arc.Select(p => centre + x * (r * p.A * q.X) + y * (r * p.A * q.Y) + z * (r * p.Z)))];
+        double[] weights = [.. ring.SelectMany(q => arc.Select(p => q.W * p.W))];
+        var surface = new BSplineSurface(new Grid<Point3D>(poles, 9, 5), [0, 1, 2, 3, 4], [0, 1, 2], [3, 2, 2, 2, 3], [3, 2, 3], 2, 2, false, false, new Grid<double>(weights, 9, 5));
+        Assert.Equal(r, surface.Evaluate(0.3, 0.7).DistanceTo(centre), 1e-12);
+        Face skin = Face.FromSurface(surface, (new Interval(0, 4), new Interval(0.1, 1.9))).Value;
+        Edge[] rims = [.. skin.AllEdges().Where(static e => e.AllVertices().Length == 1)];
+        Assert.Equal(2, rims.Length);
+        Shape sewn = HealingOperations.Sew([skin, .. rims.Select(static e => (Shape)Face.FromWire(Wire.FromEdges([e]).Value).Value)]).Value.Shape;
+        Solid ball = Solid.FromShells([sewn.AllShells().Single()]).Value;
+        Assert.True(ball.IntegrateVolume(new MassOptions { Tolerance = 1e-10 }).Value > 4);
+        return ball;
     }
 
     /// <summary>What is far from the space of an arc's round, where the search for the nearest point can't be shown to have ended (every line of the space is as far from the axis as every other).</summary>

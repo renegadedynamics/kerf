@@ -365,15 +365,16 @@ internal static partial class FilletLimits
         // All of it measured about the round's own origin
         Placement home = round.Home;
         Shape made = now.Moved(home);
-        Func<Shape, bool> apart = Stretches(round);
-        BoundingBox around = lens.Aggregate(made.BoundsOrThrow(optimal: false).Union(round.Old.Moved(home).BoundsOrThrow(optimal: false)), static (b, l) => b.Union(l.BoundsOrThrow(optimal: false)));
+        (double from, double to) = Furthest(round, [.. Enumerable.Range(0, 65).Select(k => round.Section.At(k / 64.0).At)], [.. Enumerable.Range(0, 65).Select(k => ArcAt(round.Section, k / 64.0).At)]);
+        Func<Shape, bool> apart = Stretches(round, from, to, 0, [.. Enumerable.Range(0, 257).Select(k => ArcAt(round.Section, k / 256.0).At)]);
+        BoundingBox? around = lens.Append(round.Old.Moved(home)).Select(static s => Held(s)).Aggregate(Held(made), static (a, b) => b is { } one ? a?.Union(one) : null);
 
         // Whether any of a shape is in the lens or on it, or touches the new face. The boxes only pass over what they part; what they don't is measured, whatever its
         // kind: a face may lie in the lens whole, as a void's or a pocket's floor does, run through it from end to end, or come in by an end
         bool InTheWay(Shape shape)
         {
             Shape there = shape.Moved(home);
-            return !(there.BoundsOrThrow(optimal: false) is { IsEmpty: false } box && !around.IsEmpty && !box.Intersects(around.Enlarged(2 * Tolerance))) && !apart(there) && (lens.Any(l => Reaches(l, there)) || Reaches(made, there));
+            return !(Held(there) is { } box && around is { } all && !box.Intersects(all.Enlarged(2 * Tolerance))) && !apart(there) && (lens.Any(l => Reaches(l, there)) || Reaches(made, there));
         }
 
         foreach (Face face in owner.AllFaces())
@@ -452,22 +453,46 @@ internal static partial class FilletLimits
 
     }
 
-    // Whether a shape, about the round's own origin, is apart from the space between the arc and the section and from the section's own surface, told without a search: the
-    // space is cut along the section into short stretches, each boxed in the section's plane with what lies between the places tried allowed for, and the shape's own box
-    // is taken along the section's axes, or about the round's axis by how near and how far from it the box is. About the axis every line of a turned space is as near as every
+    // The box known to hold the shape, its tolerances included: none where it fell back to a coarser one, was only measured from a mesh, or is empty or endless. What has
+    // none is never passed over
+    private static BoundingBox? Held(Shape shape) =>
+        shape.CheckedBounds(optimal: false) is { Kind: ShapeBoxKind.Known } known && known.Box is { IsEmpty: false, IsInfinite: false } box ? box : null;
+
+    // Whether a shape, about the round's own origin, is apart from the space between the section and other curves from the one contact to the other (the arc; or the sides by
+    // way of the edge), and from the section's own surface, told without a search: the space is cut along the section into short stretches, each the straight lines between
+    // the two at one share of their ways, boxed in the section's plane with what lies between the places tried allowed for, and the shape's own box
+    // is taken along the section's axes, or about the round's axis by how near and how far from it the box is; past an end it is taken by the end's own plane, the space
+    // ending that far, drawn in by so much from what stands there. About the axis every line of a turned space is as near as every
     // other, and the search for the nearest point can't be shown to have ended
-    private static Func<Shape, bool> Stretches(CurvatureRound round)
+    private static Func<Shape, bool> Stretches(CurvatureRound round, double low, double high, double drawn, params Point2D[][] others)
     {
-        const int steps = 256;
-        Point2D[] arc = [.. Enumerable.Range(0, steps + 1).Select(k => ArcAt(round.Section, (double)k / steps).At)], own = [.. Enumerable.Range(0, steps + 1).Select(k => round.Section.At((double)k / steps).At)];
-        double beside = 2 * Tolerance + new[] { arc, own }.Max(static c => Math.Max(Between([.. c.Select(static p => p.X)]), Between([.. c.Select(static p => p.Y)])));
-        (double low, double high) = round.Turned ? (double.NegativeInfinity, double.PositiveInfinity) : Furthest(round, Every(own), Every(arc));
-        var frame = new Frame3D(Point3D.Origin, new Direction3D(round.Run), new Direction3D(round.X));
-        Placement laid = Placement.FromFrame(frame).Inverted();
+        // The others end on, each at the next one's first place
+        Point2D[] other = [.. others[0], .. others.Skip(1).SelectMany(static c => c.Skip(1))];
+        int steps = other.Length - 1;
+        Point2D[] own = [.. Enumerable.Range(0, steps + 1).Select(k => round.Section.At((double)k / steps).At)];
+        double beside = 2 * Tolerance + others.Append(own).Max(static c => Math.Max(Between([.. c.Select(static p => p.X)]), Between([.. c.Select(static p => p.Y)])));
+        // About an axis an end's plane parts the space from what lies past it where the round goes no further than half way
+        double nearest = Math.Max(0, others.Append(own).Min(static c => c.Min(static p => p.X)) - beside), off = round.Turned ? nearest * Math.Sin(drawn) : 0;
+        bool planes = round.Turned && round.Ends.Length > 0 && high - low + 2 * drawn <= Math.PI + 1e-12;
+        Placement Laid(double angle) =>
+            Placement.FromFrame(new Frame3D(Point3D.Origin, new Direction3D(round.Run), new Direction3D(round.X * Math.Cos(angle) + round.Run.Cross(round.X) * Math.Sin(angle)))).Inverted();
+        Placement laid = Laid(0), first = Laid(low - drawn), last = Laid(high + drawn);
         double up = Math.Sign(round.Y.Dot(round.Turned ? round.Run : round.Run.Cross(round.X)));
-        return shape =>
+        Point3D within = round.Near(own[steps / 2], (low + high) / 2);
+        return Apart;
+
+        // Where the shape's own box doesn't tell: a face of revolution about the round's axis by its outline in the section's plane, and a solid by its faces, one place of the
+        // space being outside it
+        bool Apart(Shape shape) => ByBox(shape) || shape.Type switch
         {
-            if (shape.Moved(laid).BoundsOrThrow(optimal: false) is not { IsEmpty: false, IsInfinite: false } box)
+            ShapeKind.Face => round.Turned && RingOutline(round, ShapeCasts.Face(shape)) is { } pieces && pieces.All(b => Clear(b.X0, b.X1, b.Y0, b.Y1)),
+            ShapeKind.Solid => shape.AllFaces().All(f => Apart(f)) && shape.ClassifyPoint(within) is { Diagnostics.Length: 0 } at && at.TryGetValue(out Containment where) && where == Containment.Out,
+            _ => false,
+        };
+
+        bool ByBox(Shape shape)
+        {
+            if (Held(shape.Moved(laid)) is not { } box)
             {
                 return false;
             }
@@ -476,15 +501,24 @@ internal static partial class FilletLimits
             {
                 return true;
             }
+            if (planes && ((Held(shape.Moved(first)) is { } before && before.Maximum.Y < off - 2 * Tolerance) || (Held(shape.Moved(last)) is { } after && after.Minimum.Y > 2 * Tolerance - off)))
+            {
+                return true;
+            }
             static double Nearest(double from, double to) => Math.Max(0, Math.Max(from, -to));
             (double x0, double x1) = round.Turned
                 ? (double.Hypot(Nearest(a.X, b.X), Nearest(a.Y, b.Y)), double.Hypot(Math.Max(-a.X, b.X), Math.Max(-a.Y, b.Y)))
                 : (a.X, b.X);
             (double y0, double y1) = round.Turned ? (a.Z, b.Z) : (a.Y, b.Y);
-            (y0, y1) = up > 0 ? (y0, y1) : (-y1, -y0);
+            return up > 0 ? Clear(x0, x1, y0, y1) : Clear(x0, x1, -y1, -y0);
+        }
+
+        // Whether this box of the section's plane is clear of every stretch
+        bool Clear(double x0, double x1, double y0, double y1)
+        {
             for (int k = 0; k < steps; k++)
             {
-                Point2D p = arc[k], q = arc[k + 1], m = own[k], n = own[k + 1];
+                Point2D p = other[k], q = other[k + 1], m = own[k], n = own[k + 1];
                 bool clear = Math.Min(Math.Min(p.X, q.X), Math.Min(m.X, n.X)) - beside > x1 || Math.Max(Math.Max(p.X, q.X), Math.Max(m.X, n.X)) + beside < x0
                     || Math.Min(Math.Min(p.Y, q.Y), Math.Min(m.Y, n.Y)) - beside > y1 || Math.Max(Math.Max(p.Y, q.Y), Math.Max(m.Y, n.Y)) + beside < y0;
                 if (!clear)
@@ -493,17 +527,67 @@ internal static partial class FilletLimits
                 }
             }
             return true;
-        };
+        }
+    }
 
-        static Point2D[] Every(Point2D[] all) => [.. all.Where(static (_, k) => k % 4 == 0)];
+    // A face of revolution about the round's axis as boxes, in the section's plane, that hold its surface's outline over the face's own range, its tolerances and what lies
+    // between the places tried allowed for; none for any other face. About the axis the box of a ring holds the hole in it too
+    private static (double X0, double X1, double Y0, double Y1)[]? RingOutline(CurvatureRound round, Face face)
+    {
+        var surface = new FaceSurfaceAdaptor(face, false);
+        CoordinateSystem? about = surface.GetType() switch
+        {
+            SurfaceKind.Cylinder => surface.Cylinder().CoordinateSystem,
+            SurfaceKind.Cone => surface.Cone().CoordinateSystem,
+            SurfaceKind.Sphere => surface.Sphere().CoordinateSystem,
+            SurfaceKind.Torus => surface.Torus().CoordinateSystem,
+            _ => null,
+        };
+        Axis3D axis = default;
+        if (about is { } frame)
+        {
+            axis = new Axis3D(frame.Origin, frame.ZDirection);
+        }
+        else if (surface.GetType() == SurfaceKind.SurfaceOfRevolution)
+        {
+            axis = surface.AxeOfRevolution();
+        }
+        else
+        {
+            return null;
+        }
+        if (Held(face) is not { } box)
+        {
+            return null;
+        }
+        // How far the face's axis is from the round's, as far as the face goes
+        Vector3D from = new(Point3D.Origin, axis.Origin);
+        double drift = from.Cross(round.Run).Magnitude + new Vector3D(axis.Direction).Cross(round.Run).Magnitude * (box.Size.Magnitude + axis.Origin.DistanceTo(box.Center));
+        Kerf.Engine.Topology.Tools.BrepTools.UVBounds(face, out _, out _, out double v0, out double v1);
+        if (!(drift < Tolerance) || !(v1 > v0) || !double.IsFinite(v1 - v0) || !(v1 - v0 < 1e50))
+        {
+            return null;
+        }
+        double wide = 1e-6 * (v1 - v0);
+        (v0, v1) = surface.GetType() == SurfaceKind.SurfaceOfRevolution ? (Math.Max(v0 - wide, surface.FirstVParameter()), Math.Min(v1 + wide, surface.LastVParameter())) : (v0 - wide, v1 + wide);
+        const int steps = 128;
+        double[] x = new double[steps + 1], y = new double[steps + 1];
+        for (int k = 0; k <= steps; k++)
+        {
+            Vector3D at = new(Point3D.Origin, surface.Value(0, v0 + (v1 - v0) * k / steps));
+            y[k] = at.Dot(round.Y);
+            x[k] = (at - round.Y * y[k]).Magnitude;
+        }
+        double loose = face.AllEdges().Select(static e => Tool.Tolerance(e)).Concat(face.AllVertices().Select(static v => Tool.Tolerance(v))).Append(Tool.Tolerance(face)).Max();
+        double beside = loose + drift + Math.Max(Between(x), Between(y));
+        return [.. Enumerable.Range(0, steps).Select(k => (Math.Min(x[k], x[k + 1]) - beside, Math.Max(x[k], x[k + 1]) + beside, Math.Min(y[k], y[k + 1]) - beside, Math.Max(y[k], y[k + 1]) + beside))];
     }
 
     // Whether two shapes come within the tolerance of each other, or can't be shown not to: a distance is only as good as its proof, and near a thin space a vertex
     // may be inside it and not told so. Their boxes first: they hold the shapes whole, and most pairs lie well apart
     private static bool Reaches(Shape one, Shape other)
     {
-        BoundingBox first = one.BoundsOrThrow(optimal: false), second = other.BoundsOrThrow(optimal: false);
-        if (!first.IsEmpty && !second.IsEmpty && !first.Enlarged(2 * Tolerance).Intersects(second))
+        if (Held(one) is { } first && Held(other) is { } second && !first.Enlarged(2 * Tolerance).Intersects(second))
         {
             return false;
         }
@@ -558,22 +642,23 @@ internal static partial class FilletLimits
         // The area, or its moment about the axis, swept from the corner round the outline: nothing by a straight side
         double area = Passed(0) + Over(t => (round.Section.At(t).At, round.Section.At(t).First)) - Passed(1);
         Shape space = Sound(round, Swept(round, wire.Wire(), low, high), Math.Abs(area) * (high - low));
+        Func<Shape, bool> apart = Stretches(round, low, high, inset, [.. Side(0, 128).Reverse()], Side(1, 128));
         foreach (Shape other in others)
         {
             Cancellation.ThrowIfRequested();
-            if (Reaches(space, other.Moved(round.Home)))
+            if (!apart(other.Moved(round.Home)) && Reaches(space, other.Moved(round.Home)))
             {
                 throw new NotBuiltException($"another solid, at {LocalFrame.Said(Tool.Pnt(other.AllVertices() is [var v, ..] ? v : now.AllVertices()[0]), "G6")}, stands in or near the space the round would fill, or touches the round");
             }
         }
 
         // From the edge to a contact, along a side
-        Point2D[] Side(int which)
+        Point2D[] Side(int which, int steps = 32)
         {
             CurvatureSection.Side side = round.Section.SideOf(which);
             Point2D contact = round.Section.Contact(which);
             Vector2D to = new(corner, contact);
-            return [.. Enumerable.Range(0, 33).Select(k => side.IsArc ? Turned(side, contact, k / 32.0) : new Point2D(corner.X + to.X * k / 32, corner.Y + to.Y * k / 32))];
+            return [.. Enumerable.Range(0, steps + 1).Select(k => side.IsArc ? Turned(side, contact, (double)k / steps) : new Point2D(corner.X + to.X * k / steps, corner.Y + to.Y * k / steps))];
         }
 
         Point2D Turned(CurvatureSection.Side side, Point2D contact, double part)
@@ -726,7 +811,8 @@ internal static partial class FilletLimits
         if (space.AllSolids().Length == 1)
         {
             double held = Kerf.Engine.Measurement.MassPropertiesBuilder.VolumeAbout(space, Tool.Pnt(space.AllVertices()[0]), 1e-10, out double reached);
-            if (reached >= 0 && Math.Abs(held - volume) <= 1e-6 * size && held > 0 && new Kerf.Engine.Healing.Checks.Analyzer(space).IsValid())
+            // The error is a share of a face's own contribution, which may be next to nothing: it need only be one, the volume says the rest
+            if (reached >= 0 && double.IsFinite(reached) && Math.Abs(held - volume) <= 1e-6 * size && held > 0 && new Kerf.Engine.Healing.Checks.Analyzer(space).IsValid())
             {
                 return space;
             }
