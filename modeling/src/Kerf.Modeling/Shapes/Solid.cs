@@ -987,6 +987,15 @@ public static partial class SolidExtensions
                                       : "The surface can't be thickened.",
                           thickened);
 
+    // How the kernel is asked to thicken, a face or a sheet of them: mitred where faces meet, unless told
+    internal static OffsetOptions ThickenOptions(double tolerance, JoinKind join = JoinKind.Intersection) => new()
+    {
+        Tolerance = tolerance,
+        IntersectAllFaces = true,
+        Join = join,
+        RemoveInternalEdges = true,
+    };
+
     internal static Solid ThickenCore(IShape2D surface, double depth, Vector3D? normalOverride, double? tolerance = null)
     {
         var adjusted = depth;
@@ -996,14 +1005,8 @@ public static partial class SolidExtensions
             if (normal.Dot(up.Normalized()) < 0)
                 adjusted = -depth;
         }
-        var options = new OffsetOptions
-        {
-            Tolerance = tolerance ?? ToleranceSizes.OffsetTolerance(null, [surface.AsShape()], depth, "thickening"),
-            IntersectAllFaces = true,
-            Join = JoinKind.Intersection,
-            RemoveInternalEdges = true,
-        };
-        var thickened = surface.AsShape().Thicken(adjusted, options);
+        var thickened = surface.AsShape().Thicken(adjusted,
+            ThickenOptions(tolerance ?? ToleranceSizes.OffsetTolerance(null, [surface.AsShape()], depth, "thickening")));
         if (!thickened.TryGetValue(out var solid))
             throw ThickenFailure(thickened);
         // A thickening that couldn't be checked says so (offset.unverified)

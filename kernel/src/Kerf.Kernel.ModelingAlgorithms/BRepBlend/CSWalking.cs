@@ -484,6 +484,7 @@ internal class CSWalking
 
         while (!arrive)
         {
+            Kerf.Cancellation.ThrowIfRequested(); // Kerf: OCCT walks on whatever is asked (decision 88405)
             func.Set(_param);
             rsnld.Perform(func, parinit, infbound, supbound);
 

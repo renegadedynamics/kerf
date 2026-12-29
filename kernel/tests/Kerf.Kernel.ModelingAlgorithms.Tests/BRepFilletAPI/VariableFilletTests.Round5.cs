@@ -16,9 +16,6 @@ public partial class VariableFilletTests
 {
     private static readonly string[] EveryWay = ["one radius", "linear", "smooth", "spline", "taper", "width", "two radii", "chamfer"];
 
-    // Constant radii and chamfers still take some of what is beside a chain's end without a word, as on 0.13: work of its own (wip/blend-gate)
-    private static readonly string[] Varying = ["linear", "smooth", "spline", "taper", "width", "two radii"];
-
     // The top front edge blended to a size, by a radius, each law and a chamfer
     private static Result<ShapeWithHistory<Shape>> Blended(Shape part, Point3D at, double size, string how)
     {
@@ -57,7 +54,7 @@ public partial class VariableFilletTests
     }
 
     /// <summary>A lug or a tab on the end face where the chain ends: gone without a word by every blend, where its foot was no hole in the face and
-    /// it met the faces beside the edge flush, on a chain. By a law whole or refused, by two radii whole or said; or, level with a face beside the edge, cut along with it and said so.</summary>
+    /// it met the faces beside the edge flush, on a chain. By a constant radius, a law or a chamfer whole or refused, by two radii whole or said; or, level with a face beside the edge, cut along with it and said so.</summary>
     [Theory]
     [MemberData(nameof(BesideTheEnd))]
     public void What_is_beside_a_chains_end_is_kept_or_refused(string what, int rounded)
@@ -74,7 +71,7 @@ public partial class VariableFilletTests
             _ => Block(79, 1, 39, 81, 2, 42),
         };
         Shape part = plain.Fuse(tool).Value.Shape.Simplify().Value.Shape;
-        foreach (string how in Varying)
+        foreach (string how in EveryWay)
         {
             Result<ShapeWithHistory<Shape>> made = Blended(part, new Point3D(40, 0, 40), 5, how), alone = Blended(plain, new Point3D(40, 0, 40), 5, how);
             if (made.IsFailure)
@@ -284,7 +281,7 @@ public partial class VariableFilletTests
         Shape lower = Block(0, 0, 0, 80, 60, 20), upper = Block(0, 25, 0, 80, 60, 45), lug = Block(79, 16.5, 12, 90, 23.14, 20);
         Shape part = lower.Fuse(upper).Value.Shape.Fuse(lug).Value.Shape.Simplify().Value.Shape;
         Edge edge = Near(part, new Point3D(40, 25, 20));
-        foreach (EdgeFillet asked in new[] { EdgeFillet.Along(edge, RadiusLaw.Smooth(0.9 * radius, radius)), new EdgeFillet(edge, radius, 0.9 * radius), new EdgeFillet(edge, 0.9 * radius, radius) })
+        foreach (EdgeFillet asked in new[] { EdgeFillet.Along(edge, RadiusLaw.Smooth(0.9 * radius, radius)), new EdgeFillet(edge, radius, 0.9 * radius), new EdgeFillet(edge, 0.9 * radius, radius), new EdgeFillet(edge, radius) })
         {
             Result<ShapeWithHistory<Shape>> made = part.Fillet([asked]);
             Assert.True(made.IsSuccess, made.Error?.Message);

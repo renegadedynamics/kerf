@@ -44,12 +44,9 @@
 - **A boss that stands across an edge of the face at a chain's end, or on a ledge beside the edge, was deleted without a word** by a
   fillet or chamfer in the cases found. Now refused (`fillet.reaches-feature`; decision 81116). With a foot wholly inside a face it was put
   right by lane PIN.
-- **Not fixed yet: a fillet of constant radius, or a chamfer, can still take a lug, tab or plate at a chain's end, or part of it, without
-  a word,** where it is flush with a face beside the edge or stands on a rounded corner or a ledge. It is as in 0.13. A law refuses these, or builds with
-  the warning `fillet.past-edge-end` over what is flush with a wall.
 - **A radius to an end radius says when something beside its edges is gone** (warning `fillet.reaches-feature`), or when it goes on past the end of an
   edge, over a step lower than it is deep or a lug flush with a wall or, in an inside edge, with the floor (warning `fillet.past-edge-end`, which laws
-  have too; decisions 81121 and 81124). The result is as it was. A constant radius does the same without a word, as in 0.13.
+  have too; decisions 81121 and 81124). The result is as it was.
 - **A corner where rounds of varying radii meet, which OCCT fills with a patch only near them, says how far off it is** (warning
   `fillet.corner-patched`) where that is more than a hundredth of the radius. One that came apart, an edge more than a tenth of the radius off its
   faces, is refused (`kerf.invalid-result`); it was given as valid (decision 81123).

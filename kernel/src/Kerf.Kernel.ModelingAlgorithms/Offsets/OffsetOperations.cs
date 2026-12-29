@@ -699,7 +699,15 @@ public static partial class OffsetOperations
             }
             return Result<ShapeWithHistory<Solid>>.Failure([OffsetLimits.PointedRefused(faces[0])]);
         }
-        return Thickened(s, thickness, options, progress, cancellationToken, splitAtApexes: true);
+        Result<ShapeWithHistory<Solid>> made = Thickened(s, thickness, options, progress, cancellationToken, splitAtApexes: true);
+        // A round join can turn a sheet's end back over a wall beside it (decision 88806). Not asked of one face, though it is built as
+        // the halves of a cone: they may stand apart along the cone's seam, wall to wall, as the face's own ends do there
+        if (options.CheckResult && faces.Length > 1 && made.TryGetValue(out ShapeWithHistory<Solid>? whole) && CheckFacesMeet(whole.Shape, cancellationToken) is { } folded)
+        {
+            made = folded.IsError ? Result<ShapeWithHistory<Solid>>.Invalid(whole, folded, made.Diagnostics)
+                : Result<ShapeWithHistory<Solid>>.Success(whole, [.. made.Diagnostics, folded]);
+        }
+        return made;
     }
 
     // The thickening as OCCT builds it, checked. One that isn't valid, or reaches too far, where a face comes to a cone's apex
@@ -709,6 +717,26 @@ public static partial class OffsetOperations
     internal static Result<ShapeWithHistory<Solid>> Thickened(Shape s, double thickness, OffsetOptions options, IProgress<double>? progress,
                                                  CancellationToken cancellationToken, bool splitAtApexes)
     {
+        if (s.AllFaces().Length < 2)
+        {
+            return Thickened(s, thickness, options, progress, cancellationToken, splitAtApexes, slightBends: false, out _);
+        }
+        // Decision 88802: slight bends between curved faces are joined as bends, and closed by a tolerance, as OCCT does, only where
+        // that fails; a sheet made only to a tolerance far past the one asked says so, as an offset does (decision 3146)
+        Result<ShapeWithHistory<Solid>> made = Thickened(s, thickness, options, progress, cancellationToken, splitAtApexes, slightBends: true, out bool bent);
+        if (made.IsFailure && bent)
+        {
+            made = Thickened(s, thickness, options, progress, cancellationToken, splitAtApexes, slightBends: false, out _);
+        }
+        return made.TryGetValue(out ShapeWithHistory<Solid>? built) && ToleranceGrown(s, built.Shape, options.Tolerance, "The thickened solid") is { } grown
+            ? Result<ShapeWithHistory<Solid>>.Success(built, [.. made.Diagnostics, grown])
+            : made;
+    }
+
+    private static Result<ShapeWithHistory<Solid>> Thickened(Shape s, double thickness, OffsetOptions options, IProgress<double>? progress,
+                                                 CancellationToken cancellationToken, bool splitAtApexes, bool slightBends, out bool bent)
+    {
+        bool found = false;
         Result<ShapeWithHistory<Solid>> made = EngineOperation.Run<Solid>(range =>
         {
             if (OffsetLimits.PointUnread(s, thickness, [], "The thickened solid") is { } unread)
@@ -723,7 +751,10 @@ public static partial class OffsetOperations
             // The skin, the only mode OCCT builds, and no removal of self-intersections, which it never does; OffsetShape and Thick pass the same
             offset.Initialize(s, thickness, options.Tolerance, OffsetMode.Skin, options.IntersectAllFaces, selfInter: false,
                               options.Join, thickening: true, options.RemoveInternalEdges);
-            if (Straightened(() => offset.MakeOffsetShape(range), "The thickened solid") is { } notExact)
+            offset.GetAnalyse().SlightBendsApart = slightBends;
+            Diagnostic? inexact = Straightened(() => offset.MakeOffsetShape(range), "The thickened solid");
+            found = offset.GetAnalyse().SlightBendFound;
+            if (inexact is { } notExact)
             {
                 return new EngineOutcome(false, static () => default, Failure: notExact);
             }
@@ -733,6 +764,7 @@ public static partial class OffsetOperations
             }
             return new EngineOutcome(true, offset.Shape, MakerOutcome.HistoryOf(new OffsetHistory(offset), [s]));
         }, Failure, progress, cancellationToken, options.CheckResult ? "The thickened solid" : null);
+        bent = found;
         // A shell of several faces can lose one that closes up, but not keep it; nothing may reach further than the thickness
         // can, given the joins and the shape's angles (decision 2709); and no face may be left out short of the thickness
         if (!options.CheckResult)

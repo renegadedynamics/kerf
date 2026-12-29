@@ -91,9 +91,9 @@ public static class FilletDiagnostics
     /// <summary>
     /// A warning: the blend runs on past the end of its edge: <c>fillet.past-edge-end</c>. A chamfer, into (or, on a concave edge, out past) a
     /// wall the edge ends at, where it should stop and can't be stopped yet (decision 87802): the message gives the point the edge ends at and
-    /// how far past the wall the chamfer goes, and the shapes are the edge and the walls. A round of varying radius, over something there that is
-    /// level with a face beside the edge, as the lower part of a step or a lug flush with a wall, which takes its corner too, or fills over it in
-    /// an inside edge (decisions 81121 and 81124): the shapes are the edges asked and a face of what it went over, and a smaller size may keep
+    /// how far past the wall the chamfer goes, and the shapes are the edge and the walls. Any blend, over something there, as the
+    /// lower part of a step, a lug flush with a face beside the edge or the far side of a notch, where it takes its corner too, or fills over it in
+    /// an inside edge (decisions 81121, 81124 and 88401): the shapes are the edges asked and a face of what it went over, and a smaller size may keep
     /// clear of it.
     /// </summary>
     public static DiagnosticCode PastEdgeEnd { get; } = new("fillet.past-edge-end");
@@ -138,6 +138,8 @@ public static class FilletDiagnostics
     /// it, its <see cref="DiagnosticValue.Limit"/>, where the faces are planes or square to one another; the diagnostic's
     /// shapes are the edges asked, then the feature's faces. A fillet over that size still builds where its ball can rest against
     /// the foot of what stands there (decision 86105): the limit is the size that is clear, not the largest that builds.
+    /// It's a warning where the blend is built and has only filled in, or taken away, a sliver of what is beside it: no more than a hundredth of a per cent of the volume
+    /// it changes (decision 88404).
     /// </summary>
     public static DiagnosticCode ReachesFeature { get; } = new("fillet.reaches-feature");
 
