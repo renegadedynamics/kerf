@@ -679,13 +679,18 @@ internal static partial class FilletLimits
         return points.All(p => Math.Abs(axis.DistanceTo(p) - r) <= tolerance && new Vector3D(middle, p).Dot(towardsEdge) >= -tolerance * towardsEdge.Magnitude);
     }
 
+    private const string PastBothWords = "runs past the ends of BOTH faces";
+
+    /// <summary>Whether a warning is <see cref="PastBothWarning"/>'s, which has the same code as that of one face.</summary>
+    private static bool IsPastBoth(Diagnostic warning) => warning.Message.Contains(PastBothWords, StringComparison.Ordinal);
+
     /// <summary>The warning on a fillet or chamfer built past the ends of both faces beside its edge at the same place along it
     /// (decision 3607): 3183's <c>fillet.past-face-end</c>, saying it runs past both.</summary>
     // sampled: as PastFaceEndWarning's
     public static Diagnostic PastBothWarning(Edge[] edges, double value, string what, string size, double limit, bool sampled)
     {
         Diagnostic warned = Diagnostic.Warning(FilletDiagnostics.PastFaceEnd,
-            $"The {what} with a {size} of {value:G6} on {Edges(edges)} runs past the ends of BOTH faces beside the edge at the same place along it, "
+            $"The {what} with a {size} of {value:G6} on {Edges(edges)} {PastBothWords} beside the edge at the same place along it, "
             + (sampled ? $"the narrower {limit:G12} wide where it's narrowest of the points checked along the edge (it may be narrower between them): "
                        : $"the narrower of which a {size} of {limit:G12} uses up: ")
             + $"it's the edge's {(what == "fillet" ? "round" : "chamfer")} as if both faces went on, cut where the part is, so there it touches neither face "

@@ -224,6 +224,29 @@ public class FilletPastBothTests
         }
     }
 
+    // However it's asked, a chamfer past both faces is warned of once, and says both (merging decisions 88714 and 89621)
+    [Theory]
+    [InlineData("one length")]
+    [InlineData("two lengths")]
+    [InlineData("45 degrees")]
+    [InlineData("44 degrees")]
+    public void A_chamfer_past_both_faces_says_both_once(string how)
+    {
+        Shape fin = DoubleTaper(1.0);
+        Edge edge = Assert.Single(AlongX(fin, 0, 10));
+        Face top = fin.AllFaces().Single(static f => f.AllVertices().All(static v => Math.Abs(v.Point.Z - 10) < 1e-9));
+        var made = fin.Chamfer([how switch
+        {
+            "one length" => EdgeChamfer.Symmetric(edge, 1.98),
+            "two lengths" => EdgeChamfer.Distances(edge, 1.98, 1.95, top),
+            "45 degrees" => EdgeChamfer.DistanceAngle(edge, 1.98, Angle.FromDegrees(45), top),
+            _ => EdgeChamfer.DistanceAngle(edge, 1.98, Angle.FromDegrees(44), top),
+        }]);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Diagnostic warned = Assert.Single(made.Diagnostics, static d => d.Code == FilletDiagnostics.PastFaceEnd);
+        Assert.True(warned.Message.Contains("BOTH faces", StringComparison.Ordinal), warned.Message);
+    }
+
     [Fact]
     public void The_double_tapers_round_is_unchanged()
     {
