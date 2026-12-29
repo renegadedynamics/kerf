@@ -704,19 +704,57 @@ public class SurfaceOperationsTests
         }
     }
 
-    // All the pieces of a face drafted at once are refused by the draft, never built wrong; drafted before it is split, the part is right
+    // All the pieces of a flat face drafted at once are refused by the draft, never built wrong; drafted before it is split, the part is right
     [Theory]
     [InlineData("top halved, sides whole")]
     [InlineData("levelled")]
     [InlineData("tilted")]
+    [InlineData("in three")]
+    [InlineData("in five")]
+    public void A_draft_of_all_pieces_of_a_split_face_is_refused(string which)
+    {
+        (Part whole, Func<Part, Part> cut) = Divided(which);
+
+        Result<Part> after = Drafted(cut(whole));
+        Assert.False(after.IsSuccess);
+        Assert.Equal(ModelingDiagnostics.DraftFailed, after.Error!.Code);
+        Part before = Get(Drafted(whole)), both = cut(before);
+        Assert.True(both.IsValid);
+        Assert.Equal(before.Volume, both.Volume, 1e-6);
+        Assert.Equal(cut(whole).Faces().Count, both.Faces().Count);
+    }
+
+    // All the pieces of a round face drafted at once are drafted as one face (decision 88309: faces of one surface that go to one surface move as
+    // one): the solid is the drafted whole's, and the split is gone (faces not drafted keep theirs); dividing it again gives the pieces
+    [Theory]
     [InlineData("rod levelled")]
     [InlineData("rod halved")]
     [InlineData("rod, lid and side")]
     [InlineData("tube halved")]
-    [InlineData("in three")]
-    [InlineData("in five")]
     [InlineData("rod in four")]
-    public void A_draft_of_all_pieces_of_a_split_face_is_refused(string which)
+    public void A_draft_of_all_pieces_of_a_split_round_face_is_the_drafted_wholes_with_the_split_gone(string which)
+    {
+        (Part whole, Func<Part, Part> cut) = Divided(which);
+        Part split = cut(whole);
+        split = (Part)split.WithTag("piece", split.Faces().Where(Stands).First());
+
+        Part after = Get(Drafted(split)), before = Get(Drafted(whole));
+
+        Assert.True(after.IsValid);
+        Assert.Equal(before.Volume, after.Volume, 1e-6);
+        Assert.Equal(before.Faces().Count(Stands), after.Faces().Count(Stands));
+        Part again = cut(after);
+        Assert.True(again.IsValid);
+        Assert.Equal(before.Volume, again.Volume, 1e-6);
+        Assert.Equal(split.Faces().Count, again.Faces().Count);
+        // (a tag on one piece is on the one face the pieces become, as after the merge at the end of a Boolean)
+        Assert.Single(after.Tagged("piece").Value);
+    }
+
+    private static Result<Part> Drafted(Part p) => Draft(p, p.Faces().Where(Stands), Ground, Angle.FromDegrees(3));
+
+    // A part and the cut that divides its faces, by name
+    private static (Part Whole, Func<Part, Part> Cut) Divided(string which)
     {
         Part box = At(0, 0, 10) * (Part)new Box(20, 16, 20);
         var upright = new Alignment(Align.Center, Align.Center, Align.Minimum);
@@ -736,16 +774,7 @@ public class SurfaceOperationsTests
             _ => (rod, IsRound, [Sheet(0, 0, 6), Sheet(0, 0, 13), Sheet(0, 0, 7, 90, 0, 30)]),
         };
         (Part whole, Func<Face, bool> cut, Sketch[] by) = given;
-        Part Cut(Part p) => by.Aggregate(p, (now, sheet) => Get(SplitFaces(now, now.Faces().Where(cut), sheet)));
-        Result<Part> Drafted(Part p) => Draft(p, p.Faces().Where(Stands), Ground, Angle.FromDegrees(3));
-
-        Result<Part> after = Drafted(Cut(whole));
-        Assert.False(after.IsSuccess);
-        Assert.Equal(ModelingDiagnostics.DraftFailed, after.Error!.Code);
-        Part before = Get(Drafted(whole)), both = Cut(before);
-        Assert.True(both.IsValid);
-        Assert.Equal(before.Volume, both.Volume, 1e-6);
-        Assert.Equal(Cut(whole).Faces().Count, both.Faces().Count);
+        return (whole, p => by.Aggregate(p, (now, sheet) => Get(SplitFaces(now, now.Faces().Where(cut), sheet))));
     }
 
     private static Part Upright(double radius, double height) => new Cylinder(radius, height, align: new Alignment(Align.Center, Align.Center, Align.Minimum));

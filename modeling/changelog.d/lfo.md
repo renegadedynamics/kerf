@@ -18,3 +18,7 @@
 - **`OffsetFaces` and `Draft` warn where the result is what was asked for and may not be what was meant** (kernel decision 88309):
   `offset.through-wall` where a face goes right through its own wall and opens the pocket behind it, `offset.cut-level` where the
   faces go past the top of a rib or step that wasn't picked and cut it level.
+- **`Draft` of all the pieces of a split round face is built** (kernel decision 88309): a rod's or a tube's side divided by `SplitFaces`,
+  every piece drafted together, was refused (`modeling.draft-failed`). The pieces are now drafted as one face: the part is the same as
+  the whole face drafted, and the split is gone. To keep the pieces, draft first and split after. All the pieces of a flat face together
+  are refused as before.
