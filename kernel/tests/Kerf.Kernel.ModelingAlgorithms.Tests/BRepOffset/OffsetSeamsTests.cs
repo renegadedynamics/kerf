@@ -86,4 +86,14 @@ public class OffsetSeamsTests
             }
         }
     }
+
+    // Measuring a loose edge hears a cancel, given or in force; a result with none is not measured, and passes
+    [Fact]
+    public void Measuring_a_loose_edge_can_be_canceled()
+    {
+        using var source = new CancellationTokenSource();
+        source.Cancel();
+        Assert.Throws<OperationCanceledException>(() => OffsetSeams.Parted(Cylinder(0, 1e-7), Cylinder(0, 2.5), -1, "The offset's result", source.Token));
+        Assert.Null(OffsetSeams.Parted(Cylinder(0, 1e-7), Cylinder(0, 1e-7), -1, "The offset's result", source.Token));
+    }
 }

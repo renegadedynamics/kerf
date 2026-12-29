@@ -27,8 +27,9 @@ internal static class OffsetSeams
 
     /// <summary>The error where an edge of the result with a tolerance larger than the distance, and than any edge or corner of the input has, really lies off one of
     /// its faces, or null.</summary>
-    internal static Diagnostic? Parted(Shape input, Shape result, double distance, string what)
+    internal static Diagnostic? Parted(Shape input, Shape result, double distance, string what, CancellationToken cancellationToken = default)
     {
+        cancellationToken = Cancellation.Effective(cancellationToken);
         double asked = Math.Abs(distance), inputs = -1;
         for (var faces = new Explorer(result, ShapeKind.Face); faces.More(); faces.Next())
         {
@@ -45,7 +46,7 @@ internal static class OffsetSeams
                 {
                     inputs = input.AllEdges().Select(static e => Tool.Tolerance(e)).Concat(input.AllVertices().Select(static v => Tool.Tolerance(v))).Append(0).Max();
                 }
-                if (loose > inputs && Off(edge, (Face)faces.Current()) is var (gap, at) && gap > Share * asked)
+                if (loose > inputs && Off(edge, (Face)faces.Current(), cancellationToken) is var (gap, at) && gap > Share * asked)
                 {
                     var corner = Corner(input, at, gap, asked);
                     string where = corner is { } sharp
@@ -101,7 +102,7 @@ internal static class OffsetSeams
 
     /// <summary>How far an edge's own curve and its curve on a face are apart, at most, and where, by their shapes alone, not by their parameters. On a face it has no
     /// curve on, how far it is from the face's surface. Nothing for an edge without a curve of its own.</summary>
-    internal static (double Gap, Point3D At) Off(Edge edge, Face face)
+    internal static (double Gap, Point3D At) Off(Edge edge, Face face, CancellationToken cancellationToken = default)
     {
         if (Tool.Curve(edge, out double first, out double last) is not { } curve)
         {
@@ -112,6 +113,7 @@ internal static class OffsetSeams
             (double Gap, Point3D At) most = default;
             foreach (double share in Shares(Knots(curve, first, last)))
             {
+                Cancellation.ThrowIfRequested(cancellationToken);
                 Point3D p = curve.Value(first + (last - first) * share);
                 if (Tool.Surface(face)!.TryProjectNearest(p, out var foot) && foot.Point.DistanceTo(p) is var off && off > most.Gap)
                 {
@@ -124,8 +126,8 @@ internal static class OffsetSeams
         double[] shares = [.. Shares(Knots(curve, first, last).Concat(Knots(drawn, from, to)))];
         Point3D[] own = [.. shares.Select(s => curve.Value(first + (last - first) * s))];
         Point3D[] on = [.. shares.Select(s => drawn.Value(from + (to - from) * s)).Select(q => surface.Value(q.X, q.Y))];
-        var there = Apart(on, own);
-        var back = Apart(own, on);
+        var there = Apart(on, own, cancellationToken);
+        var back = Apart(own, on, cancellationToken);
         return there.Gap >= back.Gap ? there : back;
     }
 
@@ -145,16 +147,25 @@ internal static class OffsetSeams
         _ => [],
     };
 
-    // The furthest any point of one line is from the other, and where
-    private static (double Gap, Point3D At) Apart(Point3D[] points, Point3D[] line)
+    // The furthest any point of one line is from the other, and where. The lines have as many points, so a point's nearest is looked for from its own place
+    // outwards: where one line lies on the other that is soon found, however many points they have
+    private static (double Gap, Point3D At) Apart(Point3D[] points, Point3D[] line, CancellationToken cancellationToken)
     {
         double most = 0;
         Point3D at = points[0];
-        foreach (Point3D p in points)
+        for (int own = 0; own < points.Length; own++)
         {
+            Cancellation.ThrowIfRequested(cancellationToken);
+            Point3D p = points[own];
             double least = double.PositiveInfinity;
-            for (int i = 1; i < line.Length && least > most; i++)
+            for (int step = 0; step < 2 * line.Length && least > most; step++)
             {
+                // own, own + 1, own - 1, own + 2, ...
+                int i = own + (step % 2 == 0 ? -step / 2 : (step + 1) / 2);
+                if (i < 1 || i >= line.Length)
+                {
+                    continue;
+                }
                 Vector3D along = line[i] - line[i - 1], to = p - line[i - 1];
                 double length = along.Dot(along), share = length > 0 ? Math.Clamp(to.Dot(along) / length, 0, 1) : 0;
                 least = Math.Min(least, (to - along * share).Magnitude);

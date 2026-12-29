@@ -285,7 +285,7 @@ public static partial class OffsetOperations
         Result<ShapeWithHistory<T>> made = CheckedMade(input, distance, options, what, openings, isWall, reversed, build, progress, cancellationToken);
         // Decision 89901: whichever way it was made, and whichever check it passed. A plain failure, as Kerf.Modeling would repair an invalid result, and the
         // repair leaves the gap
-        if (options.CheckResult && made.TryGetValue(out ShapeWithHistory<T>? whole) && OffsetSeams.Parted(input, whole.Shape.AsShape(), distance, what) is { } parted)
+        if (options.CheckResult && made.TryGetValue(out ShapeWithHistory<T>? whole) && OffsetSeams.Parted(input, whole.Shape.AsShape(), distance, what, cancellationToken) is { } parted)
         {
             return Result<ShapeWithHistory<T>>.Failure([parted, .. made.Diagnostics]);
         }

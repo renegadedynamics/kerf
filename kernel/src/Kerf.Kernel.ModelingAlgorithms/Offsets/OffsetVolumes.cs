@@ -135,7 +135,7 @@ public static class OffsetVolumes
         // An expected failure on the way is the verdict, an error (decision 3008)
         return ExpectedFailures.Verdict((input, distance, join, result, openings, operationName, cancellationToken), static a =>
             // Decision 89901: a repair can close a gap by an edge's tolerance alone
-            OffsetSeams.Parted(a.input, a.result, a.distance, a.operationName) ??
+            OffsetSeams.Parted(a.input, a.result, a.distance, a.operationName, a.cancellationToken) ??
             // Decision 3741: a repair can shut an opening again
             OffsetLids.Check(a.result, a.input, a.openings, a.distance, a.join, a.operationName) ??
             // Decision 75006: a repair can make a solid of one with a face turned inside out, and has no history to find it by
