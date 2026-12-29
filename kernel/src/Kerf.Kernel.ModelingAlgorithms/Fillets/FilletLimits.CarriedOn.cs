@@ -82,7 +82,8 @@ internal static partial class FilletLimits
         var shortOf = new Dictionary<Shape, List<Edge>>(ShapeHasher.Instance);
         var strips = new List<(Edge Edge, Corner Corner, double Contact)>();
         double least = double.PositiveInfinity, longest = 0;
-        bool past = false, level = true;
+        bool level = true;
+        var past = new HashSet<Shape>(ShapeHasher.Instance);
         foreach (Edge edge in chain)
         {
             Cancellation.ThrowIfRequested();
@@ -133,7 +134,10 @@ internal static partial class FilletLimits
                     {
                         return null;
                     }
-                    past |= width < contact - side.Tolerance;
+                    if (width < contact - side.Tolerance)
+                    {
+                        past.Add(edge);
+                    }
                     level &= even;
                     least = Math.Min(least, width / corner.ContactPerRadius);
                     double length = contact - width + PastReach * contact;
@@ -192,7 +196,7 @@ internal static partial class FilletLimits
             || (gained.AllSolids().Length > 0 && Integral.Volume(gained) > 1e-6 * Integral.Volume(taken) + Tolerance * Integral.Area(taken))
             || Boolean(new EngineCommon(), shape, [.. taken.AllSolids()], out _) is not { } gone || gone.AllSolids() is not { Length: > 0 } parts
             || !parts.All(p => chain.Any(e => MeasureOperations.Distance(p, e).TryGetValue(out var off) && off.Value <= 10 * Tolerance))
-            || Boolean(new EngineCut(), shape, [.. taken.AllSolids()], out History? made, simplify: true) is not { } result || result.AllSolids().Length != 1)
+            || Boolean(new EngineCut(), shape, [.. taken.AllSolids()], out History? made, simplify: true, keepSplits: true) is not { } result || result.AllSolids().Length != 1)
         {
             return null;
         }
@@ -215,7 +219,15 @@ internal static partial class FilletLimits
             return null;
         }
         Interlocked.Increment(ref s_carriedOnBuilt);
-        return past ? proved with { Warnings = [PastFaceEndWarning([.. specs.Select(static s => s.Edge)], radius, "fillet", "radius", Math.Round(least, 9), sampled: !level)] } : proved;
+        if (past.Count == 0)
+        {
+            return proved;
+        }
+
+        // The edges asked for that run past; where one that runs on from them does, those joined to it
+        int[] joined = [.. strips.Select((s, i) => (s.Edge, i)).Where(s => past.Contains(s.Edge) && !specs.Any(e => e.Edge.IsSame(s.Edge))).Select(s => run[s.i]).Distinct()];
+        Edge[] warned = [.. specs.Select(static s => s.Edge).Where(e => past.Contains(e) || joined.Contains(run[strips.FindIndex(s => s.Edge.IsSame(e))]))];
+        return proved with { Warnings = [PastFaceEndWarning(warned, radius, "fillet", "radius", Math.Round(least, 9), sampled: !level)] };
     }
 
     // Every run of edges rounded by itself on the part, which loses what any of them takes, as it does one after the other. Null for more runs than a few, each a fillet of the whole part, and where any gives more or less than a round
@@ -252,7 +264,7 @@ internal static partial class FilletLimits
             made.AddRange(NewFaces(shape, some, some, rounded.Value));
             warnings.AddRange(rounded.Diagnostics.Where(static d => d.Severity != Severity.Info));
         }
-        if (Boolean(new EngineFuse(), tools[0], tools.Skip(1), out _) is not { } all || Boolean(new EngineCut(), shape, tools, out History? history, simplify: true) is not { } result
+        if (Boolean(new EngineFuse(), tools[0], tools.Skip(1), out _) is not { } all || Boolean(new EngineCut(), shape, tools, out History? history, simplify: true, keepSplits: true) is not { } result
             || result.AllSolids().Length != 1 || !ByItsOwnSize(shape, result, -Integral.Volume(all), null, Integral.Area(all))
             || Checked(shape, result.AllSolids()[0], history!, -Integral.Volume(all), null, [.. made], ownSize: true) is not { } proved)
         {
@@ -471,18 +483,11 @@ internal static partial class FilletLimits
     {
         try
         {
-            return Boolean(new EngineFuse(), shape, pieces, out history, simplify: true);
+            return Boolean(new EngineFuse(), shape, pieces, out history, simplify: true, keepSplits: true);
         }
         catch (Exception e) when (Refusal.IsFailure(e))
         {
-            var fuse = new EngineFuse();
-            if (Boolean(fuse, shape, pieces, out history) is null)
-            {
-                return null;
-            }
-            fuse.SimplifyResult(unifyEdges: false);
-            history = fuse.History() is { } made ? new History(made) : new History();
-            return fuse.Shape();
+            return Boolean(new EngineFuse(), shape, pieces, out history, simplify: true, keepSplits: true, simplifyEdges: false);
         }
     }
 
@@ -666,7 +671,7 @@ internal static partial class FilletLimits
             more += mouth.Cut.Section * back;
             area += (mouth.Cut.NewWidth - mouth.Cut.On1 - mouth.Cut.On2) * back;
         }
-        if (Boolean(new EngineFuse(), tools[0], tools.Skip(1), out _, simplify: true) is not { } fill || Boolean(new EngineFuse(), shape, [.. fill.AllSolids()], out History? made, simplify: true) is not { } result
+        if (Boolean(new EngineFuse(), tools[0], tools.Skip(1), out _, simplify: true) is not { } fill || Boolean(new EngineFuse(), shape, [.. fill.AllSolids()], out History? made, simplify: true, keepSplits: true) is not { } result
             || result.AllSolids().Length != 1 || !ByItsOwnSize(shape, result, more, area, Integral.Area(fill))
             || Checked(shape, result.AllSolids()[0], made!, more, area, NewFaces(shape, specs, there, rounded.Value), ownSize: true) is not { } proved)
         {

@@ -1,3 +1,4 @@
+using Kerf.Booleans;
 using Kerf.Fillets;
 using Kerf.Geometry;
 using Kerf.Modeling;
@@ -317,5 +318,104 @@ public class FilletCarriedOnTests
         Part part = Block(0, 0, 0, 40, 30, 3) + Block(18, 0, 0, 20, 30, 20);
         Part made = Fillet(part, [At(part, 20, 0, 12)], 5).Value;
         Assert.Equal(made.Clean().Faces().Count, made.Faces().Count);
+    }
+
+    // Two parts as one, the faces where they meet left split
+    private static Part Glued(Part a, Part b) => new(((Shape)a).Fuse((Shape)b, new BooleanOptions { Simplify = false }).Value.Shape);
+
+    [Theory]
+    [InlineData(2.2, 15)]
+    [InlineData(3.4, 14)]
+    public void A_foot_split_in_two_tagged_faces_stays_so(double r, int faces)
+    {
+        // Under the rib's thickness an ordinary round, over it one that goes past the rib and uses its face there up
+        Part part = Glued(Block(0, 0, 0, 25, 30, 3) + Block(8, 0, 0, 10.4, 30, 20), Block(25, 0, 0, 90, 30, 3));
+        part = part.WithTag("red", part.Faces().OrderBy(static f => f.Center().DistanceTo(new Point3D(17, 15, 3))).First())
+                   .WithTag("blue", part.Faces().OrderBy(static f => f.Center().DistanceTo(new Point3D(57, 15, 3))).First())
+                   .WithTag("seam", At(part, 25, 15, 3));
+        Assert.Equal(14, part.Faces().Count);
+        Result<Part> made = Fillet(part, [At(part, 8, 0, 12)], r);
+        Right(made, part.Volume - 17 * Sum(Math.Min(r, 2.4), d => Away(r, d)), 1e-6);
+        Assert.InRange(made.Value.Faces().Count, faces, 15);
+        // Where the round goes through the rib the foot's two sides are one face
+        double red = r < 2.4 ? 14.6 * 30 : 22.6 * 30 + Sum(2.4, d => Away(r, d));
+        Assert.Equal(red, made.Value.TaggedFace("red").Value.Area, 1e-5);
+        Assert.Equal(65 * 30.0, made.Value.TaggedFace("blue").Value.Area, 1e-6);
+        Assert.Equal(30, made.Value.TaggedEdge("seam").Value.Length, 1e-6);
+    }
+
+    [Fact]
+    public void A_peg_in_two_pieces_under_a_rounded_pocket_stays_in_two()
+    {
+        Part block = Pocketed(40, 34, 30, 5, 20, out double volume);
+        Part split = Glued(Glued(block, Block(15, 12, -6, 20, 20, 0)), Block(20, 12, -6, 25, 20, 0));
+        Result<Part> made = Fillet(split, [At(split, 5, 5, 20)], 2);
+        Right(made, volume + 10 * 8 * 6 + 20 * 4 * Corner);
+        Assert.Equal(split.Faces().Count + 2, made.Value.Faces().Count);
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(10)]
+    public void A_ribs_upright_edge_that_faces_another_rib_is_rounded_as_it_is_without(double apart)
+    {
+        Part one = Block(0, 0, 0, 60, 20, 3) + Block(20, 0, 0, 23, 20, 20), two = one + Block(23 + apart, 0, 0, 26 + apart, 20, 20);
+        double took = 17 * Sum(3, static d => Away(3.6, d));
+        foreach (Part part in new[] { one, two })
+        {
+            foreach (double x in new[] { 20, 23 })
+            {
+                Result<Part> made = Fillet(part, [At(part, x, 0, 12)], 3.6);
+                Right(made, part.Volume - took, 1e-6);
+                Assert.True(PastEnd(made));
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(2.9999, false)]
+    [InlineData(3, false)]
+    [InlineData(3.0000003, false)]
+    [InlineData(3.003, true)]
+    public void A_radius_the_same_as_a_ribs_thickness_is_built(double r, bool past)
+    {
+        Part part = Block(0, 0, 0, 40, 25, 3) + Block(15, 0, 0, 18, 25, 24);
+        Result<Part> made = Fillet(part, [At(part, 15, 0, 12)], r);
+        Right(made, part.Volume - 21 * Sum(Math.Min(r, 3), d => Away(r, d)), 1e-7);
+        Assert.Equal(past, PastEnd(made));
+    }
+
+    [Fact]
+    public void Four_ribs_upright_edges_are_rounded_together_each_past_its_rib()
+    {
+        Part part = Block(0, 0, 0, 80, 20, 3);
+        for (int i = 0; i < 4; i++)
+        {
+            part += Block(8 + 18 * i, 0, 0, 11 + 18 * i, 20, 20);
+        }
+        Result<Part> made = Fillet(part, [.. Enumerable.Range(0, 4).Select(i => At(part, 8 + 18 * i, 0, 12))], 3.6);
+        Right(made, part.Volume - 4 * 17 * Sum(3, static d => Away(3.6, d)), 1e-6);
+        Assert.True(PastEnd(made));
+    }
+
+    [Fact]
+    public void Only_the_edge_that_runs_past_is_named_in_the_warning()
+    {
+        Part part = Block(0, 0, 0, 40, 30, 12) + Block(18, 0, 0, 20.4, 30, 30);
+        Edge upright = At(part, 18, 0, 20), corner = At(part, 40, 0, 6);
+        Result<Part> made = Fillet(part, [upright, corner], 3);
+        Right(made, part.Volume - 18 * Sum(2.4, static d => Away(3, d)) - 12 * 9 * Corner, 1e-6);
+        Assert.Single(Assert.Single(made.Diagnostics, static d => d.Code == FilletDiagnostics.PastFaceEnd).Shapes);
+    }
+
+    [Fact]
+    public void An_edge_given_twice_is_rounded_and_warned_of_as_given_once()
+    {
+        Part tube = Rod(0, 0, 0, 12, 20) - Rod(0, 0, -1, 10, 30);
+        Edge rim = tube.Edges().Where(static e => e.GeometryKind == GeometryKind.Circle && Math.Abs(e.Radius!.Value - 12) < 1e-9).OrderBy(static e => -e.PositionAt(0.5).Z).First();
+        Result<Part> once = Fillet(tube, [rim], 3), twice = Fillet(tube, [rim, rim], 3);
+        Assert.Equal(once.Value.Volume, twice.Value.Volume, 1e-9);
+        Assert.True(PastEnd(once));
+        Assert.True(PastEnd(twice));
     }
 }

@@ -461,7 +461,8 @@ public static class FilletOperations
             {
                 given[i] = given[i].Checked(nameof(edges));
             }
-            given = Alike(given);
+            // An edge given twice is given once: its result and what is said of it are the same
+            given = Alike([.. given.Where((s, i) => s.Varies || !given.Take(i).Any(o => !o.Varies && o.Edge.IsSame(s.Edge) && o == s with { Edge = o.Edge }))]);
 
             // Far from the origin, worked on near it (decision 3602): 1e8 away a fillet of radius 0.5 failed that built at the origin
             if (Kerf.Construction.LocalFrame.Shift(solid) is { } shift)
@@ -624,7 +625,8 @@ public static class FilletOperations
                         if (options.CheckResult && (fit.Value.Strip || fit.Value.Inset))
                         {
                             Diagnostic usedUp = FilletLimits.TooLarge(fit.Value, specs)!;
-                            return FilletLimits.AfterAlgorithm(solid, specs, options) ?? new EngineOutcome(false, static () => default, Failure: usedUp, MoreFailures: [usedUp]);
+                            // By the radius asked for: up to the limit it uses the face up, and a hair over runs past it (decision 88714)
+                            return FilletLimits.AfterAlgorithm(solid, specs, options) ?? (fit.Value.Inset ? null : CarriedOn(ChainOf(Contours(given)), given)) ?? new EngineOutcome(false, static () => default, Failure: usedUp, MoreFailures: [usedUp]);
                         }
                     }
                     MakeFillet fillet = laws.Built = Contours(specs);
@@ -796,6 +798,10 @@ public static class FilletOperations
                             }
                             if (!proud)
                             {
+                                if (CarriedOn(chain) is { } carried)
+                                {
+                                    return carried;
+                                }
                                 return new EngineOutcome(false, static () => default, Failure: FilletLimits.OffRoundFailure(specs));
                             }
                         }
@@ -829,7 +835,7 @@ public static class FilletOperations
                                 return standing;
                             }
                             // Inside edges ending at the rim of a rounded opening, whose corner ChFi3d carries on past the end and takes away (decision 88715)
-                            if (AtOpenings(chain) is { } opening)
+                            if ((AtOpenings(chain) ?? CarriedOn(chain)) is { } opening)
                             {
                                 return opening;
                             }
@@ -895,6 +901,10 @@ public static class FilletOperations
                             }
                             if (!afterProud)
                             {
+                                if (CarriedOn(chain) is { } carried)
+                                {
+                                    return carried;
+                                }
                                 return new EngineOutcome(false, static () => default, Failure: FilletLimits.OffRoundFailure(specs));
                             }
                         }
@@ -981,7 +991,7 @@ public static class FilletOperations
 
                 // Past the end of a face beside the edges, on the part with that face carried on (decision 88714); and inside edges at the rim of a
                 // rounded opening (decision 88715). Each is the rounds' own region, shown to be that and to meet nothing else
-                EngineOutcome? CarriedOn(Edge[] chain) => Own(FilletLimits.CarriedOn(solid, specs, options, chain, Again));
+                EngineOutcome? CarriedOn(Edge[] chain, EdgeFillet[]? asked = null) => Own(FilletLimits.CarriedOn(solid, asked ?? specs, options, chain, Again));
 
                 EngineOutcome? AtOpenings(Edge[] chain)
                 {

@@ -44,8 +44,12 @@
 - **Fillets past the end of a face beside the edge now build in more cases**, with the warning `fillet.past-face-end`, as single straight
   edges already did: past both faces beside an edge, on the rim of a hole or an arc through a plate thinner than the radius, on
   a whole outline that passes a notch, and on lofted walls (kernel decision 88714). They were refused as too large. The part's other
-  features mustn't be in the way: then it is still refused. Chamfers and `FindMaximumFilletRadius` are as they were.
+  features mustn't be in the way: then it is still refused. A radius equal to a rib's or a wall's thickness builds too, without a
+  warning; from just over it to about 0.05% over is refused on a rib. Chamfers and `FindMaximumFilletRadius` are as they were.
 - **Inside edges of a pocket in a block with rounded edges now build** where the pocket's corner ends at the rounding: flush with the
   opening (kernel decision 88715).
 - **The foot of a boss that just touches a wall builds** whichever way the boss's seam is turned, as a fillet or a chamfer, flush
   with the wall (kernel decision 88716).
+- **Fixed: faces and edges you have split stay split, with their tags**, where a fillet or chamfer adds material at a foot or a limit
+  (kernel decision 88717). Two tagged faces on one plane could become one with both tags, away from the edges rounded.
+- **Fixed: an edge given twice to `Fillet` is warned of** as when given once (kernel decision 88717).
