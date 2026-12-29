@@ -152,17 +152,31 @@ public class FilletLimitTests
         Assert.True(Fillet(once, [curved], 0.5).Value.IsValid);
     }
 
-    [Theory]
-    [InlineData(10.001)]
-    [InlineData(11)]
-    [InlineData(15)]
-    public void A_radius_above_the_limit_fails_and_says_what_the_limit_is(double radius)
+    [Fact]
+    public void A_radius_just_above_the_limit_fails_and_says_what_the_limit_is()
     {
         var box = new Box(10, 10, 10);
-        var failed = Fillet(box, [At(box, 5, 5, 0)], radius);
+        var failed = Fillet(box, [At(box, 5, 5, 0)], 10.001);
         Assert.True(failed.IsFailure);
         Assert.Equal(ModelingDiagnostics.FilletFailed, failed.Error!.Code);
         Assert.Contains("the most that fits is 10,", failed.Error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(11)]
+    [InlineData(15)]
+    public void A_radius_above_the_limit_goes_past_both_faces_and_says_what_the_limit_is(double radius)
+    {
+        // The box within the round's circle, a depth at a time (kernel decision 88714)
+        var box = new Box(10, 10, 10);
+        var made = Fillet(box, [At(box, 5, 5, 0)], radius).Value;
+        const int steps = 200000;
+        double took = Enumerable.Range(0, steps).Sum(i => (i + 0.5) * 10 / steps is var depth
+            ? Math.Min(10, radius - Math.Sqrt(radius * radius - (radius - depth) * (radius - depth))) : 0) * 10 / steps * 10;
+        Assert.Equal(1000 - took, made.Volume, 1e-4);
+        var warned = Fillet(box, [At(box, 5, 5, 0)], radius).Diagnostics.Single(d => d.Code == FilletDiagnostics.PastFaceEnd);
+        Assert.True(warned.TryGetValue(DiagnosticValue.Limit, out double limit));
+        Assert.Equal(10, limit, 1e-8);
     }
 
     [Fact]
