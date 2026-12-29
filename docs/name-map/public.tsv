@@ -1106,6 +1106,7 @@ Kerf.Fillets.FilletDiagnostics.PastEdgeEnd			diagnostic	code fillet.past-edge-en
 Kerf.Fillets.FilletDiagnostics.PastFaceEnd			diagnostic	code fillet.past-face-end; new in 0.12.0 (lane FF round 2, decision 3187)
 Kerf.Fillets.FilletDiagnostics.RadiusChangesAtACorner			diagnostic	R1: new property for the inline code fillet.radius-changes-at-a-corner
 Kerf.Fillets.FilletDiagnostics.ReachesFeature			diagnostic	code fillet.reaches-feature; new in 0.14.0 (decision 86101)
+Kerf.Fillets.FilletDiagnostics.RestsOnRim			diagnostic	code fillet.rests-on-rim; new in 0.14.0 (decision 95007)
 Kerf.Fillets.FilletDiagnostics.RoundMeasured			diagnostic	code fillet.round-measured; new in 0.14.0 (decision 81106)
 Kerf.Fillets.FilletDiagnostics.RunsOn			diagnostic	code fillet.runs-on; new in 0.14.0 (decision 95006)
 Kerf.Fillets.FilletDiagnostics.SelfIntersecting			diagnostic	code fillet.self-intersecting; was Kerf.Fillets.FilletOperations.SelfIntersecting

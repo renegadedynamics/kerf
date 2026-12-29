@@ -35,3 +35,8 @@
 - A blend carries on along the chain of edges while the faces beside it meet within 0.1 radians, as before. Where it goes over a join of 0.01 radians
   (0.57 degrees) or more into an edge that wasn't asked for, it now says so, `fillet.runs-on`, with the join's angle and the edge (decision 95006).
   No result changes; ask for that edge too and nothing is said.
+
+### New: a round whose ball rests on a hole's rim says so (lane GAT)
+
+- An inside edge's fillet that reaches a little way over a hole or a pocket in the wall beside it is the ball's own round, which rests on the rim there and
+  fills less than rounding first and drilling afterwards. It now says so, `fillet.rests-on-rim`, an information (decision 95007). No result changes.

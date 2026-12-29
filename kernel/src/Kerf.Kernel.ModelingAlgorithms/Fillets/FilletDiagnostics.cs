@@ -99,6 +99,13 @@ public static class FilletDiagnostics
     public static DiagnosticCode PastEdgeEnd { get; } = new("fillet.past-edge-end");
 
     /// <summary>
+    /// Information: a fillet of an inside edge reaches over the mouth of a hole or pocket in a face beside it, and its ball came to rest on the rim (decisions
+    /// 86105 and 95007): <c>fillet.rests-on-rim</c>. The result is the round of that ball, and fills less at the mouth than rounding the edge first and
+    /// cutting the hollow afterwards would. The shapes are the edges of the rim.
+    /// </summary>
+    public static DiagnosticCode RestsOnRim { get; } = new("fillet.rests-on-rim");
+
+    /// <summary>
     /// A warning: the fillet or chamfer runs on over a sharp join, of 0.01 radians (0.57 degrees) or more, into edges that weren't asked for
     /// (decision 95006): <c>fillet.runs-on</c>. A blend goes on along a chain of edges while the faces beside them meet within 0.1 radians. The message
     /// gives the join's angle and place and an edge it runs on into; the shapes are those edges. Asking for them too, or for an edge past the join,

@@ -1856,7 +1856,9 @@ radians (5.7 degrees). Where it goes over a join of 0.01 radians (0.57 degrees) 
 warning `fillet.runs-on` names the edge and the join's angle. Ask for that edge too and nothing is said.
 
 **A fillet or chamfer that reaches something on a face beside its edges**: a pocket or a hole is cut through it, as if
-drilled after it. A pin or a boss has no such answer, and fails, the message naming it and, where the faces are flat or
+drilled after it. Not so for the round of an inside edge that reaches a hole in the wall beside it: the ball rests on the hole's
+rim, where the wall is open, and fills less there (the information `fillet.rests-on-rim` says so). For the full round, make it
+before the hole. A pin or a boss has no such answer, and fails, the message naming it and, where the faces are flat or
 square to one another, the size under which the blend keeps clear of it (the `limit` of the kernel's
 `fillet.reaches-feature`). Use a smaller size, or add the pin after the blend. A fillet over that size can still build
 beside something wide enough for the ball to rest against: near a boss of radius 3 whose foot is 0.5 from the edge, a

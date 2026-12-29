@@ -327,11 +327,16 @@ internal static partial class FilletLimits
             // One way out: whatever part is given, as it came or built here, is looked over last. A part built here of the part without some
             // features had lost another, across a seam, that nothing looked for again (review 2)
             var proved = new HashSet<Shape>(ShapeHasher.Instance);
-            Result<ShapeWithHistory<Shape>>? held = shape.AllFaces().Any(static f => InnerWires(f).Any()) ? HeldToFeatures(shape, done, blend, cut, proved) : null;
+            var rests = new List<Diagnostic>();
+            Result<ShapeWithHistory<Shape>>? held = shape.AllFaces().Any(static f => InnerWires(f).Any()) ? HeldToFeatures(shape, done, blend, cut, proved, rests) : null;
             Result<ShapeWithHistory<Shape>> given = held ?? done;
             if (!given.IsSuccess)
             {
                 return given;
+            }
+            if (rests.Count > 0)
+            {
+                given = Result<ShapeWithHistory<Shape>>.Success(given.Value, [.. given.Diagnostics, .. rests]);
             }
             return Wrong(shape, given.Value, blend, cut && held is null, held is not null, proved, out Diagnostic? over) is { } wrong ? Result<ShapeWithHistory<Shape>>.Failure(wrong)
                 : over is { } said && !given.Diagnostics.Any(d => d.Code == said.Code) ? Result<ShapeWithHistory<Shape>>.Success(given.Value, [.. given.Diagnostics, said]) : given;
@@ -354,8 +359,9 @@ internal static partial class FilletLimits
             ?? (region ? null : Climbed(shape, made.Shape, blend)) ?? OpenAtFoot(shape, made.Shape, blend);
     }
 
-    // Null where the result, or the failure, stands as it is. proved: the faces of the features the part given is shown to be right with
-    private static Result<ShapeWithHistory<Shape>>? HeldToFeatures(Shape shape, Result<ShapeWithHistory<Shape>> done, Asked blend, bool cut, HashSet<Shape> proved)
+    // Null where the result, or the failure, stands as it is. proved: the faces of the features the part given is shown to be right with. rests: what is
+    // to be said of a round that stands and came to rest on a hollow's rim
+    private static Result<ShapeWithHistory<Shape>>? HeldToFeatures(Shape shape, Result<ShapeWithHistory<Shape>> done, Asked blend, bool cut, HashSet<Shape> proved, List<Diagnostic> rests)
     {
         var neighbours = new Neighbours(shape);
         List<Feature> features = done.IsSuccess ? Reached(shape, done.Value.Shape, neighbours, blend) : Near(shape, neighbours, blend);
@@ -374,8 +380,10 @@ internal static partial class FilletLimits
         }
         bool rounds = blend.What == "fillet" && way != 0 && features.Any(f => f.Leaning.Count > 0 && f.Volume > 0 == way > 0);
         bool stands = done.IsSuccess && !(rounds && Roughly([shape], done.Value.Shape, blend.Largest));
-        if (stands && Rolled(shape, done.Value.Shape, features, neighbours, blend, rounds ? 10 * Tolerance : null))
+        var hollows = new List<Feature>();
+        if (stands && Rolled(shape, done.Value.Shape, features, neighbours, blend, rounds ? 10 * Tolerance : null, hollows))
         {
+            rests.AddRange(hollows.Select(f => RestsOnRim(blend, f)));
             return Proved(null);
         }
         double volume = BooleanVolumes.VolumeOf(shape);
@@ -478,9 +486,14 @@ internal static partial class FilletLimits
             double change = Math.Abs(Apart(blended.Shape, plain));
             double length = blend.Reaches.Sum(static r => Kerf.Measurement.MeasureOperations.IntegrateLengthOrThrow(r.Edge));
             double wide = Math.Min(length, blocked.Sum(static f => f.Feet.Max(static x => x.Foot.AllEdges().Sum(static e => Kerf.Measurement.MeasureOperations.IntegrateLengthOrThrow(e)))));
-            if (Meets(shape, done.Value.Shape, blend)
-                && Math.Abs(Apart(done.Value.Shape, rest) - blocked.Sum(static f => f.Volume)) <= change * wide / length + Near(blocked, change))
+            double off = Math.Abs(Apart(done.Value.Shape, rest) - blocked.Sum(static f => f.Volume));
+            if (Meets(shape, done.Value.Shape, blend) && off <= change * wide / length + Near(blocked, change))
             {
+                // Right, but not what rounding first and then cutting the hollow gives (decision 95007). One it only grazes makes no difference that shows
+                if (off > Near(blocked, change) && blocked.Find(static f => !f.Stands) is { } hollow)
+                {
+                    rests.Add(RestsOnRim(blend, hollow));
+                }
                 return Proved(null);
             }
         }
@@ -1294,6 +1307,11 @@ internal static partial class FilletLimits
     private static Diagnostic Unchecked(Asked blend) =>
         Diagnostic.Error(FilletDiagnostics.ReachesFeature, Start(blend) + ", and what it left of it couldn't be checked.")
             .WithShapes(blend.Edges.Select(static e => (Shape)e));
+
+    // What is said of a round whose ball rests on a hollow's rim: right, and less than rounding before the hollow was cut gives
+    private static Diagnostic RestsOnRim(Asked blend, Feature hollow) => Diagnostic.Info(FilletDiagnostics.RestsOnRim,
+        $"The {blend.What} with a {SizeName(blend)} of {blend.Largest:G6} on {Edges(blend.Edges)} rests on the rim of the hollow at {At(Tool.Pnt(hollow.Feet[0].Foot.AllVertices()[0]))}, where the face beside the edge is open, and fills less there. Round the edge before cutting the hollow for the full round.")
+        .WithShapes([.. hollow.FootEdges]);
 
     // The failure: which feature, and the size that keeps clear of it, where every edge beside its foot gives that
     private static Diagnostic Reaches(Shape shape, List<Feature> features, Asked blend, bool overlaps = false)
