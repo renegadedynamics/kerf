@@ -500,14 +500,18 @@ Kerf.Diagnostic.WithIds			member
 Kerf.Diagnostic.WithValue			member	
 Kerf.DiagnosticCode			type	
 Kerf.DiagnosticCode.Canceled			diagnostic	code kerf.canceled; was Kerf.DiagnosticCode.Cancelled
+Kerf.DiagnosticCode.CrossingUndecided			diagnostic	code kerf.crossing-undecided; new in 0.14.0 (decision 88205)
 Kerf.DiagnosticCode.EngineFault			diagnostic	code kerf.engine-fault; to fill
 Kerf.DiagnosticCode.Equals			member	to fill
+Kerf.DiagnosticCode.FacesCross			diagnostic	code kerf.faces-cross; new in 0.14.0 (decision 88205)
 Kerf.DiagnosticCode.GetHashCode			member	to fill
 Kerf.DiagnosticCode.InvalidArgument		kernel_invalid_argument	diagnostic	code kerf.invalid-argument; b123d derived (verify); was Kerf.Modeling.ModelingDiagnostics.KernelInvalidArgument
 Kerf.DiagnosticCode.InvalidInput			diagnostic	code kerf.invalid-input
 Kerf.DiagnosticCode.InvalidResult			diagnostic	code kerf.invalid-result
 Kerf.DiagnosticCode.NotConverged			diagnostic	code kerf.not-converged
+Kerf.DiagnosticCode.OutlineOpen			diagnostic	code kerf.outline-open; new in 0.14.0 (decision 88201)
 Kerf.DiagnosticCode.ToString			member	to fill
+Kerf.DiagnosticCode.ToleranceGrown			diagnostic	code kerf.tolerance-grown; new in 0.14.0 (decision 88202)
 Kerf.DiagnosticCode.UninitializedResult			diagnostic	code kerf.uninitialized-result; was Kerf.DiagnosticCode.DefaultResult
 Kerf.DiagnosticCode.Value			member	
 Kerf.DiagnosticShapes			type	
@@ -3138,6 +3142,11 @@ Kerf.Healing.BSplineConversionOptions.Default			member
 Kerf.Healing.BSplineConversionOptions.Equals			member	to fill
 Kerf.Healing.BSplineConversionOptions.GetHashCode			member	to fill
 Kerf.Healing.BSplineConversionOptions.ToString			member	to fill
+Kerf.Healing.CheckOutcome			enum	new in 0.14.0 (decision 88201)
+Kerf.Healing.CheckOutcome.Failed			enum-member	new in 0.14.0 (decision 88201)
+Kerf.Healing.CheckOutcome.NotRun			enum-member	new in 0.14.0 (decision 88201)
+Kerf.Healing.CheckOutcome.Passed			enum-member	new in 0.14.0 (decision 88201)
+Kerf.Healing.CheckOutcome.Undecided			enum-member	new in 0.14.0 (decision 88201)
 Kerf.Healing.FixOptions			type	
 Kerf.Healing.FixOptions.CheckResult			member	
 Kerf.Healing.FixOptions.Default			member	
@@ -3152,6 +3161,17 @@ Kerf.Healing.FixOptions.MaxTolerance			member
 Kerf.Healing.FixOptions.MinTolerance			member	
 Kerf.Healing.FixOptions.ToString			member	to fill
 Kerf.Healing.FixOptions.Tolerance			member	was Kerf.Healing.FixOptions.Precision
+Kerf.Healing.GeneralCheck			type	new in 0.14.0 (decision 88201)
+Kerf.Healing.GeneralCheck.AlreadyInInput			member	new in 0.14.0 (decision 88201)
+Kerf.Healing.GeneralCheck.Basis			member	new in 0.14.0 (decision 88201)
+Kerf.Healing.GeneralCheck.Code			member	new in 0.14.0 (decision 88201)
+Kerf.Healing.GeneralCheck.Deconstruct			member	new in 0.14.0 (decision 88201)
+Kerf.Healing.GeneralCheck.Diagnostic			member	new in 0.14.0 (decision 88201)
+Kerf.Healing.GeneralCheck.Equals			member	new in 0.14.0 (decision 88201)
+Kerf.Healing.GeneralCheck.GetHashCode			member	new in 0.14.0 (decision 88201)
+Kerf.Healing.GeneralCheck.Outcome			member	new in 0.14.0 (decision 88201)
+Kerf.Healing.GeneralCheck.Reason			member	new in 0.14.0 (decision 88201)
+Kerf.Healing.GeneralCheck.ToString			member	new in 0.14.0 (decision 88201)
 Kerf.Healing.HealingDiagnostics			type	
 Kerf.Healing.HealingDiagnostics.ConversionFailed			diagnostic	code healing.conversion-failed; was Kerf.Healing.HealingOperations.ConversionFailed
 Kerf.Healing.HealingDiagnostics.FixFailed			diagnostic	code healing.fix-failed; was Kerf.Healing.HealingOperations.FixFailed
@@ -3173,6 +3193,8 @@ Kerf.Healing.HealingOperations.RaiseTolerances	BRep_Builder::UpdateEdge		member	
 Kerf.Healing.HealingOperations.Sew			member	
 Kerf.Healing.HealingOperations.Simplify			member	was Kerf.Healing.HealingOperations.Unify
 Kerf.Healing.HealingOperations.Validate			member	
+Kerf.Healing.ResultChecks			type	new in 0.14.0 (decision 88201)
+Kerf.Healing.ResultChecks.CheckResult			member	new in 0.14.0 (decision 88201)
 Kerf.Healing.SewOptions			type	
 Kerf.Healing.SewOptions.CheckResult			member	
 Kerf.Healing.SewOptions.Default			member	
@@ -3431,6 +3453,7 @@ Kerf.Meshing.MeshDiagnostics.Open			diagnostic	code mesh.open
 Kerf.Meshing.MeshDiagnostics.PointsUnshared			diagnostic	code mesh.points-unshared; was Kerf.Meshing.Mesher.PointsUnshared
 Kerf.Meshing.MeshDiagnostics.SelfIntersecting			diagnostic	code mesh.self-intersecting
 Kerf.Meshing.MeshDiagnostics.TooLarge			diagnostic	code mesh.too-large; was Kerf.Meshing.Mesher.TooLarge
+Kerf.Meshing.MeshDiagnostics.VolumeMismatch			diagnostic	code mesh.volume-mismatch; new in 0.14.0 (decision 88206)
 Kerf.Meshing.MeshDiagnostics.VolumeShort			diagnostic	code mesh.volume-short
 Kerf.Meshing.MeshOptions			type	was Kerf.Modeling.MeshTolerances (rename spec)
 Kerf.Meshing.MeshOptions.AngularDeflection		angular	member	b123d derived (verify); was Kerf.Modeling.MeshTolerances.Angular
@@ -3563,7 +3586,16 @@ Kerf.Modeling.AssuranceCheck.Code			member	new in 0.13.0 (decision 3430)
 Kerf.Modeling.AssuranceCheck.Deconstruct			member	new in 0.13.0 (decision 3430)
 Kerf.Modeling.AssuranceCheck.Equals			member	new in 0.13.0 (decision 3430)
 Kerf.Modeling.AssuranceCheck.GetHashCode			member	new in 0.13.0 (decision 3430)
+Kerf.Modeling.AssuranceCheck.Note			member	new in 0.14.0 (decision 88204)
 Kerf.Modeling.AssuranceCheck.ToString			member	new in 0.13.0 (decision 3430)
+Kerf.Modeling.AssuranceNotChecked			type	new in 0.14.0 (decision 88204)
+Kerf.Modeling.AssuranceNotChecked.Code			member	new in 0.14.0 (decision 88204)
+Kerf.Modeling.AssuranceNotChecked.Deconstruct			member	new in 0.14.0 (decision 88204)
+Kerf.Modeling.AssuranceNotChecked.Equals			member	new in 0.14.0 (decision 88204)
+Kerf.Modeling.AssuranceNotChecked.GetHashCode			member	new in 0.14.0 (decision 88204)
+Kerf.Modeling.AssuranceNotChecked.Kind			member	new in 0.14.0 (decision 88204)
+Kerf.Modeling.AssuranceNotChecked.Reason			member	new in 0.14.0 (decision 88204)
+Kerf.Modeling.AssuranceNotChecked.ToString			member	new in 0.14.0 (decision 88204)
 Kerf.Modeling.AssuranceOptions			type	new in 0.13.0 (decision 3431)
 Kerf.Modeling.AssuranceOptions.Current			member	new in 0.13.0 (decision 3431)
 Kerf.Modeling.AssuranceOptions.Default			member	new in 0.13.0 (decision 3431)
@@ -4670,6 +4702,7 @@ Kerf.Modeling.ModelingDiagnostics.TaperInexact		taper_inexact	diagnostic	code mo
 Kerf.Modeling.ModelingDiagnostics.TaperNotOffset		taper_not_offset	diagnostic	code modeling.taper-not-offset; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.TextFailed		text_failed	diagnostic	code modeling.text-failed; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.ThickenCornerNotJoined			diagnostic	code modeling.thicken-corner-not-joined; new in 0.13.0
+Kerf.Modeling.ModelingDiagnostics.ThickenCornerRounded			diagnostic	code modeling.thicken-corner-rounded; new in 0.14.0
 Kerf.Modeling.ModelingDiagnostics.ThickenFailed		thicken_failed	diagnostic	code modeling.thicken-failed; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.ThickenSideUnclear			diagnostic	code modeling.thicken-side-unclear; new in 0.13.0 (decision 3678)
 Kerf.Modeling.ModelingDiagnostics.ThinWallFailed			diagnostic	code modeling.thin-wall-failed; new in 0.14.0 (decision 81201)
@@ -4747,6 +4780,10 @@ Kerf.Modeling.NetworkSurfaceReport.Sections			member	new in 0.13.0 (decision 353
 Kerf.Modeling.NetworkSurfaceReport.SectionsClosed			member	new in 0.13.0 (decision 3530)
 Kerf.Modeling.NetworkSurfaceReport.TangentAngle			member	new in 0.13.0 (decision 3522)
 Kerf.Modeling.NetworkSurfaceReport.ToString			member	new in 0.13.0 (decision 3530)
+Kerf.Modeling.NotCheckedKind			enum	new in 0.14.0 (decision 88204)
+Kerf.Modeling.NotCheckedKind.NotNeeded			enum-member	new in 0.14.0 (decision 88204)
+Kerf.Modeling.NotCheckedKind.NotRun			enum-member	new in 0.14.0 (decision 88204)
+Kerf.Modeling.NotCheckedKind.Undecided			enum-member	new in 0.14.0 (decision 88204)
 Kerf.Modeling.NumberDisplay			enum	
 Kerf.Modeling.NumberDisplay.Decimal		decimal	enum-member	b123d derived (verify)
 Kerf.Modeling.NumberDisplay.Fraction		fraction	enum-member	b123d derived (verify)
@@ -5237,6 +5274,7 @@ Kerf.Modeling.ShapeAssurance.Edges			member	new in 0.13.0 (decision 3430)
 Kerf.Modeling.ShapeAssurance.Faces			member	new in 0.13.0 (decision 3430)
 Kerf.Modeling.ShapeAssurance.Inputs			member	new in 0.13.0 (decision 3430)
 Kerf.Modeling.ShapeAssurance.IsVerified			member	new in 0.13.0 (decision 3430)
+Kerf.Modeling.ShapeAssurance.NotChecked			member	new in 0.14.0 (decision 88204)
 Kerf.Modeling.ShapeAssurance.Reason			member	new in 0.13.0 (decision 3430)
 Kerf.Modeling.ShapeAssurance.StepClass			member	new in 0.13.0 (decision 3430)
 Kerf.Modeling.ShapeAssurance.ToString			member	new in 0.13.0 (decision 3430)

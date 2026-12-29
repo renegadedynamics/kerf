@@ -367,6 +367,8 @@ internal partial class FaceFixer : RootFixer
     /// </summary>
     public bool Perform(ProgressRange progress = default)
     {
+        // Kerf (decision 89215): a face of many spans takes a good part of a second, so each is a place to stop
+        Kerf.Cancellation.ThrowIfRequested();
         using WorkingOverlay.Scope work = EnterWork();
         _status = global::Kerf.Engine.Healing.Extend.ShapeExtend.EncodeStatus(ExtendStatus.OK);
         _fixWire.SetContext(Context());

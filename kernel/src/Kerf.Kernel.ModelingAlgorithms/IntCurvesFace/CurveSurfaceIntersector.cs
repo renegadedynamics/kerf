@@ -323,9 +323,18 @@ internal class CurveSurfaceIntersector : Transient
                         for (var exp = new Explorer(_face, ShapeKind.Edge); exp.More(); exp.Next())
                         {
                             Edge e = ShapeCasts.Edge(exp.Current());
-                            // OCCT: an edge without a 3D curve (a degenerated edge) gives a null curve to the projection, which
-                            // throws (occt-issues.md)
-                            Curve3D pc = Tool.Curve(e, out double f, out double l)!;
+                            // OCCT gives an edge without a 3D curve (a degenerated edge) to the projection as null, which throws
+                            // (occt-issues.md). Kerf measures to its pole (decision 88809)
+                            if (Tool.Curve(e, out double f, out double l) is not { } pc)
+                            {
+                                if (Tool.Degenerated(e) && Exploration.FirstVertex(e) is { IsDefault: false } pole
+                                    && Tool.Pnt(pole).DistanceTo(hicsPointindex.Pnt()) <= maxtol3d)
+                                {
+                                    currentstate = On;
+                                    break;
+                                }
+                                continue;
+                            }
                             var proj = new ProjectPointOnCurve(hicsPointindex.Pnt(), pc, f, l);
                             if (proj.NbPoints() > 0)
                             {

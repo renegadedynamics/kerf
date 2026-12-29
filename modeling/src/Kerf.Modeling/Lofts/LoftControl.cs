@@ -899,4 +899,9 @@ public sealed record LoftedPart(Part Part, LoftReport Report);
 /// A surface loft's surface, one shell as a sketch (a sweep of a curve gives one too), and its report
 /// (<see cref="Operations.SurfaceLoft"/>).
 /// </summary>
-public sealed record LoftedSurface(Sketch Surface, LoftReport Report);
+public sealed record LoftedSurface(Sketch Surface, LoftReport Report) : IReported
+{
+    IReported IReported.Carrying(Func<ModelShape, ModelShape> carry) => this with { Surface = (Sketch)carry(Surface) };
+
+    ModelShape IReported.Made => Surface;
+}

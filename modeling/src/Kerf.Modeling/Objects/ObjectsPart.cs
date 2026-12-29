@@ -58,7 +58,7 @@ public class Box : BasePartObject
 
     /// <summary>A box; <paramref name="align"/> defaults to centred.</summary>
     public Box(double length, double width, double height, Placement? placement = null, Alignment? align = null)
-        : base(() => Failures.Building(() => "box", () => ShapeBuilders.BoxSolid(length, width, height)), placement, align ?? Centered)
+        : base(() => Failures.Building(() => "box", () => ShapeBuilders.BoxSolid(length, width, height)).Plainly("a box", length, width, height), placement, align ?? Centered)
     {
         (Length, Width, Height) = (length, width, height);
     }
@@ -94,7 +94,8 @@ public class Cone : BasePartObject
                 Alignment? align = null)
         : base(() => bottomRadius == 0 && topRadius == 0
                    ? throw new LayerArgumentException("A cone of radii 0 and 0 is a line: one of its radii must be above 0.")
-                   : Failures.Building(() => "cone", () => ShapeBuilders.ConeSolid(bottomRadius, topRadius, height, angle: Angle.FromDegrees((sweepAngle?.Degrees ?? 360)))), placement, align ?? Centered)
+                   : Failures.Building(() => "cone", () => ShapeBuilders.ConeSolid(bottomRadius, topRadius, height, angle: Angle.FromDegrees((sweepAngle?.Degrees ?? 360))))
+                       .Plainly("a whole cone", sweepAngle is null, bottomRadius, topRadius, height), placement, align ?? Centered)
     {
         (BottomRadius, TopRadius, Height, SweepAngle, Align) = (bottomRadius, topRadius, height, sweepAngle ?? Angle.FromDegrees(360), align ?? Centered);
     }
@@ -132,7 +133,8 @@ public class Cylinder : BasePartObject
     /// <summary>A cylinder; <paramref name="sweepAngle"/> is its angular size.</summary>
     /// <remarks>Left null, <paramref name="sweepAngle"/> 360° (2π radians).</remarks>
     public Cylinder(double radius, double height, Angle? sweepAngle = null, Placement? placement = null, Alignment? align = null)
-        : base(() => Failures.Building(() => "cylinder", () => ShapeBuilders.CylinderSolid(radius, height, angle: Angle.FromDegrees((sweepAngle?.Degrees ?? 360)))), placement, align ?? Centered)
+        : base(() => Failures.Building(() => "cylinder", () => ShapeBuilders.CylinderSolid(radius, height, angle: Angle.FromDegrees((sweepAngle?.Degrees ?? 360))))
+                       .Plainly("a whole cylinder", sweepAngle is null, radius, height), placement, align ?? Centered)
     {
         (Radius, Height, SweepAngle, Align) = (radius, height, sweepAngle ?? Angle.FromDegrees(360), align ?? Centered);
     }
@@ -169,7 +171,8 @@ public class Sphere : BasePartObject
     /// <remarks>Left null, <paramref name="minLatitude"/> -90° (−π/2 radians), <paramref name="maxLatitude"/> 90° (π/2 radians), <paramref name="sweepAngle"/> 360° (2π radians).</remarks>
     public Sphere(double radius, Angle? minLatitude = null, Angle? maxLatitude = null, Angle? sweepAngle = null, Placement? placement = null,
                   Alignment? align = null)
-        : base(() => Failures.Building(() => "sphere", () => ShapeBuilders.SphereSolid(radius, minLatitude: Angle.FromDegrees((minLatitude?.Degrees ?? -90)), maxLatitude: Angle.FromDegrees((maxLatitude?.Degrees ?? 90)), sweepAngle: Angle.FromDegrees((sweepAngle?.Degrees ?? 360)))), placement,
+        : base(() => Failures.Building(() => "sphere", () => ShapeBuilders.SphereSolid(radius, minLatitude: Angle.FromDegrees((minLatitude?.Degrees ?? -90)), maxLatitude: Angle.FromDegrees((maxLatitude?.Degrees ?? 90)), sweepAngle: Angle.FromDegrees((sweepAngle?.Degrees ?? 360))))
+                       .Plainly("a whole ball", minLatitude is null && maxLatitude is null && sweepAngle is null, radius), placement,
                align ?? Centered)
     {
         (Radius, MinLatitude, MaxLatitude, SweepAngle, Align) = (radius, minLatitude ?? Angle.FromDegrees(-90), maxLatitude ?? Angle.FromDegrees(90), sweepAngle ?? Angle.FromDegrees(360), align ?? Centered);
@@ -228,7 +231,9 @@ public class Torus : BasePartObject
     public Torus(double majorRadius, double minorRadius, Angle minorStartAngle = default, Angle? minorEndAngle = null, Angle? majorAngle = null,
                  Placement? placement = null, Alignment? align = null)
         : base(() => Failures.Building(() => "torus", () => TorusSolid(majorRadius, minorRadius, startAngle: minorStartAngle, endAngle: Angle.FromDegrees((minorEndAngle?.Degrees ?? 360)),
-                                                                   majorAngle: Angle.FromDegrees((majorAngle?.Degrees ?? 360)))),
+                                                                   majorAngle: Angle.FromDegrees((majorAngle?.Degrees ?? 360))))
+                       // Its tube clear of its own middle: one that reaches it passes through itself
+                       .Plainly("a whole ring", minorStartAngle.Degrees == 0 && minorEndAngle is null && majorAngle is null, majorRadius, minorRadius, majorRadius - minorRadius),
                placement, align ?? Centered)
     {
         (MajorRadius, MinorRadius, MinorStartAngle, MinorEndAngle, MajorAngle, Align) =

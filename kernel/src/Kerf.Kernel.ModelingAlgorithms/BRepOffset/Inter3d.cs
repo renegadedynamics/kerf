@@ -754,8 +754,9 @@ internal sealed class Inter3d
                 bool done = IsDone(NF1, NF2);
                 NCollection_List<Shape> LInt1 = new(), LInt2 = new();
                 // Kerf (decision 87901): two faces that share two edges (overlapping bosses, a rod with a flat) can meet along two
-                // sections, one for each edge; OCCT keeps the one nearest the first edge and gives it to the second as well
-                if (done && bEdge && _apart.Contains((NF1, NF2)))
+                // sections, one for each edge; OCCT keeps the one nearest the first edge and gives it to the second as well. Not where
+                // neither is moved, as beside a face moved by itself: with both, a boss it moves past comes back upside down
+                if (done && bEdge && _apart.Contains((NF1, NF2)) && (mapSF.GetValue(F1).Moves || mapSF.GetValue(F2).Moves))
                 {
                     OwnSections(NF1, NF2, LInt1, LInt2, curSide, E, F1, F2);
                 }
@@ -1231,7 +1232,7 @@ internal sealed class Inter3d
                     bool done = IsDone(nf, cf);
                     NCollection_List<Shape> lInt1 = new(), lInt2 = new();
                     // Kerf (decision 87901), as in ConnexIntByInt
-                    if (done && bEdge && _apart.Contains((cf, nf)))
+                    if (done && bEdge && _apart.Contains((cf, nf)) && mapSF.GetValue(F).Moves)
                     {
                         OwnSections(wcf, nf, lInt1, lInt2, side, E, cf, F, stored: cf, cap: extentContext ? cf : default);
                     }

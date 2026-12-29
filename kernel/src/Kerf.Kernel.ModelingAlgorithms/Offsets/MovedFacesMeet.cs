@@ -516,14 +516,21 @@ internal static class MovedFacesMeet
     internal static Meeting Itself(Face face) => Interfering([face]);
 
     // By the Booleans' self-interference check, on a compound of the faces, so that what they share is known to it
-    private static Meeting Interfering(Face[] faces)
+    private static Meeting Interfering(Face[] faces) => Interfering(faces, amongMany: false, out _);
+
+    /// <summary>How any two faces of a whole shape meet, at worst, and the sub-shapes that do (decision 88806): as for two, but
+    /// each pair found is judged by its own two faces.</summary>
+    internal static Meeting Among(Face[] faces, out Shape[] where) => Interfering(faces, amongMany: true, out where);
+
+    private static Meeting Interfering(Face[] faces, bool amongMany, out Shape[] where)
     {
+        where = [];
         // The curves the check fits are its own, and a crossing counts only where the faces hold it, so a fit past its tolerance is
         // no fault of the result's; a check that fails decides nothing
         using InexactFits.Scope fits = InexactFits.Watch();
         try
         {
-            return Interfered(faces);
+            return Interfered(faces, amongMany, ref where);
         }
         catch (Exception e) when (ExpectedFailures.Is(e) || Refusal.IsFailure(e))
         {
@@ -531,7 +538,7 @@ internal static class MovedFacesMeet
         }
     }
 
-    private static Meeting Interfered(Face[] faces)
+    private static Meeting Interfered(Face[] faces, bool amongMany, ref Shape[] where)
     {
         var builder = new BrepBuilder();
         var compound = new Compound();
@@ -559,17 +566,17 @@ internal static class MovedFacesMeet
             {
                 continue;
             }
-            if (ds.Shape(one).Type != ShapeKind.Face || ds.Shape(two).Type != ShapeKind.Face)
+            Meeting here = ds.Shape(one).Type != ShapeKind.Face || ds.Shape(two).Type != ShapeKind.Face
+                ? ApartAtContact(ds, one, two) > Contact ? Meeting.Unknown : Meeting.Touching
+                : Crossed(ds, one, two, amongMany ? [.. new[] { one, two }.Distinct().Select(i => faces.First(f => f.IsSame(ds.Shape(i))))] : faces);
+            if (here > worst)
             {
-                worst = (Meeting)Math.Max((int)worst, (int)(ApartAtContact(ds, one, two) > Contact ? Meeting.Unknown : Meeting.Touching));
+                worst = here;
+                where = [ds.Shape(one), ds.Shape(two)];
             }
-            else
+            if (worst == Meeting.Crossing)
             {
-                worst = (Meeting)Math.Max((int)worst, (int)Crossed(ds, one, two, faces));
-                if (worst == Meeting.Crossing)
-                {
-                    return worst;
-                }
+                return worst;
             }
         }
         return worst;

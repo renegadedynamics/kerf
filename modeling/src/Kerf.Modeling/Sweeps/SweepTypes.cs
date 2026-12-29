@@ -131,20 +131,11 @@ public sealed record SweepReport(ModelSweepFrame Frame, Angle LargestTwist, Angl
 /// <typeparam name="T">The shape's class: a <see cref="Part"/> from faces, a <see cref="Sketch"/> from curves.</typeparam>
 /// <param name="Shape">What was swept.</param>
 /// <param name="Report">What the sweep met.</param>
-public sealed record Swept<T>(T Shape, SweepReport Report) : ISwept where T : ModelShape
+public sealed record Swept<T>(T Shape, SweepReport Report) : IReported where T : ModelShape
 {
-    ISwept ISwept.Carrying(Func<ModelShape, ModelShape> carry) => this with { Shape = (T)carry(Shape) };
+    IReported IReported.Carrying(Func<ModelShape, ModelShape> carry) => this with { Shape = (T)carry(Shape) };
 
-    ModelShape ISwept.Made => Shape;
+    ModelShape IReported.Made => Shape;
 
     internal Swept<TOther> As<TOther>() where TOther : ModelShape => new(Shape.As<TOther>(), Report);
-}
-
-/// <summary>A sweep's value, whose shape carries the step's warnings as a shape returned would.</summary>
-internal interface ISwept
-{
-    ISwept Carrying(Func<ModelShape, ModelShape> carry);
-
-    /// <summary>The shape swept (for the assurance a call requires, decision 3430).</summary>
-    ModelShape Made { get; }
 }

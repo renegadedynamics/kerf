@@ -1845,9 +1845,11 @@ its limit the wall's distance from the edge.
 
 **A chamfer stops where its edge ends.** Where that is at a wall, the wall's surface ends it; between two walls, the one
 the edge runs into most squarely. Beside some walls it can't be stopped yet, as one that reaches less far down beside the
-edge than the chamfer does: it runs on past, with the warning `fillet.past-edge-end`. Fillets of varying radius
-give the same warning where they go on over something level with a face beside the edge; fillets of one radius are not
-checked for this.
+edge than the chamfer does: it runs on past, with the warning `fillet.past-edge-end`. Fillets and
+chamfers give the same warning where they are deeper than a step past the edge's end, or a lug there flush with a face
+beside the edge, and go on over it. What would be gone whole there is refused. A gusset whose slope starts at the edge's own
+end gives the warning where it's narrower than the blend; a wider one is a slanted end, which the blend runs out through with no
+warning.
 
 **A fillet or chamfer that reaches something on a face beside its edges**: a pocket or a hole is cut through it, as if
 drilled after it. A pin or a boss has no such answer, and fails, the message naming it and, where the faces are flat or
@@ -2057,17 +2059,24 @@ joins) the offset is refused with `offset.too-large`, which names the face, the 
 `Offset` of a shell by itself cuts the fold away too. `Offset` of a single `Face` throws there, as the crease parts it into
 two faces: the kernel's `face.AsShape().Offset(distance)`, in `Kerf.Offsets`, returns both, as a `Result`.
 
-**Faces thickened together aren't joined at a corner.** `Thicken` makes a slab of each face, square to it at its edges, and
-fuses them. Outside a corner that leaves a gap between two slabs, and inside one sharper than 90° their ends stick out
-through each other's face; either is warned of, `modeling.thicken-corner-not-joined`, with the edges, a point and how far.
-Faces that run on smoothly (a rounded edge and its flats) come out whole, as does the inside of a corner of 90° or more.
-For a wall that turns the corner, `Offset` or `Hollow` the solid the faces bound.
+**Faces thickened together are one sheet.** `Thicken` joins faces that meet at bends: outside a bend the two far sides run on straight
+to where they meet (a mitre, which on a bend of φ adds thickness² × tan(φ/2) for each mm of it), and at a corner of three
+faces to their common point. The sheet's free edges get walls square to their own face. Faces needn't share the edge they
+meet at: lying edge to edge, within the sewing tolerance, is enough. Thickened one way, each face goes the way its own normal
+says: where two at a bend disagree they go to opposite sides, aren't joined, and `modeling.thicken-corner-not-joined` says so. Turn one
+over, or give a `NormalOverride`. With `BothDirections` it doesn't matter which way they look.
 
 ```csharp
 var box = new Box(20, 20, 20);
-var corner = Thicken(box.Faces().Where(f => f.Center().Z > 9 || f.Center().X > 9), 2);   // two slabs, a gap 2.83 wide between their ends
-bool said = corner.Diagnostics.Any(d => d.Code == ModelingDiagnostics.ThickenCornerNotJoined);   // true
+var corner = Thicken(box.Faces().Where(f => f.Center().Z > 9 || f.Center().X > 9), 2).Value;   // one L, its outside corner sharp
+double volume = corner.Volume;   // 1680: two slabs of 800, and 20 × 2 × 2 at the corner
 ```
+
+Two warnings say where that wasn't so. Where curved faces bend askew to their own lines (two crossing pipes), or their bend
+runs out to nothing (the rounds of a filleted lid), no mitre can be built, and the bend is round outside:
+`modeling.thicken-corner-rounded`. Where the sheet couldn't be built as one, runs into itself, or has more than two faces at an edge,
+each face is a slab of its own and a wedge may be missing between them: `modeling.thicken-corner-not-joined`, with the
+edges, a point, how wide the gap is, and why.
 
 **A pointed cone's side thickened outwards.** Thickening the side of a cone that comes to a point outwards gives a thick
 cone whose outer side runs on to its own tip, the thickness divided by the sine of its half-angle beyond the first
@@ -2548,6 +2557,39 @@ var audit = drilled.Verify();                        // the independent audit, o
 Console.WriteLine(audit.Value.Class);                // Proved: every edge's distance from its faces proved
 foreach (var edge in audit.Value.Edges)
     Console.WriteLine(edge.Distance);                // "1.0E-07 (Proved)" ...
+```
+
+**The general checks** (kernel decisions 88201 to 88205). Besides an operation's own checks, a few that suit any result are made
+on what the outermost operation gives:
+
+| Code | Looks for | If found |
+|---|---|---|
+| `kerf.outline-open` | a face whose outline doesn't close | the operation fails, with the shape attached (`TryGetInvalid`) |
+| `kerf.tolerance-grown` | edges or corners looser than a thousandth of the part's size and than ten times those of what it was made from | a warning |
+| `kerf.faces-cross` | two faces of one solid that pass through each other, at least one of them new (which `Validate()` passes); each solid is asked by itself, and faces that share a corner, or that came as they were from one part, aren't asked, which the check's `Note` says; `kerf.crossing-undecided` where it can't be told | the operation fails, with the shape attached; undecided, or in a sheet that bounds no solid, a warning |
+| `mesh.volume-mismatch` | a mesh that holds more or less than its deflection allows; asked when the part is meshed | a warning on the mesh |
+
+A fault that what you gave already had is a warning, not the operation's failure. For a crossing, Kerf looks for one in what you gave: at the place, near it (within a tenth of the part's size), or anywhere between
+the same two faces or what became of them. One it finds nowhere there is the operation's, and refused; where whose it is can't be told, it is a warning too. So a crossing your part had that was too shallow to see,
+and that an operation makes deeper, can still be laid to the operation.
+
+**Shallow crossings can be missed**, as Kerf looks for them with a mesh. A box's corner coming out of a face is seen at 1/333 of the part's size and missed at 1/1,000; a ball or a ring coming out of a flat face is
+first seen somewhere from 1/10,000 to 1/1,000. Flat faces through flat ones, and a round wall through a face along its length, are seen at a millionth. One that is found, but no deeper than ten times the
+looseness of the two faces' edges, is the warning `kerf.crossing-undecided`: the two may only touch.
+
+`Assurance.Checks` lists those
+passed, each with a `Note` of what it left out, if anything, and `Assurance.NotChecked` the rest, each an `AssuranceNotChecked` with a `Reason` and a `Kind`: `NotRun` (nobody looked),
+`Undecided` (Kerf looked and couldn't tell) or `NotNeeded` (how the shape was made can't give the fault: a box, a whole
+cylinder, cone, ball or ring, a rectangle, circle or ellipse, and a straight extrusion of one of those three, at sizes from 0.001 to 100,000; and, for `kerf.faces-cross` alone, any other straight extrusion of flat faces, text for one, whose outlines were checked). One that found something is
+in neither: the part's `Warnings` say it. A rigid move or an even scale keeps its part's lists; a shape no operation made
+(`new Part(solid)`) has all of them `NotRun`, and so has an assembly, which only holds objects that each say their own.
+
+```csharp
+var bracket = new Box(20, 20, 10).Subtract(new Cylinder(4, 30)).Value;
+foreach (var check in bracket.Assurance.Checks)
+    Console.WriteLine($"{check.Code}: passed ({check.Basis})");
+foreach (var check in bracket.Assurance.NotChecked)
+    Console.WriteLine($"{check.Code}: {check.Kind}, {check.Reason}");
 ```
 
 **`Verify()`** proves every edge's distance from its faces (Taylor models, decision 3434) where it models the curves

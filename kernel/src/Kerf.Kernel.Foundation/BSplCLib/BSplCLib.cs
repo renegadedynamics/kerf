@@ -17,6 +17,8 @@
 // jct : 24-Apr-97 : correction on computation of Tbord and NewFlatKnots
 //                   in TangExtendToConstraint; Continuity can be equal to 0
 
+using System.Numerics;
+
 using Kerf.Engine.Foundation;
 using Kerf.Engine.Numerics;
 using Kerf.Geometry;
@@ -2058,7 +2060,22 @@ internal static partial class BSplCLib
     {
         int i, pindex = 0;
 
-        for (i = mults.Lower(); i <= index; i++)
+        i = mults.Lower();
+        if (index - i >= 4 * Vector<int>.Count && index <= mults.Upper())
+        {
+            // Kerf (decision 89217): a curve of tens of thousands of knots pays this for every point
+            ReadOnlySpan<int> before = mults.AsSpan()[..(index - i + 1)];
+            Vector<int> sums = Vector<int>.Zero;
+            for (; before.Length >= Vector<int>.Count; before = before[Vector<int>.Count..])
+            {
+                sums += new Vector<int>(before);
+                i += Vector<int>.Count;
+            }
+
+            pindex = Vector.Sum(sums);
+        }
+
+        for (; i <= index; i++)
         {
             pindex += mults[i];
         }

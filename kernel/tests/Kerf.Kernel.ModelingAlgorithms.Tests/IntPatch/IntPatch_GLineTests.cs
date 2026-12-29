@@ -84,6 +84,23 @@ public class IntPatch_GLineTests
         Assert.Equal(3.0, aLine.LastPoint().ParameterOnLine());
     }
 
+    /// <summary>A line with very many vertices, which a tolerance as large as the part gives, went through them all for each one it removed, whatever was asked (decision 88405).</summary>
+    [Fact]
+    public void ALineOfManyVerticesObeysTheToken()
+    {
+        GLine aLine = new(theCircle, false, WalkingTypeTrans.In, WalkingTypeTrans.Out);
+        for (int i = 0; i < 200; i++)
+        {
+            aLine.AddVertex(Vertex(0.03 * i));
+        }
+        using (Cancellation.Use(new CancellationToken(canceled: true)))
+        {
+            Assert.ThrowsAny<OperationCanceledException>(() => aLine.ComputeVertexParameters(1.0e-7));
+        }
+        aLine.ComputeVertexParameters(1.0e-7);
+        Assert.Equal(200, aLine.VertexCount);
+    }
+
     [Fact]
     public void OffDomainVertexNearARestrictionVertexIsRemoved()
     {

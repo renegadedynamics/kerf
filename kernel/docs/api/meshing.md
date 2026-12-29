@@ -252,9 +252,14 @@ succeeds with these warnings:
   for the solid's thickness; one past it, that the mesh is off its surface (the message says which). Ordinary parts and the
   gallery's models lose at most 1.4% at every default (the spring at Kerf.Modeling's), and at most 4.4% (a sphere)
   where the angle alone governs the mesh at any deflection; the 5% is set above both (decision 3096). Open shells, solids with a face not meshed, and solids whose volume can't be measured
-  aren't compared, and a mesh holding more than its solid (a part with holes, whose polygons are inside the circles) isn't
-  warned of (the owner's ruling, as is the 5%). The writers that mesh (STL, glTF, 3MF, OBJ), `ToScene` and `Render` give
+  aren't compared. A mesh holding more than its solid (a part with holes, whose polygons are inside the circles) is only
+  warned of by the next, past what its deflection allows. The writers that mesh (STL, glTF, 3MF, OBJ), `ToScene` and `Render` give
   it too, the writers naming the part. The mesh is the same with or without it.
+- `mesh.volume-mismatch` (`MeshDiagnostics.VolumeMismatch`, provisional decision 88206): the same volumes are further apart, either
+  way, than a mesh within its deflection could put them: by more than one and a half times the mesh's area times the deflection. The
+  mesh is then off the solid's faces somewhere, or the solid itself is wrong (a face folded over, faces that pass through
+  each other). It isn't said beside `mesh.volume-short` or `mesh.open` of the same solid. Its values are `volume`, `mesh-volume`,
+  `deflection`, `bound` and `solid`.
 - `mesh.open` (provisional, decision 84406): a closed solid's mesh is open: its faces' triangles leave a gap between two faces or a
   hole in one, though every face has some. Its values are `count`, how many sides have no other triangle beside, and `solid`.
   Another deflection may close it. The writers and `Triangulate` give it as they do the others. An open shell isn't warned of.
