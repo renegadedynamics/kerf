@@ -816,8 +816,10 @@ public static partial class OffsetOperations
     internal static Func<Shape, IEnumerable<Shape>> Images(ShapeHistory history) => s => history.Generated(s).Concat(history.Modified(s));
 
     private static Result<ShapeWithHistory<Shape>> OffsetShape(Shape s, double distance, OffsetOptions options, IProgress<double>? progress,
-                                                    CancellationToken cancellationToken) =>
-        EngineOperation.Run<Shape>(range =>
+                                                    CancellationToken cancellationToken)
+    {
+        MakeOffset? engine = null;
+        Result<ShapeWithHistory<Shape>> built = EngineOperation.Run<Shape>(range =>
         {
             if (OffsetLimits.PointUnread(s, distance, [], "The offset") is { } unread)
             {
@@ -833,14 +835,57 @@ public static partial class OffsetOperations
             {
                 return new EngineOutcome(false, static () => default, Failure: notExact);
             }
+            engine = offset.MakeOffset();
             return Made(offset, s, () => StatusDiagnostics.ToDiagnostic(offset.MakeOffset().Error()));
         }, Failure, progress, cancellationToken, options.CheckResult ? "The offset's result" : null);
+        return Whole(built, engine, s, [], distance, options, isWall: false, reversed: false, "The offset's result", cancellationToken);
+    }
+
+    // Decision 89303: what was made; a failure where a room is proved lost, most often with the shells the engine threw away; or what was made with a
+    // warning, where that couldn't be told. Asked of the result once it is frozen, as a classifier is kept only for a shape that is. Not of one that
+    // isn't valid: a face turned the wrong way tells a point's side wrongly, and what a repair makes of it is asked in its turn (OffsetVolumes.CheckFaces)
+    private static Result<ShapeWithHistory<T>> Whole<T>(Result<ShapeWithHistory<T>> built, MakeOffset? engine, Shape s, Face[] openings, double distance, OffsetOptions options,
+                                             bool isWall, bool reversed, string what, CancellationToken cancellationToken)
+        where T : struct, IShape<T>
+    {
+        if (!options.CheckResult || !built.TryGetValue(out ShapeWithHistory<T>? made))
+        {
+            return built;
+        }
+        Shape shape = made.Shape.AsShape();
+        // Made without the engine, about plugs (decision 75003), it's asked everything, as a repaired one is
+        return Lost(s, openings, distance, options.Join, engine?.DroppedFaces ?? [], reversed ? shape.Reversed() : shape, isWall, what, cancellationToken, remade: engine is null) switch
+        {
+            null => built,
+            { IsError: true } lost => Result<ShapeWithHistory<T>>.Failure([lost, .. built.Diagnostics]),
+            var untold => Result<ShapeWithHistory<T>>.Success(made, [.. built.Diagnostics, untold]),
+        };
+    }
+
+    // What OffsetRooms says of a result, or a warning of why it couldn't
+    internal static Diagnostic? Lost(Shape s, Face[] openings, double distance, JoinKind join, IReadOnlyList<Face> dropped, Shape result, bool isWall, string what,
+                                    CancellationToken cancellationToken, bool remade = false)
+    {
+        cancellationToken = Cancellation.Effective(cancellationToken);
+        using Cancellation.Scope cancellation = Cancellation.Enter(cancellationToken);
+        try
+        {
+            return OffsetRooms.Lost(s, openings, distance, join, dropped, result, isWall, what, cancellationToken, remade);
+        }
+        catch (Exception e) when (Refusal.IsFailure(e) || ExpectedFailures.Is(e) || e is Kerf.Engine.Foundation.UndecidedPointException)
+        {
+            Cancellation.ThrowIfRequested(cancellationToken);
+            return Diagnostic.Warning(OffsetDiagnostics.Unverified, $"{what} couldn't be checked for a small gap filled in: {OperationDiagnostics.FromException(e)[0].Message}");
+        }
+    }
 
     // OCCT's thick solid, of the type asked for: a hollow solid is a solid, a thick solid whatever OCCT makes
     private static Result<ShapeWithHistory<T>> Thick<T>(Shape s, NCollection_List<Shape> faces, double thickness, OffsetOptions options, string what,
                                              bool first, IProgress<double>? progress, CancellationToken cancellationToken)
-        where T : struct, IShape<T> =>
-        EngineOperation.Run<T>(range =>
+        where T : struct, IShape<T>
+    {
+        MakeOffset? engine = null;
+        Result<ShapeWithHistory<T>> built = EngineOperation.Run<T>(range =>
         {
             // The openings aren't offset, so their way at a point doesn't matter
             if (OffsetLimits.PointUnread(s, thickness, [.. faces.Select(static f => (Face)f)], what) is { } unread)
@@ -863,10 +908,13 @@ public static partial class OffsetOperations
             {
                 return new EngineOutcome(false, static () => default, Failure: notExact);
             }
+            engine = thick.MakeOffset();
             // Decision 3740: an opening the engine left shut by a lid of no thickness is opened, or the wall refused
             return OffsetLids.Open(Made(thick, s, () => OpenShell(thick.MakeOffset(), what) ?? GaveItsInput(thick.MakeOffset(), what) ?? Unbuilt(thick.MakeOffset())), s,
                                    [.. faces.Select(static f => (Face)f)], thickness, options.Join, what);
         }, Failure, progress, cancellationToken, options.CheckResult ? what : null);
+        return Whole(built, engine, s, [.. faces.Select(static f => (Face)f)], thickness, options, isWall: !faces.IsEmpty(), reversed: faces.IsEmpty() && thickness > 0, what, cancellationToken);
+    }
 
     // Decision 3555: a thick solid the engine couldn't build for no reason it names (offset.failed) says which of the offset's
     // faces were left without a boundary, as the other two failures of a thick solid do; any other status is as it was

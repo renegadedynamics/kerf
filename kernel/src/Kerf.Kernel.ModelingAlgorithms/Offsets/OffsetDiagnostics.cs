@@ -133,7 +133,8 @@ public static class OffsetDiagnostics
     /// faces could be tried: <c>offset.unverified</c>. The result passed every other check; this one says nothing of it.
     /// From <c>OffsetFaces</c>, whether two faces it names meet, or whether the moved faces passed over the whole of one that is gone, couldn't be decided, or
     /// two already met (decision 3737). Also that how tightly a face or an edge it names bends couldn't be bounded, so its offset
-    /// may fold over itself (decision 87501).
+    /// may fold over itself (decision 87501). Also that the result may have small gaps filled in that should be open, as the search for them couldn't
+    /// decide or ran out of the work it is limited to (decision 89303).
     /// </summary>
     public static DiagnosticCode Unverified { get; } = new("offset.unverified");
 

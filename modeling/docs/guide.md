@@ -2191,6 +2191,14 @@ rounded box's edges do or a fin thinner than twice the distance, passes. Where n
 no more than about 120 times the faces' tolerance) the operation succeeds with the warning `offset.unverified`, raised
 in the warnings scope, rather than as if it had been checked.
 
+**A room filled in.** The kernel's offset can also lose a whole room, or part of one, and hand back a valid solid with it filled in. So a
+result is searched for a point that is further than the thickness from every face kept, by the rule of its joins, and yet is
+filled in; one is enough to refuse it, with `offset.face-left-out` saying where. The search is made where the offset threw a piece
+away, where the result was repaired, and where two faces that aren't neighbors lie within twice the thickness of each other.
+Where it can't decide, or runs out of the work it is limited to, the result is given with the warning `offset.unverified`, which says why. A
+room so small or narrow that none of the search's points leads to it can still be missed. So where a part has several small rooms, compare the volume
+with the one you expect, or cut a section.
+
 A wall ends at its openings, so its points are tried only where their way along the normal stays clear of each opening:
 of a flat opening's plane, of any other opening's box grown by the thickness. A wall around a flat opening is tried
 however near the opening (a plate 1 thick hollowed by 1 with its top open, every face within 1 of the opening); faces
