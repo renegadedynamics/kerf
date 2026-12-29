@@ -105,6 +105,10 @@ internal sealed class FaceFacts
         // A bit for each, by its hash: two faces with none in common share no corner
         private readonly ulong _bits;
 
+        // The same corners to look one up in, made once and kept, as a face with many holes meets every one of their walls. Published whole by one write, and
+        // never changed after
+        private HashSet<Shape>? _set;
+
         internal CornerFacts(Face face)
         {
             _corners = [.. face.AllVertices().Select(static v => (Shape)v)];
@@ -122,7 +126,7 @@ internal sealed class FaceFacts
             }
             if ((long)_corners.Length * other._corners.Length > 1024)
             {
-                return new HashSet<Shape>(_corners, ShapeComparer.Same).Overlaps(other._corners);
+                return _corners.Length >= other._corners.Length ? Holds(other) : other.Holds(this);
             }
             foreach (Shape one in _corners)
             {
@@ -135,6 +139,13 @@ internal sealed class FaceFacts
                 }
             }
             return false;
+        }
+
+        // Whether one of the corners of a face with no more of them is among these
+        private bool Holds(CornerFacts fewer)
+        {
+            HashSet<Shape> set = _set ??= new HashSet<Shape>(_corners, ShapeComparer.Same);
+            return Array.Exists(fewer._corners, set.Contains);
         }
     }
 }
