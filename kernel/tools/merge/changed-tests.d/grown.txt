@@ -1,0 +1,3 @@
+Kerf.Modeling.Tests/Kerf.Modeling.Tests.Operations.InFrameTests.Every_shape_of_a_result_is_placed_as_without_the_frame 31+0:8d8df77c1f14 35+0:5820b53767c6 Lane SUR: rows added for SplitFaces, ExtendSheet and UntrimFace; none changed
+Kerf.Modeling.Tests/Kerf.Modeling.Tests.Operations.InFrameTests.Far_is_near_moved 68+0:6f1886aeac3b 76+0:95f75ac239c1 Lane SUR: rows added for SplitFaces, ExtendSheet and UntrimFace; none changed
+Kerf.Modeling.Tests/Kerf.Modeling.Tests.Topology.FilletFeatureTests.A_hollow_beside_a_convex_edge_goes_on_when_a_concave_one_is_blended_too 5+0:51d7cc51f49a 6+0:5353272251ff Lane RIB: a row added for size 1 (decision 95274); none changed

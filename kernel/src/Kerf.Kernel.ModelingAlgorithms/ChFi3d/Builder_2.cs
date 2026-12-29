@@ -1639,7 +1639,7 @@ internal partial class FilletBuilderBase
 
             ConexFaces(spine, iedge, ref hs1, ref hs2);
 
-            if (ChFi3d_KParticular(spine, iedge, hs1, hs2))
+            if (ChFi3d_KParticular(spine, iedge, hs1, hs2) && !Walked(spine.Edges(iedge)))
             {
                 intf = ((iedge == 1) && !spine.IsPeriodic);
                 intl = ((iedge == spine.EdgeCount) && !spine.IsPeriodic);
@@ -1664,6 +1664,7 @@ internal partial class FilletBuilderBase
                 else
                 {
                     iedgelastkpart = iedge;
+                    NoteAnalytic(spine, iedge);
                 }
                 if (spine.IsPeriodic)
                 { // debug provisory for SD that arrive in disorder.
