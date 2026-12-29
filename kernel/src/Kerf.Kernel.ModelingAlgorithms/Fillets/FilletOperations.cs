@@ -1402,7 +1402,9 @@ public static class FilletOperations
                 (held, otherwise) = Made();
             }
             using Cancellation.Scope last = Cancellation.Enter(Cancellation.Effective(cancellationToken));
-            Result<ShapeWithHistory<Shape>> result = otherwise is not { } refusal ? held : options.IsStep ? refusal : ByRegion(refusal);
+            // In a step, only where it was built and runs on past its edge's end: the region stops it at the wall there (decisions 89606 and 95105)
+            Result<ShapeWithHistory<Shape>> result = otherwise is not { } asked ? held : !options.IsStep ? ByRegion(asked)
+                : asked.IsSuccess && Region(given) is { IsSuccess: true } stopped ? stopped : asked;
             result = room is null ? result : FilletLimits.Warned(result, room, inTurn);
             return options.CheckResult ? FilletLimits.SaysRunsOn(solid, [.. given.Select(static s => s.Edge)], result, "chamfer") : result;
 

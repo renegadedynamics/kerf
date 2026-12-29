@@ -237,6 +237,46 @@ public class FilletMixedCornerTests
     private static Part Sloped() => Block(0, 0, 0, 30, 30, 20) - Loft([new Polygon([new(10, 10, 17), new(20, 10, 14), new(20, 20, 14), new(10, 20, 17)]),
         new Polygon([new(10, 10, 20), new(20, 10, 20), new(20, 20, 20), new(10, 20, 20)])]).Value.Part;
 
+    // Blocks whose front and back lean, with a lug over the front's top edge or another such block a little higher on top. ChFi3d's chamfer of the outside edge runs on past its end into what
+    // stands there, and the region stops it (kernel decision 89606): in the first step too, and so without a warning (95105). With the run-on they took 0.006 to 4.28 more
+    [Theory]
+    [InlineData(0.2, 0.2, "top", 1, 1.354957)]
+    [InlineData(0.2, 0.2, "top", 2, 2.606627)]
+    [InlineData(0.4, 0.1, "lug", 0.7, 0.012364)]
+    [InlineData(0.4, 0.1, "lug", 1, -0.175016)]
+    [InlineData(0.4, 0.1, "far side", 0.7, 0.012364)]
+    [InlineData(0.4, 0.1, "far side", 1, -0.175016)]
+    [InlineData(0.4, 0.1, "far side and the next edge", 0.7, -1.733954)]
+    [InlineData(0.4, 0.1, "far side and the next edge", 1, -3.659181)]
+    [InlineData(0.4, 0.1, "top", 1, 1.828242)]
+    [InlineData(0.4, 0.1, "top", 2, 4.576311)]
+    [InlineData(-0.3, -0.2, "top, at the back", 1, 0.786130)]
+    [InlineData(-0.3, -0.2, "top, at the back", 2, 0.014449)]
+    public void An_outside_chamfer_that_would_run_on_past_its_end_stops_there(double turned, double leans, string where, double size, double change)
+    {
+        Part leaning = Block(0, 0, 0, 10, 10, 10) & Extrude(new Polygon([new(0, 0, 0), new(10, 0, 0), new(10, 9.5 - (5 * turned), 0), new(0, 9.5 + (5 * turned), 0)]), 10,
+            new ModelExtrudeOptions { Direction = new Vector3D(0, leans, 1) }).Value;
+        bool top = where.StartsWith("top", StringComparison.Ordinal);
+        Part part = leaning + (top ? Block(4, 0, 9, 10, 12, 13) & (Placement.Translation(0, 0, 4) * leaning) : Block(3, -2, 6, 7, 1, 10));
+        // The level of the block's top, the front there, and the back at x = 2
+        double z = 10 / Math.Sqrt(1 + (leans * leans)), y = Math.Max(leans, 0) * z, back = 9.5 + (3 * turned) + (leans * z);
+        Edge[] picked = where switch
+        {
+            "top" => [At(part, new(2, y, z)), At(part, new(4, y + 4, z))],
+            "top, at the back" => [At(part, new(2, back, z)), At(part, new(4, 3, z))],
+            "lug" => [At(part, new(1.5, y, z)), At(part, new(3, 0.8, 8))],
+            "far side" => [At(part, new(8.5, y, z)), At(part, new(7, 0.8, 8))],
+            _ => [At(part, new(8.5, y, z)), At(part, new(7, 0.8, 8)), At(part, new(10, 5, z))],
+        };
+        Result<Part> made = Chamfer(part, picked, size);
+        Assert.Equal(change, Change(part, made), 1e-5);
+        Assert.DoesNotContain(made.Diagnostics, static d => d.Severity == Severity.Warning);
+        Edge inside = picked[1];
+        Part first = Chamfer(part, [.. picked.Where(e => e != inside)], size).Value;
+        Edge left = first.Edges().Single(e => new[] { 0.1, 0.5, 0.9 }.All(t => inside.DistanceTo(e.PositionAt(t)) < 1e-6));
+        Assert.Equal(Change(part, Chamfer(first, [left], size)), Change(part, made), 1e-6);
+    }
+
     // A box with a notch, every second edge rounded, which was refused: nine outside edges and two inside ones, with two corners of both kinds. By hand from the edges alone: where
     // two of a kind meet at a corner their rounds share r³(5/3 - pi/2), at five outside corners and the notch's own; and each corner of both kinds adds the bracket's
     // (8.584073 - 8.207517) / 8 of r³
