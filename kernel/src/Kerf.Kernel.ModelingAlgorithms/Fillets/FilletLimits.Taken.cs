@@ -730,9 +730,10 @@ internal static partial class FilletLimits
                     {
                         bool on = Turn(neighbours, edge) != 1 && among.Contains(other);
                         // A gusset that starts at the edge's own end hides the end it stands on, which is the face behind it that the edge would end at without it. It
-                        // comes by the end as near as the blend reaches: one further off, as a pocket's sloping floor, is only level with the end by chance (decision 95108)
+                        // comes by the end as near as the blend reaches along it, further where it leans: one further off, as a pocket's sloping floor, is only level with the end by chance
+                        // (decision 95108)
                         if (on || Looks(other, out Point3D foot) && (foot - end).Magnitude <= 10 * Tolerance + Tool.Tolerance(vertex) + Tool.Tolerance(other)
-                            && Distance(end, other) <= reach + 10 * Tolerance + Tool.Tolerance(other))
+                            && Distance(end, other) <= (reach / Way(other, out _)) + 10 * Tolerance + Tool.Tolerance(other))
                         {
                             found.Add(other);
                             faces.Add((other, false, false));
