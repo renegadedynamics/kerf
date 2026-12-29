@@ -623,6 +623,7 @@ internal partial class FilletBuilderBase
             Orientation or1 = default;
             while (!fini)
             {
+                Kerf.Cancellation.ThrowIfRequested(); // Kerf: OCCT walks on whatever is asked (decision 88405)
                 curSt = State.FreeBoundary;
                 wl = Tool.Parameter(lvEc, ec);
                 degeneOnEc = TangentOnVertex(lvEc, ec, _efMap, ta);
@@ -735,6 +736,7 @@ internal partial class FilletBuilderBase
                 fvEc = vStart;
                 while (!fini)
                 {
+                    Kerf.Cancellation.ThrowIfRequested(); // Kerf: OCCT walks on whatever is asked (decision 88405)
                     curSt = State.FreeBoundary;
                     wl = Tool.Parameter(fvEc, ec);
                     degeneOnEc = TangentOnVertex(fvEc, ec, _efMap, ta);

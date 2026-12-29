@@ -790,7 +790,9 @@ public static partial class Operations
     /// <summary>
     /// Solids made from the faces of a face, sketch or shell, which may be non-planar, by thickening them along their
     /// normals by <paramref name="amount"/> (its sign giving the direction). <see cref="ModelThickenOptions.NormalOverride"/>
-    /// says which way is up.
+    /// says which way is up. Faces that meet at bends are thickened as one sheet, mitred there (decision 88801); where one can't
+    /// be, a warning says so (<see cref="ModelingDiagnostics.ThickenCornerNotJoined"/>,
+    /// <see cref="ModelingDiagnostics.ThickenCornerRounded"/>).
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="sheet"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="amount"/> is zero or not a number.</exception>
@@ -864,7 +866,7 @@ public static partial class Operations
 
     // The pieces of an operation fused, with their records and the fuse's. Theirs are read first: pieces that don't meet are
     // the same solids in the result, which the fuse's record is then noted of (decision 77010)
-    private static Shape FusedAfterSteps(Shape first, IEnumerable<Shape> rest, IReadOnlyList<Shape> pieces)
+    internal static Shape FusedAfterSteps(Shape first, IEnumerable<Shape> rest, IReadOnlyList<Shape> pieces)
     {
         List<(Shape, ModelHistory?)> records = [.. pieces.Select(p => (p, p.History))];
         var fused = first.Fuse(rest);
@@ -879,34 +881,106 @@ public static partial class Operations
         var (normalOverride, both, clean) = (options.NormalOverride, options.BothDirections, options.Clean);
         // The coincidence tolerance (decision 3704): the one given, or the offset rule's for this thickness on these faces
         double tolerance = ToleranceSizes.OffsetTolerance(options.Tolerance, [.. faces], amount, "thickening");
-        var newSolids = new List<Shape>();
-        foreach (var face in faces)
+        // The way Solid.ThickenCore turns the thickness, by the normal at the face's middle
+        double[] way = faces.Count < 2 ? [] : [.. faces.Select(f => f.NormalAt(f.Center()).Dot(normalOverride ?? f.NormalAt()) < 0 ? -amount : amount)];
+        double[][] ways = [.. way.Select(w => both ? new[] { w, -w } : [w])];
+        // Faces that lie edge to edge at a corner without sharing the edge are sewn, to be one sheet
+        double reach = faces.Count < 2 ? tolerance : Math.Min(tolerance, Sewing.Tolerance(null, [.. faces], state: false));
+        // Where it isn't said to which side each goes, faces beside each other whose normals disagree are told of (decision 88808)
+        List<(int First, int Second, Edge Edge)>? disagree = both || normalOverride is not null ? null : [];
+        var touching = ThickenCorners.Touching(faces, ways, tolerance, reach, disagree);
+        var sewn = ThickenSheets.Sewn(faces, touching, reach);
+        var joinable = sewn?.Faces ?? faces;
+        var corners = ThickenCorners.Of(joinable, ways, tolerance);
+        var sheets = faces.Count < 2 ? [] : ThickenSheets.Of(joinable, way, corners, both);
+        corners.AddRange(touching.Where(t => !corners.Exists(c => (c.First, c.Second) == (t.First, t.Second) || (c.Second, c.First) == (t.First, t.Second))));
+        var opposed = faces.Count < 2 || disagree is null ? [] : ThickenSheets.Opposed(joinable, way, tolerance);
+        // Those that only touch, unless they were sewn with others
+        List<Edge> against = [.. opposed.Select(c => c.Edge),
+                              .. (disagree ?? []).Where(d => !opposed.Exists(c => (c.First, c.Second) == (d.First, d.Second) || (c.Second, c.First) == (d.First, d.Second))).Select(d => d.Edge)];
+        // Each face's own slab, or one each way
+        var slabs = new List<Shape>?[faces.Count];
+        List<Shape> SlabsOf(int i) => slabs[i] ??= Slabs(faces[i]);
+        // What each face is thickened to: its slabs; or, at a sheet's first face, the whole sheet, and nothing at its others
+        // (decision 88801)
+        var whole = new List<Shape>?[faces.Count];
+        void Put(ThickenSheets.Sheet sheet, Shape joined)
         {
-            var faceNormal = normalOverride ?? face.NormalAt();
-            if (normalOverride is { } up)
+            foreach (var i in sheet.Faces)
+                whole[i] = i == sheet.Faces[0] ? [joined] : [];
+            if (sheet.Uncrossed is var (solid, passed))
+                WarningLog.AskedCrossing(solid, passed);
+        }
+        // The volume of a face's slab, to the side the sheet's shell is thickened to, or its other
+        double SlabVolume(ThickenSheets.Sheet sheet, int i, bool other) =>
+            faces[i].GeometryKind == GeometryKind.Plane ? Math.Abs(amount) * faces[i].Area
+            : !both ? SlabsOf(i)[0].Volume
+            : SlabsOf(i)[sheet.Turned[i] == way[i] < 0 == other ? 1 : 0].Volume;
+        Shape? JoinedOf(ThickenSheets.Sheet sheet, Func<Shape, bool>? slabsHold = null) =>
+            Failures.Doing(() => "thicken", () => ThickenSheets.Joined(sheet, joinable, amount, both, tolerance, faces, sewn?.Record,
+                                                                       (i, other) => SlabVolume(sheet, i, other), clean, slabsHold));
+        if (normalOverride is { } up)
+            foreach (var face in faces)
                 QuietChecks.ThickenSide(face, up);
-            foreach (var sign in both ? new[] { 1, -1 } : [1])
+        // Slabs leave a wedge out outside a corner: the sheet is thickened as one
+        foreach (var sheet in sheets.Where(s => s.SlabsWrong))
+            if (JoinedOf(sheet) is { } joined)
+                Put(sheet, joined);
+        // Inside its corners slabs lap, and are the sheet where the faces' other edges are square to the bend; elsewhere their
+        // ends stick out past it, which its volume as one tells
+        List<Shape>? newSolids = null;
+        foreach (var sheet in sheets.Where(s => !s.SlabsWrong && s.Corners.Count > 0))
+        {
+            if (sheet.Corners.TrueForAll(c => ThickenCorners.Square(c, joinable, amount)))
             {
-                if (!double.IsFinite(amount) || amount == 0)
-                    throw new LayerArgumentOutOfRangeException(nameof(amount), amount, "A thickness must be a non-zero number.");
-                var slab = Failures.Doing(() => "thicken", () => SolidExtensions.ThickenCore(face, amount, faceNormal * sign, tolerance));
-                // The walls, which the kernel's record says nothing of, told from what it does say (decision 2759), before a fuse
-                // or a clean-up takes away the edges they are told by (decision 77008)
-                newSolids.Add(slab.History is { } kernels ? slab.MadeBy(kernels.NamingWalls([face], slab)) : slab);
+                sheet.SlabsHold = true;
+                continue;
+            }
+            // A trial, so that a fuse not kept warns of nothing, and one kept isn't made twice
+            List<Shape>? fused = null;
+            IReadOnlyList<Diagnostic> said = [];
+            var joined = JoinedOf(sheet, made =>
+            {
+                using var trial = WarningLog.Trying();
+                fused = FusedOf([.. sheet.Faces.SelectMany(SlabsOf)]);
+                said = trial.Raised;
+                var agree = ThickenSheets.Agree(sheet, fused[0], made, amount, tolerance);
+                if (agree is null)
+                    sheet.Why = "its edges came out too open to compare";
+                return agree != false;
+            });
+            if (joined is { } better)
+                Put(sheet, better);
+            else if (fused is not null && sheet.Faces.Count == faces.Count)
+            {
+                foreach (var warning in said)
+                    WarningLog.Raise(warning);
+                newSolids = fused;
             }
         }
-        // Each face is thickened by itself, so where two meet at a corner it is left as the slabs leave it: said (decision 3669)
-        if (faces.Count > 1)
-            ThickenCorners.Warn(faces, [.. faces.Select(face =>
+        try
+        {
+            newSolids ??= Fused();
+            // A bend too slight to be a corner, under the tolerance, may leave slabs apart that the sheet as one doesn't
+            if (sheets.Exists(s => s.Corners.Count == 0) && newSolids.Sum(s => s.Solids().Count) > faces.Count - sheets.Sum(s => s.Faces.Count - 1))
             {
-                // The way Solid.ThickenCore turns the thickness, by the normal at the face's middle
-                var way = face.NormalAt(face.Center()).Dot(normalOverride ?? face.NormalAt()) < 0 ? -amount : amount;
-                return both ? new[] { way, -way } : [way];
-            })], tolerance);
-        if (newSolids.Count > 1)
-            newSolids = [FusedAfterSteps(newSolids[0], newSolids.Skip(1), newSolids)];
+                foreach (var sheet in sheets.Where(s => s.Corners.Count == 0))
+                    if (JoinedOf(sheet) is { } joined)
+                        Put(sheet, joined);
+                newSolids = Fused();
+            }
+        }
+        finally
+        {
+            // Said of a refusal too, as what is wrong with the slabs may be why
+            var unjoined = sheets.Where(s => s.Why is not null).SelectMany(s => s.Corners).ToHashSet();
+            ThickenCorners.Warn([.. corners.Where(c => unjoined.Contains(c) || !sheets.Exists(s => s.Corners.Contains(c)))],
+                                (sheets.Find(s => s.Why is not null && s.SlabsWrong) ?? sheets.Find(s => s.Why is not null))?.Why
+                                ?? (touching.Exists(corners.Contains) ? "they lie edge to edge there but share no edge" : "more than two of them share an edge"));
+            ThickenCorners.WarnOpposed(against);
+        }
         if (clean)
-            newSolids = [.. newSolids.Select(s => s.Clean())];
+            newSolids = [.. newSolids.Select(s => sheets.Exists(t => t.Cleaned is { } c && c.IsSame(s)) ? s : s.Clean())];
         // Each face is kept as one side of its solid, the far side generated from it and the walls from its edges: a record
         // that doesn't say where a face, edge or vertex went would call its kept self new, so it is dropped and Select.New
         // says it doesn't know (decision 2763). Thickened both ways, the face is inside and goes, so that is unknown too
@@ -916,5 +990,24 @@ public static partial class Operations
             (record, partial) = (null, record);
         // Everything thickened is the thickening's own, whatever its record says: the faces are consumed
         return (Part)new Part(newSolids).MadeBy(record, CreditRule.ConsumeAll, "Thicken", trust: TagTrust.Replaces, partial: partial);
+
+        static List<Shape> FusedOf(List<Shape> all) => all.Count > 1 ? [FusedAfterSteps(all[0], all.Skip(1), all)] : all;
+
+        List<Shape> Fused() => FusedOf([.. Enumerable.Range(0, faces.Count).SelectMany(i => whole[i] ?? SlabsOf(i))]);
+
+        // A face thickened by itself: its slab, or one each way
+        List<Shape> Slabs(Face face)
+        {
+            var faceNormal = normalOverride ?? face.NormalAt();
+            var made = new List<Shape>();
+            foreach (var sign in both ? new[] { 1, -1 } : [1])
+            {
+                var slab = Failures.Doing(() => "thicken", () => SolidExtensions.ThickenCore(face, amount, faceNormal * sign, tolerance));
+                // The walls, which the kernel's record says nothing of, told from what it does say (decision 2759), before a fuse
+                // or a clean-up takes away the edges they are told by (decision 77008)
+                made.Add(slab.History is { } kernels ? slab.MadeBy(kernels.NamingWalls([face], slab)) : slab);
+            }
+            return made;
+        }
     }
 }

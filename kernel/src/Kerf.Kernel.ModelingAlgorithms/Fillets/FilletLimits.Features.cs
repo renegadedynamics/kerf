@@ -48,14 +48,17 @@ internal static partial class FilletLimits
     {
         private IReadOnlyList<(Edge Edge, double Reach)>? _reaches;
 
+        // Whether it was made one kind of edge after the other (decision 88712), each of them asked what it took from the shape it was made on
+        public bool InTurn { get; init; }
+
         // Worked out where first wanted, inside WithFeatures' own checks: it measures, and can fail
         public IReadOnlyList<(Edge Edge, double Reach)> Reaches => _reaches ??= ReachesOf.Reaches();
     }
 
-    /// <summary>How strictly what a blend lost is judged (decision 81116).</summary>
+    /// <summary>How strictly what a blend lost is judged (decisions 81116 and 88401).</summary>
     internal enum Judged
     {
-        /// <summary>A constant radius, or a chamfer: by what stood on the part and is gone.</summary>
+        /// <summary>A constant radius, or a chamfer: refused where it took what isn't a blend's, or the whole of a thing past its edge's end.</summary>
         Constant,
 
         /// <summary>A radius to an end radius, which was built before the laws: as a constant one, and what else seems lost is said.</summary>
@@ -117,6 +120,7 @@ internal static partial class FilletLimits
         public bool Has(Shape face) => _faces.Contains(face);
 
         private readonly Dictionary<(Point3D At, double Tolerance), Containment> _known = [];
+        private readonly Dictionary<Shape, FaceSurfaceAdaptor> _surfaces = new(ShapeHasher.Instance);
 
         // Asked for the same point more than once, it's looked for once
         public Containment State(in Spot spot)
@@ -148,7 +152,10 @@ internal static partial class FilletLimits
         // classifier takes 10 ms a point on a part of many spline faces. False says nothing
         private bool OnOwnSurface(Face face, in Point3D at)
         {
-            var surface = new FaceSurfaceAdaptor(face);
+            if (!_surfaces.TryGetValue(face, out FaceSurfaceAdaptor? surface))
+            {
+                _surfaces[face] = surface = SurfaceOf(face);
+            }
             return IsElementary(surface) && Foot(surface, at, out Point2D uv, out _, out _) && OnSurface(face, uv);
         }
 
@@ -165,8 +172,77 @@ internal static partial class FilletLimits
             return false;
         }
 
+        // Whether the result has a face as it was but made again: with edges of the same ends and middles, and its surface through the same points
+        public bool Again(Face face)
+        {
+            _again ??= [.. shape.AllFaces().Select(static f => (f, Marks(f), SurfaceOf(f)))];
+            Point3D[] marks = Marks(face);
+            foreach ((Face own, Point3D[] others, FaceSurfaceAdaptor surface) in _again)
+            {
+                if (others.Length == marks.Length && marks.All(m => others.Any(o => Near(m, o)))
+                    && SpotsOn(face, new HashSet<Shape>(ShapeHasher.Instance)) is { Count: > 0 } spots && spots.All(s => Foot(surface, s.At, out Point2D uv, out Point3D foot, out _) && Near(s.At, foot)))
+                {
+                    return true;
+                }
+            }
+            return false;
+
+            static bool Near(in Point3D a, in Point3D b) => a.DistanceTo(b) <= 10 * Tolerance;
+
+            static Point3D[] Marks(Face face) => [.. face.AllEdges().Where(static e => !Tool.Degenerated(e)).SelectMany(static e =>
+            {
+                Tool.Range(e, out double first, out double last);
+                var curve = new EdgeCurveAdaptor(e);
+                return new[] { curve.Value(first), curve.Value((first + last) / 2), curve.Value(last) };
+            })];
+        }
+
+        private (Face Face, Point3D[] Marks, FaceSurfaceAdaptor Surface)[]? _again;
+
         // What the result has of a face
-        public IEnumerable<Face> Left(Face face) => Under(face, out Placement place).Where(f => f.At.Equals(place)).Select(static f => f.Face);
+        public IReadOnlyList<Face> Left(Face face)
+        {
+            if (!_left.TryGetValue(face, out Face[]? left))
+            {
+                left = [.. Under(face, out Placement place).Where(f => f.At.Equals(place)).Select(static f => f.Face)];
+                _left[face] = left = left.Length > 0 ? left : [.. Remade(face)];
+            }
+            return left;
+        }
+
+        private readonly Dictionary<Shape, Face[]> _left = new(ShapeHasher.Instance);
+
+        // The same where a feature was put back with its surfaces made again: a face through the same points, some of it in the face as it was (decision 88406)
+        private IEnumerable<Face> Remade(Face face)
+        {
+            FaceSurfaceAdaptor surface = SurfaceOf(face);
+            Lazy<FClass2d> inside = new(() => new FClass2d(ShapeCasts.Face(face.Oriented(Orientation.Forward)), 1e-9), LazyThreadSafetyMode.None);
+            _spots ??= [.. shape.AllFaces().Select(static f => (f, SurfaceOf(f).GetType(), new Lazy<List<Spot>?>(() => SpotsOn(f, new HashSet<Shape>(ShapeHasher.Instance)), LazyThreadSafetyMode.None)))];
+            foreach ((Face own, SurfaceKind kind, Lazy<List<Spot>?> spots) in _spots)
+            {
+                if (kind == surface.GetType() && spots.Value is { Count: > 0 } on && Within(on))
+                {
+                    yield return own;
+                }
+            }
+
+            // The first point off the surface settles most
+            bool Within(List<Spot> on)
+            {
+                bool within = false;
+                foreach (Spot spot in on)
+                {
+                    if (!Foot(surface, spot.At, out Point2D uv, out Point3D foot, out _) || foot.DistanceTo(spot.At) > 10 * Tolerance)
+                    {
+                        return false;
+                    }
+                    within = within || inside.Value.Perform(uv) == Containment.In;
+                }
+                return within;
+            }
+        }
+
+        private (Face Face, SurfaceKind Kind, Lazy<List<Spot>?> Spots)[]? _spots;
 
         // The faces in the same surface
         private List<(Face Face, Placement At, Lazy<FClass2d> Inside)> Under(Face face, out Placement place)
@@ -272,7 +348,9 @@ internal static partial class FilletLimits
     private static Diagnostic? Wrong(Shape shape, ShapeWithHistory<Shape> made, Asked blend, bool region, bool rebuilt, HashSet<Shape> proved, out Diagnostic? over)
     {
         over = null;
-        return StoodAndGone(shape, made, blend, rebuilt) ?? (blend.By == Judged.Constant ? null : NotTheBlends(shape, made, blend, proved, out over))
+        var there = new Made(made.Shape);
+        var neighbours = new Neighbours(shape);
+        return StoodAndGone(shape, made, there, neighbours, blend, rebuilt) ?? (blend.InTurn && !rebuilt ? null : NotTheBlends(shape, made, there, neighbours, blend, proved, out over))
             ?? (region ? null : Climbed(shape, made.Shape, blend)) ?? OpenAtFoot(shape, made.Shape, blend);
     }
 
@@ -455,15 +533,13 @@ internal static partial class FilletLimits
     /// round takes from under that face; or on any other face, as the end of a chain, with a part of it outside the corner each edge blended takes
     /// (<see cref="StandsOut"/>, decision 81116). Null where nothing was removed, at the cost of a lookup a face.
     /// </summary>
-    private static Diagnostic? StoodAndGone(Shape shape, ShapeWithHistory<Shape> result, Asked blend, bool rebuilt)
+    private static Diagnostic? StoodAndGone(Shape shape, ShapeWithHistory<Shape> result, Made made, Neighbours neighbours, Asked blend, bool rebuilt)
     {
-        var made = new Made(result.Shape);
         var gone = new HashSet<Shape>(shape.AllFaces().Where(f => !made.Has(f) && (result.History.IsRemoved(f) || (rebuilt && result.History.Modified(f).Count == 0))).Select(static f => (Shape)f), ShapeHasher.Instance);
         if (gone.Count == 0)
         {
             return null;
         }
-        var neighbours = new Neighbours(shape);
         var beside = new HashSet<Shape>(blend.Reaches.SelectMany(r => neighbours.Faces(r.Edge)).Select(static f => (Shape)f), ShapeHasher.Instance);
         (Edge Edge, double Reach, int Turn)[]? turns = null;
         foreach (Face face in shape.AllFaces().Where(f => gone.Contains(f) && !beside.Contains(f)))
@@ -506,7 +582,7 @@ internal static partial class FilletLimits
 
         Diagnostic Gone(Face face, in Point3D at, string what) =>
             Diagnostic.Error(FilletDiagnostics.ReachesFeature,
-                $"{Start(blend)}: {what} at {At(at)} would be left with part or all of its foot gone. A smaller {SizeName(blend)} may keep clear of it.")
+                $"{Start(blend)}: {what} at {At(at)} would be left with part or all of its foot gone.{KeepsClear(blend, at)}")
                 .WithShapes([.. blend.Edges.Select(static e => (Shape)e), face]);
 
         // Where the face stood on one beside the edges, if it did: at a concave edge, or as part of something that stands there
@@ -593,7 +669,7 @@ internal static partial class FilletLimits
                     if (made.State(new Spot(edge, at, Math.Max(Tolerance, Tool.Tolerance(edge)))) == Containment.Out)
                     {
                         return Diagnostic.Error(FilletDiagnostics.ReachesFeature,
-                            $"{Start(blend)}: the one standing on it at {At(at)} would be left with part or all of its foot gone. A smaller {SizeName(blend)} may keep clear of it.")
+                            $"{Start(blend)}: the one standing on it at {At(at)} would be left with part or all of its foot gone.{KeepsClear(blend, at)}")
                             .WithShapes([.. blend.Edges.Select(static e => (Shape)e), support]);
                     }
                 }
@@ -638,6 +714,19 @@ internal static partial class FilletLimits
         new BrepBuilder().MakeVertex(ref vertex, at, Tolerance);
         var distance = new DistanceShapeShape(vertex, edge);
         return distance.IsDone ? distance.Value() : 0;
+    }
+
+    // Nothing keeps clear of what comes to the edge itself
+    private static string KeepsClear(Asked blend, in Point3D at)
+    {
+        foreach ((Edge edge, _) in blend.Reaches)
+        {
+            if (Distance(at, edge) <= 10 * Tolerance)
+            {
+                return "";
+            }
+        }
+        return $" A smaller {SizeName(blend)} may keep clear of it.";
     }
 
     private static string SizeName(Asked blend) => blend.What == "fillet" ? "radius" : "length";
@@ -892,7 +981,7 @@ internal static partial class FilletLimits
         Face face = ShapeCasts.Face(given.Oriented(Orientation.Forward));
         var spots = new List<Spot>();
         double tolerance = Math.Max(Tolerance, Tool.Tolerance(face));
-        var surface = new FaceSurfaceAdaptor(face);
+        var surface = SurfaceOf(face);
         BrepTools.UVBounds(face, out double u1, out double u2, out double v1, out double v2);
         var inside = new Kerf.Engine.Topology.Adaptors.FClass2d(face, 1e-9);
         for (int i = 0; i < SpotsAcross; i++)
@@ -1242,7 +1331,7 @@ internal static partial class FilletLimits
             ? $"and the {blend.What} {Overlapping}" : "would be left with part or all of its foot gone");
         bool known = limit is { } l && double.IsFinite(l) && l > Tolerance;
         // Above it a round can still build, its ball resting against the foot of what stands there (decisions 3186 and 86105)
-        said += !known ? $". A smaller {size} may keep clear of it."
+        said += !known ? $".{(limit is not <= Tolerance ? KeepsClear(blend, at) : "")}"
             : overlaps ? $". A {size} under {limit:G6} keeps clear of it."
             : blend.What == "fillet" && nearest.Stands ? $". A {size} under {limit:G6} keeps clear of it; one above that may still build where the round can rest against its foot."
             : $". A {size} under {limit:G6} keeps clear of it.";
