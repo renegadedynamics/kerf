@@ -1302,9 +1302,12 @@ public static class FilletOperations
                     given.Max(static s => Math.Max(s.Distance, s.SecondDistance ?? 0.0)), "chamfer", FilletLimits.Judged.Constant,
                     (plain, face, volume) => Chamfered(plain, [.. given.Select(s => s.ReferenceFace is { } own ? s with { ReferenceFace = face(own) } : s)],
                                                [.. faces.Select(face)], static () => { }, volume),
-                    outcome => EngineOperation.Run<Shape>(_ => outcome, ChamferFailureDefault, progress, cancellationToken, "The chamfer's result",
-                        made => Validity.ToleranceProblem(made, ToleranceLimit(solid, given.Max(static s => Math.Max(s.Distance, s.SecondDistance ?? 0.0))), "The chamfer's result")
-                                ?? EdgeCrossings.Problem(solid, made, "The chamfer's result", FilletDiagnostics.SelfIntersecting, () => FilletLimits.ChamferReaches(solid, given, options)))), cut);
+                    outcome => Checked(given, outcome)), cut);
+
+            Result<ShapeWithHistory<Shape>> Checked(EdgeChamfer[] given, EngineOutcome outcome) =>
+                EngineOperation.Run<Shape>(_ => outcome, ChamferFailureDefault, progress, cancellationToken, "The chamfer's result",
+                    made => Validity.ToleranceProblem(made, ToleranceLimit(solid, given.Max(static s => Math.Max(s.Distance, s.SecondDistance ?? 0.0))), "The chamfer's result")
+                            ?? EdgeCrossings.Problem(solid, made, "The chamfer's result", FilletDiagnostics.SelfIntersecting, () => FilletLimits.ChamferReaches(solid, given, options)));
 
             // Refused, as where it uses up a face beside it at a corner: cut as the region it takes, where that's proved, or refused with the most that fits (lane
             // CRN; decisions 89601 and 89604)

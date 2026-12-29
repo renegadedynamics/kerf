@@ -64,9 +64,15 @@ public class ChamferRegionTests
     {
         Result<ShapeWithHistory<Shape>> past = shape.Chamfer(edges, length);
         Assert.True(past.IsFailure);
-        Assert.Equal(FilletDiagnostics.TooLarge, past.Error!.Code);
-        Assert.True(past.Error.TryGetValue(DiagnosticValue.Limit, out double limit));
-        Assert.Equal(fits, limit, 1e-7);
+
+        // The most that fits is looked for on one edge only: on several a try costs too much (89604)
+        double limit = fits;
+        if (edges.Length == 1 || past.Error!.Code == FilletDiagnostics.TooLarge)
+        {
+            Assert.Equal(FilletDiagnostics.TooLarge, past.Error!.Code);
+            Assert.True(past.Error.TryGetValue(DiagnosticValue.Limit, out limit));
+            Assert.Equal(fits, limit, 1e-7);
+        }
         Assert.True(shape.Chamfer(edges, limit).IsSuccess);
     }
 
