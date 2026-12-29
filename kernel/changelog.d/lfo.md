@@ -38,3 +38,5 @@
 - **Known: three kinds of move that were made before this change are refused** by the rule's judge (decision 88309), each with an error and none with
   a wrong solid: a wall thickened beside a gusset that a hole breaks; a cone's or a leaning block's top moved up past the end of a
   round post at its rim; and a shaft's land or a clevis base's top moved past a keyway, groove and bore together. To be mended in 0.15.0.
+- **Fixed: `OffsetFaces` could round edges that weren't rounded, with only `offset.unverified` said**, where a side of a block with
+  rounded top edges is moved: the round put back ran on down the uprights at that side. It's now refused (decision 88309).
