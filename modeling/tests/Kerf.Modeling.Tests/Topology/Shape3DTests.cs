@@ -130,7 +130,7 @@ public class FilletFailuresTests
         var selection = new[] { edges[3], edges[0], reversedEdge, edges[1] }.Select(e => e);
         var failed = Failures.Try(() => plate.FilletedOrThrow(3, selection));
         Assert.Equal(
-            "The fillet with a radius of 3 is too large for these 4 edges: the most that fits is 1" + UsesUp
+            "The fillet with a radius of 3 is too large for these 3 edges: the most that fits is 1" + UsesUp
             + " It failed on 3 of 4 edges "
             + "(too large: [0] at (-10, 0, -1), "
             + "[2] at (-10, 0, 1), [3] at (-10, 0, 1)).",

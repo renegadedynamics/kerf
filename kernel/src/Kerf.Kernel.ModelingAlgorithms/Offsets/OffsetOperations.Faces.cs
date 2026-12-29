@@ -30,7 +30,7 @@ public static partial class OffsetOperations
         /// one other face) keeps its radius: it's taken off, the faces moved, and the edge left rounded again. A face that meets a
         /// moved one tangentially and isn't such a round is refused, as is a result that isn't one valid solid, a moved face that
         /// isn't at <paramref name="distance"/> from where it was, a volume the moved faces' areas don't account for, or a round
-        /// the fillet can't put back (past both its faces' ends); each says which. A round past one face's end is put back as
+        /// the fillet can't put back; each says which. A round past one face's end, or both, is put back as
         /// the fillet builds it there, with the fillet's warning, <c>fillet.past-face-end</c>. Faces that then
         /// cross or touch one they didn't before, or another of the shape's solids, are refused with
         /// <see cref="OffsetDiagnostics.FacesMeet"/> (a pocket's floor moved through the bottom makes no hole), with how far they can
