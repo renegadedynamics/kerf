@@ -1,6 +1,7 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using System.Globalization;
+using Kerf.Engine.Foundation;
 using Kerf.Engine.Topology.Adaptors;
 using Kerf.Geometry;
 using Kerf.Measurement;
@@ -182,6 +183,12 @@ public static class OffsetVolumes
         if (!double.IsFinite(after) || after < -margin)
         {
             return Wrong(what, FormattableString.Invariant($"its volume is {after:G4}"));
+        }
+
+        // Nothing is left of it, and what was made is its faces laid on each other (decision 89310)
+        if (distance < 0 && !isWall && after <= margin && after <= Precision.Confusion() * result.IntegrateAreaOrThrow(AreaForTheBound))
+        {
+            return Wrong(what, FormattableString.Invariant($"it holds nothing: its volume is {after:G4}"));
         }
 
         if (distance < 0 && after > before + margin)
