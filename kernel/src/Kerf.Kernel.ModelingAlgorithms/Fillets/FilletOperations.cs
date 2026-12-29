@@ -512,7 +512,7 @@ public static class FilletOperations
                             return OnShape(plain, again, new FilletLimits.Settled(), ref plainCut, volume, asking: true);
                         },
                         outcome => EngineOperation.Run<Shape>(_ => outcome, Failure, progress, cancellationToken, "The fillet's result",
-                                                              made => FilletChecks(solid, given, laws.Laws.Chains, made))), cut);
+                                                              made => FilletChecks(solid, given, laws.Laws.Chains, made))) { InTurn = laws.OneByOne }, cut);
 
                 // A law that doesn't fit, and not for a hole that is cut through its round: said again with a scale that has been built (decision 81118)
                 return !asking && FilletLimits.SaysScale(held) ? OnShape(solid, given, new FilletLimits.Settled(), ref cut) : held;

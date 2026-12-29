@@ -71,7 +71,8 @@ internal sealed partial class ImpImpIntersection
                                         in SurfaceQuadric quad1,
                                         in SurfaceQuadric quad2,
                                         bool onFirst,
-                                        double tolArc)
+                                        double tolArc,
+                                        int most)
     {
         int i, j, k;
         int nbedg = listedg.Length();
@@ -222,6 +223,7 @@ internal sealed partial class ImpImpIntersection
                 }
             }
 
+            rline.MostVertices = most;
             if (dofirst || dolast)
             {
                 nblines = slin.Length();

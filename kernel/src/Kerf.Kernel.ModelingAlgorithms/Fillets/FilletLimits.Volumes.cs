@@ -242,7 +242,9 @@ internal static partial class FilletLimits
     /// The spans are the splines' own, however smooth they are at their knots (decision 3508).
     /// Sampling, not a proof: but a misreading can only narrow a bound (a right result refused, aloud), and 0 is always
     /// the safe answer (the edge then bounds both ways, as before decision 3579).</summary>
-    internal static int Turn(Neighbours neighbours, Edge edge)
+    internal static int Turn(Neighbours neighbours, Edge edge) => neighbours.Turn(edge);
+
+    private static int TurnOf(Neighbours neighbours, Edge edge)
     {
         IReadOnlyList<Face> faces = neighbours.Faces(edge);
         if (faces.Count != 2 || faces[0].IsSame(faces[1]) || Tool.Degenerated(edge))
