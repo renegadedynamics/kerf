@@ -17,7 +17,11 @@
   that stands out of them stays. Where a feature could go as well as stay, the call fails and says both readings.
 - **`OffsetFaces` and `Draft` warn where the result is what was asked for and may not be what was meant** (kernel decision 88309):
   `offset.through-wall` where a face goes right through its own wall and opens the pocket behind it, `offset.cut-level` where the
-  faces go past the top of a rib or step that wasn't picked and cut it level.
+  faces go past the top of a rib or step that wasn't picked and cut it level. `Draft` also warns with `offset.left-hanging` where a
+  face goes in under a step or pad that wasn't picked and leaves it hanging over a new underside (kernel decision 88302); pick its
+  faces too, or draft less far.
+- **A cone's `Draft` about a neutral plane beyond the cone's apex is refused** (`modeling.draft-failed`; kernel decision 88302): take a
+  plane that crosses the cone on the face's own side of the apex.
 - **`Draft` of all the pieces of a split round face is built** (kernel decision 88309): a rod's or a tube's side divided by `SplitFaces`,
   every piece drafted together, was refused (`modeling.draft-failed`). The pieces are now drafted as one face: the part is the same as
   the whole face drafted, and the split is gone. To keep the pieces, draft first and split after. All the pieces of a flat face together

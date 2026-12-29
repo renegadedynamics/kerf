@@ -5748,6 +5748,7 @@ Kerf.Offsets.OffsetDiagnostics.Incomplete			diagnostic	code offset.incomplete; n
 Kerf.Offsets.OffsetDiagnostics.InvalidShellCount			diagnostic	R1: new property for the inline code offset.invalid-shell-count
 Kerf.Offsets.OffsetDiagnostics.JoinChanged			diagnostic	code offset.join-changed; was Kerf.Offsets.OffsetOperations.JoinChanged
 Kerf.Offsets.OffsetDiagnostics.JoinRefused			diagnostic	code offset.join-refused; was Kerf.Offsets.OffsetOperations.JoinRefused
+Kerf.Offsets.OffsetDiagnostics.LeftHanging			diagnostic	code offset.left-hanging; new in 0.14.0 (decision 88302); the name is provisional
 Kerf.Offsets.OffsetDiagnostics.MiterNotStraight			diagnostic	code offset.miter-not-straight; was Kerf.Offsets.OffsetOperations.MitreNotStraight
 Kerf.Offsets.OffsetDiagnostics.MixedConnectivity			diagnostic	R1: new property for the inline code offset.mixed-connectivity
 Kerf.Offsets.OffsetDiagnostics.NonClosedShell			diagnostic	R1: new property for the inline code offset.non-closed-shell

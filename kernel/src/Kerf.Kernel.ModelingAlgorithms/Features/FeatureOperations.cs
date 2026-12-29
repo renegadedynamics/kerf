@@ -150,16 +150,17 @@ public static class FeatureOperations
         Solid[] solids = [.. s.AllSolids()], after = [.. done.Shape.AllSolids()];
         // (judged as the other way's is: decision 88309)
         var opened = new List<(Face Face, Point3D At)>();
+        var hung = new List<(Face Face, Point3D At)>();
         for (int i = 0; solids.Length == after.Length && i < after.Length; i++)
         {
             (Face, Surface)[] own = [.. turned.Where(t => solids[i].AllFaces().Any(f => f.IsSame(t.Face)))];
-            if (own.Length > 0 && MovedThrough.Judged(solids[i], after[i], own, pull, opened) is { } ledge)
+            if (own.Length > 0 && MovedThrough.Judged(solids[i], after[i], own, pull, opened, hung: hung) is { } ledge)
             {
                 return Result<ShapeWithHistory<Shape>>.Failure([Diagnostic.Error(FeatureDiagnostics.DraftFaceFailed, $"The draft couldn't be built: {ledge}.").WithShapes(own.Select(static t => (Shape)t.Item1))]);
             }
         }
         // (a drafted face that went right through its wall: given, and said)
-        made = opened.Count == 0 ? made : Result<ShapeWithHistory<Shape>>.Success(made.Value, [.. made.Diagnostics, .. OffsetDiagnostics.Said(opened, f => turned.Any(t => t.Face.IsSame(f)), "A drafted face")]);
+        made = opened.Count + hung.Count == 0 ? made : Result<ShapeWithHistory<Shape>>.Success(made.Value, [.. made.Diagnostics, .. OffsetDiagnostics.Said(opened, f => turned.Any(t => t.Face.IsSame(f)), "A drafted face", hung)]);
         for (int i = 0; i < after.Length; i++)
         {
             Face[] now = [.. after[i].AllFaces()];
@@ -235,6 +236,44 @@ public static class FeatureOperations
     }
 
     // The one solid a shape is, itself or in a compound with nothing else
+    // A face on a cone whose surface the neutral plane meets only on the other side of the apex: the plane crosses the cone's axis beyond the apex,
+    // as seen from the face. The circle a draft turns the face about is then on the cone's other half, and two cones go through it at the angle
+    // asked, one that widens straight from the circle and one that comes to a point of its own between: a pit whose floor is above its cone's apex,
+    // drafted about a plane 4 below the apex, came with its floor 4.6 in radius for 1.33 the other way, with nothing said. Refused, having no one
+    // answer. A plane through the apex itself, or along the axis, is left to the draft
+    private static Face? BeyondApex(IEnumerable<Face> faces, in Plane3D neutral)
+    {
+        foreach (Face face in faces)
+        {
+            Surface? surface = Tool.Surface(face);
+            while (surface is TrimmedSurface trimmed)
+            {
+                surface = trimmed.BasisSurface;
+            }
+            if (surface is not ConicalSurface cone)
+            {
+                continue;
+            }
+            Point3D apex = cone.Apex;
+            var axis = new Vector3D(cone.Axis.Direction);
+            // (the face's side of the apex: by its corner furthest from the apex along the axis)
+            double side = 0;
+            foreach (Vertex corner in face.AllVertices())
+            {
+                if (new Vector3D(apex, Tool.Pnt(corner)).Dot(axis) is var along && Math.Abs(along) > Math.Abs(side))
+                {
+                    side = along;
+                }
+            }
+            double across = axis.Dot(new Vector3D(neutral.Axis.Direction)) * Math.Sign(side), from = neutral.SignedDistanceTo(apex);
+            if (side != 0 && Math.Abs(across) > 1e-9 && Math.Abs(from) > Tolerances.Linear && -from / across < 0)
+            {
+                return face;
+            }
+        }
+        return null;
+    }
+
     private static Solid? OnlySolid(Shape s) => s.AllSolids() is [var solid] && s.AllVertices().Length == solid.AllVertices().Length && s.AllEdges().Length == solid.AllEdges().Length
                                                 && s.AllFaces().Length == solid.AllFaces().Length ? solid : null;
 
@@ -288,7 +327,7 @@ public static class FeatureOperations
             }
             MovedThrough.Outcome made = MovedThrough.Within(budget, () => MovedThrough.ByCells(s, turned, pull: new Vector3D(pullDirection)));
             return made is { Solid: { } solid, History: { } history }
-                ? new EngineOutcome(true, () => solid, history, Warnings: [.. OffsetDiagnostics.Said(made.Opened ?? [], f => turned.Any(t => t.Face.IsSame(f)), "A drafted face")])
+                ? new EngineOutcome(true, () => solid, history, Warnings: [.. OffsetDiagnostics.Said(made.Opened ?? [], f => turned.Any(t => t.Face.IsSame(f)), "A drafted face", made.Hung)])
                 : new EngineOutcome(false, static () => default, Failure: Diagnostic.Error(FeatureDiagnostics.DraftFaceFailed, $"{made.Why}"));
         }, Failure, checkedAs: "The draft's result", alsoCheck: result => FeatureVolumes.DraftProblem(s, result, turned));
     }
@@ -332,6 +371,12 @@ public static class FeatureOperations
             MakerOutcome.Valid(pullDirection, nameof(pullDirection));
             (Face Face, double Angle)[] list = [.. faces];
             Own(s, list.Select(p => p.Face), nameof(faces));
+            if (BeyondApex(list.Select(static p => p.Face), neutralPlane) is { } cone)
+            {
+                return Result<ShapeWithHistory<Shape>>.Failure([Diagnostic.Error(FeatureDiagnostics.DraftFaceFailed,
+                    "The draft couldn't be built: the neutral plane meets the cone of a face to be drafted beyond the cone's apex, on the far side from the face, "
+                    + "so there is no one circle to turn the face about. Take a neutral plane that crosses the cone on the face's own side of the apex.").WithShapes([(Shape)cone])]);
+            }
             // The joints of sides in bands stay in their planes; where that doesn't build, OCCT's way with them (decision 86407)
             (Result<ShapeWithHistory<Shape>> made, DraftAngle? done) = Drafted(s, list, pullDirection, neutralPlane, keepsJoints: true);
             if (made.IsFailure && done?.HasJoints == true)

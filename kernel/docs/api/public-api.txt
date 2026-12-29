@@ -3189,6 +3189,7 @@ public static class Kerf.Offsets.OffsetDiagnostics
   public static DiagnosticCode ComputationFailed { get; }
   public static DiagnosticCode ConeApex { get; }
   public static DiagnosticCode CrossesItself { get; }
+  public static DiagnosticCode CutLevel { get; }
   public static DiagnosticCode FaceLeftOut { get; }
   public static DiagnosticCode FacesMeet { get; }
   public static DiagnosticCode Failed { get; }
@@ -3196,6 +3197,7 @@ public static class Kerf.Offsets.OffsetDiagnostics
   public static DiagnosticCode InvalidShellCount { get; }
   public static DiagnosticCode JoinChanged { get; }
   public static DiagnosticCode JoinRefused { get; }
+  public static DiagnosticCode LeftHanging { get; }
   public static DiagnosticCode MiterNotStraight { get; }
   public static DiagnosticCode MixedConnectivity { get; }
   public static DiagnosticCode NonClosedShell { get; }
@@ -3206,6 +3208,7 @@ public static class Kerf.Offsets.OffsetDiagnostics
   public static DiagnosticCode NullOffset { get; }
   public static DiagnosticCode Scaled { get; }
   public static DiagnosticCode ShellOpen { get; }
+  public static DiagnosticCode ThroughWall { get; }
   public static DiagnosticCode ToleranceGrown { get; }
   public static DiagnosticCode TooLarge { get; }
   public static DiagnosticCode Unverified { get; }

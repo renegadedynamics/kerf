@@ -1,0 +1,156 @@
+// Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
+
+using Kerf.Construction;
+using Kerf.Booleans;
+using Kerf.Features;
+using Kerf.Geometry;
+using Kerf.Healing;
+using Kerf.Measurement;
+using Kerf.Offsets;
+using Kerf.Topology;
+
+namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepOffset;
+
+/// <summary>
+/// The rows of the sweeps that were made where 0.13.1 refused and differ from a part built anew from its primitives (decisions 88302 and 88309),
+/// one of each kind that needed something: a draft with no one answer, refused; a draft that leaves something hanging over, said; and a move that
+/// carries on what the solid shows where the primitives know more. Volumes by hand.
+/// </summary>
+public class FacesThroughReferenceRowsTests
+{
+    private static double Volume(Shape s) => s.IntegrateVolume(new MassOptions { Tolerance = 1e-10 }).Value;
+
+    private static Shape Box(double x0, double y0, double z0, double x1, double y1, double z1) => Solid.Box(new Point3D(x0, y0, z0), new Point3D(x1, y1, z1)).Value.Shape;
+
+    private static Shape One(Shape s) => s.Simplify().Value.Shape.AllSolids().Single();
+
+    // A block 20 by 20 by 10 with a pit in its top: a cone 1 in radius at its floor, 6 up, and 3 at the top, 10 up, so its apex is at 4
+    private static Shape Pitted() => Box(-10, -10, 0, 10, 10, 10).Cut(Solid.Cone(1, 3, 4, new Frame3D(new Point3D(0, 0, 6), Direction3D.UnitZ)).Value.Shape).Value.Shape;
+
+    private static Face[] Side(Shape s) => [.. s.AllFaces().Where(static f => f.TryGetSurface(out Surface? own) && own is ConicalSurface)];
+
+    // The neutral plane at 2 is below the pit's apex at 4: it meets the cone only on its other half, in a circle of radius 1. Two cones go through that
+    // circle at 10 degrees to the pull, one widening straight up from it and one coming to a point of its own between; a pit of the sweeps was given
+    // the first, 286 of volume from the second, with nothing said (near nb 292.3). Refused
+    [Fact]
+    public void A_pits_cone_drafted_about_a_plane_beyond_its_apex_is_refused()
+    {
+        Shape part = Pitted();
+        Result<ShapeWithHistory<Shape>> made = part.Draft(Side(part), Direction3D.UnitZ, Angle.FromDegrees(10), new Plane3D(new Point3D(0, 0, 2), Direction3D.UnitZ));
+        Assert.True(made.IsFailure, made.IsFailure ? "" : $"made {Volume(made.Value.Shape)}");
+        Assert.Equal(FeatureDiagnostics.DraftFaceFailed, made.Error!.Code);
+        Assert.Contains("beyond the cone's apex", made.Error!.Message, StringComparison.Ordinal);
+        Assert.Contains("on the face's own side of the apex", made.Error!.Message, StringComparison.Ordinal);
+    }
+
+    // About the top, where the pit is 3 in radius, the same draft has one answer: the cone through that circle at 10 degrees to the pull, 3 - 4 tan 10
+    // in radius at the floor. The pit is then a frustum 4 high between that radius and 3
+    [Fact]
+    public void A_pits_cone_drafted_about_a_plane_on_its_own_side_of_the_apex_is_the_cone_through_its_circle_there()
+    {
+        Shape part = Pitted();
+        Result<ShapeWithHistory<Shape>> made = part.Draft(Side(part), Direction3D.UnitZ, Angle.FromDegrees(10), new Plane3D(new Point3D(0, 0, 10), Direction3D.UnitZ));
+        Assert.True(made.IsSuccess, made.IsFailure ? made.Error!.Message : "");
+        double floor = 3 - 4 * Math.Tan(10 * Math.PI / 180), pit = Math.PI * 4 / 3 * (9 + 3 * floor + floor * floor);
+        Assert.True(made.Value.Shape.Validate().IsValid);
+        Assert.Equal(4000 - pit, Volume(made.Value.Shape), 6);
+    }
+
+    // A block 40 by 30 by 20 whose side at x = 20 has a step cut in its top: 2 deep, back to x = 18
+    private static Shape Stepped() => One(Box(-20, -15, -10, 20, 15, 10).Cut(Box(18, -20, 8, 30, 20, 30)).Value.Shape);
+
+    private static Face[] At(Shape s, Func<Point3D, double> off) => [.. s.AllFaces().Where(f => f.TryGetSurface(out Surface? own) && own is PlaneSurface && f.AllVertices().All(v => Math.Abs(off(v.Point)) < 1e-6))];
+
+    // The side below the step drafted 10 degrees about the bottom comes to x = 20 - 18 tan 10 = 16.83 at the step's level, 1.17 in under the block
+    // above, whose riser is at 18. Three solids could be meant: the side leant all the way up (the riser gone), the riser carried down to meet it, or
+    // the side leant as far as the step with the block left hanging over it. Kerf gives the last (decision 88302), and now says so: `ends` 108 and 374
+    // of the sweeps came with nothing said, 131 and 13 of volume from the first.
+    // Volume: below the step the block is 40 - (z + 10) tan 10 wide, over 18 of height, so 30 (40 * 18 - 162 tan 10); above it 38 by 2 by 30
+    [Fact]
+    public void A_side_drafted_in_under_a_step_leaves_it_hanging_and_says_so()
+    {
+        Shape part = Stepped();
+        double tan = Math.Tan(10 * Math.PI / 180);
+        Result<ShapeWithHistory<Shape>> made = part.Draft(At(part, static p => p.X - 20), Direction3D.UnitZ, Angle.FromDegrees(10), new Plane3D(new Point3D(0, 0, -10), Direction3D.UnitZ));
+        Assert.True(made.IsSuccess, made.IsFailure ? made.Error!.Message : "");
+        Assert.True(made.Value.Shape.Validate().IsValid);
+        Assert.Equal(30 * (40 * 18 - 162 * tan) + 38 * 2 * 30, Volume(made.Value.Shape), 6);
+        Diagnostic said = Assert.Single(made.Diagnostics);
+        Assert.Equal(OffsetDiagnostics.LeftHanging, said.Code);
+        Assert.Contains("left it hanging over a new underside", said.Message, StringComparison.Ordinal);
+        // (both pieces of the advice work here, in the two tests below, and on `ends` 108 and 374: with the riser picked too 22479.699 and
+        // 23438.650, with 6.23 and 3.31 degrees 23301.158 and 23588.372, each the volume built anew, valid, and nothing said)
+        Assert.Contains("pick its faces too, or draft less far", said.Message, StringComparison.Ordinal);
+        // (it names the step's floor: the face beside the drafted one in whose plane the new underside lies)
+        Shape named = Assert.Single(said.Shapes);
+        Assert.True(named.IsSame(Assert.Single(At(part, static p => p.Z - 8))));
+    }
+
+    // Drafted less far, 5 degrees, the side stops short of the riser (20 - 18 tan 5 = 18.43): nothing hangs, and nothing is said
+    [Fact]
+    public void A_side_drafted_less_far_than_the_step_is_said_nothing_of()
+    {
+        Shape part = Stepped();
+        double tan = Math.Tan(5 * Math.PI / 180);
+        Result<ShapeWithHistory<Shape>> made = part.Draft(At(part, static p => p.X - 20), Direction3D.UnitZ, Angle.FromDegrees(5), new Plane3D(new Point3D(0, 0, -10), Direction3D.UnitZ));
+        Assert.True(made.IsSuccess, made.IsFailure ? made.Error!.Message : "");
+        Assert.Equal(30 * (40 * 18 - 162 * tan) + 38 * 2 * 30, Volume(made.Value.Shape), 6);
+        Assert.Empty(made.Diagnostics);
+    }
+
+    // The riser picked too, both drafted 10 degrees about the bottom: each leans about its own line in the neutral plane, so the riser comes to
+    // x = 18 - (z + 10) tan 10, 14.83 at the step's level, behind the side's top at 16.83. Nothing hangs and nothing is said: this is the way to have
+    // the block above lean with the side. Volume: the side's part as before, and above the step 30 * (2 * 38 - 38 tan 10)
+    [Fact]
+    public void A_side_and_the_riser_above_it_drafted_together_hang_nothing()
+    {
+        Shape part = Stepped();
+        double tan = Math.Tan(10 * Math.PI / 180);
+        Face[] both = [.. At(part, static p => p.X - 20), .. At(part, static p => p.X - 18)];
+        Result<ShapeWithHistory<Shape>> made = part.Draft(both, Direction3D.UnitZ, Angle.FromDegrees(10), new Plane3D(new Point3D(0, 0, -10), Direction3D.UnitZ));
+        Assert.True(made.IsSuccess, made.IsFailure ? made.Error!.Message : "");
+        Assert.True(made.Value.Shape.Validate().IsValid);
+        Assert.Equal(30 * (40 * 18 - 162 * tan) + 30 * (2 * 38 - 38 * tan), Volume(made.Value.Shape), 6);
+        Assert.Empty(made.Diagnostics);
+    }
+
+    // A drum 12.289 in radius with a pin along x through its side, 0.956 in radius, its axis at y = 0.938, z = 5.544, its end at x = 17.145; then the
+    // rim chamfered by the plane x + z = 18.541, which also cuts the pin off: the pin ends in a slanted face in the chamfer's plane
+    // (the sweep row's own dimensions)
+    private const double Drum = 12.289480839059447, Pin = 0.9562944583577544, Height = 5.543591653512223, End = 17.144781411925695, Chamfer = 18.540529890936114,
+                         By = (25.51217438688742 - Chamfer) / 1.4142135623730951;
+
+    private static Shape Pinned(bool chamfered)
+    {
+        Shape drum = Solid.Cylinder(Drum, 2 * 9.263810654759318, new Frame3D(new Point3D(0, 0, -9.263810654759318), Direction3D.UnitZ)).Value.Shape;
+        Shape pin = Solid.Cylinder(Pin, End, new Frame3D(new Point3D(0, 0.9377730916895777, Height), Direction3D.UnitX)).Value.Shape;
+        Shape both = drum.Fuse(pin).Value.Shape;
+        if (!chamfered)
+        {
+            return One(both);
+        }
+        // (all that lies past the plane, as the sweep's own tool has it: a slab 300 thick and 600 long and wide)
+        double o = Chamfer / 2, h = 300 / Math.Sqrt(2);
+        Shape corner = Face.FromWire(Wire.Polygon([new Point3D(o - h, -300, o + h), new Point3D(o + h, -300, o - h), new Point3D(o + 2 * h, -300, o), new Point3D(o, -300, o + 2 * h)], closed: true).Value).Value.Extrude(new Vector3D(0, 600, 0)).Value.Shape;
+        return One(both.Cut(corner).Value.Shape);
+    }
+
+    // The chamfer moved out 4.93, past the drum's rim: the drum is whole again, and the pin, which the solid shows only as far as the chamfer, is
+    // carried on to the moved plane, x + z = 18.541 + 4.93 sqrt 2, which its axis meets at x = 12.997 + 4.93 sqrt 2 = 19.97. A part built anew from
+    // the primitives would end the pin at 17.145, where it ended before the chamfer cut it: nothing of the solid tells of that end, and Kerf doesn't
+    // give it (near nb 508.2 of the sweeps: 8813.158 for the primitives' 8805.045).
+    // Volume: the drum and the pin as far as 17.145, and a pin cut aslant, which holds what it would cut square at its axis: pi 0.956^2 (19.97 - 17.145)
+    [Fact]
+    public void A_pin_cut_off_by_a_chamfer_is_carried_on_with_it_and_not_ended_where_it_once_did()
+    {
+        Shape part = Pinned(chamfered: true);
+        // (the chamfer on the rim and the pin's slanted end, one face; the drum's top has only the chamfer's two corners, so it is told apart by its normal)
+        Face[] chamfer = [.. At(part, static p => p.X + p.Z - Chamfer).Where(static f => f.TryGetSurface(out Surface? own) && own is PlaneSurface flat && Math.Abs(flat.Plane.Axis.Direction.X) > 0.5)];
+        Assert.Single(chamfer);
+        Result<ShapeWithHistory<Shape>> made = part.OffsetFaces(chamfer, By);
+        Assert.True(made.IsSuccess, made.IsFailure ? made.Error!.Message : "");
+        Assert.True(made.Value.Shape.Validate().IsValid);
+        double whole = Volume(Pinned(chamfered: false)), end = Chamfer - Height + By * Math.Sqrt(2);
+        Assert.Equal(whole + Math.PI * Pin * Pin * (end - End), Volume(made.Value.Shape), 5);
+    }
+}

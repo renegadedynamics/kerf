@@ -20,6 +20,14 @@
   floor; a boss that stands out of a moved wall stays, and is never cut off flush with it. Where what they reach could go as well as
   stay, the call fails and the error says both readings: a post in a pocket that the move does away with, or a bar on the top that
   would be left hanging over a wall moved in. `Draft` still leaves a pad on the top hanging over a wall drafted in under it (decision 88302).
+- **New warning `offset.left-hanging`** (`OffsetDiagnostics.LeftHanging`; from `Draft`; decision 88302, amended; the name is provisional).
+  A face drafted in under a step or pad beside it that wasn't picked leaves it hanging over a new underside, as before, and now says
+  so: it could as well have been cut along the face. It names the face left hanging and gives a place. Pick the step's or pad's faces
+  too and it leans with the face; draft less far and the face stays clear of it.
+- **A cone isn't drafted about a neutral plane beyond its apex** (decision 88302, amended): where the plane meets the cone of a face
+  only on the far side of the apex from the face, there is no circle to turn it about, and `Draft` fails with
+  `feature.draft-face-failed`, naming the face and saying to take a plane on the face's own side of the apex. A cone was made there
+  that no reading of the draft gives; 0.13.1 refused these.
 - **A refused `OffsetFaces` says what the move would do** where a solid could be made and wasn't what the rule gives, in place of how
   one way of making it failed.
 - **New warnings on a right result, `offset.through-wall` and `offset.cut-level`** (`OffsetDiagnostics.ThroughWall`, `CutLevel`; from

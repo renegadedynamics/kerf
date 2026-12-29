@@ -52,8 +52,10 @@ internal static class MovedThrough
     /// <param name="Divided">The solid before its faces were merged.</param>
     /// <param name="Stopped">Whether it was given up for the work it took, and nothing is known of whether it could be made.</param>
     /// <param name="Opened">The picked faces that went right through the wall they stood on, and the faces not picked that were cut level, each with a place where (decision 88309).</param>
+    /// <param name="Hung">The faces beside the picked ones in whose plane something was left hanging over a new underside, each with a place where (decision 88302).</param>
     /// <param name="Unruly">Whether a solid was made and isn't what the rule gives (decision 88309): the reason then says what the move would do.</param>
-    internal readonly record struct Outcome(Solid? Solid, History? History, string? Why, Shape Divided = default, bool Stopped = false, bool Unruly = false, List<(Face Face, Point3D At)>? Opened = null)
+    internal readonly record struct Outcome(Solid? Solid, History? History, string? Why, Shape Divided = default, bool Stopped = false, bool Unruly = false, List<(Face Face, Point3D At)>? Opened = null,
+                                            List<(Face Face, Point3D At)>? Hung = null)
     {
         public static implicit operator Outcome(string why) => new(null, null, why);
     }
@@ -346,7 +348,8 @@ internal static class MovedThrough
                                 && (own.Dot(outward) > 0.5 || stands.Any(t => t.Face.IsSame(b.Face)) && swept.TrueForAll(static s => !s.Adds))));
         // (with the picked faces that went right through the wall they stood on, for the caller to say)
         var opened = new List<(Face Face, Point3D At)>();
-        return made.Solid is not null && Judged(solid, made.Divided, moved, pull, opened) is { } wrong ? new Outcome(null, null, wrong, Unruly: true) : made with { Opened = opened };
+        var hung = new List<(Face Face, Point3D At)>();
+        return made.Solid is not null && Judged(solid, made.Divided, moved, pull, opened, hung: hung) is { } wrong ? new Outcome(null, null, wrong, Unruly: true) : made with { Opened = opened, Hung = hung };
     }
 
     // Takes what else goes with the pieces taken, or says why none of them can be. "Open" is solid where the layer is taken away and empty where
@@ -912,7 +915,7 @@ internal static class MovedThrough
     // and skin of that kind which the result still has there is part of what they pass, left standing.
     // A face whose box is clear of the layer costs a look at its box
     internal static string? Judged(Shape solid, Shape made, IReadOnlyList<(Face Face, Surface To)> moved, Vector3D? pull, List<(Face Face, Point3D At)>? opened = null,
-                                   Func<Point3D, bool>? filled = null)
+                                   Func<Point3D, bool>? filled = null, List<(Face Face, Point3D At)>? hung = null)
     {
         // (the result's new faces aren't frozen yet, and each question of one read the face again: half the judge's time on a plain move. Nothing
         // here changes a face, so what each needs is kept while the judge runs; the answers are the same)
@@ -1175,6 +1178,11 @@ internal static class MovedThrough
                         bool hangs = !adds && own is PlaneSurface && same.Any(n => beside.Contains(n)) && !(rule ??= new Rule(solid, moved, neighbours, from, faces, through) { Pull = pull }).Round(p) && Hangs(p - side * off, -side, from, faces);
                         if (hangs && pull is { } up && Math.Abs(up.Dot(side)) > 0.5 * up.Magnitude)
                         {
+                            // (given, and said: it could as well have been cut along the drafted face, or the face beside it carried on down)
+                            if (hung is not null && same.First(n => beside.Contains(n)) is var over && !hung.Exists(h => h.Face.IsSame(over)))
+                            {
+                                hung.Add((over, p));
+                            }
                             continue;
                         }
                         return hangs ? $"what stands beside the moved faces by {LocalFrame.Said(p, "G6")} could be cut off with them as well as left hanging over them"
