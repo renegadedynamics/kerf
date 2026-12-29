@@ -33,8 +33,12 @@ internal static partial class FilletLimits
     internal static Result<ShapeWithHistory<Shape>> CurvatureFillet(Shape shape, EdgeFillet[] given, FilletOptions options,
         Func<Shape, EdgeFillet[], FilletOptions, Result<ShapeWithHistory<Shape>>> circular, IProgress<double>? progress, CancellationToken cancellationToken)
     {
+        // Built near the origin and moved back, a face is only as right as the digits of where it lies
+        double far = 0;
         if (LocalFrame.Shift(shape) is { } shift)
         {
+            Vertex corner = shape.AllVertices()[0];
+            far = Math.Max(Math.Abs(corner.Point.X), Math.Max(Math.Abs(corner.Point.Y), Math.Abs(corner.Point.Z)));
             return InexactFits.Watched(() => LocalFrame.Run(shape, shift,
                 (local, toLocal) => Here(local, [.. given.Select(s => s with { Edge = (Edge)toLocal(s.Edge) })]),
                 () => Here(shape, given),
@@ -47,6 +51,8 @@ internal static partial class FilletLimits
 
         Result<ShapeWithHistory<Shape>> Here(Shape solid, EdgeFillet[] specs)
         {
+            // An edge given twice, either way round, is one
+            specs = [.. specs.Where((s, i) => !specs.Take(i).Any(t => t.Edge.IsSame(s.Edge) && t.Radius == s.Radius && !t.Varies && !s.Varies))];
             // What can be told from the edges alone, before anything is built
             Diagnostic? early;
             using (Cancellation.Enter(Cancellation.Effective(cancellationToken)))
@@ -73,7 +79,7 @@ internal static partial class FilletLimits
             {
                 try
                 {
-                    (EngineOutcome outcome, stated) = CurvatureFrom(solid, made, specs);
+                    (EngineOutcome outcome, stated) = CurvatureFrom(solid, made, specs, far);
                     return outcome;
                 }
                 catch (NotBuiltException e)
@@ -103,10 +109,10 @@ internal static partial class FilletLimits
         public bool OffRound { get; } = offRound;
     }
 
-    // builds: whether the circular round of that size is known to build there
+    // builds: whether the circular round of that size was made there. Kerf.Modeling's own checks of a result may still refuse it, so it isn't said to do
     private static Diagnostic NotBuilt(EdgeFillet[] specs, string why, bool builds)
     {
-        string circular = builds ? "The circular round of the same radius (FilletSection.Circular, the default) builds there." : "A circular round (FilletSection.Circular, the default) may do.";
+        string circular = builds ? "The circular round of the same radius (FilletSection.Circular, the default) was made on the way, and may do." : "A circular round (FilletSection.Circular, the default) may do.";
         return Diagnostic.Error(FilletDiagnostics.SectionNotBuilt, string.Create(CultureInfo.InvariantCulture,
                 $"The curvature-continuous round (FilletSection.Curvature) of {specs.Max(static s => s.Largest):G6} on {Edges([.. specs.Select(static s => s.Edge)])} isn't built: {why}. {circular}"))
             .WithShapes(specs.Select(static s => (Shape)s.Edge));
@@ -114,7 +120,7 @@ internal static partial class FilletLimits
 
     private static Diagnostic OffSection(EdgeFillet[] specs, string why) =>
         Diagnostic.Error(FilletDiagnostics.OffRound, string.Create(CultureInfo.InvariantCulture,
-                $"The curvature-continuous round of {specs.Max(static s => s.Largest):G6} on {Edges([.. specs.Select(static s => s.Edge)])} was built and didn't measure up: {why}. The circular round of the same radius (FilletSection.Circular, the default) builds there."))
+                $"The curvature-continuous round of {specs.Max(static s => s.Largest):G6} on {Edges([.. specs.Select(static s => s.Edge)])} was built and didn't measure up: {why}. The circular round of the same radius (FilletSection.Circular, the default) was made on the way, and may do."))
             .WithShapes(specs.Select(static s => (Shape)s.Edge));
 
     // What the edges asked, and those they run on into, say before anything is built
@@ -123,6 +129,10 @@ internal static partial class FilletLimits
         if (specs.Any(static s => s.Varies))
         {
             return NotBuilt(specs, "a radius that varies along the edge isn't built with this section yet", builds: false);
+        }
+        if (specs.Where((s, i) => specs.Take(i).Any(t => t.Edge.IsSame(s.Edge))).Select(static s => (EdgeFillet?)s).FirstOrDefault() is { } twice)
+        {
+            return NotBuilt(specs, $"{Edges([twice.Edge])} is given two radii", builds: false);
         }
         var asked = new HashSet<Shape>(specs.Select(static s => (Shape)s.Edge), ShapeHasher.Instance);
         var neighbours = new Neighbours(solid);
@@ -149,7 +159,7 @@ internal static partial class FilletLimits
             }
             if (curve == CurveKind.Line && kinds.All(static k => k == SurfaceKind.Cylinder))
             {
-                return NotBuilt(specs, $"{Edges([edge])} is between two cylinders, and a straight edge is only built with this section beside a flat face yet", builds: false);
+                return NotBuilt(specs, $"{Edges([edge])} is between two cylinders, where the circular round this one is made from is a fitted surface, and that isn't built with this section yet", builds: false);
             }
         }
         foreach (EdgeFillet spec in specs)
@@ -260,7 +270,7 @@ internal static partial class FilletLimits
     }
 
     // The circular fillet with each of its round faces replaced
-    private static (EngineOutcome Outcome, ImmutableArray<Diagnostic> Stated) CurvatureFrom(Shape solid, ShapeWithHistory<Shape> filleted, EdgeFillet[] specs)
+    private static (EngineOutcome Outcome, ImmutableArray<Diagnostic> Stated) CurvatureFrom(Shape solid, ShapeWithHistory<Shape> filleted, EdgeFillet[] specs, double far)
     {
         Shape before = filleted.Shape;
         var neighbours = new Neighbours(before);
@@ -280,6 +290,14 @@ internal static partial class FilletLimits
             rounds.Add((spec, ReadRound(neighbours, face, spec.Radius)));
         }
         Face[] old = [.. rounds.Select(static r => r.Round.Old)];
+
+        // Nothing else rounded: any other face of the circular solid is one of the faces given, whole or cut back
+        var kept = new HashSet<Shape>(solid.AllFaces().SelectMany(f => filleted.History.Modified(f).Append(f)), ShapeHasher.Instance);
+        HashSet<(Surface, Placement)> given = [.. solid.AllFaces().Select(Lying)];
+        if (before.AllFaces().FirstOrDefault(f => !old.Any(o => o.IsSame(f)) && !kept.Contains(f) && !given.Contains(Lying(f))) is { IsDefault: false } extra)
+        {
+            throw new NotBuiltException($"the circular round also made a face, at {LocalFrame.Said(Tool.Pnt(extra.AllVertices()[0]), "G6")}, that is no asked edge's round");
+        }
         foreach ((_, CurvatureRound round) in rounds)
         {
             if (round.Beside.Concat(round.Ends.Select(static e => e.Beside)).Any(f => old.Any(o => o.IsSame(f))))
@@ -342,7 +360,7 @@ internal static partial class FilletLimits
                 throw new NotBuiltException(string.Create(CultureInfo.InvariantCulture, $"its curvature is {bend:G3} from a face's where they join"), offRound: true);
             }
             double extent = new[] { round.At(round.Section.Contact(0), 0) }.Max(static p => Math.Max(Math.Abs(p.X), Math.Max(Math.Abs(p.Y), Math.Abs(p.Z))));
-            Figure figure = Figure.Measured(off, Math.Max(extent, spec.Radius));
+            Figure figure = Figure.Measured(off, Math.Max(Math.Max(extent, far), spec.Radius));
             stated.Add(Diagnostic.Info(FilletDiagnostics.RoundMeasured, string.Create(CultureInfo.InvariantCulture,
                     $"The curvature-continuous round on {Edges([spec.Edge])}, between the contacts of a ball of radius {spec.Radius:G6}, is within {figure.Value:G3} of its section, swept along the edge, and its curvature within {bend:G3} of the faces' along both joins (measured on the face as built and along its boundary)."))
                 .WithShapes([(Shape)now]).WithValue("deviation", figure.Value).WithValue("curvature-deviation", bend));

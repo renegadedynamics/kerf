@@ -355,6 +355,10 @@ internal static partial class FilletLimits
         (double low, double high) = round.Ends.Length == 0 ? (0, 2 * Math.PI)
             : (outline.Min(p => Finite(round.Extent(p).Low, round.Extent(round.Section.Contact(0)).Low)), outline.Max(p => Finite(round.Extent(p).High, round.Extent(round.Section.Contact(0)).High)));
         static double Finite(double v, double otherwise) => double.IsFinite(v) ? v : otherwise;
+        Placement toRound = Placement.FromFrame(new Frame3D(round.Origin, new Direction3D(round.Run), new Direction3D(round.X))).Inverted();
+        BoundingBox space = outline.SelectMany(p => Enumerable.Range(0, 9).Select(k => round.At(p, low + (high - low) * k / 8)))
+            .Select(p => new Vector3D(round.Origin, p)).Select(v => new Point3D(v.Dot(round.X), v.Dot(round.Run.Cross(round.X)), v.Dot(round.Run)))
+            .Aggregate(BoundingBox.Empty, static (b, p) => b.Including(p));
 
         foreach (Face face in owner.AllFaces())
         {
@@ -372,11 +376,12 @@ internal static partial class FilletLimits
             {
                 continue;
             }
-            // Inside an edge the lens is partly beyond the circular solid. A face that meets the one the round ends on shares its edge, so its distance from it
-            // says nothing, and it could come in there by the lens's end and go out again with no edge in it
+            // On an inside edge the lens is partly beyond the circular solid. A face that meets the one the round ends on is at no distance from it, and could come
+            // in there by the lens's end and go out again. Touching neither the new face nor the circular one it would cross that end in a closed loop, or an edge
+            // of its own would go in and out: a flat face with straight edges can do neither
             if (!round.Convex && ends.Any(e => face.AllVertices().Any(v => e.Face.AllVertices().Any(w => w.IsSame(v)))) && MayEnter(face))
             {
-                throw new NotBuiltException("whether a face beside the one the round ends on reaches into the round's space couldn't be told");
+                throw new NotBuiltException("whether a curved face beside the one the round ends on reaches into the round's space couldn't be told");
             }
             if (face.AllEdges().Any(e => !Tool.Degenerated(e) && InLens(e)) || Reaches(now, face) || ends.Any(e => !face.AllVertices().Any(v => e.Face.AllVertices().Any(w => w.IsSame(v))) && Reaches(e.Face, face)))
             {
@@ -405,7 +410,8 @@ internal static partial class FilletLimits
         {
             foreach (Edge edge in neighbours.Edges(face))
             {
-                if (edge.IsSame(end) || Tool.Degenerated(edge))
+                // The round's other end may lie on the same face; that the two don't reach each other is told along the round
+                if (ends.Any(e => e.Edge.IsSame(edge)) || Tool.Degenerated(edge))
                 {
                     continue;
                 }
@@ -424,18 +430,16 @@ internal static partial class FilletLimits
             }
         }
 
-        // A plane with all of the lens's box on one side doesn't; of any other face the boxes, which meet, don't say
-        bool MayEnter(Face face)
+        // Told by boxes along the round, not the world's axes, so that turning the part changes nothing
+        bool MayEnter(Face face) =>
+            (new FaceSurfaceAdaptor(face, false).GetType() != SurfaceKind.Plane && Meets(face))
+            || face.AllEdges().Any(e => !Tool.Degenerated(e) && new EdgeCurveAdaptor(e).GetType() != CurveKind.Line && !ends.Any(f => f.Face.AllEdges().Any(g => g.IsSame(e))) && Meets(e));
+
+        bool Meets(Shape shape)
         {
-            var surface = new FaceSurfaceAdaptor(face, false);
-            if (surface.GetType() != SurfaceKind.Plane)
-            {
-                return true;
-            }
-            Plane3D plane = surface.Plane();
-            double[] off = [.. from x in new[] { lens.Minimum.X, lens.Maximum.X } from y in new[] { lens.Minimum.Y, lens.Maximum.Y } from z in new[] { lens.Minimum.Z, lens.Maximum.Z }
-                               select new Vector3D(plane.Origin, new Point3D(x, y, z)).Dot(new Vector3D(plane.Axis.Direction))];
-            return off.Min() < -10 * Tolerance && off.Max() > 10 * Tolerance;
+            BoundingBox box = shape.Moved(toRound).BoundsOrThrow(optimal: true);
+            return !box.IsEmpty && box.Minimum.X < space.Maximum.X && box.Maximum.X > space.Minimum.X && box.Minimum.Y < space.Maximum.Y && box.Maximum.Y > space.Minimum.Y
+                   && box.Minimum.Z < space.Maximum.Z && box.Maximum.Z > space.Minimum.Z;
         }
 
         bool InLens(Edge edge)

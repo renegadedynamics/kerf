@@ -181,6 +181,95 @@ public class CurvatureFilletTests
         Built(plate, 16000 - 250 * Math.PI - 4 * Math.PI * (5 * Area + Moment), plate.Fillet(rims, 1, Curved), rounds: 2);
     }
 
+    /// <summary>What may lie in the round's way was told by boxes along the world's axes once, so an inside edge built or not by how the part was turned.</summary>
+    [Theory]
+    [InlineData("inside corner")]
+    [InlineData("pipe on a plate")]
+    public void Turning_the_part_changes_nothing(string name)
+    {
+        (Shape shape, Point3D at, double radius, double volume) = Case(name);
+        int which = shape.AllEdges().ToList().FindIndex(e => e.IsSame(EdgeAt(shape, at)));
+        foreach ((double a, double b, double c) in new[] { (30.0, 0.0, 0.0), (0, 30, 0), (0, 0, 30), (0, 45, 0), (0, 0, 45), (293, 0, 0) })
+        {
+            Shape turned = shape.Moved(Placement.Rotation(Angle.FromDegrees(a), Angle.FromDegrees(b), Angle.FromDegrees(c)));
+            Built(turned, volume, turned.Fillet([turned.AllEdges()[which]], radius, Curved));
+        }
+    }
+
+    /// <summary>Both ends on one face: the flat of a half cylinder, and the side of a bar with a slot across it (its volumes by quadrature apart from Kerf).</summary>
+    [Fact]
+    public void A_round_that_ends_twice_on_one_face()
+    {
+        Shape half = Cut(Upright(10, 5, 0, 0, 0), Box(-20, -20, -1, 20, 0, 6));
+        Built(half, Math.PI * (250 - (10 * Area - Moment)), half.Fillet([EdgeAt(half, new Point3D(0, 10, 5))], 1, Curved));
+        Shape slotted = Cut(Upright(15, 20, 0, 0, 0), Box(-30, -3, 10, 30, 3, 30));
+        Built(slotted, 12342.952614560, slotted.Fillet([EdgeAt(slotted, new Point3D(0, 3, 20))], 1, Curved));
+        Built(slotted, 12355.566129004, slotted.Fillet([EdgeAt(slotted, new Point3D(0, 3, 10))], 1, Curved));
+    }
+
+    [Fact]
+    public void An_edge_given_twice_is_one_unless_its_radii_differ()
+    {
+        (Shape shape, Point3D at, double radius, double volume) = Case("box edge");
+        Edge edge = EdgeAt(shape, at);
+        Built(shape, volume, shape.Fillet([edge, edge.Reversed()], radius, Curved));
+        Refused(shape.Fillet([new EdgeFillet(edge, radius), new EdgeFillet(edge, 2)], Curved), "is given two radii");
+    }
+
+    /// <summary>Every edge not asked for is still there and sharp, with one edge asked and with several near one another (a rib's foot, an upright at its end, a near hole's rim).</summary>
+    [Fact]
+    public void No_edge_is_rounded_that_was_not_asked()
+    {
+        Shape part = Cut(Fused(Box(0, 0, 0, 60, 40, 10), Box(10, 17, 10, 50, 22, 30)), Upright(3, 20, 30, 28.5, -5));
+        double volume = 24000 + 4000 - 90 * Math.PI, r = 1.5;
+        (Edge Edge, double Change)[] all =
+        [
+            (EdgeAt(part, new Point3D(30, 22, 10)), 40 * r * r * Area),
+            (EdgeAt(part, new Point3D(10, 17, 20)), -20 * r * r * Area),
+            (EdgeAt(part, new Point3D(30 + 3 * Half, 28.5 + 3 * Half, 10)), -2 * Math.PI * (3 * Area * r * r + Moment * r * r * r)),
+            (EdgeAt(part, new Point3D(30, 17, 30)), -40 * r * r * Area),
+        ];
+        foreach (int[] which in new int[][] { [0], [1], [2], [3], [0, 1], [0, 2], [2, 0], [0, 3], [0, 1, 2], [2, 1, 0] })
+        {
+            Edge[] asked = [.. which.Select(i => all[i].Edge)];
+            Shape made = Built(part, volume + which.Sum(i => all[i].Change), part.Fillet(asked, r, Curved), rounds: which.Length);
+            Edge[] sharp = [.. made.AllEdges().Where(e => !e.IsDegenerate && Sharp(made, e))];
+            Edge[] before = [.. part.AllEdges().Where(e => !asked.Any(a => a.IsSame(e)) && Sharp(part, e))];
+            Assert.True(before.Length > 20);
+            foreach (Edge edge in before)
+            {
+                EdgeCurve curve = edge.ToCurve();
+                for (int k = 0; k <= 8; k++)
+                {
+                    Shape at = ShapeFactory.VertexAt(curve.Evaluate(curve.Range.Minimum + (curve.Range.Maximum - curve.Range.Minimum) * k / 8));
+                    if (asked.All(a => MeasureOperations.Distance(a, at).Value.Value > 1.0001 * r))
+                    {
+                        Assert.Contains(sharp, e => MeasureOperations.Distance(e, at).Value.Value < 1e-6);
+                    }
+                }
+            }
+        }
+
+        static bool Sharp(Shape solid, Edge edge)
+        {
+            Face[] faces = [.. solid.AllFaces().Where(f => ((Shape)f).AllEdges().Any(e => e.IsSame(edge)))];
+            if (faces.Length != 2)
+            {
+                return false;
+            }
+            EdgeCurve curve = edge.ToCurve();
+            return Enumerable.Range(1, 7).All(k =>
+            {
+                Vector3D[] n = [.. faces.Select(f =>
+                {
+                    Point2D uv = edge.CurveOnFace(f).Value!.Value.Curve.Evaluate(curve.Range.Minimum + (curve.Range.Maximum - curve.Range.Minimum) * k / 8);
+                    return f.ToSurface().Value.Normal(uv.X, uv.Y).ToVector();
+                })];
+                return n[0].Cross(n[1]).Magnitude > 1e-3;
+            });
+        }
+    }
+
     [Theory]
     [InlineData(0.5)]
     [InlineData(0.999)]
@@ -220,7 +309,7 @@ public class CurvatureFilletTests
         Shape bar = Cut(Upright(8, 25, 0, 0, 0), Box(-20, -20, -1, 20, 0, 26)), bars = Fused(Upright(8, 25, 0, 0, 0), Upright(6, 25, 10, 0, 0));
         Refused(bar.Fillet([EdgeAt(bar, new Point3D(8, 0, 12))], 1, Curved), "pass through a face beside the edge close to its contact");
         double x = (100 + 64 - 36) / 20.0;
-        Refused(bars.Fillet([EdgeAt(bars, new Point3D(x, Math.Sqrt(64 - x * x), 12))], 1, Curved), "between two cylinders");
+        Refused(bars.Fillet([EdgeAt(bars, new Point3D(x, Math.Sqrt(64 - x * x), 12))], 1, Curved), "between two cylinders, where the circular round this one is made from is a fitted surface");
 
         // SolidCore's front then side: the edge runs on along the first round
         Shape rounded = box.Fillet([front], 3).Value.Shape;

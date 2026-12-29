@@ -1849,10 +1849,15 @@ pipe of radius 10 sunk 4 into it). The largest size that fits is the circular ro
 
 It is built on straight edges between flat faces, or a flat face and the outside of a cylinder along the edge, and on circular edges between a cylinder and a
 flat face square to it (a hole's rim, a boss's root), inside and outside edges both, as many as you like that don't meet. Edges that
-meet at a corner, edges that run on smoothly into another, radii that vary, a round inside a cylinder along a straight edge and any
-other face are refused for now
+meet at a corner, edges that run on smoothly into another, radii that vary and any other face are refused for now
 (`fillet.section-not-built`, the kernel's code under `modeling.fillet-failed`), as is a round with a hole or a boss in the space where the
-two rounds differ: the message says why, and whether a circular round builds there. It is never made circular without a word. Its
+two rounds differ: the message says why, and whether the circular round was made on the way, and so may do. So are two kinds of straight edge:
+
+- one where the ball rolls inside a cylinder, such as a bar cut by a flat: this section would pass through the flat close to its contact;
+- one between two cylinders, such as two bars side by side: the circular round it is made from is a fitted surface there.
+
+It is never made circular without a word, and an edge you didn't ask for (nor joined smoothly to one you did) is never rounded. It takes
+16 to 32 ms where the circular round takes 4 to 8, and 72 to 90 against 8 to 20 where it ends on a cylinder. Its
 `Assurance` states how far the round is from its section (`FigureReference.Section`), measured on the face as built, and the kernel's
 `fillet.round-measured` how far its curvature is from the faces' where they join.
 

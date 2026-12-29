@@ -7,6 +7,12 @@
   which is tightest in the middle, about 0.60 of it at a square edge. Equal area between flat faces; beside a curved face the area
   differs a little.
 - **Built** on single straight edges between flat faces, or a flat face and the outside of a cylinder, and on circular edges between a cylinder and a flat face (a hole's
-  rim, a boss's root), inside and outside. Corners, edges that run on smoothly into another, varying radii, the inside of a cylinder along a straight edge and other faces fail, with
+  rim, a boss's root), inside and outside. Corners, edges that run on smoothly into another, varying radii and other faces fail, with
   the kernel's `fillet.section-not-built`; it is never made circular without a word.
+- **Refused: a straight edge where the ball rolls inside a cylinder**, such as a bar cut by a flat (this section would pass through the
+  flat close to its contact).
+- **Refused: a straight edge between two cylinders**, such as two bars side by side (the circular round it is made from is a fitted
+  surface there).
+- **Cost**: 16 to 32 ms where the circular round takes 4 to 8 (plain edges), 72 to 90 against 8 to 20 where it ends on a cylinder (M1 Pro,
+  medians).
 - **Added: `FigureReference.Section`**: such a round's `Assurance` states its distance from its section.

@@ -67,7 +67,7 @@ public static class FilletDiagnostics
     /// <summary>
     /// An error: the section asked (<see cref="FilletSection.Curvature"/>) isn't built on these edges, as where two of them meet at a corner, an edge runs on
     /// tangentially into another, a radius varies, a face beside an edge is neither flat nor a cylinder, or something else of the part stands
-    /// in the round's way: <c>fillet.section-not-built</c>. The message says which, and whether a circular round builds there.
+    /// in the round's way: <c>fillet.section-not-built</c>. The message says which, and whether the circular round was made on the way.
     /// </summary>
     public static DiagnosticCode SectionNotBuilt { get; } = new("fillet.section-not-built");
 

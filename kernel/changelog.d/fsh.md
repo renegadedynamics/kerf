@@ -10,7 +10,13 @@
 - **Built** on straight edges between two planes, or a plane and the outside of a cylinder along the edge, and on circular edges
   between a plane and a cylinder square to it, inside and outside, one or several that don't meet. The face is an exact rational surface.
 - **Refused, never made circular instead** (new code `fillet.section-not-built`): edges that meet at a corner or run on
-  tangentially into another, radii that vary, the inside of a cylinder along a straight edge, other faces and edges, a hole or boss in the space where the two rounds differ, and a
-  size that uses a face up. The message says why, and whether the circular round builds there.
+  tangentially into another, radii that vary, other faces and edges, a hole or boss in the space where the two rounds differ, and a
+  size that uses a face up. The message says why, and whether the circular round was made on the way, and so may do.
+- **Refused: a straight edge where the ball rolls inside a cylinder**, such as a bar cut by a flat (this section would pass through the
+  flat close to its contact).
+- **Refused: a straight edge between two cylinders**, such as two bars side by side (the circular round it is made from is a fitted
+  surface there).
 - **Stated on every result** (`fillet.round-measured`): the round's distance from its section, and `curvature-deviation`, how far
   its curvature is from the faces' at the joins, both measured on the face as built.
+- **Cost**: 16 to 32 ms where the circular round takes 4 to 8 (plain edges), 72 to 90 against 8 to 20 where it ends on a cylinder (M1 Pro,
+  medians).
