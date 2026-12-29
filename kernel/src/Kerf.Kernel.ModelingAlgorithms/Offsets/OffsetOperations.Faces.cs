@@ -218,6 +218,13 @@ public static partial class OffsetOperations
             again.AddRange(meeting.Select(e => new EdgeFillet(e, round.Radius)));
             edgesOf.Add((round, meeting));
         }
+        // Every round taken off must come back, each on its own edges: where the end of a block is in two by a notch and its top edges are rounded, the
+        // history gave both of the end's faces as the same one, so one round was put back twice over and the other not at all (30.8 of 21,102 too
+        // much, valid, with nothing said). A round in two pieces between the same two faces is one, and its pieces share their edge
+        if (edgesOf.Where((o, i) => edgesOf.Take(i).Any(p => !(p.Round.One.IsSame(o.Round.One) && p.Round.Two.IsSame(o.Round.Two)) && p.Edges.Any(e => o.Edges.Any(f => f.IsSame(e))))).Select(static o => (Shape)o.Round.Face).ToArray() is { Length: > 0 } lost)
+        {
+            return Refused("the rounds beside the moved faces, taken off to move them, can't be told apart to be put back each on its own edge", lost);
+        }
         Result<ShapeWithHistory<Shape>> rounded = movedSharp.Shape.Fillet(again, FilletOptions.Default, progress, cancellationToken);
         if (!rounded.TryGetValue(out ShapeWithHistory<Shape>? done))
         {
@@ -246,6 +253,10 @@ public static partial class OffsetOperations
         if (strays.Length > 0)
         {
             return Refused("the rounds beside the moved faces, put back, would round edges that weren't rounded", strays);
+        }
+        if (edgesOf.Where(o => o.Edges.Any(e => !filleting.Generated(e).Any(g => left.Any(f => f.IsSame(g))))).Select(static o => (Shape)o.Round.Face).ToArray() is { Length: > 0 } gone)
+        {
+            return Refused("the rounds beside the moved faces, taken off to move them, didn't all come back", gone);
         }
         Shape[] runInto = RunInto(movedSharp.Shape, done.Shape, filleting, edgesOf);
         history.Merge(filleting, keepsMakers: true);
