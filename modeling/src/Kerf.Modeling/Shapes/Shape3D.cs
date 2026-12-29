@@ -400,6 +400,8 @@ public static partial class Shape3DExtensions
                 if (TaperHollow.Shell((Solid)target, faceList, thickness, join) is { } exact)
                     return exact;
                 var made = ThickSolid(target, faceList, thickness, options, "The hollow solid", out var bend);
+                if (OffAFace(made, OtherJoin(target, faceList.Count > 0, join, "An alternative kind may resolve this error.")) is { } off)
+                    throw off;
                 if (made.TryGetInvalid(out _))
                     throw Failures.Expected(ModelingDiagnostics.OffsetFailed, PassedACentre(made) ? "" : Bent(bend) ?? KernelWhy(made) + OtherJoin(target, faceList.Count > 0, join, "An alternative kind may resolve this error."), made);
                 if (made.IsFailure && PassedACentre(made))
@@ -436,8 +438,9 @@ public static partial class Shape3DExtensions
                     throw Failures.Expected(ModelingDiagnostics.OffsetFailed,
                         $"The hollow solid is wrong: it came out inside out, with a volume of {Formatting.Number(volume)}. " + OtherJoin(target, faceList.Count > 0, join, "An alternative kind may resolve this error."),
                         shapes: [whole]);
-                // The repair can cut an edge short of the faces it bounds and give it a tolerance that hides it (kernel decision 89901)
-                if (!isSound && OffsetVolumes.Check(target, thickness, join, whole, "The hollow solid", isWall: true) is { IsError: true } wrong)
+                // The repair can cut an edge short of the faces it bounds and give it a tolerance that hides it (kernel decision 89901). Nothing
+                // else is asked: the rules of size are for walls with openings, and a closed one's room may be as small as it likes
+                if (!isSound && OffsetVolumes.CheckEdges(target, thickness, whole, "The hollow solid") is { IsError: true } wrong)
                     throw Failures.Failed([wrong, .. made.Diagnostics]);
                 return Refereed(target, Failures.Valid(whole, "The hollow solid", OtherJoin(target, faceList.Count > 0, join, "An alternative kind may resolve this error.")), thickness, join, faceList, check, bend);
             });
@@ -492,6 +495,8 @@ public static partial class Shape3DExtensions
                         $"The offset by {Formatting.Number(thickness)} leaves nothing: the solid is {Formatting.Number(across)} across at its narrowest, so inwards it must be less than half that.",
                         made.IsFailure ? made.Diagnostics : default);
             }
+            if (OffAFace(made, OtherJoin(self.AsShape(), faceList.Count > 0, join, "Another kind of join may work.")) is { } off)
+                throw off;
             // The kernel's account of faces that met, or of a face past its centre, is the failure as it stands
             if (!made.TryKeep(out var thick))
                 throw PassedACentre(made) && !made.TryGetInvalid(out _)
@@ -675,6 +680,17 @@ public static partial class Shape3DExtensions
 
     // The kernel's own reason, ahead of any advice
     private static string KernelWhy<T>(Result<T> made) => made.Error is { } error ? error.Message + " " : "";
+
+    // The failure where an edge lies off a face (kernel decision 89901): the kernel's account first, as it says where, then the advice, but not at a sharp corner
+    // at a face's seam, where the account says what to do and another join fails as well
+    private static ModelingException? OffAFace<T>(Result<T> made, string advice)
+    {
+        if (made.Error is not { } error || error.Code != DiagnosticCode.InvalidResult || !error.TryGetValue("gap", out _))
+            return null;
+        var said = error.Message.Contains("draw the curve as two edges", StringComparison.Ordinal) ? "" : advice;
+        return made.TryGetInvalid(out _) ? Failures.Expected(ModelingDiagnostics.OffsetFailed, said, made)
+            : Failures.Failed(made.Diagnostics.Replace(error, said.Length == 0 ? error : error with { Message = $"{error.Message} {said}" }));
+    }
 
     // Where the kernel's own account of a failure is the one given: no other join would mend it. Besides a face past its centre, a wall that
     // would be several solids, and one that couldn't be checked (kernel decisions 89303 and 89307)

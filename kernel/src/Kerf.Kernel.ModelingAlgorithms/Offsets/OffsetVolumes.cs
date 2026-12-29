@@ -61,7 +61,7 @@ public static class OffsetVolumes
     /// <summary>The error if <paramref name="result"/> can't be an offset of <paramref name="input"/>, or null; <c>measurement.accuracy-unconfirmed</c>
     /// where a volume or centre it needs couldn't be confirmed to its precision (decision 2460); <c>offset.join-refused</c> for a
     /// join no offset builds (<see cref="JoinKind.Tangent"/>); <c>kerf.invalid-result</c> where an edge with a tolerance larger than the distance really
-    /// lies off a face it bounds, as <see cref="CheckFaces"/> says (decision 89901).</summary>
+    /// lies off a face it bounds, as <see cref="CheckEdges"/> asks (decision 89901).</summary>
     /// <param name="input">The shape.</param>
     /// <param name="distance">How far: outwards when positive.</param>
     /// <param name="join">The join, which says how far a corner can go.</param>
@@ -70,7 +70,7 @@ public static class OffsetVolumes
     /// <param name="isWall">A hollow solid: it holds less than a whole offset, so outwards there is no lower limit; inwards it must hold less than its input.</param>
     public static Diagnostic? Check(Shape input, double distance, JoinKind join, Shape result, string operationName, bool isWall = false) =>
         // Decision 89901: asked of what a repair made, whose edges' tolerances can hide a gap
-        ExpectedFailures.Verdict((input, distance, result, operationName), static a => OffsetSeams.Parted(a.input, a.result, a.distance, a.operationName))
+        CheckEdges(input, distance, result, operationName)
         ?? Check(input, distance, join, result, operationName, isWall, openings: null);
 
     /// <summary>As the public <see cref="Check(Shape, double, JoinKind, Shape, string, bool)"/>; a wall's
@@ -89,6 +89,24 @@ public static class OffsetVolumes
         return ExpectedFailures.Verdict((input, distance, join, result, operationName, isWall, openings),
             static a => Checked(a.input, a.distance, a.join, a.result, a.operationName, a.isWall, a.openings));
     }
+
+    /// <summary>Whether an edge of <paramref name="result"/>, an offset or a wall of <paramref name="input"/>, really lies off a face it bounds: the error
+    /// <c>kerf.invalid-result</c>, with how far off and the edge's tolerance as its values <c>gap</c> and <c>tolerance</c>, or null (decision 89901).</summary>
+    /// <remarks>
+    /// <para>The validity check holds an edge to its own tolerance, and a repair can raise that to hide a gap. An edge with a tolerance larger than the
+    /// distance, and than any edge's or corner's of the input, is measured against each face it bounds, and is wrong where it lies more than a twentieth
+    /// of the distance off one. Nothing else is asked: neither the result's size nor whether a face was left out.</para>
+    /// <para><see cref="Check(Shape, double, JoinKind, Shape, string, bool)"/> and <see cref="CheckFaces"/> ask this too, first. It is for a result their
+    /// other rules don't suit: a closed hollow, whose room may be as small as it likes.</para>
+    /// </remarks>
+    /// <param name="input">The shape.</param>
+    /// <param name="distance">How far: outwards when positive.</param>
+    /// <param name="result">What came of it.</param>
+    /// <param name="operationName">What to call it.</param>
+    /// <param name="cancellationToken">Stops the check.</param>
+    public static Diagnostic? CheckEdges(Shape input, double distance, Shape result, string operationName, CancellationToken cancellationToken = default) =>
+        ExpectedFailures.Verdict((input, distance, result, operationName, cancellationToken),
+            static a => OffsetSeams.Parted(a.input, a.result, a.distance, a.operationName, a.cancellationToken));
 
     /// <summary>
     /// Whether <paramref name="result"/>, an offset of the solid <paramref name="input"/> by <paramref name="distance"/> with
@@ -154,7 +172,7 @@ public static class OffsetVolumes
         // An expected failure on the way is the verdict, an error (decision 3008)
         return ExpectedFailures.Verdict((input, distance, join, result, openings, operationName, cancellationToken), static a =>
             // Decision 89901: a repair can close a gap by an edge's tolerance alone
-            OffsetSeams.Parted(a.input, a.result, a.distance, a.operationName) ??
+            OffsetSeams.Parted(a.input, a.result, a.distance, a.operationName, a.cancellationToken) ??
             // Decision 3741: a repair can shut an opening again
             OffsetLids.Check(a.result, a.input, a.openings, a.distance, a.join, a.operationName) ??
             // Decision 75006: a repair can make a solid of one with a face turned inside out, and has no history to find it by

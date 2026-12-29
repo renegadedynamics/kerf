@@ -306,8 +306,10 @@ ClassifyPoint unproved (0, 0, 20) | ok Out
 BooleanVolumes.Check | ok null
 CheckToleranceGrowth | ok null
 OffsetVolumes.Check | ok null
+OffsetVolumes.CheckEdges | ok null
 OffsetVolumes.CheckFaces | ok null
 BooleanVolumes.Check unconfirmed | ok error measurement.accuracy-unconfirmed | The volume couldn't be confirmed to 1E-06: face 1 (a Plane) gave figures that integrations up to ten thousand times finer don't agree with, or has a boundary that couldn't be read. | 
 CheckToleranceGrowth unconfirmed | ok null
 OffsetVolumes.Check unconfirmed | ok error measurement.accuracy-unconfirmed | The volume couldn't be confirmed to 1E-06: face 1 (a Plane) gave figures that integrations up to ten thousand times finer don't agree with, or has a boundary that couldn't be read. | 
+OffsetVolumes.CheckEdges unconfirmed | ok null
 OffsetVolumes.CheckFaces unconfirmed | ok error offset.face-left-out | the offset is wrong: it lacks material next to 5 of the input's faces and edges, a planar face among them, nearer than the 1 it was moved outwards, so their offsets were left out. | 
