@@ -79,19 +79,19 @@ public class PastArcEndReviewTests
         Assert.True(took > 7.9624 * 0.999 || Says(made), $"took {took:F4} of 7.9624, and nothing was said");
     }
 
-    // The rim of a ball cut 6 below its middle, with a flat 0.5 deep, chamfered: one fitted surface goes all the way, so there is nothing to compare,
-    // and 1.7 % too little is taken without a word. A warning here is welcome; this records that there is none
+    // The rim of a ball cut 6 below its middle, with a flat 1 deep, chamfered: one fitted surface goes all the way, so there is nothing to compare,
+    // and 0.2 % too little is taken without a word. A warning here is welcome; this records that there is none
     [Fact]
     public void A_ball_s_rim_chamfered_is_not_judged()
     {
         Shape ball = Solid.Sphere(12, new Frame3D(new Point3D(0, 0, 6), Direction3D.UnitZ, Direction3D.UnitX)).Value.Shape;
         Shape half = ball.Cut(Solid.Box(new Point3D(-20, -20, 0), new Point3D(20, 20, 20)).Value.Shape).Value.Shape;
-        Shape flat = Solid.Box(new Point3D(-20, -20, -20), new Point3D(0.5 - Math.Sqrt(108), 20, 20)).Value.Shape;
+        Shape flat = Solid.Box(new Point3D(-20, -20, -20), new Point3D(20, 1 - Math.Sqrt(108), 20)).Value.Shape;
         Shape part = half.Cut(flat).Value.Shape;
-        Result<ShapeWithHistory<Shape>> made = Blend(part, Top(part, arcsAlone: true), 0.7, chamfer: true);
+        Result<ShapeWithHistory<Shape>> made = Blend(part, Top(part, arcsAlone: true), 1.1, chamfer: true);
         Assert.True(made.IsSuccess);
-        double right = part.IntegrateVolume().Value - Blend(half, Top(half), 0.7, chamfer: true).Value.Shape.Cut(flat).Value.Shape.IntegrateVolume().Value;
-        Assert.InRange(Took(part, made), right * 0.98, right * 0.99);
+        double right = part.IntegrateVolume().Value - Blend(half, Top(half), 1.1, chamfer: true).Value.Shape.Cut(flat).Value.Shape.IntegrateVolume().Value;
+        Assert.InRange(Took(part, made), right * 0.997, right * 0.999);
         Assert.False(Says(made));
     }
 
