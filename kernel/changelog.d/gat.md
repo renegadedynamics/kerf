@@ -14,3 +14,9 @@
   fuzzy value nearly as large as the part. The points it then finds on one line are counted, and too many refuse it. The loop, and the walks along a blend, stop when cancelled (decision 88405).
 - **Fixed: a small blend on a lug and a large one on the edge it stands at the end of**, asked together where the algorithm fails and the blend is cut as a region, could take a large notch out of the part (231 of 96,000), with only
   `fillet.through-wall` said. Refused (decision 88407).
+
+### Fixed: every edge of a bar with a round boss as wide as it, rounded in one call (lane GAT, after RCF)
+
+- **Results change** where the boss's rim is among the edges and its seam meets the foot (decision 95003): the gallery's cast bearing unit now
+  has a volume of 74743.729, and not 74746.670, which was valid and wrong, without a warning, at the four places where the boss's wall runs into
+  the bar's sides.
