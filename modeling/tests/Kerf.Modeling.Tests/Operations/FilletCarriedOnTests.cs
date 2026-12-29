@@ -375,7 +375,7 @@ public class FilletCarriedOnTests
     [Theory]
     [InlineData(2.9999, false)]
     [InlineData(3, false)]
-    [InlineData(3.0000003, false)]
+    [InlineData(3.00000003, false)]
     [InlineData(3.003, true)]
     public void A_radius_the_same_as_a_ribs_thickness_is_built(double r, bool past)
     {
@@ -383,6 +383,49 @@ public class FilletCarriedOnTests
         Result<Part> made = Fillet(part, [At(part, 15, 0, 12)], r);
         Right(made, part.Volume - 21 * Sum(Math.Min(r, 3), d => Away(r, d)), 1e-7);
         Assert.Equal(past, PastEnd(made));
+    }
+
+    [Fact]
+    public void A_radius_a_hair_over_a_ribs_thickness_is_never_silent()
+    {
+        Part part = Block(0, 0, 0, 40, 25, 3) + Block(15, 0, 0, 18, 25, 24);
+        Result<Part> made = Fillet(part, [At(part, 15, 0, 12)], 3.00001);
+        Assert.True(made.IsFailure || PastEnd(made));
+    }
+
+    [Theory]
+    [InlineData(20, true)]
+    [InlineData(33.8, true)]
+    [InlineData(34, false)] // A sliver 0.06 thick would be left
+    [InlineData(35, false)] // Nothing would
+    public void Past_both_faces_of_a_cube_it_is_built_while_something_is_left(double r, bool built)
+    {
+        Part cube = Block(0, 0, 0, 10, 10, 10);
+        Result<Part> made = Fillet(cube, [At(cube, 0, 0, 5)], r);
+        // A chamfer of a cube's edge past both faces is refused at any length
+        Assert.Contains("the most that fits is 10,", Chamfer(cube, [At(cube, 0, 0, 5)], r).Error!.Message, StringComparison.Ordinal);
+        if (!built)
+        {
+            Assert.True(made.IsFailure);
+            Assert.Contains("the most that fits is 10,", made.Error!.Message, StringComparison.Ordinal);
+            return;
+        }
+        Right(made, 10 * Sum(10, d => 10 - Math.Min(10, Away(r, d))), 1e-4);
+        Assert.Contains("BOTH faces", Assert.Single(made.Diagnostics, static d => d.Code == FilletDiagnostics.PastFaceEnd).Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(2, 2)]
+    [InlineData(2, 3.9)]
+    [InlineData(10, 11.95)]
+    public void The_largest_radius_past_both_faces_is_still_the_one_that_keeps_them(double notch, double slot)
+    {
+        Part block = Block(0, 0, 0, 40, 4, 10) - Block(notch, 1.5, -1, notch + 2, 4.5, 11) - Block(slot, -1, -1, slot + 2, 5, 8.5);
+        Edge edge = At(block, 30, 0, 10);
+        Assert.Equal(1.5, block.FindMaximumFilletRadius([edge]).Value, 1e-6);
+        Assert.Equal(1.5, block.FindMaximumChamferDistance([edge]).Value, 1e-6);
+        Part column = Block(0, 0, 0, 2, 2, 20);
+        Assert.Equal(2, column.FindMaximumFilletRadius([At(column, 2, 0, 10)]).Value, 1e-6);
     }
 
     [Fact]

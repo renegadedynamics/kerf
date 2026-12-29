@@ -573,7 +573,8 @@ internal static class ArgumentSweep
         Size("Chamfer second distance", s => V(Chamfer(box, [edge], 1, s)));
         foreach (var (r, exists) in new[] { (9.999, true), (10, true), (10.001, false), (20, false) })
         {
-            Add($"Fillet an edge by {r}", () => V(Fillet(box, [edge], r)), exists ? 1000 - 10 * r * r * (1 - Pi / 4) : null);
+            // By 20 it goes past both faces, with a warning: the square within the disc of 20 is left (kernel decision 88714)
+            Add($"Fillet an edge by {r}", () => V(Fillet(box, [edge], r)), exists ? 1000 - 10 * r * r * (1 - Pi / 4) : r == 20 ? 315.1467436277 : null);
             Add($"Chamfer an edge by {r}", () => V(Chamfer(box, [edge], r)), exists ? 1000 - 5 * r * r : null);
         }
         foreach (var angle in new[] { 0, 90, -45, 180, 225, 405, NaN })

@@ -35,6 +35,9 @@ internal static partial class FilletLimits
     // Each reach is taken this much longer than the round's contact, so that the contact is inside the face and not on its edge
     private const double PastReach = 0.1;
 
+    // Past both faces, what must be left across the corner, of the narrower face's width: less is a sliver
+    private const double LeastLeft = 0.01;
+
     private static Result<ShapeWithHistory<Shape>>? Carrying(Shape shape, EdgeFillet[] specs, Func<Shape, EdgeFillet[], Result<ShapeWithHistory<Shape>>> build)
     {
         // What it warns of is of a shape the caller hasn't got: not built then
@@ -83,7 +86,7 @@ internal static partial class FilletLimits
         var strips = new List<(Edge Edge, Corner Corner, double Contact)>();
         double least = double.PositiveInfinity, longest = 0;
         bool level = true;
-        var past = new HashSet<Shape>(ShapeHasher.Instance);
+        HashSet<Shape> past = new(ShapeHasher.Instance), both = new(ShapeHasher.Instance);
         foreach (Edge edge in chain)
         {
             Cancellation.ThrowIfRequested();
@@ -105,12 +108,13 @@ internal static partial class FilletLimits
             Cancellation.ThrowIfRequested();
             bool straight = corner.Length > 0;
             Vertex[] ends = [.. edge.AllVertices()];
+            var overOne = new List<(double From, double To, double Width, Face Next)>();
             foreach (Side side in new[] { corner.One, corner.Two })
             {
                 foreach (Edge far in neighbours.Edges(side.Face))
                 {
                     if (chain.Any(c => c.IsSame(far)) || Tool.Degenerated(far) || far.AllVertices().Any(v => ends.Any(e => e.IsSame(v)))
-                        || Nearest(corner, side, far, contact, straight, out bool even) is not { } width)
+                        || Nearest(corner, side, far, contact, straight, out bool even, out (double From, double To) stretch) is not { } width)
                     {
                         continue;
                     }
@@ -137,6 +141,22 @@ internal static partial class FilletLimits
                     if (width < contact - Tolerance)
                     {
                         past.Add(edge);
+                        if (side.Face.IsSame(corner.One.Face))
+                        {
+                            overOne.Add((stretch.From, stretch.To, width, next));
+                        }
+                        else
+                        {
+                            foreach (var o in overOne.Where(o => Math.Min(o.To, stretch.To) - Math.Max(o.From, stretch.From) > Tolerance))
+                            {
+                                // Past both there, with nothing or a sliver left across the corner: refused, as too large
+                                if (LeftAcross(corner, radius, o.Width, neighbours.Normal(o.Next), width, neighbours.Normal(next)) < LeastLeft * Math.Min(o.Width, width))
+                                {
+                                    return null;
+                                }
+                                both.Add(edge);
+                            }
+                        }
                     }
                     level &= even;
                     least = Math.Min(least, width / corner.ContactPerRadius);
@@ -224,10 +244,23 @@ internal static partial class FilletLimits
             return proved;
         }
 
-        // The edges asked for that run past; where one that runs on from them does, those joined to it
-        int[] joined = [.. strips.Select((s, i) => (s.Edge, i)).Where(s => past.Contains(s.Edge) && !specs.Any(e => e.Edge.IsSame(s.Edge))).Select(s => run[s.i]).Distinct()];
-        Edge[] warned = [.. specs.Select(static s => s.Edge).Where(e => past.Contains(e) || joined.Contains(run[strips.FindIndex(s => s.Edge.IsSame(e))]))];
-        return proved with { Warnings = [PastFaceEndWarning(warned, radius, "fillet", "radius", Math.Round(least, 9), sampled: !level)] };
+        // The edges asked for that run past; where one that runs on from them does, those joined to it. Past both faces at one place says so (3607)
+        Edge[] Asked(HashSet<Shape> which)
+        {
+            int[] joined = [.. strips.Select((s, i) => (s.Edge, i)).Where(s => which.Contains(s.Edge) && !specs.Any(e => e.Edge.IsSame(s.Edge))).Select(s => run[s.i]).Distinct()];
+            return [.. specs.Select(static s => s.Edge).Where(e => which.Contains(e) || joined.Contains(run[strips.FindIndex(s => s.Edge.IsSame(e))]))];
+        }
+        Edge[] pastBoth = Asked(both), pastOne = [.. Asked(past).Where(e => !pastBoth.Any(b => b.IsSame(e)))];
+        var warnings = new List<Diagnostic>();
+        if (pastBoth.Length > 0)
+        {
+            warnings.Add(PastBothWarning(pastBoth, radius, "fillet", "radius", Math.Round(least, 9), sampled: !level));
+        }
+        if (pastOne.Length > 0)
+        {
+            warnings.Add(PastFaceEndWarning(pastOne, radius, "fillet", "radius", Math.Round(least, 9), sampled: !level));
+        }
+        return proved with { Warnings = [.. warnings] };
     }
 
     // Every run of edges rounded by itself on the part, which loses what any of them takes, as it does one after the other. Null for more runs than a few, each a fillet of the whole part, and where any gives more or less than a round
@@ -342,9 +375,28 @@ internal static partial class FilletLimits
         };
     }
 
-    // How far from the edge a far edge of the face comes, over the edge's length, where that's within the contact; and whether it's the same all along
-    private static double? Nearest(in Corner corner, in Side side, Edge far, double contact, bool straight, out bool even)
+    // What a round past both faces leaves across the corner, from its surface to where the next faces meet: under 0 where it takes that too
+    private static double LeftAcross(in Corner corner, double radius, double one, Direction3D? nextOne, double two, Direction3D? nextTwo)
     {
+        Vector3D along1 = new(corner.One.Inward), along2 = new(corner.Two.Inward), middle = along1 + along2;
+        double a = one, b = two;
+        if (nextOne is { } n1 && nextTwo is { } n2)
+        {
+            Vector3D m1 = new(n1), m2 = new(n2);
+            double a1 = along1.Dot(m1), b1 = along2.Dot(m1), a2 = along1.Dot(m2), b2 = along2.Dot(m2), whole = a1 * b2 - b1 * a2;
+            if (Math.Abs(whole) > 1e-6)
+            {
+                (a, b) = ((one * a1 * b2 - b1 * two * b2) / whole, (a1 * two * b2 - one * a1 * a2) / whole);
+            }
+        }
+        return radius - (along1 * a + along2 * b - middle * (radius / (Math.Sin(corner.Angle / 2) * middle.Magnitude))).Magnitude;
+    }
+
+    // How far from the edge a far edge of the face comes, over the edge's length, where that's within the contact; whether it's the same all
+    // along; and from where to where along the edge (round an arc's axis, from its start) it is nearer than the contact
+    private static double? Nearest(in Corner corner, in Side side, Edge far, double contact, bool straight, out bool even, out (double From, double To) over)
+    {
+        over = (double.PositiveInfinity, double.NegativeInfinity);
         var curve = new EdgeCurveAdaptor(far);
         double a = curve.FirstParameter(), b = curve.LastParameter(), least = double.PositiveInfinity, most = double.NegativeInfinity;
         const int points = 64;
@@ -353,23 +405,28 @@ internal static partial class FilletLimits
         {
             Point3D at = curve.Value(a + (b - a) * i / points);
             Vector3D from = new(corner.Start, at);
-            double off = from.Dot(new Vector3D(side.Inward));
+            double off = from.Dot(new Vector3D(side.Inward)), place = 0;
             if (round is { } circle)
             {
                 // Beside an arc, on a flat face, along the radius
                 Vector3D axis = new(circle.Axis.Direction), out1 = new(circle.Origin, corner.Start), out2 = new(circle.Origin, at);
                 out2 -= axis * out2.Dot(axis);
+                place = Math.Atan2(axis.Dot(out1.Cross(out2)), out1.Dot(out2)) * circle.Radius;
                 if (Math.Abs(axis.Dot(side.Inward)) < 0.5)
                 {
                     off = (out2.Magnitude - circle.Radius) * Math.Sign(out1.Dot(new Vector3D(side.Inward)));
                 }
             }
-            else if (from.Dot(new Vector3D(corner.Along)) is var along && (along < -Tolerance || along > corner.Length + Tolerance))
+            else if ((place = from.Dot(new Vector3D(corner.Along))) < -Tolerance || place > corner.Length + Tolerance)
             {
                 continue;
             }
             least = Math.Min(least, off);
             most = Math.Max(most, off);
+            if (off < contact - Tolerance)
+            {
+                over = (Math.Min(over.From, place), Math.Max(over.To, place));
+            }
         }
         even = most - least <= Tolerance;
         return least > Tolerance && least <= contact + side.Tolerance ? least : null;

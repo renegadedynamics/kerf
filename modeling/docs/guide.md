@@ -1836,7 +1836,8 @@ is, whichever way they were given.
 **A fillet or chamfer wider than a face beside its edge** runs past that face's end: on a straight edge between flat
 faces, where the face ends at an edge that turns away, it's the edge's round as if the face went on, cut where the part
 is, with the warning `fillet.past-face-end` (its `limit` the width that keeps the face). Past the ends of both faces at
-the same place along the edge it's the same, as if both went on, the warning saying it runs past both; the faces past
+the same place along the edge it's the same, as if both went on, the warning saying it runs past both (a fillet there was
+refused in 0.13.1); one that would leave a sliver there, under a hundredth of the narrower face across, is refused. The faces past
 their ends only at different places is past one at each. Past one or both, one that would take the whole of the
 section beside the corner at an end of the edge (the part's end) is refused. A notch under the round, a hole or one with a shelf or floor left in it, is the round less the notch, with
 no warning unless the round cuts into the notch's floor (`fillet.through-wall`), and refused where something stands
@@ -2023,8 +2024,8 @@ moved face (a cylinder, torus or sphere tangent to it and to one other face) kee
 the faces, and rounds the edge again at that radius with its fillet's checks. Every moved face is checked to lie at the
 distance from where it was, and the volume against what the moved faces' areas on the way account for. A face
 that meets a moved one tangentially and isn't such a round (a slot's round end beside its flat side) is refused, as is
-a round the fillet can't put back (past both its faces' ends) or a face moved through the solid, each saying which (a round
-past one face's end is put back as the fillet builds it there, with a `fillet.past-face-end` warning).
+a round the fillet can't put back or a face moved through the solid, each saying which (a round
+past one face's end, or both, is put back as the fillet builds it there, with a `fillet.past-face-end` warning).
 
 ```csharp
 // A 60 x 40 x 10 box with a boss of radius 10 on it, its foot rounded 2: the boss's wall out 1, the round following

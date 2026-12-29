@@ -45,7 +45,9 @@
   edges already did: past both faces beside an edge, on the rim of a hole or an arc through a plate thinner than the radius, on
   a whole outline that passes a notch, and on lofted walls (kernel decision 88714). They were refused as too large. The part's other
   features mustn't be in the way: then it is still refused. A radius equal to a rib's or a wall's thickness builds too, without a
-  warning; from just over it to about 0.05% over is refused on a rib. Chamfers and `FindMaximumFilletRadius` are as they were.
+  warning; from just over it to about 0.05% over is refused on a rib. **Results change:** a round past
+  both faces beside its edge at one place was refused as too large in 0.13.1 (a cube of 10 by 11) and is now built, with the warning saying BOTH and carrying what fits,
+  unless less than a hundredth of the narrower face would be left across the corner. `OffsetFaces` puts such a round back the same way (kernel decision 88714). Chamfers and `FindMaximumFilletRadius` are as they were.
   In 0.15.0 the default will change: the face's far edge will stay where it is, and today's way will be an option.
 - **Inside edges of a pocket in a block with rounded edges now build** where the pocket's corner ends at the rounding: flush with the
   opening (kernel decision 88715).
