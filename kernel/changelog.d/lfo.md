@@ -35,3 +35,6 @@
 - **`OffsetFaces` and `Draft` refuse a result that leaves a strip of a picked face where it was** (decision 88309): in front of a post
   that stands on the face's edge, a fin of the old top was left with nothing said. A round log in a wall's top edge is no longer
   made longer by a draft of the wall.
+- **Known: three kinds of move that were made before this change are refused** by the rule's judge (decision 88309), each with an error and none with
+  a wrong solid: a wall thickened beside a gusset that a hole breaks; a cone's or a leaning block's top moved up past the end of a
+  round post at its rim; and a shaft's land or a clevis base's top moved past a keyway, groove and bore together. To be mended in 0.15.0.
