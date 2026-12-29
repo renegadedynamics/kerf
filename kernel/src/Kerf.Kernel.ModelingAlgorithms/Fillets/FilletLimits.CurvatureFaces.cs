@@ -189,22 +189,25 @@ internal static partial class FilletLimits
         CoordinateSystem frame = cylinder.CoordinateSystem;
         Vector3D fx = new(frame.XDirection), fy = new(frame.YDirection), fz = new(frame.ZDirection);
 
-        // Where the round's side runs tangent into the cylinder its end leaves the contact as the distance to the power 1.5, a cusp's branch: smooth in the
-        // square root of the section's parameter
+        // Where the round's side runs tangent into the cylinder the line along the edge from the contact only touches it. The section leaves the side as the fourth
+        // power of its parameter, so the round's end leaves the contact as the square, smoothly, but is found from a square root of nearly nought
         bool[] cusp = new bool[2];
+        double[] opening = new double[2];
         for (int i = 0; i < 2; i++)
         {
             Point2D contact = section.Contact(i);
-            double between = Math.Abs(end.Along(contact, default, default).At - end.Other!(contact));
-            cusp[i] = between < 1e-4 * cylinder.Radius;
+            cusp[i] = Math.Abs(end.Along(contact, default, default).At - end.Other!(contact)) < 1e-4 * cylinder.Radius;
+            if (cusp[i])
+            {
+                // That square's factor at the contact, from beside it: the second derivative there, which the root's own form is nought over nought for
+                double Opened(double u)
+                {
+                    (Vector2D moved, Vector2D p1, Vector2D p2) = section.From(i, u);
+                    return end.Touching!(i, moved, p1, p2).Second;
+                }
+                opening[i] = 3 * Opened(1e-3) - 3 * Opened(2e-3) + Opened(3e-3);
+            }
         }
-        (double T, double D, double Dd) Parameter(double q) => (cusp[0], cusp[1]) switch
-        {
-            (true, true) => (q * q * (3 - 2 * q), 6 * q * (1 - q), 6 - 12 * q),
-            (true, false) => (q * q, 2 * q, 2),
-            (false, true) => (q * (2 - q), 2 - 2 * q, -2),
-            _ => (q, 1, 0),
-        };
 
         // The angle the old end has on the cylinder at the first contact, whose turn the new one keeps
         Point3D begins = round.At(section.Contact(0), end.Along(section.Contact(0), default, default).At);
@@ -216,12 +219,10 @@ internal static partial class FilletLimits
             turn = starts ? a.X : b.X;
         }
 
-        // The point, its place on the round and its place on the cylinder, each with two derivatives
+        // The point at the section's parameter q, its place on the round and its place on the cylinder, each with two derivatives
         double[][] Values(double q)
         {
-            (double t, double d, double dd) = Parameter(q);
-            (Point2D p, Vector2D p1, Vector2D p2) = section.At(t);
-            Vector2D v = p1 * d, vv = p2 * (d * d) + p1 * dd;
+            (Point2D p, Vector2D v, Vector2D vv) = section.At(q);
             double s, s1, s2;
             int touched = cusp[0] && (q <= 0.5 || !cusp[1]) ? 0 : cusp[1] ? 1 : -1;
             if (touched < 0)
@@ -231,9 +232,9 @@ internal static partial class FilletLimits
             else
             {
                 double u = touched == 0 ? q : 1 - q;
-                (Vector2D moved, p1, p2) = section.From(touched, cusp[1 - touched] ? u * u * (3 - 2 * u) : u * u);
-                (v, vv) = (p1 * d, p2 * (d * d) + p1 * dd);
+                (Vector2D moved, v, vv) = section.From(touched, u);
                 (s, s1, s2) = end.Touching!(touched, moved, v, vv);
+                s2 = u == 0 ? opening[touched] : s2;
             }
             Point3D at = round.At(p, s);
             Vector3D a1 = round.Direction(v, 0) + round.Run * s1, a2 = round.Direction(vv, 0) + round.Run * s2;
@@ -245,7 +246,7 @@ internal static partial class FilletLimits
             return
             [
                 [at.X, a1.X, a2.X], [at.Y, a1.Y, a2.Y], [at.Z, a1.Z, a2.Z],
-                [t, d, dd], [s, s1, s2],
+                [q, 1, 0], [s, s1, s2],
                 [angle, angle1, angle2], [from.Dot(fz), a1.Dot(fz), a2.Dot(fz)],
             ];
         }
@@ -316,8 +317,9 @@ internal static partial class FilletLimits
     }
 
     // Nothing else of the solid in the lens between the circular round and the new one, or touching the new face: what makes the one solid the other with the lens
-    // taken off or added
-    private static void ClearLens(Shape result, Neighbours neighbours, CurvatureRound round, Face now)
+    // taken off or added. Of the solid given too: near its contacts the section leaves on what the arc takes off, and a hole that lay there, which the circular round
+    // took off whole, would be filled (an inside corner's boss, taken away)
+    private static void ClearLens(Shape given, Shape result, Neighbours neighbours, CurvatureRound round, Face now)
     {
         Shape owner = result.AllSolids().Select(static s => (Shape)s).FirstOrDefault(s => s.AllFaces().Any(f => f.IsSame(now)));
         if (owner.IsDefault)
@@ -370,14 +372,23 @@ internal static partial class FilletLimits
             {
                 continue;
             }
-            foreach (Edge edge in neighbours.Edges(face))
+            if (face.AllEdges().Any(e => !Tool.Degenerated(e) && InLens(e)) || Reaches(now, face) || ends.Any(e => !face.AllVertices().Any(v => e.Face.AllVertices().Any(w => w.IsSame(v))) && Reaches(e.Face, face)))
             {
-                if (!Tool.Degenerated(edge) && InLens(edge))
-                {
-                    throw new NotBuiltException(NearBy(face));
-                }
+                throw new NotBuiltException(NearBy(face));
             }
-            if (Reaches(now, face) || ends.Any(e => !face.AllVertices().Any(v => e.Face.AllVertices().Any(w => w.IsSame(v))) && Reaches(e.Face, face)))
+        }
+
+        // The solid given: its own faces beside the round and at its ends are the same surfaces
+        HashSet<(Surface, Placement)> own = [.. round.Beside.Concat(round.Ends.Select(static e => e.Beside)).Select(Lying)];
+        foreach (Face face in given.AllFaces())
+        {
+            Cancellation.ThrowIfRequested();
+            BoundingBox box = face.BoundsOrThrow(optimal: false);
+            if (own.Contains(Lying(face)) || box.IsEmpty || !box.Intersects(lens))
+            {
+                continue;
+            }
+            if (face.AllEdges().Any(e => !Tool.Degenerated(e) && InLens(e)) || Reaches(now, face))
             {
                 throw new NotBuiltException(NearBy(face));
             }
@@ -429,6 +440,8 @@ internal static partial class FilletLimits
             return !distance.IsDone || !(distance.Value() > Tolerance);
         }
     }
+
+    private static (Surface, Placement) Lying(Face face) => (Tool.Surface(face, out Placement at)!, at);
 
     // Round the lens in the section's plane: the section out and the arc back
     private static Point2D[] LensOutline(CurvatureRound round) =>
@@ -494,9 +507,9 @@ internal static partial class FilletLimits
     // both, and is left out
     private static double VolumeApart(Shape one, Shape other, List<CurvatureRound> rounds)
     {
-        var ending = new HashSet<Surface>(rounds.SelectMany(static r => r.Ends).Select(static e => Tool.Surface(e.Beside, out _)!), ReferenceEqualityComparer.Instance);
-        var beside = new HashSet<Surface>(rounds.SelectMany(static r => r.Beside).Select(static f => Tool.Surface(f, out _)!).Where(s => !ending.Contains(s)), ReferenceEqualityComparer.Instance);
-        bool Counts(Face face) => !beside.Contains(Tool.Surface(face, out _)!);
+        HashSet<(Surface, Placement)> beside = [.. rounds.SelectMany(static r => r.Beside).Select(Lying)];
+        beside.ExceptWith(rounds.SelectMany(static r => r.Ends).Select(static e => Lying(e.Beside)));
+        bool Counts(Face face) => !beside.Contains(Lying(face));
         var ones = new HashSet<Shape>(one.AllFaces().Select(static f => (Shape)f), ShapeHasher.Instance);
         var others = new HashSet<Shape>(other.AllFaces().Select(static f => (Shape)f), ShapeHasher.Instance);
         Face[] apart = [.. one.AllFaces().Where(f => !others.Contains(f) && Counts(f)), .. other.AllFaces().Where(f => !ones.Contains(f) && Counts(f)).Select(static f => ShapeCasts.Face(f.Reversed()))];

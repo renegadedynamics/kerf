@@ -325,7 +325,7 @@ internal static partial class FilletLimits
             {
                 throw new NotBuiltException("the round's face couldn't be found in the result");
             }
-            ClearLens(result, after, round, now);
+            ClearLens(solid, result, after, round, now);
             lens += LensVolume(round);
             (double off, double bend) = MeasuredRound(after, round, now);
             double allowed = Math.Max(1e-7, 1e-9 * spec.Radius);
@@ -431,6 +431,11 @@ internal static partial class FilletLimits
         Point2D near = turned ? new Point2D(adaptor.Torus().MajorRadius, 0) : new Point2D(0, 0);
         double length = contacts.Max(static c => c.Edge.AllVertices().Max(v => c.Edge.AllVertices().Max(w => v.Point.DistanceTo(w.Point)))) + radius;
         CurvatureSection.Side[] sides = [SideAt(contacts[0].Beside), SideAt(contacts[1].Beside)];
+        // At a size that fits exactly the round uses a face up, and its contact line lies on the face beyond, which it isn't tangent to
+        if (sides.Any(s => Math.Abs(Math.Min(Math.Abs(s.Off(near, true)), Math.Abs(s.Off(near, false))) - radius) > 1e-6 * Math.Max(1, radius)))
+        {
+            throw new NotBuiltException("the round of that size uses up a face beside the edge, and leaves none of it to be continuous with; a smaller one leaves some");
+        }
         if (CurvatureSection.Of(sides[0], sides[1], radius, near) is not { } section || section.Centre.DistanceTo(near) > 1e-6 * Math.Max(1, radius))
         {
             throw new NotBuiltException("the faces beside the edge meet too nearly flat, or too sharply, for this section");
@@ -594,6 +599,9 @@ internal static partial class FilletLimits
             Vector3D o = Square(new Vector3D(cylinder.Axis.Origin, round.Origin));
             Vector3D ex = Square(round.X), ey = Square(round.Y);
 
+            // What rounding leaves of the number under the root where a line only touches the cylinder
+            double noise = a * radius * (1e-12 * radius + 1e-14 * (new Vector3D(Point3D.Origin, round.Origin).Magnitude + new Vector3D(Point3D.Origin, cylinder.Axis.Origin).Magnitude));
+
             // Which of the two places a line along the edge meets the cylinder: the one where the circular round ends
             Point3D end = new EdgeCurveAdaptor(edge) is var mid ? mid.Value(0.5 * (mid.FirstParameter() + mid.LastParameter())) : default;
             double side = Math.Sign(Square(new Vector3D(cylinder.Axis.Origin, end)).Dot(e));
@@ -607,6 +615,7 @@ internal static partial class FilletLimits
             {
                 Vector3D q = o + ex * p.X + ey * p.Y;
                 double b = q.Dot(e), under = b * b - a * (q.Dot(q) - radius * radius);
+                under = Math.Abs(under) < noise ? 0 : under;
                 double root = Math.Sqrt(Math.Max(under, 0)) * side, s = (root - b) / a;
                 Vector3D n = q + e * s, q1 = ex * d.X + ey * d.Y, q2 = ex * dd.X + ey * dd.Y;
                 double s1 = -q1.Dot(n) / root;
@@ -618,7 +627,7 @@ internal static partial class FilletLimits
                 Vector3D q = o + ex * at.X + ey * at.Y, by = ex * moved.X + ey * moved.Y;
                 Vector3D square = q - e * (q.Dot(e) / a); // from the axis square to the line along the edge
                 double under = -a * (2 * square.Dot(by) + by.Dot(by)) + by.Dot(e) * by.Dot(e), start = a * (radius * radius - square.Dot(square));
-                under += Math.Abs(start) < 1e-12 * a * radius * radius ? 0 : start;
+                under += Math.Abs(start) < noise ? 0 : start;
                 double root = Math.Sqrt(Math.Max(under, 0)) * side;
                 Vector3D q1 = ex * d.X + ey * d.Y, q2 = ex * dd.X + ey * dd.Y;
                 double s = (root - by.Dot(e) - q.Dot(e)) / a;
@@ -639,14 +648,16 @@ internal static partial class FilletLimits
         {
             // It meets the circular round's end at both contacts
             var curve = new EdgeCurveAdaptor(edge);
-            Point3D[] was = [curve.Value(curve.FirstParameter()), curve.Value(curve.LastParameter())];
+            (Point3D At, double Tolerance)[] was = [.. new[] { curve.FirstParameter(), curve.LastParameter() }.Select(curve.Value)
+                .Select(p => (p, edge.AllVertices().Where(v => v.Point.DistanceTo(p) <= 2 * Tool.Tolerance(v)).Select(static v => Tool.Tolerance(v)).DefaultIfEmpty(0).Max()))];
             for (int i = 0; i < 2; i++)
             {
                 Point2D contact = section.Contact(i);
                 Point3D now = round.At(contact, along(contact, default, default).Item1);
-                if (!(was.Min(p => p.DistanceTo(now)) <= Math.Max(Tolerance, 1e-9 * section.Radius)))
+                (Point3D nearest, double tolerance) = was.MinBy(w => w.At.DistanceTo(now));
+                if (!(nearest.DistanceTo(now) <= Math.Max(Math.Max(Tolerance, 1e-9 * section.Radius), Math.Min(tolerance, 1e-5 * section.Radius))))
                 {
-                    throw new NotBuiltException("the round's end isn't where its section meets the face it ends on");
+                    throw new NotBuiltException(string.Create(CultureInfo.InvariantCulture, $"its section meets the face it ends on {nearest.DistanceTo(now):G3} from where the circular round's does"));
                 }
             }
             return new RoundEnd { Old = edge, Beside = beside, Along = along, Flat = flat, Other = other, Touching = touching };
