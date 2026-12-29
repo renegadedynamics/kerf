@@ -558,9 +558,10 @@ internal static partial class FilletLimits
             return false;
         }
         Axis3D axis = about is { } frame ? new Axis3D(frame.Origin, frame.ZDirection) : surface.AxeOfRevolution();
-        // How far the face's axis is from the round's, as far as the face goes. A ball has no axis of its own
+        // How far the face's axis is from the round's, as far as the face goes. A ball is the same about any axis through its centre, but its face's own range is about its own
         Vector3D z = Vector3D.UnitZ, off = new Vector3D(Point3D.Origin, axis.Origin).Cross(z);
-        double drift = off.Magnitude + (kind == SurfaceKind.Sphere ? 0 : new Vector3D(axis.Direction).Cross(z).Magnitude * (box.Size.Magnitude + axis.Origin.DistanceTo(box.Center)));
+        double lean = new Vector3D(axis.Direction).Cross(z).Magnitude * (box.Size.Magnitude + axis.Origin.DistanceTo(box.Center));
+        double drift = off.Magnitude + (kind == SurfaceKind.Sphere ? 0 : lean);
         if (!(drift < Tolerance))
         {
             return false;
@@ -585,6 +586,11 @@ internal static partial class FilletLimits
                 return clear(radius - beside, radius + beside, box.Minimum.Z, box.Maximum.Z);
             case SurfaceKind.Cone:
                 return Across(face, surface) is var (c0, c1) && Halved(c0, c1, halvings, (from, to) => Between(surface.Value(0, from), surface.Value(0, to), 0));
+            case SurfaceKind.Sphere when !(drift + lean < Tolerance):
+                // All of it, about the round's axis; only the face's own heights cut it
+                double ball = surface.Sphere().Radius;
+                Point3D Out(double angle) => axis.Origin + new Vector3D(Math.Cos(angle), 0, Math.Sin(angle)) * ball;
+                return Halved(-Math.PI / 2, Math.PI / 2, halvings, (from, to) => Between(Out(from), Out(to), ball * (1 - Math.Cos((to - from) / 2))));
             case SurfaceKind.Sphere or SurfaceKind.Torus:
                 double round = kind == SurfaceKind.Sphere ? surface.Sphere().Radius : surface.Torus().MinorRadius;
                 (double a0, double a1) = Across(face, surface) ?? (kind == SurfaceKind.Sphere ? (-Math.PI / 2, Math.PI / 2) : (0, 2 * Math.PI));

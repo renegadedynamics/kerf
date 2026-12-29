@@ -721,6 +721,34 @@ public class CurvatureFilletTests
         }
     }
 
+    /// <summary>
+    /// A void like a lentil in a shaft, both its faces of balls centred on the shaft's axis whose own axes lie across it: its sharp rim comes past the section, short of the circular
+    /// round. The faces' own range about their own axes says nothing of where they lie about the shaft's.
+    /// </summary>
+    [Theory]
+    [InlineData(2.52, 0, false)]
+    [InlineData(2.52, 90, false)]
+    [InlineData(3.2, -1, true)]
+    public void A_ball_whose_axis_lies_across_the_rounds_is_seen(double depth, double turn, bool builds)
+    {
+        double x = 20 - depth * Half, z = 30 - depth * Half, rise = Math.Sqrt(200 * 200 - x * x);
+        Direction3D across = new(Math.Cos(turn * Math.PI / 180), Math.Sin(turn * Math.PI / 180), 0);
+        // Or along it, where it builds: across, how high such a face goes isn't told closely enough
+        Direction3D axis = turn < 0 ? Direction3D.UnitZ : across;
+        Shape Ball(double centre) => Primitives.Sphere(200, new Frame3D(new Point3D(0, 0, centre), axis, across.Cross(Direction3D.UnitZ))).Value.Shape;
+        Shape part = Cut(Turned((0, 0), (20, 0), (20, 30), (0, 30)), BooleanOperations.Intersect(Ball(z - rise), Ball(z + rise)).Value.Shape);
+        Edge rim = part.AllEdges().Single(static e => e.AllVertices().Length == 1 && Math.Abs(e.AllVertices()[0].Point.Z - 30) < 1e-9);
+        Result<ShapeWithHistory<Shape>> result = part.Fillet([rim], 6, Curved);
+        if (builds)
+        {
+            Built(part, Volume(part) - 2 * Math.PI * (20 * Area * 36 - Moment * 216), result);
+        }
+        else
+        {
+            Refused(result, "in or near the space");
+        }
+    }
+
     /// <summary>The same on the wall of a closed cavity in a cylinder, a wide ridge on a high wall: inside the circular solid, and past the section by 0.04.</summary>
     [Theory]
     [InlineData(8.906, false)]
