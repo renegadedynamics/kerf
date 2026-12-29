@@ -23,6 +23,7 @@ namespace Kerf.Fillets;
 //   - It leaves over another convex edge, and the contact doesn't come back onto the face before the edge's end: the face has run out.
 //   - It leaves over one and comes back, as at a hole: the lengths off the face are added up, and where they're more than half of the contact between the
 //     edge's two ends, the face has run out. Otherwise the hole's own rule holds (3178, 3189, 3194).
+//     A hole whose rim is closed inside the face counts so at the edge's end too, as the contact comes back past the end; one that opens there runs the face out.
 //   - It leaves over a concave edge, where something stands on the face or beside it: the same, and it's said apart, as no chamfer goes on into that (89602).
 //   - It leaves onto a face that carries on smoothly: the rules of those stand (1899, 3197, 3199).
 // Two chamfers on one face that face each other have run out of room where the one's contact lies in what the other takes; of a convex and a concave edge, where
@@ -763,6 +764,7 @@ internal static partial class FilletLimits
         private readonly (double Low, double High, double Left, double Right)[] _spans;
         private readonly bool[] _clear;
         private readonly bool _concave;
+        private bool[]? _holes;
         private readonly Direction3D? _other;
         private readonly (Point3D Centre, double Radius) _ball;
 
@@ -1034,7 +1036,7 @@ internal static partial class FilletLimits
             double depth = Chart.DepthOf(length), whole = Chart.Length;
             int[] near = [.. Enumerable.Range(0, _bounds.Count).Where(b => !_clear[b])];
             double[] places = [0, .. near.SelectMany(b => Crossings(b, depth, depth: true).Append(Path(b)[0].Place).Append(Chart.Nearest(Path(b)[^1].Place, Chart.Length / 2))).Concat(Chart.Joins).Where(p => p > 0 && p < whole).Order(), whole];
-            var off = new List<(double From, double To, bool Walled)>();
+            var off = new List<(double From, double To, bool Walled, bool Hole)>();
             double ended = 0, start = double.NaN, end = 0;
             for (int k = 0; k + 1 < places.Length; k++)
             {
@@ -1056,7 +1058,9 @@ internal static partial class FilletLimits
                         ended += to - from;
                         break;
                     case Contact.Off or Contact.Walled:
-                        off = off is [.., var last] && from - last.To <= 1e-8 * Math.Max(1, whole) ? [.. off[..^1], (last.From, to, last.Walled || contact == Contact.Walled)] : [.. off, (from, to, contact == Contact.Walled)];
+                        bool hole = contact == Contact.Off && InHole(exit);
+                        off = off is [.., var last] && from - last.To <= 1e-8 * Math.Max(1, whole) ? [.. off[..^1], (last.From, to, last.Walled || contact == Contact.Walled, last.Hole && hole)]
+                            : [.. off, (from, to, contact == Contact.Walled, hole)];
                         (start, end) = (double.IsNaN(start) ? from : start, to);
                         break;
                     default:
@@ -1069,23 +1073,65 @@ internal static partial class FilletLimits
                 return null;
             }
 
-            // Off the face, and not back on it before the edge's end
+            // Off the face, and not back on it before the edge's end: but a hole closed inside the face, which the contact comes back out of past the end, is as one in the middle
             if (!Chart.Closed)
             {
                 double hair = 1e-8 * Math.Max(1, whole);
-                bool atEnd = end - off[^1].To <= hair;
-                if (off[0].From - start <= hair && !(atEnd && off[^1].Walled))
+                bool atStart = off[0].From - start <= hair && !off[0].Hole, atEnd = end - off[^1].To <= hair && !off[^1].Hole;
+                if (atStart && !(atEnd && off[^1].Walled))
                 {
-                    return off[0];
+                    return (off[0].From, off[0].To, off[0].Walled);
                 }
                 if (atEnd)
                 {
-                    return off[^1];
+                    return (off[^1].From, off[^1].To, off[^1].Walled);
                 }
             }
 
             // Off it and back: for more than half of the contact between the edge's ends
             return off.Sum(static s => s.To - s.From) > ((whole - ended) / 2) + Tolerance ? (off[0].From, off[^1].To, off.Any(static s => s.Walled)) : null;
+        }
+
+        // Whether an edge of a flat face is on the rim of a hole closed inside it: of a loop of its edges that isn't the outermost one, nor the chamfered edge's own
+        private bool InHole(int bound)
+        {
+            if (!Chart.IsFlat && new FaceSurfaceAdaptor(Face).GetType() != SurfaceKind.Plane)
+            {
+                return false;
+            }
+            _holes ??= FindHoles();
+            return _holes[bound];
+        }
+
+        private bool[] FindHoles()
+        {
+            int[] loop = [.. Enumerable.Range(0, _bounds.Count)];
+            for (bool more = true; more;)
+            {
+                more = false;
+                for (int a = 0; a < loop.Length; a++)
+                {
+                    for (int b = a + 1; b < loop.Length; b++)
+                    {
+                        if (loop[a] != loop[b] && _bounds[a].Ends.Any(v => _bounds[b].Ends.Any(w => w.IsSame(v))))
+                        {
+                            loop[a] = loop[b] = Math.Min(loop[a], loop[b]);
+                            more = true;
+                        }
+                    }
+                }
+            }
+
+            // The outermost loop goes furthest any one way
+            Point3D from = Chart.OnEdge(0);
+            Vector3D way = Chart.Way(0);
+            double Furthest(FaceEdge edge)
+            {
+                double first = edge.Curve.FirstParameter(), last = edge.Curve.LastParameter();
+                return Enumerable.Range(0, Samples + 1).Max(k => new Vector3D(from, edge.Curve.Value(first + ((last - first) * k / Samples))).Dot(way));
+            }
+            int outer = loop[Enumerable.Range(0, loop.Length).MaxBy(b => Furthest(_bounds[b]))];
+            return [.. loop.Select((l, b) => l != outer && !Enumerable.Range(0, loop.Length).Any(k => loop[k] == l && Chart.Holds(_bounds[k].Edge)))];
         }
 
         /// <summary>Whether the contact lies over an opening in the face, past a flat wall of it that is back to back with the other face beside the edge: the

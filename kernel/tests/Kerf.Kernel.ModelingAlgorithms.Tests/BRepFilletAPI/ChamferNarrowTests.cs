@@ -701,6 +701,43 @@ public class ChamferNarrowTests
         Assert.True(part.Chamfer([Near(part, 20, 0, 20)], most).IsSuccess);
     }
 
+    // What a chamfer takes along y = 0 of a plate this long, its two front corners cut by 5, and with a hole: (d - y) over what there is of the top below d
+    private static double TakenByHole(double length, double x, double y, double radius, double d)
+    {
+        const int n = 200000;
+        double taken = 0;
+        for (int i = 0; i < n; i++)
+        {
+            double at = d * (i + 0.5) / n, cut = Math.Max(0, 5 - at), half = Math.Sqrt(Math.Max(0, (radius * radius) - ((at - y) * (at - y))));
+            taken += (d - at) * (length - (2 * cut) - Math.Max(0, x + half - Math.Max(cut, x - half))) * d / n;
+        }
+        return taken;
+    }
+
+    private static Shape CutPlate(double length, double x, double y, double radius) =>
+        Prism(12, (5, 0), (length - 5, 0), (length, 5), (length, 40), (0, 40), (0, 5)).Cut(Bore(x, y, radius)).Value.Shape;
+
+    // A hole at the edge's end, its rim closed inside the top: the contact comes back onto the top past the end, so the hole counts by the half. The first is off for
+    // 6.464 of 50; the second for exactly half, 8 of 16, at 5, and for more past that
+    [Theory]
+    [InlineData(60, 8, 4, 6, null)]
+    [InlineData(26, 9, 5, 5, null)]
+    [InlineData(26, 9, 5, 5.2, 5.0)]
+    public void A_hole_closed_inside_the_face_counts_by_the_half_at_the_edges_end_too(double length, double x, double radius, double d, double? limit)
+    {
+        Shape part = CutPlate(length, x, 8, radius);
+        Edge front = Near(part, length / 2, 0, 12);
+        Judged(o => part.Chamfer([front], d, o), limit, part.IntegrateVolume().Value - TakenByHole(length, x, 8, radius, d), 1e-4);
+    }
+
+    // The same hole nearer the end, where it opens through the side: it has run the top out from where its rim meets the end, 5 along, 8 - sqrt(16 - 4) deep
+    [Fact]
+    public void A_hole_that_opens_through_the_end_runs_the_face_out()
+    {
+        Shape part = CutPlate(60, 3, 8, 4);
+        Judged(o => part.Chamfer([Near(part, 30, 0, 12)], 6, o), 8 - Math.Sqrt(12), part.IntegrateVolume().Value - TakenByHole(60, 3, 8, 4, 6), 1e-4);
+    }
+
     // Two bores of radius 50 with a web of 6 between them: their rims' contacts meet at 3, at one place of each
     [Theory]
     [InlineData(50, 6)]
