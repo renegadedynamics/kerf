@@ -2297,6 +2297,10 @@ the edges asked for meet others asked for only along the chain. A drafted wall, 
 too short for the rounds to meet over it, and anything of the part in their way are refused, saying why:
 
 ```csharp
+using Kerf.Fillets;   // TightCorners
+Part block = new Box(40, 30, 30);
+Part body = Fillet(block, block.Edges().ParallelTo(Axis3D.ZAxis), 1.7).Value;
+var end = body.Edges().GroupBy(Axis3D.ZAxis).Last();
 Result<Part> tooLarge = Fillet(body, end, 3);                        // more than the 1.7 corners
 Result<Part> round = Fillet(body, end, 3, new ModelFilletOptions { TightCorners = TightCorners.Collapse });   // 35668.013
 ```
