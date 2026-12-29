@@ -353,9 +353,9 @@ internal sealed class CrossingSearch
         BoundingBox common = x.Box, others = y.Box;
         Span<Point3D> seen = stackalloc Point3D[16];
         int count = 0;
-        // How near a place is one already asked: on a pin much longer than it is thick, by the cells and not its length, else the rest of a small loop
+        // How near a place is one already asked: on a pin much longer than it is thick, by the way round it and not its length, else the rest of a small loop
         // would go for its first place
-        double cell = size / 64, same = _fine ? Math.Min(cell / 8, Math.Min(x.Reach, y.Reach) / 16) : cell / 8;
+        double cell = size / 64, same = _fine ? Math.Min(cell / 8, Math.Min(Math.Min(x.LengthU, x.LengthV), Math.Min(y.LengthU, y.LengthV)) / 16) : cell / 8;
         for (int turn = 0; turn < 2; turn++)
         {
             (Cell lines, Cell sheet, BoundingBox box) = turn == 0 ? (x, y, others) : (y, x, common);

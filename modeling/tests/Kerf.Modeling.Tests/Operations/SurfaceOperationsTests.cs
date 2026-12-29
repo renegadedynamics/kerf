@@ -820,8 +820,35 @@ public class SurfaceOperationsTests
                 Result<Part> made = SplitFaces(given.Body, [side], (ModelShape)Compound.Create([given.Good is Sketch sheet ? (Shape)sheet : (Shape)(Part)given.Good, (Shape)pin]));
                 if (!made.IsSuccess)
                     continue;
-                bool said = made.Diagnostics.Any(d => d.Code == ModelingDiagnostics.FaceNotSplit);
+                bool said = made.Diagnostics.Any(d => d.Code == ModelingDiagnostics.FaceNotSplit && d.Message.Contains("given to split by", StringComparison.Ordinal));
                 Assert.True(made.Value.Faces().Count == whole + (said ? 0 : 1), $"{which}, a pin of radius {radius}, {beside} radii beside: {made.Value.Faces().Count} faces, {(said ? "warned" : "nothing said")}");
+            }
+        }
+    }
+
+    // The same over a face's real edge, the pin's middle a little outside it or inside
+    [Theory]
+    [InlineData(1)]
+    [InlineData(100)]
+    public void A_cut_lost_over_an_edge_is_warned_of(double scale)
+    {
+        Part rod = Upright(10 * scale, 30 * scale), block = new Box(40 * scale, 40 * scale, 30 * scale, align: Align.Minimum);
+        foreach ((Part body, Point3D edge) in new[] { (rod, new Point3D(10 * scale, 0, 30 * scale)), (block, new Point3D(40 * scale, 17 * scale, 30 * scale)) })
+        {
+            Face side = body == rod ? body.Faces().Single(IsRound) : body.Faces().MaxBy(f => f.Center().X);
+            Sketch level = At(0, 0, 12 * scale) * (Sketch)new Rectangle(1000 * scale, 1000 * scale);
+            int whole = Get(SplitFaces(body, [side], level)).Faces().Count;
+            foreach (double radius in new[] { 1e-3, 1e-4, 3e-5 })
+            {
+                foreach (double inside in new[] { -0.5, 0.5, 1.2, 5 })
+                {
+                    Part pin = At(edge.X - 3 * scale, edge.Y, edge.Z - inside * radius * scale) * (Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(90), Angle.FromDegrees(0)) * Upright(radius * scale, 8 * scale));
+                    Result<Part> made = SplitFaces(body, [side], (ModelShape)Compound.Create([(Shape)level, (Shape)pin]));
+                    if (!made.IsSuccess)
+                        continue;
+                    bool said = made.Diagnostics.Any(d => d.Code == ModelingDiagnostics.FaceNotSplit && d.Message.Contains("given to split by", StringComparison.Ordinal));
+                    Assert.True(made.Value.Faces().Count == whole + (said ? 0 : 1), $"A pin of radius {radius * scale}, {inside} radii inside: {made.Value.Faces().Count} faces, {(said ? "warned" : "nothing said")}");
+                }
             }
         }
     }

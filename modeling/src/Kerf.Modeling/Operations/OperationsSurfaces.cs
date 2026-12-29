@@ -16,7 +16,8 @@ public static partial class Operations
     /// tags, and the other faces are the same faces. Where a round face's seam lies makes no difference: a line along a tube
     /// doesn't divide its side, and two do. Where free-form faces cross, all of the crossing is looked for apart from the cut, and
     /// a split that would leave some out is refused. Between planes and round faces, a cut thousands of times smaller than they are
-    /// can be lost beside a good one: warned of where a body cuts nothing of a face it crosses, but not where it loses one of several cuts.
+    /// can be lost beside a good one: warned of where a body cuts nothing of a face it crosses, but not where it loses one of several cuts,
+    /// nor for a cut no more than about 0.000003 across, or 0.00002 where it runs over the face's edge, on a part of any size.
     /// <para>
     /// To draft one side of a parting line, split the face there and draft that piece; a part read back from STEP needs
     /// <c>Clean()</c> and the split made again first, or every piece leans. A draft of all the pieces of a face together, or
