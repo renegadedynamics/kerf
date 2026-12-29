@@ -156,6 +156,10 @@ public sealed record SewOptions
     /// has more spans, and sewing can take several times as long, so sew without it first.
     /// </para>
     /// <para>
+    /// Only the edge is brought within <see cref="Tolerance"/>. The vertices at its ends keep the tolerance the first fit gave
+    /// them, which can be past it, up to 1.1e-5, with no diagnostic: so can a vertex sewn without this.
+    /// </para>
+    /// <para>
     /// Sewing looks for no crossings between faces, with this or without it. Faces it now sews may still cross, and a crossing
     /// that lies wholly inside two faces, touching no edge of either, can be missed by the checks that look for them too.
     /// </para>

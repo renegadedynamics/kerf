@@ -1060,6 +1060,11 @@ Wire rimOfSlot = TangentChain(slot, slot.Edges().Where(e => e.GeometryKind == Ge
   anything within it of that edge as touching it, and **features smaller than about ten times the raised tolerance near
   that edge may be lost by later Booleans** (a notch of 0.04 cut at an edge raised to 0.0656 vanishes; the Boolean
   warns `boolean.loose-input`). Sew with the smallest tolerance that closes your gaps.
+  A corner can also keep a tolerance past the one asked, though the edges there lie within it: corners of about 1e-5 were
+  seen at the default 1e-6. This holds for any sewing, not only one whose edges were fitted closer (`SewOptions.RefitEdges`).
+  Where `Enclose`, `Sew` or `Openings` had to sew the faces a second time, with edges fitted closer, the same warning says
+  so, with the loosest corner's tolerance and the one asked (`corner-tolerance`, `asked`). Otherwise no warning need say so:
+  read the vertices' `Tolerance` where it matters.
 
   ```csharp
   // A wall whose top has a bump of 0.05, sewn at 0.1 to a flat top: the edge keeps the bump, 0.05 off the top's plane

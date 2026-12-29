@@ -126,6 +126,52 @@ public class SewingPaceTests
         }
     }
 
+    private static double Loosest(IEnumerable<Shape> shapes) => shapes.SelectMany(s => s.SubShapes<Vertex>()).Max(v => v.Tolerance);
+
+    // A part of the second try whose edges come within the tolerance asked, but not its corners, says so with both figures,
+    // whether or not an edge was raised as well (decision 95355)
+    [Theory]
+    [InlineData(2, 2, 0, 0)]
+    [InlineData(2, 1, 3, 1.5)]
+    public void Corners_the_second_try_leaves_past_the_tolerance_asked_are_said(double a, double b, double c, double d)
+    {
+        var (walls, patch) = Roofed([a, b, c, d], p => p);
+        List<Face> faces = [.. walls, patch];
+        Assert.NotNull(Refusal(faces));
+        var made = Closed(faces);
+        double loosest = Loosest([made.Value.Shape]);
+        Assert.True(loosest > 1e-6);
+        Assert.True(made.Value.Shape.SubShapes<Edge>().All(e => e.Tolerance <= 1e-6));
+        var said = made.Diagnostics.Single(x => x.Code == ModelingDiagnostics.SewToleranceRaised);
+        Assert.Equal(Severity.Warning, said.Severity);
+        Assert.True(said.TryGetValue("corner-tolerance", out double corner) && said.TryGetValue("asked", out double asked) && asked == 1e-6);
+        Assert.Equal(loosest, corner);
+        Assert.Contains("past the sewing tolerance of 1E-06 mm asked", said.Message, StringComparison.Ordinal);
+        Assert.NotEmpty(said.Shapes);
+    }
+
+    // Nothing is said of corners where they are within the tolerance asked, or as loose in the faces given; nor at the first try
+    [Fact]
+    public void Corners_within_the_tolerance_asked_or_as_loose_as_given_are_not_said()
+    {
+        var (walls, patch) = Roofed([2, 2, 0, 0], p => p);
+        List<Face> faces = [.. walls, patch];
+        void Unsaid(List<Face> given, double tolerance)
+        {
+            var made = Closed(given, tolerance);
+            Assert.True(made.IsSuccess, made.Error?.Message);
+            Assert.False(Raised(made)?.TryGetValue("corner-tolerance", out _) ?? false);
+        }
+        // The first try, its corners within what was asked
+        Assert.Null(Refusal(faces, 1e-5));
+        Assert.True(Loosest([Closed(faces, 1e-5).Value.Shape]) <= 1e-5);
+        Unsaid(faces, 1e-5);
+        // The second, on faces whose own corners are looser than any fit leaves them
+        List<Face> loose = [.. faces.Select(f => (Face)HealingOperations.RaiseTolerances(f, f.SubShapes<Vertex>().Select(v => ((Shape)v, 2e-5))).Value.Shape)];
+        Assert.NotNull(Refusal(loose));
+        Unsaid(loose, 1e-6);
+    }
+
     // The patch over arches higher in the middle by off, their ends shared; or the whole patch moved up by off
     [Theory]
     [InlineData(true)]
@@ -229,6 +275,7 @@ public class SewingPaceTests
         var refused = Failures.Try<Part>(() => Sewing.Sew<Part>(faces, 1e-6, true, "enclose", _ =>
         {
             made++;
+            WarningLog.Raise(Diagnostic.Warning(ModelingDiagnostics.EncloseInvalid, "Said on the way."));
             throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.EncloseInvalid, "Refused later.")]);
         }));
         Assert.Equal(1, made);
@@ -258,6 +305,10 @@ public class SewingPaceTests
             Assert.Equal(ModelingDiagnostics.SewInconsistent, made.Error!.Code);
             Assert.DoesNotContain(made.Diagnostics, d => d.Code == DiagnosticCode.FacesCross || d.Code == ModelingDiagnostics.EncloseSelfIntersects);
         }
+        // A sheet may be meant to cross itself: it is made, and the crossing said, as of one sewn at the first try
+        var sheet = Sew(faces.Select(f => (IShape)f));
+        Assert.True(sheet.IsSuccess, sheet.Error?.Message);
+        Assert.Equal(!built, sheet.Diagnostics.Any(d => d.Code == DiagnosticCode.FacesCross && d.Severity == Severity.Warning));
     }
 
     [Fact]

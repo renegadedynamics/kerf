@@ -63,29 +63,24 @@ internal static class Sewing
         bool TryCloser(ModelingException refused, [System.Diagnostics.CodeAnalysis.MaybeNullWhen(false)] out T made)
         {
             made = default;
-            IReadOnlyList<Diagnostic> raised;
+            // What the second try warns of, the caller's checks included, is said only once it is kept: refused, it is as if never made
+            using var trial = WarningLog.Trying();
             try
             {
-                Sewn closer;
-                // What the second try warns of is said only once it is kept: refused, it is as if never made
-                using (var trial = WarningLog.Trying())
-                {
-                    // The faces along the refused edge alone first, as most that can't be mended are found out there, without
-                    // the cost of fitting every other edge
-                    var along = refused.Diagnostics.SelectMany(d => d.Shapes).ToList();
-                    var beside = faces.Where(f => (result.History.Modified(f) is { Count: > 0 } now ? now : [(Shape)f]).Any(n => along.Any(a => a.IsSame(n)))).ToList();
-                    if (beside.Count > 1 && beside.Count < faces.Count && Kernel(refit: true, beside).TryGetValue(out var pair))
-                        GapsClosed(beside, Indexed(pair.Shape, pair.History), tolerance);
-                    var second = Kernel(refit: true);
-                    if (!second.TryKeep(out var again))
-                        return false;
-                    closer = Indexed(again.Shape, again.History);
-                    closer = Stated(closer, GapsClosed(faces, closer, tolerance), what);
-                    raised = trial.Raised;
-                }
-                made = make(closer);
+                // The faces along the refused edge alone first, as most that can't be mended are found out there, without
+                // the cost of fitting every other edge
+                var along = refused.Diagnostics.SelectMany(d => d.Shapes).ToList();
+                var beside = faces.Where(f => (result.History.Modified(f) is { Count: > 0 } now ? now : [(Shape)f]).Any(n => along.Any(a => a.IsSame(n)))).ToList();
+                if (beside.Count > 1 && beside.Count < faces.Count && Kernel(refit: true, beside).TryGetValue(out var pair))
+                    GapsClosed(beside, Indexed(pair.Shape, pair.History), tolerance);
+                var second = Kernel(refit: true);
+                if (!second.TryKeep(out var again))
+                    return false;
+                var closer = Indexed(again.Shape, again.History);
+                var (warning, raises) = GapsClosed(faces, closer, tolerance);
+                made = make(Stated(closer, (Loosened(faces, closer, tolerance, warning), raises), what));
                 // The general checks that every result has as its step ends would refuse it in their own words, too late for the
-                // first refusal to stand
+                // first refusal to stand. A sheet has none that could: a crossing in one is only warned of, and an open outline isn't valid
                 if (made is ModelShape { Shape: var shape }
                     && ResultChecks.CheckResult(shape, [.. faces.Select(f => (Shape)f)], cancellationToken: Cancellation.Current).Any(c => c.Diagnostic is { IsError: true }))
                     return false;
@@ -94,8 +89,7 @@ internal static class Sewing
             {
                 return false;
             }
-            foreach (var warning in raised)
-                WarningLog.Raise(warning);
+            trial.Stands();
             return true;
         }
     }
@@ -124,6 +118,33 @@ internal static class Sewing
         if (warning is not null)
             WarningLog.Raise(warning);
         return result;
+    }
+
+    // The second try's warning, said also of corners it leaves looser than the tolerance asked and than the given faces' own
+    // there (kernel decision 95355): the closer fit leaves each at the reach the first fit gave it. Null where there is nothing to say
+    private static Diagnostic? Loosened(List<Face> faces, Sewn sewn, double tolerance, Diagnostic? warning)
+    {
+        var loose = sewn.Shape.SubShapes<Vertex>().Where(v => v.Tolerance > tolerance).ToList();
+        if (loose.Count > 0)
+        {
+            var given = faces.SelectMany(f => f.SubShapes<Vertex>()).Select(v => (v.Point, v.Tolerance)).ToList();
+            loose.RemoveAll(v => given.Any(g => g.Tolerance > tolerance && g.Tolerance + tolerance >= v.Tolerance && g.Point.DistanceTo(v.Point) <= v.Tolerance));
+        }
+        if (loose.Count == 0)
+            return warning;
+        var loosest = loose.MaxBy(v => v.Tolerance);
+        var at = loosest.Point;
+        string text = string.Create(CultureInfo.InvariantCulture,
+            $"{loose.Count} corner{(loose.Count == 1 ? " has a tolerance" : "s have tolerances")} of up to {loosest.Tolerance:G3} mm (at {Formatting.Point(at)}), past the sewing tolerance of {tolerance:G3} mm asked: the faces were sewn a second time, with edges fitted closer, and the corners keep the reach of the first fit. A raised tolerance is a wider fuzz: later Booleans and checks treat anything within it of those corners as touching them, and features smaller than about ten times it near them may be lost.");
+        // Where a gap was closed or an edge raised, the warning's place and shapes stay those
+        warning = warning is null
+            ? Diagnostic.Warning(ModelingDiagnostics.SewToleranceRaised, $"The sewing closed no gap past the faces' own tolerances. {text}")
+                .WithValue("gap", 0).WithValue("tolerance", 0).WithValue("count", 0).WithValue("capped", 0)
+                .WithValue("raised", 0).WithValue("along", 0).WithValue("past-asked", 0).WithValue("distance", 0).WithValue("raised-tolerance", 0)
+                .WithValue("x", at.X).WithValue("y", at.Y).WithValue("z", at.Z)
+                .WithShapes([.. sewn.FacesOf.Keys.Where(e => ((Edge)e).SubShapes<Vertex>().Any(v => loose.Any(l => l.IsSame(v))))])
+            : warning with { Message = $"{warning.Message} {text}" };
+        return warning.WithValue("corner-tolerance", loosest.Tolerance).WithValue("asked", tolerance);
     }
 
     // The sewn shape with each edge's faces (a seam's face twice) and its free edges (on one face, degenerate edges left out)

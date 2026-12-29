@@ -1250,6 +1250,9 @@ public static class ModelingDiagnostics
     /// refused: decision 3632), <c>past-asked</c> (the largest raised tolerance over the one asked), <c>distance</c> (the largest deviation) and
     /// <c>raised-tolerance</c> (the largest raised to). A raised tolerance widens the fuzz of later Booleans near the edge:
     /// features smaller than about ten times it there may be lost.
+    /// Where the faces were sewn a second time with edges fitted closer, a corner may keep a tolerance past the one asked,
+    /// though its edges lie within it: said too, even alone (<c>count</c> and <c>raised</c> 0), with values
+    /// <c>corner-tolerance</c> (the loosest corner's) and <c>asked</c> (the sewing tolerance), given only then.
     /// </summary>
     public static DiagnosticCode SewToleranceRaised { get; } = new("modeling.sew-tolerance-raised");
 

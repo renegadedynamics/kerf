@@ -68,6 +68,7 @@ public sealed record SimplifyOptions
   one edge's curve on its face to the other's only within 1e-5, whatever tolerance is asked, so an arc sewn to a rational
   B-spline of the same arc can state up to 1e-5 though the two meet exactly. Turn it on where a sewn edge's tolerance came
   out above `Tolerance` and the edges given lie within that of each other. Edges that truly lie apart come out as without it.
+  The vertices keep what the first fit gave them, which can be past `Tolerance` (up to 1.1e-5), as any sewn vertex's can; Kerf.Modeling warns of it after a second try.
   Sewing can take several times as long, so sew without it first. Kerf.Modeling's `Enclose`, `Sew` and `Openings` do this:
   they turn it on only for a second try, after refusing the first. Sewing looks for no crossings between faces, and the
   checks that do can miss one that lies wholly inside two faces.
