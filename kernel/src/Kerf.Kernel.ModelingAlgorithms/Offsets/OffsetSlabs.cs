@@ -52,10 +52,13 @@ internal static class OffsetSlabs
     // Of a solid made, the least part of the thickness cubed for it to be one, and not what is left of two faces that nearly match
     private const double Crumb = 1e-3;
 
+    /// <summary>Whether a wall that comes out as several solids is given, and not refused (decisions 2922 and 89307): nothing but a test turns it on.</summary>
+    internal static readonly AsyncLocal<bool> SeveralSolids = new();
+
     private static readonly BooleanOptions AsMade = new() { CheckResult = false };
 
     /// <summary>The wall, or null where it can't be made so. It is still to be checked as any other is.</summary>
-    internal static EngineOutcome? Open(Shape given, IReadOnlyList<Face> openings, double distance, OffsetOptions options, CancellationToken cancellationToken)
+    internal static EngineOutcome? Open(Shape given, IReadOnlyList<Face> openings, double distance, OffsetOptions options, List<Face> dropped, CancellationToken cancellationToken)
     {
         double wall = -distance, height = Thick * wall;
         if (!(wall > 0) || openings.Count == 0 || given.AllSolids() is not [var solid] || given.AllFaces().Length != solid.AllFaces().Length
@@ -90,7 +93,7 @@ internal static class OffsetSlabs
                 {
                     if (!Serves(edge, openings[i], next, up, wall, options.Join))
                     {
-                        return options.Join == JoinKind.Intersection ? Kept(input, openings, distance, options) : null;
+                        return options.Join == JoinKind.Intersection ? Kept(input, openings, distance, options, dropped) : null;
                     }
                 }
                 else if (other > i)
@@ -119,7 +122,7 @@ internal static class OffsetSlabs
                 if (share ? !(Beneath(openings[i], openings[j]) && Beneath(openings[j], openings[i]))
                     : !(((Shape)openings[i]).Distance(openings[j]).TryGetValue(out DistanceResult? gap) && gap.Value > 4 * height))
                 {
-                    return options.Join == JoinKind.Intersection ? Kept(input, openings, distance, options) : null;
+                    return options.Join == JoinKind.Intersection ? Kept(input, openings, distance, options, dropped) : null;
                 }
             }
         }
@@ -134,7 +137,13 @@ internal static class OffsetSlabs
             // A mitred face is carried on past a hollow edge, so the slab may make none but with the faces beside it
             if (options.Join == JoinKind.Intersection && Touches(slab.Shape, input, opening, openings))
             {
-                return Kept(input, openings, distance, options);
+                return Kept(input, openings, distance, options, dropped);
+            }
+            // With round ones a face across a slot or a hole narrower than the wall, which the slab hides, would lose what of its wall comes
+            // round the slot's end and behind the opening's plane. Whether a wall is wanted there is no one's rule yet (decision 89306)
+            if (options.Join == JoinKind.Arc && Touches(slab.Shape, input, opening, openings, nearer: wall))
+            {
+                return null;
             }
             slabs.Add(slab.Shape);
         }
@@ -202,8 +211,8 @@ internal static class OffsetSlabs
             Tool.Curve(e, out double first, out double last) is { } curve && Enumerable.Range(0, Steps + 1).All(k => new Vector3D(on, curve.Value(first + (last - first) * k / Steps)).Dot(up) <= 10 * Tolerances.Linear));
     }
 
-    // Whether a slab touches a kept face that shares no edge with its opening, but at the opening itself
-    private static bool Touches(Shape slab, Shape input, Face opening, IReadOnlyList<Face> openings)
+    // Whether a slab touches a kept face that shares no edge with its opening, but at the opening itself, of those nearer the opening than that
+    private static bool Touches(Shape slab, Shape input, Face opening, IReadOnlyList<Face> openings, double nearer = double.PositiveInfinity)
     {
         Edge[] rim = [.. opening.AllEdges()];
         Vector3D up = OffsetPlugs.Normal(opening);
@@ -212,6 +221,10 @@ internal static class OffsetSlabs
         foreach (Face face in input.AllFaces())
         {
             if (openings.Any(o => o.IsSame(face)) || face.AllEdges().Any(e => rim.Any(r => r.IsSame(e))) || !around.Intersects(face.BoundsOrThrow(optimal: false)))
+            {
+                continue;
+            }
+            if (double.IsFinite(nearer) && ((Shape)opening).Distance(face).TryGetValue(out DistanceResult? gap) && gap.Value >= nearer)
             {
                 continue;
             }
@@ -242,6 +255,11 @@ internal static class OffsetSlabs
         {
             return null;
         }
+        if (walls.Length > 1 && !SeveralSolids.Value)
+        {
+            return new EngineOutcome(false, static () => default, Failure: Diagnostic.Error(OffsetDiagnostics.NotConnectedShell,
+                $"The hollow solid would fall into {walls.Length} separate solids: with its openings taken away, the faces kept don't hang together, and the wall of a solid is made as one.").WithValue("solids", walls.Length));
+        }
         Shape result = walls is [var single] ? single : cut.Shape;
         var history = OffsetPlugs.Recorded(input, openings, images, [], joined, cut.History, result, wall).ToEngine();
         return new EngineOutcome(true, () => result, history);
@@ -250,9 +268,9 @@ internal static class OffsetSlabs
     // With mitred joins, the solid moved inwards whole but for its openings, which are moved by nothing: the void is what is left. The
     // faces beside them are carried on to them, whichever way they go. Only where a slab doesn't serve, as beside a face that rises
     // from an opening the engine can put the void wrongly
-    private static EngineOutcome? Kept(Shape input, IReadOnlyList<Face> openings, double distance, OffsetOptions options)
+    private static EngineOutcome? Kept(Shape input, IReadOnlyList<Face> openings, double distance, OffsetOptions options, List<Face> dropped)
     {
-        if (OffsetLimits.PointUnread(input, distance, openings, "") is not null || OffsetLimits.NotStraight(input, distance, options.Join, options.Tolerance, openings, "") is not null)
+        if (openings.Any(o => Bends(input, o, wall: -distance)) || OffsetLimits.PointUnread(input, distance, openings, "") is not null || OffsetLimits.NotStraight(input, distance, options.Join, options.Tolerance, openings, "") is not null)
         {
             return null;
         }
@@ -271,11 +289,11 @@ internal static class OffsetSlabs
             return null;
         }
         if (!offset.IsDone || offset.Shape() is not { IsDefault: false } hollow || Validity.Problem(hollow, "") is not null
-            || hollow.AllSolids() is not { Length: > 0 } rooms || rooms.Any(static r => !(r.AsShape().IntegrateVolume().TryGetValue(out double volume) && volume > 0))
-            || OffsetRooms.Lost(input, openings, distance, options.Join, offset.DroppedFaces, hollow, isWall: false, "") is not null)
+            || hollow.AllSolids() is not { Length: > 0 } rooms || rooms.Any(static r => !(r.AsShape().IntegrateVolume().TryGetValue(out double volume) && volume > 0)))
         {
             return null;
         }
+        dropped.AddRange(offset.DroppedFaces);
         ShapeImage faces = offset.OffsetFacesFromShapes();
         if (input.AllFaces().Any(f => !openings.Any(o => o.IsSame(f)) && Strays(f, Images(faces, f), input, wall: -distance)))
         {
@@ -292,6 +310,33 @@ internal static class OffsetSlabs
             }
             return last;
         }
+    }
+
+    // Whether a face beside an opening falls away from it and curves as it does. Its wall would be carried on to the opening's plane, and
+    // narrow to a knife edge there (decision 89305)
+    private static bool Bends(Shape input, Face opening, double wall)
+    {
+        Dictionary<Shape, List<Face>> beside = OffsetPlugs.Beside(input);
+        Vector3D up = OffsetPlugs.Normal(opening);
+        foreach (Edge edge in opening.AllEdges().Where(static e => !Tool.Degenerated(e)))
+        {
+            Face next = beside[edge].Find(f => !f.IsSame(opening));
+            if (next.IsDefault || Tool.Surface(next) is not { } surface || Tool.Curve(edge, out double first, out double last) is not { } curve)
+            {
+                return true;
+            }
+            int k = 0;
+            foreach ((Vector3D into, Vector3D away) in Across(edge, opening, next, up))
+            {
+                Point3D on = curve.Value(first + (last - first) * (k++ + 0.5) / Steps), off = on + away * (wall / 2);
+                if (double.IsNaN(into.X) || away.Dot(into) < -Square && away.Dot(up) < -Square
+                    && !(surface.TryProjectNearest(off, out var foot) && foot.Point.DistanceTo(off) <= 1e-6 * wall + 10 * Tolerances.Linear))
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     // Whether a kept face's offset runs on past an edge of the face that stands out, where the next face's offset should have ended it. The

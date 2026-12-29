@@ -176,6 +176,8 @@ internal sealed class OffsetWalls(Shape input, Face[] kept, IReadOnlyCollection<
     private Dictionary<Shape, List<Face>>? _around, _lids;
     private Dictionary<Shape, Face>? _hollows;
     private HashSet<Shape>? _open;
+    private Shape _held;
+    private readonly Dictionary<Shape, bool> _mitred = new(ShapeComparer.Same);
 
     /// <summary>The faces that run on smoothly from an opening, at an edge or a corner: rounds beside it.</summary>
     public static IEnumerable<Face> Smooth(IEnumerable<Face> faces, IReadOnlyCollection<Face> openings)
@@ -214,7 +216,11 @@ internal sealed class OffsetWalls(Shape input, Face[] kept, IReadOnlyCollection<
 
     /// <summary>How far past the wall's thickness a point is, as measured from the solid, where it is further than that by more
     /// than <paramref name="allowed"/>; null where it isn't, or it can't be told.</summary>
-    public double? Beyond(Point3D p, double allowed)
+    /// <remarks><paramref name="inFront"/> (decision 89303) asks more of a mitre before it holds a point: that the point is not behind
+    /// the surface of any face of the mitre's edge, as no point of a mitre is. Without it a point further from every face than the
+    /// thickness is let off by any edge near enough whose faces' surfaces, run on, it lies behind. And that the edge has a mitre:
+    /// a seam has none, nor has an edge where the two faces run on smoothly, or where their walls overlap.</remarks>
+    public double? Beyond(Point3D p, double allowed, bool inFront = false)
     {
         if (_from.To(p, out Face near) is not { } away || !(away > _asked + allowed)
             || Past(p, near, allowed) is not { } past || !(past > _asked + allowed))
@@ -230,16 +236,13 @@ internal sealed class OffsetWalls(Shape input, Face[] kept, IReadOnlyCollection<
         // A mitred corner's tip can be nearer another face than its own edge, and so can a wall carried on to an opening, whichever the
         // join: held by any edge no further off than its faces' walls can meet, and with round joins only before all of those faces
         // and in the walls of all; a mitre is in the walls of all its faces
-        foreach (Shape of in Sides.Keys)
+        // The edge that held the last point is asked first about the next
+        foreach (Shape of in _held.IsDefault ? Sides.Keys : Sides.Keys.Prepend(_held))
         {
-            if (of.Type == ShapeKind.Edge && (join != JoinKind.Arc || Open.Contains(of)) && Reaches(of, p, allowed) && Nearest(of, p) is { } to)
+            if (of.Type == ShapeKind.Edge && (join != JoinKind.Arc || Open.Contains(of)) && Holds(of, p, allowed, inFront))
             {
-                Shape on = to.Corner.IsDefault ? of : to.Corner;
-                if (to.At.DistanceTo(p) <= Meet(to.At, on) + allowed
-                    && Slabs(p, on, to.At) is ({ } least, { } most) && most <= _asked + allowed && (join != JoinKind.Arc || least >= -allowed))
-                {
-                    return null;
-                }
+                _held = of;
+                return null;
             }
         }
         return past;
@@ -307,6 +310,9 @@ internal sealed class OffsetWalls(Shape input, Face[] kept, IReadOnlyCollection<
             && ChFi3d.DefineConnectType((Edge)l.Key, l.Value[0], side, 1e-6, false) == TypeOfConcavity.Concave)
         .ToDictionary(static l => l.Key, static l => l.Value[0], ShapeComparer.Same);
 
+    /// <summary>The kept faces whose wall ends at an opening's surface, for meeting it at a hollow edge, each with that opening.</summary>
+    public IEnumerable<(Face Lid, Face Side)> Ending => Hollows.Select(h => (h.Value, Sides[h.Key][0]));
+
     private Dictionary<Shape, List<Face>> Lids => _lids ??= Around(openings);
 
     private double? Past(Point3D p, Face face, double allowed)
@@ -321,6 +327,61 @@ internal sealed class OffsetWalls(Shape input, Face[] kept, IReadOnlyCollection<
             return found.Value;
         }
         return (join == JoinKind.Arc && !Open.Contains(to.FeatureA)) || !Reaches(to.FeatureA, p, allowed) ? found.Value : Slabs(p, to.FeatureA, to.PointOnA)?.Most;
+    }
+
+    /// <summary>Whether a point is shown to be in the mitre of a sharp edge, away from any opening: within the thickness of the surfaces of both its
+    /// faces, run on, and before both (decision 89304).</summary>
+    public bool InMitre(Point3D p, double allowed) =>
+        join != JoinKind.Arc && Sides.Keys.Any(of => of.Type == ShapeKind.Edge && !Open.Contains(of) && Holds(of, p, allowed, inFront: true));
+
+    // Whether a point is in the walls of an edge's faces, carried on past it, or of its corner's, no further off than they can meet
+    private bool Holds(Shape of, Point3D p, double allowed, bool inFront)
+    {
+        if (inFront && !Mitred(of) || !Reaches(of, p, allowed) || Nearest(of, p) is not { } to)
+        {
+            return false;
+        }
+        Shape on = to.Corner.IsDefault ? of : to.Corner;
+        return to.At.DistanceTo(p) <= Meet(to.At, on) + allowed
+            && Slabs(p, on, to.At) is ({ } least, { } most) && most <= _asked + allowed && (join != JoinKind.Arc || least >= -allowed)
+            && (!inFront || join == JoinKind.Arc || InFront(p, on, to.At, allowed));
+    }
+
+    // Whether the walls of an edge's faces can have a mitre: apart from an opening's edges, only where two faces' walls come apart there, at a
+    // hollow edge inwards and at one that stands out outwards
+    private bool Mitred(Shape of)
+    {
+        if (!_mitred.TryGetValue(of, out bool mitred))
+        {
+            mitred = Open.Contains(of) || (Sides.GetValueOrDefault(of, []) switch
+            {
+                [var one, var other] when !one.IsSame(other) => ChFi3d.DefineConnectType((Edge)of, one, other, 1e-4, false) is var type && type != TypeOfConcavity.Tangential
+                    && type != (distance < 0 ? TypeOfConcavity.Convex : TypeOfConcavity.Concave),
+                { Count: < 3 } => false,
+                _ => true,
+            });
+            _mitred.Add(of, mitred);
+        }
+        return mitred;
+    }
+
+    // Whether a point is behind no surface of the kept faces an edge or a corner is of: of a round face carried on straight in a
+    // mitre, neither behind the face run on round nor behind it carried straight from that point
+    private bool InFront(Point3D p, Shape of, Point3D from, double allowed)
+    {
+        foreach (Face face in Sides.GetValueOrDefault(of, []))
+        {
+            double along = Along(face, p) ?? double.PositiveInfinity;
+            if (Normal(face, from) is { } normal)
+            {
+                along = Math.Max(along, (p - from).Dot(normal) * Math.Sign(distance));
+            }
+            if (along < -allowed)
+            {
+                return false;
+            }
+        }
+        return true;
     }
 
     // How far a point is from a face's surface, run on, the way its wall goes: a round wall is carried on round its axis, not straight

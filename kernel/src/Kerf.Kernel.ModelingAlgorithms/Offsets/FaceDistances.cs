@@ -98,6 +98,6 @@ internal sealed class FaceDistances(IEnumerable<Face> faces)
         }
 
         /// <summary>Whether the face is no further from a point than <paramref name="distance"/>, or can't be told to be.</summary>
-        public bool Within(Point3D p, double distance) => AtLeast(p) <= distance && !(To(p, double.PositiveInfinity) > distance);
+        public bool Within(Point3D p, double distance) => AtLeast(p) <= distance && !(To(p, Math.BitIncrement(distance)) > distance);
     }
 }

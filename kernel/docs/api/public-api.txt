@@ -3198,6 +3198,7 @@ public sealed record Kerf.Offsets.OffsetOptions : IEquatable<OffsetOptions>
 public static class Kerf.Offsets.OffsetVolumes
   public static Diagnostic? Check(Shape input, double distance, JoinKind join, Shape result, string operationName, bool isWall = false)
   public static Diagnostic? CheckFaces(Shape input, double distance, JoinKind join, Shape result, IReadOnlyCollection<Face> openings, string operationName, CancellationToken cancellationToken = default)
+  public static IReadOnlyList<bool> InMitres(Shape input, double distance, IReadOnlyCollection<Face> openings, IReadOnlyList<Point3D> points, double tolerance)
 
 assembly Kerf.Kernel.ModelingData
 public static class Kerf.DiagnosticShapes

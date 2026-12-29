@@ -1,8 +1,11 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
+using System.Globalization;
 using Kerf.Construction;
 using Kerf.Engine.Classification;
+using Kerf.Engine.Foundation;
 using Kerf.Engine.Topology.Adaptors;
+using Kerf.Engine.Topology.Brep;
 using Kerf.Engine.Topology.Tools;
 using Kerf.Geometry;
 using Kerf.Measurement;
@@ -11,67 +14,575 @@ using Kerf.Topology;
 namespace Kerf.Offsets;
 
 /// <summary>
-/// Whether an offset inwards lost a room with the shells the engine threw away (decision 89303). It keeps the shells of the moved
-/// faces that close, and drops any other without a word, taking it for one the offset swallows. Where a solid has several rooms and
-/// one's faces were cut wrongly, that room is dropped so, and the solid comes out valid with the room filled in.
+/// Whether an offset lost a room with the faces the engine threw away (decision 89303). It keeps the shells of the moved faces that
+/// close, and drops any other without a word, taking it for one the offset swallows. Where one face of a small room came out wrong,
+/// the room's other faces go with it, and the solid comes out valid with the room filled in.
 /// </summary>
 /// <remarks>
-/// The faces dropped lie where the rooms' walls would, so points of them are looked at: one at least the thickness from every
-/// kept face, with a point just past it in the solid that the wall must leave empty and doesn't, is of a room that was lost. That
-/// is proof. Nothing is asked where nothing was dropped, and a room too small for the points can still be missed.
+/// <para>The faces dropped lie where the rooms' walls would, and so do the kept faces' own offsets. Points of both are looked at: of those no nearer
+/// than the thickness to any kept face, one carried a little off, either way, that is past the wall of every kept face by the one
+/// rule of where a wall can be (<see cref="OffsetWalls.Beyond"/>), on the side the offset is made on, must be empty in a wall and
+/// kept in a solid moved inwards. Where the result has it the other way a room is lost: a proof. A pass isn't: a room shallower than
+/// some fortieth of the thickness, or narrower than the points are apart, can be missed.</para>
+/// <para>The work is counted, never timed, and most points are settled by a bound: where the count runs out, the result can't be vouched for,
+/// and is refused as that.</para>
 /// </remarks>
 internal static class OffsetRooms
 {
-    // Points a side of a dropped face's parameters
-    private const int Across = 16;
+    // How far past the wall a point must be, in thicknesses, and in tolerances
+    private const double Past = 0.01;
+    private const double Tolerant = 10;
 
-    // Of the distance, how far past the wall the point asked about is
-    private const double Past = 0.02;
+    // How far off a face its points are carried, in those margins: a shallow room is found by the first, and a room behind a mitre,
+    // whose faces lie further off than the thickness, by the others
+    private static readonly double[] Steps = [1.25, 4, 16];
 
-    /// <summary>The error saying where a room was lost, or null.</summary>
-    internal static Diagnostic? Lost(Shape input, IReadOnlyCollection<Face> openings, double distance, JoinKind join, IReadOnlyList<Face> dropped, Shape result, bool isWall, string what)
+    // Points a side of a face, at least and at most, as far apart as half the thickness between; at most of a kept face's offset, where something was dropped
+    private const int Fewest = 6, Most = 24, MostOwn = 12;
+
+    // The rounds the points are looked at in, those of each spread over every face
+    private const int Rounds = 16;
+
+    // The work of a step, in microseconds or so, and the most of it: so much, and more for each face kept
+    private const int Bounded = 1, Grid = 12, Gridded = 900, Classed = 300, Measured = 300, Walled = 1200;
+    private const long Budget = 1_500_000, BudgetPerFace = 40_000;
+
+    /// <summary>The work this thread's last check counted, for the tests.</summary>
+    [ThreadStatic]
+    internal static long s_work;
+
+    /// <summary>The most work allowed in place of the usual, where a test sets it.</summary>
+    internal static readonly AsyncLocal<long?> Allowed = new();
+
+    /// <summary>
+    /// The error where <paramref name="result"/>, the right way out, has lost a room, or where that couldn't be told for the work it
+    /// takes; or null.
+    /// </summary>
+    internal static Diagnostic? Lost(Shape input, IReadOnlyCollection<Face> openings, double distance, JoinKind join, IReadOnlyList<Face> dropped, Shape result,
+                                     bool isWall, string what, CancellationToken cancellationToken, bool remade = false)
     {
-        if (distance >= 0 || dropped.Count == 0 || result.IsDefault || input.AllSolids().Length == 0)
+        s_work = 0;
+        if (result.IsDefault || input.AllSolids().Length == 0 || result.AllSolids().Length == 0)
         {
             return null;
         }
-        double wall = -distance, more = Math.Max(Past * wall, 100 * Tolerances.Linear);
+        double asked = Math.Abs(distance), tolerance = Math.Max(FaceTolerance(input), FaceTolerance(result));
+        double margin = Math.Max(Past * asked, Tolerant * tolerance);
         BoundingBox box = input.BoundsOrThrow(optimal: false);
+        if (asked <= 4 * margin || box.IsEmpty)
+        {
+            return null;
+        }
+        // Outwards the offset lies up to the distance outside the solid, and a mitre further
+        BoundingBox within = distance > 0 ? box.Enlarged(3 * asked) : box;
         Face[] kept = [.. input.AllFaces().Where(f => !openings.Any(o => o.IsSame(f)))];
-        var from = new FaceDistances(kept);
-        OffsetWalls? walls = null;
+        // The walls that count at a point. Straight behind a flat opening those of the faces that meet it at a hollow edge don't: they end
+        // at its plane (decision 89306)
+        var all = new Walls([.. kept.Select(static f => new Bound(f))], input, openings, distance, join);
+        Lid[] lids = distance < 0 && openings.Count > 0 ? Lid.Of(openings, all, new FaceTolerances(tolerance, margin)) : [];
+        // A solid moved inwards keeps what is past every wall; a wall, and a solid moved outwards, is empty there
+        Containment wrong = !isWall && distance < 0 ? Containment.Out : Containment.In, side = distance < 0 ? Containment.In : Containment.Out;
+        long work = 0, budget = Allowed.Value ?? Budget + BudgetPerFace * kept.Length;
+        int touching = 0;
+        bool? loose = null;
+        FaceDistances? nearest = null;
+        // The result's faces whose points can be told at once: a point on one has the room it is the wall of
+        Bound[] made = [.. result.AllFaces().Select(static f => new Bound(f)).Where(static f => f.Elementary)];
+
+        var seeds = new List<(Point3D On, Vector3D Normal)>[Rounds];
+        for (int i = 0; i < Rounds; i++)
+        {
+            seeds[i] = [];
+        }
+        bool closely = remade || dropped.Count > 0;
+        // The faces that run on smoothly from an opening have walls that go straight in from its edge (decision 75003), no measure of a thin one
+        Face[] rounds = closely && openings.Count > 0 ? [.. OffsetWalls.Smooth(kept, openings)] : [];
+        var held = new List<(Point3D From, Point3D At, Face Of)>();
         foreach (Face face in dropped)
         {
-            BrepTools.UVBounds(face, out double u0, out double u1, out double v0, out double v1);
-            if (!(double.IsFinite(u0) && double.IsFinite(u1) && double.IsFinite(v0) && double.IsFinite(v1)))
+            Seed(face, 0, Most);
+        }
+        foreach (Face face in kept)
+        {
+            Seed(face, distance, closely ? MostOwn : Fewest);
+        }
+        // An opening the wall was left standing across is found at the opening itself
+        foreach (Face face in distance < 0 ? openings : [])
+        {
+            Seed(face, 0, MostOwn, isOpening: true);
+        }
+        foreach ((Point3D from, Point3D at, Face of) in held)
+        {
+            if (work > budget)
             {
-                continue;
+                break;
             }
-            FaceSurfaceAdaptor surface = new(face, false);
-            for (int k = 0; k < Across * Across; k++)
+            if (Lacks(from, at, of))
             {
-                surface.D1(u0 + (u1 - u0) * (k % Across + 0.5) / Across, v0 + (v1 - v0) * (k / Across + 0.5) / Across, out Point3D on, out Vector3D du, out Vector3D dv);
-                Vector3D normal = du.Cross(dv);
-                if (!(normal.Magnitude > 1e-12) || !Holds(box, on) || !from.AllPast(on, wall - more / 4))
+                s_work = work;
+                return Diagnostic.Error(OffsetDiagnostics.FaceLeftOut, string.Create(CultureInfo.InvariantCulture,
+                    $"{what} is wrong: {(isWall ? "its wall lacks material" : distance < 0 ? "it keeps material" : "it lacks material")} at {LocalFrame.Said(at, static c => c.ToString("G6", CultureInfo.InvariantCulture))}, straight {(distance < 0 ? "in" : "out")} from {OffsetReach.Describe(of)} and nearer it than {asked:G6}."))
+                    .WithShapes([of]).WithValue("x", at.X).WithValue("y", at.Y).WithValue("z", at.Z);
+            }
+        }
+        if (work > budget)
+        {
+            return Spent();
+        }
+        foreach (List<(Point3D On, Vector3D Normal)> round in seeds)
+        {
+            Cancellation.ThrowIfRequested(cancellationToken);
+            foreach ((Point3D on, Vector3D normal) in round)
+            {
+                bool right = false;
+                for (int k = 0; k < Steps.Length && !right; k++)
                 {
-                    continue;
-                }
-                normal *= 2 * more / normal.Magnitude;
-                foreach (Point3D past in (ReadOnlySpan<Point3D>)[on + normal, on - normal])
-                {
-                    if (from.AllPast(past, wall + more) && KeptClassifiers.Decided(result, past, Tolerances.Linear) == (isWall ? Containment.In : Containment.Out)
-                        && KeptClassifiers.Decided(input, past, Tolerances.Linear) == Containment.In
-                        && (walls ??= new OffsetWalls(input, kept, openings, distance, join)).Beyond(past, more) is not null)
+                    foreach (int way in (ReadOnlySpan<int>)[1, -1])
                     {
-                        return Diagnostic.Error(OffsetDiagnostics.FaceLeftOut, FormattableString.Invariant(
-                            $"{what} is wrong: a room in it, at {LocalFrame.Said(past, "G6")}, further than {wall:G6} from every face kept, was lost, so it would be filled in."));
+                        Point3D p = on + normal * (way * Steps[k] * margin);
+                        if (work > budget)
+                        {
+                            return Spent();
+                        }
+                        if (Holds(within, p) && Lies(p, ref right))
+                        {
+                            s_work = work;
+                            return Said(p);
+                        }
                     }
                 }
             }
         }
+        s_work = work;
         return null;
+
+        Diagnostic Spent()
+        {
+            s_work = work;
+            return Diagnostic.Error(OffsetDiagnostics.Unverified,
+                $"{what} couldn't be checked for a room filled in: that took more work than is allowed it, so it is refused rather than given unchecked.");
+        }
+
+        // Whether a point proves a room lost, the cheapest of the questions first; and whether it is past the walls, by the bounds, and the
+        // result has it right: then the room of the face it was carried off is there
+        bool Lies(Point3D p, ref bool right)
+        {
+            Lid? lid = Before(p);
+            Walls walls = lid?.Behind ?? all;
+            if (walls.Nearer(p, asked + margin, ref work))
+            {
+                return false;
+            }
+            try
+            {
+                work += Classed;
+                if (KeptClassifiers.Decided(result, p, tolerance) != wrong)
+                {
+                    right = true;
+                    return false;
+                }
+                work += Classed;
+                if (KeptClassifiers.Decided(input, p, tolerance) != side)
+                {
+                    return false;
+                }
+            }
+            catch (UndecidedPointException)
+            {
+                // Neither a proof nor a pass: the next point
+                return false;
+            }
+            work += Measured;
+            if (!walls.Exact.AllPast(p, asked + margin))
+            {
+                return false;
+            }
+            if (lid is not null)
+            {
+                work += Measured;
+                if (lid.IsHeld(p, asked + margin))
+                {
+                    return false;
+                }
+            }
+            work += Walled;
+            return walls.Whole.Beyond(p, margin, inFront: true) is not null && Sure(p);
+        }
+
+        // Whether the result lacks a face's own wall at a point straight in from it, or out, through the solid's own side all the way
+        bool Lacks(Point3D from, Point3D at, Face of)
+        {
+            if (Array.Exists(lids, l => l.Ends(of, at)))
+            {
+                return false;
+            }
+            try
+            {
+                work += Classed;
+                if (KeptClassifiers.Decided(result, at, tolerance) is var there && (there == wrong || there == Containment.On))
+                {
+                    return false;
+                }
+                foreach (double share in (ReadOnlySpan<double>)[1, 0.75, 0.5, 0.25, 0.05])
+                {
+                    work += Classed;
+                    if (KeptClassifiers.Decided(input, from + (at - from) * share, tolerance) != side)
+                    {
+                        return false;
+                    }
+                }
+            }
+            catch (UndecidedPointException)
+            {
+                return false;
+            }
+            // A gap at a loose corner tells a line through it the wrong side
+            return !Loose();
+        }
+
+        bool Loose() => loose ??= result.AllVertices().Any(v => Tool.Tolerance(v) > margin) || result.AllEdges().Any(e => Tool.Tolerance(e) > margin);
+
+        // A result whose corners the engine holds together by a tolerance has gaps there, and a line that goes through one tells the side of a point
+        // wrongly, however far off (decision 75004). There the nearest of its faces must tell the same
+        bool Sure(Point3D p)
+        {
+            if (!Loose())
+            {
+                return true;
+            }
+            work += Measured;
+            if ((nearest ??= new FaceDistances(result.AllFaces())).To(p, out Face at) is not { } away || at.IsDefault || !Tool.Surface(at)!.TryProjectNearest(p, out var foot)
+                || foot.Point.DistanceTo(p) > away + tolerance)
+            {
+                return false;
+            }
+            new FaceSurfaceAdaptor(at, false).D1(foot.U, foot.V, out _, out Vector3D du, out Vector3D dv);
+            double before = du.Cross(dv).Dot(p - foot.Point) * (at.Orientation == Orientation.Reversed ? -1 : 1);
+            return wrong == Containment.In ? before < 0 : before > 0;
+        }
+
+        Walls At(Point3D p) => Before(p)?.Behind ?? all;
+
+        // The opening a point is straight behind
+        Lid? Before(Point3D p)
+        {
+            foreach (Lid lid in lids)
+            {
+                if (lid.IsBefore(p, ref work))
+                {
+                    return lid;
+                }
+            }
+            return null;
+        }
+
+        // Whether a point is on a face of the result
+        bool Found(Point3D p)
+        {
+            for (int k = 0; k < made.Length; k++)
+            {
+                int i = (touching + k) % made.Length;
+                work += k % 16 == 0 ? Bounded : 0;
+                if (made[i].Holds(p, margin / 10, ref work))
+                {
+                    touching = i;
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        // The points of a face, or of its offset, no nearer than the thickness to any kept face, and on none of the result's
+        void Seed(Face face, double off, int most, bool isOpening = false)
+        {
+            Cancellation.ThrowIfRequested(cancellationToken);
+            if (work > budget)
+            {
+                return;
+            }
+            FaceSurfaceAdaptor surface = new(face, false);
+            BrepTools.UVBounds(face, out double u0, out double u1, out double v0, out double v1);
+            if (!(double.IsFinite(u0) && double.IsFinite(u1) && double.IsFinite(v0) && double.IsFinite(v1)))
+            {
+                return;
+            }
+            if (surface.GetType() == SurfaceKind.Plane && !Clipped(surface, within, ref u0, ref u1, ref v0, ref v1))
+            {
+                return;
+            }
+            surface.D1((u0 + u1) / 2, (v0 + v1) / 2, out _, out Vector3D alongU, out Vector3D alongV);
+            int us = Count(alongU.Magnitude * (u1 - u0)), vs = Count(alongV.Magnitude * (v1 - v0));
+            // A face the engine left untrimmed, or trimmed wrongly, may be wanted anywhere; the solid's own only where they are
+            FClass2d? inside = off != 0 || isOpening ? new FClass2d(face, Tolerances.Linear) : null;
+            // Where the result has a face over an opening it may be shut, and elsewhere it is open
+            bool elementary = surface.GetType() is SurfaceKind.Plane or SurfaceKind.Cylinder or SurfaceKind.Cone or SurfaceKind.Sphere or SurfaceKind.Torus;
+            double outward = face.Orientation == Orientation.Reversed ? -1 : 1;
+            for (int i = 0; i < us; i++)
+            {
+                for (int j = 0; j < vs; j++)
+                {
+                    double u = u0 + (u1 - u0) * (i + 0.5) / us, v = v0 + (v1 - v0) * (j + 0.5) / vs;
+                    if (inside is not null && inside.Perform(new Point2D(u, v)) != Containment.In)
+                    {
+                        continue;
+                    }
+                    surface.D1(u, v, out Point3D on, out Vector3D du, out Vector3D dv);
+                    Vector3D normal = du.Cross(dv);
+                    if (!(normal.Magnitude > 1e-12))
+                    {
+                        continue;
+                    }
+                    normal *= outward / normal.Magnitude;
+                    Point3D foot = on;
+                    on += normal * off;
+                    // On a face of the result first: that is most of them, and the cheapest told
+                    if (!Holds(within, on) || !(isOpening && !elementary) && Found(on) != isOpening)
+                    {
+                        continue;
+                    }
+                    if (At(isOpening ? on - normal * margin : on).Nearer(on, asked - margin / 2, ref work))
+                    {
+                        // In another's wall, so no face of the result need be there, but its own wall must be
+                        if (closely && off != 0 && (distance < 0 || openings.Count == 0) && !rounds.Any(r => r.IsSame(face)))
+                        {
+                            held.Add((foot, foot + normal * (Math.Sign(off) * (asked - 3 * margin)), face));
+                        }
+                    }
+                    else
+                    {
+                        seeds[(5 * i + 3 * j) % Rounds].Add((on, normal));
+                    }
+                }
+            }
+
+            int Count(double length) => (int)Math.Clamp(Math.Ceiling(length / (asked / 2)), Fewest, most);
+        }
+
+        Diagnostic Said(Point3D p)
+        {
+            string at = LocalFrame.Said(p, static c => c.ToString("G6", CultureInfo.InvariantCulture)), number = asked.ToString("G6", CultureInfo.CurrentCulture);
+            string why = wrong == Containment.Out
+                ? $"it lacks material at {at}, though that is further than the {number} it was moved inwards from every face of the input, so a piece of the offset there was left out"
+                : isWall ? $"it has material at {at}, though that is further than its thickness of {number} from every face kept, so a room there is filled in"
+                : $"it has material at {at}, though that is further than the {number} it was moved outwards from every face of the input, so a gap there is filled in";
+            return Diagnostic.Error(OffsetDiagnostics.FaceLeftOut, $"{what} is wrong: {why}.").WithValue("x", p.X).WithValue("y", p.Y).WithValue("z", p.Z);
+        }
     }
+
+    private static double FaceTolerance(Shape shape) => shape.AllFaces().Select(static f => Tool.Tolerance(f)).Append(Tolerances.Linear).Max();
 
     private static bool Holds(in BoundingBox box, in Point3D p) =>
         p.X >= box.Minimum.X && p.X <= box.Maximum.X && p.Y >= box.Minimum.Y && p.Y <= box.Maximum.Y && p.Z >= box.Minimum.Z && p.Z <= box.Maximum.Z;
+
+    // A plane's parameters are lengths, and those of a face the engine left untrimmed run far past the solid: no further than the box's
+    // corners lie. False where nothing is left
+    private static bool Clipped(FaceSurfaceAdaptor plane, BoundingBox box, ref double u0, ref double u1, ref double v0, ref double v1)
+    {
+        plane.D1(0, 0, out Point3D origin, out Vector3D du, out Vector3D dv);
+        (double a0, double a1, double b0, double b1) = (double.PositiveInfinity, double.NegativeInfinity, double.PositiveInfinity, double.NegativeInfinity);
+        for (int k = 0; k < 8; k++)
+        {
+            var corner = new Point3D((k & 1) == 0 ? box.Minimum.X : box.Maximum.X, (k & 2) == 0 ? box.Minimum.Y : box.Maximum.Y, (k & 4) == 0 ? box.Minimum.Z : box.Maximum.Z);
+            Vector3D to = corner - origin;
+            double a = to.Dot(du) / du.Dot(du), b = to.Dot(dv) / dv.Dot(dv);
+            (a0, a1, b0, b1) = (Math.Min(a0, a), Math.Max(a1, a), Math.Min(b0, b), Math.Max(b1, b));
+        }
+        (u0, u1, v0, v1) = (Math.Max(u0, a0), Math.Min(u1, a1), Math.Max(v0, b0), Math.Min(v1, b1));
+        return u1 > u0 && v1 > v0;
+    }
+
+    private readonly record struct FaceTolerances(double Tolerance, double Margin);
+
+    // Some kept faces, with what tells whether a point is past their walls, the cheap and the dear
+    private sealed class Walls(Bound[] bounds, Shape input, IReadOnlyCollection<Face> openings, double distance, JoinKind join)
+    {
+        private int _near;
+        private FaceDistances? _exact;
+        private OffsetWalls? _whole;
+
+        public Bound[] Bounds => bounds;
+
+        public FaceDistances Exact => _exact ??= new FaceDistances(bounds.Select(static b => b.Face));
+
+        public OffsetWalls Whole => _whole ??= new OffsetWalls(input, [.. bounds.Select(static b => b.Face)], openings, distance, join);
+
+        // Whether a face is known, by a bound, to be nearer than that, the one that last was asked first
+        public bool Nearer(Point3D p, double than, ref long work)
+        {
+            for (int k = 0; k < bounds.Length; k++)
+            {
+                int i = (_near + k) % bounds.Length;
+                work += k % 16 == 0 ? Bounded : 0;
+                if (bounds[i].Within(p, than, ref work))
+                {
+                    _near = i;
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        public Walls But(IReadOnlyCollection<Face> faces) => new([.. bounds.Where(b => !faces.Any(f => f.IsSame(b.Face)))], input, openings, distance, join);
+    }
+
+    // A flat opening that faces kept meet at hollow edges, with the walls that count behind it
+    private sealed class Lid(Face face, Vector3D up, Walls behind, Face[] ends, Face[] across, FaceTolerances tolerances)
+    {
+        private const int Looks = 6;
+
+        private readonly Bound _bound = new(face);
+        private readonly Point3D _on = face.AllVertices().First().Point;
+
+        public Walls Behind => behind;
+
+        // Whether a point is behind the opening's plane, where the face's wall has ended
+        public bool Ends(Face of, Point3D p) => -new Vector3D(_on, p).Dot(up) > -tolerances.Margin && ends.Any(f => f.IsSame(of));
+
+        // Whether a face on the near side of the plane holds a point straight behind the opening: not where it is seen from there only across the
+        // opening, as the far wall of a slot is, whose wall goes the other way
+        public bool IsHeld(Point3D p, double than)
+        {
+            foreach (Face face in across)
+            {
+                if (!face.Distance(ShapeFactory.VertexAt(p)).TryGetValue(out DistanceResult? found) || found.Solutions.IsDefaultOrEmpty)
+                {
+                    return true;
+                }
+                if (found.Value > than)
+                {
+                    continue;
+                }
+                Point3D from = found.Solutions[0].PointOnA;
+                double here = -new Vector3D(_on, p).Dot(up), there = new Vector3D(_on, from).Dot(up);
+                long none = 0;
+                if (!(there > tolerances.Tolerance) || !_bound.Holds(p + (from - p) * (here / (here + there)), 10 * tolerances.Tolerance, ref none))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        // Whether a point is straight behind the opening, on the solid's side of it
+        public bool IsBefore(Point3D p, ref long work)
+        {
+            double depth = -new Vector3D(_on, p).Dot(up);
+            return depth > tolerances.Margin / 2 && _bound.Holds(p + up * depth, 10 * tolerances.Tolerance, ref work);
+        }
+
+        public static Lid[] Of(IReadOnlyCollection<Face> openings, Walls all, FaceTolerances tolerances)
+        {
+            var lids = new List<Lid>();
+            foreach (IGrouping<Face, Face> at in all.Whole.Ending.GroupBy(static e => e.Lid, static e => e.Side))
+            {
+                if (new FaceSurfaceAdaptor(at.Key, false).GetType() != SurfaceKind.Plane)
+                {
+                    continue;
+                }
+                Vector3D up = OffsetPlugs.Normal(at.Key);
+                Point3D on = at.Key.AllVertices().First().Point;
+                // Of these, those that nowhere come behind the opening's plane: another's wall may start there
+                bool Before(Face f) => On(f).All(p => new Vector3D(on, p).Dot(up) > -10 * tolerances.Tolerance);
+                Face[] ends = [.. at.Where(Before)];
+                if (ends.Length > 0)
+                {
+                    Face[] across = [.. all.Bounds.Select(static b => b.Face).Where(f => !ends.Any(e => e.IsSame(f)) && Before(f))];
+                    lids.Add(new Lid(at.Key, up, all.But([.. ends, .. across]), ends, across, tolerances));
+                }
+            }
+            return [.. lids];
+        }
+
+        private static IEnumerable<Point3D> On(Face face)
+        {
+            foreach (Point3D p in Rim(face))
+            {
+                yield return p;
+            }
+            FaceSurfaceAdaptor surface = new(face, false);
+            if (surface.GetType() == SurfaceKind.Plane)
+            {
+                yield break;
+            }
+            BrepTools.UVBounds(face, out double u0, out double u1, out double v0, out double v1);
+            for (int k = 0; k < Looks * Looks; k++)
+            {
+                yield return surface.Value(u0 + (u1 - u0) * (k % Looks + 0.5) / Looks, v0 + (v1 - v0) * (k / Looks + 0.5) / Looks);
+            }
+        }
+    }
+
+    // Points along each edge of a face
+    private const int Along = 24;
+
+    private static IEnumerable<Point3D> Rim(Face face) => face.AllEdges().SelectMany(static e => Tool.Curve(e, out double first, out double last) is { } curve && double.IsFinite(first) && double.IsFinite(last)
+        ? Enumerable.Range(0, Along + 1).Select(i => curve.Value(first + (last - first) * i / Along)) : []);
+
+    /// <summary>
+    /// Whether a face is known to be nearer a point than a distance, by a point of it that is: by its surface's nearest where that is known and in
+    /// the face, or by the points of its edges or of a grid. No is no proof that it isn't.
+    /// </summary>
+    private sealed class Bound(Face face)
+    {
+        public Face Face => face;
+
+        public bool Elementary => _elementary;
+
+        private readonly bool _elementary = new FaceSurfaceAdaptor(face, false).GetType() is SurfaceKind.Plane or SurfaceKind.Cylinder or SurfaceKind.Cone or SurfaceKind.Sphere or SurfaceKind.Torus;
+        private readonly Surface _surface = Tool.Surface(face)!;
+        private readonly BoundingBox _box = face.BoundsOrThrow(optimal: false);
+        private FClass2d? _within;
+        private OffsetNearest? _nearest;
+        private Point3D[]? _rim;
+
+        /// <summary>Whether a point is on the face, of an elementary surface.</summary>
+        public bool Holds(Point3D p, double by, ref long work)
+        {
+            if (_box.IsEmpty || p.X < _box.Minimum.X - by || p.X > _box.Maximum.X + by || p.Y < _box.Minimum.Y - by || p.Y > _box.Maximum.Y + by || p.Z < _box.Minimum.Z - by || p.Z > _box.Maximum.Z + by)
+            {
+                return false;
+            }
+            work += Bounded;
+            return _surface.TryProjectNearest(p, out var foot) && foot.Point.DistanceTo(p) <= by
+                && (_within ??= new FClass2d(face, Tolerances.Linear)).Perform(new Point2D(foot.U, foot.V)) != Containment.Out;
+        }
+
+        public bool Within(Point3D p, double than, ref long work)
+        {
+            if (!_box.IsEmpty)
+            {
+                double x = Math.Max(0, Math.Max(_box.Minimum.X - p.X, p.X - _box.Maximum.X)), y = Math.Max(0, Math.Max(_box.Minimum.Y - p.Y, p.Y - _box.Maximum.Y)),
+                       z = Math.Max(0, Math.Max(_box.Minimum.Z - p.Z, p.Z - _box.Maximum.Z));
+                if (x * x + y * y + z * z > than * than)
+                {
+                    return false;
+                }
+            }
+            work += Bounded;
+            if (!_elementary)
+            {
+                work += _nearest is null ? Gridded : Grid;
+                return (_nearest ??= new OffsetNearest(face)).To(p, than) < than;
+            }
+            if (_surface.TryProjectNearest(p, out var foot))
+            {
+                if (foot.Point.DistanceTo(p) >= than)
+                {
+                    return false;
+                }
+                if ((_within ??= new FClass2d(face, Tolerances.Linear)).Perform(new Point2D(foot.U, foot.V)) != Containment.Out)
+                {
+                    return true;
+                }
+            }
+            foreach (Point3D at in _rim ??= [.. Rim(face)])
+            {
+                if (at.DistanceSquaredTo(p) < than * than)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+    }
 }

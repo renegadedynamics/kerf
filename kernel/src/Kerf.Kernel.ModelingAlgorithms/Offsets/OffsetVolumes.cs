@@ -24,6 +24,25 @@ namespace Kerf.Offsets;
 /// </remarks>
 public static class OffsetVolumes
 {
+    /// <summary>
+    /// Which of some points are shown to be in a mitre of a wall made with mitred joins (decision 89304): within the thickness of the
+    /// surfaces, run on, of both faces of a sharp edge, and before both, though it may be further from every face. Never a point of a
+    /// room, as no wall holds one. Public, as the others here are, for Kerf.Modeling's own check of a wall.
+    /// </summary>
+    /// <param name="input">The solid.</param>
+    /// <param name="distance">How far the wall goes: outwards when positive.</param>
+    /// <param name="openings">The faces left open.</param>
+    /// <param name="points">The points.</param>
+    /// <param name="tolerance">How far off a surface's offset a point may be and count as on it.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="openings"/> or <paramref name="points"/> is null.</exception>
+    public static IReadOnlyList<bool> InMitres(Shape input, double distance, IReadOnlyCollection<Face> openings, IReadOnlyList<Point3D> points, double tolerance)
+    {
+        KernelArgumentNullException.ThrowIfNull(openings);
+        KernelArgumentNullException.ThrowIfNull(points);
+        var walls = new OffsetWalls(input, [.. input.AllFaces().Where(f => !openings.Any(o => o.IsSame(f)))], openings, distance, JoinKind.Intersection);
+        return [.. points.Select(p => walls.InMitre(p, tolerance))];
+    }
+
     // As BooleanVolumes measures, for the same reason (decision 1802)
     private static readonly MassOptions Measured = new() { Tolerance = 1e-6 };
 
@@ -142,7 +161,10 @@ public static class OffsetVolumes
         {
             Diagnostic? reach = OffsetReach.Check(input, distance, join, result, openings, openings.Count > 0 ? OffsetReach.Kind.Wall : OffsetReach.Kind.Offset, what, cancellationToken, boundWall: true);
             // Decision 87904: a repair closes the gaps an engine left by widening the edges beside them
-            return reach is { IsError: true } ? reach : OffsetDepths.Check(input, openings, distance, join, result, what) ?? reach;
+            return reach is { IsError: true } ? reach
+                : OffsetDepths.Check(input, openings, distance, join, result, what)
+                // Decision 89303: nor does it put back a room
+                ?? OffsetOperations.Lost(input, [.. openings], distance, join, [], result, openings.Count > 0, what, cancellationToken, remade: true) ?? reach;
         }
     }
 

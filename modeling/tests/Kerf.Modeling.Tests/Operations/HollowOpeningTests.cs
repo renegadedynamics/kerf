@@ -73,19 +73,18 @@ public class HollowOpeningTests
         Assert.Equal(120000 - w * d * p - Math.PI * 16 * 25 - room, Made(block, t, join, Flat(block, 'z', 40, 1)).Volume, 1e-4);
     }
 
-    // Without the bore nothing joins the pocket's lining to the walls: two solids, each right
+    // Without the bore nothing joins the pocket's lining to the walls: two solids, which are refused (decision 2922), saying so
     [Theory]
-    [InlineData(1.5)]
-    [InlineData(3)]
-    public void A_lining_that_nothing_joins_to_the_walls_is_a_solid_of_its_own(double t)
+    [InlineData(1.5, JoinKind.Arc)]
+    [InlineData(1.5, JoinKind.Intersection)]
+    [InlineData(3, JoinKind.Intersection)]
+    public void A_wall_that_would_fall_into_two_solids_is_refused(double t, JoinKind join)
     {
         var block = Block(0, 0, 0, 60, 50, 40) - Block(20, 15, 25, 42, 33, 41);
-        var made = Made(block, t, JoinKind.Intersection, Flat(block, 'z', 40, 1));
-        double cup = (22 + 2 * t) * (18 + 2 * t) * (15 + t) - 22 * 18 * 15, box = 120000 - (60 - 2 * t) * (50 - 2 * t) * (40 - t);
-        double[] solids = [.. made.Solids().Select(s => s.Volume).Order()];
-        Assert.Equal(2, solids.Length);
-        Assert.Equal(Math.Min(cup, box), solids[0], 1e-6);
-        Assert.Equal(Math.Max(cup, box), solids[1], 1e-6);
+        var made = Hollow(block, -t, new ModelOffsetOptions { Openings = [Flat(block, 'z', 40, 1)], Join = join });
+        Assert.True(made.IsFailure);
+        Assert.Equal(OffsetDiagnostics.NotConnectedShell, made.Error!.Code);
+        Assert.Contains("separate solids", made.Error.Message, StringComparison.Ordinal);
     }
 
     // Open at the tread and at a side that rises past it: the side's slab would hide the wall of what stands above the tread

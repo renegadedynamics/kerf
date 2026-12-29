@@ -665,7 +665,11 @@ public static partial class Shape3DExtensions
     // The kernel's reason where its glued shell came out open (kernel decision 2969), which says where, else nothing
     private static string ShellOpenWhy<T>(Result<T> made) => made.Error is { } error && error.Code == OffsetDiagnostics.ShellOpen ? error.Message + " " : "";
 
-    private static bool PassedACentre<T>(Result<T> made) => made.Error?.Code is { } code && (code == OffsetDiagnostics.TooLarge || code == OffsetDiagnostics.FacesMeet || code == OffsetDiagnostics.FaceLeftOut);
+    // Where the kernel's own account of a failure is the one given: no other join would mend it. Besides a face past its centre, a wall that
+    // would be several solids, and one that couldn't be checked (kernel decisions 89303 and 89307)
+    private static bool PassedACentre<T>(Result<T> made) => made.Error?.Code is { } code
+        && (code == OffsetDiagnostics.TooLarge || code == OffsetDiagnostics.FacesMeet || code == OffsetDiagnostics.FaceLeftOut
+            || code == OffsetDiagnostics.NotConnectedShell || code == OffsetDiagnostics.Unverified);
 
     /// <summary>A 3D operation's result as topology rather than as the source's class: a Solid, or a Part of several.</summary>
     internal static Shape Make3DResult(Shape shape)
