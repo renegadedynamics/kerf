@@ -567,11 +567,12 @@ internal static partial class FilletLimits
         Vector3D z = Vector3D.UnitZ, off = new Vector3D(Point3D.Origin, axis.Origin).Cross(z);
         double lean = new Vector3D(axis.Direction).Cross(z).Magnitude * (box.Size.Magnitude + axis.Origin.DistanceTo(box.Center));
         double drift = off.Magnitude + (kind == SurfaceKind.Sphere ? 0 : lean);
-        if (!(drift < Tolerance))
+        // By a little more than nothing it is still held: all of it is that near to where it would be about the round's own axis. A flat face's edges are told only about that
+        if (!(drift < (kind == SurfaceKind.Plane ? Tolerance : 0.01)))
         {
             return false;
         }
-        double beside = drift + Tolerance + face.AllEdges().Select(static e => Tool.Tolerance(e)).Concat(face.AllVertices().Select(static v => Tool.Tolerance(v))).Append(Tool.Tolerance(face)).Max();
+        double beside = 2 * drift + Tolerance + face.AllEdges().Select(static e => Tool.Tolerance(e)).Concat(face.AllVertices().Select(static v => Tool.Tolerance(v))).Append(Tool.Tolerance(face)).Max();
         // How far from the axis and how high three coordinates' ranges lie; of a piece past the face's own heights there is nothing
         bool Aside(double x0, double x1, double y0, double y1, double z0, double z1) =>
             z0 - beside > box.Maximum.Z || z1 + beside < box.Minimum.Z

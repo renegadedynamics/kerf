@@ -925,6 +925,21 @@ public class CurvatureFilletTests
         Built(part, Volume(part) - Area * 5.4 * 5.4 * 17, part.Fillet([EdgeAt(part, new Point3D(17, 12, 11.5))], 5.4, Curved));
     }
 
+    /// <summary>A loose ring about a boss, 0.6 clear of the round, true to its axis or leaning a little.</summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1e-8)]
+    [InlineData(1e-6)]
+    [InlineData(1e-4)]
+    public void A_loose_ring_that_leans_a_little_may_stay(double lean)
+    {
+        Shape body = Turned((0, -5), (30, -5), (30, 0), (10, 0), (10, 20), (0, 20));
+        Shape ring = Primitives.Torus(13.6, 1, new Frame3D(new Point3D(0, 0, 1.5), new Direction3D(Math.Sin(lean), 0, Math.Cos(lean)), Direction3D.UnitY)).Value.Shape;
+        Shape both = Compound.Create([body, ring]);
+        Edge foot = both.AllEdges().Single(static e => e.AllVertices().Length == 1 && Math.Abs(e.AllVertices()[0].Point.Z) < 1e-9 && Math.Abs(double.Hypot(e.AllVertices()[0].Point.X, e.AllVertices()[0].Point.Y) - 10) < 1e-9);
+        Built(both, Volume(both) + 2 * Math.PI * (10 * Area * 4 + Moment * 8), both.Fillet([foot], 2, Curved));
+    }
+
     /// <summary>A loose tube beside a boss, its flat foot 0.5 above the plate and its bore 0.5 clear of the round.</summary>
     [Fact]
     public void A_loose_tube_beside_the_round_may_stay()
