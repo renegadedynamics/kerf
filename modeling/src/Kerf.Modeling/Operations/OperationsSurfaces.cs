@@ -15,10 +15,11 @@ public static partial class Operations
     /// Only the faces given are divided, though <paramref name="by"/> may run on past them. Every piece of a face keeps its
     /// tags, and the other faces are the same faces. Where a round face's seam lies makes no difference: a line along a tube
     /// doesn't divide its side, and two do. Where free-form faces cross, all of the crossing is looked for apart from the cut, and
-    /// a split that would leave some out is refused; between planes and round faces, a cut thousands of times smaller than they are
-    /// can be left out beside a good one.
+    /// a split that would leave some out is refused. Between planes and round faces, a cut thousands of times smaller than they are
+    /// can be lost beside a good one: warned of where a body cuts nothing of a face it crosses, but not where it loses one of several cuts.
     /// <para>
-    /// To draft one side of a parting line, split the face there and draft that piece. A draft of all the pieces of a face together, or
+    /// To draft one side of a parting line, split the face there and draft that piece; a part read back from STEP needs
+    /// <c>Clean()</c> and the split made again first, or every piece leans. A draft of all the pieces of a face together, or
     /// of whole faces beside a divided one, is refused today (<see cref="ModelingDiagnostics.DraftFailed"/>): draft first, and split after.
     /// </para>
     /// </remarks>
@@ -29,7 +30,7 @@ public static partial class Operations
     /// they meet them as they stand: they aren't extended. A curve off the face can be put on it with <see cref="ProjectedCurve"/>.</param>
     /// <returns>
     /// The part, with the warning <see cref="ModelingDiagnostics.FaceNotSplit"/> for each face given that wasn't divided while
-    /// another was; or a failure: <see cref="ModelingDiagnostics.NotSplit"/> where none was divided, or where a piece of
+    /// another was, and for each body of <paramref name="by"/> that crosses a face and cuts nothing of it; or a failure: <see cref="ModelingDiagnostics.NotSplit"/> where none was divided, or where a piece of
     /// <paramref name="by"/> inside a face bounds nothing (it ends there, or joins its outline to a hole);
     /// <see cref="ModelingDiagnostics.ForeignSelection"/> where a face isn't the part's own; the kernel's where the split fails.
     /// </returns>

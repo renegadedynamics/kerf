@@ -748,6 +748,109 @@ public class SurfaceOperationsTests
         Assert.Equal(Cut(whole).Faces().Count, both.Faces().Count);
     }
 
+    private static Part Upright(double radius, double height) => new Cylinder(radius, height, align: new Alignment(Align.Center, Align.Center, Align.Minimum));
+
+    // A cone with a ball through its side, and a ball thousands of times smaller whose cut the kernel's section loses: alone it is refused, and beside
+    // the good one it is said
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void A_body_whose_cut_is_lost_beside_a_good_one_is_warned_of(int lost)
+    {
+        Part cone = new Cone(1.2, 0.6, 2.4, align: new Alignment(Align.Center, Align.Center, Align.Minimum));
+        Face side = cone.Faces().Single(IsRound);
+        Part good = At(0.9, 0, 1.2) * (Part)new Sphere(0.3);
+        // Places on the side tried until so many are refused alone
+        var small = new List<Part>();
+        for (int k = 0; k < 400 && small.Count < lost; k++)
+        {
+            double turn = 1.7 + 0.0071 * k, z = 0.3 + 0.0043 * k, r = 1.2 - z / 4;
+            Part ball = At(r * Math.Cos(turn), r * Math.Sin(turn), z) * (Part)new Sphere(0.00012);
+            Result<Part> alone = SplitFaces(cone, [side], ball);
+            if (!alone.IsSuccess && alone.Error!.Message.Contains("no crossing of them", StringComparison.Ordinal))
+                small.Add(ball);
+        }
+        Assert.True(small.Count == lost, "The section found every one of 400 tiny cuts: this test needs others.");
+        Result<Part> made = SplitFaces(cone, [side], new Part([good, .. small]));
+        Assert.Equal(cone.Faces().Count + 1, Get(made).Faces().Count);
+        Diagnostic said = Assert.Single(made.Diagnostics, d => d.Severity == Severity.Warning);
+        Assert.Equal(ModelingDiagnostics.FaceNotSplit, said.Code);
+        Assert.True(Assert.Single(said.Shapes).IsSame(side));
+        Assert.Contains(lost == 1 ? "Body 2, at " : "2 of the 3 bodies", said.Message, StringComparison.Ordinal);
+        if (lost == 2)
+            Assert.Contains("; 3, at ", said.Message, StringComparison.Ordinal);
+    }
+
+    // A body that touches a face, stands on it, meets its outline or cuts another of the faces misses nothing
+    [Theory]
+    [InlineData("a ball resting")]
+    [InlineData("a ball under")]
+    [InlineData("a rod lying")]
+    [InlineData("a thin rod lying")]
+    [InlineData("a cone on its tip")]
+    [InlineData("a cone lying")]
+    [InlineData("a cube on its corner")]
+    [InlineData("a block standing")]
+    [InlineData("a block beside, flush")]
+    [InlineData("a pin that stops short")]
+    [InlineData("a slab over all of it")]
+    [InlineData("cuts the side, touches the top")]
+    [InlineData("a pin and its double")]
+    [InlineData("a wall shared")]
+    [InlineData("panels, one touching")]
+    [InlineData("a hair's cut")]
+    public void A_body_that_only_touches_a_face_is_not_warned_of(string which)
+    {
+        Part block = Block(), pin = At(30, 20, 5) * Upright(3, 10);
+        Face top = Top(block), side = block.Faces().MaxBy(f => f.Center().X);
+        Placement Lying(double x, double y, double z) => At(x, y, z) * Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(90), Angle.FromDegrees(0));
+        // The panels: down to touch the top along x = 8, up, and down through it at x = 18
+        Sketch panels = new(Get(Extrude(Get(FillOutline(Of(Line(2, 0, 18, 8, 0, 10), Line(8, 0, 10, 13, 0, 20), Line(13, 0, 20, 18, 0, 5), Line(18, 0, 5, 23, 0, 25), Line(23, 0, 25, 2, 0, 25), Line(2, 0, 25, 2, 0, 18)))), 100, new ModelExtrudeOptions { BothDirections = true }))
+            .Faces().Where(f => Math.Abs(f.NormalAt(f.Center()).Y) < 0.5 && f.Center().Z < 21 && f.Center().X > 2.5));
+        (IShape Other, int More, Face[] Faces) given = which switch
+        {
+            "a ball resting" => (At(10, 10, 12) * (Part)new Sphere(2), 1, [top]),
+            "a ball under" => (At(10, 10, 8) * (Part)new Sphere(2), 1, [top]),
+            "a rod lying" => (Lying(5, 10, 12) * Upright(2, 8), 1, [top]),
+            "a thin rod lying" => (Lying(5, 10, 10.001) * Upright(0.001, 2), 1, [top]),
+            "a cone on its tip" => (At(10, 10, 10) * (Part)new Cone(0, 2, 5, align: new Alignment(Align.Center, Align.Center, Align.Minimum)), 1, [top]),
+            "a cone lying" => (At(10, 10, 10) * (Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(45), Angle.FromDegrees(0)) * (Part)new Cone(0, 3, 3, align: new Alignment(Align.Center, Align.Center, Align.Minimum))), 1, [top]),
+            "a cube on its corner" => (At(10, 10, 10) * (Placement.Rotation(Angle.FromDegrees(0), Angle.FromRadians(-Math.Atan(Math.Sqrt(2))), Angle.FromDegrees(0)) * (Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(0), Angle.FromDegrees(-45)) * (Part)new Box(2, 2, 2, align: Align.Minimum))), 1, [top]),
+            "a block standing" => (At(5, 5, 10) * (Part)new Box(4, 4, 4, align: Align.Minimum), 2, [top]),
+            "a block beside, flush" => (At(-5, 5, 0) * (Part)new Box(5, 5, 20, align: Align.Minimum), 1, [top]),
+            "a pin that stops short" => (At(10, 10, 2) * Upright(2, 5), 1, [top]),
+            "a slab over all of it" => (At(0, 0, 10) * (Part)new Box(40, 30, 2, align: Align.Minimum), 1, [top]),
+            "cuts the side, touches the top" => (At(39, 10, 6) * (Part)new Box(4, 4, 4, align: Align.Minimum), 3, [top, side]),
+            "a pin and its double" => (At(30, 20, 5) * Upright(3, 10), 1, [top]),
+            "a wall shared" => (new Part([At(5, 5, 5) * (Part)new Box(4, 4, 10, align: Align.Minimum), At(9, 5, 5) * (Part)new Box(4, 4, 10, align: Align.Minimum)]), 3, [top]),
+            "panels, one touching" => (panels, 0, [top]),
+            _ => (At(10, 10, 5) * Upright(0.0001, 10), 2, [top]),
+        };
+        Result<Part> made = SplitFaces(block, given.Faces, (ModelShape)Compound.Create([(Shape)pin, given.Other is Sketch sheet ? (Shape)sheet : (Shape)(Part)given.Other]));
+        Part split = Get(made);
+        Assert.Equal(block.Volume, split.Volume, 1e-6);
+        Assert.DoesNotContain(made.Diagnostics, d => d.Message.Contains("given to split by", StringComparison.Ordinal));
+        if (given.More > 0 && which != "cuts the side, touches the top")
+            Assert.Equal(block.Faces().Count + given.More, split.Faces().Count);
+    }
+
+    // Read back from STEP every piece leans, by a fault of the draft's own; cleaned and split again, one does
+    [Fact]
+    public void A_split_part_from_STEP_is_cleaned_and_split_again_to_draft_one_piece()
+    {
+        Part block = Block();
+        Part Cut(Part p) => Get(SplitFaces(p, [p.Faces().MaxBy(f => f.Center().X)], Sheet(40, 0, 5)));
+        using var file = new MemoryStream();
+        Assert.True(Exporters3D.ExportStep(Cut(block), file).IsSuccess);
+        file.Position = 0;
+        var read = new Part([.. Get(Importers.ImportStep(file)).Solids()]);
+        Assert.Equal(7, read.Faces().Count);
+        Part again = Cut(read.Clean());
+        Face upper = again.Faces().Where(f => f.Center().X > 40 - 1e-6).MaxBy(f => f.Center().Z);
+        Part drafted = Get(Draft(again, [upper], new Frame3D(new Point3D(0, 0, 5), new Direction3D(0, 0, 1)), Angle.FromDegrees(3)));
+        Assert.Equal(12000 - 375 * Math.Tan(3 * Math.PI / 180), drafted.Volume, 1e-6);
+    }
+
     // The line a cut makes is drawn as an edge, not as a seam
     [Fact]
     public void A_cut_is_drawn_sharp()

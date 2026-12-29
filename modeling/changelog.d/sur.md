@@ -21,6 +21,6 @@
   part that share a face, a sheet extended by 5e8 or more, and faces of which part of the crossing isn't found.
 - **`Draft` refuses all the pieces of a split face together**, or whole faces beside a split one (`modeling.draft-failed`):
   draft first, and split after. One piece alone, as one side of a parting line, drafts as it should.
-- **Limits that aren't refused:** a cut thousands of times smaller than the faces can be left out beside a good one, where both
-  faces are planes or round (a post of radius 1e-4 through a rod of radius 10); and `limit` can be too long, by the
+- **Limits that aren't refused:** one body that crosses a plane or round face in several places can lose a cut thousands of times
+  smaller than the face (a body that cuts nothing of a face it crosses has the warning `modeling.face-not-split`); and `limit` can be too long, by the
   distance between them, where a revolved curve meets its axis twice within about a thousandth of its size.

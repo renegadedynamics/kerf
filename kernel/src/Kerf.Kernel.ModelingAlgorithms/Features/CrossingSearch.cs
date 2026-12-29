@@ -30,9 +30,14 @@ internal sealed class CrossingSearch
     private const int MostLines = 64;
 
     private readonly Dictionary<Shape, Net> _nets = new(ShapeComparer.Same);
+    private readonly bool _fine;
     private long _left;
 
-    internal CrossingSearch(long work) => _left = work;
+    /// <summary>A search with the work it may do, in points measured.</summary>
+    /// <param name="work">The points.</param>
+    /// <param name="fine">Whether nothing is known of the crossing, so that a place counts as on an outline only right beside it, and a
+    /// seam isn't one: else no place on a pin thinner than the margin could be told from its seam.</param>
+    internal CrossingSearch(long work, bool fine = false) => (_left, _fine) = (work, fine);
 
     /// <summary>How much of the work allowed is left; less than 0 where it ran out.</summary>
     internal long Left => _left;
@@ -130,7 +135,7 @@ internal sealed class CrossingSearch
         return null;
     }
 
-    private Net NetOf(Face face) => _nets.TryGetValue(face, out Net? net) ? net : _nets[face] = new Net(face, ref _left);
+    private Net NetOf(Face face) => _nets.TryGetValue(face, out Net? net) ? net : _nets[face] = new Net(face, _fine, ref _left);
 
     private (Cell, Cell) Halves(Net net, Cell cell, bool inU)
     {
@@ -424,7 +429,7 @@ internal sealed class CrossingSearch
             return null;
         }
         // A crossing at a small angle is known that much more roughly along the faces
-        double cell = size / 64, within = Math.Min(cell / 2, Math.Max(Math.Max(2e-6, Math.Min(1e-3, cell / 4)), 1e-6 / met.Sine));
+        double cell = size / 64, within = _fine ? Math.Max(2e-6, 1e-6 / met.Sine) : Math.Min(cell / 2, Math.Max(Math.Max(2e-6, Math.Min(1e-3, cell / 4)), 1e-6 / met.Sine));
         _left -= 20;
         return !known(met.Point, within) && a.IsInside(met.A) && b.IsInside(met.B) && !a.IsOnEdge(met.Point, within) && !b.IsOnEdge(met.Point, within) ? met.Point : null;
     }
@@ -510,14 +515,15 @@ internal sealed class CrossingSearch
         private readonly bool _periodicU, _periodicV;
         private readonly double _startU, _startV;
 
-        internal Net(Face face, ref long left)
+        internal Net(Face face, bool fine, ref long left)
         {
             _face = FaceLoops.Forward(face);
             _face.TryGetSurface(out Surface? surface);
             Surface = surface!;
             Size = face.BoundsOrThrow(optimal: false).Size.Magnitude;
             _classifier = _face.ParameterClassifier();
-            _edges = [.. face.AllEdges().Where(static e => !e.IsDegenerate).Select(static e => (e, e.BoundsOrThrow(optimal: false).Enlarged(e.Tolerance + 1e-6)))];
+            Edge[] seams = fine ? FaceSplits.Seams(face) : [];
+            _edges = [.. face.AllEdges().Where(e => !e.IsDegenerate && !seams.Any(s => s.IsSame(e))).Select(static e => (e, e.BoundsOrThrow(optimal: false).Enlarged(e.Tolerance + 1e-6)))];
             (_u, _v) = Surface.Bounds;
             (_periodicU, _periodicV) = (Surface.IsUPeriodic, Surface.IsVPeriodic);
             Point2D[] outline = [.. FaceLoops.Loops(_face).SelectMany(w => FaceLoops.Walk(w, _face)).SelectMany(e => FaceLoops.Sampled(e, _face, 32) ?? [])];

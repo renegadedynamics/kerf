@@ -847,7 +847,8 @@ public static class ModelingDiagnostics
 
     /// <summary>
     /// A warning on <c>SplitFaces</c>: a face given wasn't divided, while another was, and is as it was: what splits them doesn't
-    /// reach it, or only touches it at a point or runs along its edge. The face is its shape: <c>modeling.face-not-split</c>.
+    /// reach it, or only touches it at a point or runs along its edge. Or a body given to split by crosses a face, which others may
+    /// divide, and no cut of it was found: the message says which body. The face is its shape: <c>modeling.face-not-split</c>.
     /// </summary>
     public static DiagnosticCode FaceNotSplit { get; } = new("modeling.face-not-split");
 

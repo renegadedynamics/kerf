@@ -90,6 +90,7 @@ public static class FaceSplits
         double given = tools.Select(static t => t.Tolerance).Concat(lines.Select(static l => l.Tolerance)).Max();
         Edge[] crossings = [], drawn = [];
         bool touching = false, inPieces = false;
+        ShapeHistory sectioned = ShapeHistory.Empty;
         if (tools.Length > 0)
         {
             Result<ShapeWithHistory<Shape>> section = Crossed(chosen, tools, on, lines.Length > 0 ? Compound.Create(tools.Select(static f => (Shape)f)) : by, given, out inPieces);
@@ -98,6 +99,7 @@ public static class FaceSplits
                 return section;
             }
             crossings = Curves(met);
+            sectioned = met?.History ?? sectioned;
             touching |= met?.Shape.AllVertices().Length > 0;
         }
         if (lines.Length > 0)
@@ -164,6 +166,10 @@ public static class FaceSplits
             return Rough(rough.Edge, rough.Edge.Tolerance, rough.Faces);
         }
 
+        // Before the cut is taken apart by the bodies it is on
+        var lost = new HashSet<int>();
+        Diagnostic? uncut = tools.Length > 0 ? Uncut(chosen, by, cut, sectioned, lost) : null;
+
         Result<ShapeWithHistory<Shape>> splitting = Apiece(shape, chosen, cut, onSeams);
         if (!splitting.TryGetValue(out ShapeWithHistory<Shape>? built))
         {
@@ -210,7 +216,11 @@ public static class FaceSplits
         {
             return Result<ShapeWithHistory<Shape>>.Invalid(built, problem, [.. warnings]);
         }
-        foreach (int i in whole)
+        if (uncut is not null)
+        {
+            warnings.Add(uncut);
+        }
+        foreach (int i in whole.Where(i => !lost.Contains(i)))
         {
             warnings.Add(Diagnostic.Warning(FeatureDiagnostics.FaceNotSplit,
                 $"The face at {At(chosen[i])} wasn't divided, and is as it was: what it was to be split by doesn't reach it, or only touches it at its edges or at a point.")
@@ -429,18 +439,63 @@ public static class FaceSplits
             history = history.Then(one.History);
         }
         return Result<ShapeWithHistory<Shape>>.Success(new ShapeWithHistory<Shape>(Compound.Create(made.SelectMany(static m => m)), history), [.. said]);
+    }
 
-        static void Unpack(Shape shape, List<Shape> into)
+    // The faces of each solid, shell or face of a shape, in its order; faces that share an edge are one body, as a panel's neighbor may cut for it
+    private static List<List<Face>> Bodies(Shape shape)
+    {
+        var units = new List<Shape>();
+        Unpack(shape, units);
+        var bodies = new List<List<Face>>();
+        var loose = new Dictionary<Shape, List<Face>>(ShapeComparer.Same);
+        foreach (Shape unit in units)
         {
-            if (shape.Type != ShapeKind.Compound)
+            List<Face> faces = [.. unit.AllFaces()];
+            if (faces.Count == 0)
             {
-                into.Add(shape);
-                return;
+                continue;
             }
-            foreach (Shape child in shape.Children)
+            if (unit.Type == ShapeKind.Face)
             {
-                Unpack(child, into);
+                Edge[] edges = [.. faces[0].AllEdges().Where(static e => !e.IsDegenerate)];
+                List<Face>[] joined = [.. edges.Select(e => loose.GetValueOrDefault(e)).OfType<List<Face>>().Distinct().OrderBy(bodies.IndexOf)];
+                if (joined.Length > 0)
+                {
+                    joined[0].AddRange(faces);
+                    faces = joined[0];
+                    foreach (List<Face> other in joined.AsSpan(1))
+                    {
+                        faces.AddRange(other);
+                        bodies.Remove(other);
+                        foreach (Shape key in loose.Where(l => l.Value == other).Select(static l => l.Key).ToArray())
+                        {
+                            loose[key] = faces;
+                        }
+                    }
+                }
+                foreach (Edge edge in edges)
+                {
+                    loose[edge] = faces;
+                }
             }
+            if (!bodies.Contains(faces))
+            {
+                bodies.Add(faces);
+            }
+        }
+        return bodies;
+    }
+
+    private static void Unpack(Shape shape, List<Shape> into)
+    {
+        if (shape.Type != ShapeKind.Compound)
+        {
+            into.Add(shape);
+            return;
+        }
+        foreach (Shape child in shape.Children)
+        {
+            Unpack(child, into);
         }
     }
 
@@ -605,7 +660,7 @@ public static class FaceSplits
         [.. Seams(face).SelectMany(seam => built.History.Modified(seam) is { Count: > 0 } images ? images.Select(static i => i.As<Edge>()) : [seam])];
 
     // The edges a face has on both sides, poles aside
-    private static Edge[] Seams(Face face)
+    internal static Edge[] Seams(Face face)
     {
         Face forward = FaceLoops.Forward(face);
         Edge[] uses = [.. FaceLoops.Loops(forward).SelectMany(w => FaceLoops.Walk(w, forward)).Where(static e => !e.IsDegenerate)];
@@ -830,6 +885,166 @@ public static class FaceSplits
     }
 
     // ---- crossings the section lost ----
+
+    // One warning of the bodies to split by that cross a face given and cut nothing of it, which only another's good cut hides: alone, each is
+    // refused. One that touches the face, lies on it or meets its outline doesn't cross it, and misses nothing
+    private static Diagnostic? Uncut(List<Face> chosen, Shape by, List<(Edge Edge, List<int> Faces)> cut, ShapeHistory section, HashSet<int> lost)
+    {
+        List<List<Face>> bodies = Bodies(by);
+        if (bodies.Count < 2)
+        {
+            return null;
+        }
+        BoundingBox[] boxes = [.. chosen.Select(static f => f.BoundsOrThrow(optimal: false).Enlarged(1e-5))];
+        var search = new CrossingSearch(MostWork, fine: true);
+        var missing = new List<string>();
+        var untold = new List<int>();
+        for (int b = 0; b < bodies.Count; b++)
+        {
+            (Face Face, BoundingBox Box)[] own = [.. bodies[b].Select(static f => (f, f.BoundsOrThrow(optimal: false).Enlarged(1e-5)))];
+            if (!boxes.Any(x => own.Any(o => o.Box.Intersects(x))))
+            {
+                continue;
+            }
+            // The edges the section made of it; by where they lie too, as a crossing made from pieces of the faces has the pieces' history
+            var made = new HashSet<Shape>(bodies[b].SelectMany(f => section.Generated(f).Concat(f.AllEdges().SelectMany(e => section.Modified(e).Append(e)))), ShapeComparer.Same);
+            var places = new List<string>();
+            bool told = true;
+            for (int i = 0; i < chosen.Count; i++)
+            {
+                (Face Face, BoundingBox Box)[] near = [.. own.Where(o => o.Box.Intersects(boxes[i]))];
+                // Where one of the two is free-form, all of their crossing has been found or the split refused
+                if (near.Length == 0 || !chosen[i].TryGetSurface(out Surface? surface) || surface is not ElementarySurface
+                    || cut.Any(c => c.Faces.Contains(i) && (made.Contains(c.Edge) || near.Any(o => IsOn(c.Edge, o.Face, o.Box))))
+                    || IsOnOneSide(chosen[i], surface, [.. near.Select(static o => o.Face)]))
+                {
+                    continue;
+                }
+                // A tip or a corner that touches the face has no one normal there
+                Vertex[] corners = [.. near.Select(static o => o.Face).Append(chosen[i]).SelectMany(static f => f.AllVertices())];
+                foreach (Face face in near.Select(static o => o.Face).Where(static f => f.TryGetSurface(out Surface? other) && other is ElementarySurface))
+                {
+                    if (search.Left >= 0 && search.Unknown(chosen[i], face, (p, _) => corners.Any(c => c.Point.DistanceTo(p) <= 2e-6 + c.Tolerance)) is { } at)
+                    {
+                        places.Add(Text(at));
+                        lost.Add(i);
+                        break;
+                    }
+                }
+                if (search.Left < 0)
+                {
+                    told = false;
+                    lost.Add(i);
+                }
+            }
+            if (places.Count > 0)
+            {
+                missing.Add($"{b + 1}, at {string.Join(" and ", places)}");
+            }
+            if (!told)
+            {
+                untold.Add(b + 1);
+            }
+        }
+        if (missing.Count + untold.Count == 0)
+        {
+            return null;
+        }
+        string text = missing.Count switch
+        {
+            0 => "",
+            1 => $"Body {missing[0]}, of the {bodies.Count} given to split by, crosses a face, and no cut of it was found there, so it doesn't divide that face. ",
+            _ => $"{missing.Count} of the {bodies.Count} bodies given to split by cross a face, and no cut of them was found there, so they don't divide it: {string.Join("; ", missing)}. ",
+        };
+        if (missing.Count > 0)
+        {
+            text += "A cut thousands of times smaller than the face can be lost so: make such a body larger, or leave it out.";
+        }
+        if (untold.Count > 0)
+        {
+            text += $"{(missing.Count > 0 ? " " : "")}Whether body {string.Join(", ", untold)}, of the {bodies.Count} given to split by, crosses a face beside it that it doesn't cut couldn't be told in the work allowed: split by fewer at a time.";
+        }
+        return Diagnostic.Warning(FeatureDiagnostics.FaceNotSplit, text).WithShapes(lost.Order().Select(i => (Shape)chosen[i]));
+
+        // Whether none of the faces goes through the surface by more than the tolerances: they touch it at the most. Each is asked at 17 x 17 points
+        // of its parameters, those on it, and at 33 along each edge, and on from the furthest each way by halving steps
+        static bool IsOnOneSide(Face on, Surface surface, Face[] faces)
+        {
+            double low = 0, high = 0, most = Tolerances.Linear + on.Tolerance + faces.Max(static f => f.Tolerance);
+            foreach (Face face in faces)
+            {
+                Face forward = FaceLoops.Forward(face);
+                Point2D[] outline = [.. FaceLoops.Loops(forward).SelectMany(w => FaceLoops.Walk(w, forward)).SelectMany(e => FaceLoops.Sampled(e, forward, 32) ?? [])];
+                if (outline.Length == 0 || !forward.TryGetSurface(out Surface? own))
+                {
+                    return false;
+                }
+                (double u0, double u1, double v0, double v1) = (outline.Min(static p => p.X), outline.Max(static p => p.X), outline.Min(static p => p.Y), outline.Max(static p => p.Y));
+                FaceParameterClassifier classifier = forward.ParameterClassifier();
+                foreach (int way in new[] { 1, -1 })
+                {
+                    double Off(Point3D p)
+                    {
+                        (Point2D at, _) = on.ParametersOf(p);
+                        SurfaceDerivatives d = surface.Derivatives(at.X, at.Y, 1);
+                        Vector3D normal = d.DerivativeU.Cross(d.DerivativeV);
+                        return way * (p - d.Point).Dot(normal) / normal.Magnitude;
+                    }
+                    (double U, double V, double Off) best = (0, 0, double.NegativeInfinity);
+                    void Try(double u, double v)
+                    {
+                        if (u is < 0 or > 1 || v is < 0 or > 1)
+                        {
+                            return;
+                        }
+                        var at = new Point2D(u0 + (u1 - u0) * u, v0 + (v1 - v0) * v);
+                        if (Off(own!.Evaluate(at.X, at.Y)) is var off && off > best.Off && !(classifier.Classify(at).TryGetValue(out Containment where) && where == Containment.Out))
+                        {
+                            best = (u, v, off);
+                        }
+                    }
+                    for (int k = 0; k < 17 * 17; k++)
+                    {
+                        Try(k / 17 / 16.0, k % 17 / 16.0);
+                    }
+                    for (double step = 1 / 16.0; step > 1e-8; step /= 2)
+                    {
+                        (double u, double v, _) = best;
+                        for (int k = 0; k < 9; k++)
+                        {
+                            Try(u + step * (k / 3 - 1), v + step * (k % 3 - 1));
+                        }
+                    }
+                    double furthest = best.Off;
+                    foreach (Edge edge in face.AllEdges().Where(static e => !e.IsDegenerate))
+                    {
+                        int first = Enumerable.Range(0, 33).MaxBy(k => Off(PointAt(edge, k / 32.0)));
+                        (double at, double top) = (first / 32.0, Off(PointAt(edge, first / 32.0)));
+                        for (double step = 1 / 32.0; step > 1e-8; step /= 2)
+                        {
+                            foreach (double next in new[] { at - step, at + step })
+                            {
+                                if (next is >= 0 and <= 1 && Off(PointAt(edge, next)) is var off && off > top)
+                                {
+                                    (at, top) = (next, off);
+                                }
+                            }
+                        }
+                        furthest = Math.Max(furthest, top);
+                    }
+                    (low, high) = way > 0 ? (low, Math.Max(high, furthest)) : (Math.Min(low, -furthest), high);
+                }
+                if (low < -most && high > most)
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        static bool IsOn(Edge edge, Face face, BoundingBox box) => new[] { 0.25, 0.5, 0.75 }.Select(t => PointAt(edge, t))
+            .All(p => box.Contains(p) && DistanceTo(face, p) <= edge.Tolerance + face.Tolerance + Tolerances.Linear);
+    }
 
     // Where a face given and one of the tools' cross and none of the crossings found runs, looked for from their surfaces; and whether
     // that could be told. Two plane or round ones needn't be asked: theirs is solved and not met by meshes

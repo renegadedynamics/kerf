@@ -15,7 +15,8 @@ public static class FeatureDiagnostics
     public static DiagnosticCode NotSplit { get; } = new("feature.not-split");
 
     /// <summary>A warning on <see cref="FaceSplits.SplitFaces"/>: a face given wasn't divided, while another was, and is as it
-    /// was. The face is its shape: <c>feature.face-not-split</c>.</summary>
+    /// was; or one of the bodies to split by crosses a face, which others may divide, and no cut of it was found. The face is its shape:
+    /// <c>feature.face-not-split</c>.</summary>
     public static DiagnosticCode FaceNotSplit { get; } = new("feature.face-not-split");
 
     /// <summary>
