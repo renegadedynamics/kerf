@@ -243,7 +243,7 @@ prism edge 4 TryGetCurveOnFace | ok [0, 5] (0, -1.5)
 prism edge 4 TryGetCurveOnPlane | ok [0, 5] (9.70774868934011, -0.23923718823467285)
 prism edge 4 ParameterAtLength | ok 4.6
 prism FilletRadiusBound | ok 1.473694218 1E-07
-prism ChamferDistanceBound | ok null
+prism ChamferDistanceBound | ok 5.8309518948 1E-07
 prism OpenBoundaries | ok 0: 
 prism ConnectEdges | ok 2: 16 2
 prism ModelNode.ToShape | ok 5 faces 18 edges
