@@ -1172,15 +1172,15 @@ public static class FilletOperations
                 }
 
                 // The most that fits is said only where that length passes every check too
-                return refused.IsSuccess || FilletLimits.MostByRegion(solid, given, faces, options, refused) is not { } tooLarge || !tooLarge.TryGetValue(DiagnosticValue.Limit, out double most)
-                    || Region([.. given.Select(s => s with { Distance = most, SecondDistance = null })]).IsFailure ? refused
+                return refused.IsSuccess || FilletLimits.MostByRegion(solid, given, faces, options, refused, out EngineOutcome? most) is not { } tooLarge || !tooLarge.TryGetValue(DiagnosticValue.Limit, out double limit)
+                    || Region([.. given.Select(s => s with { Distance = limit, SecondDistance = null })], most).IsFailure ? refused
                     : refused.TryGetInvalid(out ShapeWithHistory<Shape>? broken) ? Result<ShapeWithHistory<Shape>>.Invalid(broken, [tooLarge, .. refused.Diagnostics])
                     : Result<ShapeWithHistory<Shape>>.Failure([tooLarge, .. refused.Diagnostics]);
             }
 
-            Result<ShapeWithHistory<Shape>> Region(EdgeChamfer[] given)
+            Result<ShapeWithHistory<Shape>> Region(EdgeChamfer[] given, EngineOutcome? made = null)
             {
-                Result<ShapeWithHistory<Shape>> region = EngineOperation.Run<Shape>(_ => FilletLimits.ChamferByRegion(solid, given, faces, options) ?? new EngineOutcome(false, static () => default), ChamferFailureDefault,
+                Result<ShapeWithHistory<Shape>> region = EngineOperation.Run<Shape>(_ => made ?? FilletLimits.ChamferByRegion(solid, given, faces, options) ?? new EngineOutcome(false, static () => default), ChamferFailureDefault,
                     progress, cancellationToken, "The chamfer's result",
                     made => Validity.ToleranceProblem(made, ToleranceLimit(solid, given.Max(static s => Math.Max(s.Distance, s.SecondDistance ?? 0.0))), "The chamfer's result")
                             ?? EdgeCrossings.Problem(solid, made, "The chamfer's result", FilletDiagnostics.SelfIntersecting)

@@ -94,7 +94,7 @@ internal static partial class FilletLimits
 
         // Several solids, or one in a compound: each that has a chamfered edge by itself, where they share nothing and nothing is loose beside them
         Solid[] solids = [.. shape.AllSolids()];
-        if (shape.Type != ShapeKind.Compound || solids.Sum(static s => s.AllFaces().Length) != shape.AllFaces().Length
+        if (shape.Type is not (ShapeKind.Compound or ShapeKind.CompositeSolid) || solids.Sum(static s => s.AllFaces().Length) != shape.AllFaces().Length
             || solids.Sum(static s => s.AllEdges().Length) != shape.AllEdges().Length || solids.Sum(static s => s.AllVertices().Length) != shape.AllVertices().Length)
         {
             return null;
@@ -124,14 +124,14 @@ internal static partial class FilletLimits
         return new EngineOutcome(true, () => whole, history);
     }
 
-    // A compound with some of its solids others
+    // A compound, or a composite solid, with some of its solids others
     private static Shape Rebuilt(Shape shape, Dictionary<Shape, Shape> became)
     {
         if (became.TryGetValue(shape, out Shape other))
         {
             return other;
         }
-        if (shape.Type != ShapeKind.Compound)
+        if (shape.Type is not (ShapeKind.Compound or ShapeKind.CompositeSolid))
         {
             return shape;
         }
@@ -140,7 +140,7 @@ internal static partial class FilletLimits
         {
             children.Add(Rebuilt(each.Value(), became));
         }
-        return Builder.MakeCompound(children);
+        return shape.Type == ShapeKind.CompositeSolid ? Builder.MakeCompSolid(children) : Builder.MakeCompound(children);
     }
 
     private static EngineOutcome? OfOneSolid(Shape shape, EdgeChamfer[] specs, Face[] referenceFaces) =>
@@ -345,15 +345,17 @@ internal static partial class FilletLimits
     }
 
     /// <summary>The error for one length that was refused past what fits: the most that does, where a contact meets the end of its face or another
-    /// chamfer's, which is built here to be sure of it, and a thousandth more isn't. Null where that isn't found, or the failure says it already.</summary>
-    internal static Diagnostic? MostByRegion(Shape shape, EdgeChamfer[] specs, Face[] referenceFaces, ChamferOptions options, Result<ShapeWithHistory<Shape>> refused)
+    /// chamfer's, which is built here to be sure of it (built), and a thousandth more isn't. Null where that isn't found, or the failure says it already.</summary>
+    internal static Diagnostic? MostByRegion(Shape shape, EdgeChamfer[] specs, Face[] referenceFaces, ChamferOptions options, Result<ShapeWithHistory<Shape>> refused, out EngineOutcome? built)
     {
+        built = null;
         double length = specs[0].Distance;
         if (options.Mode != ChamferMode.ByDistances || specs.Any(s => s.Angle is not null || s.Distance != length || (s.SecondDistance ?? length) != length)
             || refused.Diagnostics.Any(static d => d.Code == FilletDiagnostics.TooLarge || d.Code == FilletDiagnostics.ReachesFeature || d.Code == FilletDiagnostics.WorkLimitReached || d.Code == FilletDiagnostics.NotRounded))
         {
             return null;
         }
+        EngineOutcome? fits = null;
         Fit? found = Quietly(() =>
         {
             if (WithChains(shape, specs, referenceFaces) is not { } chains)
@@ -368,7 +370,7 @@ internal static partial class FilletLimits
                                         .Where(d => d > TooNarrow * Tolerance && d < length - Tolerance).OrderDescending()];
             double last = double.PositiveInfinity;
             int tries = 0;
-            foreach (double most in meets)
+            foreach (double most in meets.Select(static m => Math.Round(m, 9))) // as it's said, so that what is said is what was tried
             {
                 Cancellation.ThrowIfRequested();
                 if (last - most <= TooNarrow * Tolerance)
@@ -376,9 +378,10 @@ internal static partial class FilletLimits
                     continue;
                 }
                 last = most;
-                if (Built(most))
+                if (Built(most) is { } made)
                 {
-                    return Built(most * 1.001) ? null : new Fit(most, true, false, [.. specs.Select(static s => s.Edge)], Tolerance);
+                    fits = made;
+                    return Built(most * 1.001) is not null ? null : new Fit(most, true, false, [.. specs.Select(static s => s.Edge)], Tolerance);
                 }
                 if (++tries == MostTries)
                 {
@@ -387,9 +390,10 @@ internal static partial class FilletLimits
             }
             return null;
         });
+        built = found is null ? null : fits;
         return found is { } fit ? TooLarge(fit, specs) : null;
 
-        bool Built(double size) => ChamferByRegion(shape, [.. specs.Select(s => s with { Distance = size, SecondDistance = null })], referenceFaces, options) is { IsDone: true };
+        EngineOutcome? Built(double size) => ChamferByRegion(shape, [.. specs.Select(s => s with { Distance = size, SecondDistance = null })], referenceFaces, options) is { IsDone: true } done ? done : null;
     }
 
     // A contact within the shape's tolerance of a corner of its face, or of an opposite chamfer's contact, is on it (decisions 1898 and
@@ -789,6 +793,13 @@ internal static partial class FilletLimits
 
     private static EngineOutcome? CutRegion(Shape shape, Neighbours neighbours, TakenRegion region)
     {
+        // Asked before anything is cut: Booleans of pieces that run past the faces are what is slow
+        double tolerance = LoosestOf(region);
+        if (Enumerable.Range(0, region.Bevels.Length).Any(i => !FitsFaces(region, i, tolerance)))
+        {
+            return null;
+        }
+
         // Room for every cell: they reach past the shape by no more than the chamfers' own size over their corners' angles
         Point3D[] points = [.. shape.AllVertices().Select(static v => Tool.Pnt(v))];
         Point3D low = new(points.Min(static p => p.X), points.Min(static p => p.Y), points.Min(static p => p.Z));
@@ -812,6 +823,14 @@ internal static partial class FilletLimits
                 TakenCell one = region.Cells[i], two = region.Cells[j];
                 if (!one.Solid.IsDefault || !two.Solid.IsDefault)
                 {
+                    if (!one.Solid.IsDefault && !two.Solid.IsDefault && SectionsOverlap(region.Bevels[one.Bevels[0]], region.Bevels[two.Bevels[0]]) is { } sections)
+                    {
+                        if (sections)
+                        {
+                            return null;
+                        }
+                        continue;
+                    }
                     if (Overlap(one, two, low, high))
                     {
                         return null;
@@ -842,6 +861,52 @@ internal static partial class FilletLimits
         }
         Vector3D[] points = [.. polygons.SelectMany(static p => p.Polygon)];
         return (new Vector3D(points.Min(static p => p.X), points.Min(static p => p.Y), points.Min(static p => p.Z)), new Vector3D(points.Max(static p => p.X), points.Max(static p => p.Y), points.Max(static p => p.Z)));
+    }
+
+    // Whether the sections of two arcs' chamfers on one axis overlap, somewhere that both arcs go: told from the triangles, without a Boolean. Null where they
+    // aren't on one axis, or overlap but not where the arcs are seen to run beside each other
+    private static bool? SectionsOverlap(Bevel one, Bevel two)
+    {
+        Circle3D rim = one.Cut.Rim!.Value, other = two.Cut.Rim!.Value;
+        Vector3D axis = new(rim.Axis.Direction);
+        if (axis.Cross(new Vector3D(other.Axis.Direction)).Magnitude > 1e-9 || new Line3D(rim.Axis).DistanceTo(other.Origin) > Tolerance)
+        {
+            return null;
+        }
+        (double R, double H)[] Section(Bevel bevel) => [.. new[] { bevel.Corner.Start, bevel.ContactAt(0, 0), bevel.ContactAt(1, 0) }.Select(p =>
+        {
+            Vector3D from = new(rim.Origin, p);
+            double height = from.Dot(axis);
+            return ((from - (axis * height)).Magnitude, height);
+        })];
+        (double R, double H)[] a = Section(one), b = Section(two);
+        foreach ((double R, double H)[] sides in new[] { a, b })
+        {
+            for (int k = 0; k < 3; k++)
+            {
+                (double R, double H) from = sides[k], to = sides[(k + 1) % 3];
+                double length = Math.Sqrt(((to.R - from.R) * (to.R - from.R)) + ((to.H - from.H) * (to.H - from.H)));
+                double Off((double R, double H) p) => (((p.R - from.R) * (to.H - from.H)) - ((p.H - from.H) * (to.R - from.R))) / length;
+                if (Math.Max(a.Min(Off), b.Min(Off)) > Math.Min(a.Max(Off), b.Max(Off)) - (2 * Tolerance))
+                {
+                    return false; // a line between them
+                }
+            }
+        }
+        return Beside(one, two) || Beside(two, one) ? true : null;
+
+        // Whether the middle of any eighth of an arc is where the other one goes too
+        static bool Beside(Bevel arc, Bevel beside)
+        {
+            Circle3D own = beside.Cut.Rim!.Value;
+            Vector3D up = new(own.Axis.Direction), start = new(own.Origin, beside.Corner.Start);
+            return Enumerable.Range(0, 8).Any(k =>
+            {
+                Vector3D at = new(own.Origin, arc.Corner.Start.Rotated(arc.Cut.Rim!.Value.Axis, Angle.FromRadians(arc.Turn * (k + 0.5) / 8)));
+                double angle = Math.Atan2(start.Cross(at).Dot(up), start.Dot(at));
+                return (angle < 0 ? angle + (2 * Math.PI) : angle) < beside.Turn;
+            });
+        }
     }
 
     // Whether two pieces, one or both an arc's, share more than their faces: a Boolean that fails counts as an overlap
@@ -876,11 +941,7 @@ internal static partial class FilletLimits
     /// </summary>
     private static EngineOutcome? Accepted(Shape shape, Neighbours neighbours, TakenRegion region, Shape solid, History history, Shape taken)
     {
-        double tolerance = Tolerance;
-        foreach (Bevel bevel in region.Bevels)
-        {
-            tolerance = Math.Max(tolerance, Math.Max(bevel.Corner.One.Tolerance, bevel.Corner.Two.Tolerance));
-        }
+        double tolerance = LoosestOf(region);
 
         // 1. The faces made
         var kept = new HashSet<Shape>(ShapeHasher.Instance);
@@ -924,7 +985,7 @@ internal static partial class FilletLimits
         // 2. The contacts
         for (int i = 0; i < chamfers.Length; i++)
         {
-            if (!StaysOnFaces(region, i, chamfers, neighbours, tolerance))
+            if (!MeetsFaces(region, i, chamfers, neighbours, tolerance))
             {
                 return null;
             }
@@ -1019,10 +1080,45 @@ internal static partial class FilletLimits
         return Math.Abs(axis.DistanceTo(point) - axis.DistanceTo(contact)) <= tolerance && Math.Abs(new Vector3D(contact, point).Dot(new Vector3D(rim.Axis.Direction))) <= tolerance;
     }
 
-    // Whether a chamfer meets both its faces all along its contacts, on them as they were to within the tolerance. This is the one place that decides what is done
-    // past the end of a face: it refuses. The region itself would build that, as if the face went on; whether it may, and when, is the owner's to say
-    // (89602, question 2), and would be switched here
-    private static bool StaysOnFaces(TakenRegion region, int i, List<Face>[] chamfers, Neighbours neighbours, double tolerance)
+    // The loosest tolerance of the faces beside the chamfers' edges
+    private static double LoosestOf(TakenRegion region) => region.Bevels.Max(static b => Math.Max(Tolerance, Math.Max(b.Corner.One.Tolerance, b.Corner.Two.Tolerance)));
+
+    // Whether a chamfer's contacts, as they are to be, lie on its faces as they were, to within the tolerance. This is the one place that decides what is done
+    // past the end of a face: it refuses. The region itself would build that, as if the face went on; an option to do
+    // so is ruled but not built (89602), and would be switched here
+    private static bool FitsFaces(TakenRegion region, int i, double tolerance)
+    {
+        Bevel bevel = region.Bevels[i];
+        if (!bevel.IsArc)
+        {
+            return Enumerable.Range(0, 2).All(side => Contact(region, i, side, tolerance).All(s => OnFace(bevel, side, s, tolerance)));
+        }
+
+        // An arc's, at places along it this side of the faces it ends at
+        HalfSpace[] ends = region.Cells.First(c => !c.Solid.IsDefault && c.Bevels[0] == i).Planes;
+        Axis3D axis = bevel.Cut.Rim!.Value.Axis;
+        var classifier = new FaceClassifier();
+        for (int side = 0; side < 2; side++)
+        {
+            for (int k = 0; k <= 16; k++)
+            {
+                Point3D at = bevel.ContactAt(side, 0).Rotated(axis, Angle.FromRadians(bevel.Turn * k / 16));
+                if (ends.Any(e => e.Height(at) > -TooNarrow * tolerance))
+                {
+                    continue;
+                }
+                classifier.Perform(bevel.Of(side).Face, at, TooNarrow * tolerance);
+                if (classifier.State() == Containment.Out)
+                {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    // Whether the chamfer made meets both its faces all along its contacts
+    private static bool MeetsFaces(TakenRegion region, int i, List<Face>[] chamfers, Neighbours neighbours, double tolerance)
     {
         Bevel bevel = region.Bevels[i];
         if (bevel.IsArc)
@@ -1035,8 +1131,7 @@ internal static partial class FilletLimits
         {
             List<(double From, double To)> asked = Contact(region, i, side, tolerance);
             if (asked.Sum(static s => s.To - s.From) <= TooNarrow * tolerance
-                || Without(asked, Met(chamfers[i], bevel, side, 2 * tolerance)).Any(s => s.To - s.From > 2 * tolerance)
-                || asked.Any(s => !OnFace(bevel, side, s, tolerance)))
+                || Without(asked, Met(chamfers[i], bevel, side, 2 * tolerance)).Any(s => s.To - s.From > 2 * tolerance))
             {
                 return false;
             }

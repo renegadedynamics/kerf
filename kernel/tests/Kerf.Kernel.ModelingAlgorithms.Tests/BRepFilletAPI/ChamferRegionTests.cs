@@ -285,15 +285,22 @@ public class ChamferRegionTests
     }
 
     [Theory]
-    [InlineData(1, false)]
-    [InlineData(2, false)]
-    [InlineData(2, true)]
-    public void Each_solid_of_a_compound_is_chamfered_by_itself(int pockets, bool turned)
+    [InlineData(1, "")]
+    [InlineData(2, "")]
+    [InlineData(2, "nested")]
+    [InlineData(1, "composite")] // came back untouched, and said done
+    [InlineData(2, "composite")]
+    public void Each_solid_of_a_compound_is_chamfered_by_itself(int pockets, string kind)
     {
         // 20 x 20 x 5 blocks with a 10 x 10 pocket 2 deep, each rim chamfered 2; the second a copy of the first in another place
         Shape one = Block(0, 0, 0, 20, 20, 5).Cut(Block(5, 5, 3, 15, 15, 6)).Value.Shape.AllSolids()[0];
         Shape two = one.Transformed(Transform3D.Translation(new Vector3D(30, 0, 0))).Value.Shape;
-        Shape both = turned ? Compound.Create([one, Compound.Create([two])]) : Compound.Create([one, two]);
+        Shape both = kind switch
+        {
+            "nested" => Compound.Create([one, Compound.Create([two])]),
+            "composite" => Compound.Create([CompositeSolid.Create([one.AllSolids()[0]]), two]),
+            _ => Compound.Create([one, two]),
+        };
         Edge[] rims = [.. Enumerable.Range(0, pockets).SelectMany(k => new[] { At(both, (30 * k) + 10, 5, 5), At(both, (30 * k) + 15, 10, 5), At(both, (30 * k) + 10, 15, 5), At(both, (30 * k) + 5, 10, 5) })];
         ShapeWithHistory<Shape> made = both.Chamfer(rims, 2).Value;
         Assert.Equal(ShapeKind.Compound, made.Shape.Type);
