@@ -123,14 +123,16 @@ internal static partial class FilletLimits
         public bool OffRound { get; } = offRound;
     }
 
-    // builds: whether the circular round of that size was made there. Kerf.Modeling's own checks of a result may still refuse it, so it isn't said to do
-    private static Diagnostic NotBuilt(EdgeFillet[] specs, string why, bool builds)
+    // builds: whether the circular round of that size was made there, or null where the reason says what to do. Kerf.Modeling's own checks of a result may still refuse it, so it isn't said to do
+    private static Diagnostic NotBuilt(EdgeFillet[] specs, string why, bool? builds)
     {
-        string circular = builds ? "The circular round of the same radius (FilletSection.Circular, the default) was made on the way, and may do." : "A circular round (FilletSection.Circular, the default) may do.";
+        string circular = builds is null ? "" : builds.Value ? " The circular round of the same radius (FilletSection.Circular, the default) was made on the way, and may do." : " A circular round (FilletSection.Circular, the default) may do.";
         return Diagnostic.Error(FilletDiagnostics.SectionNotBuilt, string.Create(CultureInfo.InvariantCulture,
-                $"The curvature-continuous round (FilletSection.Curvature) of {specs.Max(static s => s.Largest):G6} on {Edges([.. specs.Select(static s => s.Edge)])} isn't built: {why}. {circular}"))
+                $"The curvature-continuous round (FilletSection.Curvature) of {specs.Max(static s => s.Largest):G6} on {Edges([.. specs.Select(static s => s.Edge)])} isn't built: {why}.{circular}"))
             .WithShapes(specs.Select(static s => (Shape)s.Edge));
     }
+
+    private const string Instead = "round them with the circular section, or choose edges that don't meet";
 
     private static Diagnostic OffSection(EdgeFillet[] specs, string why) =>
         Diagnostic.Error(FilletDiagnostics.OffRound, string.Create(CultureInfo.InvariantCulture,
@@ -151,11 +153,21 @@ internal static partial class FilletLimits
         var asked = new HashSet<Shape>(specs.Select(static s => (Shape)s.Edge), ShapeHasher.Instance);
         var neighbours = new Neighbours(solid);
         IReadOnlyList<(Edge Edge, double Reach)> reaches = FilletReaches(solid, specs, options);
+        // The end of a round of this section runs on smoothly from the edges it met at a corner. There the circular round of the same size is refused too (all of 126
+        // tried, corners of 45 to 150 degrees), and how much smaller a one is built follows no rule, so none is offered and no size is given
+        foreach ((Edge edge, _) in reaches)
+        {
+            if (!asked.Contains(edge) && neighbours.Faces(edge).Any(IsCurvatureRound))
+            {
+                Edge meets = specs.Select(static s => s.Edge).FirstOrDefault(e => e.AllVertices().Any(v => edge.AllVertices().Any(w => w.IsSame(v))));
+                return NotBuilt(specs, $"{(meets.IsDefault ? "an edge asked runs on to" : Edges([meets]) + " meets")} a curvature-continuous round made before, at a sharp corner, and can't be rounded at the same size by either section; round all the edges at that corner with the circular section, starting from the part without that round, or keep curvature-continuous rounds to edges that stand alone", builds: null);
+            }
+        }
         foreach ((Edge edge, _) in reaches)
         {
             if (!asked.Contains(edge))
             {
-                return NotBuilt(specs, $"an edge asked continues tangentially into another, {Edges([edge])}, which a fillet runs on along, and a chain of edges isn't built with this section yet", builds: false);
+                return NotBuilt(specs, $"edges that join smoothly aren't made with FilletSection.Curvature yet, and an edge asked runs on into {Edges([edge])}; {Instead}", builds: null);
             }
             IReadOnlyList<Face> beside = neighbours.Faces(edge);
             if (Tool.Degenerated(edge) || beside.Count != 2)
@@ -186,13 +198,25 @@ internal static partial class FilletLimits
         {
             foreach (Vertex end in spec.Edge.AllVertices())
             {
-                if (specs.Any(s => !s.Edge.IsSame(spec.Edge) && s.Edge.AllVertices().Any(v => v.IsSame(end))))
+                if (specs.FirstOrDefault(s => !s.Edge.IsSame(spec.Edge) && s.Edge.AllVertices().Any(v => v.IsSame(end))) is { Edge.IsDefault: false } other)
                 {
-                    return NotBuilt(specs, $"edges asked meet at {LocalFrame.Said(Tool.Pnt(end), "G6")}, and the corner their rounds would leave isn't built with this section yet", builds: false);
+                    bool smooth = FilletReaches(solid, [spec], options).Any(r => r.Edge.IsSame(other.Edge));
+                    return NotBuilt(specs, $"edges that {(smooth ? "join smoothly" : "meet at a corner")} aren't made with FilletSection.Curvature yet, and two of those asked {(smooth ? "join" : "meet")} at {LocalFrame.Said(Tool.Pnt(end), Tidy)}; {Instead}", builds: null);
                 }
             }
         }
         return null;
+    }
+
+    // Whether a face is a round of this section made before, from any file too: swept or turned from a rational Bézier curve with the weights that only such a section has
+    private static bool IsCurvatureRound(Face face)
+    {
+        Surface? surface = Tool.Surface(face);
+        while (surface is TrimmedSurface trimmed)
+        {
+            surface = trimmed.BasisSurface;
+        }
+        return surface is SweptSurface { BasisCurve: BSplineCurve3D { KnotCount: 2, IsPeriodic: false } curve } && CurvatureSection.HasWeights(curve.Weights);
     }
 
     // One end of a round: the edge that ends it, the face it lies on, and how far along the edge each point of the section is ended
@@ -216,8 +240,17 @@ internal static partial class FilletLimits
         /// square root in it is then of a number near nought, and is taken from the move itself. Null for a plane.</summary>
         public Func<int, Vector2D, Vector2D, Vector2D, (double At, double First, double Second)>? Touching { get; init; }
 
+        /// <summary>
+        /// How far from tangent a side of the edge runs into the cylinder, outside it if positive, where that is very little but more than rounding; else 0. The place where the round ends moves by
+        /// the square root of it, so an error in the last digits of a file's numbers is enough to move that beyond the tolerance.
+        /// </summary>
+        public double OffTangent { get; init; }
+
         public Edge Made { get; set; }
     }
+
+    private static string NearlyTangent(double off) => string.Create(CultureInfo.InvariantCulture,
+        $"a face beside the edge runs into the cylinder that the round ends on very nearly tangent, but {Math.Abs(off):G2} off; the same part drawn exactly tangent is built");
 
     // One face of the circular fillet and what takes its place. Points are in the frame of the section: X and Y in its plane, at the start of the round
     private sealed class CurvatureRound
@@ -389,6 +422,11 @@ internal static partial class FilletLimits
         double rough = rounds.Sum(static r => LensScale(r.Round));
         if (!(Math.Abs(change - lens) <= 1e-6 * rough) && !(Math.Abs(change - lens) <= 1e-6 * rough + error()))
         {
+            // Of several rounds it isn't known which one's volume is out
+            if (rounds is [(_, { Ends: var ends })] && ends.FirstOrDefault(static e => e.OffTangent != 0) is { } nearly)
+            {
+                throw new NotBuiltException(NearlyTangent(nearly.OffTangent));
+            }
             throw new NotBuiltException(string.Create(CultureInfo.InvariantCulture, $"its volume is {change - lens:G3} from what its section gives"), offRound: true);
         }
         return (new EngineOutcome(true, () => result, history), stated.ToImmutable());
@@ -442,7 +480,10 @@ internal static partial class FilletLimits
         }
         if (contacts.Count != 2)
         {
-            throw new NotBuiltException("something beside the edge cuts into the line where the round meets a face, or the round uses that face up");
+            // A third face at the line is one that begins where a face beside the edge ends, as a shell's hollow does at its rim
+            throw new NotBuiltException(contacts.Count > 2 && contacts.Where((c, i) => !contacts.Take(i).Any(o => o.Beside.IsSame(c.Beside))).Count() > 2
+                ? "the round of that size reaches all the way across a face beside the edge, and leaves none of it there to be continuous with; a smaller one leaves some"
+                : "something beside the edge cuts into the line where the round meets a face, or the round uses that face up");
         }
         if (ends.Count != 2 && !(turned && ends.Count == 0))
         {
@@ -610,6 +651,7 @@ internal static partial class FilletLimits
     {
         var surface = new FaceSurfaceAdaptor(beside, false);
         CurvatureSection section = round.Section;
+        double nearly = 0;
         if (surface.GetType() == SurfaceKind.Plane)
         {
             Plane3D plane = surface.Plane();
@@ -660,6 +702,8 @@ internal static partial class FilletLimits
                 double b = q.Dot(e);
                 return (Math.Sqrt(Math.Max(b * b - a * (q.Dot(q) - radius * radius), 0)) * which * side - b) / a;
             }
+            double off = new[] { 0, 1 }.Select(i => o + ex * section.Contact(i).X + ey * section.Contact(i).Y).Select(q => (q - e * (q.Dot(e) / a)).Magnitude - radius).MinBy(Math.Abs);
+            nearly = Math.Abs(off) > 1e-12 * Math.Max(1, radius) && Math.Abs(off) <= 1e-5 ? off : 0;
             return End(false, (p, d, dd) =>
             {
                 Vector3D q = o + ex * p.X + ey * p.Y;
@@ -706,10 +750,10 @@ internal static partial class FilletLimits
                 (Point3D nearest, double tolerance) = was.MinBy(w => w.At.DistanceTo(now));
                 if (!(nearest.DistanceTo(now) <= Math.Max(Math.Max(Tolerance, 1e-9 * section.Radius), Math.Min(tolerance, 1e-5 * section.Radius))))
                 {
-                    throw new NotBuiltException(string.Create(CultureInfo.InvariantCulture, $"its section meets the face it ends on {nearest.DistanceTo(now):G3} from where the circular round's does"));
+                    throw new NotBuiltException(nearly != 0 ? NearlyTangent(nearly) : string.Create(CultureInfo.InvariantCulture, $"its section meets the face it ends on {nearest.DistanceTo(now):G3} from where the circular round's does"));
                 }
             }
-            return new RoundEnd { Old = edge, Beside = beside, Along = along, Flat = flat, Other = other, Touching = touching };
+            return new RoundEnd { Old = edge, Beside = beside, Along = along, Flat = flat, Other = other, Touching = touching, OffTangent = nearly };
         }
     }
 }

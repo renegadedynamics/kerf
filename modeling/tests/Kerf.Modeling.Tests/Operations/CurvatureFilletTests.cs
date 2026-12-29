@@ -2,6 +2,7 @@
 // volumes themselves are held to closed forms in the kernel's CurvatureFilletTests
 
 using Kerf.Fillets;
+using Kerf.Measurement;
 using Kerf.Meshing;
 using static Kerf.Modeling.Operations;
 
@@ -45,9 +46,28 @@ public class CurvatureFilletTests
         Assert.True(failed.IsFailure);
         Assert.Equal(ModelingDiagnostics.FilletFailed, failed.Error!.Code);
         Assert.Contains("curvature-continuous", failed.Error.Message, StringComparison.Ordinal);
-        Assert.Contains("the corner their rounds would leave isn't built", failed.Error.Message, StringComparison.Ordinal);
+        Assert.Contains("edges that meet at a corner aren't made with FilletSection.Curvature yet", failed.Error.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("smaller radius", failed.Error.Message, StringComparison.Ordinal);
         Assert.Contains(failed.Diagnostics, d => d.Code == FilletDiagnostics.SectionNotBuilt);
+    }
+
+    /// <summary>An inside edge of a closed hollow box, its walls added outside: the skin's rounded corners are parts of balls centred on the edge's own ends, and lie
+    /// the wall's thickness off, past those ends.</summary>
+    [Theory]
+    [InlineData(2.684, 0.423)]
+    [InlineData(1.15, 0.6)]
+    public void An_inside_edge_of_a_closed_hollow_box_is_built(double wall, double radius)
+    {
+        var hollow = Hollow(new Box(28.526, 24.526, 13.432), wall).Value;
+        Assert.Equal(8, hollow.Faces().Count(f => f.ToSurface().Value.Kind == SurfaceKind.Sphere));
+        var edge = hollow.Edges().Single(e => e.Center().IsNear(new Point3D(-14.263, 0, 6.716), 1e-6));
+        var made = Fillet(hollow, [edge], radius, Curved).Value;
+        Assert.True(made.IsValid);
+        // Shape.Volume is integrated to a millionth of each face's part, 1.6e-5 mm3 out here: so by the kernel's finer measure, against the box's own closed form
+        const double a = 28.526, b = 24.526, c = 13.432;
+        double skin = 2 * (a * b + b * c + c * a) * wall + Math.PI * wall * wall * (a + b + c) + 4 * Math.PI / 3 * wall * wall * wall;
+        double measured = made.Shape.IntegrateVolume(new MassOptions { Tolerance = 1e-10 }).Value;
+        Assert.Equal(skin + (1 - Math.PI / 4) * radius * radius * b, measured, 1e-6);
     }
 
     [Fact]

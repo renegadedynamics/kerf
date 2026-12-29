@@ -71,7 +71,7 @@ internal static partial class FilletLimits
         return box;
     }
 
-    private static Box? HeldCurve(Curve3D curve, double first, double last, out bool close)
+    private static Box? HeldCurve(Curve3D curve, double first, double last, out bool close, ProvedBudget? budget = null)
     {
         double more = 0;
         while (curve is TrimmedCurve3D or OffsetCurve3D)
@@ -87,8 +87,8 @@ internal static partial class FilletLimits
         Box? box = curve switch
         {
             LineCurve3D or CircleCurve3D or EllipseCurve3D => new CurveBounds(curve).Box(first, last, 0),
-            BSplineCurve3D spline => Of(ProvedBounds.Curve(spline, first, last)),
-            BezierCurve3D bezier => Of(ProvedBounds.Curve(bezier, first, last)),
+            BSplineCurve3D spline => Of(ProvedBounds.Curve(spline, first, last, budget)),
+            BezierCurve3D bezier => Of(ProvedBounds.Curve(bezier, first, last, budget)),
             _ => null,
         };
         if (box is not { } known || known.IsVoid || known.IsOpen)
@@ -169,9 +169,9 @@ internal static partial class FilletLimits
         return box;
     }
 
-    private static Box? Along(ExtrusionSurface surface, double u1, double u2, double v1, double v2)
+    private static Box? Along(ExtrusionSurface surface, double u1, double u2, double v1, double v2, ProvedBudget? budget = null)
     {
-        if (HeldCurve(surface.BasisCurve, u1, u2, out _) is not { } section)
+        if (HeldCurve(surface.BasisCurve, u1, u2, out _, budget) is not { } section)
         {
             return null;
         }
@@ -308,6 +308,10 @@ internal static partial class FilletLimits
     // What a refusal says of a shape that no search can clear, or nothing
     private static string Unread(Shape shape)
     {
+        if (!Plain(shape) && double.IsFinite(Short(shape)))
+        {
+            return ": it is a spline or is bounded by one, and isn't shown to be clear by some 0.01 mm";
+        }
         if (double.IsFinite(Short(shape)))
         {
             return "";

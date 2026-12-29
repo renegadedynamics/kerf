@@ -195,6 +195,38 @@ internal sealed class CurvatureSection
         return Math.Abs(det) > 1e-6 ? new Vector2D((p * b.Y - q * a.Y) / det, (a.X * q - b.X * p) / det) : null;
     }
 
+    /// <summary>Whether these are a section's weights, up to one factor: those of B d1^a d2^b for some w, a and b 1 or 2.</summary>
+    internal static bool HasWeights(IReadOnlyList<double> weights)
+    {
+        for (int a = 1; a <= 2; a++)
+        {
+            for (int b = 1; b <= 2; b++)
+            {
+                int degree = 3 + a + b;
+                if (weights.Count != degree + 1 || !(weights[0] > 0))
+                {
+                    continue;
+                }
+                // The second weight over the first is (a + b + a w / (1 - w) - b w) / degree, which leaves two values of w
+                double k = weights[1] / weights[0] * degree - (a + b), p = a - b + k, root = Math.Sqrt(p * p + 4 * b * k);
+                foreach (double w in new[] { (-p + root) / (2 * b), (-p - root) / (2 * b) })
+                {
+                    if (!(w < 1))
+                    {
+                        continue;
+                    }
+                    double[] d1 = [1 - w, 1], d2 = [1, 1 - w];
+                    double[] own = Times(Times([1, 0, 0, 1], a == 2 ? Times(d1, d1) : d1), b == 2 ? Times(d2, d2) : d2);
+                    if (own.Zip(weights, (o, g) => Math.Abs(o / own[0] - g / weights[0]) <= 1e-9 * (o / own[0])).All(static same => same))
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
     /// <summary>
     /// The weight at which the section takes off the area the ball's circle does between flat sides at <paramref name="angle"/>, 0 to π; null for sides
     /// folded within about 4° of each other. -0.52521240458744 at a right angle.

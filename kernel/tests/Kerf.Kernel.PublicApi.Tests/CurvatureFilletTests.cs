@@ -1,5 +1,6 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
+using System.Globalization;
 using Kerf.Booleans;
 using Kerf.Construction;
 using Kerf.Fillets;
@@ -300,13 +301,115 @@ public class CurvatureFilletTests
         Assert.Equal(FilletDiagnostics.TooLarge, plate.Fillet([rim], 10.001, Curved).Error!.Code);
     }
 
+    /// <summary>An everyday part for each limit the guide lists, each with a circular round that is built, but for this section refused with its reason.</summary>
+    [Theory]
+    [InlineData("a dome on a plate", "neither flat nor a cylinder")]
+    [InlineData("half a ring on a plate", "neither flat nor a cylinder")]
+    [InlineData("the upright of a curved front", "neither flat nor a cylinder")]
+    [InlineData("a side ending on a curved front", "the round ends on a face that isn't flat or a cylinder")]
+    [InlineData("a rib into a tapered post", "the round ends on a face that isn't flat or a cylinder")]
+    [InlineData("a rib into a ball", "the round ends on a face that isn't flat or a cylinder")]
+    [InlineData("a rib into a ring", "the round ends on a face that isn't flat or a cylinder")]
+    [InlineData("the rim of a boss with a flat", "an arc's round that ends on a face not through the arc's axis")]
+    [InlineData("the foot of a boss with a flat", "an arc's round that ends on a face not through the arc's axis")]
+    [InlineData("a bar cut off at a slant", "neither straight nor an arc of a circle")]
+    [InlineData("the top of a curved front", "neither straight nor an arc of a circle")]
+    [InlineData("a hole through the line of the round's end", "something beside the edge cuts into the line where the round meets a face")]
+    [InlineData("a rib's foot past a boss", "comes with a warning")]
+    [InlineData("two faces of a surface", "isn't between it and one other face")]
+    [InlineData("a wedge of 3.9 degrees", "meet too nearly flat, or too sharply")]
+    public void Each_limit_is_refused_aloud(string part, string says)
+    {
+        (Shape shape, Point3D near, double radius) = Limit(part);
+        Edge edge = shape.AllEdges().Where(static e => !e.IsDegenerate).MinBy(e => Off(e, near));
+        Assert.InRange(Off(edge, near), 0, 0.5);
+        Assert.True(shape.Fillet([edge], radius).IsSuccess);
+        Refused(shape.Fillet([edge], radius, Curved), says);
+
+        static double Off(Edge edge, Point3D from)
+        {
+            EdgeCurve curve = edge.ToCurve();
+            return Enumerable.Range(0, 41).Min(k => curve.Evaluate(curve.Range.Minimum + (curve.Range.Maximum - curve.Range.Minimum) * k / 40).DistanceTo(from));
+        }
+    }
+
+    private static (Shape Shape, Point3D Near, double Radius) Limit(string part)
+    {
+        Shape plate = Box(-20, -20, -5, 20, 20, 0), flatted = Cut(Upright(10, 20, 0, 0, 0), Box(6, -20, -1, 20, 20, 30));
+        var level = new Frame3D(Point3D.Origin, Direction3D.UnitZ, Direction3D.UnitX);
+        Shape Rib(Shape post) => Fused(post, Box(0, -3, 0, 30, 3, 6));
+        return part switch
+        {
+            "a dome on a plate" => (Fused(plate, Primitives.Sphere(8, level).Value.Shape), new Point3D(8 * Half, 8 * Half, 0), 1),
+            "half a ring on a plate" => (Fused(plate, Primitives.Torus(10, 3, level).Value.Shape), new Point3D(13 * Half, 13 * Half, 0), 1),
+            "the upright of a curved front" => (CurvedFront(), new Point3D(0, 0, 10), 1),
+            "a side ending on a curved front" => (CurvedFront(), new Point3D(0, 15, 20), 2),
+            "the top of a curved front" => (CurvedFront(), new Point3D(20, 1, 20), 1),
+            "a rib into a tapered post" => (Rib(Turned((0, 0), (12, 0), (6, 20), (0, 20))), new Point3D(20, 3, 6), 1),
+            "a rib into a ball" => (Rib(Primitives.Sphere(12, level).Value.Shape), new Point3D(20, 3, 6), 1),
+            "a rib into a ring" => (Fused(Primitives.Torus(10, 5, new Frame3D(new Point3D(0, 0, 3), Direction3D.UnitZ, Direction3D.UnitX)).Value.Shape, Box(12, -3, 1, 30, 3, 4)), new Point3D(22, 3, 4), 1),
+            "the rim of a boss with a flat" => (flatted, new Point3D(-10, 0, 20), 1),
+            "the foot of a boss with a flat" => (Fused(plate, flatted), new Point3D(-10, 0, 0), 1),
+            "a bar cut off at a slant" => (Cut(Upright(10, 40, 0, 0, 0), Box(-20, -20, 0, 20, 20, 30).Moved(Placement.FromFrame(new Frame3D(new Point3D(0, 0, 25), new Direction3D(1, 0, 1), Direction3D.UnitY)))), new Point3D(0, 10, 25), 1),
+            "a hole through the line of the round's end" => (Cut(Box(0, 0, 0, 40, 30, 20), Upright(2, 30, 20, 4, -5)), new Point3D(5, 0, 20), 3),
+            "a rib's foot past a boss" => (Fused(Fused(Box(0, 0, 0, 60, 40, 10), Box(0, 15, 10, 60, 20, 25)), Upright(2, 15, 30, 19, 10)), new Point3D(10, 20, 10), 1),
+            "two faces of a surface" => (HealingOperations.Sew(Box(0, 0, 0, 40, 30, 20).AllFaces().Select(static f => (Shape)f).Where(static f => f.CheckedBounds().Box.Center is var c && (c.Z > 19 || c.Y < 1))).Value.Shape, new Point3D(20, 0, 20), 2),
+            "a wedge of 3.9 degrees" => (Prism(20, (0, 0), (40, 0), (40 * Math.Cos(3.9 * Math.PI / 180), 40 * Math.Sin(3.9 * Math.PI / 180))), new Point3D(0, 0, 10), 0.2),
+            _ => throw new ArgumentOutOfRangeException(nameof(part)),
+        };
+    }
+
+    // A block 40 by 30 by 20 whose front is a spline's
+    private static Shape CurvedFront() => Face.FromWire(Wire.FromEdges([
+        Edge.FromCurve(new BSplineCurve3D([new Point3D(0, 0, 0), new Point3D(10, -6, 0), new Point3D(25, 8, 0), new Point3D(40, 0, 0)], [0, 1], [4, 4], 3)).Value,
+        Edge.Line(new Point3D(40, 0, 0), new Point3D(40, 30, 0)).Value, Edge.Line(new Point3D(40, 30, 0), new Point3D(0, 30, 0)).Value, Edge.Line(new Point3D(0, 30, 0), new Point3D(0, 0, 0)).Value]).Value)
+        .Value.Extrude(new Vector3D(0, 0, 20)).Value.Shape;
+
+    /// <summary>The whole top outline of a box with rounded uprights is one smooth loop: the refusal speaks of no corner, and writes no minus nought.</summary>
+    [Fact]
+    public void Edges_that_join_smoothly_are_not_called_a_corner()
+    {
+        Shape box = Box(0, 0, 0, 40, 30, 20);
+        Edge[] uprights = [.. new[] { (0, 0), (40, 0), (40, 30), (0, 30) }.Select(c => EdgeAt(box, new Point3D(c.Item1, c.Item2, 10)))];
+        Shape part = box.Fillet(uprights, 5).Value.Shape;
+        Edge[] top = [.. part.AllEdges().Where(static e => e.AllVertices().All(static v => Math.Abs(v.Point.Z - 20) < 1e-9))];
+        Assert.Equal(8, top.Length);
+        string said = Refused(part.Fillet(top, 2, Curved), "edges that join smoothly aren't made with FilletSection.Curvature yet").Message;
+        Assert.DoesNotContain("corner", said, StringComparison.Ordinal);
+        Assert.DoesNotContain("E-", said, StringComparison.Ordinal);
+        Assert.DoesNotContain("-0,", said, StringComparison.Ordinal);
+    }
+
+    /// <summary>An edge that meets a curvature round at a sharp corner: the circular round of the same size is refused as well, so it isn't offered.</summary>
+    [Theory]
+    [InlineData(40, 16, 20, false)]
+    [InlineData(40, 0, 9, false)]
+    [InlineData(40, 16, 20, true)]
+    public void The_next_edge_at_the_corner_of_a_curvature_round(double x, double y, double z, bool read)
+    {
+        Shape box = Box(0, 0, 0, 40, 30, 20);
+        Shape one = box.Fillet([EdgeAt(box, new Point3D(20, 0, 20))], 2, Curved).Value.Shape;
+        if (read)
+        {
+            one = Edited(one, static _ => { });
+        }
+        Edge next = one.AllEdges().MinBy(e => ((Shape)e).CheckedBounds().Box.Center.DistanceTo(new Point3D(x, y, z)));
+        string said = Refused(one.Fillet([next], 2, Curved), "meets a curvature-continuous round made before, at a sharp corner, and can't be rounded at the same size by either section").Message;
+        Assert.Contains("round all the edges at that corner with the circular section, starting from the part without that round", said, StringComparison.Ordinal);
+        Assert.DoesNotContain("may do", said, StringComparison.Ordinal);
+        Assert.True(one.Fillet([next], 2).IsFailure);
+        // What it says to do does work
+        Shape whole = box.Fillet([EdgeAt(box, new Point3D(20, 0, 20)), EdgeAt(box, new Point3D(40, 15, 20)), EdgeAt(box, new Point3D(40, 0, 10))], 2).Value.Shape;
+        Assert.True(whole.Validate().IsValid);
+    }
+
     [Fact]
     public void What_is_not_built_yet_says_so()
     {
         Shape box = Box(0, 0, 0, 40, 30, 20);
         Edge front = EdgeAt(box, new Point3D(20, 0, 20)), side = EdgeAt(box, new Point3D(40, 15, 20)), up = EdgeAt(box, new Point3D(40, 0, 10));
-        Assert.Equal(3, Refused(box.Fillet([front, side, up], 3, Curved), "edges asked meet at (40, 0, 20)").Shapes.Length);
-        Refused(box.Fillet([front, side], 3, Curved), "edges asked meet at");
+        Assert.Equal(3, Refused(box.Fillet([front, side, up], 3, Curved), "edges that meet at a corner aren't made with FilletSection.Curvature yet, and two of those asked meet at (40, 0, 20); round them with the circular section, or choose edges that don't meet").Shapes.Length);
+        Refused(box.Fillet([front, side], 3, Curved), "edges that meet at a corner");
         Refused(box.Fillet([new EdgeFillet(front, 2, 4)], Curved), "a radius that varies");
         Shape cone = Primitives.Cone(10, 5, 10).Value.Shape;
         Refused(cone.Fillet([cone.AllEdges().First(e => e.ToCurve().TryGetCircle(out Circle3D c) && Math.Abs(c.Origin.Z - 10) < 1e-9)], 1, Curved), "neither flat nor a cylinder");
@@ -319,7 +422,7 @@ public class CurvatureFilletTests
 
         // SolidCore's front then side: the edge runs on along the first round
         Shape rounded = box.Fillet([front], 3).Value.Shape;
-        Refused(rounded.Fillet([EdgeAt(rounded, new Point3D(40, 15, 20))], 3, Curved), "continues tangentially into another");
+        Refused(rounded.Fillet([EdgeAt(rounded, new Point3D(40, 15, 20))], 3, Curved), "edges that join smoothly aren't made with FilletSection.Curvature yet");
         Assert.ThrowsAny<ArgumentOutOfRangeException>(() => new FilletOptions { Section = (FilletSection)2 });
     }
 
@@ -801,27 +904,51 @@ public class CurvatureFilletTests
     }
 
     /// <summary>A loose sheet of a spline and its offset, across the corner and clear of the space, but too near for its box to say so: the message says that it is the offset.</summary>
-    [Fact]
-    public void An_offset_close_to_the_round_is_refused_and_named()
+    [Theory]
+    [InlineData(5.53, 0.7, false)]
+    [InlineData(9, 0.2, true)]
+    public void An_offset_close_to_the_round_is_refused_and_named(double pole, double thick, bool builds)
     {
-        Shape bracket = Prism2();
-        var bent = new BSplineCurve3D([new(12, 2, 5.6), new(9, 2, 9), new(5.6, 2, 12)], [0, 1], [3, 3], 2);
-        Shape sheet = Edge.FromCurve(bent).Value.Extrude(new Vector3D(0, 16, 0)).Value.Shape.AllFaces()[0].Thicken(0.2).Value.Shape;
+        Shape bracket = Prism2(), at = ShapeFactory.VertexAt(new Point3D(5, 10, 5));
+        var bent = new BSplineCurve3D([new(12, 2, 5.6), new(pole, 2, pole), new(5.6, 2, 12)], [0, 1], [3, 3], 2);
+        Face middle = Edge.FromCurve(bent).Value.Extrude(new Vector3D(0, 16, 0)).Value.Shape.AllFaces()[0];
+        // Thickened away from the round: the face that is offset is the further one
+        Shape sheet = new[] { thick, -thick }.Select(t => middle.Thicken(t).Value.Shape).MaxBy(s => s.Distance(at).Value.Value);
         Assert.Contains(sheet.AllFaces(), static f => f.ToSurface().Value.Kind == SurfaceKind.OffsetSurface);
         Shape both = Compound.Create([bracket, sheet]);
         Edge corner = EdgeAt(both, new Point3D(5, 1, 5));
         Assert.True(both.Fillet([corner], 6).IsSuccess);
-        Refused(both.Fillet([corner], 6, Curved), "an offset of another surface or curve, which can't be checked so close by");
+        Result<ShapeWithHistory<Shape>> result = both.Fillet([corner], 6, Curved);
+        if (builds)
+        {
+            Built(both, Volume(both) + Area * 36 * 20, result);
+        }
+        else
+        {
+            Refused(result, "an offset of another surface or curve, which can't be checked so close by");
+        }
     }
 
-    /// <summary>A part meshed coarsely before the round is asked for has the same answer: no mesh stands in for its surfaces.</summary>
+    /// <summary>A part that carries a mesh, one small triangle far from every face, as a BREP file may hold, has the same answer: no mesh stands in for its surfaces.</summary>
     [Theory]
     [InlineData(2, false)]
     [InlineData(4, true)]
-    public void A_mesh_made_before_changes_nothing(double nearest, bool builds)
+    public void A_mesh_carried_from_a_file_changes_nothing(double nearest, bool builds)
     {
-        Shape both = BarByABracket(nearest);
-        Assert.True(both.Mesh(new MeshOptions { LinearDeflection = 1 }).IsSuccess);
+        Shape both = Edited(BarByABracket(nearest), static lines =>
+        {
+            int faces = 0;
+            for (int i = 0; i < lines.Count - 1; i++)
+            {
+                if (lines[i].Trim() == "Fa")
+                {
+                    lines[i + 1] = lines[i + 1].TrimEnd() + "\n2  1";
+                    faces++;
+                }
+            }
+            Assert.True(faces > 0);
+            lines[lines.FindIndex(static l => l.StartsWith("Triangulations", StringComparison.Ordinal))] = "Triangulations 1\n3 1 0 0.01\n90 90 90 90.01 90 90 90 90.01 90 \n1 2 3 ";
+        });
         Result<ShapeWithHistory<Shape>> result = both.Fillet([EdgeAt(both, new Point3D(5, 1, 5))], 6, Curved);
         if (builds)
         {
@@ -829,9 +956,195 @@ public class CurvatureFilletTests
         }
         else
         {
-            Shape fresh = BarByABracket(nearest);
-            Assert.Equal(Refused(fresh.Fillet([EdgeAt(fresh, new Point3D(5, 1, 5))], 6, Curved), "another solid").Message, Refused(result, "another solid").Message);
+            Refused(result, "another solid");
         }
+    }
+
+    /// <summary>
+    /// A loose ring over a boss's root, its outline one arch towards the root, in a surface that keeps only the arch's first part: the face goes on past the curve's last knot, by its
+    /// continuation, as some files' faces do. The arch's top is past the section by 0.017, or 0.07 short of it. Past the
+    /// last knot nothing proves where the face goes, so one short of the section is refused as well.
+    /// </summary>
+    [Theory]
+    [InlineData(1, 0.99, false)]
+    [InlineData(0.3, 0.99, false)]
+    [InlineData(0.1, 0.99, false)]
+    [InlineData(1, 0.975, true)]
+    [InlineData(0.3, 0.975, false)]
+    public void An_outline_that_goes_on_past_its_last_knot_is_seen(double keep, double top, bool builds)
+    {
+        const double r = 6, foot = 0.8 * r;
+        var towards = new Vector3D(-Half, 0, -Half);
+        var along = new Vector3D(Half, 0, -Half);
+        Point3D centre = new(10 + r, 0, 2 * r);
+        double up = foot + (top * r - foot) * 4 / 3;
+        Point3D[] poles = [centre + towards * foot - along * 0.9, centre + towards * up - along * 0.36, centre + towards * up + along * 0.36, centre + towards * foot + along * 0.9];
+        Shape ring = Turned(Wire.FromEdges([Edge.FromCurve(new BSplineCurve3D(poles, [0, 1], [4, 4], 3)).Value, Edge.Line(poles[3], poles[0]).Value]).Value);
+        ring = Volume(ring) < 0 ? ring.Reversed() : ring;
+        if (keep < 1)
+        {
+            ring = Edited(ring, lines =>
+            {
+                // A turned surface: its axis on one line, then its outline, a spline that isn't rational or periodic, of degree 3 with 4 poles and 2 knots
+                int from = lines.FindIndex(static l => l.StartsWith("Surfaces", StringComparison.Ordinal));
+                int at = lines.FindIndex(from, static l => l.StartsWith("7 0 0  3 4 2 ", StringComparison.Ordinal));
+                Assert.True(at > from);
+                double[] read = [.. lines[at].Split(' ', StringSplitOptions.RemoveEmptyEntries).Skip(6).Select(static n => double.Parse(n, CultureInfo.InvariantCulture))];
+                Vector3D[] left = [.. Enumerable.Range(0, 4).Select(k => new Vector3D(read[3 * k], read[3 * k + 1], read[3 * k + 2]))];
+                var kept = new List<Vector3D> { left[0] };
+                while (left.Length > 1)
+                {
+                    left = [.. left.Zip(left.Skip(1), (a, b) => a + (b - a) * keep)];
+                    kept.Add(left[0]);
+                }
+                lines[at] = string.Create(CultureInfo.InvariantCulture, $"7 0 0  3 4 2  {string.Join("  ", kept.Select(static k => string.Create(CultureInfo.InvariantCulture, $"{k.X:R} {k.Y:R} {k.Z:R}")))}");
+                Assert.Equal("0 4 1 4", string.Join(' ', lines[at + 1].Split(' ', StringSplitOptions.RemoveEmptyEntries)));
+                lines[at + 1] = string.Create(CultureInfo.InvariantCulture, $" 0 4 {keep:R} 4");
+                // The curve is written with its own range before it, which is longer than what is kept
+                Assert.Equal("8 0 1", lines[at - 1].Trim());
+                lines.RemoveAt(at - 1);
+            });
+        }
+        Assert.True(ring.Validate().IsValid, string.Join("; ", ring.Validate().Problems.Select(static p => p.ToString())));
+        Shape boss = Turned((0, 0), (34, 0), (34, r), (10, r), (10, 30), (0, 30));
+        Shape part = Compound.Create([(Shape)Assert.Single(boss.AllSolids()), (Shape)Assert.Single(ring.AllSolids())]);
+        Edge root = part.AllEdges().Single(static e => e.ToCurve().TryGetCircle(out Circle3D c) && Math.Abs(c.Radius - 10) < 1e-9 && Math.Abs(c.Origin.Z - r) < 1e-9);
+        Result<ShapeWithHistory<Shape>> result = part.Fillet([root], r, Curved);
+        if (builds)
+        {
+            Built(part, Volume(part) + 2 * Math.PI * (10 * Area * r * r + Moment * r * r * r), result);
+        }
+        else
+        {
+            Refused(result, "another solid");
+        }
+    }
+
+    /// <summary>
+    /// A loose solid that takes in all of the space an inside round fills, or a part of it, or one end of it, has it; one with that space in its own hollow has none of it. The space is one
+    /// piece, so where no face of the solid comes near it, one place of it tells for all.
+    /// </summary>
+    [Theory]
+    [InlineData("all of it and the part too", false)]
+    [InlineData("a stretch along the edge", false)]
+    [InlineData("one end", false)]
+    [InlineData("in its hollow", true)]
+    [InlineData("in its hollow, a ball's", true)]
+    public void A_loose_solid_round_the_space_is_seen(string how, bool builds) => Beside(how switch
+    {
+        "all of it and the part too" => Box(-10, -10, -10, 60, 40, 60),
+        "a stretch along the edge" => Box(-10, 10, -10, 60, 20, 60),
+        "one end" => Box(-10, -10, -10, 60, 3, 60),
+        "in its hollow" => Cut(Box(-20, -20, -20, 70, 50, 70), Box(-10, -10, -10, 60, 40, 60)),
+        _ => Cut(Primitives.Sphere(80, new Frame3D(new Point3D(20, 15, 20), Direction3D.UnitZ, Direction3D.UnitX)).Value.Shape,
+            Primitives.Sphere(60, new Frame3D(new Point3D(20, 15, 20), Direction3D.UnitZ, Direction3D.UnitX)).Value.Shape),
+    }, 6, builds);
+
+    /// <summary>A void of two shallow balls' caps under a shaft's rim, their axes along the round's or leant from it by a hair, or lying across: about 0.08 clear of the space.</summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1e-8)]
+    [InlineData(1e-3)]
+    [InlineData(1)]
+    public void A_shallow_void_clear_of_the_round_may_stay(double lean)
+    {
+        const double ball = 200, depth = 2.639;
+        double half = 10 - depth * Half, high = Math.Sqrt(ball * ball - half * half), level = 30 - depth * Half;
+        Direction3D axis = new(Math.Sin(lean), 0, Math.Cos(lean));
+        Shape Ball(double z) => Primitives.Sphere(ball, new Frame3D(new Point3D(0, 0, z), axis, Direction3D.UnitY)).Value.Shape;
+        Shape lentil = Ball(level - high).Intersect(Ball(level + high)).Value.Shape;
+        Shape part = Cut(Upright(10, 30, 0, 0, 0), lentil);
+        Edge rim = part.AllEdges().Single(static e => e.AllVertices().Length == 1 && Math.Abs(e.AllVertices()[0].Point.Z - 30) < 1e-9);
+        Built(part, Volume(part) - 2 * Math.PI * (10 * Area * 36 - Moment * 216), part.Fillet([rim], 6, Curved));
+    }
+
+    // How far from an inside edge at right angles the section passes, along the line between the two faces, for a radius of 1
+    private const double Nearest = 0.42708804695968;
+
+    // The bracket's inside edge along y at x = z = 5, and beside it another solid whose point nearest the edge is on the line between the faces
+    private static readonly Shape Bracket = Fused(Box(0, 0, 0, 40, 30, 5), Box(0, 0, 0, 5, 30, 40)).Simplify().Value.Shape;
+
+    private static void Beside(Shape other, double radius, bool builds)
+    {
+        Shape part = Compound.Create([(Shape)Assert.Single(Bracket.AllSolids()), (Shape)Assert.Single(other.AllSolids())]);
+        Result<ShapeWithHistory<Shape>> made = part.Fillet([EdgeAt(Bracket, new Point3D(5, 15, 5))], radius, Curved);
+        if (builds)
+        {
+            Built(part, Volume(part) + 30 * radius * radius * Area, made);
+        }
+        else
+        {
+            Refused(made, "stands in or near the space");
+        }
+    }
+
+    // A cubic's knots and its poles' places, with five knots close together at middle: the pole there makes a finger or a spike, foot wide
+    private static (double[] Knots, int[] Times, double[] Places) Crowded(double middle, double foot)
+    {
+        double d = foot / 4;
+        double[] knots = [0, middle - 2 * d, middle - d, middle, middle + d, middle + 2 * d, 1];
+        int[] times = [4, 1, 1, 1, 1, 1, 4];
+        double[] flat = [.. knots.SelectMany((k, i) => Enumerable.Repeat(k, times[i]))];
+        return (knots, times, [.. Enumerable.Range(0, flat.Length - 4).Select(i => (flat[i + 1] + flat[i + 2] + flat[i + 3]) / 3)]);
+    }
+
+    /// <summary>A spline surface's thin spike whose tip touches the section, or goes into it, or stands clear of it: the kernel's distance to such a spike can be out
+    /// with nothing said, so it isn't asked.</summary>
+    [Theory]
+    [InlineData(0.05, -0.02, false)]
+    [InlineData(0.05, 0, false)]
+    [InlineData(0.05, 0.003, true)]
+    [InlineData(0.001, -0.02, false)]
+    [InlineData(0.001, 0, false)]
+    [InlineData(0.001, 0.003, true)]
+    public void A_thin_spike_is_seen(double foot, double gap, bool builds)
+    {
+        const double middle = 0.4371, wide = 8, high = 8, radius = 6;
+        (double[] knots, int[] times, double[] places) = Crowded(middle, foot);
+        Point3D[] poles = [.. from a in places from b in places select new Point3D(wide * (a - middle), wide * (b - middle),
+            Math.Abs(a - middle) < foot / 16 && Math.Abs(b - middle) < foot / 16 ? 2.25 * high : 0)];
+        var surface = new BSplineSurface(new Grid<Point3D>(poles, places.Length, places.Length), knots, knots, times, times, 3, 3, false, false);
+        Shape block = Face.FromSurface(surface, (new Interval(0, 1), new Interval(0, 1))).Value.Extrude(new Vector3D(0, 0, -3)).Value.Shape;
+        double at = 5 + (Nearest * radius + gap) * Half;
+        var tip = new Point3D(at, 15, at);
+        block = (Volume(block) < 0 ? block.Reversed() : block).Moved(Placement.FromFrame(new Frame3D(tip + new Vector3D(Half, 0, Half) * high, new Direction3D(-1, 0, -1), Direction3D.UnitY)));
+        Assert.InRange(block.Distance((Shape)ShapeFactory.VertexAt(tip)).Value.Value, 0, 1e-6);
+        Beside(block, radius, builds);
+    }
+
+    /// <summary>A narrow finger of a ball's face, bounded by a spline, that dips into the section between its own edges: the kernel's distance misses the finger, so the
+    /// face is followed in proved pieces. Clear by 0.01 mm it builds.</summary>
+    [Theory]
+    [InlineData(0.1, true, false)]
+    [InlineData(0.03, true, false)]
+    [InlineData(0.005, true, false)]
+    [InlineData(0.1, false, true)]
+    [InlineData(0.03, false, true)]
+    [InlineData(0.005, false, true)]
+    public void A_narrow_finger_of_a_face_is_seen(double foot, bool dips, bool builds)
+    {
+        const double middle = 0.4371, ball = 5, radius = 20, span = 1.5, length = 0.4, start = -0.3 * length, back = start - 0.8, end = start + 2.2 * length;
+        double half = 0.93 * foot * span * ball / 4, dip = dips ? 0.6 * half * half / 2 * (1 / ball - 1 / radius) : -0.01;
+        double at = 5 + (Nearest * radius + ball - dip) * Half;
+        var surface = new SphericalSurface(new CoordinateSystem(new Point3D(at, 15, at), new Direction3D(1, 0, -1), new Direction3D(-1, 0, -1)), ball);
+        (double[] knots, int[] times, double[] places) = Crowded(middle, foot);
+        Point2D[] poles = [.. places.Select((v, i) => new Point2D(i == 0 || i == places.Length - 1 ? end : Math.Abs(v - middle) < foot / 16 ? start + 1.5 * length : start, (v - middle) * span))];
+        double low = -middle * span, high = (1 - middle) * span;
+        Edge Line(double u0, double v0, double u1, double v1) => Edge.FromCurve(new BSplineCurve2D([new Point2D(u0, v0), new Point2D(u1, v1)], [0.0, 1.0], [2, 2], 1), surface).Value;
+        Wire around = Wire.FromEdges([Edge.FromCurve(new BSplineCurve2D(poles, knots, times, 3), surface).Value, Line(end, high, back, high), Line(back, high, back, low), Line(back, low, end, low)]).Value;
+        Shape tongue = Face.FromSurface(surface, boundary: around).Value.Extrude(new Vector3D(12 * Half, 0, 12 * Half)).Value.Shape;
+        Beside(Volume(tongue) < 0 ? tongue.Reversed() : tongue, radius, builds);
+    }
+
+    // A shape written to a BREP file, its lines edited, and read back
+    private static Shape Edited(Shape shape, Action<List<string>> edit)
+    {
+        using var written = new MemoryStream();
+        Assert.True(Kerf.Exchange.Brep.Write(shape, written).IsSuccess);
+        List<string> lines = [.. System.Text.Encoding.ASCII.GetString(written.ToArray()).Split('\n')];
+        edit(lines);
+        using var read = new MemoryStream(System.Text.Encoding.ASCII.GetBytes(string.Join('\n', lines)));
+        return Kerf.Exchange.Brep.Read(read, null, null).Value;
     }
 
     /// <summary>A closed void by an outside edge: whole in the corner taken off, partly in it, or whole in what stays.</summary>
@@ -931,6 +1244,8 @@ public class CurvatureFilletTests
     [InlineData(1e-8)]
     [InlineData(1e-6)]
     [InlineData(1e-4)]
+    [InlineData(1e-3)]
+    [InlineData(1e-2)]
     public void A_loose_ring_that_leans_a_little_may_stay(double lean)
     {
         Shape body = Turned((0, -5), (30, -5), (30, 0), (10, 0), (10, 20), (0, 20));
@@ -938,6 +1253,59 @@ public class CurvatureFilletTests
         Shape both = Compound.Create([body, ring]);
         Edge foot = both.AllEdges().Single(static e => e.AllVertices().Length == 1 && Math.Abs(e.AllVertices()[0].Point.Z) < 1e-9 && Math.Abs(double.Hypot(e.AllVertices()[0].Point.X, e.AllVertices()[0].Point.Y) - 10) < 1e-9);
         Built(both, Volume(both) + 2 * Math.PI * (10 * Area * 4 + Moment * 8), both.Fillet([foot], 2, Curved));
+    }
+
+    /// <summary>
+    /// A bar into a disc of its own width, a side out of tangent by about as much as a file's rounded numbers leave: the circular round is built, this one is refused and says so. Exactly
+    /// tangent, or within 1e-11 of it, it is built.
+    /// </summary>
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(1e-11, true)]
+    [InlineData(-1e-11, true)]
+    [InlineData(3e-10, false)]
+    [InlineData(-3e-10, false)]
+    [InlineData(1e-8, false)]
+    [InlineData(-1e-8, false)]
+    public void A_side_all_but_tangent_to_the_cylinder_at_the_end(double inside, bool builds)
+    {
+        Shape bar = Fused(Prism(10, (0, inside), (40, inside), (40, 16), (0, 16)), Upright(8, 20, 40, 8, 0));
+        Edge front = EdgeAt(bar, new Point3D(20, inside, 10));
+        Assert.True(bar.Fillet([front], 2).IsSuccess);
+        Result<ShapeWithHistory<Shape>> result = bar.Fillet([front], 2, Curved);
+        if (builds)
+        {
+            Built(bar, Volume(bar) - 32.30170393, result);
+        }
+        else
+        {
+            Refused(result, $"very nearly tangent, but {Math.Abs(inside):G2} off");
+        }
+    }
+
+    /// <summary>A ball in the bottom of a round pocket, clear of the round at the pocket's foot however near to the arc's own side it stands.</summary>
+    [Fact]
+    public void A_ball_in_a_pocket_may_stay()
+    {
+        const double r = 9, ball = 9.452, high = 9.5;
+        Shape pocket = Cut(Box(-20, -20, -10, 20, 20, 30), Upright(10, 40, 0, 0, 0));
+        Shape held = Fused(Fused(pocket, Box(-15, -1, high + ball - 1, 15, 1, 28)), Primitives.Sphere(ball, new Frame3D(new Point3D(0, 0, high), Direction3D.UnitZ, Direction3D.UnitX)).Value.Shape);
+        Edge foot = held.AllEdges().Single(static e => e.ToCurve().TryGetCircle(out Circle3D c) && Math.Abs(c.Radius - 10) < 1e-9 && Math.Abs(c.Origin.Z) < 1e-9);
+        Built(held, Volume(held) + 2 * Math.PI * (10 * Area * r * r - Moment * r * r * r), held.Fillet([foot], r, Curved));
+    }
+
+    /// <summary>Two flat faces 0.01 or 0.02 degrees from one plane: neither section is built, and both say so.</summary>
+    [Theory]
+    [InlineData(0.01)]
+    [InlineData(0.02)]
+    public void Faces_all_but_in_one_plane_are_refused_by_either_section(double degrees)
+    {
+        // Each slope by half the angle
+        double top = 30 + 40 * Math.Tan(degrees * Math.PI / 360);
+        Shape roof = Prism(20, (0, 0), (80, 0), (80, 30), (40, top), (0, 30));
+        Edge ridge = EdgeAt(roof, new Point3D(40, top, 10));
+        Assert.True(roof.Fillet([ridge], 2).IsFailure);
+        Assert.True(roof.Fillet([ridge], 2, Curved).IsFailure);
     }
 
     /// <summary>A loose tube beside a boss, its flat foot 0.5 above the plate and its bore 0.5 clear of the round.</summary>
