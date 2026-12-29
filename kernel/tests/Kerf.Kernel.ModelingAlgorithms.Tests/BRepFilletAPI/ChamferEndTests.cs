@@ -178,27 +178,19 @@ public class ChamferEndTests
         Assert.Equal(made[0], made[1], 1e-6);
     }
 
-    // Where the chamfer can't be stopped at the wall yet it says so (decision 87802): the volumes are what it takes now, too much
+    // A wall that reaches less far down beside the edge than the chamfer does: it ran on under it, 7 for 4, with a warning (decision 87802). It's cut as its region now, which
+    // ends at the wall's plane, and there is nothing to warn of (decision 89606)
     [Theory]
-    [InlineData(-0.5, true)] // a wall that reaches 0.5 down beside the edge, the chamfer 1
-    [InlineData(-0.9, true)]
-    [InlineData(-1.0, false)]
-    [InlineData(-3.0, false)]
-    public void A_chamfer_that_runs_on_past_a_wall_warns(double foot, bool past)
+    [InlineData(-0.5)] // a wall that reaches 0.5 down beside the edge, the chamfer 1
+    [InlineData(-0.9)]
+    [InlineData(-1.0)]
+    [InlineData(-3.0)]
+    public void A_chamfer_stops_at_a_wall_lower_than_itself(double foot)
     {
         Shape body = Fused(Solid.Box(new Point3D(-12, 0, -10), new Point3D(8, 15, 0)).Value.Shape, Solid.Box(new Point3D(-8, -1, foot), new Point3D(0, 9, 8)).Value.Shape);
         Result<ShapeWithHistory<Shape>> made = body.Chamfer([EdgeAt(body, new(0, 0, 0), new(8, 0, 0))], 1);
-        Diagnostic[] warned = [.. made.Diagnostics.Where(static d => d.Code == FilletDiagnostics.PastEdgeEnd)];
-        if (past)
-        {
-            Assert.True(Changed(body, made) < -4.5);
-            Assert.Single(warned);
-        }
-        else
-        {
-            Assert.Equal(-4, Changed(body, made), 1e-6);
-            Assert.Empty(warned);
-        }
+        Assert.Equal(-4, Changed(body, made), 1e-6);
+        Assert.DoesNotContain(made.Diagnostics, static d => d.Code == FilletDiagnostics.PastEdgeEnd);
     }
 
     [Theory]

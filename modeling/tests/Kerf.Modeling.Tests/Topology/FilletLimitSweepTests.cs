@@ -266,10 +266,10 @@ public class FilletLimitSweepTests
     [InlineData(1)]
     [InlineData(10)]
     [InlineData(10000)]
-    public void A_fine_sweep_either_side_changes_outcome_once(double s)
+    public void A_fine_sweep_either_side_is_right_and_past_the_limit_refused_or_warned(double s)
     {
-        // Worst case first: from well below to well above, in steps that bunch up at the limit, the outcome goes from built to refused
-        // once on a box, at the limit's far side, and never comes back. Each result is right on the way
+        // Worst case first: from well below to well above, in steps that bunch up at the limit. Past the limit's far side it is refused,
+        // or the round past both faces with its warning (kernel decision 88714), never without. Each result is right on the way
         var cube = new Box(s, s, s);
         Edge edge = At(cube, s / 2, s / 2, 0);
         const double Loss = 1 - Math.PI / 4;
@@ -285,8 +285,17 @@ public class FilletLimitSweepTests
                     double past = radius - s;
                     if (past > 1.1e-7)
                     {
-                        seenRefused = true;
-                        Assert.True(made.IsFailure, $"radius {radius:R}, past by {past}");
+                        if (made.IsFailure)
+                        {
+                            seenRefused = true;
+                            continue;
+                        }
+                        Assert.True(made.Diagnostics.Any(static d => d.Code == FilletDiagnostics.PastFaceEnd), $"radius {radius:R}, past by {past}");
+
+                        // What is left: the square within the round's circle, less than the quarter disc by what lies past the square's sides
+                        double height = Math.Sqrt(radius * radius - past * past), reach = Math.Asin(past / radius);
+                        double left = radius * radius * (Math.PI / 4 - reach) - past * height + past * past;
+                        Assert.Equal(left * s, made.Value.Volume, 1e-6 * s * s * s);
                     }
                     else if (Math.Abs(past) < 0.9e-7)
                     {
