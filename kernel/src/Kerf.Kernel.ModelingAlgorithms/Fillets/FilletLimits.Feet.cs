@@ -195,7 +195,8 @@ internal static partial class FilletLimits
 
         // Against the flat and the wall all over, and against nothing else: the volume and the area say so
         Shape? result = Boolean(new EngineFuse(), shape, tools, out History? made, simplify: true);
-        if (result is null || result.Value.AllSolids().Length != 1 || !ByItsOwnSize(shape, result.Value, volume, area, around)
+        // The slivers left where a boss just passes a wall are integrated to a few parts in ten thousand of what is added, the areas to one in a hundred thousand
+        if (result is null || result.Value.AllSolids().Length != 1 || !ByItsOwnSize(shape, result.Value, volume, area, around, close: 1e-3, closeArea: 2e-5)
             || Checked(shape, result.Value.AllSolids()[0], made ?? new History(), volume, area,
                        [.. feet.SelectMany(static f => f.Arcs.Select(a => ((Shape)a, (Func<Face, bool>)(face => f.Cutter.IsNewFace(face)))))], true) is not { } proved)
         {

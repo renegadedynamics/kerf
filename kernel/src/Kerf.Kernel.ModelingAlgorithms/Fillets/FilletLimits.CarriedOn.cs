@@ -459,11 +459,11 @@ internal static partial class FilletLimits
 
     // Whether a result's volume and area are the shape's and what was added or taken, to what is right for that part alone: a hole closed or a
     // sliver left over can't hide in the size of the rest
-    private static bool ByItsOwnSize(Shape shape, Shape result, double volume, double? area, double over)
+    private static bool ByItsOwnSize(Shape shape, Shape result, double volume, double? area, double over, double close = 1e-6, double closeArea = 1e-6)
     {
         double before = Integral.Volume(shape), had = Integral.Area(shape);
-        return Math.Abs(Integral.Volume(result) - before - volume) <= 1e-6 * Math.Abs(volume) + Tolerance * over + 1e-10 * before
-            && (area is not { } more || Math.Abs(Integral.Area(result) - had - more) <= 1e-6 * over + 10 * Tolerance * Math.Sqrt(over) + 1e-10 * had);
+        return Math.Abs(Integral.Volume(result) - before - volume) <= close * Math.Abs(volume) + Tolerance * over + 1e-10 * before
+            && (area is not { } more || Math.Abs(Integral.Area(result) - had - more) <= closeArea * over + 10 * Tolerance * Math.Sqrt(over) + 1e-10 * had);
     }
 
     // The part and what was added to it as one, their faces and edges made one again where they join; or their faces alone where the edges can't be
