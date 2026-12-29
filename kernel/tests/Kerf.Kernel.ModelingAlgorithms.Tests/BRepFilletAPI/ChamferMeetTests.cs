@@ -215,7 +215,7 @@ public class ChamferMeetTests
         // What builds such stripes is asked by itself, and makes what it did
         var made = ChamferMeet.Build(shape, native, specs, [reference], NoLimit, out _, out _);
         Assert.True(made is { IsDone: true });
-        Shape result = made.Shape();
+        Shape result = made!.Value.Shape();
         Assert.Equal(ShapeKind.Solid, result.AllSolids().Single().Type);
         Assert.True(result.Validate().IsValid);
         Assert.Equal(39, result.AllFaces().Length); // the chamfer's face, and one of the input's gone under it
