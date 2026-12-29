@@ -14,6 +14,7 @@ using Kerf.Engine.Measurement;
 using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Adaptors;
 using Kerf.Engine.Topology.Brep;
+using Kerf.Engine.Topology.Tools;
 using Kerf.Geometry;
 using Kerf.Topology;
 using static Kerf.Engine.Extrema.ExtFlag;
@@ -255,24 +256,59 @@ internal class SolidExplorer
     [ThreadStatic]
     internal static bool s_edgesFirst;
 
+    // The points the 2D classifier has been asked about on this thread, for the tests that count them
+    [ThreadStatic]
+    internal static int s_classified;
+
+    // The turns of its surface a face may lie over and still have its points asked of the 2D classifier first
+    private const double FewTurns = 4;
+
+    private Dictionary<Shape, bool>? _liesFar;
+
+    // Kerf (decision 95451): whether the 2D classifier may step over more than a few periods of the surface for a point of the
+    // grid u1..u2, v1..v2. It steps from the point to the start of its range, then tries the point at every period of the range
+    // in U for every one in V. That range is what the face's own curves reach, and 0; so all its steps are within the box of
+    // the curves, 0 and the grid. Told once for each face, without making its 2D classifier; a range that isn't a number is far
+    private bool LiesFar(in Face face, FaceSurfaceAdaptor surf, double u1, double v1, double u2, double v2)
+    {
+        bool isUPeriodic = surf.IsUPeriodic, isVPeriodic = surf.IsVPeriodic;
+        if (!isUPeriodic && !isVPeriodic)
+        {
+            return false;
+        }
+        _liesFar ??= new Dictionary<Shape, bool>(ShapeHasher.Instance);
+        if (!_liesFar.TryGetValue(face, out bool liesFar))
+        {
+            BrepTools.PcurvesReach(face, out double uMin, out double uMax, out double vMin, out double vMax);
+            double turns = (isUPeriodic ? Turns(uMin, uMax, u1, u2, surf.UPeriod()) : 1) * (isVPeriodic ? Turns(vMin, vMax, v1, v2, surf.VPeriod()) : 1);
+            _liesFar[face] = liesFar = !(turns <= FewTurns);
+        }
+        return liesFar;
+
+        static double Turns(double min, double max, double from, double to, double period) =>
+            Max(1, (Max(Max(max, to), 0) - Math.Min(Math.Min(min, from), 0)) / period);
+    }
+
     /// <summary>Whether a UV point is in a face and further than their tolerances from every edge and vertex of the solid.</summary>
     /// <remarks>
     /// Kerf (decision 95451): the 2D classifier is asked first and the edges only of a point it finds In. OCCT asks them the
     /// other way about, for a state (ON near an edge or vertex) that <see cref="PointInTheFace(in Face, ref Point3D, ref double, ref double, ref double, ref int, FaceSurfaceAdaptor, double, double, double, double, ref Vector3D, ref Vector3D)"/>,
     /// the only caller, compares with IN alone; and most points of its grid over a narrow face are outside the face, each
-    /// asked of every spline edge near it. Where the 2D classifier throws, a point near an edge is still not in, as in OCCT's order.
+    /// asked of every spline edge near it. With <paramref name="edgesFirst"/>, OCCT's order: for the point found last, which is
+    /// most often in, and for a face over many turns of its surface, at each of which the 2D classifier tries a point. Where
+    /// the 2D classifier throws, a point near an edge is still not in, as in OCCT's order.
     /// </remarks>
-    private bool IsUVPointInside(CurveSurfaceIntersector intersector, FaceSurfaceAdaptor surf, in Point2D p2d)
+    private bool IsUVPointInside(CurveSurfaceIntersector intersector, FaceSurfaceAdaptor surf, bool edgesFirst, in Point2D p2d)
     {
         // Evaluated for every point, as in OCCT's order, so the adaptor is left as it was
         Point3D p3d = surf.Value(p2d.X, p2d.Y);
-        if (s_edgesFirst)
+        if (edgesFirst)
         {
-            return !IsByAnEdge(p3d) && intersector.ClassifyUVPoint(p2d) == In;
+            return !IsByAnEdge(p3d) && Classified(intersector, p2d) == In;
         }
         try
         {
-            if (intersector.ClassifyUVPoint(p2d) != In)
+            if (Classified(intersector, p2d) != In)
             {
                 return false;
             }
@@ -286,6 +322,12 @@ internal class SolidExplorer
             throw;
         }
         return !IsByAnEdge(p3d);
+    }
+
+    private static Containment Classified(CurveSurfaceIntersector intersector, in Point2D p2d)
+    {
+        s_classified++;
+        return intersector.ClassifyUVPoint(p2d);
     }
 
     // Whether the point is within the tolerance of an edge or vertex
@@ -346,8 +388,9 @@ internal class SolidExplorer
             if (ptr is not null)
             {
                 CurveSurfaceIntersector theIntersector = ptr;
+                bool edgesFirst = s_edgesFirst || LiesFar(face, surf, u1, v1, u2, v2);
                 // Check if the point is already in the face
-                if (isInside && IsUVPointInside(theIntersector, surf, new Point2D(u_, v_)))
+                if (isInside && IsUVPointInside(theIntersector, surf, true, new Point2D(u_, v_)))
                 {
                     surf.D1(u_, v_, out Point3D pnt, out vecD1U, out vecD1V);
                     if (pnt.DistanceSquaredTo(APoint_) < global::Kerf.Engine.Foundation.Precision.Confusion() * global::Kerf.Engine.Foundation.Precision.Confusion())
@@ -370,7 +413,7 @@ internal class SolidExplorer
                         //--  0  0    v increases
                         if (++nbPntCalc >= indexPoint)
                         {
-                            if (IsUVPointInside(theIntersector, surf, new Point2D(u, v)))
+                            if (IsUVPointInside(theIntersector, surf, edgesFirst, new Point2D(u, v)))
                             {
                                 u_ = u;
                                 v_ = v;
@@ -390,7 +433,7 @@ internal class SolidExplorer
                         //--  X  0    v decreases
                         if (++nbPntCalc >= indexPoint)
                         {
-                            if (IsUVPointInside(theIntersector, surf, new Point2D(u, v)))
+                            if (IsUVPointInside(theIntersector, surf, edgesFirst, new Point2D(u, v)))
                             {
                                 u_ = u;
                                 v_ = v;
@@ -410,7 +453,7 @@ internal class SolidExplorer
                         //--  0  0    v increases
                         if (++nbPntCalc >= indexPoint)
                         {
-                            if (IsUVPointInside(theIntersector, surf, new Point2D(u, v)))
+                            if (IsUVPointInside(theIntersector, surf, edgesFirst, new Point2D(u, v)))
                             {
                                 u_ = u;
                                 v_ = v;
@@ -430,7 +473,7 @@ internal class SolidExplorer
                         //--  0  X     v decreases
                         if (++nbPntCalc >= indexPoint)
                         {
-                            if (IsUVPointInside(theIntersector, surf, new Point2D(u, v)))
+                            if (IsUVPointInside(theIntersector, surf, edgesFirst, new Point2D(u, v)))
                             {
                                 u_ = u;
                                 v_ = v;
@@ -461,7 +504,7 @@ internal class SolidExplorer
                     {
                         if (++nbPntCalc >= indexPoint)
                         {
-                            if (IsUVPointInside(theIntersector, surf, new Point2D(u, v)))
+                            if (IsUVPointInside(theIntersector, surf, edgesFirst, new Point2D(u, v)))
                             {
                                 u_ = u;
                                 v_ = v;
@@ -477,7 +520,7 @@ internal class SolidExplorer
                 v = (v1 + v2) * 0.5;
                 if (++nbPntCalc >= indexPoint)
                 {
-                    if (IsUVPointInside(theIntersector, surf, new Point2D(u, v)))
+                    if (IsUVPointInside(theIntersector, surf, edgesFirst, new Point2D(u, v)))
                     {
                         u_ = u;
                         v_ = v;
@@ -1218,6 +1261,7 @@ internal class SolidExplorer
     private void ForgetIntersectors()
     {
         _otherFaces = null;
+        _liesFar = null;
         _mapOfInter.Clear();
         _faceIndex = null;
     }

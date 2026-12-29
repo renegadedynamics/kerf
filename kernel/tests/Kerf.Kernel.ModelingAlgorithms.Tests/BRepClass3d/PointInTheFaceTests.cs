@@ -4,9 +4,12 @@ using Kerf.Booleans;
 using Kerf.Construction;
 using Kerf.Engine.Classification;
 using Kerf.Engine.Construction.Api;
+using Kerf.Engine.Healing;
 using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Brep;
+using Kerf.Engine.Topology.Tools;
 using Kerf.Geometry;
+using Kerf.Healing;
 using Kerf.Topology;
 using Xunit.Abstractions;
 
@@ -69,6 +72,7 @@ public class PointInTheFaceTests(ITestOutputHelper output)
                 for (int index = 1, before = 0; index > before && index < most; index++)
                 {
                     before = index;
+                    point = new Point3D(1e6, 1e6, 1e6); // or the point found last, still in the face, is given again
                     try
                     {
                         bool isFound = explorer.PointInTheFace(face, ref point, ref u, ref v, ref param, ref index);
@@ -117,8 +121,11 @@ public class PointInTheFaceTests(ITestOutputHelper output)
         int asked = Asked() - start;
         List<string> now = Walk(shape, edgesFirst: false);
         int less = Asked() - start - asked;
-        output.WriteLine($"{before.Count} points, edges asked {asked} in OCCT's order, {less} now; {before.Count(b => !b.StartsWith("True"))} not found");
+        // As many places in the surface, so that the walk can't go round and round one point
+        int places = before.Select(static b => b.Split(' ')).Where(static b => b[0] == "True").Select(static b => (b[^4], b[^3])).Distinct().Count();
+        output.WriteLine($"{before.Count} points, {places} places, edges asked {asked} in OCCT's order, {less} now; {before.Count(b => !b.StartsWith("True"))} not found");
         Assert.Equal(before, now);
+        Assert.True(places > 100, $"{places} places"); // more than the first, coarse grid has
         Assert.True(less <= asked, $"{less} > {asked}");
     }
 
@@ -149,5 +156,169 @@ public class PointInTheFaceTests(ITestOutputHelper output)
         output.WriteLine(string.Join("\n", before.Take(5)) + $"\n{before.Count}");
         Assert.Equal(before, now);
         Assert.Equal(isRefused, before.Any(b => b.Contains("periods")));
+    }
+
+    // A ball whose polar cap, of this radius, is a face of its own, or two halves, within its edges' tolerance. The pole's curve
+    // in the parameters of the first runs out over so many turns and back, as a file's may: the ball is valid
+    private static Shape WoundCap(double turns, bool isHalved)
+    {
+        (double radius, double loose) = isHalved ? (0.05, 0.12) : (0.001, 0.0022);
+        var world = new CoordinateSystem(new Point3D(), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0));
+        var sphere = new SphericalSurface(world, 5);
+        double at = Math.Acos(radius / 5);
+        var sewing = new Sewing(1e-6, true, true, true, false);
+        sewing.Add(new MakeFace(sphere, 0, 2 * Math.PI, -Math.PI / 2, at, 1e-7).InternalFace());
+        for (int i = 0, n = isHalved ? 2 : 1; i < n; i++)
+        {
+            sewing.Add(new MakeFace(sphere, 2 * Math.PI * i / n, 2 * Math.PI * (i + 1) / n, at, Math.PI / 2, 1e-7).InternalFace());
+        }
+        sewing.Perform();
+        Shape sewn = new Copy(sewing.InternalSewedShape()).InternalShape();
+        // The cap, or its first half, before the rest of the ball in the shell, so that the first line is aimed at it
+        Face[] all = [.. sewn.SubShapes<Face>()];
+        Face wound = all.MinBy(static f =>
+        {
+            BrepTools.UVBounds(f, out double from, out _, out double low, out double high);
+            return high - low > 1 ? 100 : from;
+        });
+        Face[] faces = [wound, .. all.Where(f => !f.IsSame(wound))];
+        var builder = new BrepBuilder();
+        foreach (Edge edge in wound.SubShapes<Edge>())
+        {
+            if (Tool.Degenerated(edge))
+            {
+                Curve2D pole = Tool.CurveOnSurface(edge, wound, out double first, out double last)!;
+                Point2D start = pole.Value(first);
+                builder.UpdateEdge(edge, new BSplineCurve2D([start, new Point2D(turns * 2 * Math.PI, start.Y), pole.Value(last)],
+                    [first, (first + last) / 2, last], [2, 1, 2], 1), wound, 1e-7);
+            }
+            builder.UpdateEdge(edge, loose);
+        }
+        foreach (Vertex vertex in wound.SubShapes<Vertex>())
+        {
+            builder.UpdateVertex(vertex, loose);
+        }
+        Shell shell = new();
+        builder.MakeShell(ref shell);
+        foreach (Face face in faces)
+        {
+            builder.Add(shell, face);
+        }
+        shell.Closed(true);
+        Solid solid = new();
+        builder.MakeSolid(ref solid);
+        builder.Add(solid, shell);
+        solid.TShape()?.FreezeGraph();
+        return solid;
+    }
+
+    // The 2D classifier tries a point at every turn a face's curves run over, and refuses a face over a million, where the edges,
+    // by which every point of these caps lies, settle it at once. Asked first, it made the common of the first ball a thousand
+    // times slower, and had the cut of the halved one, right in OCCT's order, refused
+    [Theory]
+    [InlineData(5, false)]
+    [InlineData(200_000, false)]
+    [InlineData(1_500_000, false)]
+    [InlineData(5, true)]
+    [InlineData(200_000, true)]
+    [InlineData(1_500_000, true)]
+    public void The_2D_classifier_is_not_asked_of_points_by_an_edge_of_a_face_that_runs_over_many_turns(double turns, bool isHalved)
+    {
+        Shape ball = WoundCap(turns, isHalved);
+        Assert.True(ball.Validate().IsValid);
+        Face cap = ball.SubShapes<Face>().First();
+        int Classified(bool edgesFirst, out string found)
+        {
+            SolidExplorer.s_classified = 0;
+            SolidExplorer.s_edgesFirst = edgesFirst;
+            try
+            {
+                Point3D point = new();
+                double u = 0, v = 0, param = 0;
+                int index = 1;
+                bool isFound = new SolidExplorer(ball).PointInTheFace(cap, ref point, ref u, ref v, ref param, ref index);
+                found = FormattableString.Invariant($"{isFound} {point} {u:R} {v:R} {param:R} {index}");
+            }
+            finally
+            {
+                SolidExplorer.s_edgesFirst = false;
+            }
+            return SolidExplorer.s_classified;
+        }
+        int before = Classified(true, out string native), now = Classified(false, out string mine);
+        output.WriteLine($"{before} questions of the 2D classifier in OCCT's order, {now} now: {mine}");
+        Assert.Equal(native, mine);
+        Assert.Equal(before, now);
+        Assert.Equal(0, now);
+    }
+
+    [Theory]
+    [InlineData(200_000, false)]
+    [InlineData(1_500_000, false)]
+    [InlineData(200_000, true)]
+    [InlineData(1_500_000, true)]
+    public void A_ball_with_a_wound_cap_is_cut_as_in_OCCTs_order(double turns, bool isHalved)
+    {
+        (string Result, int Asked) Cut(double turns, bool edgesFirst)
+        {
+            SolidExplorer.s_classified = 0;
+            SolidExplorer.s_edgesFirst = edgesFirst;
+            try
+            {
+                Shape ball = WoundCap(turns, isHalved), box = Solid.Box(new Point3D(20, 0, 0), new Point3D(21, 1, 1)).Value.Shape;
+                var cut = ball.Cut(box, new BooleanOptions { Parallel = false });
+                return (cut.IsSuccess ? FormattableString.Invariant($"{ReconComparison.Volume(cut.Value.Shape):R}") : cut.Error!.Code.Value, SolidExplorer.s_classified);
+            }
+            finally
+            {
+                SolidExplorer.s_edgesFirst = false;
+            }
+        }
+        var before = Cut(turns, edgesFirst: true);
+        var now = Cut(turns, edgesFirst: false);
+        output.WriteLine($"in OCCT's order {before}, now {now}");
+        Assert.Equal(before.Result, now.Result);
+        Assert.StartsWith("523.59877559829", now.Result); // 500π/3, the ball whole
+        // Nothing is asked of the cap, and the first point tried on the rest of the ball is found, so no more is asked than in OCCT's order
+        Assert.InRange(now.Asked, 1, before.Asked);
+    }
+
+    // A piece of a torus whose curves lie a thousand turns from the start of its range: the 2D classifier steps over all of them
+    [Fact]
+    public void A_face_many_turns_from_its_surfaces_range_keeps_OCCTs_order()
+    {
+        var world = new CoordinateSystem(new Point3D(), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0));
+        int Classified(double turns)
+        {
+            var far = (Face)Loosened(new MakeFace(new ToroidalSurface(world, 8, 2), 0, 1, 0, 1, 1e-7).InternalFace(), 30);
+            var builder = new BrepBuilder();
+            foreach (Edge edge in far.SubShapes<Edge>())
+            {
+                Curve2D curve = Tool.CurveOnSurface(edge, far, out double first, out double last)!;
+                Point2D from = curve.Value(first), to = curve.Value(last);
+                double by = turns * 2 * Math.PI;
+                builder.UpdateEdge(edge, new BSplineCurve2D([new Point2D(from.X + by, from.Y), new Point2D(to.X + by, to.Y)], [first, last], [2, 2], 1), far, 1e-7);
+            }
+            List<string> before = Walk(far, edgesFirst: true);
+            SolidExplorer.s_classified = 0;
+            Assert.Equal(before, Walk(far, edgesFirst: false));
+            return SolidExplorer.s_classified;
+        }
+        // Every point is by an edge, so OCCT's order asks nothing of the 2D classifier
+        Assert.NotEqual(0, Classified(0));
+        Assert.NotEqual(0, Classified(2));
+        Assert.Equal(0, Classified(1000));
+        Assert.Equal(0, Classified(-1000));
+    }
+
+    [Fact]
+    public void A_face_of_a_turn_or_so_is_asked_of_the_2D_classifier_first()
+    {
+        Shape ring = Loosened(Of("ring"), 3);
+        SolidExplorer.s_classified = 0;
+        Walk(ring, edgesFirst: true);
+        int before = SolidExplorer.s_classified;
+        Walk(ring, edgesFirst: false);
+        Assert.True(SolidExplorer.s_classified - before > before, $"{before}, then {SolidExplorer.s_classified - before}");
     }
 }

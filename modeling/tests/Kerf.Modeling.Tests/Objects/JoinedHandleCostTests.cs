@@ -35,8 +35,8 @@ public class JoinedHandleCostTests(ITestOutputHelper output)
         return Sweep(path.PlacementAt(0) * new Rectangle(Wall, 8), path).Value.Shape;
     }
 
-    // Many of the check's lines meet the cup's swept faces unproved, and another point of its narrow round faces is looked
-    // for to aim at
+    // The cup's wall is offset, a face nothing proves, so each point the check places takes a second line (decision 78002), and
+    // the points to aim it at are looked for in the cup's narrow round faces
     private static (Part Joined, int Asked) Join(Part cup, Shape handle, bool edgesFirst)
     {
         SplineHull.s_keptAway = SplineHull.s_extremaAsked = 0;
