@@ -46,6 +46,26 @@ internal partial class FilletBuilderBase
     /// from one round to the other, and the patch has been checked against it (decision 87311).</summary>
     internal IReadOnlyList<Vertex> PatchedPivots => _patchedPivots;
 
+    /// <summary>Each vertex that was given a surface of its own by the last <see cref="Compute"/>, with the edges blended there: those of every
+    /// blend that ends at it or runs through it (decision 95101).</summary>
+    internal IEnumerable<(Vertex At, List<Edge> Blended)> PatchedVertices()
+    {
+        for (int j = 1; j <= _vDataMap.Extent(); j++)
+        {
+            Vertex corner = _vDataMap.FindKey(j);
+            if (_eviMap.ContainsKey(corner) && EdgesAt(corner).FindAll(e => Contains(e, out _) > 0) is { Count: > 1 } blended)
+            {
+                yield return (corner, blended);
+            }
+        }
+    }
+
+    /// <summary>Whether a sharp edge at a vertex isn't among these.</summary>
+    internal bool LeavesSharp(Vertex corner, List<Edge> blended) =>
+        EdgesAt(corner).Exists(e => !blended.Exists(b => b.IsSame(e)) && !IsSmooth(e, ChFi3d.SmoothAngle));
+
+    private List<Edge> EdgesAt(Vertex corner) => Distinct<Edge>(_veMap[corner], static s => ShapeCasts.Edge(s));
+
     // A mitre that couldn't be found is refused (decision 86502), as a patch in its place stands off both rounds. But not round an edge that
     // turns the other way: there the ball turns on that edge, the mitre isn't its skin and the patch can be, which is checked at the end
     private protected bool RefuseMissedMitre(int index)
