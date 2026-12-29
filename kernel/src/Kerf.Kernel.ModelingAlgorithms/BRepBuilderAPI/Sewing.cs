@@ -1268,6 +1268,19 @@ internal class Sewing : Transient
             Edge closer = CloserFit(edge, edgeFirst, edgeLast, listFacesFirst, listFacesLast, secForward, ref whichSec);
             if (!closer.IsDefault)
             {
+                // Its ends keep the reach that the looser fit's distance gave them, with the margin above: a section of the two
+                // faces runs that far from them where its own curve is a fit, and can't raise the vertices of faces given to it
+                if (Tool.SameParameter(edge))
+                {
+                    double reach = StatedMargin * Min(Tool.Tolerance(edge), CoarseFit);
+                    for (var end = new global::Kerf.Engine.Topology.Iterator(closer); end.More(); end.Next())
+                    {
+                        if (end.Value().TShape() is BrepTVertex)
+                        {
+                            builder.UpdateVertex(ShapeCasts.Vertex(end.Value()), reach);
+                        }
+                    }
+                }
                 edge = closer;
             }
         }
