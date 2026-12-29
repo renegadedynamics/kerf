@@ -173,7 +173,7 @@ public readonly record struct EdgeChamfer
 /// it: a size within <paramref name="Tolerance"/> of <paramref name="Value"/> is taken as <paramref name="Value"/>, so one below by more
 /// is the largest asked of the algorithm as itself.
 /// </summary>
-/// <param name="Value">The limit: nothing larger fits.</param>
+/// <param name="Value">The bound: nothing larger fits on the faces beside the edges, though a size below it may not build either.</param>
 /// <param name="Tolerance">The band about it, in the size's own units, from the tolerances of the faces, edges and vertices that set it.</param>
 public readonly record struct SizeBound(double Value, double Tolerance)
 {
@@ -463,23 +463,29 @@ public static class FilletOperations
             }
             // An edge given twice is given once: its result and what is said of it are the same
             given = Alike([.. given.Where((s, i) => s.Varies || !given.Take(i).Any(o => !o.Varies && o.Edge.IsSame(s.Edge) && o == s with { Edge = o.Edge }))]);
+            Result<ShapeWithHistory<Shape>> made = Framed();
+            using Cancellation.Scope walked = Cancellation.Enter(Cancellation.Effective(cancellationToken));
+            return options.CheckResult ? FilletLimits.SaysRunsOn(solid, [.. given.Select(static s => s.Edge)], made, "fillet") : made;
 
-            // Far from the origin, worked on near it (decision 3602): 1e8 away a fillet of radius 0.5 failed that built at the origin
-            if (Kerf.Construction.LocalFrame.Shift(solid) is { } shift)
+            Result<ShapeWithHistory<Shape>> Framed()
             {
-                // Watched (decision 2797): the copy's fits, said where its result is taken, are this public member's to warn of
-                return InexactFits.Watched(() => Kerf.Construction.LocalFrame.Run(solid, shift,
-                    (local, toLocal) => Here(local, [.. given.Select(s => s with { Edge = (Edge)toLocal(s.Edge) })]),
-                    () => Here(solid, given),
-                    static error => Kerf.Construction.LocalFrame.AccuracyFailure(error, FilletDiagnostics.Failed, FilletDiagnostics.InterruptedByFault,
-                        FilletDiagnostics.WalkingFailed, FilletDiagnostics.NoStartingSolution, FilletDiagnostics.ConnectionError,
-                        FilletDiagnostics.TangencyError, FilletDiagnostics.TwistedSurface, FilletDiagnostics.NoFace),
-                    options.CheckResult,
-                    // A radius that varies is built on the envelope of its balls, whose derivatives want the digits a shape
-                    // under a placement doesn't have, copied as before (review 2): its copy's geometry is near the origin itself
-                    unplaced: given.Any(static s => s.Varies) ? FilletLimits.WithoutPlacements : null));
+                // Far from the origin, worked on near it (decision 3602): 1e8 away a fillet of radius 0.5 failed that built at the origin
+                if (Kerf.Construction.LocalFrame.Shift(solid) is { } shift)
+                {
+                    // Watched (decision 2797): the copy's fits, said where its result is taken, are this public member's to warn of
+                    return InexactFits.Watched(() => Kerf.Construction.LocalFrame.Run(solid, shift,
+                        (local, toLocal) => Here(local, [.. given.Select(s => s with { Edge = (Edge)toLocal(s.Edge) })]),
+                        () => Here(solid, given),
+                        static error => Kerf.Construction.LocalFrame.AccuracyFailure(error, FilletDiagnostics.Failed, FilletDiagnostics.InterruptedByFault,
+                            FilletDiagnostics.WalkingFailed, FilletDiagnostics.NoStartingSolution, FilletDiagnostics.ConnectionError,
+                            FilletDiagnostics.TangencyError, FilletDiagnostics.TwistedSurface, FilletDiagnostics.NoFace),
+                        options.CheckResult,
+                        // A radius that varies is built on the envelope of its balls, whose derivatives want the digits a shape
+                        // under a placement doesn't have, copied as before (review 2): its copy's geometry is near the origin itself
+                        unplaced: given.Any(static s => s.Varies) ? FilletLimits.WithoutPlacements : null));
+                }
+                return Here(solid, given);
             }
-            return Here(solid, given);
 
             // The fillet worked out where the shape is, held to the features beside its edges (lane PIN; decision 86101)
             // asking: Whether this is a law scaled to fit, built to see that it does before it is said to (decision 81118)
@@ -1171,9 +1177,9 @@ public static class FilletOperations
         /// The most that a radius on these edges can be, from their geometry, without trying: for straight edges between planes
         /// beside a rectangular face, and for whole circles between a plane, cylinder or cone about their axis, where the fillet uses up
         /// the face (and half of it, with the edge opposite too); and beside a face that's a convex polygon of straight edges, where the
-        /// contact lines of the edges on it leave nothing of it (a triangular prism's top loop at its inradius). No tangent
-        /// fillet fits above it, so <c>Fillet</c> refuses one at once, though other things can stop one sooner, and at it the fillet
-        /// may not be built. Its <see cref="SizeBound.Value"/> is the bound (before 0.11, <c>FilletLimit</c>), with the band within
+        /// contact lines of the edges on it leave nothing of it (a triangular prism's top loop at its inradius). No fillet
+        /// above it is tangent to both faces all along: a larger one is refused, or built past a face's end with the warning
+        /// <c>fillet.past-face-end</c>. Other things can stop one sooner, and at it the fillet may not be built. Its <see cref="SizeBound.Value"/> is the bound (before 0.11, <c>FilletLimit</c>), with the band within
         /// which a radius is taken as it. Null if the edges say nothing.
         /// </summary>
         /// <returns>The bound, or null; an approximation kept past its tolerance on the way is the result's warning (decision
@@ -1218,6 +1224,10 @@ public static class FilletOperations
         /// The most that a chamfer's length on these edges can be, from their geometry, without trying, as
         /// <see cref="FilletRadiusBound"/> for a fillet: its <see cref="SizeBound.Value"/> is the bound (before 0.11,
         /// <c>ChamferLimit</c>), with the band within which a length is taken as it. Null if the edges say nothing.
+        /// No chamfer longer than this fits on the faces beside the edges: a longer one is refused, or built past a face's end with
+        /// the warning <c>fillet.past-face-end</c>. It is an upper bound, not a length known to build: other things can stop a shorter
+        /// one, and an edge or face that isn't judged sets no bound. <c>Kerf.Modeling</c>'s <c>FindMaximumChamferDistance</c> finds a
+        /// length that builds.
         /// </summary>
         /// <returns>The bound, or null; an approximation kept past its tolerance on the way is the result's warning (decision
         /// 2797). Before 0.11 such an approximation threw (decision 3008).</returns>
@@ -1317,7 +1327,9 @@ public static class FilletOperations
                     throw new KernelArgumentException("A rolling-ball chamfer takes one distance, the ball's radius, on each edge: not a second distance or an angle.",
                                                       nameof(edges));
                 }
-                return RollingBallChamfer(shape.AsShape(), given, options, progress, cancellationToken);
+                Result<ShapeWithHistory<Shape>> rolled = RollingBallChamfer(shape.AsShape(), given, options, progress, cancellationToken);
+                using Cancellation.Scope walked = Cancellation.Enter(Cancellation.Effective(cancellationToken));
+                return options.CheckResult ? FilletLimits.SaysRunsOn(solid, [.. given.Select(static s => s.Edge)], rolled, "chamfer") : rolled;
             }
 
             // Whether a face beside an edge is too narrow for its chamfer, asked before anything is built (lane CRN2, decision 89621)
@@ -1329,7 +1341,7 @@ public static class FilletOperations
             Result<ShapeWithHistory<Shape>> held = Held(given, chamfered, cut);
             Result<ShapeWithHistory<Shape>> result = options.CheckResult && FilletLimits.RegionAsked(solid, given, held) is { } otherwise ? ByRegion(otherwise) : held;
             result = room is null ? result : FilletLimits.Warned(result, room);
-            return options.CheckResult ? FilletLimits.SayingOpened(solid, given, options.Mode, result) : result;
+            return options.CheckResult ? FilletLimits.SaysRunsOn(solid, [.. given.Select(static s => s.Edge)], FilletLimits.SayingOpened(solid, given, options.Mode, result), "chamfer") : result;
 
             Result<ShapeWithHistory<Shape>> Held(EdgeChamfer[] given, Result<ShapeWithHistory<Shape>> made, bool cut) => !options.CheckResult ? made
                 : FilletLimits.WithFeatures(solid, made, new FilletLimits.Asked(
