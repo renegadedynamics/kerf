@@ -209,7 +209,7 @@ internal static class EdgeCrossings
         var pieces = new Dictionary<Shape, Piece>(ShapeHasher.Instance);
         var candidates = new Dictionary<int, (Edge Edge, double Reach)[]>();
         Shape[]? before = null, after = null; // the bodies of the input and of the result, asked for at the first crossing
-        var met = new Dictionary<(int, int), bool>();
+        var stretches = new Dictionary<(Shape, Shape), Stretch[]>();
         (Edge Edge, double Reach, Piece Around, HashSet<TShape> Ends)[]? blended = null;
         var blends = new HashSet<TShape>(made.SelectMany(static f => VerticesOf(f)), ReferenceEqualityComparer.Instance);
         foreach ((Face face, bool end) in made.Select(static f => (f, false)).Concat(remade.Where(f => VerticesOf(f).Overlaps(blends)).Select(static f => (f, true))))
@@ -244,7 +244,9 @@ internal static class EdgeCrossings
         Piece Whole(Face face) => pieces.TryGetValue(face, out Piece? known) ? known : pieces[face] = Piece.Of(face);
 
         // Whether the input had that crossing, which is the caller's then and not the blend's (decision 95001): the place is inside two of its own
-        // faces that these are parts of, or the faces are of two bodies that crossed or overlapped before the one was blended (decision 88408)
+        // faces that these are parts of, or it is inside the solid blended as that was, or the line the two bodies cross along there goes on, over the
+        // blend's faces and the other body's, to a place where their own faces crossed. Two bodies that met only somewhere else have no such line: what
+        // the blend newly runs into, it crosses along a loop that never leaves its own faces
         bool Inherited(Face face, Face other, int[] from, Point3D point)
         {
             double within = Math.Max(Tool.Tolerance(face), Tool.Tolerance(other));
@@ -254,13 +256,92 @@ internal static class EdgeCrossings
                 return true;
             }
             after ??= Bodies(result);
-            if (Array.Find(after, b => Has(b, face)) is not { IsDefault: false } blended || Has(blended, other))
+            if (Array.Find(after, b => Has(b, face)) is not { IsDefault: false } blended || Array.Find(after, b => Has(b, other)) is not { IsDefault: false } beyond || beyond.IsSame(blended))
             {
                 return false;
             }
             before ??= Bodies(input);
-            int[] was = [.. blended.AllFaces().SelectMany(From).Select(BodyOf).Where(static b => b >= 0).Distinct()];
-            return was.Length > 0 && from.Select(BodyOf).Any(b => b >= 0 && !was.Contains(b) && was.Any(w => Met(Math.Min(b, w), Math.Max(b, w))));
+            int[] was = [.. blended.AllFaces().SelectMany(From).Select(BodyOf).Where(static b => b >= 0).Distinct()], its = [.. from.Select(BodyOf).Where(b => b >= 0 && !was.Contains(b)).Distinct()];
+            return was.Length > 0 && its.Length > 0 && (was.Any(b => IsIn(before[b], point)) || LeadsBack(face, other, point, blended, beyond, was, its));
+        }
+
+        static bool IsIn(Shape body, Point3D point)
+        {
+            if (body.Type != ShapeKind.Solid)
+            {
+                return false;
+            }
+            var classifier = new Kerf.Engine.Classification.SolidClassifier(body);
+            classifier.Perform(point, Tolerances.Linear);
+            return classifier.State() == Containment.In;
+        }
+
+        // Whether the crossing line through a point comes, by way of any of the two bodies' faces, to where the input's crossed. What can't be followed, or takes
+        // too long to, doesn't
+        bool LeadsBack(Face face, Face other, Point3D point, Shape blended, Shape beyond, int[] was, int[] its)
+        {
+            const int most = 64;
+            if (Stretches(face, other).FirstOrDefault(s => s.Points.Any(p => p.DistanceTo(point) < Tolerances.Linear)) is not { } start)
+            {
+                return false;
+            }
+            (Face Face, Box Box)[] here = [.. blended.AllFaces().Select(static f => (f, Boxed(f)))], there = [.. beyond.AllFaces().Select(static f => (f, Boxed(f)))];
+            int[] ownFaces = [.. Enumerable.Range(0, faces.Count).Where(i => was.Contains(BodyOf(i)))], itsFaces = [.. Enumerable.Range(0, faces.Count).Where(i => its.Contains(BodyOf(i)))];
+            var seen = new HashSet<Stretch>(ReferenceEqualityComparer.Instance) { start };
+            var next = new Queue<Stretch>([start]);
+            while (next.TryDequeue(out Stretch? line))
+            {
+                Cancellation.ThrowIfRequested();
+                if (line.Points.Any(p => ownFaces.Any(i => itsFaces.Any(k => CrossedAt(faces[i].Face, faces[k].Face, p, line.Near)))))
+                {
+                    return true;
+                }
+                foreach (Point3D end in new[] { line.Points[0], line.Points[^1] })
+                {
+                    foreach ((Face f, _) in here.Where(h => Reaches(h.Box, end, line.Near)))
+                    {
+                        foreach ((Face g, _) in there.Where(h => Reaches(h.Box, end, line.Near)))
+                        {
+                            foreach (Stretch on in Stretches(f, g).Where(s => !seen.Contains(s) && Math.Min(s.Points[0].DistanceTo(end), s.Points[^1].DistanceTo(end)) < Math.Max(s.Near, line.Near)))
+                            {
+                                if (seen.Count >= most)
+                                {
+                                    return false;
+                                }
+                                seen.Add(on);
+                                next.Enqueue(on);
+                            }
+                        }
+                    }
+                }
+            }
+            return false;
+
+            static bool Reaches(Box box, Point3D at, double near) => !box.IsVoid && !box.Enlarged(near).IsOut(at);
+        }
+
+        Stretch[] Stretches(Face one, Face other)
+        {
+            if (!stretches.TryGetValue((one, other), out Stretch[]? known))
+            {
+                stretches[(one, other)] = known = [.. StretchesOf(one, other, context)];
+            }
+            return known;
+        }
+
+        // Whether two of the input's faces cross at a point, each going on to both sides of the other: a body that only stood on another did not
+        bool CrossedAt(Face one, Face other, Point3D at, double near)
+        {
+            double step = 10 * near;
+            return context.IsValidPointForFace(at, one, near) && context.IsValidPointForFace(at, other, near)
+                && Normal(one, at, context) is { } n1 && Normal(other, at, context) is { } n2 && n1.Cross(n2).Magnitude > 1e-2 && BothSides(one, n1, n2) && BothSides(other, n2, n1);
+
+            bool BothSides(Face face, Vector3D normal, Vector3D across)
+            {
+                Vector3D along = across - across.Dot(normal) * normal;
+                Vector3D by = step / along.Dot(across) * along;
+                return context.IsPointInFace(at + by, face, near) && context.IsPointInFace(at - by, face, near);
+            }
         }
 
         int[] From(Face face)
@@ -270,30 +351,6 @@ internal static class EdgeCrossings
         }
 
         int BodyOf(int i) => Array.FindIndex(before!, b => Has(b, faces[i].Face));
-
-        // Whether two bodies of the input cross, or the one is in the other
-        bool Met(int one, int other)
-        {
-            if (met.TryGetValue((one, other), out bool known))
-            {
-                return known;
-            }
-            Shape a = before![one], b = before[other];
-            (Face Face, Box Box)[] its = [.. b.AllFaces().Select(static f => (f, Boxed(f)))];
-            bool found = a.AllFaces().Select(static f => (Face: f, Box: Boxed(f))).Any(f => its.Any(g => !g.Box.IsOut(f.Box) && Piece.Meet(Whole(f.Face), Whole(g.Face)) && CrossInside(f.Face, g.Face, context) is not null));
-            return met[(one, other)] = found || Holds(a, b) || Holds(b, a);
-
-            static bool Holds(Shape solid, Shape body)
-            {
-                if (solid.Type != ShapeKind.Solid || body.AllVertices() is not [var first, ..])
-                {
-                    return false;
-                }
-                var classifier = new Kerf.Engine.Classification.SolidClassifier(solid);
-                classifier.Perform(Tool.Pnt(first), Tool.Tolerance(first));
-                return classifier.State() == Containment.In;
-            }
-        }
 
         static bool Has(Shape body, Face face) => body.AllFaces().Any(f => f.IsSame(face));
 
@@ -601,14 +658,82 @@ internal static class EdgeCrossings
             }
         }
         return null;
+    }
 
-        static Vector3D? Normal(Face face, Point3D point, IntersectionContext context)
+    private static Vector3D? Normal(Face face, Point3D point, IntersectionContext context)
+    {
+        context.ProjPS(face).Perform(point);
+        context.ProjPS(face).LowerDistanceParameters(out double u, out double v);
+        new FaceSurfaceAdaptor(face, false).D1(u, v, out _, out Vector3D du, out Vector3D dv);
+        Vector3D normal = du.Cross(dv);
+        return normal.Magnitude > 0 ? normal / normal.Magnitude : null;
+    }
+
+    // A stretch of a line two faces cross along that is on both, as points of it in turn, its ends as near the faces' borders as can be told, and how near
+    // the end of another is where that goes on from it: a border is only known to within the tolerance of its edge
+    private sealed record Stretch(Point3D[] Points, double Near);
+
+    private static IEnumerable<Stretch> StretchesOf(Face one, Face other, IntersectionContext context)
+    {
+        const int samples = 64; // four times CrossInside's, whose points are among these
+        double near = Math.Clamp(one.AllEdges().Concat(other.AllEdges()).Select(static e => Tool.Tolerance(e)).DefaultIfEmpty().Max(), 1e-5, 1e-3);
+        var intersection = new FaceFace();
+        intersection.SetContext(context);
+        intersection.Perform(one, other);
+        if (!intersection.IsDone)
         {
-            context.ProjPS(face).Perform(point);
-            context.ProjPS(face).LowerDistanceParameters(out double u, out double v);
-            new FaceSurfaceAdaptor(face, false).D1(u, v, out _, out Vector3D du, out Vector3D dv);
-            Vector3D normal = du.Cross(dv);
-            return normal.Magnitude > 0 ? normal / normal.Magnitude : null;
+            yield break;
+        }
+        NCollection_Sequence<IntersectionCurve> lines = intersection.InternalLines();
+        for (int c = 1; c <= lines.Length(); c++)
+        {
+            IntersectionCurve line = lines.Value(c);
+            double first = 0, last = 0;
+            Point3D from = default, to = default;
+            if (!line.HasBounds() || !line.Bounds(ref first, ref last, ref from, ref to))
+            {
+                continue;
+            }
+            double tolerance = Math.Max(line.Tolerance(), Precision.Confusion());
+            var points = new List<Point3D>();
+            for (int k = 0; k <= samples; k++)
+            {
+                double t = first + (last - first) * k / samples, before = first + (last - first) * (k - 1) / samples;
+                Point3D? at = On(t);
+                if (at is { } point)
+                {
+                    if (points.Count == 0 && k > 0)
+                    {
+                        points.Add(Border(t, before));
+                    }
+                    points.Add(point);
+                }
+                if (points.Count > 0 && (at is null || k == samples))
+                {
+                    if (at is null)
+                    {
+                        points.Add(Border(before, t));
+                    }
+                    yield return new Stretch([.. points], near);
+                    points.Clear();
+                }
+            }
+
+            Point3D? On(double t)
+            {
+                Point3D point = default;
+                return line.D0(t, ref point) && context.IsValidPointForFace(point, one, tolerance) && context.IsValidPointForFace(point, other, tolerance) ? point : null;
+            }
+
+            Point3D Border(double on, double off)
+            {
+                for (int i = 0; i < 50; i++)
+                {
+                    double middle = (on + off) / 2;
+                    (on, off) = On(middle) is null ? (on, middle) : (middle, off);
+                }
+                return On(on)!.Value;
+            }
         }
     }
 
