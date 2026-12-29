@@ -15,8 +15,8 @@ internal static partial class FilletLimits
 
     /// <summary>
     /// The warning on a blend of a convex arc that goes on past the arc's end in a straight line, along its tangent, where it should go on round the arc's
-    /// axis to the cut or the wall the arc ends at (decision 95501). It shows as a new face beside the arc's own, made by no other edge, that is off the arc's own
-    /// turned about the axis. Not asked of an end where another edge is blended: such a face can be the corner's.
+    /// axis to the cut or the wall the arc ends at (decision 95501). It shows as a new face, made by the arc or its end or beside the arc's own and made by no
+    /// other edge, that is off the arc's own turned about the axis. Not asked of an end where another edge is blended: such a face can be the corner's.
     /// </summary>
     private static Diagnostic? PastArcEnd(Shape shape, ShapeWithHistory<Shape> made, Asked blend)
     {
@@ -43,7 +43,7 @@ internal static partial class FilletLimits
             var surface = new FaceSurfaceAdaptor(first);
             Neighbours around = after ??= new Neighbours(made.Shape);
             HashSet<Shape> known = accounted ??= Accounted();
-            foreach (Face face in own.Concat(around.Edges(first).SelectMany(around.Faces).Where(f => !known.Contains(f))))
+            foreach (Face face in own.Concat(arc.AllVertices().SelectMany(v => FacesOf(v))).Concat(around.Edges(first).SelectMany(around.Faces).Where(f => !known.Contains(f))))
             {
                 Point3D[] points = [.. face.AllEdges().Where(static e => !Tool.Degenerated(e)).SelectMany(static e => Nine(new EdgeCurveAdaptor(e)))];
                 Vertex end = arc.AllVertices().MinBy(v => points.Min(p => p.DistanceTo(Tool.Pnt(v))));

@@ -41,7 +41,7 @@ public class PastArcEndTests
             "slot" => (rod, b => Less(b, [Block(-20, -1.5, 16, 20, 1.5, 30)]), 10),
             "wall" => (rod, static b => b.Fuse(Block(-15, -15, 0, 15, -9, 30)).Value.Shape, 10),
             "wall at the middle" => (rod, static b => b.Fuse(Block(-15, -15, 0, 15, 0, 30)).Value.Shape, 10),
-            "flush lug" => (rod, static b => b.Fuse(Block(-15, -15, 0, 15, -6, 20)).Value.Shape, 10),
+            "leaning wall" => (rod, static b => b.Fuse(Solid.Box(60, 60, 30, new Frame3D(new Point3D(-30, -9 - (30 * 0.3 / Math.Sqrt(1.09)), 20 - (30 / Math.Sqrt(1.09))), new Direction3D(0, -1, 0.3), Direction3D.UnitX)).Value.Shape).Value.Shape, 10),
             _ => throw new ArgumentException(name),
         };
     }
@@ -78,6 +78,7 @@ public class PastArcEndTests
     [InlineData("keyed bore", 3, false)]
     [InlineData("wall", 1.3, true)]
     [InlineData("wall", 1.3, false)]
+    [InlineData("leaning wall", 2.2, false)]
     public void A_blend_that_leaves_an_arc_in_a_straight_line_says_so(string part, double size, bool chamfer)
     {
         (Diagnostic[] said, double took, double right) = Made(part, size, chamfer);
@@ -85,7 +86,7 @@ public class PastArcEndTests
         Diagnostic one = Assert.Single(said);
         Assert.Equal(Severity.Warning, one.Severity);
         Assert.Contains("runs on straight past the end of an arc, at (", one.Message);
-        Assert.Contains(part == "wall" ? "before the wall was added" : "before the cut was made", one.Message);
+        Assert.Contains(part.EndsWith("wall", StringComparison.Ordinal) ? "before the wall was added" : "before the cut was made", one.Message);
         Assert.Equal(ShapeKind.Edge, Assert.Single(one.Shapes).Type);
     }
 
@@ -106,7 +107,8 @@ public class PastArcEndTests
     [InlineData("wall", 0.8, true)]
     [InlineData("wall at the middle", 3, true)]
     [InlineData("wall at the middle", 3, false)]
-    [InlineData("flush lug", 3, true)]
+    [InlineData("leaning wall", 0.8, true)]
+    [InlineData("leaning wall", 0.8, false)]
     public void One_that_goes_on_round_says_nothing(string part, double size, bool chamfer)
     {
         (Diagnostic[] said, double took, double right) = Made(part, size, chamfer);
