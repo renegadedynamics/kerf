@@ -1,5 +1,6 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
+using Kerf.Engine.Classification;
 using Kerf.Engine.Construction.Api;
 using Kerf.Engine.Foundation;
 using Kerf.Engine.Topology;
@@ -93,6 +94,10 @@ internal static partial class FilletLimits
     {
         var neighbours = new Neighbours(shape);
         T[] concave = [.. specs.Where(s => IsConcave(neighbours, edge(s)))], convex = [.. specs.Where(s => !IsConcave(neighbours, edge(s)))];
+        if (concave.Length == 0 || convex.Length == 0)
+        {
+            return null;
+        }
         if (chain is null)
         {
             return InTwo(shape, concave, convex, [], edge, moved, build);
@@ -153,13 +158,34 @@ internal static partial class FilletLimits
         }
         history.Merge(done.Value.History.ToEngine(), keepsMakers: true);
 
-        // However it was built, no concave edge left out of the call is rounded or gone (decision 95272)
-        if (spared.Any(e => history.IsRemoved(e) || history.Generated(e).Any(static f => f.Type == ShapeKind.Face)))
+        // However it was built, no concave edge left out of the call is rounded, or gone but where the convex edges' rounds took all of it, as a
+        // dimple's in one of them (decision 95272)
+        Shape result = done.Value.Shape;
+        if (spared.Any(e => history.Generated(e).Any(static f => f.Type == ShapeKind.Face) || (history.IsRemoved(e) && !IsCutAway(e, result))))
         {
             return null;
         }
-        Shape result = done.Value.Shape;
         return new EngineOutcome(true, () => result, history, Valid: true, Warnings: [.. first.Diagnostics, .. done.Diagnostics]);
+    }
+
+    // Whether an edge is outside a shape all along: what was round it has been cut away, not built over
+    private static bool IsCutAway(Edge edge, Shape from)
+    {
+        if (Tool.Degenerated(edge))
+        {
+            return false;
+        }
+        Tool.Range(edge, out double a, out double b);
+        var curve = new EdgeCurveAdaptor(edge);
+        return from.AllSolids() is { Length: > 0 } solids && solids.All(solid =>
+        {
+            var classifier = new SolidClassifier(solid);
+            return Enumerable.Range(0, 9).All(i =>
+            {
+                classifier.Perform(curve.Value(a + (b - a) * i / 8), Tolerance);
+                return classifier.State() == Containment.Out;
+            });
+        });
     }
 
     // Whether an edge lies on another all along
@@ -209,13 +235,14 @@ internal static partial class FilletLimits
         where T : struct => Safely(() => ConvexThenConcave(shape, specs, edge, moved, build)) is { IsDone: true };
 
     /// <summary>The failure where ChFi3d ended some of the edges at a smooth meeting of faces and guessed at others.</summary>
+    /// <param name="shape">The shape.</param>
     /// <param name="edges">The edges asked for.</param>
     /// <param name="what">What was asked.</param>
     /// <param name="convexFirst">Whether the convex edges and then the others were found to build.</param>
-    public static Diagnostic TangentEndsFailure(Edge[] edges, string what, bool convexFirst = false) =>
+    public static Diagnostic TangentEndsFailure(Shape shape, Edge[] edges, string what, bool convexFirst = false) =>
         Diagnostic.Error(FilletDiagnostics.TangentEnd, $"The {what} on {Edges(edges)} ends where the faces beside {(edges.Length == 1 ? "it" : "them")} meet smoothly, and it couldn't be built there right"
                                                        + (convexFirst ? $" in one step. It builds in two: {what} the convex edges first, and then the others."
-                                                          : Runs(edges) > 1 ? ". Blending the edges in two calls, those at the foot first and the others after, may build it." : "."))
+                                                          : Runs(edges) > 1 && BothKinds(shape, edges) ? ". Blending the edges in two calls, those at the foot first and the others after, may build it." : "."))
             .WithShapes(edges.Select(static e => (Shape)e));
 
     // How many runs the edges form, each of edges that touch one another
