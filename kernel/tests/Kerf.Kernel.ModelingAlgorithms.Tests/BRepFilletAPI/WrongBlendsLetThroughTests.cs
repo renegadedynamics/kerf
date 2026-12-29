@@ -116,9 +116,9 @@ public class WrongBlendsLetThroughTests
         Assert.Contains("nearer than their two chamfers reach together", made.Error!.Message, StringComparison.Ordinal);
     }
 
-    // Older than decision 95002: one foot of a rib, the upright at its end and the rim of a hole nearer the foot than the two rounds reach. The foot and the
-    // upright and then the rim take 0.4 together; in one call the part gained 1.8, and nothing was said
-    [Fact(Skip = "Older than this check: the part gains 1.8 where it should lose 0.4, and nothing is said. A fault of its own, still to be mended")]
+    // One foot of a rib, the upright at its end and the rim of a hole nearer the foot than the two rounds reach. The foot and the upright and then the rim
+    // take 0.4 together; in one call the part gained 1.8, without a word, as the rib's other foot was rounded too (decision 95271)
+    [Fact]
     public void A_ribs_foot_its_upright_and_a_near_holes_rim_are_rounded_or_refused()
     {
         double turn = 74.7 * Math.PI / 180, x = 2.107 * Math.Cos(turn), y = 2.107 * Math.Sin(turn);

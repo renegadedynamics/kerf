@@ -181,7 +181,7 @@ internal static partial class FilletLimits
                     over = Said(face, spot.At, way == 1);
                     return null;
                 }
-                if (taken == Taken.Over)
+                if (taken == Taken.Over && !Notched(face, spot, way))
                 {
                     over ??= RunsOver(face, spot.At, by: PastTheEndOf(spot, way));
                     said = !whole;
@@ -199,7 +199,7 @@ internal static partial class FilletLimits
                 break;
             }
             if (closers.Any(c => Anothers(c, face)) && SpotsOn(face, new HashSet<Shape>(ShapeHasher.Instance)) is { } spots
-                && Lacking(face, spots, PastAnother).FirstOrDefault(s => PastOne(s.Spot, s.Way)) is { Spot.Face.IsDefault: false } lost)
+                && Lacking(face, spots, PastAnother).FirstOrDefault(s => PastOne(s.Spot, s.Way) && !Notched(face, s.Spot, s.Way)) is { Spot.Face.IsDefault: false } lost)
             {
                 over = RunsOver(face, lost.Spot.At, by: PastTheEndOf(lost.Spot, lost.Way));
             }
@@ -218,6 +218,9 @@ internal static partial class FilletLimits
             }
             return known;
         }
+
+        // Taken from the notch that an arc asked for ends at, which isn't past its end (95009)
+        bool Notched(Face face, in Spot spot, int way) => way <= 0 && InANotch(shape, result.History, neighbours, wedges, face, spot.At);
 
         HashSet<Shape> Gone() => gone ??= new HashSet<Shape>(changed.Where(f => !beside.Contains(f) && !made.Left(f).Any()).Select(static f => (Shape)f), ShapeHasher.Instance);
 
