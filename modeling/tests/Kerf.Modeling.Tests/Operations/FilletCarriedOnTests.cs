@@ -281,6 +281,12 @@ public class FilletCarriedOnTests
         Edge[] shoulder = [shaft.Edges().Single(static e => e.GeometryKind == GeometryKind.Circle && Math.Abs(e.PositionAt(0.5).Z - 8) < 1e-9 && Math.Abs(e.Radius!.Value - 6) < 1e-9)];
         Assert.True(Chamfer(shaft, shoulder, 3).IsFailure);
         Assert.True(Fillet(shaft, shoulder, 3).IsFailure);
+
+        // Nor a counterbore's than its floor, round a square hole
+        Part bore = Block(-20, -20, 0, 20, 20, 20) - Block(-5, -5, -1, 5, 5, 40) - Rod(0, 0, 12, 7.6, 20);
+        Edge[] floor = [bore.Edges().Single(static e => e.GeometryKind == GeometryKind.Circle && Math.Abs(e.PositionAt(0.5).Z - 12) < 1e-9)];
+        Assert.True(Fillet(bore, floor, 0.5).IsSuccess);
+        Assert.True(Fillet(bore, floor, 1.5).IsFailure);
     }
 
     [Theory]

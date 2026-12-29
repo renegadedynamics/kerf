@@ -107,6 +107,7 @@ internal static partial class FilletLimits
             // The flat's walls within reach stand square to it; how they stand, the areas tell after
             double reach = Math.Max(rim.Radius, rim.Radius + (flatIsOne ? cut.On1 : cut.On2)) + Tolerance;
             Vertex centre = new MakeVertex(rim.Origin).Vertex();
+            bool inwards = new Vector3D(cut.Corner.Start, rim.Origin).Dot(new Vector3D(on.Inward)) > 0;
             foreach (Edge edge in neighbours.Edges(flat))
             {
                 if (arcs.Any(a => a.IsSame(edge)) || Tool.Degenerated(edge))
@@ -126,7 +127,7 @@ internal static partial class FilletLimits
                     return null;
                 }
                 // Beside a whole circle only what touches it: a flat narrower than what is asked for is too narrow, as anywhere (decision 88716)
-                if (arcs.Any(static a => a.AllVertices().Length == 1) && off.Value > rim.Radius + 10 * Tolerance)
+                if (arcs.Any(static a => a.AllVertices().Length == 1) && (off.Value > rim.Radius + 10 * Tolerance || inwards))
                 {
                     return null;
                 }
