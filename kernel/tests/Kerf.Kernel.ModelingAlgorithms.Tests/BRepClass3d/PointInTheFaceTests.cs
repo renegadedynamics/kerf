@@ -290,7 +290,7 @@ public class PointInTheFaceTests(ITestOutputHelper output)
         var world = new CoordinateSystem(new Point3D(), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0));
         int Classified(double turns)
         {
-            var far = (Face)Loosened(new MakeFace(new ToroidalSurface(world, 8, 2), 0, 1, 0, 1, 1e-7).InternalFace(), 30);
+            var far = (Face)Loosened(new MakeFace(new ToroidalSurface(world, 8, 2), 0, 1, 0, 1, 1e-7).InternalFace(), 0.1);
             var builder = new BrepBuilder();
             foreach (Edge edge in far.SubShapes<Edge>())
             {
@@ -299,14 +299,16 @@ public class PointInTheFaceTests(ITestOutputHelper output)
                 double by = turns * 2 * Math.PI;
                 builder.UpdateEdge(edge, new BSplineCurve2D([new Point2D(from.X + by, from.Y), new Point2D(to.X + by, to.Y)], [first, last], [2, 2], 1), far, 1e-7);
             }
+            SolidExplorer.s_classified = 0;
             List<string> before = Walk(far, edgesFirst: true);
+            int asked = SolidExplorer.s_classified;
             SolidExplorer.s_classified = 0;
             Assert.Equal(before, Walk(far, edgesFirst: false));
-            return SolidExplorer.s_classified;
+            return SolidExplorer.s_classified - asked;
         }
-        // Every point is by an edge, so OCCT's order asks nothing of the 2D classifier
-        Assert.NotEqual(0, Classified(0));
-        Assert.NotEqual(0, Classified(2));
+        // The rim of the fine grid is by an edge, so OCCT's order doesn't ask the 2D classifier about it
+        Assert.True(Classified(0) > 0);
+        Assert.True(Classified(2) > 0);
         Assert.Equal(0, Classified(1000));
         Assert.Equal(0, Classified(-1000));
     }
@@ -314,11 +316,112 @@ public class PointInTheFaceTests(ITestOutputHelper output)
     [Fact]
     public void A_face_of_a_turn_or_so_is_asked_of_the_2D_classifier_first()
     {
-        Shape ring = Loosened(Of("ring"), 3);
+        Shape ring = Loosened(Of("ring"), 0.5);
         SolidExplorer.s_classified = 0;
         Walk(ring, edgesFirst: true);
         int before = SolidExplorer.s_classified;
         Walk(ring, edgesFirst: false);
+        output.WriteLine($"{before}, then {SolidExplorer.s_classified - before}");
         Assert.True(SolidExplorer.s_classified - before > before, $"{before}, then {SolidExplorer.s_classified - before}");
+    }
+
+    // A strip half a unit wide along two sides of a square of 10, so that the coarse grid finds nothing in it and nothing by its edges
+    [Fact]
+    public void A_narrow_face_its_coarse_grid_misses_is_asked_of_the_2D_classifier_first()
+    {
+        Point3D[] corners = [new(0, 0, 0), new(10, 0, 0), new(10, 0.5, 0), new(0.5, 0.5, 0), new(0.5, 10, 0), new(0, 10, 0)];
+        Shape strip = Loosened(Face.FromWire(Wire.Polygon(corners, true).Value).Value, 0.1);
+        SolidExplorer.s_classified = 0;
+        List<string> found = Walk(strip, edgesFirst: true);
+        int before = SolidExplorer.s_classified;
+        Assert.Equal(found, Walk(strip, edgesFirst: false));
+        int now = SolidExplorer.s_classified - before;
+        output.WriteLine($"a strip: {found.Count} points, {before} questions in OCCT's order, {now} now");
+        // The points outside the strip that are by its edges
+        Assert.True(now > before, $"{before}, then {now}");
+    }
+
+    // A post whose top is a polygon of so many sides, the edges and corners of the top loosened, and the top first in the shell
+    private static Shape Post(int sides, double loose)
+    {
+        Point3D[] corners = [.. Enumerable.Range(0, sides).Select(i => new Point3D(Math.Cos(2 * Math.PI * i / sides), Math.Sin(2 * Math.PI * i / sides), 0))];
+        Shape post = new Copy(Face.FromWire(Wire.Polygon(corners, true).Value).Value.Extrude(new Vector3D(0, 0, 10)).Value.Shape).InternalShape();
+        Face[] faces = [.. post.SubShapes<Face>().OrderByDescending(static f => f.SubShapes<Vertex>().Min(static v => Tool.Pnt(v).Z))];
+        var builder = new BrepBuilder();
+        foreach (Edge edge in faces[0].SubShapes<Edge>())
+        {
+            builder.UpdateEdge(edge, loose);
+        }
+        foreach (Vertex vertex in faces[0].SubShapes<Vertex>())
+        {
+            builder.UpdateVertex(vertex, loose);
+        }
+        Shell shell = new();
+        builder.MakeShell(ref shell);
+        foreach (Face face in faces)
+        {
+            builder.Add(shell, face);
+        }
+        shell.Closed(true);
+        Solid solid = new();
+        builder.MakeSolid(ref solid);
+        builder.Add(solid, shell);
+        solid.TShape()?.FreezeGraph();
+        return solid;
+    }
+
+    // Where most points of a face are by an edge, its 2D classifier's answers about them are for nothing, and each takes a time that
+    // goes with the face's edges. The coarse grid tells: with every third point by an edge, or more, the face keeps OCCT's order
+    [Theory]
+    [InlineData(4, 1.2, true)] // the whole top within the tolerance of its edges
+    [InlineData(40, 1.2, true)]
+    [InlineData(400, 1.2, true)]
+    [InlineData(400, 0.8, true)] // all but its middle
+    [InlineData(400, 0.5, true)] // 12 of the coarse grid's 16, the other 4 found one search after another
+    [InlineData(400, 0.1, false)] // its rim only
+    public void A_face_mostly_by_its_edges_keeps_OCCTs_order(int sides, double loose, bool isKept)
+    {
+        Shape post = Post(sides, loose);
+        Assert.True(post.Validate().IsValid);
+        Face top = post.SubShapes<Face>().First();
+        (int Asked, string Found) Search(bool edgesFirst)
+        {
+            SolidExplorer.s_classified = 0;
+            SolidExplorer.s_edgesFirst = edgesFirst;
+            try
+            {
+                var explorer = new SolidExplorer(post);
+                List<string> found = [];
+                double u = 0, v = 0, param = 0;
+                for (int index = 1, before = 0; index > before && index < 1500; index++)
+                {
+                    before = index;
+                    var point = new Point3D(1e6, 1e6, 1e6);
+                    bool isFound = explorer.PointInTheFace(top, ref point, ref u, ref v, ref param, ref index);
+                    found.Add(FormattableString.Invariant($"{isFound} {point.X:R} {point.Y:R} {point.Z:R} {u:R} {v:R} {param:R} {index}"));
+                    if (!isFound)
+                    {
+                        break;
+                    }
+                }
+                return (SolidExplorer.s_classified, string.Join("\n", found));
+            }
+            finally
+            {
+                SolidExplorer.s_edgesFirst = false;
+            }
+        }
+        var before = Search(edgesFirst: true);
+        var now = Search(edgesFirst: false);
+        output.WriteLine($"{sides} sides loosened {loose}: {before.Asked} questions in OCCT's order, {now.Asked} now");
+        Assert.Equal(before.Found, now.Found);
+        if (isKept)
+        {
+            Assert.Equal(before.Asked, now.Asked);
+        }
+        else
+        {
+            Assert.True(now.Asked > before.Asked);
+        }
     }
 }

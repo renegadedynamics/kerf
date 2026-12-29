@@ -63,7 +63,7 @@ public class JoinedHandleCostTests(ITestOutputHelper output)
         Assert.Equal(before.Volume, now.Volume);
         Assert.Equal(before.Area, now.Area);
         Assert.Equal((before.Faces().Count, before.Edges().Count), (now.Faces().Count, now.Edges().Count));
-        // Measured: 32,562 and 956
+        // Measured: 32,562 and 1,152
         Assert.True(few < 3000, $"{few} questions");
         Assert.True(many > 5 * few, $"{many} questions in OCCT's order and {few} now: the part no longer shows the difference");
     }

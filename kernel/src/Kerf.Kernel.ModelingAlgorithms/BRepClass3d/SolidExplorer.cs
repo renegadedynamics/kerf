@@ -289,14 +289,29 @@ internal class SolidExplorer
             Max(1, (Max(Max(max, to), 0) - Math.Min(Math.Min(min, from), 0)) / period);
     }
 
+    // Kerf (decision 95451): how many points of a face's coarse grid have been asked, in OCCT's order, how many of them count, and
+    // how many of those are by an edge. Such a point costs the 2D classifier's answer for nothing where that is asked first. Any
+    // other costs it in both orders, so with fewer than one in three of all points by an edge the new order asks it at most half
+    // as often again; with that many or more of the coarse grid, the face keeps OCCT's order. The 16 points inside the range
+    // count: where the grid's third step falls short of the range's end by rounding, as it does in every few ranges, it has
+    // points on the rim too
+    private sealed class CoarseGrid
+    {
+        public int Asked, Inner, ByAnEdge;
+        public bool IsTold, IsByEdges;
+    }
+    private Dictionary<Shape, CoarseGrid>? _coarseGrids;
+    private const int OneIn = 3;
+
     /// <summary>Whether a UV point is in a face and further than their tolerances from every edge and vertex of the solid.</summary>
     /// <remarks>
     /// Kerf (decision 95451): the 2D classifier is asked first and the edges only of a point it finds In. OCCT asks them the
     /// other way about, for a state (ON near an edge or vertex) that <see cref="PointInTheFace(in Face, ref Point3D, ref double, ref double, ref double, ref int, FaceSurfaceAdaptor, double, double, double, double, ref Vector3D, ref Vector3D)"/>,
     /// the only caller, compares with IN alone; and most points of its grid over a narrow face are outside the face, each
     /// asked of every spline edge near it. With <paramref name="edgesFirst"/>, OCCT's order: for the point found last, which is
-    /// most often in, and for a face over many turns of its surface, at each of which the 2D classifier tries a point. Where
-    /// the 2D classifier throws, a point near an edge is still not in, as in OCCT's order.
+    /// most often in, for a face over many turns of its surface, at each of which the 2D classifier tries a point, and for one
+    /// with a third or more of its coarse grid by its edges. Where the 2D classifier throws, a point near an
+    /// edge is still not in, as in OCCT's order.
     /// </remarks>
     private bool IsUVPointInside(CurveSurfaceIntersector intersector, FaceSurfaceAdaptor surf, bool edgesFirst, in Point2D p2d)
     {
@@ -399,6 +414,34 @@ internal class SolidExplorer
                     }
                 }
 
+                // The coarse grid is asked in OCCT's order until all of it has been, which tells the order the face is asked in
+                if (!(_coarseGrids ??= new Dictionary<Shape, CoarseGrid>(ShapeHasher.Instance)).TryGetValue(face, out CoarseGrid? coarse))
+                {
+                    _coarseGrids[face] = coarse = new CoarseGrid();
+                }
+                edgesFirst |= coarse.IsByEdges;
+
+                // Each point is counted once, in its turn: a search that finds one leaves the rest of the grid to the next
+                bool IsCoarsePointInside(in Point2D p2d)
+                {
+                    if (coarse.IsTold)
+                    {
+                        return IsUVPointInside(theIntersector, surf, edgesFirst, p2d);
+                    }
+                    bool isByAnEdge = IsByAnEdge(surf.Value(p2d.X, p2d.Y));
+                    if (nbPntCalc == coarse.Asked + 1)
+                    {
+                        coarse.Asked++;
+                        // Two steps of a sixth from the middle, not three
+                        if (Math.Abs(p2d.X - (u1 + u2) * 0.5) < (u2 - u1) * 2.5 / 6 && Math.Abs(p2d.Y - (v1 + v2) * 0.5) < (v2 - v1) * 2.5 / 6)
+                        {
+                            coarse.Inner++;
+                            coarse.ByAnEdge += isByAnEdge ? 1 : 0;
+                        }
+                    }
+                    return !isByAnEdge && Classified(theIntersector, p2d) == In;
+                }
+
                 //-- Take 4 points in each Quarter of surface
                 //-- -> Index : 1 -> 16
                 //--
@@ -413,7 +456,7 @@ internal class SolidExplorer
                         //--  0  0    v increases
                         if (++nbPntCalc >= indexPoint)
                         {
-                            if (IsUVPointInside(theIntersector, surf, edgesFirst, new Point2D(u, v)))
+                            if (IsCoarsePointInside(new Point2D(u, v)))
                             {
                                 u_ = u;
                                 v_ = v;
@@ -433,7 +476,7 @@ internal class SolidExplorer
                         //--  X  0    v decreases
                         if (++nbPntCalc >= indexPoint)
                         {
-                            if (IsUVPointInside(theIntersector, surf, edgesFirst, new Point2D(u, v)))
+                            if (IsCoarsePointInside(new Point2D(u, v)))
                             {
                                 u_ = u;
                                 v_ = v;
@@ -453,7 +496,7 @@ internal class SolidExplorer
                         //--  0  0    v increases
                         if (++nbPntCalc >= indexPoint)
                         {
-                            if (IsUVPointInside(theIntersector, surf, edgesFirst, new Point2D(u, v)))
+                            if (IsCoarsePointInside(new Point2D(u, v)))
                             {
                                 u_ = u;
                                 v_ = v;
@@ -473,7 +516,7 @@ internal class SolidExplorer
                         //--  0  X     v decreases
                         if (++nbPntCalc >= indexPoint)
                         {
-                            if (IsUVPointInside(theIntersector, surf, edgesFirst, new Point2D(u, v)))
+                            if (IsCoarsePointInside(new Point2D(u, v)))
                             {
                                 u_ = u;
                                 v_ = v;
@@ -483,6 +526,13 @@ internal class SolidExplorer
                             }
                         }
                     }
+                }
+
+                if (!coarse.IsTold && coarse.Asked == nbPntCalc)
+                {
+                    coarse.IsTold = true;
+                    coarse.IsByEdges = OneIn * coarse.ByAnEdge >= coarse.Inner;
+                    edgesFirst |= coarse.IsByEdges;
                 }
 
                 //-- the remainder
