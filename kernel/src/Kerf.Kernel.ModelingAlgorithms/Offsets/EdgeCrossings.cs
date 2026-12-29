@@ -22,7 +22,8 @@ namespace Kerf.Offsets;
 /// within matter, or none within none, and so faces that go through each other.</para>
 /// <para>Faces that leave the edge too near one direction to tell their order count as one, as many out as in cancelling. Faces that
 /// take turns still do however those next to each other are counted together, so a doubtful order never makes a right solid wrong.
-/// Asked at three places along the edge: wrong at all of them it is proved, at only some it is said to be likely.</para>
+/// Asked at three places along the edge: wrong at all of them it is proved, if at one of them each face goes further past the other than ten times the
+/// looseness of their loosest edge; at only some, or by less, it is said to be likely.</para>
 /// <para>Only faces that bound a solid are asked: a sheet cut partly into a solid rightly ends in it. Each solid at an edge is asked
 /// by itself, and then each two together, as the faults this is for left each whole beside the other: two that were divided against each other share the
 /// edge, and two beside each other, whose shared face is passed out of one and into the next, take turns as one does. Not two that have a face leaving
@@ -129,6 +130,7 @@ internal static class EdgeCrossings
         }
         Fault? first = null;
         int wrong = 0;
+        bool deep = false;
         try
         {
             var curve = new EdgeCurveAdaptor((Edge)its[0].Edge.Oriented(Orientation.Forward));
@@ -144,6 +146,7 @@ internal static class EdgeCrossings
                 if (along.Magnitude > 0 && Order(its, t, 1 / along.Magnitude * along) is { } two)
                 {
                     wrong++;
+                    deep = deep || IsDeep(its, t, along, two.Lying, two.Other);
                     first ??= new Fault(two.Lying.Face, two.Other.Face, its[0].Edge, at, two.Lying.Normal, two.Other.Normal, false);
                 }
             }
@@ -152,7 +155,49 @@ internal static class EdgeCrossings
         {
             // No direction there to tell by
         }
-        return first is { } fault ? fault with { Proved = wrong == Places.Length } : null;
+        return first is { } fault ? fault with { Proved = deep && wrong == Places.Length } : null;
+    }
+
+    // Whether every face at a place on the edge goes well past the one of the two that it isn't parallel to: one sunk by about as much as the edges are loose
+    // leaves a sliver on one side, and may rightly have been left whole
+    private static bool IsDeep(Use[] its, double t, in Vector3D along, in Ray lying, in Ray through)
+    {
+        double distance = CrossingFaces.Past * its.Max(static u => CrossingFaces.Loosest(u.Face));
+        var sides = new Dictionary<Shape, CrossingFaces.Side>(ShapeComparer.Same);
+        foreach ((Face face, Edge edge, int _) in its)
+        {
+            double doubt = 0;
+            Vector3D outward = Outward(face, edge, t, ref doubt);
+            Ray other = outward.Cross(lying.Normal).Magnitude > LeastAngle ? lying : through;
+            Use another = its.First(u => u.Face.IsSame(other.Face));
+            if (outward.Cross(other.Normal).Magnitude <= LeastAngle)
+            {
+                continue;
+            }
+            (CrossingFaces.Side side, CrossingFaces.Side past) = (Of(face), Of(other.Face));
+            Point2D at = On(edge, face), under = On(another.Edge, another.Face);
+            if (side.Normal(at) is not { } normal)
+            {
+                return false;
+            }
+            // Out of the edge into the face: to its left as the face runs along it, seen from outside
+            int left = outward.Cross(along).Dot(along.Cross(normal)) > 0 ? 1 : -1;
+            if (edge.Orientation != Orientation.Reversed && !CrossingFaces.GoesPast(side, past, at, under, along, left, distance)
+                || edge.Orientation != Orientation.Forward && !CrossingFaces.GoesPast(side, past, at, under, along, -left, distance))
+            {
+                return false;
+            }
+        }
+        return true;
+
+        CrossingFaces.Side Of(Face face) => sides.TryGetValue(face, out CrossingFaces.Side? had) ? had : sides[face] = new CrossingFaces.Side(face);
+
+        Point2D On(Edge edge, Face face)
+        {
+            AlgoTools2D.CurveOnSurface(edge, face, out Curve2D? on, out _);
+            on!.D0(t, out Point2D p);
+            return p;
+        }
     }
 
     // Two of the faces that go through each other at a place on the edge; null where they take turns, or it can't be told

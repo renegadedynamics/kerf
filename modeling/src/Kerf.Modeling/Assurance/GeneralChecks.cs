@@ -51,8 +51,11 @@ internal static class GeneralChecks
         new(Kerf.Meshing.MeshDiagnostics.VolumeMismatch.Value, NotCheckedKind.NotRun, "it is made when the shape is meshed, and said of the mesh");
 
     /// <summary>Whether an object's checks weren't needed, right by construction, and why; null for none.</summary>
-    internal static Plain? ByConstruction(ShapeAssurance? held) =>
-        held?.NotChecked.FirstOrDefault(c => c.Kind == NotCheckedKind.NotNeeded)?.Plain;
+    internal static Plain? ByConstruction(ShapeAssurance? held) => NotNeeded(held, DiagnosticCode.OutlineOpen);
+
+    // Why an object's check of one kind wasn't needed; only a shape right by construction needs none of its outlines
+    private static Plain? NotNeeded(ShapeAssurance? held, DiagnosticCode code) =>
+        held?.NotChecked.FirstOrDefault(c => c.Kind == NotCheckedKind.NotNeeded && c.Code == code.Value)?.Plain;
 
     /// <summary>
     /// What is known of the checks of a shape scaled by <paramref name="factor"/>: the same, but that one right by construction is so only at
@@ -104,7 +107,8 @@ internal static class GeneralChecks
         bool fromFile = log.Stated is { FromFile: true };
         // A file is its own input: what is wrong in it was so before, so it is said and never refused
         var inputs = fromFile ? [shape] : log.InputShapes;
-        var checks = ResultChecks.CheckResult(shape, inputs, Cancellation.Current);
+        var uncrossed = SkipsNothing.Value ? null : log.Stated?.CannotCross ?? NotNeeded(held, DiagnosticCode.FacesCross);
+        var checks = ResultChecks.CheckResult(shape, inputs, cannotCross: uncrossed is not null, Cancellation.Current);
         if (checks.IsEmpty)
             return new(shape, [], NoFaces, [], null);
         var passed = ImmutableArray.CreateBuilder<AssuranceCheck>();
@@ -131,6 +135,9 @@ internal static class GeneralChecks
                     break;
                 case CheckOutcome.Undecided:
                     not.Add(new(check.Code.Value, NotCheckedKind.Undecided, check.Reason));
+                    break;
+                case CheckOutcome.NotRun when uncrossed is not null && check.Code == DiagnosticCode.FacesCross:
+                    not.Add(new(check.Code.Value, NotCheckedKind.NotNeeded, uncrossed.Reason) { Plain = uncrossed });
                     break;
                 case CheckOutcome.NotRun:
                     not.Add(new(check.Code.Value, NotCheckedKind.NotRun, check.Reason));

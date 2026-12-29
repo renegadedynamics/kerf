@@ -59,9 +59,11 @@ internal sealed class InheritedCrossings
     // Which bodies of the inputs have a face on each surface: a face an operation cuts keeps its surface
     private readonly Dictionary<Surface, HashSet<int>> _surfaces = new(ReferenceEqualityComparer.Instance);
 
-    internal InheritedCrossings(Shape result, IReadOnlyList<Shape> inputs)
+    private readonly CancellationToken _cancellationToken;
+
+    internal InheritedCrossings(Shape result, IReadOnlyList<Shape> inputs, CancellationToken cancellationToken = default)
     {
-        _result = result;
+        (_result, _cancellationToken) = (result, cancellationToken);
         _bodies = Bodies(result, out _);
         _inputs = [.. inputs.Select(static i => new Input(i))];
         // Each face of an input, and which body of which input it is of
@@ -98,6 +100,7 @@ internal sealed class InheritedCrossings
         private BoundingBox[][]? _boxes;
         private double[][]? _loosest;
         private CrossingFaces.Side?[][]? _sides;
+        private CrossingFaces.Listing?[]? _crossings;
 
         internal Shape Shape { get; } = shape;
         // The number of its first body among all the inputs'
@@ -115,6 +118,13 @@ internal sealed class InheritedCrossings
         {
             _loosest ??= [.. _bodies.Select(static b => new double[b.Count])];
             return _loosest[body][face] > 0 ? _loosest[body][face] : _loosest[body][face] = CrossingFaces.Loosest((Face)_bodies[body][face]);
+        }
+
+        // Every crossing of a body of it, looked for once
+        internal CrossingFaces.Listing Crossings(int body, CancellationToken cancellationToken)
+        {
+            _crossings ??= new CrossingFaces.Listing?[_bodies.Count];
+            return _crossings[body] ??= CrossingFaces.All(_bodies[body], cancellationToken);
         }
 
         internal CrossingFaces.Side Side(int body, int face)
@@ -187,13 +197,12 @@ internal sealed class InheritedCrossings
                     }
                 }
             }
-            return Normal(new FaceSurfaceAdaptor((Face)a), p) is { } n && Normal(new FaceSurfaceAdaptor((Face)b), q) is { } m
-                ? (CrossingFrom)Math.Max((int)least, (int)Around(a, b, at, n, m, size)) : least;
+            return (CrossingFrom)Math.Max((int)least, (int)Around(a, b, at, Normal(new FaceSurfaceAdaptor((Face)a), p), Normal(new FaceSurfaceAdaptor((Face)b), q), size));
         }
         catch (Exception e) when (ExpectedFailures.Is(e) || Refusal.IsFailure(e))
         {
-            // Nothing shows that an input had it
-            return least;
+            // Whose it is can't be told, so the operation isn't blamed
+            return CrossingFrom.NearInput;
         }
     }
 
@@ -243,7 +252,7 @@ internal sealed class InheritedCrossings
         }
         catch (Exception e) when (ExpectedFailures.Is(e) || Refusal.IsFailure(e))
         {
-            return CrossingFrom.Operation;
+            return CrossingFrom.NearInput;
         }
 
         // Which edge of a face it is
@@ -496,20 +505,24 @@ internal sealed class InheritedCrossings
         Changed,
     }
 
-    // Whether two faces of an input cross at a place, taken back through each map, or near it
-    private CrossingFrom Around(Shape a, Shape b, in Point3D at, in Vector3D one, in Vector3D two, double size)
+    // Whether two faces of an input cross at a place, taken back through each map, or near it; the normals are null where they can't be told
+    private CrossingFrom Around(Shape a, Shape b, in Point3D at, Vector3D? one, Vector3D? two, double size)
     {
         HashSet<int>? from = From(a, b);
         foreach (Look look in new[] { Look.Same, Look.Near, Look.Changed })
         {
+            if (look == Look.Near && (one is null || two is null))
+            {
+                continue;
+            }
             for (int i = 0; i < _inputs.Length; i++)
             {
                 foreach (Map map in Maps(a, b, i))
                 {
                     double stretched = size * map.Stretch;
-                    // A face the operation made (a rounding, a wall moved) needn't lie as the one it took the place of
+                    // What the operation moved or made needn't lie as what it took the place of: a ball's wall, nor another wall of the same void
                     bool changed = look == Look.Changed;
-                    if (Crosses(_inputs[i], from, map.At(at), changed && From(a, a) is null ? null : map.Square(one), changed && From(b, b) is null ? null : map.Square(two),
+                    if (Crosses(_inputs[i], from, map.At(at), changed || one is null ? null : map.Square(one.Value), changed || two is null ? null : map.Square(two.Value),
                                 (look == Look.Same ? SamePlace : NearPlace) * stretched, stretched, look == Look.Same,
                                 changed ? (f, g, place, n, m) => Changed(a, b, f, g, map.Back(place), map.SquareBack(n), map.SquareBack(m), size) : null))
                     {
@@ -522,20 +535,163 @@ internal sealed class InheritedCrossings
                 }
             }
         }
-        return CrossingFrom.Operation;
+        return Listed(a, b, at, from, size);
+    }
+
+    // Whether one of all the crossings the bodies had that the two faces came from is what became of this one. Asking near the place alone can stop at a pole
+    // or a seam, or where a face ends, and miss it. One counts that isn't in the result as it was, and that comes within reach of the place, followed along the line its
+    // two faces share; or, however far off, one of a face that lies as it did with one that is gone, where the operation made the other. Where not all could be listed and the
+    // operation made one of the two, it can't be told whose it is
+    private CrossingFrom Listed(Shape a, Shape b, in Point3D at, HashSet<int>? from, double size)
+    {
+        bool whole = true;
+        for (int i = 0; i < _inputs.Length; i++)
+        {
+            Input input = _inputs[i];
+            for (int body = 0; body < input.Bodies.Count; body++)
+            {
+                if (from?.Contains(input.First + body) == false)
+                {
+                    continue;
+                }
+                CrossingFaces.Listing had = input.Crossings(body, _cancellationToken);
+                whole &= had.Whole;
+                if (had.Found.Count == 0 && had.Doubts.Count == 0)
+                {
+                    continue;
+                }
+                foreach (Map map in Maps(a, b, i))
+                {
+                    Point3D place = map.At(at);
+                    double reach = NearPlace * size * map.Stretch;
+                    if (had.Doubts.Exists(d => d.DistanceTo(place) <= reach))
+                    {
+                        return CrossingFrom.NearInput;
+                    }
+                    foreach (IGrouping<(Shape A, Shape B), CrossingFaces.Listing.Crossing> two in had.Found.GroupBy(static c => (c.A, c.B)))
+                    {
+                        (int one, int other) = (input.Bodies[body].FindIndex(f => f.IsSame(two.Key.A)), input.Bodies[body].FindIndex(f => f.IsSame(two.Key.B)));
+                        if (Became(a, b, two.Key.A, two.Key.B, map, size) || Became(a, b, two.Key.B, two.Key.A, map, size))
+                        {
+                            CrossingFaces.Listing.Crossing first = two.First();
+                            if (input.Side(body, one).Normal(first.P) is { } n && input.Side(body, other).Normal(first.Q) is { } m && Counts(first.At, n, m))
+                            {
+                                return CrossingFrom.NearInput;
+                            }
+                        }
+                        foreach (CrossingFaces.Listing.Crossing near in two.OrderBy(c => c.At.DistanceTo(place)).Take(3))
+                        {
+                            if (Reaches(input.Side(body, one), input.Side(body, other), near, place, reach, size * map.Stretch, input.Inside(body, one, other, false), Counts))
+                            {
+                                return CrossingFrom.NearInput;
+                            }
+                        }
+                        if (_work > MostWork)
+                        {
+                            return CrossingFrom.NearInput;
+                        }
+
+                        bool Counts(Point3D there, Vector3D n, Vector3D m) => Changed(a, b, two.Key.A, two.Key.B, map.Back(there), map.SquareBack(n), map.SquareBack(m), size);
+                    }
+                }
+            }
+        }
+        return !whole && (From(a, a) is null || From(b, b) is null) ? CrossingFrom.NearInput : CrossingFrom.Operation;
+    }
+
+    // Whether one of two faces of the result is a face of an input still, in its place, and the operation made the other, where the input's other is gone
+    private bool Became(Shape a, Shape b, Shape kept, Shape gone, in Map map, double size)
+    {
+        if (Tool.Surface((Face)gone, out _) is not { } surface || _bodies.Exists(body => body.Exists(f => ReferenceEquals(Tool.Surface((Face)f, out _), surface))))
+        {
+            return false;
+        }
+        return Is(b, map) && From(a, a) is null || Is(a, map) && From(b, b) is null;
+
+        bool Is(Shape face, in Map map)
+        {
+            if (!ReferenceEquals(Tool.Surface((Face)face, out Placement now), Tool.Surface((Face)kept, out Placement was)))
+            {
+                return false;
+            }
+            Map there = Map.Of(now.Transform), then = Map.Of(was.Transform);
+            double near = SamePlace * size * map.Stretch;
+            foreach (Point3D point in (ReadOnlySpan<Point3D>)[new(0, 0, 0), new(size, 0, 0), new(0, size, 0), new(0, 0, size)])
+            {
+                if (map.At(there.At(point)).DistanceTo(then.At(point)) > near)
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+    }
+
+    // Whether a crossing, followed along the line its two faces share towards a place, comes within reach of it where it is inside both and counts
+    private bool Reaches(CrossingFaces.Side one, CrossingFaces.Side two, in CrossingFaces.Listing.Crossing from, in Point3D place, double reach, double size, double inside,
+                         Func<Point3D, Vector3D, Vector3D, bool> counts)
+    {
+        (Point3D here, Point2D p, Point2D q) = (from.At, from.P, from.Q);
+        double most = reach;
+        for (int step = 0; step < 24; step++)
+        {
+            _work += WorkOfOne;
+            if (one.Normal(p) is not { } n || two.Normal(q) is not { } m || n.Cross(m) is var line && line.Magnitude < CrossingFaces.LeastCrossing)
+            {
+                return false;
+            }
+            double left = here.DistanceTo(place);
+            if (left <= reach && one.Holds(p, inside) && two.Holds(q, inside) && counts(here, n, m))
+            {
+                return true;
+            }
+            line = 1 / line.Magnitude * line;
+            double along = Math.Clamp(line.Dot(new Vector3D(here, place)), -most, most);
+            if (Math.Abs(along) < 1e-3 * reach)
+            {
+                return false;
+            }
+            if (CrossingFaces.Shared(one, two, new CrossingFaces.Seed(one.Stepped(p, along * line), two.Stepped(q, along * line), 0), size, out Point2D x, out Point2D y, out Point3D there, out _)
+                && there.DistanceTo(place) < left)
+            {
+                (here, p, q) = (there, x, y);
+            }
+            else
+            {
+                most = 0.5 * Math.Abs(along);
+            }
+        }
+        return false;
     }
 
     // Whether a crossing of an input, of two faces at a place, isn't in the result as it was: no two faces cross there now, or it is of the very two
     // surfaces that cross at the place asked of, whose line only runs on
     private bool Changed(Shape a, Shape b, Shape one, Shape two, in Point3D at, in Vector3D n, in Vector3D m, double size)
     {
-        Surface? sa = Tool.Surface((Face)a, out _), sb = Tool.Surface((Face)b, out _), s1 = Tool.Surface((Face)one, out _), s2 = Tool.Surface((Face)two, out _);
-        if (ReferenceEquals(sa, s1) && ReferenceEquals(sb, s2) || ReferenceEquals(sa, s2) && ReferenceEquals(sb, s1))
+        if (AreStill(a, b, one, two, size) || AreStill(b, a, one, two, size))
         {
             return true;
         }
         _now ??= new Input(_result);
         return !Crosses(_now, [_bodies.FindIndex(own => own.Exists(f => f.IsSame(a)))], at, n, m, SamePlace * size, size, true, null);
+    }
+
+    // Whether two faces lie on the surfaces of two others, and as they do to each other: a move of the one alone keeps its surface and changes how they cross
+    private static bool AreStill(Shape a, Shape b, Shape one, Shape two, double size)
+    {
+        if (!ReferenceEquals(Tool.Surface((Face)a, out Placement pa), Tool.Surface((Face)one, out Placement p1)) || !ReferenceEquals(Tool.Surface((Face)b, out Placement pb), Tool.Surface((Face)two, out Placement p2)))
+        {
+            return false;
+        }
+        Map now = Map.Of((pa.Inverted() * pb).Transform), was = Map.Of((p1.Inverted() * p2).Transform);
+        foreach (Point3D point in (ReadOnlySpan<Point3D>)[new(0, 0, 0), new(size, 0, 0), new(0, size, 0), new(0, 0, size)])
+        {
+            if (now.At(point).DistanceTo(was.At(point)) > SamePlace * size)
+            {
+                return false;
+            }
+        }
+        return true;
     }
 
     // Whether two faces of an input that lie so (null for any way) cross within reach of a place

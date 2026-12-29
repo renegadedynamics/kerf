@@ -75,9 +75,11 @@ public static class ResultChecks
     /// <param name="result">What an operation made.</param>
     /// <param name="inputs">What it was made from: a fault one of them already had is reported as a warning, not as the operation's
     /// error, and tolerances are compared with theirs. Empty where it was made from numbers alone.</param>
+    /// <param name="cannotCross">Whether how the result was made can't have given two faces that cross, so that they needn't be looked for: for a caller that can
+    /// prove it, not one that has only never seen it. That check is then given as not run.</param>
     /// <param name="cancellationToken">Stops the checks.</param>
     /// <returns>Each check, with what became of it. A shape without faces has nothing to check, and gives none.</returns>
-    public static ImmutableArray<GeneralCheck> CheckResult(Shape result, IReadOnlyList<Shape> inputs, CancellationToken cancellationToken = default)
+    public static ImmutableArray<GeneralCheck> CheckResult(Shape result, IReadOnlyList<Shape> inputs, bool cannotCross = false, CancellationToken cancellationToken = default)
     {
         KernelArgumentNullException.ThrowIfNull(inputs);
         if (!HasFaces(result))
@@ -89,7 +91,8 @@ public static class ResultChecks
         Shape[] given = [.. inputs.Where(static s => !s.IsDefault)];
         GeneralCheck outlines = Outlines(result, given, out double loosest, out bool inside);
         cancellationToken.ThrowIfCancellationRequested();
-        return [outlines, Tolerance(result, given, loosest), Crossing(result, given, inside, cancellationToken)];
+        return [outlines, Tolerance(result, given, loosest),
+                cannotCross ? NotRun(DiagnosticCode.FacesCross, "how it was made can't have given two that do") : Crossing(result, given, inside, cancellationToken)];
     }
 
     private static GeneralCheck NotRun(DiagnosticCode code, string why) => new(code, CheckOutcome.NotRun, null, why);
@@ -241,7 +244,7 @@ public static class ResultChecks
         CrossingFaces.Found found = default;
         try
         {
-            var inherited = new InheritedCrossings(result, inputs);
+            var inherited = new InheritedCrossings(result, inputs, cancellationToken);
             found = AlongEdges(result, inside, inherited);
             if (found is not { Outcome: CheckOutcome.Failed, From: CrossingFrom.Operation })
             {

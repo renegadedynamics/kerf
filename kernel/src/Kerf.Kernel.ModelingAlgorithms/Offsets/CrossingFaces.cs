@@ -41,6 +41,9 @@ internal static class CrossingFaces
     // The coarse mesh's distance from its faces, as a share of the result's size, and how much finer the second look is
     private const double Coarse = 5e-3, Finer = 0.2;
 
+    // How many times the looseness of their loosest edge two faces must go past each other to be said to cross, and a common point lie inside both
+    internal const double Past = 10;
+
     // The most of each kind of work: pairs of boxes compared, pairs left to mesh, triangles meshed (some to start with and a
     // share for each face: right ones take far fewer, and a bad one could take seconds), pairs of triangles, and places of a
     // pair a common point is sought from
@@ -68,6 +71,40 @@ internal static class CrossingFaces
 
     /// <summary>Where the meshes of two faces cross: the middle of the piece two triangles share, on each surface, and its length.</summary>
     internal readonly record struct Seed(Point2D A, Point2D B, double Length);
+
+    /// <summary>Every crossing found between the faces of one body: the two faces, the place and its parameters on each, at as many places of each two as were
+    /// looked from; the places where it couldn't be told; and whether every pair was looked at.</summary>
+    internal sealed class Listing
+    {
+        internal readonly record struct Crossing(Shape A, Shape B, Point3D At, Point2D P, Point2D Q);
+
+        internal List<Crossing> Found { get; } = [];
+        internal List<Point3D> Doubts { get; } = [];
+        internal bool Whole { get; set; } = true;
+    }
+
+    /// <summary>Lists the crossings of a body's faces as they are, looked for as those of a result are, and once more five times finer.</summary>
+    internal static Listing All(List<Shape> faces, CancellationToken cancellationToken)
+    {
+        var all = new Listing();
+        long boxPairs = 0;
+        Left left = Left.None;
+        try
+        {
+            OfGroup([.. faces.Select(static f => (f, Array.Empty<int>()))], Listed, ref boxPairs, ref left, cancellationToken, all);
+        }
+        catch (Exception e) when (ExpectedFailures.Is(e) || Refusal.IsFailure(e))
+        {
+            all.Whole = false;
+        }
+        return all;
+
+        CrossingFrom Listed(Shape a, Shape b, Point3D at, Point2D p, Point2D q, double size)
+        {
+            all.Found.Add(new Listing.Crossing(a, b, at, p, q));
+            return CrossingFrom.Input;
+        }
+    }
 
     // What wasn't asked of a result that passed
     [Flags]
@@ -205,7 +242,8 @@ internal static class CrossingFaces
         }
     }
 
-    private static Found OfGroup(List<(Shape Face, int[] From)> faces, Origin whose, ref long boxPairs, ref Left left, CancellationToken cancellationToken)
+    private static Found OfGroup(List<(Shape Face, int[] From)> faces, Origin whose, ref long boxPairs, ref Left left, CancellationToken cancellationToken,
+                                 Listing? all = null)
     {
         int n = faces.Count;
         var boxes = new BoundingBox[n];
@@ -229,7 +267,7 @@ internal static class CrossingFaces
             {
                 if (++boxPairs > MostBoxPairs)
                 {
-                    return Undecided("it has too many faces beside each other to look at every pair");
+                    return Stopped("it has too many faces beside each other to look at every pair");
                 }
                 int j = order[y];
                 if (!Meet(boxes[i], boxes[j]))
@@ -253,7 +291,7 @@ internal static class CrossingFaces
                 pairs.Add(new Two(Math.Min(i, j), Math.Max(i, j)));
                 if (pairs.Count > MostPairs)
                 {
-                    return Undecided("too many pairs of its faces lie close together to look at each");
+                    return Stopped("too many pairs of its faces lie close together to look at each");
                 }
             }
         }
@@ -266,20 +304,27 @@ internal static class CrossingFaces
         if (!(size < MostSize))
         {
             // Every distance here goes by it
-            return Undecided("one of its faces has no end that is known, or none within 1e9, so there is no size to go by");
+            return Stopped("one of its faces has no end that is known, or none within 1e9, so there is no size to go by");
         }
         string? why = null;
         Found? theirs = null;
-        foreach (double deflection in new[] { Coarse * size, Coarse * Finer * size })
+        double[] deflections = [Coarse * size, Coarse * Finer * size, Coarse * Finer * Finer * size];
+        // The finest only to list what an input has: too much work there leaves nothing out that was looked for in the result
+        for (int look = 0; look < (all is null ? 2 : 3); look++)
         {
+            double deflection = deflections[look];
             Dictionary<Two, List<Seed>> near = Near(faces, pairs, deflection, cancellationToken, out string? stopped);
             why ??= stopped;
+            if (all is not null && stopped is not null && look < 2)
+            {
+                all.Whole = false;
+            }
             pairs.Clear();
             foreach ((Two pair, List<Seed> seeds) in near.OrderBy(static n => (n.Key.A, n.Key.B)))
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 Shape a = faces[pair.A].Face, b = faces[pair.B].Face;
-                switch (Common((Face)a, (Face)b, seeds, size, whose, out Point3D at, out CrossingFrom from))
+                switch (Common((Face)a, (Face)b, seeds, size, whose, all is null, out Point3D at, out CrossingFrom from))
                 {
                     case MovedFacesMeet.Meeting.Crossing:
                         var crossing = new Found(CheckOutcome.Failed, FigureBasis.AtLeast, "", a, b, at, From: from);
@@ -296,6 +341,7 @@ internal static class CrossingFaces
                         pairs.Add(pair);
                         break;
                     default:
+                        all?.Doubts.Add(at);
                         why ??= $"two of its faces come too close together near {LocalFrame.Said(at, "G6")} to tell whether they cross";
                         break;
                 }
@@ -306,6 +352,15 @@ internal static class CrossingFaces
             }
         }
         return theirs ?? (why is null ? new Found(CheckOutcome.Passed, FigureBasis.AtLeast, "", default, default, default) : Undecided(why));
+
+        Found Stopped(string reason)
+        {
+            if (all is not null)
+            {
+                all.Whole = false;
+            }
+            return Undecided(reason);
+        }
 
         static bool Given(int[] a, int[] b) => a.Length > 0 && b.Length > 0 && a.Intersect(b).Any();
 
@@ -392,14 +447,14 @@ internal static class CrossingFaces
         && a.Minimum.Z <= b.Maximum.Z + Gap && b.Minimum.Z <= a.Maximum.Z + Gap;
 
     // How two faces lie at the points their surfaces share near where their meshes cross, and whose the crossing is: the operation's if any is
-    private static MovedFacesMeet.Meeting Common(Face a, Face b, List<Seed> seeds, double size, Origin whose, out Point3D at, out CrossingFrom from)
+    private static MovedFacesMeet.Meeting Common(Face a, Face b, List<Seed> seeds, double size, Origin whose, bool deepOnly, out Point3D at, out CrossingFrom from)
     {
         (at, from) = (default, CrossingFrom.Input);
         var worst = MovedFacesMeet.Meeting.Apart;
         try
         {
             // A point must lie this far inside both faces: near its edges a face may stop at the other, as loosely as they are drawn
-            double loosest = Math.Max(Loosest(a), Loosest(b)), inside = 10 * loosest;
+            double loosest = Math.Max(Loosest(a), Loosest(b)), inside = Past * loosest;
             var one = new Side(a);
             var two = new Side(b);
             // One further in than that but not ten times leaves it in doubt: a face narrower than twenty times its edges' looseness holds no other
@@ -419,7 +474,12 @@ internal static class CrossingFaces
                 }
                 else
                 {
-                    if (sine >= LeastCrossing)
+                    if (sine >= LeastCrossing && deepOnly && !(GoesPast(one, two, p, q, inside) && GoesPast(two, one, q, p, inside)))
+                    {
+                        // One sunk in the other by about as much as their edges are loose: a Boolean may rightly have left them whole
+                        doubt ??= point;
+                    }
+                    else if (sine >= LeastCrossing)
                     {
                         CrossingFrom its = whose(a, b, point, p, q, size);
                         if (worst != MovedFacesMeet.Meeting.Crossing || its < from)
@@ -456,6 +516,57 @@ internal static class CrossingFaces
         return worst;
     }
 
+    // Whether a face goes further than a distance past another's surface on both sides of the line they share, followed square to it from a place both ways:
+    // until it is so far past, comes back to the other, or ends
+    private static bool GoesPast(Side side, Side other, Point2D from, Point2D foot, double distance)
+    {
+        if (side.Normal(from) is not { } n || other.Normal(foot) is not { } m)
+        {
+            return false;
+        }
+        Vector3D line = n.Cross(m);
+        return GoesPast(side, other, from, foot, line, 1, distance) && GoesPast(side, other, from, foot, line, -1, distance);
+    }
+
+    /// <summary>The same on one side alone of a line the two share: the way is 1 for that of the line crossed with what is square to the face's surface, or -1.</summary>
+    internal static bool GoesPast(Side side, Side other, Point2D at, Point2D under, in Vector3D line, int way, double distance)
+    {
+        double step = distance, before = 0;
+        for (int i = 0; i < 200; i++, step *= 1.3)
+        {
+            if (side.Normal(at) is not { } normal || line.Cross(normal) is var along && !(along.Magnitude > 0))
+            {
+                return false;
+            }
+            Point2D next = side.Stepped(at, way * step / along.Magnitude * along);
+            if (side.Near(at, next, 0.5 * step) || !side.Has(next))
+            {
+                return false;
+            }
+            at = next;
+            Point3D here = side.Surface.Value(at.X, at.Y);
+            for (int j = 0; j < 8; j++)
+            {
+                under = other.Stepped(under, new Vector3D(other.Surface.Value(under.X, under.Y), here));
+            }
+            if (other.Normal(under) is not { } up)
+            {
+                return false;
+            }
+            double off = new Vector3D(other.Surface.Value(under.X, under.Y), here).Dot(up);
+            if (off * before < 0)
+            {
+                return false;
+            }
+            if (Math.Abs(off) > distance)
+            {
+                return true;
+            }
+            before = off;
+        }
+        return false;
+    }
+
     internal static double Loosest(Face face)
     {
         double loosest = Tool.Tolerance(face);
@@ -472,6 +583,9 @@ internal static class CrossingFaces
         private readonly FClass2d _classifier;
         private readonly double _u0, _u1, _v0, _v1;
 
+        // How far a parameter goes for a whole turn, where the face goes all the way round; else 0
+        private readonly double _uTurn, _vTurn;
+
         internal Side(Face face)
         {
             Surface = new FaceSurfaceAdaptor(face);
@@ -486,6 +600,8 @@ internal static class CrossingFaces
             {
                 (_v0, _v1) = Within(_v0, _v1, all.FirstVParameter(), all.LastVParameter());
             }
+            _uTurn = all.IsUPeriodic && _u1 - _u0 >= all.UPeriod() * (1 - 1e-9) ? all.UPeriod() : 0;
+            _vTurn = all.IsVPeriodic && _v1 - _v0 >= all.VPeriod() * (1 - 1e-9) ? all.VPeriod() : 0;
             _classifier = new FClass2d(face, Math.Max(Surface.UResolution(Tolerances.Linear), Surface.VResolution(Tolerances.Linear)));
         }
 
@@ -514,7 +630,22 @@ internal static class CrossingFaces
             return true;
         }
 
-        internal Point2D Kept(double u, double v) => new(Math.Clamp(u, _u0, _u1), Math.Clamp(v, _v0, _v1));
+        /// <summary>Whether a point of the surface is in the face.</summary>
+        internal bool Has(Point2D point) => _classifier.Perform(point) is not (Containment.Out or Containment.Unknown);
+
+        /// <summary>What is square to the surface at a place, or null where it can't be told (a ball's pole).</summary>
+        internal Vector3D? Normal(Point2D at)
+        {
+            Surface.D1(at.X, at.Y, out _, out Vector3D du, out Vector3D dv);
+            Vector3D across = du.Cross(dv);
+            return across.Magnitude > 0 ? 1 / across.Magnitude * across : null;
+        }
+
+        /// <summary>The parameters nearest these within where the face runs; past the seam of one that goes all the way round, on from its other side.</summary>
+        internal Point2D Kept(double u, double v) => new(Kept(u, _u0, _u1, _uTurn), Kept(v, _v0, _v1, _vTurn));
+
+        private static double Kept(double at, double from, double to, double turn) =>
+            Math.Clamp(turn > 0 && (at < from || at > to) ? at - turn * Math.Floor((at - from) / turn) : at, from, to);
 
         /// <summary>Whether two places on the surface are within a distance of each other.</summary>
         internal bool Near(Point2D p, Point2D q, double distance) => Surface.Value(p.X, p.Y).DistanceTo(Surface.Value(q.X, q.Y)) <= distance;

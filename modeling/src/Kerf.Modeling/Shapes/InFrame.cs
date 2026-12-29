@@ -244,6 +244,9 @@ internal sealed record Made(IReadOnlyList<Shape> Pieces, Func<IReadOnlyList<Shap
     /// <summary>Whether it is one prism of one face, along the face's normal, with nothing done to it since (kernel decision 88207).</summary>
     internal bool OnePrism { get; init; }
 
+    /// <summary>For an extrusion: whether each solid is a straight prism of a flat face whose outline was checked, and its walls the outline's edges'.</summary>
+    internal bool StraightPrisms { get; init; }
+
     internal ModelShape Object() => Wrap(Pieces).MadeBy(Record, Rule, Name, Gone, Trust, Partial);
 
     internal Made Moved(Passage by) => this with

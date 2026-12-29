@@ -474,6 +474,9 @@ internal sealed class AssuranceStatements
     /// <summary>Why the general checks aren't needed of what the step makes (kernel decision 88207); null where they are.</summary>
     internal GeneralChecks.Plain? ByConstruction { get; set; }
 
+    /// <summary>Why no two faces of what the step makes can cross, so that they needn't be looked for; null where they must be.</summary>
+    internal GeneralChecks.Plain? CannotCross { get; set; }
+
     /// <summary>Whether the step read its shape from a file.</summary>
     internal bool FromFile { get; set; }
 
@@ -510,6 +513,7 @@ internal sealed class AssuranceStatements
         Keeps |= more.Keeps;
         FromFile |= more.FromFile;
         ByConstruction ??= more.ByConstruction;
+        CannotCross ??= more.CannotCross;
         if (more._figures is { } f)
             _figures = _figures is { } g ? ShapeAssurance.Weaker(f, g) : f;
         Faces.AddRange(more.Faces);
@@ -536,7 +540,7 @@ internal sealed class AssuranceStatements
 
     internal AssuranceStatements Copy()
     {
-        var copy = new AssuranceStatements { Floor = Floor, Reason = Reason, Keeps = Keeps, SettledByEdges = SettledByEdges, FromFile = FromFile, ByConstruction = ByConstruction, _figures = _figures };
+        var copy = new AssuranceStatements { Floor = Floor, Reason = Reason, Keeps = Keeps, SettledByEdges = SettledByEdges, FromFile = FromFile, ByConstruction = ByConstruction, CannotCross = CannotCross, _figures = _figures };
         copy.Faces.AddRange(Faces);
         copy.Checks.AddRange(Checks);
         copy.Tolerances.AddRange(Tolerances);

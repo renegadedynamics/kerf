@@ -312,6 +312,11 @@ internal static class WarningLog
     /// <param name="most">The most of them.</param>
     internal static void ByConstruction(string reason, double least, double most) => State(s => s.ByConstruction = new(reason, least, most));
 
+    /// <summary>
+    /// As <see cref="ByConstruction"/>, but only that no two faces of a body can go through each other: the other general checks are made.
+    /// </summary>
+    internal static void CannotCross(string reason, double least, double most) => State(s => s.CannotCross = new(reason, least, most));
+
     /// <summary>The step an object was made in, null outside any.</summary>
     internal readonly record struct Place(StepToken? Step);
 
