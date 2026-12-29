@@ -172,14 +172,14 @@ public class RibOtherFootTests
     }
 
     // A rib as long as its plate, or shorter, with the upright, the foot and the rim of a hole of radius 3 (by 0.13.1's volumes and by the edges in pairs).
-    // Where it is as long, the foot over the rounded upright can't be built
+    // Where it is as long, the corner is built in turn (decision 95102), which gives 0.04506 r³ less than the patch did; with the hole 1.5 away it is still the patch
     [Theory]
-    [InlineData(0, 3, 4.5, -5.2911)]
-    [InlineData(0, 1.5, 2, -0.6935)]
-    [InlineData(0, 3, 3.5, -8.6525)]
-    [InlineData(0, 1.5, 2.5, -0.2679)]
+    [InlineData(0, 3, 4.5, -6.5076)]
+    [InlineData(0, 1.5, 2, -0.8456)]
+    [InlineData(0, 3, 3.5, -9.8690)]
+    [InlineData(0, 1.5, 2.5, -0.4200)]
     [InlineData(0, 1.5, 1.5, -1.3270)]
-    [InlineData(0, 2, 3, -1.3146)]
+    [InlineData(0, 2, 3, -1.6751)]
     [InlineData(7, 3, 4.5, -10.2659)]
     [InlineData(7, 2, 3, -2.7887)]
     [InlineData(7, 1.5, 1.5, -1.9489)]

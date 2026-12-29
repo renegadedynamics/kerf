@@ -302,6 +302,11 @@ internal abstract partial class FilletBuilderBase
         using (scope)
         {
             ComputeCore();
+            if (WalksInstead())
+            {
+                ComputeCore();
+                _walked.Clear();
+            }
 
             // Kerf (decisions 1119, 1136; unit 10H5): the result (or the partial result) holds new TShapes for the
             // caller's sub-shapes the computation changed, the caller's own for the rest

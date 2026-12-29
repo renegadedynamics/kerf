@@ -43,8 +43,8 @@ public static class FilletDiagnostics
     /// that meet there. Also where two edges held as splines, as a loft's, meet round a re-entrant corner and are mitred, though the ball
     /// would turn on the corner (decision 87311): that one has no <c>off</c>. And at a corner of any number of edges where rounds meet of which one
     /// or more changes its radius, and the patch's edges are more than a hundredth of the radius off the faces beside them (decision 81123).
-    /// And, for a fillet or a chamfer, at a corner where convex and concave edges of those asked end together and another sharp edge isn't among
-    /// them (decision 95101): the message says how the exact corner can be had, and there is no <c>off</c>.
+    /// And, for a fillet or a chamfer, at a corner where convex and concave edges of those asked end together, another sharp edge isn't among
+    /// them, and the concave ones couldn't be blended over the convex ones (decisions 95101 and 95102): the message says how the exact corner can be had, and there is no <c>off</c>.
     /// </summary>
     public static DiagnosticCode CornerPatched { get; } = new("fillet.corner-patched");
 
