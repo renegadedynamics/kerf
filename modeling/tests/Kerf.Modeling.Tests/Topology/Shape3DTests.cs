@@ -100,10 +100,10 @@ public class FilletFailuresTests
     {
         // Failures not traced to a selected contour keep the plain message
         var cube = Box(10, 10, 10);
-        // The only faulty stripe here lies past NbContours() and has no spine
+        // Every second edge at 0.5, which this was, is built now (kernel decision 95102)
         var notched = (IShape3D)(Box(20, 20, 12) - Placement.Translation(7, 7, 4) * Box(12, 12, 12));
         var (shape, radius, edges, text) = notchedCase
-            ? (notched, 0.5, notched.Edges().Where((_, i) => i % 2 == 0).ToList(), "0.5")
+            ? (notched, 2.0, notched.Edges().Where((_, i) => i % 3 == 0).ToList(), "2")
             : ((IShape3D)cube, 6.0, cube.Edges().ToList(), "6");
         var failed = Failures.Try(() => shape.FilletedOrThrow(radius, edges));
         if (notchedCase)

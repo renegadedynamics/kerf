@@ -1627,7 +1627,8 @@ public partial class Part : ModelShape
 
     /// <summary>
     /// The most a fillet's radius on <paramref name="edges"/> can be, from their geometry, without trying (the kernel's
-    /// <c>FilletRadiusBound</c>, on the part's shape): no fillet fits above it, though other things can stop one sooner. Null
+    /// <c>FilletRadiusBound</c>, on the part's shape): no fillet above it fits on the faces beside the edges (a larger one is
+    /// refused, or built past a face's end with the warning <c>fillet.past-face-end</c>), and other things can stop one sooner. Null
     /// if the edges say nothing. <see cref="Shape3DExtensions.FindMaximumFilletRadius"/> finds the largest that builds.
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="edges"/> is null.</exception>
@@ -1653,8 +1654,10 @@ public partial class Part : ModelShape
 
     /// <summary>
     /// The most one chamfer length on both faces of <paramref name="edges"/> can be, from their geometry, without trying (the
-    /// kernel's <c>ChamferDistanceBound</c>, on the part's shape). Null if the edges say nothing.
-    /// <see cref="Shape3DExtensions.FindMaximumChamferDistance"/> finds the largest that builds.
+    /// kernel's <c>ChamferDistanceBound</c>, on the part's shape). No chamfer longer than this fits on the faces beside the edges: a
+    /// longer one is refused, or built past a face's end with the warning <c>fillet.past-face-end</c>. It is an upper bound, not a
+    /// length known to build: other things can stop a shorter one, and an edge or face that isn't judged sets no bound. Null if the
+    /// edges say nothing. <see cref="Shape3DExtensions.FindMaximumChamferDistance"/> finds a length that builds.
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="edges"/> is null.</exception>
     /// <exception cref="ArgumentException">No edges are given.</exception>

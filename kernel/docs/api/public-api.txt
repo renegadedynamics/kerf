@@ -1831,6 +1831,7 @@ public static class Kerf.Construction.ConstructionDiagnostics
   public static DiagnosticCode DisconnectedShell { get; }
   public static DiagnosticCode EmptyShell { get; }
   public static DiagnosticCode EmptyWire { get; }
+  public static DiagnosticCode ExtendFailed { get; }
   public static DiagnosticCode Failed { get; }
   public static DiagnosticCode FillFailed { get; }
   public static DiagnosticCode FillIllConditioned { get; }
@@ -1877,6 +1878,7 @@ public static class Kerf.Construction.ConstructionDiagnostics
   public static DiagnosticCode SweptWithFrenet { get; }
   public static DiagnosticCode ToleranceGrown { get; }
   public static DiagnosticCode TransformFailed { get; }
+  public static DiagnosticCode UntrimFailed { get; }
   public static DiagnosticCode WireNotConnected { get; }
 public sealed record Kerf.Construction.ExtrudeOptions : IEquatable<ExtrudeOptions>
   public ExtrudeOptions()
@@ -2002,6 +2004,9 @@ public sealed record Kerf.Construction.SphereOptions : IEquatable<SphereOptions>
   public Angle MinLatitude { get; init; }
   public Angle SweepAngle { get; init; }
   public static SphereOptions Default { get; }
+public static class Kerf.Construction.SurfaceExtend
+  public static Result<ShapeWithHistory<Shape>> ExtendSheet(Shape sheet, Edge edge, double distance)
+  public static Result<ShapeWithHistory<Shape>> UntrimFace(Shape shape, Face face, IEnumerable<Edge>? holes = default)
 public enum Kerf.Construction.SurfaceFoldOutcome
   Proved = 0
   Folds = 1
@@ -2414,10 +2419,14 @@ public sealed record Kerf.Features.ExtrudeUntilOptions : IEquatable<ExtrudeUntil
   public bool CheckResult { get; init; }
   public bool ModifySketchFace { get; init; }
   public double Height { get; init; }
+public static class Kerf.Features.FaceSplits
+  public static Result<ShapeWithHistory<Shape>> SplitFaces(Shape shape, IEnumerable<Face> faces, Shape by)
 public static class Kerf.Features.FeatureDiagnostics
   public static DiagnosticCode DraftFaceFailed { get; }
+  public static DiagnosticCode FaceNotSplit { get; }
   public static DiagnosticCode Failed { get; }
   public static DiagnosticCode HistoryIncomplete { get; }
+  public static DiagnosticCode NotSplit { get; }
   public static DiagnosticCode Unverified { get; }
 public static class Kerf.Features.FeatureOperations
   public static Result<ShapeWithHistory<Shape>> Draft<TShape>(this TShape shape, IEnumerable<(Face Face, Angle Angle)> faces, Direction3D pullDirection, in Plane3D neutralPlane) where TShape : struct, IShape<TShape>
@@ -2475,11 +2484,14 @@ public static class Kerf.Fillets.FilletDiagnostics
   public static DiagnosticCode NotRounded { get; }
   public static DiagnosticCode OffDistance { get; }
   public static DiagnosticCode OffRound { get; }
+  public static DiagnosticCode PastArcEnd { get; }
   public static DiagnosticCode PastEdgeEnd { get; }
   public static DiagnosticCode PastFaceEnd { get; }
   public static DiagnosticCode RadiusChangesAtACorner { get; }
   public static DiagnosticCode ReachesFeature { get; }
+  public static DiagnosticCode RestsOnRim { get; }
   public static DiagnosticCode RoundMeasured { get; }
+  public static DiagnosticCode RunsOn { get; }
   public static DiagnosticCode SelfIntersecting { get; }
   public static DiagnosticCode SizeNotComputed { get; }
   public static DiagnosticCode TangencyError { get; }

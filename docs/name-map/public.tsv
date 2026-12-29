@@ -114,6 +114,7 @@ Kerf.Construction.ConstructionDiagnostics.DifferentPointsOnClosedCurve			diagnos
 Kerf.Construction.ConstructionDiagnostics.DisconnectedShell			diagnostic	R1: new property for the inline code construction.disconnected-shell
 Kerf.Construction.ConstructionDiagnostics.EmptyShell			diagnostic	R1: new property for the inline code construction.empty-shell
 Kerf.Construction.ConstructionDiagnostics.EmptyWire			diagnostic	R1: new property for the inline code construction.empty-wire
+Kerf.Construction.ConstructionDiagnostics.ExtendFailed			diagnostic	code construction.extend-failed; decision 89502
 Kerf.Construction.ConstructionDiagnostics.Failed			diagnostic	code construction.failed; was Kerf.Construction.Primitives.Failed
 Kerf.Construction.ConstructionDiagnostics.FillFailed			diagnostic	code construction.fill-failed; was Kerf.Construction.Surfaces.FillFailed
 Kerf.Construction.ConstructionDiagnostics.FillIllConditioned			diagnostic	code construction.fill-ill-conditioned: a fill whose regularised plate misses its constraints past the tolerance
@@ -160,6 +161,7 @@ Kerf.Construction.ConstructionDiagnostics.SweptWithDiscrete			diagnostic	code co
 Kerf.Construction.ConstructionDiagnostics.SweptWithFrenet			diagnostic	code construction.swept-with-frenet; was Kerf.Construction.Sweeps.SweptWithFrenet
 Kerf.Construction.ConstructionDiagnostics.ToleranceGrown			diagnostic	code construction.tolerance-grown; new in 0.13.0 (decision 3602)
 Kerf.Construction.ConstructionDiagnostics.TransformFailed			diagnostic	code construction.transform-failed; was Kerf.Construction.ShapeTransforms.TransformFailed
+Kerf.Construction.ConstructionDiagnostics.UntrimFailed			diagnostic	code construction.untrim-failed; decision 89503
 Kerf.Construction.ConstructionDiagnostics.WireNotConnected			diagnostic	code construction.wire-not-connected; R1: new property for the inline code construction.disconnected-wire
 Kerf.Construction.ExtrudeOptions			type	
 Kerf.Construction.ExtrudeOptions.CheckResult			member	
@@ -283,6 +285,9 @@ Kerf.Construction.SphereOptions.MaxLatitude			member
 Kerf.Construction.SphereOptions.MinLatitude			member	
 Kerf.Construction.SphereOptions.SweepAngle			member	was Kerf.Construction.SphereOptions.Angle
 Kerf.Construction.SphereOptions.ToString			member	to fill
+Kerf.Construction.SurfaceExtend			type	decisions 89502 and 89503
+Kerf.Construction.SurfaceExtend.ExtendSheet			member	decision 89502
+Kerf.Construction.SurfaceExtend.UntrimFace			member	decision 89503
 Kerf.Construction.SurfaceFoldOutcome			enum	new in 0.13.0 (decision 3624)
 Kerf.Construction.SurfaceFoldOutcome.CrossesItself			enum-member	new in 0.13.0 (decision 3624)
 Kerf.Construction.SurfaceFoldOutcome.Folds			enum-member	new in 0.13.0 (decision 3624)
@@ -1012,10 +1017,14 @@ Kerf.Features.ExtrudeUntilOptions.Height			member
 Kerf.Features.ExtrudeUntilOptions.ModifySketchFace			member	
 Kerf.Features.ExtrudeUntilOptions.ToString			member	to fill
 Kerf.Features.ExtrudeUntilOptions.Until			member	
+Kerf.Features.FaceSplits			type	decision 89501
+Kerf.Features.FaceSplits.SplitFaces			member	decision 89501
 Kerf.Features.FeatureDiagnostics			type	
 Kerf.Features.FeatureDiagnostics.DraftFaceFailed			diagnostic	code feature.draft-face-failed; was Kerf.Features.FeatureOperations.DraftFaceFailed
+Kerf.Features.FeatureDiagnostics.FaceNotSplit			diagnostic	code feature.face-not-split; decision 89501
 Kerf.Features.FeatureDiagnostics.Failed			diagnostic	code feature.failed; was Kerf.Features.FeatureOperations.Failed
 Kerf.Features.FeatureDiagnostics.HistoryIncomplete			diagnostic	code feature.history-incomplete; to fill
+Kerf.Features.FeatureDiagnostics.NotSplit			diagnostic	code feature.not-split; decision 89501
 Kerf.Features.FeatureDiagnostics.Unverified			diagnostic	code feature.unverified
 Kerf.Features.FeatureOperations			type	
 Kerf.Features.FeatureOperations.Draft			member	
@@ -1103,11 +1112,14 @@ Kerf.Fillets.FilletDiagnostics.NotPlanar	ChFi2d_NotPlanar		diagnostic	code fille
 Kerf.Fillets.FilletDiagnostics.NotRounded			diagnostic	code fillet.not-rounded; was Kerf.Fillets.FilletOperations.NotRounded
 Kerf.Fillets.FilletDiagnostics.OffDistance			diagnostic	code fillet.off-distance; new in 0.13.0 (decision 3456)
 Kerf.Fillets.FilletDiagnostics.OffRound			diagnostic	code fillet.off-round; new in 0.12.0 (decision 3180)
+Kerf.Fillets.FilletDiagnostics.PastArcEnd			diagnostic	code fillet.past-arc-end; new in 0.14.0 (decision 95501)
 Kerf.Fillets.FilletDiagnostics.PastEdgeEnd			diagnostic	code fillet.past-edge-end; new in 0.14.0 (lanes CHE and VRF, decisions 87802 and 81121)
 Kerf.Fillets.FilletDiagnostics.PastFaceEnd			diagnostic	code fillet.past-face-end; new in 0.12.0 (lane FF round 2, decision 3187)
 Kerf.Fillets.FilletDiagnostics.RadiusChangesAtACorner			diagnostic	R1: new property for the inline code fillet.radius-changes-at-a-corner
 Kerf.Fillets.FilletDiagnostics.ReachesFeature			diagnostic	code fillet.reaches-feature; new in 0.14.0 (decision 86101)
+Kerf.Fillets.FilletDiagnostics.RestsOnRim			diagnostic	code fillet.rests-on-rim; new in 0.14.0 (decision 95007)
 Kerf.Fillets.FilletDiagnostics.RoundMeasured			diagnostic	code fillet.round-measured; new in 0.14.0 (decision 81106)
+Kerf.Fillets.FilletDiagnostics.RunsOn			diagnostic	code fillet.runs-on; new in 0.14.0 (decision 95006)
 Kerf.Fillets.FilletDiagnostics.SelfIntersecting			diagnostic	code fillet.self-intersecting; was Kerf.Fillets.FilletOperations.SelfIntersecting
 Kerf.Fillets.FilletDiagnostics.SizeNotComputed			diagnostic	code fillet.size-not-computed; to fill
 Kerf.Fillets.FilletDiagnostics.TangencyError	ChFi2d_TangencyError		diagnostic	code fillet.tangency-error; R1: new property for the 2D status's code, built from its name before
@@ -4554,6 +4566,7 @@ Kerf.Modeling.ModelingDiagnostics.ExtentNotReached		limit_not_reached	diagnostic
 Kerf.Modeling.ModelingDiagnostics.ExtentSampled			diagnostic	code modeling.extent-sampled; new in 0.14.0 (decision 87207)
 Kerf.Modeling.ModelingDiagnostics.ExtrudeFailed		extrude_failed	diagnostic	code modeling.extrude-failed; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.FaceFailed		face_failed	diagnostic	code modeling.face-failed; b123d derived (verify)
+Kerf.Modeling.ModelingDiagnostics.FaceNotSplit			diagnostic	code modeling.face-not-split; decision 89501
 Kerf.Modeling.ModelingDiagnostics.FilletFailed		fillet_failed	diagnostic	code modeling.fillet-failed; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.FilletInterrupted		fillet_interrupted	diagnostic	code modeling.fillet-interrupted; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.ForeignSelection		foreign_selection	diagnostic	code modeling.foreign-selection; b123d derived (verify)
@@ -4810,6 +4823,7 @@ Kerf.Modeling.Operations.CutCounterSinkHole		cut_counter_sink_hole	member	b123d 
 Kerf.Modeling.Operations.CutHole		cut_hole	member	b123d derived (verify)
 Kerf.Modeling.Operations.Draft		draft	member	b123d derived (verify)
 Kerf.Modeling.Operations.Enclose			member	decision 3317; options (sewing tolerance) and openings since 0.13.0 (decisions 3611, 3613)
+Kerf.Modeling.Operations.ExtendSheet			member	decision 89502; SolidCore's extend_sheet
 Kerf.Modeling.Operations.Extrude		extrude	member	b123d name-map.md
 Kerf.Modeling.Operations.FillOutline		make_face	member	decision 3041; was MakeFace
 Kerf.Modeling.Operations.Fillet		fillet	member	b123d name-map.md
@@ -4834,11 +4848,13 @@ Kerf.Modeling.Operations.Scale		rotate	member	b123d name-map.md
 Kerf.Modeling.Operations.Section		section	member	b123d derived (verify)
 Kerf.Modeling.Operations.Sew			member	decision 3045; was Shell.MakeSheet; any surface, SheetOptions since 0.13.0 (decision 3614)
 Kerf.Modeling.Operations.Split		split	member	b123d name-map.md
+Kerf.Modeling.Operations.SplitFaces			member	decision 89501; SolidCore's split_faces
 Kerf.Modeling.Operations.SurfaceLoft			member	was Kerf.Modeling.Operations.ControlledSurfaceLoft (decision 3309)
 Kerf.Modeling.Operations.Sweep		sweep	member	b123d name-map.md
 Kerf.Modeling.Operations.TangentChain			member	new in 0.13.0 (decision 3615)
 Kerf.Modeling.Operations.Thicken		thicken	member	b123d name-map.md
 Kerf.Modeling.Operations.Trace		trace	member	b123d derived (verify)
+Kerf.Modeling.Operations.UntrimFace			member	decision 89503; SolidCore's untrim_face
 Kerf.Modeling.Operations.Web			member	new in 0.14.0 (decision 81206)
 Kerf.Modeling.OrientedBoxExtensions			type	to fill
 Kerf.Modeling.OrientedBoxExtensions.get_DistinctCorners			member	to fill

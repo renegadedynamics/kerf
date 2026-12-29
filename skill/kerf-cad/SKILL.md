@@ -107,12 +107,17 @@ Result<BridgeCurve> bridge = BridgeCurve.Make(new BridgeEnd(arc, 1.0), new Bridg
 
 Part block = new Box(40, 40, 10);
 Result<Part> taller = OffsetFaces(block, block.Faces().GroupBy(Axis3D.ZAxis).Last(), 2);   // only the faces given move
+Sketch sheet = new Rectangle(20, 10);
+Result<Sketch> longer = ExtendSheet(sheet, sheet.Edges().OrderBy(Axis3D.XAxis).Last(), 5);     // a free edge moved out along the surface
 ```
 
 - `Patch.Make(edges, new PatchOptions { CurvatureTo = [face, …] })` closes a loop, bending as its neighbours do;
   `TangentTo` asks only for tangency.
 - `ProjectedCurve.Make(curve, [faces])`, `SectionCurve.Make(faceA, faceB)` and `SectionCurve.FromViews(…)` make curves on
   faces, where faces meet, and from two views.
+- `SplitFaces(part, faces, by)` divides faces by curves lying on them or by another shape's faces where they meet (a body that
+  crosses a face and cuts nothing of it is warned of, `modeling.face-not-split`), and
+  `UntrimFace(sheet, face)` fills a face's holes along its surface (`UntrimFace(face)` on a copy of a solid's face).
 - `Openings(faces)` finds the holes left in a set of faces, `Enclose` sews faces into a solid, and `TangentChain(part,
   edge)` follows the smooth run of edges through one.
 
