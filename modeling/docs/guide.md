@@ -2587,8 +2587,8 @@ looseness of the two faces' edges, is the warning `kerf.crossing-undecided`: the
 
 `Assurance.Checks` lists those
 passed, each with a `Note` of what it left out, if anything, and `Assurance.NotChecked` the rest, each an `AssuranceNotChecked` with a `Reason` and a `Kind`: `NotRun` (nobody looked),
-`Undecided` (Kerf looked and couldn't tell) or `NotNeeded` (how the shape was made can't give the fault: a box, a whole
-cylinder, cone, ball or ring, a rectangle, circle or ellipse, and a straight extrusion of one of those three, at sizes from 0.001 to 100,000; and, for `kerf.faces-cross` alone, any other straight extrusion of flat faces, text for one, whose outlines were checked). One that found something is
+`Undecided` (Kerf looked and couldn't tell) or `NotNeeded` (how the shape was made can't give the fault: a box, a wedge,
+a cylinder, cone, ball or ring, whole or swept from 1° to 359°, a rectangle, circle or ellipse, and a straight extrusion of one of those three, at sizes from 0.001 to 100,000; and, for `kerf.faces-cross` alone, any other straight extrusion of flat faces, text for one, whose outlines were checked). One that found something is
 in neither: the part's `Warnings` say it. A rigid move or an even scale keeps its part's lists; a shape no operation made
 (`new Part(solid)`) has all of them `NotRun`, and so has an assembly, which only holds objects that each say their own.
 
