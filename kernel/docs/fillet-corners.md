@@ -84,7 +84,10 @@ That is right only if nothing else of the shape is in what the rounds take or fi
 
 1. no vertex of the shape, but those a chain itself rounds, lies in that chain's region, its boundary counted in, and no contact of
    another chain; and
-2. in the result, no face and no edge that shares no vertex with a round comes within the tolerance of it.
+2. in the result, no face and no edge that shares no vertex with a round comes within the tolerance of it. Most are shown
+   apart by halving both until the balls round the pieces don't meet; only what that can't settle is measured, as measuring a
+   cylinder against a plane well clear of it can take a second. Two rounds on one plane are asked for by their contacts and
+   edges there instead.
 
 A face can enter the region only across a round (2), or across F's band or a wall's, where its edges are in F or the wall (1 or
 2), or lie wholly inside it (1). Then the region is all material, or all empty, and what changes is the closed form above. The

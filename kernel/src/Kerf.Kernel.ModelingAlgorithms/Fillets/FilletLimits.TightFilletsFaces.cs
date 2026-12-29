@@ -373,6 +373,10 @@ internal static partial class FilletLimits
                     continue;
                 }
                 Cancellation.ThrowIfRequested();
+                if (ShownApart(made, part, near))
+                {
+                    continue;
+                }
                 if (!Kerf.Measurement.MeasureOperations.Distance(made, part).TryGetValue(out var distance) || !(distance.Value > near))
                 {
                     return (distance is { Solutions: [var closest, ..] } ? closest.PointOnB : Tool.Pnt(ShapeCasts.Vertex(part.AllVertices()[0]))).Transformed(turned.Inverted().Transform);
@@ -380,6 +384,77 @@ internal static partial class FilletLimits
             }
         }
         return null;
+    }
+
+    /// <summary>Whether two parts are shown to be further apart than the tolerance: each one's surface (its whole range, untrimmed) or curve
+    /// is halved until the balls round the pieces are apart. False says nothing, but that they must be measured.</summary>
+    /// <remarks>Measuring a cylinder against a plane it is well clear of takes up to 2 s, as their nearest points are looked for on the
+    /// whole surfaces; this takes microseconds.</remarks>
+    private static bool ShownApart(Shape one, Shape other, double near)
+    {
+        if (Tile.Of(one) is not { } a || Tile.Of(other) is not { } b)
+        {
+            return false;
+        }
+        var pairs = new Stack<(Tile, Tile)>();
+        pairs.Push((a, b));
+        for (int left = 20000; pairs.TryPop(out (Tile One, Tile Other) pair); left--)
+        {
+            (Tile x, Tile y) = pair;
+            if (x.Middle.DistanceTo(y.Middle) > x.Reach + y.Reach + near)
+            {
+                continue;
+            }
+            if (left == 0 || Math.Max(x.Reach, y.Reach) <= near)
+            {
+                return false;
+            }
+            bool first = x.Reach >= y.Reach;
+            (Tile low, Tile high) = (first ? x : y).Halves();
+            pairs.Push(first ? (low, y) : (x, low));
+            pairs.Push(first ? (high, y) : (x, high));
+        }
+        return true;
+    }
+
+    // A piece of a surface or curve that moves no faster than SpeedU and SpeedV along its parameters, so is within Reach of its middle
+    private readonly record struct Tile(Func<double, double, Point3D> At, double SpeedU, double SpeedV, double U0, double U1, double V0, double V1)
+    {
+        public Point3D Middle { get; } = At((U0 + U1) / 2, (V0 + V1) / 2);
+
+        // A little more than the sum, for the rounding of the parameters and the points
+        public double Reach { get; } = (SpeedU * (U1 - U0) + SpeedV * (V1 - V0)) / 2 * (1 + 1e-9) + 1e-9;
+
+        public (Tile Low, Tile High) Halves()
+        {
+            (double u, double v) = ((U0 + U1) / 2, (V0 + V1) / 2);
+            return SpeedU * (U1 - U0) >= SpeedV * (V1 - V0)
+                ? (new Tile(At, SpeedU, SpeedV, U0, u, V0, V1), new Tile(At, SpeedU, SpeedV, u, U1, V0, V1))
+                : (new Tile(At, SpeedU, SpeedV, U0, U1, V0, v), new Tile(At, SpeedU, SpeedV, U0, U1, v, V1));
+        }
+
+        /// <summary>A whole face or edge; null where its speed isn't known.</summary>
+        public static Tile? Of(Shape part)
+        {
+            if (part.Type == ShapeKind.Edge)
+            {
+                var curve = new EdgeCurveAdaptor((Edge)part);
+                double along = curve.GetType() switch { CurveKind.Line => 1, CurveKind.Circle => curve.Circle().Radius, _ => 0 };
+                return along > 0 ? new Tile((u, _) => curve.Value(u), along, 0, curve.FirstParameter(), curve.LastParameter(), 0, 0) : null;
+            }
+            var face = (Face)part;
+            var surface = new FaceSurfaceAdaptor(face);
+            Kerf.Engine.Topology.Tools.BrepTools.UVBounds(face, out double u0, out double u1, out double v0, out double v1);
+            (double U, double V)? speed = surface.GetType() switch
+            {
+                SurfaceKind.Plane => (1, 1),
+                SurfaceKind.Cylinder => (surface.Cylinder().Radius, 1),
+                SurfaceKind.Sphere => (surface.Sphere().Radius, surface.Sphere().Radius),
+                SurfaceKind.Torus => (surface.Torus().MajorRadius + surface.Torus().MinorRadius, surface.Torus().MinorRadius),
+                _ => null,
+            };
+            return speed is { } fast && double.IsFinite(u0 + u1 + v0 + v1) ? new Tile(surface.Value, fast.U, fast.V, u0, u1, v0, v1) : null;
+        }
     }
 
     // The vertices of the contacts, and the sections of the rounds between them: a quarter of the ball's circle where a round is square to
