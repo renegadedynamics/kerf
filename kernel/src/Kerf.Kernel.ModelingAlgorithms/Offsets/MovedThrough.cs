@@ -892,6 +892,9 @@ internal static class MovedThrough
     // A face whose box is clear of the layer costs a look at its box
     internal static string? Judged(Shape solid, Shape made, IReadOnlyList<(Face Face, Surface To)> moved, Vector3D? pull, List<(Face Face, Point3D At)>? opened = null)
     {
+        // (the result's new faces aren't frozen yet, and each question of one read the face again: half the judge's time on a plain move. Nothing
+        // here changes a face, so what each needs is kept while the judge runs; the answers are the same)
+        using IDisposable? holding = LooseFaces.Holding();
         const double off = 5 * Near, on = 10 * Near;
         var groups = new List<(Surface From, Surface To, List<Face> Faces)>();
         foreach ((Face face, Surface onto) in moved)
