@@ -618,7 +618,15 @@ public static partial class OffsetOperations
             }
             return Result<ShapeWithHistory<Solid>>.Failure([OffsetLimits.PointedRefused(faces[0])]);
         }
-        return Thickened(s, thickness, options, progress, cancellationToken, splitAtApexes: true);
+        Result<ShapeWithHistory<Solid>> made = Thickened(s, thickness, options, progress, cancellationToken, splitAtApexes: true);
+        // A round join can turn a sheet's end back over a wall beside it (decision 88806). Not asked of one face, though it is built as
+        // the halves of a cone: they may stand apart along the cone's seam, wall to wall, as the face's own ends do there
+        if (options.CheckResult && faces.Length > 1 && made.TryGetValue(out ShapeWithHistory<Solid>? whole) && CheckFacesMeet(whole.Shape, cancellationToken) is { } folded)
+        {
+            made = folded.IsError ? Result<ShapeWithHistory<Solid>>.Invalid(whole, folded, made.Diagnostics)
+                : Result<ShapeWithHistory<Solid>>.Success(whole, [.. made.Diagnostics, folded]);
+        }
+        return made;
     }
 
     // The thickening as OCCT builds it, checked. One that isn't valid, or reaches too far, where a face comes to a cone's apex
@@ -638,12 +646,6 @@ public static partial class OffsetOperations
         if (made.IsFailure && bent)
         {
             made = Thickened(s, thickness, options, progress, cancellationToken, splitAtApexes, slightBends: false, out _);
-        }
-        // A round join can turn the sheet's end back over a wall beside it (decision 88806)
-        if (options.CheckResult && made.TryGetValue(out ShapeWithHistory<Solid>? whole) && CheckFacesMeet(whole.Shape, cancellationToken) is { } folded)
-        {
-            made = folded.IsError ? Result<ShapeWithHistory<Solid>>.Invalid(whole, folded, made.Diagnostics)
-                : Result<ShapeWithHistory<Solid>>.Success(whole, [.. made.Diagnostics, folded]);
         }
         return made.TryGetValue(out ShapeWithHistory<Solid>? built) && ToleranceGrown(s, built.Shape, options.Tolerance, "The thickened solid") is { } grown
             ? Result<ShapeWithHistory<Solid>>.Success(built, [.. made.Diagnostics, grown])
