@@ -53,19 +53,22 @@ Between the feet each line has (1 − π/4) R² a unit of length, as ever.
 |---|---|
 | Corners of any turn up to 170°, each with its own radius: those with r ≤ R collapse, each to its own P; those with r > R keep their torus | **Built** |
 | Concave arcs of the outline (a torus of r + R), and sharp convex corners between two lines (a mitre), in a chain that has a tight corner elsewhere | **Built** |
+| Whole circles asked for with the loop, as every edge of a top with holes in it | **Built** |
 | A corner's arc in several edges of one circle, as an import may leave it | **Built**, one face each |
 | Whole loops, open chains that end square on a flat face, and several of either on one face or on several, of tops and floors, each chain of its own radius | **Built**, in one go |
 | r = R within the shape's tolerance, and no corner tighter | ChFi3d's, as the default |
-| A straight wall too short: its length must be more than (R − r) tan(t/2) from each tight corner beside it (R tan(t/2) from a sharp one) | Refused |
+| A straight wall too short: its length must be more than (R − r) tan(t/2) from each tight corner beside it (R tan(t/2) from a sharp one); a wall in several edges counts by the one beside the corner | Refused |
 | Walls drafted or curved, other curves in the outline, a radius that varies, radii that differ along a chain | Refused |
 | A tight corner beside another arc, or at a chain's end | Refused |
 | Another picked edge meeting a chain at a corner or its end (an upright one, say); a sharp re-entrant corner; a chain ending on a slant or on a curved face | Refused |
 | A hole, pocket or boss on the face or a wall that the rounds reach | As any fillet that reaches one (decisions 86101 and 81119): **built** where the part without it is rounded and the feature put back, which is checked; else refused, naming it |
 | Walls no higher than R; a face between two chains with no room for both; anything else of the part in what the rounds take or fill | Refused |
 
-A refusal is the default's, `fillet.too-large` with the most that fits, and says what stopped the collapse. Where no corner is
-tight, the option does nothing at all, and with `Refuse` nothing changes but the refusal's message, which says that `Collapse`
-builds the fillet where it does: it's tried on that shape first.
+A refusal is the default's, `fillet.too-large` with the most that fits, and says what stopped the collapse. The option is asked at
+the one place where the default refuses a radius at a bend, so where the default builds, it does nothing at all. With `Refuse`
+nothing changes but that refusal's message, which says that `Collapse` builds the fillet where it does: the whole fillet is tried
+with it on that shape first. `MeasureRounds` measures nothing on a collapsed fillet: over the corner there is no ball to measure
+against, and its faces are exact.
 
 `FilletRadiusBound`, and Kerf.Modeling's `FindMaximumFilletRadius`, take no options and answer for the default.
 
@@ -78,7 +81,8 @@ was.
 
 That is right only if nothing else of the shape is in what the rounds take or fill. So:
 
-1. no vertex of the shape, but those rounded, lies in that region, its boundary counted in; and
+1. no vertex of the shape, but those a chain itself rounds, lies in that chain's region, its boundary counted in, and no contact of
+   another chain; and
 2. in the result, no face and no edge that shares no vertex with a round comes within the tolerance of it.
 
 A face can enter the region only across a round (2), or across F's band or a wall's, where its edges are in F or the wall (1 or

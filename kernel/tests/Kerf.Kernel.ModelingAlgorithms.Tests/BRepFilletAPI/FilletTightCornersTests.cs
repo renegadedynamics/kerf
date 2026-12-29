@@ -218,6 +218,38 @@ public class FilletTightCornersTests
         }
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(77)]
+    public void Every_edge_of_a_top_with_a_hole_in_it(double turned)
+    {
+        // The rim of a hole, a whole circle with its seam anywhere: r + R on the top, R out of the wall
+        double[] radii = [2, 2, 2, 2];
+        Shape pin = Solid.Cylinder(4, 40, new Frame3D(new Point3D(20, 20, -5), Direction3D.UnitZ, new Direction3D(Math.Cos(turned * Math.PI / 180), Math.Sin(turned * Math.PI / 180), 0))).Value.Shape;
+        double rim = 2 * Math.PI * (9 * 25 * (1 - Math.PI / 4) - 125.0 / 6);
+        Shape drilled = Prism(Rectangle(40, 40), radii, 0, 20).Cut(pin).Value.Shape;
+        Right(drilled, drilled.Fillet(At(drilled, 20), 5, Collapse), -Rounds(Rectangle(40, 40), radii, 5) - rim, 20);
+        Shape posted = Pocket(Rectangle(40, 40), radii).Fuse(pin).Value.Shape;
+        Right(posted, posted.Fillet(At(posted, 5), 5, Collapse), Rounds(Rectangle(40, 40), radii, 5) + rim);
+    }
+
+    [Fact]
+    public void A_lip_too_thin_for_the_rounds_of_its_two_rims_is_refused()
+    {
+        // 8 thick between corners of 2 outside and 1 inside: rounds of 3 and 4 pass each other nowhere, of 5 and 4 they do
+        double[] outer = [2, 2, 2, 2], inner = [1, 1, 1, 1];
+        (double X, double Y)[] hole = [(8, 8), (52, 8), (52, 42), (8, 42)];
+        Shape tray = Prism(Rectangle(60, 50), outer, 0, 20).Cut(Prism(hole, inner, 8, 40)).Value.Shape;
+        bool Inside(Edge e) => e.AllVertices().All(static v => v.Point.X > 7 && v.Point.X < 53 && v.Point.Y > 7 && v.Point.Y < 43);
+        Edge[] rims = At(tray, 20);
+        EdgeFillet[] Asked(double r) => [.. rims.Select(e => new EdgeFillet(e, Inside(e) ? 4 : r))];
+        double kept = 1 - Math.PI / 4;
+        double rim = 2 * (42 + 32) * 16 * kept + 2 * Math.PI * (5 * 16 * kept - 64.0 / 6);
+        Right(tray, tray.Fillet(Asked(3), Collapse), -Rounds(Rectangle(60, 50), outer, 3) - rim);
+        Assert.False(tray.Fillet(Asked(5), Collapse).IsSuccess);
+        Assert.False(tray.Fillet(Asked(9), Collapse).IsSuccess);
+    }
+
     [Fact]
     public void Top_and_bottom_at_once_and_each_with_its_own_radius()
     {
