@@ -489,7 +489,7 @@ internal static partial class FilletLimits
         private static Point3D Middle(in Point3D low, in Point3D high) => new((low.X + high.X) / 2, (low.Y + high.Y) / 2, (low.Z + high.Z) / 2);
 
         // Each face with its outward normal
-        private static List<(Vector3D Normal, List<Vector3D> Polygon)>? Clip(IReadOnlyList<HalfSpace> planes, in Point3D low, in Point3D high)
+        public static List<(Vector3D Normal, List<Vector3D> Polygon)>? Clip(IReadOnlyList<HalfSpace> planes, in Point3D low, in Point3D high)
         {
             double size = Math.Max(low.DistanceTo(high), 1e-9);
             double eps = 1e-12 * size;
