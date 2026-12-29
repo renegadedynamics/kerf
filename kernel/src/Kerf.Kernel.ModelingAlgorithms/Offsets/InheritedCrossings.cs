@@ -50,21 +50,20 @@ internal sealed class InheritedCrossings
     private const int MostWork = 200_000, WorkOfOne = 1, WorkOfSearch = 200;
 
     private readonly Input[] _inputs;
-    private readonly List<List<Shape>> _bodies;
+    private List<List<Shape>>? _ownBodies;
     private readonly Dictionary<(int Body, int Input), List<Map>> _maps = [];
     private int _work;
     private readonly Shape _result;
     private Input? _now;
 
     // Which bodies of the inputs have a face on each surface: a face an operation cuts keeps its surface
-    private readonly Dictionary<Surface, HashSet<int>> _surfaces = new(ReferenceEqualityComparer.Instance);
+    private Dictionary<Surface, HashSet<int>>? _ownSurfaces;
 
     private readonly CancellationToken _cancellationToken;
 
     internal InheritedCrossings(Shape result, IReadOnlyList<Shape> inputs, CancellationToken cancellationToken = default)
     {
         (_result, _cancellationToken) = (result, cancellationToken);
-        _bodies = Bodies(result, out _);
         _inputs = [.. inputs.Select(static i => new Input(i))];
         // Each face of an input, and which body of which input it is of
         int body = 0;
@@ -73,21 +72,49 @@ internal sealed class InheritedCrossings
             input.First = body;
             foreach (List<Shape> faces in input.Bodies)
             {
+                int[] itsOwn = [body];
                 foreach (Shape face in faces)
                 {
-                    if (Tool.Surface((Face)face, out _) is { } surface)
+                    if (!Given.TryAdd(face, (itsOwn, !input.Solid)))
                     {
-                        if (!_surfaces.TryGetValue(surface, out HashSet<int>? holders))
-                        {
-                            _surfaces[surface] = holders = [];
-                        }
-                        holders.Add(body);
+                        (int[] had, bool loose) = Given[face];
+                        Given[face] = ([.. had, body], !input.Solid && loose);
                     }
-                    Given.TryGetValue(face, out (int[] Bodies, bool Loose) had);
-                    Given[face] = ([.. had.Bodies ?? [], body], !input.Solid && (had.Bodies is null || had.Loose));
                 }
                 body++;
             }
+        }
+    }
+
+    // Only a crossing asks for these
+    private List<List<Shape>> ResultBodies => _ownBodies ??= Bodies(_result, out _);
+
+    private Dictionary<Surface, HashSet<int>> Surfaces
+    {
+        get
+        {
+            if (_ownSurfaces is null)
+            {
+                _ownSurfaces = new(ReferenceEqualityComparer.Instance);
+                foreach (Input input in _inputs)
+                {
+                    for (int i = 0; i < input.Bodies.Count; i++)
+                    {
+                        foreach (Shape face in input.Bodies[i])
+                        {
+                            if (Tool.Surface((Face)face, out _) is { } surface)
+                            {
+                                if (!_ownSurfaces.TryGetValue(surface, out HashSet<int>? holders))
+                                {
+                                    _ownSurfaces[surface] = holders = [];
+                                }
+                                holders.Add(input.First + i);
+                            }
+                        }
+                    }
+                }
+            }
+            return _ownSurfaces;
         }
     }
 
@@ -323,7 +350,7 @@ internal sealed class InheritedCrossings
         HashSet<int>? from = null;
         foreach (Shape face in new[] { a, b })
         {
-            if (Tool.Surface((Face)face, out _) is { } surface && _surfaces.TryGetValue(surface, out HashSet<int>? holders))
+            if (Tool.Surface((Face)face, out _) is { } surface && Surfaces.TryGetValue(surface, out HashSet<int>? holders))
             {
                 (from ??= []).UnionWith(holders);
             }
@@ -338,9 +365,9 @@ internal sealed class InheritedCrossings
     private List<Map> Maps(Shape a, Shape b, int input)
     {
         var maps = new List<Map> { Map.Of(new Transform3D()) };
-        for (int i = 0; i < _bodies.Count; i++)
+        for (int i = 0; i < ResultBodies.Count; i++)
         {
-            if (_bodies[i].Exists(f => f.IsSame(a)) || _bodies[i].Exists(f => f.IsSame(b)))
+            if (ResultBodies[i].Exists(f => f.IsSame(a)) || ResultBodies[i].Exists(f => f.IsSame(b)))
             {
                 maps.AddRange(MapsOf(i, input));
             }
@@ -365,7 +392,7 @@ internal sealed class InheritedCrossings
             places.Add(face);
         }
         var seen = new HashSet<Placement> { Placement.Identity };
-        foreach (Shape face in _bodies[body])
+        foreach (Shape face in ResultBodies[body])
         {
             if (at.TryGetValue(face.TShape()!, out List<Shape>? places))
             {
@@ -381,7 +408,7 @@ internal sealed class InheritedCrossings
         }
         foreach (List<Shape> theirs in _inputs[input].Bodies)
         {
-            if (theirs.Count == _bodies[body].Count && Between(_bodies[body], theirs) is { } map)
+            if (theirs.Count == ResultBodies[body].Count && Between(ResultBodies[body], theirs) is { } map)
             {
                 maps.Add(map);
             }
@@ -394,7 +421,7 @@ internal sealed class InheritedCrossings
     private IEnumerable<(int Input, int Body, int A, int B)> Fellows(Shape a, Shape b)
     {
         HashSet<int>? from = From(a, b);
-        foreach (List<Shape> own in _bodies)
+        foreach (List<Shape> own in ResultBodies)
         {
             int i = own.FindIndex(f => f.IsSame(a)), j = own.FindIndex(f => f.IsSame(b));
             for (int input = 0; i >= 0 && j >= 0 && input < _inputs.Length; input++)
@@ -607,7 +634,7 @@ internal sealed class InheritedCrossings
     // Whether one of two faces of the result is a face of an input still, in its place, and the operation made the other, where the input's other is gone
     private bool Became(Shape a, Shape b, Shape kept, Shape gone, in Map map, double size)
     {
-        if (Tool.Surface((Face)gone, out _) is not { } surface || _bodies.Exists(body => body.Exists(f => ReferenceEquals(Tool.Surface((Face)f, out _), surface))))
+        if (Tool.Surface((Face)gone, out _) is not { } surface || ResultBodies.Exists(body => body.Exists(f => ReferenceEquals(Tool.Surface((Face)f, out _), surface))))
         {
             return false;
         }
@@ -678,7 +705,7 @@ internal sealed class InheritedCrossings
             return true;
         }
         _now ??= new Input(_result);
-        return !Crosses(_now, [_bodies.FindIndex(own => own.Exists(f => f.IsSame(a)))], at, n, m, SamePlace * size, size, true, null);
+        return !Crosses(_now, [ResultBodies.FindIndex(own => own.Exists(f => f.IsSame(a)))], at, n, m, SamePlace * size, size, true, null);
     }
 
     // Whether two faces lie on the surfaces of two others, and as they do to each other: a move of the one alone keeps its surface and changes how they cross

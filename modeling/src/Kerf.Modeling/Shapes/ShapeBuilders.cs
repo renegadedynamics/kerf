@@ -46,9 +46,46 @@ internal static class ShapeBuilders
         return made;
     }
 
-    /// <summary>As <see cref="Plainly{T}(T, string, ReadOnlySpan{double})"/>, where it is <paramref name="whole"/>.</summary>
-    internal static T Plainly<T>(this T made, string what, bool whole, params ReadOnlySpan<double> sizes) =>
-        whole ? made.Plainly(what, sizes) : made;
+    /// <summary>As <see cref="Plainly{T}(T, string, ReadOnlySpan{double})"/>, where it is <paramref name="plain"/>.</summary>
+    internal static T Plainly<T>(this T made, string what, bool plain, params ReadOnlySpan<double> sizes) =>
+        plain ? made.Plainly(what, sizes) : made;
+
+    /// <summary>
+    /// How much of a turn a primitive swept about its axis is, for <see cref="Plainly{T}(T, string, bool, ReadOnlySpan{double})"/>: 1 for a whole one, or else
+    /// the least of 1 and the angle, in radians, between its two ends, on either side of the axis; 0 where that is under a degree. The ends are flat and
+    /// meet in the axis alone, or, where it isn't theirs (a ring's), nowhere, so they give no other two faces to go through each other; times the
+    /// least distance from the axis, it says how far apart they stand.
+    /// </summary>
+    internal static double Spread(Angle? sweep)
+    {
+        double turn = sweep?.Degrees ?? 360;
+        return IsWhole(sweep) ? 1 : turn is >= 1 and <= 359 ? Math.Min(1, Math.Min(turn, 360 - turn) * Constants.DegToRad) : 0;
+    }
+
+    /// <summary>Whether a primitive is swept all the way round its axis.</summary>
+    internal static bool IsWhole(Angle? sweep) => sweep is null or { Degrees: 360 };
+
+    /// <summary>
+    /// The same of a ball of radius 1 cut off level at two latitudes, in degrees: the least of its cuts' radii and its height, or 0 where one is within a degree of
+    /// a pole. A cut is flat and square to the axis, so two are apart, and each meets the ball in its own circle.
+    /// </summary>
+    internal static double Between(double least, double most)
+    {
+        if (!(least is -90 or >= -89 && most is 90 or <= 89 && most > least))
+            return 0;
+        double height = Math.Sin(most * Constants.DegToRad) - Math.Sin(least * Constants.DegToRad);
+        return Math.Min(Math.Min(1, height), Math.Min(least == -90 ? 1 : Math.Cos(least * Constants.DegToRad), most == 90 ? 1 : Math.Cos(most * Constants.DegToRad)));
+    }
+
+    /// <summary>
+    /// Whether a wedge is right by construction along one of its two ways, for <see cref="Plainly{T}(T, string, bool, ReadOnlySpan{double})"/>:
+    /// <paramref name="size"/> at its foot, from <paramref name="least"/> to <paramref name="most"/> at its top, <paramref name="height"/> above. It is
+    /// the hull of two level rectangles, so each of its faces is flat (two of its edges are parallel) and has the rest of it on one side: no two go through each
+    /// other. None may lean past ten to one, nor two meet in a ridge sharper than one in a hundred, so that they part at once from the edge they share.
+    /// </summary>
+    internal static bool OrdinaryWedge(double size, double least, double most, double height) =>
+        (most - least >= LeastSize || most == least && size >= 0.01 * height)
+        && Math.Abs(least) <= 10 * height && Math.Abs(size - most) <= 10 * height && Math.Max(Math.Abs(least), Math.Abs(most)) <= MostSize;
 
     // Before D3, the public Edge.MakeLine
     /// <summary>A line between two points.</summary>
