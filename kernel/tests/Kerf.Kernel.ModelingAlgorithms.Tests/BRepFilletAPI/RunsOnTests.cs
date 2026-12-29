@@ -175,4 +175,126 @@ public class RunsOnTests
         Assert.True(made.IsSuccess, made.IsSuccess ? "" : made.Error!.Message);
         Assert.Empty(made.Diagnostics);
     }
+
+    // A shaft of radius 10 with a keyway 6 wide in its side, flat floored or round, and a post in the keyway or another keyway across from it
+    private static Shape Shaft(double deep, bool round, string and = "")
+    {
+        double x = 10 - deep;
+        Shape shaft = Solid.Cylinder(10, 30, new Frame3D(new Point3D(0, 0, 0), Direction3D.UnitZ, Direction3D.UnitX.Reversed())).Value.Shape;
+        Shape key = shaft.Cut(Solid.Box(new Point3D(round ? x + 3 : x, -3, -1), new Point3D(20, 3, 31)).Value.Shape).Value.Shape;
+        key = round ? key.Cut(Solid.Cylinder(3, 32, new Frame3D(new Point3D(x + 3, 0, -1), Direction3D.UnitZ, Direction3D.UnitX)).Value.Shape).Value.Shape : key;
+        return and switch
+        {
+            "post" => key.Fuse(Solid.Box(new Point3D(5, -0.5, 0), new Point3D(9, 0.5, 30)).Value.Shape).Value.Shape,
+            "another" => key.Cut(Solid.Box(new Point3D(-20, -3, -1), new Point3D(-x, 3, 31)).Value.Shape).Value.Shape,
+            _ => key,
+        };
+    }
+
+    private static Edge[] Rim(Shape shaft) => [.. shaft.AllEdges().Where(static e => new EdgeCurveAdaptor(e) is var c && Enumerable.Range(0, 5)
+        .Select(i => c.Value(c.FirstParameter() + (c.LastParameter() - c.FirstParameter()) * i / 4)).All(static p => Math.Abs(p.Z - 30) + Math.Abs(Math.Sqrt(p.X * p.X + p.Y * p.Y) - 10) < 1e-6))];
+
+    // The rim is asked for on both sides of the keyway, so what is taken of its walls and floor is not past an end (decision 95009): the same as blending the whole
+    // rim and cutting the keyway afterwards
+    [Theory]
+    [InlineData(false, 3.5, false, 3)]
+    [InlineData(false, 3.5, false, 3.4)]
+    [InlineData(true, 3.5, false, 3)]
+    [InlineData(true, 3.5, false, 3.4)]
+    [InlineData(false, 3.5, true, 1.75)]
+    [InlineData(true, 3.5, true, 1.75)]
+    [InlineData(false, 3.5, true, 3.4)]
+    [InlineData(true, 3.5, true, 3.4)]
+    public void A_rim_with_a_keyway_across_it_says_nothing(bool chamfer, double deep, bool round, double size)
+    {
+        Shape shaft = Shaft(deep, round);
+        Result<ShapeWithHistory<Shape>> made = chamfer ? shaft.Chamfer(Rim(shaft), size) : shaft.Fillet(Rim(shaft), size);
+        Assert.True(made.IsSuccess, made.IsSuccess ? "" : made.Error!.Message);
+        Assert.DoesNotContain(made.Diagnostics, static d => d.Code == FilletDiagnostics.PastEdgeEnd);
+        // Of the shaft without the keyway the blend's ring, less its part over the keyway: by the section turned, out to where the keyway starts at each angle
+        double taken = 0;
+        const int steps = 1500;
+        for (int i = 0; i < steps; i++)
+        {
+            double d = size * (i + 0.5) / steps, r = 10 - size + d, high = chamfer ? d : size - Math.Sqrt(size * size - d * d);
+            double half = r <= 10 - deep ? 0 : round && r < ReachesWall(deep) ? Math.Acos(Math.Clamp((r * r + (13 - deep) * (13 - deep) - 9) / (2 * r * (13 - deep)), -1, 1))
+                : Math.Min(Math.Asin(Math.Min(1, 3 / r)), Math.Acos(Math.Min(1, (10 - deep) / r)));
+            taken += high * r * (2 * Math.PI - 2 * half) * size / steps;
+        }
+        Assert.Equal(taken, Volume(shaft) - Volume(made.Value.Shape), 1e-3 * taken);
+
+        static double ReachesWall(double deep) => Math.Sqrt((13 - deep) * (13 - deep) + 9);
+    }
+
+    // Nor where only one of two arcs is, whose other end is at a keyway too
+    [Theory]
+    [InlineData(false, 3)]
+    [InlineData(false, 3.4)]
+    [InlineData(true, 3)]
+    [InlineData(true, 3.4)]
+    public void One_arc_between_two_keyways_says_nothing(bool chamfer, double size)
+    {
+        Shape shaft = Shaft(3.5, false, "another");
+        Edge[] rim = Rim(shaft);
+        Assert.Equal(2, rim.Length);
+        Result<ShapeWithHistory<Shape>> one = chamfer ? shaft.Chamfer([rim[0]], size) : shaft.Fillet([rim[0]], size), both = chamfer ? shaft.Chamfer(rim, size) : shaft.Fillet(rim, size);
+        Assert.DoesNotContain(one.Diagnostics.Concat(both.Diagnostics), static d => d.Code == FilletDiagnostics.PastEdgeEnd);
+        Assert.Equal((Volume(shaft) - Volume(both.Value.Shape)) / 2, Volume(shaft) - Volume(one.Value.Shape), 1e-4);
+    }
+
+    // Deeper than the keyways the blend of one arc would go on behind them into the other: refused or said
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void One_arc_blended_past_the_keyways_depth_is_not_silent(bool chamfer)
+    {
+        Shape shaft = Shaft(3.5, false, "another");
+        Result<ShapeWithHistory<Shape>> one = chamfer ? shaft.Chamfer([Rim(shaft)[0]], 4) : shaft.Fillet([Rim(shaft)[0]], 4);
+        Assert.True(!one.IsSuccess || one.Diagnostics.Any(static d => d.Severity == Severity.Warning), one.IsSuccess ? $"took {Volume(shaft) - Volume(one.Value.Shape):F4}" : "");
+    }
+
+    // A post in the keyway is left as it stands, though it breaks the floor in two
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void A_post_in_the_keyway_changes_nothing(bool chamfer, bool round)
+    {
+        Shape post = Shaft(3.5, round, "post"), key = Shaft(3.5, round);
+        Result<ShapeWithHistory<Shape>> made = Blend(post), without = Blend(key);
+        Assert.True(made.IsSuccess, made.IsSuccess ? "" : made.Error!.Message);
+        Assert.DoesNotContain(made.Diagnostics, static d => d.Code == FilletDiagnostics.PastEdgeEnd);
+        Assert.Equal(Volume(key) - Volume(without.Value.Shape), Volume(post) - Volume(made.Value.Shape), 1e-3);
+
+        Result<ShapeWithHistory<Shape>> Blend(Shape shaft) => chamfer ? shaft.Chamfer(Rim(shaft), 3) : shaft.Fillet(Rim(shaft), 3);
+    }
+
+    // At a slot that stops a little below the rim the arc's end is closed by a patch, and the result is short there: that isn't silenced
+    [Fact]
+    public void A_notch_whose_corner_is_patched_still_says_so()
+    {
+        Shape shaft = Solid.Cylinder(10, 20, new Frame3D(new Point3D(0, 0, 10), Direction3D.UnitZ, Direction3D.UnitX)).Value.Shape
+            .Cut(Solid.Box(new Point3D(-20, 7, 29.5), new Point3D(20, 10.5, 40)).Value.Shape).Value.Shape;
+        Assert.Contains(shaft.Chamfer(Rim(shaft), 2.2).Diagnostics, static d => d.Severity == Severity.Warning);
+    }
+
+    // A round boss through a rib's foot breaks it in two, and a fillet wider than the boss stands out goes round behind it: 27.738 of the edge asked for, or 9.938, and both filled
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_fillet_that_goes_on_past_a_boss_into_the_rest_of_a_foot_says_so(bool longer)
+    {
+        Shape body = Solid.Box(new Point3D(0, 0, 0), new Point3D(60, 40, 6)).Value.Shape.Fuse(Solid.Box(new Point3D(31.6, 0, 6), new Point3D(34.8, 40, 13.9)).Value.Shape).Value.Shape
+            .Fuse(Solid.Cylinder(1.2, 8, new Frame3D(new Point3D(31.3, 28.9, 6), Direction3D.UnitZ, Direction3D.UnitX)).Value.Shape).Value.Shape;
+        Edge[] feet = [.. body.AllEdges().Where(static e => e.AllVertices().ToArray() is { Length: 2 } ends && ends.All(static v => Math.Abs(v.Point.X - 31.6) + Math.Abs(v.Point.Z - 6) < 1e-6)
+            && Math.Abs(ends[0].Point.Y - ends[1].Point.Y) > 5)];
+        Assert.Equal(2, feet.Length);
+        Edge asked = feet.OrderBy(static e => e.AllVertices().Max(static v => v.Point.Y) - e.AllVertices().Min(static v => v.Point.Y)).ToArray()[longer ? 1 : 0];
+        Result<ShapeWithHistory<Shape>> made = body.Fillet([asked], 1.5);
+        Assert.True(made.IsSuccess, made.IsSuccess ? "" : made.Error!.Message);
+        Assert.Contains("fills in the rest of that edge too", Assert.Single(made.Diagnostics, static d => d.Code == FilletDiagnostics.PastEdgeEnd).Message);
+        Assert.Equal(18.18997, Volume(made.Value.Shape) - Volume(body), 1e-3);
+        Assert.DoesNotContain(body.Fillet([asked], 1).Diagnostics, static d => d.Code == FilletDiagnostics.PastEdgeEnd);
+    }
 }

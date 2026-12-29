@@ -23,3 +23,8 @@
 - Where a notch breaks an edge in two and the blend of one piece reaches further in than the notch, it goes on behind it and takes the other piece too. That
   was said at square and slanting notches and is now said at round ones, `fillet.past-edge-end` (kernel decision 95008): the result is much more than the blend of
   the piece asked for, 18.922 for 4.311 in the plainest case. Results are unchanged, but one that would take the whole of a face there is refused.
+
+### Fixed: a false warning on the rim of a shaft with a keyway (lane GAT)
+
+- A fillet or chamfer of a rim with a keyway across it warned `fillet.past-edge-end`, though the result was right: near the keyway's full depth where its floor
+  is flat, and from less than half of it where it is round. It says nothing now (kernel decision 95009).

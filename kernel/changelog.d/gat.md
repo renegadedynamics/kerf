@@ -46,3 +46,7 @@
 - Where a notch breaks an edge in two and the blend of one piece reaches further in than the notch, it goes on behind it and takes the other piece too. That
   was said at square and slanting notches and is now said at round ones, `fillet.past-edge-end` (decision 95008): the result is much more than the blend of
   the piece asked for, 18.922 for 4.311 in the plainest case. Results are unchanged, but one that would take the whole of a face there is refused.
+
+### Fixed: a false warning on a rim with a notch across it (lane GAT)
+
+- `fillet.past-edge-end` was given for a rim with a keyway where the blend reaches the keyway's walls or floor, though the result was right. It isn't now (decision 95009). No result changes.
