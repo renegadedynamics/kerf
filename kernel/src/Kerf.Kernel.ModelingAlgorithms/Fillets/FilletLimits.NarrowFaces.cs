@@ -58,7 +58,8 @@ internal static partial class FilletLimits
     /// <param name="PerDistance">For a chamfer by an angle, the length on that face for each unit of its distance; otherwise nought.</param>
     /// <param name="OnReference">Whether the length is the chamfer's first, on its reference face.</param>
     /// <param name="Both">Whether the face on the edge's other side runs out too, at the same place along it.</param>
-    internal sealed record Narrow(Edge Edge, Face Face, int Spec, double Length, double Limit, Point3D From, Point3D To, Edge? Opposite, string What, bool Walled, double PerDistance, bool OnReference, bool Both);
+    /// <param name="Tolerance">The face's and the edge's.</param>
+    internal sealed record Narrow(Edge Edge, Face Face, int Spec, double Length, double Limit, Point3D From, Point3D To, Edge? Opposite, string What, bool Walled, double PerDistance, bool OnReference, bool Both, double Tolerance);
 
     /// <summary>What the faces beside a chamfer's edges have room for.</summary>
     /// <param name="Narrow">The first chamfer a face is too narrow for, with the most that fits; null where all have room.</param>
@@ -86,9 +87,9 @@ internal static partial class FilletLimits
             FaceStrip strip = found.Strip;
             double asked = strip.Asked;
 
-            // What is made shorter: all of them where one length is asked, and otherwise the one chamfer, by the length its caller gave
+            // What is made shorter: every chamfer asked for by the same lengths or angle as this one, by the length its caller gave
             Func<FaceStrip, double, double> shorter = AllOneLength(specs) ? static (_, length) => length
-                : (s, length) => s.Spec != strip.Spec ? s.Asked
+                : (s, length) => !Alike(specs[s.Spec], specs[strip.Spec]) ? s.Asked
                     : strip.PerDistance != 0 ? length / asked * s.Asked
                     : s.OnReference == strip.OnReference || IsSymmetric(specs[strip.Spec]) ? length : s.Asked;
             List<FaceStrip> held = AllOneLength(specs) ? strips : [.. strips.Where(s => s == strip || s == found.Opposite || shorter(s, 0) != s.Asked)]; // its other length may be too much for its own face
@@ -97,7 +98,7 @@ internal static partial class FilletLimits
             // Given by an angle, what the caller sets is the distance on the reference face
             limit = strip.PerDistance != 0 ? limit / strip.PerDistance : limit;
             var narrow = new Narrow(strip.Chart.EdgeAt((found.From + found.To) / 2), strip.Face, strip.Spec, asked, limit, strip.Chart.OnEdge(found.From), strip.Chart.OnEdge(found.To),
-                                    found.Opposite?.Chart.Edge, FaceSaid(neighbours, strip.Face), found.Walled, strip.PerDistance, strip.OnReference, found.Opposite is null && strips.Any(s => RunsOutBeside(s, found)));
+                                    found.Opposite?.Chart.Edge, FaceSaid(neighbours, strip.Face), found.Walled, strip.PerDistance, strip.OnReference, found.Opposite is null && strips.Any(s => RunsOutBeside(s, found)), strip.Tolerance);
             return new FaceRoom(narrow, walls, strips.Max(static s => s.Asked));
         }
         catch (Exception e) when (ExpectedFailures.Is(e) || Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e))
@@ -120,7 +121,11 @@ internal static partial class FilletLimits
 
     private static bool IsSymmetric(EdgeChamfer spec) => spec.Angle is null && (spec.SecondDistance ?? spec.Distance) == spec.Distance;
 
-    private static bool AllOneLength(EdgeChamfer[] specs) => specs.All(s => IsSymmetric(s) && s.Distance == specs[0].Distance);
+    // Whether two chamfers are asked for by the same lengths, or length and angle
+    private static bool Alike(EdgeChamfer one, EdgeChamfer other) =>
+        one.Distance == other.Distance && one.Angle == other.Angle && (one.SecondDistance ?? one.Distance) == (other.SecondDistance ?? other.Distance);
+
+    internal static bool AllOneLength(EdgeChamfer[] specs) => specs.All(s => IsSymmetric(s) && s.Distance == specs[0].Distance);
 
     /// <summary>The most one length on all these edges can be before a face beside one runs out, where that's less than a bound known already.</summary>
     internal static SizeBound? MostOnFaces(Shape shape, EdgeChamfer[] specs, Face[] referenceFaces, double? known)
@@ -134,7 +139,7 @@ internal static partial class FilletLimits
             && narrow.Limit > Tolerance ? new SizeBound(narrow.Limit, Math.Max(Tolerance, Tool.Tolerance(narrow.Face))) : null;
     }
 
-    /// <summary>The chamfers with the one that a face is too narrow for made as long as fits; null where nothing does.</summary>
+    /// <summary>The chamfers with the one that a face is too narrow for, and those of the same lengths, made as long as fits; null where nothing does.</summary>
     internal static EdgeChamfer[]? AtLimit(EdgeChamfer[] specs, Narrow narrow)
     {
         if (narrow.Limit <= Tolerance)
@@ -146,10 +151,9 @@ internal static partial class FilletLimits
             return [.. specs.Select(s => s with { Distance = narrow.Limit, SecondDistance = null })];
         }
         EdgeChamfer spec = specs[narrow.Spec];
-        EdgeChamfer[] less = [.. specs];
-        less[narrow.Spec] = IsSymmetric(spec) ? spec with { Distance = narrow.Limit, SecondDistance = null }
-            : spec.Angle is not null || narrow.OnReference ? spec with { Distance = narrow.Limit } : spec with { SecondDistance = narrow.Limit };
-        return less;
+        return [.. specs.Select(s => !Alike(s, spec) ? s
+            : IsSymmetric(s) ? s with { Distance = narrow.Limit, SecondDistance = null }
+            : s.Angle is not null || narrow.OnReference ? s with { Distance = narrow.Limit } : s with { SecondDistance = narrow.Limit })];
     }
 
     /// <summary>What a refusal says of a chamfer past a face's end: that the option builds it, or why nothing does.</summary>
@@ -161,18 +165,60 @@ internal static partial class FilletLimits
     /// <summary>Whether a chamfer that went on past a face's end has cut into a closed space inside the part, or taken one whole.</summary>
     internal static bool OpensSpace(Shape part, Shape made) => made.AllShells().Length < part.AllShells().Length;
 
-    /// <summary>The refusal of a chamfer a face is too narrow for. fits: whether the most that fits builds. past: what is said of going on past the face's end.</summary>
-    internal static Diagnostic FaceTooNarrow(Narrow narrow, bool fits, PastFace past)
+    /// <summary>What a refusal says of the most that fits: nothing, as less doesn't build either; the most the face takes; the most another thing leaves, which is less; or a bound,
+    /// where whether it builds isn't known.</summary>
+    internal enum MostSaid
+    {
+        None, OfFace, OfOther, Bound, BoundOfOther,
+    }
+
+    /// <summary>The radius of the tightest arc beside chamfers of one length, which they can't pass; null where there's none, or they aren't of one length or may pass it.</summary>
+    internal static double? TightestArc(Shape shape, EdgeChamfer[] specs, Face[] referenceFaces, ChamferOptions options)
+    {
+        if (!AllOneLength(specs) || options.TightCorners != TightCorners.Refuse)
+        {
+            return null;
+        }
+        try
+        {
+            var chamfer = new MakeChamfer(shape);
+            foreach (EdgeChamfer spec in specs)
+            {
+                chamfer.Add(1, spec.Edge);
+            }
+            IReadOnlyList<Bend> bends = Bends(shape, chamfer, specs, referenceFaces, options);
+            return bends.Count == 0 ? null : Math.Round(bends.Min(static b => b.Radius), 9);
+        }
+        catch (Exception e) when (ExpectedFailures.Is(e) || Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e))
+        {
+            return null; // the trial finds what the arc leaves then
+        }
+    }
+
+    /// <summary>The share of a chamfer's work limit that trying the most that fits may take in all, and how far under it, as a share of it, it is tried.</summary>
+    internal const double TrialShare = 0.01;
+
+    internal const double TrialHair = 1e-5;
+
+    /// <summary>The refusal of a chamfer a face is too narrow for, with the most that fits. past: what is said of going on past the face's end.</summary>
+    internal static Diagnostic FaceTooNarrow(Narrow narrow, MostSaid said, double most, PastFace past)
     {
         (double value, string own) = SizeSaid(narrow);
         Shape[] at = narrow.Opposite is { } other ? [narrow.Edge, other, narrow.Face] : [narrow.Edge, narrow.Face];
         Diagnostic refused = Diagnostic.Error(FilletDiagnostics.TooLarge,
             $"The chamfer with a length of {value:G6} is too large for {Edges([narrow.Edge])}: "
-            + (fits ? $"the most that fits is {narrow.Limit:G12}, where it uses up a face beside the edge." : "a face beside the edge is too narrow for it.") + $"{own} {Where(narrow)} "
+            + said switch
+            {
+                MostSaid.OfFace => $"the most that fits is {most:G12}, where it uses up a face beside the edge.",
+                MostSaid.OfOther => $"a face beside the edge is too narrow for it. The most that fits is {most:G12}, for another reason.",
+                MostSaid.Bound => $"no more than {most:G12} fits, where it uses up a face beside the edge, and that may not build.",
+                MostSaid.BoundOfOther => $"a face beside the edge is too narrow for it. No more than {most:G12} fits, for another reason, and that may not build.",
+                _ => "a face beside the edge is too narrow for it.",
+            } + $"{own} {Where(narrow)} "
             + (past == PastFace.MeetsWhatStands ? $"{nameof(ChamferOptions)}.{nameof(ChamferOptions.NarrowFaces)} doesn't help here: a chamfer isn't built past a concave edge." : past == PastFace.OpensSpace ? "Past it the chamfer would open a closed space inside the part, and isn't built."
                 : $"{nameof(ChamferOptions)}.{nameof(ChamferOptions.NarrowFaces)} = {nameof(NarrowFaceChamfer.Continue)} builds it as if the face went on, where it can."))
             .WithShapes(at);
-        return fits ? refused.WithValue(DiagnosticValue.Limit, narrow.Limit) : refused;
+        return said == MostSaid.None ? refused : refused.WithValue(said is MostSaid.OfFace or MostSaid.OfOther ? DiagnosticValue.Limit : DiagnosticValue.Bound, most);
     }
 
     /// <summary>The most the faces beside these edges take, where a size said to fit them all is more than that; null where they have room for it, or the edges' lengths aren't one.</summary>

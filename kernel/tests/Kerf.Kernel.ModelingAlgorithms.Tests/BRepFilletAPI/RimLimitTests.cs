@@ -212,9 +212,7 @@ public class RimLimitTests
         Shape l = L();
         Edge[] top = TopLoop(l);
         AssertRefused(l.Fillet(top, 8), "3");
-        Diagnostic chamfered = l.Chamfer(top, 8).Error!; // no figure, as a chamfer of 3 doesn't build (below; decision 89624)
-        Assert.Equal(FilletDiagnostics.TooLarge, chamfered.Code);
-        Assert.False(chamfered.TryGetValue(DiagnosticValue.Limit, out _));
+        AssertRefused(l.Chamfer(top, 8), "3"); // though a chamfer of 3 itself doesn't build (below), one just under it does (decision 89624)
         AssertRefused(l.Fillet(top, 3 + 1e-6), "3");
         foreach (double d in new[] { 3 - 1e-9, 3, 3 + 1e-9 })
         {

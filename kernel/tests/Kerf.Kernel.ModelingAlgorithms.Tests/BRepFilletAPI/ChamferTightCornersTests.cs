@@ -234,7 +234,7 @@ public class ChamferTightCornersTests(ITestOutputHelper output)
         Result<ShapeWithHistory<Shape>> made = prism.Chamfer([.. Top(prism, 10).AllEdges()], length, Collapse);
         Assert.False(made.IsSuccess);
         Assert.Equal(FilletDiagnostics.TooLarge, made.Error!.Code);
-        Assert.Contains("too narrow", made.Error.Message, StringComparison.Ordinal);
+        Assert.Contains(length == 3 ? "too narrow" : "the most that fits is 3, where it uses up a face beside the edge", made.Error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -666,7 +666,7 @@ public class ChamferTightCornersTests(ITestOutputHelper output)
             Edge.Line(new Point3D(20, 3, 0), new Point3D(0, 3, 0)).Value,
             Edge.Arc(CircleAt(0, 0, 3), Angle.FromRadians(Math.PI / 2), Angle.FromRadians(3 * Math.PI / 2)).Value,
         ];
-        RefusedFor(Extruded(slot), 3.5, "too narrow");
+        RefusedFor(Extruded(slot), 3.5, "the most that fits is 3, where it uses up a face beside the edge");
     }
 
     [Fact]

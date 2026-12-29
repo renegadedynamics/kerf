@@ -1384,8 +1384,53 @@ public static class FilletOperations
             // Refused as too large for a face, with the most that fits where that builds
             Result<ShapeWithHistory<Shape>> TooNarrow(FilletLimits.Narrow narrow, FilletLimits.PastFace past)
             {
-                bool fits = FilletLimits.AtLimit(given, narrow) is { } less && shape.Chamfer(less, options, null, cancellationToken).IsSuccess;
-                return Result<ShapeWithHistory<Shape>>.Failure([FilletLimits.FaceTooNarrow(narrow, fits, past)]);
+                (FilletLimits.MostSaid said, double most) = MostThatBuilds(narrow);
+                return Result<ShapeWithHistory<Shape>>.Failure([FilletLimits.FaceTooNarrow(narrow, said, most, past)]);
+            }
+
+            // Whether the most a face takes builds, tried a hair under it: at the very size, where a face or a floor is used up to a line, it may fail or go on for minutes.
+            // Where something else stops that one with a size of its own, that is tried too, once. Both share a small part of the work a chamfer may take (decision 3697), counted
+            // and not timed, so what is said doesn't depend on the machine. What isn't known by then is said as no more than a bound, and in a trial itself nothing is tried
+            (FilletLimits.MostSaid Said, double Most) MostThatBuilds(FilletLimits.Narrow narrow)
+            {
+                // The radius of an arc beside the edges is known without a trial
+                double most = Math.Min(narrow.Limit, FilletLimits.TightestArc(solid, given, faces, options) ?? double.PositiveInfinity);
+                (FilletLimits.MostSaid, double) Said(bool builds) => (most == narrow.Limit ? builds ? FilletLimits.MostSaid.OfFace : FilletLimits.MostSaid.Bound
+                    : builds ? FilletLimits.MostSaid.OfOther : FilletLimits.MostSaid.BoundOfOther, most);
+                if (ChamferMeet.TrialInForce.Value is not null)
+                {
+                    return Said(false);
+                }
+                ChamferMeet.TrialInForce.Value = new ChamferMeet.Trial((long)(ChamferMeet.Limit(options) * FilletLimits.TrialShare));
+                try
+                {
+                    for (int trial = 0; trial < 2; trial++)
+                    {
+                        if (FilletLimits.AtLimit(given, narrow with { Limit = most - Math.Max(FilletLimits.TrialHair * most, 10 * narrow.Tolerance) }) is not { } less)
+                        {
+                            return (FilletLimits.MostSaid.None, 0);
+                        }
+                        Result<ShapeWithHistory<Shape>> made = shape.Chamfer(less, options, null, cancellationToken);
+                        if (made.IsSuccess || made.Diagnostics.Any(static d => d.Code == FilletDiagnostics.WorkLimitReached))
+                        {
+                            return Said(made.IsSuccess);
+                        }
+                        if (!(made.Error!.TryGetValue(DiagnosticValue.Limit, out double lesser) || made.Error.TryGetValue(DiagnosticValue.Bound, out lesser)))
+                        {
+                            return (FilletLimits.MostSaid.None, 0);
+                        }
+                        if (!FilletLimits.AllOneLength(given) || !(lesser < most) || !(lesser > 0))
+                        {
+                            break; // another edge's size, say
+                        }
+                        most = lesser;
+                    }
+                    return Said(false);
+                }
+                finally
+                {
+                    ChamferMeet.TrialInForce.Value = null;
+                }
             }
 
             Result<ShapeWithHistory<Shape>> Held(EdgeChamfer[] given, Result<ShapeWithHistory<Shape>> made, bool cut) => !options.CheckResult ? made

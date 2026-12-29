@@ -237,7 +237,7 @@ internal static partial class ChamferMeet
         // The budget is a cancellation joined to the token in force, so that the engine's checks deep inside a step stop
         // there once it is spent, and a caller's own cancellation still stops it, as itself
         CancellationToken caller = Cancellation.Current;
-        using var budget = new Budget(Limit(options));
+        using var budget = new Budget(Math.Min(Limit(options), TrialInForce.Value?.Left ?? long.MaxValue));
         using var joined = CancellationTokenSource.CreateLinkedTokenSource(caller, budget.Token);
         Budget? outer = BudgetInForce.Value;
         BudgetInForce.Value = budget;
@@ -261,6 +261,7 @@ internal static partial class ChamferMeet
         finally
         {
             BudgetInForce.Value = outer;
+            TrialInForce.Value?.Took(budget.Steps);
             s_budgetTrace?.Invoke(budget);
         }
     }
@@ -276,6 +277,19 @@ internal static partial class ChamferMeet
 
     // The steps a construction under these options may take: the budget times the options' scale
     internal static long Limit(ChamferOptions options) => (long)Math.Min(long.MaxValue / 2.0, Math.Ceiling(MostSteps * options.WorkLimitScale));
+
+    /// <summary>The steps left to a trial: what every construction in it takes comes off the one count.</summary>
+    internal sealed class Trial(long steps)
+    {
+        private long _left = steps;
+
+        public long Left => Math.Max(0, Interlocked.Read(ref _left));
+
+        public void Took(long steps) => Interlocked.Add(ref _left, -steps);
+    }
+
+    /// <summary>The trial this flow is in, whose steps the constructions share; null outside one.</summary>
+    internal static readonly AsyncLocal<Trial?> TrialInForce = new();
 
     // The budget of the construction running on this flow, which its looks count (Look)
     private static readonly AsyncLocal<Budget?> BudgetInForce = new();
@@ -293,7 +307,7 @@ internal static partial class ChamferMeet
     {
         spent = null;
         CancellationToken ambient = Cancellation.Current;
-        using var budget = new Budget(Limit(options));
+        using var budget = new Budget(Math.Min(Limit(options), TrialInForce.Value?.Left ?? long.MaxValue));
         using var joined = CancellationTokenSource.CreateLinkedTokenSource(caller, ambient, budget.Token);
         Budget? outer = BudgetInForce.Value;
         BudgetInForce.Value = budget;
@@ -312,6 +326,7 @@ internal static partial class ChamferMeet
         finally
         {
             BudgetInForce.Value = outer;
+            TrialInForce.Value?.Took(budget.Steps);
             s_budgetTrace?.Invoke(budget);
         }
     }

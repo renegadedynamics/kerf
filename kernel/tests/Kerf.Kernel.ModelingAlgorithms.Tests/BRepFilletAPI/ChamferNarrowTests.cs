@@ -823,6 +823,82 @@ public class ChamferNarrowTests
         Assert.Equal(2, refused.Error.TryGetValue(DiagnosticValue.Limit, out double most) ? most : 2, 1e-6);
     }
 
+    // The most that fits is said where a hair under it builds, though it doesn't itself: at the pocket's 3, its depth, the chamfer went on for minutes; at the plates' 5 and the disc's
+    // 4 / tan 60 it fails. The pads' side takes 6, but the arcs of 3 at their corners don't.
+    [Theory]
+    [InlineData("pocket", 3)]
+    [InlineData("holes", 5)]
+    [InlineData("two lengths", 5)]
+    [InlineData("two lengths all round", 5)]
+    [InlineData("rib", 2)]
+    [InlineData("rib by an angle", 2)]
+    [InlineData("six sides by an angle", 5.1106)]
+    [InlineData("disc", 2.309401076758503)]
+    [InlineData("pad", 3)]
+    public void The_most_that_fits_is_said_where_it_builds_only_just_under(string which, double most)
+    {
+        Shape Rounded(double length, double width, double height, double radius)
+        {
+            Shape plate = Block(0, 0, 0, length, width, height);
+            return plate.Fillet([.. plate.AllEdges().Where(static e => e.AllVertices() is [var v, var w] && Math.Abs(v.Point.Z - w.Point.Z) > 1)], radius).Value.Shape;
+        }
+        Face Top(Shape shape, Edge edge) => shape.AllFaces().First(f => f.AllEdges().Any(e => e.IsSame(edge)) && f.AllVertices().All(v => Math.Abs(v.Point.Z - edge.AllVertices()[0].Point.Z) < 1e-6));
+        Shape Rod(double x, double y, double z, double radius, double height) => Solid.Cylinder(radius, height, new Frame3D(new Point3D(x, y, z), new Direction3D(0, 0, 1))).Value.Shape;
+        Shape part;
+        Func<double, EdgeChamfer[]> chamfers;
+        double asked;
+        switch (which)
+        {
+            case "pocket":
+                part = Block(0, 0, 0, 40, 25, 20).Cut(Block(16, 9.5, 17, 27, 21.5, 21)).Value.Shape.Cut(Rod(16, 15.5, 17, 6, 4)).Value.Shape.Cut(Rod(27, 15.5, 17, 6, 4)).Value.Shape;
+                (chamfers, asked) = (d => [EdgeChamfer.Symmetric(Near(part, 21.5, 9.5, 20), d)], 6);
+                break;
+            case "holes":
+                part = Block(0, 0, 0, 90, 60, 5);
+                foreach ((double x, double y) in new[] { (3.25, 3.25), (86.75, 3.25), (86.75, 56.75), (3.25, 56.75) })
+                {
+                    part = part.Cut(Rod(x, y, -1, 2.25, 9)).Value.Shape;
+                }
+                (chamfers, asked) = (d => [EdgeChamfer.Symmetric(Near(part, 45, 0, 5), d), EdgeChamfer.Symmetric(Near(part, 90, 30, 5), d)], 8);
+                break;
+            case "two lengths":
+                part = Rounded(60, 40, 5, 6);
+                (chamfers, asked) = (d => [EdgeChamfer.Distances(Near(part, 30, 0, 5), 3, d, Top(part, Near(part, 30, 0, 5)))], 6);
+                break;
+            case "two lengths all round": // four edges of the same two lengths: all are tried under the most, not the first alone
+                part = Block(0, 0, 0, 60, 40, 5);
+                (chamfers, asked) = (d => [.. new[] { Near(part, 30, 0, 5), Near(part, 60, 20, 5), Near(part, 30, 40, 5), Near(part, 0, 20, 5) }.Select(e => EdgeChamfer.Distances(e, 3, d, Top(part, e)))], 6);
+                break;
+            case "rib": // 4 wide, both edges chamfered: 2 each, not 3 on the one and 1 on the other
+                part = Block(0, 0, 0, 60, 40, 12).Fuse(Block(0, 18, 12, 60, 22, 20)).Value.Shape;
+                (chamfers, asked) = (d => [.. new[] { Near(part, 30, 18, 20), Near(part, 30, 22, 20) }.Select(e => EdgeChamfer.Distances(e, d, 1, Top(part, e)))], 3);
+                break;
+            case "rib by an angle":
+                part = Block(0, 0, 0, 60, 40, 12).Fuse(Block(0, 18, 12, 60, 22, 20)).Value.Shape;
+                (chamfers, asked) = (d => [.. new[] { Near(part, 30, 18, 20), Near(part, 30, 22, 20) }.Select(e => EdgeChamfer.DistanceAngle(e, d, Angle.FromDegrees(20), Top(part, e)))], 3);
+                break;
+            case "six sides by an angle": // the first edge alone has room for 6.0236, the three together for less
+                part = Prism(8, (8.7, 2.5), (3.2, 4.7), (-8.6, 2.6), (-9.1, -2), (0.6, -5), (8.9, -2.3)).Cut(Bore(0.6, 0.1, 1.5)).Value.Shape;
+                (chamfers, asked) = (d => [.. new[] { Near(part, 5.95, 3.6, 8), Near(part, -2.7, 3.65, 8), Near(part, -8.85, 0.3, 8) }.Select(e => EdgeChamfer.DistanceAngle(e, d, Angle.FromDegrees(40), Top(part, e)))], 8);
+                break;
+            case "disc":
+                part = Rod(0, 0, 0, 18, 4);
+                Edge rim = part.AllEdges().First(static e => e.AllVertices().All(static v => v.Point.Z > 3.9));
+                (chamfers, asked) = (d => [EdgeChamfer.DistanceAngle(rim, d, Angle.FromDegrees(60), Top(part, rim))], 8);
+                break;
+            default:
+                part = Rounded(40, 30, 6, 3);
+                (chamfers, asked) = (d => [EdgeChamfer.Symmetric(Near(part, 20, 0, 6), d)], 7);
+                break;
+        }
+        using Cancellation.Scope limit = Cancellation.Within(TimeSpan.FromSeconds(60)); // it hung
+        Result<ShapeWithHistory<Shape>> refused = part.Chamfer(chamfers(asked));
+        Assert.Equal(FilletDiagnostics.TooLarge, refused.Error?.Code);
+        Assert.True(refused.Error!.TryGetValue(DiagnosticValue.Limit, out double said), refused.Error.Message);
+        Assert.Equal(most, said, which == "six sides by an angle" ? 5e-5 : 1e-6);
+        Assert.True(part.Chamfer(chamfers(said * (1 - 1e-5))).IsSuccess);
+    }
+
     // Two bores of radius 50 with a web of 6 between them: their rims' contacts meet at 3, at one place of each
     [Theory]
     [InlineData(50, 6)]
