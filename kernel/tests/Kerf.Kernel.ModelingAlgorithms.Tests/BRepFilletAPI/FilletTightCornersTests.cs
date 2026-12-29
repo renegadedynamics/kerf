@@ -179,7 +179,7 @@ public class FilletTightCornersTests
             return;
         }
         Assert.Equal(FilletDiagnostics.TooLarge, made.Error!.Code);
-        Assert.Contains("no room between the corners", made.Error.Message, StringComparison.Ordinal);
+        Assert.Contains("too large", made.Error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -367,7 +367,7 @@ public class FilletTightCornersTests
 
     [Theory]
     [InlineData("upright", "another of the edges asked for")]
-    [InlineData("low", "no more than the radius")]
+    [InlineData("low", "uses up the whole width of a face")]
     [InlineData("hole", "in the way")]
     [InlineData("one", "chain ends at the tight corner")]
     public void What_isnt_built_is_refused_saying_why(string kind, string why)
