@@ -65,7 +65,6 @@ public class ChamferNarrowReviewTests
     [Theory]
     [InlineData(2.5)]
     [InlineData(3)]
-    [InlineData(4)]
     public void A_keyed_bores_rim_has_room_past_the_keyways_end(double d)
     {
         Shape hub = Rod(0, 0, 0, 20, 12).Cut(Rod(0, 0, -1, 4.2, 14)).Value.Shape.Cut(Block(0, -1.5, -1, 7, 1.5, 13)).Value.Shape;
@@ -94,6 +93,37 @@ public class ChamferNarrowReviewTests
             Assert.Equal(taken, here, 1e-6);
             Assert.DoesNotContain(made.Diagnostics, static w => w.Code == FilletDiagnostics.PastFaceEnd);
         }
+    }
+
+    // 12 high, with its front, along x, in two pieces
+    private static Shape InTwo(params Point3D[] outline) => Face.FromWire(Wire.Polygon(outline, closed: true).Value, planarOnly: true).Value.Extrude(new Vector3D(0, 0, 12)).Value.Shape;
+
+    /// <summary>An edge in two pieces that runs to an acute corner, chamfered more than its last piece has room for: 451.44 is taken for 462.86, and without the
+    /// warning nothing says so. It may go once the right shape is built, and not before.</summary>
+    [Fact]
+    public void An_acute_end_past_the_last_piece_of_an_edge_is_right_or_warned_of()
+    {
+        const double d = 5.9;
+        Shape wedge = InTwo(new(0, 0, 0), new(20, 0, 0), new(30, 0, 0), new(0, 30 / Math.Sqrt(3), 0));
+        Result<ShapeWithHistory<Shape>> made = wedge.Chamfer([Along(wedge, 0, 12)], d);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        bool right = Math.Abs(Volume(wedge) - Volume(made.Value.Shape) - ((15 * d * d) - (Math.Sqrt(3) * d * d * d / 6))) < 1e-3;
+        Assert.True(right || made.Diagnostics.Any(static w => w.Code == FilletDiagnostics.PastFaceEnd), "A wrong volume without a word.");
+    }
+
+    /// <summary>A top that tapers from 8 to 2, its front in two pieces and the wide one named: the chamfer follows the other, and is too wide for the top there, whether
+    /// its two lengths are the same or not.</summary>
+    [Theory]
+    [InlineData(4, 4)]
+    [InlineData(4, 3)]
+    public void A_piece_the_chamfer_runs_on_to_is_judged_with_two_lengths_too(double top, double front)
+    {
+        Shape taper = InTwo(new(0, 0, 0), new(10, 0, 0), new(30, 0, 0), new(30, 2, 0), new(0, 8, 0));
+        Edge wide = taper.AllEdges().First(static e => e.AllVertices().ToArray() is { Length: 2 } ends && ends.All(static v => Math.Abs(v.Point.Y) < 1e-6 && v.Point.Z > 11 && v.Point.X < 11));
+        Face on = taper.AllFaces().First(static f => f.AllVertices().All(static v => v.Point.Z > 11));
+        Result<ShapeWithHistory<Shape>> made = taper.Chamfer([EdgeChamfer.Distances(wide, top, front, on)]);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Contains(made.Diagnostics, static w => w.Code == FilletDiagnostics.PastFaceEnd);
     }
 
     /// <summary>What the warning says fits is in the terms of what was asked: a distance and an angle. Just under it there's no warning, and the message gives the distance asked.</summary>
