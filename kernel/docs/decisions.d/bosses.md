@@ -30,6 +30,15 @@ repaired. There `Check` holds the wall to its volume's bounds as well.
 seam there, and the gap is as wide as that corner's two sides are after the move, it says instead that no join was made at that corner, and to draw
 the closed curve as two edges.
 
+**A sharp corner at a seam is refused too, and corrects a figure of decision 2440** (the owner, 29 December 2026: refused for now, the mend is for 0.15.0).
+That decision's prism, on a closed B-spline with a corner of 90 degrees at its seam, periodic or clamped, offset by 0.3 with round joins: no face is
+made at the corner, and one edge stands for two sides 0.424 apart. The right volume is 60.3085446. Decision 2440 gave 60.1277 for it as the clamped
+curve's own result, which was as wrong; it now measures 60.2212130: the right volume less the missing round with its two ends (0.2403318) plus the
+flat strip the measure closes the gap with (decision 3407; 0.1530000). 0.13.1 made it. Its side face alone, moved by 0.3 or -0.3, is refused as well.
+Moved out, the sheet is open along the corner (an area of 43.844 where 45.258 is right). Moved in, its ends run on past where they cross (35.362 where
+33.544 is right). The same curve drawn as two edges gives all of them right, the prism with mitred joins too (60.9445601). Mitred joins on the
+one-edge prism, or a fillet of its corner first, make nothing.
+
 **Why a twentieth.** Over 46 families of parts, an edge looser than the distance was either on its faces to about 1e-14 of the distance, or at least 1.4
 of the distance off. Nothing was found between, so the limit lies in empty space.
 
