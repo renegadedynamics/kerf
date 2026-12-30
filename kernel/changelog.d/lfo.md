@@ -57,8 +57,12 @@
 - **`OffsetFaces` refuses to move a ball's side out past the flat face it stands on** (decision 88309), and keyways along a round side that
   cross in what the side adds are refused as grooves are.
 - **`OffsetFaces` and `Draft` warn with `offset.unverified` where a wall beside the moved face is neither flat nor round** and a narrow strip
-  of the face lies beside it (decision 88309): whether a piece of what the face adds was cut off couldn't be told there.
+  of the face lies beside it (decision 88309): whether a piece of what the face adds was cut off couldn't be told there. 0.13.1 gave
+  such parts with nothing said, and they are the same parts.
 - **Known: a groove round a bar that narrows outwards closes to a void inside the part** when the side is moved out past where its walls
   meet (decision 88309). The volume is right, and nothing is said.
 - **`OffsetFaces` and `Draft` refuse a side moved or drafted out past where a slot with round walls comes into the slot beside it** (decision 88309),
-  as past keyways that cross only towards the wide end of a drafted bar.
+  as past keyways that cross only towards the wide end of a drafted bar. Where neither this nor turning back happens before the
+  new side, more of them are made than in 0.13.1.
+- **Neither lets what it adds come out past a flat face beside the moved ones that the whole part lies behind** (decision 88309): a side
+  with a bent slot in it could come out below the block's bottom. It is refused, and the error gives a place.

@@ -624,7 +624,7 @@ public class FacesThroughReview6Tests
     // The space a moved side goes over is checked between flat, round and conical walls only. A ball's hollow in the side can't be read; near an edge, where a wrong wall could cut
     // the strip between them loose, the result comes with a warning, and away from the edges with none. By hand: the slab, less the ball's part in it
     [Theory]
-    [InlineData(4.0, true)]
+    [InlineData(3.5, true)]
     [InlineData(20.0, false)]
     public void A_side_beside_a_wall_that_cant_be_read_is_moved_with_a_warning_near_an_edge(double under, bool warned)
     {
@@ -728,5 +728,77 @@ public class FacesThroughReview6Tests
         Assert.True(made.Value.Shape.Validate().IsValid);
         double Tan(double degrees) => Math.Tan(degrees * Math.PI / 180);
         Assert.Equal(Volume(Part(Tan(side), Tan(back), Tan(front))), Volume(made.Value.Shape), 4);
+    }
+
+    // A block's side with one slot between two arcs, drafted out: the slot comes out of the new side well before its arcs turn back, but the side's top is further
+    // out than that. The upper arc, read all round or as open past there, took a bite out of the top edge, 91.1 of 24234, valid and with nothing said; 0.13.1 makes it
+    [Theory]
+    [InlineData(-20.0)]
+    [InlineData(-10.0)]
+    public void A_bent_slots_wall_doesnt_come_round_again_at_the_top_of_a_drafted_side(double degrees)
+    {
+        double tan = Math.Tan(-degrees * Math.PI / 180);
+        Shape Round(double r) => Cylinder(r, 60, new Point3D(20, -30, 6), Direction3D.UnitY);
+        Shape bent = Cut(Cut(Cut(Round(7.75), Round(6.25)), Box(-30, -40, -40, 19, 40, 40)), Box(0, -40, 6, 60, 40, 40));
+        Shape Part(double lean) => Cut(Cut(Box(-20, -14, -10, 60, 14, 10), Beyond(new Point3D(20, 0, -10), new Vector3D(1, 0, -lean))), bent);
+        Shape part = One(Part(0));
+        Face[] picked = [.. part.AllFaces().Where(static f => ((Shape)f).Bounds(optimal: true).Value.Minimum.X > 20 - 1e-6)];
+        Assert.Equal(2, picked.Length);
+        Result<ShapeWithHistory<Shape>> made = Drafted(part, picked, degrees, -10);
+        Assert.True(made.IsSuccess, made.IsFailure ? made.Error!.Message : "");
+        Assert.True(made.Value.Shape.Validate().IsValid);
+        Assert.Equal(Volume(Part(tan)), Volume(made.Value.Shape), 4);
+    }
+
+    // A block's side with one slot between two arcs that bend down and out of the block's bottom before the new side: what is left would be two solids. It came out
+    // 0.65 below the bottom, 26444.6 for 26475.2, valid and with nothing said; 0.13.1 refuses it
+    [Fact]
+    public void A_side_with_a_bent_slot_doesnt_come_out_below_the_blocks_bottom()
+    {
+        // (the slot's middle goes through (20, -9.47) at a slope of -0.37, 6.97 in radius)
+        double turn = Math.Atan(0.37);
+        Point3D centre = new(20 - 6.97 * Math.Sin(turn), -30, -9.47 - 6.97 * Math.Cos(turn));
+        Shape bent = Cut(Cut(Cylinder(6.97 + 0.535, 60, centre, Direction3D.UnitY), Cylinder(6.97 - 0.535, 60, centre, Direction3D.UnitY)), Box(-30, -40, -40, 17.28, 40, 40));
+        Shape part = One(Cut(Box(-20, -14, -10, 20, 14, 10), bent));
+        Face[] picked = [.. part.AllFaces().Where(static f => ((Shape)f).Bounds(optimal: true).Value.Minimum.X > 20 - 1e-6)];
+        Result<ShapeWithHistory<Shape>> made = part.OffsetFaces(picked, 7.67);
+        Assert.True(made.IsFailure || made.Value.Shape.Bounds(optimal: true).Value.Minimum.Z > -10.001, made.IsFailure ? "" : $"down to {made.Value.Shape.Bounds(optimal: true).Value.Minimum.Z}");
+        Assert.True(made.IsFailure);
+    }
+
+    // Two pockets that lie over each other in the side, their walls aslant, so that one's side comes past the other's in what the draft adds: the draft's own way
+    // makes it, as in 0.13.1, and which of the two ends the hollow there isn't certain enough to refuse it by. (With a bent slot beside them too, one of 231
+    // such parts 0.13.1 makes right.)
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_drafted_side_with_two_pockets_over_each_other_is_made_as_before(bool slot)
+    {
+        const double slope = 0.3, radius = 12.2, wide = 1.27;
+        double e = radius / Math.Sqrt(1 + slope * slope);
+        Point3D centre = new(20 + slope * e, -60, 3.63 + e);
+        Shape bent = Cut(Cylinder(radius + wide / 2, 120, centre, Direction3D.UnitY), Cylinder(radius - wide / 2, 120, centre, Direction3D.UnitY));
+        bent = Cut(Cut(Cut(Cut(bent, Box(-90, -90, -90, 20 - 1.39, 90, 90)), Box(-90, -90, -90, 90, 2.76, 90)), Box(-90, 5.47, -90, 90, 90, 90)), Box(-90, -90, centre.Z, 90, 90, 90));
+        Shape Pocket(double y, double hy, double z, double hz, double deep, double g, double k)
+        {
+            Shape box = Box(20 - deep, -90, -90, 70, 90, 90);
+            foreach ((Point3D at, Vector3D away) in new[] { (new Point3D(20, y, z + hz), new Vector3D(-k, 0, 1)), (new Point3D(20, y, z - hz), new Vector3D(k, 0, -1)), (new Point3D(20, y + hy, z), new Vector3D(-g, 1, 0)), (new Point3D(20, y - hy, z), new Vector3D(g, -1, 0)) })
+            {
+                box = Cut(box, Beyond(at, away));
+            }
+            return box;
+        }
+        double tan = Math.Tan(13.5 * Math.PI / 180);
+        Shape Part(double lean)
+        {
+            Shape block = Cut(Box(-20, -14, -10, 60, 14, 10), Beyond(new Point3D(20, 0, 0), new Vector3D(1, 0, -lean)));
+            return Cut(Cut(slot ? Cut(block, bent) : block, Pocket(-3, 0.72, 5.52, 0.7, 2.68, 0, -0.71)), Pocket(-2.84, 1.3, 5.9, 0.99, 2.39, 0.29, 0));
+        }
+        Shape part = One(Part(0));
+        Face[] picked = [.. part.AllFaces().Where(static f => ((Shape)f).Bounds(optimal: true).Value.Minimum.X > 20 - 1e-6)];
+        Result<ShapeWithHistory<Shape>> made = Drafted(part, picked, -13.5, 0);
+        Assert.True(made.IsSuccess, made.IsFailure ? made.Error!.Message : "");
+        Assert.True(made.Value.Shape.Validate().IsValid);
+        Assert.Equal(Volume(Part(tan)), Volume(made.Value.Shape), 4);
     }
 }
