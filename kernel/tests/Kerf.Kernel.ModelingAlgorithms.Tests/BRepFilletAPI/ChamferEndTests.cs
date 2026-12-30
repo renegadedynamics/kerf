@@ -287,6 +287,43 @@ public class ChamferEndTests
         }
     }
 
+    /// <summary>
+    /// The same foot where the bar steps out just where the foot ends, so that the step's edge runs straight on from it. Two walls meet the
+    /// foot there, the ends of the boss and the bar in one plane, square to it, and the step's side, along it: the facing one, the first, ends
+    /// the chamfer (decision 87801), however far the step goes out. The end may lean, bar and boss together.
+    /// </summary>
+    [Theory]
+    [InlineData(1, 0)]
+    [InlineData(3, 0)]
+    [InlineData(20, 0)]
+    [InlineData(20, -0.3)]
+    public void A_foot_that_a_steps_edge_runs_straight_on_from_ends_at_the_facing_wall(double outBy, double lean)
+    {
+        const double R = 8, Flat = 10;
+        double End(double z) => 40 + (lean * (z - Flat));
+        Shape bar = Fused(AlongY(0, 2 * R, (0, 0), (End(0), 0), (End(Flat), Flat), (0, Flat)), Solid.Box(new Point3D(0, 2 * R, 0), new Point3D(40 + outBy, 30, Flat)).Value.Shape);
+        Shape rod = Solid.Cylinder(R, 16, new Frame3D(new Point3D(40, R, 0), Direction3D.UnitZ)).Value.Shape;
+        Shape body = Fused(bar, Shared(rod, AlongY(-1, 30, (0, 0), (End(0), 0), (End(16), 16), (0, 16))));
+        Edge foot = body.AllEdges().Single(e => new EdgeCurveAdaptor(e) is var c && c.GetType() == CurveKind.Circle && Math.Abs(c.Circle().Origin.Z - Flat) < 1e-6);
+        Face floor = body.AllFaces().Single(f => f.AllEdges().Any(e => e.IsSame(foot)) && f.AllVertices().All(v => Math.Abs(v.Point.Z - Flat) < 1e-6));
+        foreach ((double on, double up) in new[] { (2.0, 3.0), (3, 2), (0.7, 1.1) })
+        {
+            // The strip over the flat, short of the end's plane at each height
+            double expected = 0;
+            const int N = 1000;
+            for (int i = 0; i < N; i++)
+            {
+                double s = (i + 0.5) / N, r = R + (on * s * s), top = up * (1 - (s * s));
+                for (int j = 0; j < 20; j++)
+                {
+                    double past = Math.Asin(lean * top * (j + 0.5) / 20 / r); // how far round from the centre's line the plane is at this height
+                    expected += top / 20 * r * ((Math.PI / 2) + past + Math.Min((Math.PI / 2) + past, Math.Asin(R / r))) * 2 * on * s / N;
+                }
+            }
+            Assert.Equal(expected, Changed(body, body.Chamfer([EdgeChamfer.Distances(foot, on, up, floor)])), 2e-3);
+        }
+    }
+
     [Fact]
     public void What_the_chamfer_was_made_of_is_in_its_history()
     {
