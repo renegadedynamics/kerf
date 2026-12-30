@@ -1093,6 +1093,34 @@ public class FacesThroughReview6Tests
         ], [2.1929544978699926, -7.545684295956421, 9.836192590051274, -10.003169502806744, -4.016042936870055],
         (-2.679854887155748, -0.16093538476197766), (0.39920221124738564, -0.10036110091039963), 1.1729734261394356, 0, 24697.1116, 6.8270083276680715, 41391.642979);
 
+    // Ordinary parts in which a hollow's walls, carried on, come out somewhere it never gets to: an oil hole from one side of a tube into its bore, out of the tube's far
+    // side; a blind hole that leans down out of a pocket's wall, back through the pocket and out of the top. Each is made, as the move alone gives it (never merged otherwise)
+    [Theory]
+    [InlineData(1, 0, 0.5)]
+    [InlineData(2, 0.2, 2)]
+    [InlineData(4, 0, 5)]
+    public void A_tube_with_an_oil_hole_from_one_side_is_made_thicker(double r, double lean, double by)
+    {
+        Shape Tube(double outside) => Cut(Cut(Cylinder(outside, 40, Point3D.Origin, Direction3D.UnitZ), Cylinder(10, 40, Point3D.Origin, Direction3D.UnitZ)), Cylinder(r, 60, new Point3D(0, 0, 17), new Direction3D(1, 0, lean)));
+        Shape part = Tube(20);
+        Result<ShapeWithHistory<Shape>> made = part.OffsetFaces([.. On<CylindricalSurface>(part).Where(static f => f.AllVertices().Any(static v => Math.Abs(v.Point.Z) < 1e-6 && Math.Abs(v.Point.X * v.Point.X + v.Point.Y * v.Point.Y - 400) < 1e-3))], by);
+        Assert.True(made.IsSuccess, made.IsFailure ? made.Error!.Message : "");
+        Assert.Equal(Volume(Tube(20 + by)), Volume(made.Value.Shape), 3);
+    }
+
+    [Theory]
+    [InlineData(1, 0.5)]
+    [InlineData(1, 5)]
+    [InlineData(2, 2)]
+    public void A_block_with_a_blind_hole_out_of_a_pockets_wall_is_made_higher(double r, double by)
+    {
+        Shape Block(double top) => Cut(Cut(Box(-40, -20, -30, 40, 20, top), Box(-8, -8, -12, 8, 8, 60)), Cylinder(r, 30, new Point3D(0, 0, -6), new Direction3D(1, 0, -0.3)));
+        Shape part = Block(0);
+        Result<ShapeWithHistory<Shape>> made = part.OffsetFaces([.. On<PlaneSurface>(part).Where(static f => f.AllVertices().All(static v => Math.Abs(v.Point.Z) < 1e-6))], by);
+        Assert.True(made.IsSuccess, made.IsFailure ? made.Error!.Message : "");
+        Assert.Equal(Volume(Block(by)), Volume(made.Value.Shape), 3);
+    }
+
     private static void PocketedAndGrooved(Vector3D[] ways, double[] at, (double Z, double Slope) low, (double Z, double Slope) high, double deep, double slope, double before, double by, double right, bool mirrored = false)
     {
         double Radius(double z) => 20 + slope * z;

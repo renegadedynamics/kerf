@@ -441,12 +441,13 @@ internal static class MovedThrough
         }
         // (none of them holds a place of the picked faces: where one does, a wall that ends it there isn't on the part any more)
         Point3D[] places = [.. faces.SelectMany(static f => PointsOf(f)).Concat(faces.SelectMany(neighbours.Edges).Where(static e => !e.IsDegenerate).SelectMany(Nine))];
-        if (hollows.RemoveAll(h => Array.Exists(places, p => h.Walls.TrueForAll(w => Height(w.Surface, p) * w.Side > 4 * off))) > 0)
+        double near = 2 * places.Max(p => Math.Abs(below(p)));
+        var mouths = new Dictionary<List<Face>, Point3D[]>(ReferenceEqualityComparer.Instance);
+        if (hollows.RemoveAll(h => Array.Exists(places, p => h.Walls.TrueForAll(w => Height(w.Surface, p) * w.Side > 4 * off) && Reached(h.Faces, h.Walls, p))) > 0)
         {
             all = false;
         }
         // Only the hollows that could come out past another in the layer: not a flat face or the outside of a round part, nor one with no other near
-        double near = 2 * places.Max(p => Math.Abs(below(p)));
         (List<(Surface Surface, int Side)> Walls, BoundingBox Box)[] deep = [.. hollows.Where(static h => h.Walls.Count > 1 || h.Walls[0] is { Surface: not PlaneSurface, Side: < 0 })
             .Select(h => (h.Walls, h.Faces.Select(static f => f.BoundsOrThrow(optimal: false)).Aggregate(static (a, b) => a.Union(b)).Enlarged(near)))];
         (Surface Surface, int Side)[] bounds = [.. deep.Where(h => Array.Exists(deep, o => !ReferenceEquals(o.Walls, h.Walls) && o.Box.Intersects(h.Box))).SelectMany(static h => h.Walls)];
@@ -479,7 +480,12 @@ internal static class MovedThrough
                 }
                 if (best.Count < 3 || best[^1].Wide < wide)
                 {
-                    best.Add((wide, p, hollows.Exists(h => h.Walls.TrueForAll(w => Height(w.Surface, p) * w.Side > 0))));
+                    bool between = hollows.Exists(h => Between(h.Walls, p));
+                    if (between && !hollows.Exists(h => Between(h.Walls, p) && Reached(h.Faces, h.Walls, p)))
+                    {
+                        continue;
+                    }
+                    best.Add((wide, p, between));
                     best.Sort(static (a, b) => b.Wide.CompareTo(a.Wide));
                     if (best.Count > 3)
                     {
@@ -491,7 +497,7 @@ internal static class MovedThrough
         foreach ((double _, Point3D p, bool empty) in found.Values.SelectMany(static b => b).Where(b => b.Empty || all))
         {
             Cancellation.ThrowIfRequested();
-            if (KeptClassifiers.Decided(made, p, Tolerances.Linear) != (empty ? Containment.In : Containment.Out) || KeptClassifiers.Decided(solid, p, Tolerances.Linear) != Containment.Out || elsewhere(p))
+            if (KeptClassifiers.State(made, p, Tolerances.Linear) != (empty ? Containment.In : Containment.Out) || KeptClassifiers.State(solid, p, Tolerances.Linear) != Containment.Out || elsewhere(p))
             {
                 continue;
             }
@@ -499,6 +505,66 @@ internal static class MovedThrough
                 : $"the moved faces would leave out part of what they add past the wall of a hollow that opens into another, by {LocalFrame.Said(p, "G6")}";
         }
         return null;
+
+        static bool Between(List<(Surface Surface, int Side)> walls, Point3D p) => walls.TrueForAll(w => Height(w.Surface, p) * w.Side > 0);
+
+        // Whether a hollow comes to a place between its walls from where it opens, straight or round the layer's axis, through nothing but the layer and what is empty: an
+        // oil hole into a tube's bore lies between its wall on the bore's far side too, and isn't there
+        bool Reached(List<Face> own, List<(Surface Surface, int Side)> walls, Point3D p)
+        {
+            if (!mouths.TryGetValue(own, out Point3D[]? starts))
+            {
+                mouths.Add(own, starts = [.. own.SelectMany(neighbours.Edges).Where(e => !e.IsDegenerate && neighbours.Faces(e).Any(f => !own.Exists(o => o.IsSame(f)))).DistinctBy(static e => (Shape)e, ShapeHasher.Instance).SelectMany(Nine)]);
+            }
+            // (those that keep to the layer first, which cost nothing to tell, then the few shortest of the others: what a draft's check may do is counted)
+            var others = new List<(double Far, Point3D[] On)>();
+            foreach (Point3D q in starts)
+            {
+                // (nor out in front of the new faces, across a bore from a hole in one side of it to the other side, but for the little that a line between two places
+                // near each other in a bore's skin does)
+                double dip = from is not PlaneSurface && Out(q).Dot(Out(p)) > 0.7 * Out(q).Magnitude * Out(p).Magnitude ? near / 4 : 4 * off;
+                foreach (Func<double, Point3D> path in from is PlaneSurface ? (Func<double, Point3D>[])[k => q + new Vector3D(q, p) * k] : [k => q + new Vector3D(q, p) * k, Round(q)])
+                {
+                    const int steps = 24;
+                    Point3D[] on = [.. Enumerable.Range(1, steps - 1).Select(k => path((double)k / steps))];
+                    if (!Array.TrueForAll(on, a => below(a) > -dip && walls.TrueForAll(w => Height(w.Surface, a) * w.Side > -4 * off)))
+                    {
+                        continue;
+                    }
+                    on = [.. on.Where(a => above(a) <= -4 * off)];
+                    if (on.Length == 0)
+                    {
+                        return true;
+                    }
+                    others.Add((q.DistanceTo(p), on));
+                }
+            }
+            return others.OrderBy(static o => o.Far).Take(4).Any(o => Array.TrueForAll(o.On, a => KeptClassifiers.State(solid, a, Tolerances.Linear) != Containment.In));
+
+            Vector3D Out(Point3D a) => new Vector3D(((ElementarySurface)from).Origin, a) is var way ? way - Along(from) * way.Dot(Along(from)) : default;
+
+            Func<double, Point3D> Round(Point3D q)
+            {
+                Vector3D axis = Along(from);
+                Point3D origin = ((ElementarySurface)from).Origin;
+                (Vector3D a, Vector3D b) = (new(origin, q), new(origin, p));
+                (double za, double zb) = (a.Dot(axis), b.Dot(axis));
+                (Vector3D x, Vector3D other) = (a - axis * za, b - axis * zb);
+                (double ra, double rb) = (x.Magnitude, other.Magnitude);
+                if (ra < by || rb < by)
+                {
+                    return k => q + new Vector3D(q, p) * k;
+                }
+                x /= ra;
+                Vector3D y = axis.Cross(x);
+                double turn = Math.Atan2(other.Dot(y), other.Dot(x));
+                return k =>
+                {
+                    (double sin, double cos) = Math.SinCos(turn * k);
+                    return origin + axis * (za + (zb - za) * k) + (x * cos + y * sin) * (ra + (rb - ra) * k);
+                };
+            }
+        }
 
         static Point3D[] Nine(Edge edge)
         {
