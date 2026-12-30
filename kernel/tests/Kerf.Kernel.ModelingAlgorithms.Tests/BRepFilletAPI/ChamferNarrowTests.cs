@@ -402,16 +402,16 @@ public class ChamferNarrowTests
     }
 
     // A hole of radius 3 that breaks out through the end x = 30: over the contact at 5 its side leaves the end at y = 6 - sqrt(9 - e^2), its centre e inside or outside the
-    // end. The end below it is taken whole, and the hole's side is the end's own edge if it turns away by 45 degrees there: a centre outside by more than 3 / sqrt(2)
+    // end. The end below it is taken whole, and there is room for it whichever it is: it takes much less than half of the edge
     [Theory]
-    [InlineData(32.5, true)]
-    [InlineData(31, false)]
-    public void A_hole_that_breaks_out_through_the_end(double x, bool room)
+    [InlineData(32.5)]
+    [InlineData(31)]
+    public void A_hole_that_breaks_out_through_the_end(double x)
     {
         Shape part = Block(0, 0, 0, 30, 20, 12).Cut(Bore(x, 6, 3)).Value.Shape;
         double end = 6 - Math.Sqrt(9 - ((x - 30) * (x - 30)));
         double volume = part.IntegrateVolume().Value - Beside(5, y => y < end ? 30 : x - Math.Sqrt(9 - ((y - 6) * (y - 6))));
-        Judged(o => part.Chamfer([Near(part, 15, 0, 12)], 5, o), room ? null : end, volume, 1e-4);
+        Judged(o => part.Chamfer([Near(part, 15, 0, 12)], 5, o), null, volume, 1e-4);
     }
 
     // Holes in a row are added up: three of radius 3 on 30 take 18 of it through their middles, and two take 12
@@ -784,11 +784,11 @@ public class ChamferNarrowTests
         Judged(o => part.Chamfer(edges, 9.5, o), null, part.IntegrateVolume().Value - 3869.037, 1e-3);
     }
 
-    // A notch in the end of the top, 1.5 to 3 from the edge, and a pin that a chamfer of 4 reaches: 2 keeps clear of the pin, but the notch has run the top out at 1.5
+    // A notch in the end of the top, 1.5 to 3 from the edge and over 22 of its 40, and a pin that a chamfer of 4 reaches: 2 keeps clear of the pin, but the notch has run the top out at 1.5
     [Fact]
     public void A_size_that_keeps_clear_of_a_feature_is_one_the_faces_have_room_for()
     {
-        Shape part = Block(0, 0, 0, 40, 30, 20).Cut(Block(35, 1.5, -1, 41, 3, 21)).Value.Shape.Fuse(Solid.Cylinder(1, 5, new Frame3D(new Point3D(20, 3, 20), new Direction3D(0, 0, 1))).Value.Shape).Value.Shape;
+        Shape part = Block(0, 0, 0, 40, 30, 20).Cut(Block(18, 1.5, -1, 41, 3, 21)).Value.Shape.Fuse(Solid.Cylinder(1, 5, new Frame3D(new Point3D(9, 3, 20), new Direction3D(0, 0, 1))).Value.Shape).Value.Shape;
         Result<ShapeWithHistory<Shape>> made = part.Chamfer([Near(part, 20, 0, 20)], 4);
         Assert.Equal(FilletDiagnostics.ReachesFeature, made.Error?.Code);
         Assert.True(made.Error!.TryGetValue(DiagnosticValue.Limit, out double most), made.Error.Message);
@@ -967,12 +967,148 @@ public class ChamferNarrowTests
         Assert.DoesNotContain("runs out from", said, StringComparison.Ordinal);
     }
 
-    // A hole beside the edge's end that opens through the next side: a hair under the most that fits, 1.0042, the chamfer isn't valid, so no size is said, but where the top runs out,
-    // over what, and that it can be built on past that. Volume as from 0.13.1
+    // A plate whose front edge ends at a side that an opening goes through: a hole or a slot, the side square or slanted
+    private static Shape OpenedPlate(string which)
+    {
+        Shape Plate(double height, params Point3D[] corners) => Face.FromWire(Wire.Polygon(corners, closed: true).Value, planarOnly: true).Value.Extrude(new Vector3D(0, 0, height)).Value.Shape;
+        Shape Hole(double x, double y, double radius, double floor) => Solid.Cylinder(radius, 60, new Frame3D(new Point3D(x, y, floor), new Direction3D(0, 0, 1))).Value.Shape;
+        return which switch
+        {
+            "hexagon" => Plate(20, new(0, 0, 0), new(23.333, 0, 0), new(35, 20.207, 0), new(23.333, 40.415, 0), new(0, 40.415, 0), new(-11.667, 20.207, 0)).Cut(Hole(23.5, 4.3, 3.3, -20)).Value.Shape,
+            "blind hole" => Block(0, 0, 0, 60, 20, 10).Cut(Hole(60.9, 3.5, 1.5, 8)).Value.Shape,
+            "square" => Block(0, 0, 0, 45, 60, 4).Cut(Hole(45.5, 3.25, 2.25, -1)).Value.Shape,
+            "square, at the start" => Block(0, 0, 0, 45, 60, 4).Cut(Hole(-0.5, 3.25, 2.25, -1)).Value.Shape,
+            "slanted" => Plate(4, new(0, 0, 0), new(80, 0, 0), new(80 - (0.57735 * 60), 60, 0), new(0, 60, 0)).Cut(Hole(77.5, 4, 1.5, -1)).Value.Shape,
+            "slot" => Block(0, 0, 0, 60, 35, 10).Cut(Block(57, 2.5, 9, 61, 4.5, 11)).Value.Shape,
+            "slot over 71 %" => Block(0, 0, 0, 30, 60, 12).Cut(Block(11.5, 0.5, 9, 31, 7, 13)).Value.Shape,
+            "slot over 60 %, square" => Block(0, 0, 0, 30, 60, 12).Cut(Block(12, 1, 9, 31, 7, 13)).Value.Shape,
+            _ => throw new ArgumentOutOfRangeException(nameof(which)),
+        };
+    }
+
+    // An opening through the side at the edge's end is judged as one in the middle: over no more than half of the edge the chamfer is built, one flat along the whole edge, the tip
+    // between the opening and the side as well. Volumes: by integral over the drawing
+    [Theory]
+    [InlineData("hexagon", 1, 11.858958)]
+    [InlineData("hexagon", 1.1, 14.368659)]
+    [InlineData("hexagon", 2, 47.245577)]
+    [InlineData("hexagon", 4, 184.986025)]
+    [InlineData("blind hole", 3, 269.944)]
+    [InlineData("square", 3, 200.60793)]
+    [InlineData("square, at the start", 3, 200.60793)]
+    [InlineData("slanted", 3, 357.24716)]
+    [InlineData("slot", 3, 269.625)]
+    public void An_opening_through_the_side_at_the_edges_end_counts_by_the_half(string which, double length, double taken)
+    {
+        Shape part = OpenedPlate(which);
+        Edge edge = part.AllEdges().Where(static e => e.AllVertices() is [var v, var w] && Math.Abs(v.Point.Y) + Math.Abs(w.Point.Y) < 1e-9).MaxBy(static e => e.AllVertices().Sum(static v => v.Point.Z) + (1e-3 * e.AllVertices().Max(static v => v.Point.X)));
+        Result<ShapeWithHistory<Shape>> made = part.Chamfer([edge], length);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.True(new Kerf.Engine.Healing.Checks.Analyzer(made.Value.Shape).IsValid());
+        Assert.Equal(taken, part.IntegrateVolume().Value - made.Value.Shape.IntegrateVolume().Value, 1e-3);
+        Assert.DoesNotContain(made.Diagnostics, static d => d.Code == FilletDiagnostics.PastFaceEnd);
+        Assert.Equal(which == "slot", made.Diagnostics.Any(static d => d.Code == FilletDiagnostics.ThroughWall)); // a round hole's wall isn't said, as in the middle (3178)
+    }
+
+    // The same on the land beside a straight inside edge, whose chamfer adds: a step the part's whole length, an opening in the land through the part's end. A hole of radius 1.5, or a
+    // slot 8 long and 2 wide, 1 from the riser. What is added: the section, less where the opening is
+    [Theory]
+    [InlineData(8, 8, false, 2)]
+    [InlineData(4, 10, false, 3.5)]
+    [InlineData(10, 3, false, 2.5)]
+    [InlineData(8, 8, true, 2)]
+    [InlineData(10, 3, true, 2.5)]
+    public void An_opening_at_the_end_of_an_inside_edge_counts_by_the_half(double land, double riser, bool slot, double length)
+    {
+        Shape step = Block(0, 0, 0, 60, 30, 6).Fuse(Block(0, land, 0, 60, 30, 6 + riser)).Value.Shape;
+        Shape part = step.Cut(slot ? Block(52, land - 3, -1, 61, land - 1, 60) : Bore(60.4, land - 2.75, 1.5)).Value.Shape;
+        double Across(double t) => slot ? (t is > 1 and < 3 ? 52 : 60) : Math.Abs(t - 2.75) < 1.5 ? 60.4 - Math.Sqrt((1.5 * 1.5) - ((t - 2.75) * (t - 2.75))) : 60;
+        Result<ShapeWithHistory<Shape>> made = part.Chamfer([Near(part, 26, land, 6)], length);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.True(new Kerf.Engine.Healing.Checks.Analyzer(made.Value.Shape).IsValid());
+        Assert.Equal(Beside(length, Across), made.Value.Shape.IntegrateVolume().Value - part.IntegrateVolume().Value, 1e-3);
+    }
+
+    // Over more than half it's refused, as in the middle
+    [Theory]
+    [InlineData("slot over 71 %", 2, 0.5)]
+    [InlineData("slot over 60 %, square", 2, 1)]
+    public void An_opening_through_the_side_over_more_than_half_is_refused(string which, double length, double most)
+    {
+        Shape part = OpenedPlate(which);
+        Diagnostic refused = part.Chamfer([Near(part, 15, 0, 12)], length).Error!;
+        Assert.Equal(FilletDiagnostics.TooLarge, refused.Code);
+        Assert.True(refused.TryGetValue(DiagnosticValue.Limit, out double said), refused.Message);
+        Assert.Equal(most, said, 1e-6);
+    }
+
+    // What openings at both ends take, and a hole between them, is added up and held to half together. A plate 60 long with slots 2 wide and 4 deep, 3 behind the edge, chamfered 4
+    [Theory]
+    [InlineData(15, 0, 15, true)]
+    [InlineData(16, 0, 15, false)]
+    [InlineData(10, 8, 10, true)]
+    [InlineData(10, 12, 10, false)]
+    public void Openings_at_both_ends_and_a_hole_between_are_held_to_half_together(double left, double middle, double right, bool fits)
+    {
+        Shape part = Block(0, 0, 0, 60, 30, 12).Cut(Block(60 - right, 3, 8, 61, 5, 13)).Value.Shape.Cut(Block(-1, 3, 8, left, 5, 13)).Value.Shape;
+        part = middle > 0 ? part.Cut(Block(25, 3, 8, 25 + middle, 5, 13)).Value.Shape : part;
+        Result<ShapeWithHistory<Shape>> made = part.Chamfer([FrontTop(part)], 4);
+        if (!fits)
+        {
+            Assert.Equal(FilletDiagnostics.TooLarge, made.Error?.Code);
+            return;
+        }
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Equal(480 - ((left + middle + right) / 2), part.IntegrateVolume().Value - made.Value.Shape.IntegrateVolume().Value, 1e-5);
+    }
+
+    // Openings in both faces beside the edge, at the same end: each face is held to its own half; and where the two leave a bar along the edge, 3 by 3, the chamfer mustn't take it whole
+    [Theory]
+    [InlineData("apart", 4, 460)]
+    [InlineData("front over half", 4, 0)]
+    [InlineData("a bar", 4, 460)]
+    [InlineData("a bar", 6.5, 0)]
+    public void Openings_in_both_faces_leave_something_of_the_edges_end(string which, double length, double taken)
+    {
+        Shape plate = Block(0, 0, 0, 60, 30, 12);
+        Shape part = which switch
+        {
+            "apart" => plate.Cut(Block(40, 3, 8, 61, 5, 13)).Value.Shape.Cut(Block(40, -1, 7, 61, 2, 9)).Value.Shape,
+            "front over half" => plate.Cut(Block(40, 3, 8, 61, 5, 13)).Value.Shape.Cut(Block(29, -1, 7, 61, 2, 9)).Value.Shape,
+            _ => plate.Cut(Block(40, 3, 3, 61, 9, 13)).Value.Shape.Cut(Block(40, -1, 3, 61, 9, 9)).Value.Shape,
+        };
+        Result<ShapeWithHistory<Shape>> made = part.Chamfer([FrontTop(part)], length);
+        if (taken == 0)
+        {
+            Assert.Equal(FilletDiagnostics.TooLarge, made.Error?.Code);
+            return;
+        }
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Equal(taken, part.IntegrateVolume().Value - made.Value.Shape.IntegrateVolume().Value, 1e-5);
+    }
+
+    private static Edge FrontTop(Shape part) => part.AllEdges().Single(static e => e.AllVertices().All(static v => Math.Abs(v.Point.Y) + Math.Abs(v.Point.Z - 12) < 1e-9));
+
+    // A face that ends beside the edge has no opening, though its outline turns in there: it doesn't come back onto the side's line. A plate with a foot, and one with its corner gone
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_side_that_doesnt_come_back_is_the_faces_end(bool slanted)
+    {
+        Shape part = Face.FromWire(Wire.Polygon([new(0, 0, 0), new(40, 0, 0), new(40, 2, 0), new(slanted ? 34 : 36, 2, 0), new(slanted ? 30 : 36, 30, 0), new(0, 30, 0)], closed: true).Value, planarOnly: true)
+                         .Value.Extrude(new Vector3D(0, 0, 12)).Value.Shape;
+        Diagnostic refused = part.Chamfer([Near(part, 20, 0, 12)], 3).Error!;
+        Assert.Equal(FilletDiagnostics.TooLarge, refused.Code);
+        Assert.True(refused.TryGetValue(DiagnosticValue.Limit, out double said), refused.Message);
+        Assert.Equal(2, said, 1e-6);
+    }
+
+    // A hole beside the edge's end that opens through the next side, which steps back beyond it, so the top has run out there: a hair under the most that fits, 1.0042, the chamfer isn't
+    // valid, so no size is said, but where the top runs out, over what, and that it can be built on past that. Volume by integral, as "hexagon" above
     [Fact]
     public void Where_no_size_is_known_a_refusal_says_where_the_face_runs_out_and_over_what()
     {
-        Shape part = Face.FromWire(Wire.Polygon([new(0, 0, 0), new(23.333, 0, 0), new(35, 20.207, 0), new(23.333, 40.415, 0), new(0, 40.415, 0), new(-11.667, 20.207, 0)], closed: true).Value,
+        Shape part = Face.FromWire(Wire.Polygon([new(0, 0, 0), new(23.333, 0, 0), new(25.8157, 4.3, 0), new(25.3157, 4.3, 0), new(34.5, 20.207, 0), new(23.333, 40.415, 0), new(0, 40.415, 0), new(-11.667, 20.207, 0)], closed: true).Value,
                                    planarOnly: true).Value.Extrude(new Vector3D(0, 0, 20)).Value.Shape.Cut(Bore(23.5, 4.3, 3.3)).Value.Shape;
         Edge edge = Near(part, 23.333 / 2, 0, 20);
         Result<ShapeWithHistory<Shape>> made = part.Chamfer([edge], 2);

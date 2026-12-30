@@ -15,7 +15,8 @@
 - Edges the chamfer runs on to are judged with those asked, also for two unequal lengths or an angle. **Not judged**, and built or refused as before: modes other than
   `ByDistances`, `CheckResult` off, edges other than lines, circles and arcs, faces other than planes, cylinders and cones, some chamfers by an angle, and what lies past a
   seam that a face carries on smoothly over (decision 89621).
-- **A slot or a hole that breaks out through the end of the part beside the edge** runs the face out too, but where a hole's side turns away from the edge by 45 degrees or more there.
+- **A slot or a hole that breaks out through the side of the part at the edge's end** counts by the half as well: the chamfer is built where it's off the face there for no more than
+  half of the edge, some that 0.13.1 failed among them, and over more than half it's refused.
 - **With `Continue`, chamfers of two lengths that meet, on ends that lean and on faces shared by two of them go on past a face's end too**, which were refused.
 - **Past a face that ends at a concave edge within its reach a chamfer is refused whatever the option says**, with the most that fits. 0.13.1 built these, cut off at
   the plane of what stands there, and 0.14.0 doesn't: along a top that narrows towards a wall at its far edge (8 to 2, chamfered 3 or 6); OCCT's `chamfer` A5, down an

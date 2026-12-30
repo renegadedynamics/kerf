@@ -1473,12 +1473,13 @@ public static class FilletOperations
             using Kerf.Engine.Construction.Surfaces.ConstrainedFilling.Remembering corners = Kerf.Engine.Construction.Surfaces.ConstrainedFilling.Remember();
             bool patches = options.KeepsMixedPatches, inTurn = false, arcs = false;
 
-            // Past a face's end as asked: the region the chamfers take, whatever their corners and ends (decision 89624), and otherwise as before
-            if (room is { Narrow: not null } && FilletLimits.ChamferByRegion(solid, given, faces, options, goesOn: true) is { IsDone: true } on
+            // Past a face's end as asked, or over an opening through the side at an edge's end: the region the chamfers take, whatever their corners and ends (decision 89624), and
+            // otherwise as before
+            if (room is { Narrow: not null } or { Opening: true } && FilletLimits.ChamferByRegion(solid, given, faces, options, goesOn: true) is { IsDone: true } on
                 && FilletLimits.ChamferRemovesEnd(solid, given, faces, on.Shape()) is null && Region(given, on) is { IsSuccess: true } onward)
             {
                 using Cancellation.Scope walked = Cancellation.Enter(Cancellation.Effective(cancellationToken));
-                return RunsOn(Opened(OpensWall(Past(onward, room))));
+                return Kept(RunsOn(Opened(OpensWall(Past(onward, room)))));
             }
             (Result<ShapeWithHistory<Shape>> held, Result<ShapeWithHistory<Shape>>? otherwise) = Made();
             if (inTurn && (otherwise ?? held).IsFailure)
@@ -1491,7 +1492,11 @@ public static class FilletOperations
             // In a step, only where it was built and runs on past its edge's end: the region stops it at the wall there (decisions 89606 and 95105)
             Result<ShapeWithHistory<Shape>> result = otherwise is not { } asked ? held : !options.IsStep ? ByRegion(asked)
                 : asked.IsSuccess && Region(given) is { IsSuccess: true } stopped ? stopped : asked;
-            return RunsOn(Opened(room is null ? Narrowed(result) : Past(result, room)));
+            return Kept(RunsOn(Opened(room is null ? Narrowed(result) : Past(result, room))));
+
+            // Over an opening at an edge's end, never without what the edge ends at: each face beside it can be off for less than half, and the two together leave nothing there
+            Result<ShapeWithHistory<Shape>> Kept(Result<ShapeWithHistory<Shape>> made) =>
+                room is { Opening: true } && made.IsSuccess && FilletLimits.TakesEnd(solid, given, made.Value) is { } taken ? Result<ShapeWithHistory<Shape>>.Failure([taken]) : made;
 
             Result<ShapeWithHistory<Shape>> Opened(Result<ShapeWithHistory<Shape>> made) =>
                 options.CheckResult && !options.IsStep ? FilletLimits.SayingOpened(solid, given, options.Mode, made) : made;
@@ -1499,9 +1504,10 @@ public static class FilletOperations
             Result<ShapeWithHistory<Shape>> RunsOn(Result<ShapeWithHistory<Shape>> made) =>
                 options.CheckResult ? FilletLimits.SaysRunsOn(solid, [.. given.Select(static s => s.Edge)], made, "chamfer") : made;
 
-            // The region doesn't say whether it broke through a wall into a space behind it: asked of the same chamfer cut, as where the region isn't built
+            // The region doesn't say whether it broke through a wall into a space behind it: asked of the same chamfer cut, as where the region isn't built. Over an opening at the edge's
+            // end the judge says it, as over a hole: one that the chamfer takes whole has no wall left to break through
             Result<ShapeWithHistory<Shape>> OpensWall(Result<ShapeWithHistory<Shape>> made) =>
-                made.IsFailure || made.Diagnostics.Any(static d => d.Code == FilletDiagnostics.ThroughWall) || !FilletLimits.ChamferOpensWall(solid, given, faces, options) ? made
+                made.IsFailure || room?.Narrow is null || made.Diagnostics.Any(static d => d.Code == FilletDiagnostics.ThroughWall) || !FilletLimits.ChamferOpensWall(solid, given, faces, options) ? made
                     : Result<ShapeWithHistory<Shape>>.Success(made.Value, [.. made.Diagnostics,
                         FilletLimits.ThroughWallWarning([.. given.Select(static s => s.Edge)], given.Max(static s => Math.Max(s.Distance, s.SecondDistance ?? 0.0)), "chamfer", "length")]);
 

@@ -68,7 +68,8 @@ internal static partial class FilletLimits
     /// <param name="Narrow">The first chamfer a face is too narrow for, with the most that fits; null where all have room.</param>
     /// <param name="Walls">The edges whose chamfer passes through a flat wall between the face beside it and an opening in the other.</param>
     /// <param name="Length">The longest length asked.</param>
-    internal sealed record FaceRoom(Narrow? Narrow, Edge[] Walls, double Length);
+    /// <param name="Opening">Whether all have room, but one goes over an opening through the side at an end of its edge.</param>
+    internal sealed record FaceRoom(Narrow? Narrow, Edge[] Walls, double Length, bool Opening = false);
 
     /// <summary>Whether the faces beside the chamfers' edges have room; null where they have, or where this can't tell: an edge that is
     /// neither straight nor a circle, or a face that is no plane, cylinder or cone beside it.</summary>
@@ -85,7 +86,8 @@ internal static partial class FilletLimits
             Edge[] walls = [.. strips.Where(static s => s.ThroughWall()).SelectMany(static s => s.Chart.Edges)];
             if (strips.Count == 0 || FirstOut(strips, static s => s.Asked, slack: true) is not { } found)
             {
-                return walls.Length == 0 ? null : new FaceRoom(null, walls, strips.Max(static s => s.Asked));
+                bool opening = strips.Exists(static s => s.OverOpening);
+                return walls.Length == 0 && !opening ? null : new FaceRoom(null, walls, strips.Max(static s => s.Asked), opening);
             }
             FaceStrip strip = found.Strip;
             double asked = strip.Asked;
@@ -260,6 +262,24 @@ internal static partial class FilletLimits
         : narrow.AllRound ? $"Along {Edges([narrow.Edge])}, {narrow.What} runs out all the way round{(narrow.Walled ? ", against what stands there" : "")}."
         : $"Along {Edges([narrow.Edge])}, {narrow.What} runs out from {LocalFrame.Said(narrow.From, Tidy)} to {LocalFrame.Said(narrow.To, Tidy)}{(narrow.Walled ? ", against what stands there" : "")}.";
 
+
+    /// <summary>The refusal of a chamfer over an opening through the side at an end of its edge that took whole a face the edge ends at, as the end of a bar left between openings in
+    /// both faces beside the edge; null where it didn't. As decision 3609, but whatever way the end leans.</summary>
+    internal static Diagnostic? TakesEnd(Shape shape, EdgeChamfer[] specs, ShapeWithHistory<Shape> made)
+    {
+        var neighbours = new Neighbours(shape);
+        Face[] beside = [.. specs.SelectMany(s => neighbours.Faces(s.Edge))];
+        foreach (Edge edge in specs.Select(static s => s.Edge))
+        {
+            if (edge.AllVertices().SelectMany(v => neighbours.Faces(v)).Any(f => !beside.Any(b => b.IsSame(f)) && made.History.IsRemoved(f)))
+            {
+                return Diagnostic.Error(FilletDiagnostics.TooLarge,
+                    $"The chamfer with a length of {specs.First(s => s.Edge.IsSame(edge)).Distance:G6} is too large for {Edges([edge])}: beside an opening through the side there, it would take the whole of a "
+                    + "face the edge ends at, and leave nothing of the part's end.").WithShapes(edge);
+            }
+        }
+        return null;
+    }
 
     /// <summary>The chamfer built, with the warnings that a face beside it is too narrow, or where it runs out added to the warning it has, and that it
     /// opens a wall.</summary>
@@ -671,11 +691,11 @@ internal static partial class FilletLimits
         public Over Turn => _over ??= Ask();
 
         /// <summary>Whether over this edge there's an opening's flat wall, back to back with a face of this normal.</summary>
-        public bool Backs(in Direction3D normal)
+        public bool Backs(in Direction3D normal, bool open)
         {
             Face[] beyond = [.. neighbours.Faces(Edge).Where(f => !f.IsSame(face))];
             return Turn == Over.Convex && neighbours.Normal(beyond[0]) is { } wall && new Vector3D(wall).Dot(new Vector3D(normal)) < Facing
-                   && !BrepTools.OuterWire(face).AllEdges().Any(e => e.IsSame(Edge));
+                   && (open || !BrepTools.OuterWire(face).AllEdges().Any(e => e.IsSame(Edge)));
         }
 
         private Over Ask()
@@ -908,6 +928,9 @@ internal static partial class FilletLimits
 
         private readonly List<FaceEdge> _bounds;
         private readonly bool[] _atStart, _atEnd;
+
+        // The edges of openings through the side at an end: each goes in from the side's own line and comes back onto it further on
+        private readonly bool[] _open;
         private readonly double _startReach = double.PositiveInfinity, _endReach = double.PositiveInfinity;
         private readonly (double Place, double Depth)[]?[] _paths;
         private readonly (double Low, double High, double Left, double Right)[] _spans;
@@ -926,6 +949,7 @@ internal static partial class FilletLimits
             (Spec, OnReference, _concave, Face, Chart, Asked, PerDistance, _bounds) = (spec, onReference, concave, face, chart, asked, perDistance, bounds);
             double tolerance = Math.Max(FilletLimits.Tolerance, Tool.Tolerance(face));
             (_atStart, _atEnd, _clear) = (new bool[bounds.Count], new bool[bounds.Count], new bool[bounds.Count]);
+            _open = new bool[bounds.Count];
             (_paths, _spans) = (new (double, double)[]?[bounds.Count], new (double, double, double, double)[bounds.Count]);
             foreach (Edge edge in chart.Edges)
             {
@@ -953,6 +977,14 @@ internal static partial class FilletLimits
                     if (!at[b] && !chart.Holds(bounds[b].Edge) && bounds[b].Ends.Any(v => v.IsSame(vertex)))
                     {
                         CarryOn(b, at);
+                        while (Opening(at, b, start) is { } opening)
+                        {
+                            foreach (int o in opening.Rim)
+                            {
+                                _open[o] = true;
+                            }
+                            CarryOn(opening.On, at);
+                        }
                     }
                 }
                 Reach();
@@ -977,6 +1009,56 @@ internal static partial class FilletLimits
                     }
                 }
             }
+        }
+
+        // The next opening through the side at one end, the side being the edges marked, all on the line of one of them: from the side's last corner the face's outline goes into the
+        // face, towards the middle of the chamfered edge, and comes back onto the same line. That tells it from a face that ends there or narrows, whose outline doesn't come back
+        private (int[] Rim, int On)? Opening(bool[] own, int side, bool start)
+        {
+            if (Path(side) is not [var p, var q] || p.Depth == q.Depth)
+            {
+                return null;
+            }
+            double Side(double depth) => p.Place + ((depth - p.Depth) * (q.Place - p.Place) / (q.Depth - p.Depth));
+            foreach (Vertex corner in Enumerable.Range(0, own.Length).Where(b => own[b]).SelectMany(b => _bounds[b].Ends).Where(v => !Chart.Ends.Any(w => w.IsSame(v))).ToArray())
+            {
+                var rim = new List<int>();
+                Vertex at = corner;
+                while (true)
+                {
+                    int[] next = [.. Enumerable.Range(0, _bounds.Count).Where(b => !own[b] && !rim.Contains(b) && _bounds[b].Ends.Any(v => v.IsSame(at)))];
+                    if (next is not [int on] || Chart.Holds(_bounds[on].Edge) || _bounds[on].Ends.Length != 2)
+                    {
+                        break;
+                    }
+                    if (rim.Count > 0 && SameCarrier(_bounds[on], _bounds[side]))
+                    {
+                        // Into the face all the way: not a lug that stands out from the side
+                        bool inwards = rim.All(b => Path(b).All(m => (Side(m.Depth) - m.Place) * (start ? -1 : 1) >= -10 * Tolerance));
+                        return inwards ? ([.. rim], on) : null;
+                    }
+                    rim.Add(on);
+                    at = _bounds[on].Ends[_bounds[on].Ends[0].IsSame(at) ? 1 : 0];
+                }
+            }
+            return null;
+        }
+
+        // Whether a place of the contact is past the line of the side at an end, in an opening through that side: there is nothing of the edge's own there
+        private bool PastSide(double place, double depth)
+        {
+            foreach ((bool[] own, bool start) in new[] { (_atStart, true), (_atEnd, false) })
+            {
+                for (int b = 0; b < own.Length; b++)
+                {
+                    if (own[b] && Path(b) is [var p, var q] && p.Depth != q.Depth
+                        && (p.Place + ((depth - p.Depth) * (q.Place - p.Place) / (q.Depth - p.Depth)) - place) * (start ? -1 : 1) < 0)
+                    {
+                        return true;
+                    }
+                }
+            }
+            return false;
         }
 
         // The edge of the face next to those at one end of the chamfered edge, if it turns away from it by enough on its way in
@@ -1187,6 +1269,9 @@ internal static partial class FilletLimits
             }
         }
 
+        /// <summary>Whether the chamfer reaches an opening through the side at an end of the edge, its contact over the opening or past it.</summary>
+        public bool OverOpening => Enumerable.Range(0, _bounds.Count).Any(b => _open[b] && Path(b).Min(static p => p.Depth) < Chart.DepthOf(Asked - Tolerance));
+
         /// <summary>The lengths at which a corner of the face is where the contact would be.</summary>
         public IEnumerable<double> Depths() =>
             Enumerable.Range(0, _bounds.Count).Where(b => !_clear[b]).SelectMany(b => new[] { Path(b)[0].Depth, Path(b)[^1].Depth }).Where(static d => d > 0).Select(Chart.LengthOf);
@@ -1237,7 +1322,7 @@ internal static partial class FilletLimits
                         ended += to - from;
                         break;
                     case Contact.Off or Contact.Walled:
-                        bool hole = contact == Contact.Off && InHole(exit);
+                        bool hole = contact == Contact.Off && (_open[exit] || InHole(exit));
                         off = off is [.., var last] && from - last.To <= 1e-8 * Math.Max(1, whole) ? [.. off[..^1], (last.From, to, last.Walled || contact == Contact.Walled, last.Hole && hole)]
                             : [.. off, (from, to, contact == Contact.Walled, hole)];
                         (start, end) = (double.IsNaN(start) ? from : start, to);
@@ -1341,14 +1426,14 @@ internal static partial class FilletLimits
         /// chamfer goes through the wall between the two.</summary>
         public bool ThroughWall()
         {
-            if (_other is not { } other || Asked > Chart.Deepest || !Enumerable.Range(0, _bounds.Count).Any(b => !_clear[b] && _bounds[b].Backs(other)))
+            if (_other is not { } other || Asked > Chart.Deepest || !Enumerable.Range(0, _bounds.Count).Any(b => !_clear[b] && _bounds[b].Backs(other, _open[b])))
             {
                 return false;
             }
             double depth = Chart.DepthOf(Asked - Tolerance);
             int[] near = [.. Enumerable.Range(0, _bounds.Count).Where(b => !_clear[b])];
             double[] places = [0, .. near.SelectMany(b => Crossings(b, depth, depth: true).Append(Path(b)[0].Place).Append(Chart.Nearest(Path(b)[^1].Place, Chart.Length / 2))).Where(p => p > 0 && p < Chart.Length).Order(), Chart.Length];
-            return places.Zip(places.Skip(1)).Any(p => p.Second - p.First > Tolerance && Between(near, (p.First + p.Second) / 2, depth, out int exit) == Contact.Off && _bounds[exit].Backs(other));
+            return places.Zip(places.Skip(1)).Any(p => p.Second - p.First > Tolerance && Between(near, (p.First + p.Second) / 2, depth, out int exit) == Contact.Off && _bounds[exit].Backs(other, _open[exit]));
         }
 
         private enum Contact
@@ -1377,7 +1462,7 @@ internal static partial class FilletLimits
             {
                 return Contact.On;
             }
-            return (_atStart[exit] && _startReach >= depth) || (_atEnd[exit] && _endReach >= depth) ? Contact.Ended
+            return (_atStart[exit] && _startReach >= depth) || (_atEnd[exit] && _endReach >= depth) || (_open[exit] && PastSide(place, depth)) ? Contact.Ended
                 : _bounds[exit].Turn switch { Over.Convex => Contact.Off, Over.Concave => Contact.Walled, _ => Contact.On }; // over another kind of edge its own rules stand
         }
 

@@ -92,8 +92,8 @@ public static class FilletDiagnostics
     /// edge's round (or chamfer) as if the face went on, cut where the part is: it meets the faces past that end at an edge, not
     /// tangent, and the face it runs past is gone where it ran past. Past both faces' ends at the same place along the edge, the
     /// same, as if both went on, and the message says it runs past both (decision 3607). A chamfer has it wherever a face beside
-    /// its edge is too narrow for it, also where a hole or a slot takes more than half of its contact there or breaks out at the
-    /// edge's end; past a concave edge, as at a wall or a pocket's floor, it isn't built (decisions 89621, 89622 and 89624).
+    /// its edge is too narrow for it, also where a hole or a slot takes more than half of its contact there or a step
+    /// in the part cuts it short at the edge's end; past a concave edge, as at a wall or a pocket's floor, it isn't built (decisions 89621, 89622 and 89624).
     /// Edges, faces and modes that aren't judged have no such warning; decision 89621 lists them. The message names the
     /// edges, for a chamfer also the face and from where to where it runs out, and its <see cref="DiagnosticValue.Limit"/> is the largest size that keeps the face (past both, both faces), where
     /// that's known: where a face's far edge doesn't run along the edge, the least width found is said instead.
