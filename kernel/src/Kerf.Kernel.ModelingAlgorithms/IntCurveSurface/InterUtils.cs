@@ -1477,7 +1477,7 @@ internal static class InterUtils
             // Kerf (decision 2894): a curve lying along a surface gives one start point per crossing of the polyhedron's
             // facets (18 490 for review 5's ogive 1e-9 off its axis, offset mitred), each refined by Newton in turn:
             // minutes, which Cancel must reach
-            if ((i & 63) == 0)
+            if ((i & 7) == 0)
             {
                 Cancellation.ThrowIfRequested();
             }

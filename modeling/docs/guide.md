@@ -1887,12 +1887,12 @@ instead, often the circular round:
     between two very large balls at 0.04 mm, a leaning ring drawn with a spline at 0.09 mm, and a face made as the offset of a spline face, as a shelled part's inner wall may be, when the face it was made from comes nearer than the offset's own
     distance (a sheet 0.7 thick and 0.5 away was refused). So is any shape whose own tolerance is
     larger than the gap.
-16. **A corner tighter than the radius, with `TightCorners.Collapse`**: the round that uses such a corner up is made with the circular section only, and the two options asked together are refused
-    there, naming both. Where no corner is tighter, `TightCorners` changes nothing.
+16. **A corner tighter than the radius, with `TightCorners.Collapse`**: the round that uses such a corner up is made with the circular section only, and where that may be built the two options asked
+    together are refused, naming both. Elsewhere `TightCorners` changes nothing: the rim of a disc or a boss, which has no corner to collapse, is refused as without it, saying the most that fits.
 
-It is never made circular without a word, and an edge you didn't ask for is never rounded (one that runs on smoothly from an edge you did ask for makes the whole call fail). It takes
-14 to 21 ms where the circular round takes 1.4 to 1.8 (a box's edge, a hole's rim), 20 to 67 against 2 to 22 beside a cylinder along the edge or with ends that aren't square to it, and
-65 to 105 against 29 to 35 on a plate with 100 holes (M1 Pro, medians). A fine mesh of
+It is never made circular without a word, and an edge you didn't ask for is never rounded (one that runs on smoothly from an edge you did ask for makes the whole call fail). Once warmed up, it takes
+6 to 17 ms where the circular round takes 0.9 to 1.8 (a box's edge, a hole's rim), 17 to 93 against 1.7 to 44 beside a cylinder along the edge or with ends that aren't square to it, and
+44 to 97 against 23 to 33 on a plate with 100 holes. The first fillet a program makes takes longer: 0.33 to 0.68 s, against 0.18 to 0.39 s for a circular one (M1 Pro, three cores). A fine mesh of
 a curvature round has many more triangles than one of a circular round. Its
 `Assurance` states how far the round is from its section (`FigureReference.Section`), measured on the face as built, and the kernel's
 `fillet.round-measured` how far its curvature is from the faces' where they join.
@@ -1931,11 +1931,12 @@ warning.
 radians (5.7 degrees). Where it goes over a join of 0.01 radians (0.57 degrees) or more into an edge that wasn't asked for, the
 warning `fillet.runs-on` names the edge and the join's angle. Ask for that edge too and nothing is said.
 
-**A round edge that ends at a flat or a keyway** is an arc. Blended by a size below the depth of that cut, the blend goes on round
-to the cut's face, as if the edge had been blended first and cut afterwards. From that depth on it leaves the arc in a straight
-line and leaves material there, with the warning `fillet.past-arc-end`: on a shaft of radius 10 with a flat 1 deep, a chamfer of
-1.5 takes 1.4% too little, and on one with six such flats 55%. Blend the edge before making the cut. An arc that meets a wall at a
-slant gives the same warning. An arc whose end meets another edge blended with it isn't judged for this, nor are radii that vary
+**A round edge that ends at a flat or a keyway** is an arc. The blend goes on round to the cut's face, as if the edge had been
+blended first and cut afterwards, whatever the cut's depth. Ask for every arc of the circle at once. A rib or a key left standing on
+the cut, flush with the end face, keeps its corner: a blend that would take it gives a warning or fails. An arc that meets a wall at a
+slant is another matter: from some size on, the blend leaves the arc in a straight line and leaves material there, with the
+warning `fillet.past-arc-end`. So does one arc blended alone where a flat splits the circle in two. Use a smaller size, or blend
+the edge before adding the wall. An arc whose end meets another edge blended with it isn't judged for this, nor are radii that vary
 along an edge, and a chamfer of a ball's or a ring's rim can be up to
 1.7% off there without it. `FindMaximumFilletRadius` and `FindMaximumChamferDistance` stop below that size.
 
@@ -2321,6 +2322,20 @@ An edge of the result with a tolerance larger than the distance is measured agai
 lies off them fails with `kerf.invalid-result`, saying how far and where (kernel decision 89901). Two bosses on a block, their
 centres 1.5 radii apart, hollowed by 4.9 with mitred joins came back as 148,136.25 where 141,290.22 is right. A tolerance that
 large on an edge that does lie on its faces is no fault, and only warns (`kerf.tolerance-grown`).
+
+**A room filled in.** The kernel's offset can also lose a whole room, or part of one, and hand back a valid solid with it filled in. So a
+result is searched for a point that is further than the thickness from every face kept, by the rule of its joins, and yet is
+filled in; one is enough to refuse it, with `offset.face-left-out` saying where, unless another way of making it, tried as after any failure, gives a right one. The search is made where the offset threw a piece
+away, where the result was repaired, and where two faces that aren't neighbors lie within twice the thickness of each other.
+Where it can't decide, or runs out of the work it is limited to, the result is given with the warning `offset.unverified`, which says why. A
+room so small or narrow that none of the search's points leads to it can still be missed, and so can one filled in just beneath a flat opening
+with rounded edges, between the opening and the wall's thickness below it. So where a part has several small rooms, or such an opening, compare the volume
+with the one you expect, or cut a section.
+
+What gets lost is often a small room of its own, cut off from the rest where a hole's wall all but reaches a corner. With `JoinKind.Intersection`
+the same hollow with `JoinKind.Arc` may keep it. Where a corner's round is exactly as large as the wall is thick and a hole cuts off that corner of the room,
+the hollow is refused with both joins. With `Arc` a slightly different wall gets past it; with `Intersection` the small room can be lost at other
+walls too.
 
 A wall ends at its openings, so its points are tried only where their way along the normal stays clear of each opening:
 of a flat opening's plane, of any other opening's box grown by the thickness. A wall around a flat opening is tried

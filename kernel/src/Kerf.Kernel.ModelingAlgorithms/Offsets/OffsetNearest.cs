@@ -60,8 +60,12 @@ internal sealed class OffsetNearest
 
     /// <summary>The distance from the point to a point of the face, near its nearest; with <paramref name="enough"/>, any
     /// under that will do.</summary>
-    public double To(Point3D point, double enough = 0)
+    public double To(Point3D point, double enough = 0) => To(point, enough, out _);
+
+    /// <summary>As <see cref="To(Point3D, double)"/>, with that point of the face.</summary>
+    public double To(Point3D point, double enough, out Point3D foot)
     {
+        foot = point;
         double least = double.PositiveInfinity;
         // The grid's nearest few, as the two sides of a bend are as near as each other
         Span<int> starts = stackalloc int[4];
@@ -92,7 +96,11 @@ internal sealed class OffsetNearest
                 break;
             }
             starts[found] = best;
-            least = Math.Min(least, Descend(_points[best].U, _points[best].V, point));
+            double down = Descend(_points[best].U, _points[best].V, point, out Point3D there);
+            if (down < least)
+            {
+                (least, foot) = (down, there);
+            }
             if (least < enough)
             {
                 break;
@@ -101,9 +109,10 @@ internal sealed class OffsetNearest
         return least;
     }
 
-    private double Descend(double u, double v, Point3D point)
+    private double Descend(double u, double v, Point3D point, out Point3D foot)
     {
-        double away = _surface.Value(u, v).DistanceTo(point);
+        foot = _surface.Value(u, v);
+        double away = foot.DistanceTo(point);
         for (int k = 0; k < 20; k++)
         {
             _surface.D2(u, v, out Point3D at, out Vector3D du, out Vector3D dv, out Vector3D duu, out Vector3D dvv, out Vector3D duv);
@@ -125,8 +134,9 @@ internal sealed class OffsetNearest
             for (int half = 0; half < 12; half++, su /= 2, sv /= 2)
             {
                 double u2 = u + su, v2 = v + sv;
-                if (In(u2, v2) && _surface.Value(u2, v2).DistanceTo(point) is var trial && trial < away)
+                if (In(u2, v2) && _surface.Value(u2, v2) is var there && there.DistanceTo(point) is var trial && trial < away)
                 {
+                    foot = there;
                     nearer = away - trial > 1e-13 * away;
                     (u, v, away) = (u2, v2, trial);
                     break;

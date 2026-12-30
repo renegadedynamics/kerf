@@ -12,9 +12,10 @@
   radii and other faces fail, with the kernel's `fillet.section-not-built`; it is never made circular without a word.
 - **Refused: a straight edge where the ball rolls inside a cylinder**, such as a bar cut by a flat (this section would pass through the
   flat close to its contact).
-- **Refused: a corner tighter than the radius with `TightCorners.Collapse`**, naming both options: the corner is collapsed with the circular section only.
+- **Refused: a corner that could be collapsed, with `TightCorners.Collapse`**, naming both options: the corner is collapsed with the circular section only.
 - **Refused: a straight edge between two cylinders**, such as two bars side by side (the circular round it is made from is a fitted
   surface there).
-- **Cost**: 14 to 21 ms where the circular round takes 1.4 to 1.8 (a box's edge, a hole's rim), 20 to 67 against 2 to 22 beside a cylinder along the
-  edge or with ends that aren't square to it, 65 to 105 against 29 to 35 on a plate with 100 holes (M1 Pro, medians).
+- **Cost**: once warmed up, 6 to 17 ms where the circular round takes 0.9 to 1.8 (a box's edge, a hole's rim), 17 to 93 against 1.7 to 44
+  beside a cylinder along the edge or with ends that aren't square to it, and 44 to 97 against 23 to 33 on a plate with 100 holes. The
+  first fillet a program makes takes longer: 0.33 to 0.68 s, against 0.18 to 0.39 s for a circular one (M1 Pro, three cores).
 - **Added: `FigureReference.Section`**: such a round's `Assurance` states its distance from its section.

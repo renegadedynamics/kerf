@@ -40,7 +40,8 @@ public static class FilletDiagnostics
     /// patch that isn't held to the radius (decision 87301): <c>fillet.corner-patched</c>, one for each such corner whose patch is more than a hundredth
     /// of the radius off what the rolling ball leaves, or stands where a mitre should (decision 87309). The message names the corner and says how far
     /// off it is; the values <c>off</c> and <c>radius</c> hold the figures, and the diagnostic's shapes are the corner's vertex, then the edges asked
-    /// that meet there. Also where two edges held as splines, as a loft's, meet round a re-entrant corner and are mitred, though the ball
+    /// that meet there. Also at a corner of three edges where the mitre of two rounds wasn't found (decision 95901).
+    /// Also where two edges held as splines, as a loft's, meet round a re-entrant corner and are mitred, though the ball
     /// would turn on the corner (decision 87311): that one has no <c>off</c>. And at a corner of any number of edges where rounds meet of which one
     /// or more changes its radius, and the patch's edges are more than a hundredth of the radius off the faces beside them (decision 81123).
     /// And, for a fillet or a chamfer, at a corner where convex and concave edges of those asked end together, another sharp edge isn't among
@@ -129,9 +130,10 @@ public static class FilletDiagnostics
     /// <summary>
     /// A warning: the fillet or chamfer of an arc runs on straight past the arc's end, along its tangent, where it should go on round the arc's axis to
     /// the face the arc ends at, so its shape there is off, nearly always by leaving material (decision 95501): <c>fillet.past-arc-end</c>. It comes up
-    /// where the size reaches the depth of the cut the arc ends at, as a shaft's flat or a bore's keyway, and where the arc meets a wall at a slant. The
-    /// message gives the end; the shape is the arc. A size below that depth, or blending the edge before making the cut or adding the wall, gives the right
-    /// shape. Not asked where another edge blended meets the arc's end, nor of radii that vary along an edge, and it can miss a chamfer of a ball's or a
+    /// where the arc meets a wall at a slant. Where the size reaches the depth of a cut the arc ends at, as a shaft's flat or a bore's keyway, the blend is
+    /// built right instead (decision 95502), and this comes up only where that can't be done, as for a round of another surface form, or beside a rib on the cut. The material left can be
+    /// most of what the blend should take. The message gives the end; the shape is the arc. A size below that depth, or blending the edge before making the cut
+    /// or adding the wall, gives the right shape. Not asked where another edge blended meets the arc's end, nor of radii that vary along an edge, and it can miss a chamfer of a ball's or a
     /// ring's rim.
     /// </summary>
     public static DiagnosticCode PastArcEnd { get; } = new("fillet.past-arc-end");

@@ -787,7 +787,7 @@ internal static partial class FilletLimits
 
     // Whether two shapes come within the tolerance of each other, or can't be shown not to: a distance is only as good as its proof, and near a thin space a vertex
     // may be inside it and not told so. Their boxes first: they hold the shapes whole, and most pairs lie well apart
-    private static bool Reaches(Shape one, Shape other)
+    internal static bool Reaches(Shape one, Shape other)
     {
         if (Held(one) is { } first && Held(other) is { } second && !first.Enlarged(2 * Tolerance).Intersects(second))
         {

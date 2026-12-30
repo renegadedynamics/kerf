@@ -15,9 +15,16 @@ public sealed partial class LocalFrame
     /// <summary>How many times its size a shape's furthest coordinate may be before it is moved to the origin to be worked on.</summary>
     internal const double FarFactor = 1024;
 
+    // The same for an operation that has failed where the shape is, tried again near the origin (decision 95852)
+    private const double FarOnceFailed = 64;
+
+    private static readonly AsyncLocal<bool> Retrying = new();
+
     /// <summary>The translation that brings <paramref name="shape"/> near the origin, or null where it is near already (or
     /// has no bounds).</summary>
-    internal static Vector3D? Shift(Shape shape)
+    internal static Vector3D? Shift(Shape shape) => Shift(shape, FarFactor);
+
+    private static Vector3D? Shift(Shape shape, double factor)
     {
         BoundingBox box;
         try
@@ -28,10 +35,50 @@ public sealed partial class LocalFrame
         {
             return null;
         }
-        return ShiftOf(box);
+        return ShiftOf(box, factor);
     }
 
-    /// <summary>As <see cref="Shift"/>, by <paramref name="known"/>, the shape's box, where it is finite, and by its loose box
+    /// <summary>
+    /// <paramref name="here"/>, and where that fails on a shape more than <see cref="FarOnceFailed"/> times its size from the origin, <paramref name="near"/>
+    /// with the shift that brings it there, where that succeeds (decision 95852). Short of <see cref="FarFactor"/> an operation works where the shape is, as
+    /// its results there are good, but what depends on two things meeting exactly, as a round that uses a face up, can be lost to the coordinates' last
+    /// digits. Asked once: an operation run on the way to another's result isn't tried again itself.
+    /// </summary>
+    internal static Result<ShapeWithHistory<Shape>> OrNear(Shape shape, Func<Result<ShapeWithHistory<Shape>>> here, Func<Vector3D, Result<ShapeWithHistory<Shape>>> near,
+                                                          DiagnosticCode final)
+    {
+        if (Retrying.Value || Shift(shape, FarOnceFailed) is not { } shift)
+        {
+            return here();
+        }
+        // Watched, as what was fitted loosely is this result's to warn of, and has no scope round it here (decision 2797)
+        return InexactFits.Watched(() => Tried(shift));
+
+        Result<ShapeWithHistory<Shape>> Tried(Vector3D shift)
+        {
+            Retrying.Value = true;
+            try
+            {
+                (Result<ShapeWithHistory<Shape>> made, Fits? fits) = Isolated(here);
+                if (!made.IsSuccess && !made.Diagnostics.Any(d => d.Code == final))
+                {
+                    (Result<ShapeWithHistory<Shape>> there, Fits? its) = Isolated(() => near(shift));
+                    if (there.IsSuccess)
+                    {
+                        (made, fits) = (there, its);
+                    }
+                }
+                fits?.Report();
+                return made;
+            }
+            finally
+            {
+                Retrying.Value = false;
+            }
+        }
+    }
+
+    /// <summary>As <see cref="Shift(Shape)"/>, by <paramref name="known"/>, the shape's box, where it is finite, and by its loose box
     /// where it isn't.</summary>
     internal static Vector3D? ShiftOf(in ShapeBox known, Shape shape) =>
         known.TryGetBox(out BoundingBox box) ? ShiftOf(box) : Shift(shape);
@@ -50,7 +97,7 @@ public sealed partial class LocalFrame
         }
     }
 
-    private static Vector3D? ShiftOf(in BoundingBox box)
+    private static Vector3D? ShiftOf(in BoundingBox box, double factor = FarFactor)
     {
         if (box.IsEmpty)
         {
@@ -59,7 +106,7 @@ public sealed partial class LocalFrame
         Point3D lo = box.Minimum, hi = box.Maximum;
         double reach = Reach(box);
         double size = lo.DistanceTo(hi);
-        if (!double.IsFinite(reach) || !(size > 0) || !(reach > FarFactor * size))
+        if (!double.IsFinite(reach) || !(size > 0) || !(reach > factor * size))
         {
             return null;
         }

@@ -301,10 +301,10 @@ internal abstract partial class FilletBuilderBase
         _finished = null;
         using (scope)
         {
-            ComputeCore();
+            Core();
             if (WalksInstead())
             {
-                ComputeCore();
+                Core();
                 _walked.Clear();
             }
 
@@ -324,6 +324,18 @@ internal abstract partial class FilletBuilderBase
                 }
             }
         }
+
+        void Core()
+        {
+            try
+            {
+                ComputeCore();
+            }
+            catch (Exception exception) when (_missedMitres.Count > 0 && Refusal.IsFailure(exception))
+            {
+                RefuseMissedMitres(); // Kerf (decision 95901)
+            }
+        }
     }
 
     private void ComputeCore()
@@ -341,6 +353,7 @@ internal abstract partial class FilletBuilderBase
         DsDataStructure dStr = _ds.ChangeDS();
         _done = true;
         _hasresult = false;
+        _missedMitres.Clear();
 
         // filling of myVDatatMap
         NCollection_List<Stripe>.Iterator itel = new();

@@ -176,6 +176,12 @@ internal static class WarningLog
     internal static Collector Trying() => Current.Value = new Collector(Collector.Live(Current.Value), handOn: false);
 
     /// <summary>
+    /// As <see cref="Trying"/>, for a trial of the running step's whole work: where it stands (<see cref="Collector.Stands"/>), what it
+    /// stated of what it made is the step's too, as in a frame (<see cref="OpenIn"/>).
+    /// </summary>
+    internal static Collector TryingAll() => Current.Value = new Collector(Collector.Live(Current.Value), handOn: false) { IsPart = true };
+
+    /// <summary>
     /// A collector for work in <paramref name="frame"/> (<c>InFrame</c>), part of the step running: what it is told is handed
     /// on to that step when it ends, the shapes named where they are outside the frame. Null where no step is running, when a
     /// warning is thrown where it is raised, as anywhere.
@@ -391,6 +397,9 @@ internal static class WarningLog
 
         /// <summary>The frame the work runs in, for a part of a step that runs in one; null otherwise.</summary>
         internal Kerf.Construction.LocalFrame? Frame { get; init; }
+
+        /// <summary>Whether it is a trial of the whole work of the step round it (<see cref="TryingAll"/>).</summary>
+        internal bool IsPart { get; init; }
 
         /// <summary>This step among the steps round it, kept by the assurances it makes (decision 3430), small and holding nothing else.</summary>
         internal StepToken Token { get; }
@@ -616,6 +625,10 @@ internal static class WarningLog
                 raised = [.. raised.Select(w => w.Relocated(new(frame, Out: true)))];
                 if (stated is not null)
                     Live(Parent)?.State(s => s.Add(stated.Moved(new(frame, Out: true))));
+            }
+            else if (IsPart && _handOn && stated is not null)
+            {
+                Live(Parent)?.State(s => s.Add(stated));
             }
             if (_stands && NeedAttention(raised) && Live(Parent) is null)
                 throw WarningLog.NotCarried(raised);
