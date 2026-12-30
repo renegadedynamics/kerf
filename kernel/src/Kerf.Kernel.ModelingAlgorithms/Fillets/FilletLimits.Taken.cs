@@ -326,7 +326,7 @@ internal static partial class FilletLimits
                 {
                     if (!wedges.Any(w => !w.Edge.IsSame(wedge.Edge) && w.Edge.AllVertices().Any(v => v.IsSame(end))))
                     {
-                        Face[] at = [.. shape.AllFaces().Where(f => !wedge.Sides.Any(s => s.Face.IsSame(f)) && f.AllVertices().Any(v => v.IsSame(end)))];
+                        Face[] at = [.. shape.AllFaces().Where(f => !wedge.Sides.Any(s => s.Face.IsSame(f)) && f.AllVertices().Any(v => v.IsSame(end)) && !wedge.Sides.Any(s => Level(s.Face, f)))];
                         if (at.Length > 0)
                         {
                             yield return (wedge, end, [.. at.Select(SurfaceOf)]);
@@ -335,6 +335,11 @@ internal static partial class FilletLimits
                 }
             }
         }
+
+        // Whether a face at an end lies in the plane of one beside the edge, whichever way it looks, as the underside of a boss that stands on the floor and hangs over its end:
+        // what goes on along that plane never passes it, and it isn't what the edge ends at
+        bool Level(Face side, Face face) => neighbours.Normal(side) is { } n && neighbours.Normal(face) is { } m && new Vector3D(n).Cross(new Vector3D(m)).Magnitude <= 1e-9
+            && Math.Abs(new Vector3D(Tool.Pnt(side.AllVertices()[0]), Tool.Pnt(face.AllVertices()[0])).Dot(new Vector3D(n))) <= 10 * Tolerance;
 
         // A fill in a concave edge changes only the faces beside it, where what it goes on over past the edge's end is of one of them, as a lug
         // flush with the floor: so its own borders are asked whether they pass every face the edge ends at (81124)

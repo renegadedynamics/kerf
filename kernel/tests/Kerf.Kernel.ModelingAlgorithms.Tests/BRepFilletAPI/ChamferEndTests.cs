@@ -420,6 +420,33 @@ public class ChamferEndTests
     }
 
     /// <summary>
+    /// A boss that stands on the floor and hangs over the bar's end, its underside level with the floor: its foot goes on over a step that begins where it
+    /// ends, 11 % too much at 1 by 1, and the level underside, which nothing on the floor is ever past, kept that from being said (decision 87806).
+    /// </summary>
+    [Theory]
+    [InlineData(0, 0.03, false, false)]
+    [InlineData(0, 1, false, false)]
+    [InlineData(90, 0.4, false, true)]
+    [InlineData(270, 1, false, true)]
+    [InlineData(0, 2, true, false)]
+    public void A_foot_under_a_boss_whose_underside_is_level_with_the_floor_says_it_runs_on(double seam, double size, bool rounded, bool otherSide)
+    {
+        const double R = 6;
+        double turn = seam * Math.PI / 180;
+        Shape bar = Fused(Solid.Box(new Point3D(0, 0, -10), new Point3D(26, 2 * R, 0)).Value.Shape, Solid.Box(new Point3D(0, 2 * R, -10), new Point3D(86, (2 * R) + 14, 0)).Value.Shape);
+        Shape body = Fused(bar, Solid.Cylinder(R, 6, new Frame3D(new Point3D(26, R, 0), Direction3D.UnitZ, new Direction3D(Math.Cos(turn), Math.Sin(turn), 0))).Value.Shape);
+        if (otherSide)
+        {
+            body = body.Transformed(Transform3D.Mirror(new Frame3D(Point3D.Origin, Direction3D.UnitY))).Value.Shape;
+        }
+        Edge foot = body.AllEdges().Single(e => e.AllVertices() is { Length: 2 } ends && ends.All(v => Math.Abs(v.Point.Z) < 1e-6) && new EdgeCurveAdaptor(e) is var c
+                                                && c.GetType() == CurveKind.Circle && Math.Abs(c.Circle().Origin.Z) < 1e-6 && c.Value((c.FirstParameter() + c.LastParameter()) / 2).X < 26);
+        Result<ShapeWithHistory<Shape>> made = rounded ? body.Fillet([foot], size) : body.Chamfer([foot], size);
+        Assert.True(Changed(body, made) > 0);
+        Assert.Single(made.Diagnostics, static d => d.Code == FilletDiagnostics.PastEdgeEnd);
+    }
+
+    /// <summary>
     /// A foot that starts at the corner of a bar's side and its rounded end, flush with both: the end's whole cylinder is met by the
     /// chamfer's line on the floor further along, where there is no wall, and doesn't stop it there. A rib right across the bar, and a boss.
     /// </summary>
