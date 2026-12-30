@@ -430,19 +430,22 @@ public static partial class OffsetOperations
         }
         return small && Laid() is { } last ? last : Parted(FirstFailure());
 
-        Result<ShapeWithHistory<T>> Parted(Result<ShapeWithHistory<T>> refused) =>
-            refused.IsSuccess ? refused
-            // Where no wall came so far as to have a strip, whether one would: the code stays that of what stopped it
-            : (strip ??= isWall && distance < 0 && options.Join == JoinKind.Arc
-                ? OffsetDepths.Strip(input, openings, -distance, options.Join, null, what) is { } would ? would with { Code = refused.Error!.Code } : null : null) is not null ? First(strip!, refused)
-            : (parted ?? unlaid) is null ? refused
-            : parted is not null ? Result<ShapeWithHistory<T>>.Failure([parted, .. refused.Diagnostics.Where(static d => d.Code != OffsetDiagnostics.NotConnectedShell)])
-            : refused.TryGetInvalid(out ShapeWithHistory<T>? invalid) ? Result<ShapeWithHistory<T>>.Invalid(invalid, [.. refused.Diagnostics, unlaid!])
-            : Result<ShapeWithHistory<T>>.Failure([.. refused.Diagnostics, unlaid!]);
+        Result<ShapeWithHistory<T>> Parted(Result<ShapeWithHistory<T>> refused) => refused.IsSuccess ? refused
+            : StripFirst((parted ?? unlaid) is null ? refused
+                : parted is not null ? Result<ShapeWithHistory<T>>.Failure([parted, .. refused.Diagnostics.Where(static d => d.Code != OffsetDiagnostics.NotConnectedShell)])
+                : refused.TryGetInvalid(out ShapeWithHistory<T>? invalid) ? Result<ShapeWithHistory<T>>.Invalid(invalid, [.. refused.Diagnostics, unlaid!])
+                : Result<ShapeWithHistory<T>>.Failure([.. refused.Diagnostics, unlaid!]));
 
-        static Result<ShapeWithHistory<T>> First(Diagnostic said, Result<ShapeWithHistory<T>> refused)
+        // A refusal with the strip said first, where a wall had one, or would have had one where none came so far. Only the words change: callers go by the
+        // first error's code, and by whether it carries what was made, so both stay
+        Result<ShapeWithHistory<T>> StripFirst(Result<ShapeWithHistory<T>> refused)
         {
-            ImmutableArray<Diagnostic> all = [said, .. refused.Diagnostics.Where(d => d.Message != said.Message)];
+            strip ??= isWall && distance < 0 && options.Join == JoinKind.Arc ? OffsetDepths.Strip(input, openings, -distance, options.Join, null, what) : null;
+            if (strip is null)
+            {
+                return refused;
+            }
+            ImmutableArray<Diagnostic> all = [strip with { Code = refused.Error!.Code }, .. refused.Diagnostics.Where(d => d.Message != strip.Message)];
             return refused.TryGetInvalid(out ShapeWithHistory<T>? invalid) ? Result<ShapeWithHistory<T>>.Invalid(invalid, all) : Result<ShapeWithHistory<T>>.Failure(all);
         }
 
