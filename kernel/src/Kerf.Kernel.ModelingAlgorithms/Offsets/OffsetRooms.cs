@@ -350,8 +350,13 @@ internal static class OffsetRooms
                 isTold = false;
             }
             work += Measured;
+            // Most points end at the first question, a dear one
+            if (!walls.Exact.AllPast(p, asked + fine))
+            {
+                return false;
+            }
             bool isFar = walls.Exact.AllPast(p, asked + margin) && IsPast(margin);
-            if (!isFar && !(walls.Exact.AllPast(p, asked + fine) && IsPast(fine)))
+            if (!isFar && !IsPast(fine))
             {
                 return false;
             }
