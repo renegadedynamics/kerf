@@ -548,7 +548,8 @@ public static partial class OffsetOperations
             }
             if (reach is { IsError: false })
             {
-                notChecked = reach;
+                // A fold that was found says more than that something wasn't checked
+                notChecked = fold is { } found && found.Code == OffsetDiagnostics.TooLarge ? found : reach;
                 return null;
             }
             notChecked = reach is null ? fold : null;
