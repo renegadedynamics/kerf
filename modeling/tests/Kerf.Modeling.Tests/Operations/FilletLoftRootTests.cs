@@ -90,4 +90,24 @@ public class FilletLoftRootTests
         Assert.Contains("the two rounds' meeting wasn't found", made.Error.Message);
         Assert.DoesNotContain(made.Diagnostics, static d => d.Message.Contains("the operation failed", StringComparison.Ordinal));
     }
+
+    // A face of this one narrows to a point where the kernel puts a vertex in: what was said of the corner was lost with that
+    [Fact]
+    public void A_patch_in_a_mitres_place_is_said_where_a_face_is_split_too()
+    {
+        Part host = Extrude((Sketch)(Placement.Translation(0, 0, -25) * (Sketch)FillOutline(new Polyline(new Point3D(4, -30, 0), new Point3D(14 - 4.490215314780462, -30, 0),
+            new Point3D(14, -0.8927013370640117, 0), new Point3D(14 - 0.9187325168953894, 30, 0), new Point3D(4, 30, 0), new Point3D(4, -30, 0))).Value), 50).Value;
+        Sketch Section(double x)
+        {
+            double t = (x - 9) / 55, lean = 0.008299965950800098 * (x - 9);
+            return (Sketch)(Placement.Translation(x, 0, 0) * Turned(0, 90, 0) * Placement.Translation(lean, lean * 0.5, 0) * Turned(0, 0, 150.69505600756736 + 48.576562101289895 * t)
+                            * new Ellipse(3.960664281137597 + 4.808956424151061 * t, 2.724992421048224 * (1 - 0.4 * t)));
+        }
+        Part blade = Loft(new double[] { 9, 36, 64 }.Select(Section).ToArray()).Value.Part, whole = (Part)(host + blade);
+        int[] root = [.. Root(whole, host, blade).Select(e => whole.Edges().ToList().FindIndex(o => o.IsSame(e)))];
+        Part part = (Part)(Placement.Translation(207.97697720489327, 30, 7) * Turned(288.3840147817433, 320.27192689491056, 201.5247100039966) * whole.Scaled(0.1));
+        Result<Part> made = Fillet(part, root.Select(i => part.Edges().ElementAt(i)), 0.02);
+        Assert.True(made.Value.IsValid);
+        Assert.Contains(made.Diagnostics, static d => d.Code == FilletDiagnostics.CornerPatched);
+    }
 }

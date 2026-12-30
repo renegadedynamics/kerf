@@ -2906,7 +2906,7 @@ public static class FilletOperations
         }
         var history = made.History is { } from ? new History(from) : new History();
         history.Merge(split.History, keepsMakers: true);
-        Result<ShapeWithHistory<Shape>> repaired = EngineOperation.Run<Shape>(_ => new EngineOutcome(true, () => split.Shape, history), Failure,
+        Result<ShapeWithHistory<Shape>> repaired = EngineOperation.Run<Shape>(_ => new EngineOutcome(true, () => split.Shape, history, Warnings: made.Warnings), Failure,
                                                                    progress, cancellationToken, "The fillet's result", check);
         if (!repaired.IsSuccess)
         {
