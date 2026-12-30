@@ -8,6 +8,7 @@ using System.Reflection.Metadata.Ecma335;
 using System.Reflection.PortableExecutable;
 using Kerf.Construction;
 using Kerf.Healing;
+using Kerf.Measurement;
 using static Kerf.Modeling.Operations;
 
 namespace Kerf.Modeling.Tests.Operations;
@@ -944,23 +945,63 @@ public class SewingPaceTests
         Assert.True(Closed(Bays(2, along, x0, 20, 15, (1.5, 1), second)).IsSuccess);
     }
 
-    // The same boxes with a floor folded over itself in its own plane. No section and no search for crossings looks for a fold, so only the
-    // proof of the whole part refuses it: the same floor without the fold is built (decision 95358).
-    // Far from the edge of either answer: moved by 12 in place of 20 the floor is refused as well, and by 3, too little to fold it, built
+    // The same boxes with a floor folded over itself in its own plane, which no section and no search for crossings looks for. The proof of the whole part does, and
+    // says so of the fold on any system; but Enclose asks for it only where a section failed as given, which turns on the last digits. So each system is held to its
+    // own sections: the part is refused where one failed, and else built, with the right volume and the fold unsaid (decision 95358). On the Mac it was written on
+    // the first three have one that fails, and the fourth, the first moved by a millionth of a micron, has none. So the refusal is tested only on a system where
+    // a section fails, today that Mac. The fold is far from the edge of the proof's answer: moved by 12 in place of 20 it is found too, and by 3 nothing folds
     [Theory]
     [InlineData(1, 620, true)]
     [InlineData(2, 620, true)]
     [InlineData(2, 600, false)]
-    public void A_part_whose_section_worked_only_turned_round_is_refused_for_a_folded_face(int along, double x0, bool second)
+    [InlineData(1, 620.000000001, true)]
+    public void A_folded_face_is_refused_where_a_section_worked_only_turned_round(int along, double x0, bool second)
     {
-        Result<Part> With(double much)
+        double right = Math.Abs(SolidOf(FloorFolded(along, x0, second, 0)).Volume);
+        foreach (double much in new[] { 0.0, 20 })
         {
-            var faces = Bays(2, along, x0, 20, 15, (1.5, 1), second);
-            faces[4] = Flat((i, j) => j is 3 or 4 && i is 3 or 4 ? new Vector3D(i == 3 ? much : -much, 0, 0) : default, p => P(x0 + p.X * along / 2, p.Y, p.Z));
-            return Closed(faces);
+            var faces = FloorFolded(along, x0, second, much);
+            var solid = SolidOf(faces);
+            Assert.Equal(much == 0, FacesApart.AreUnfolded(solid, 1e-6));
+            // The fold takes nothing from the volume, so where the part is built its volume is right
+            Assert.Equal(right, Math.Abs(solid.Volume), 1e-9 * right);
+            var made = Closed(faces);
+            Assert.Equal(much == 0 || !OneFails(solid) ? null : ModelingDiagnostics.EncloseInvalid, made.Error?.Code);
+            if (made.IsSuccess)
+                Assert.Equal(right, made.Value.Shape.Volume, 1e-9 * right);
         }
-        Assert.Null(With(0).Error);
-        Assert.Equal(ModelingDiagnostics.EncloseInvalid, With(20).Error?.Code);
+    }
+
+    private static List<Face> FloorFolded(int along, double x0, bool second, double much)
+    {
+        var faces = Bays(2, along, x0, 20, 15, (1.5, 1), second);
+        faces[4] = Flat((i, j) => j is 3 or 4 && i is 3 or 4 ? new Vector3D(i == 3 ? much : -much, 0, 0) : default, p => P(x0 + p.X * along / 2, p.Y, p.Z));
+        return faces;
+    }
+
+    // The solid that Enclose makes of the faces, before it looks for crossings
+    private static Shape SolidOf(List<Face> faces) => Failures.Try(() =>
+        Sewing.Sew(faces, 1e-6, checkResult: true, "enclose", s => (Shape)s.Shape.SubShapes<Shell>().Single().MakeSolid().Value.Shape)).Value;
+
+    // Whether the section of some two faces of a solid fails as Enclose asks for it first, and with the fuzzy tolerance it tries next: the same faces, in the same order
+    private static bool OneFails(Shape solid)
+    {
+        var faces = solid.SubShapes<Face>().ToList();
+        var boxes = faces.Select(f => f.Bounds().Value).ToList();
+        for (int i = 0; i < faces.Count; i++)
+            for (int j = i + 1; j < faces.Count; j++)
+            {
+                var (a, b) = (boxes[i], boxes[j]);
+                const double gap = 1e-6;
+                if (a.Minimum.X > b.Maximum.X + gap || b.Minimum.X > a.Maximum.X + gap || a.Minimum.Y > b.Maximum.Y + gap || b.Minimum.Y > a.Maximum.Y + gap
+                    || a.Minimum.Z > b.Maximum.Z + gap || b.Minimum.Z > a.Maximum.Z + gap)
+                    continue;
+                double fuzzy = Math.Max(1e-6, faces[i].SubShapes<Edge>().Concat(faces[j].SubShapes<Edge>()).Max(e => e.Tolerance));
+                if (!Kerf.Booleans.BooleanOperations.Section([faces[i]], [faces[j]]).IsSuccess
+                    && !Kerf.Booleans.BooleanOperations.Section([faces[i]], [faces[j]], new Kerf.Booleans.BooleanOptions { FuzzyTolerance = fuzzy }).IsSuccess)
+                    return true;
+            }
+        return false;
     }
 
     // A right wedge whose lid lies a little low, as from a file: the edges it shares with the walls state that gap, and the walls reach past the lid by no more than
