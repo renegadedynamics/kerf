@@ -1026,10 +1026,14 @@ internal sealed partial class MakeOffset
     /// </summary>
     internal bool GaveItsInput { get; private set; }
 
+    /// <summary>Kerf (decision 89303): the faces of the shells the 3D unwinding threw away, as they aren't closed.</summary>
+    internal IReadOnlyList<Face> DroppedFaces { get; private set; } = [];
+
     private void InternalMakeThickSolid(ProgressRange range)
     {
         OpenShellEdges = [];
         GaveItsInput = false;
+        DroppedFaces = [];
         //--------------------------------------------------------------
         // Construction of shell parallel to shell (initial without cap).
         //--------------------------------------------------------------
@@ -3920,7 +3924,11 @@ internal sealed partial class MakeOffset
             return;
         }
 
+        // Kerf (decision 89303): the faces of the shells thrown away are kept, to ask whether a room went with them
+        Shape all = _offsetShape;
         _offsetShape = OffsetTool.Deboucle3D(_offsetShape, freeEdges);
+        HashSet<Shape> left = new(_offsetShape.IsDefault ? [] : _offsetShape.AllShells().Select(static x => (Shape)x), ShapeHasher.Instance);
+        DroppedFaces = [.. all.AllShells().Where(x => !left.Contains(x)).SelectMany(static x => x.AllFaces())];
     }
 
     //=================================================================================================

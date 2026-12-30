@@ -21,9 +21,13 @@ internal sealed class FaceDistances(IEnumerable<Face> faces)
     public double? To(Point3D p) => To(p, out _);
 
     /// <summary>As <see cref="To(Point3D)"/>, with the nearest face, or one of them.</summary>
-    public double? To(Point3D p, out Face at)
+    public double? To(Point3D p, out Face at) => To(p, out at, out _);
+
+    /// <summary>As <see cref="To(Point3D)"/>, with the nearest face, or one of them, and the point of it that is nearest.</summary>
+    public double? To(Point3D p, out Face at, out Point3D foot)
     {
         at = default;
+        foot = p;
         double nearest = double.PositiveInfinity;
         foreach (One face in _faces.OrderBy(f => f.AtLeast(p)))
         {
@@ -31,17 +35,38 @@ internal sealed class FaceDistances(IEnumerable<Face> faces)
             {
                 break;
             }
-            if (face.To(p, nearest) is not { } away)
+            if (face.To(p, nearest, out Point3D there) is not { } away)
             {
                 return null;
             }
             if (away < nearest)
             {
-                (nearest, at) = (away, face.Face);
+                (nearest, at, foot) = (away, face.Face, there);
             }
         }
         return nearest;
     }
+
+    // The face that was near the last point, asked first about the next
+    private int _near;
+
+    /// <summary>Whether every face is further from a point than <paramref name="distance"/>: false too where one can't be measured.</summary>
+    public bool AllPast(Point3D p, double distance)
+    {
+        for (int k = 0; k < _faces.Length; k++)
+        {
+            int i = (_near + k) % _faces.Length;
+            if (_faces[i].Within(p, distance))
+            {
+                _near = i;
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /// <summary>The faces no further from a point than <paramref name="distance"/>.</summary>
+    public IEnumerable<Face> Within(Point3D p, double distance) => _faces.Where(f => f.Within(p, distance)).Select(static f => f.Face);
 
     internal sealed class One(Face face)
     {
@@ -66,20 +91,30 @@ internal sealed class FaceDistances(IEnumerable<Face> faces)
         }
 
         /// <summary>The distance from a point, or, where it is no less than <paramref name="most"/>, something no less than that; null where it can't be measured.</summary>
-        public double? To(Point3D p, double most)
+        public double? To(Point3D p, double most) => To(p, most, out _);
+
+        /// <summary>As <see cref="To(Point3D, double)"/>, with the point of the face it is measured to.</summary>
+        public double? To(Point3D p, double most, out Point3D at)
         {
+            at = p;
             if (_elementary && _surface.TryProjectNearest(p, out var foot))
             {
                 double away = foot.Point.DistanceTo(p);
                 if (away >= most || (_within ??= new FClass2d(face, Tolerances.Linear)).Perform(new Point2D(foot.U, foot.V)) != Containment.Out)
                 {
+                    at = foot.Point;
                     return away;
                 }
             }
-            return face.Distance(ShapeFactory.VertexAt(p)).TryGetValue(out DistanceResult? near) ? near.Value : null;
+            if (!face.Distance(ShapeFactory.VertexAt(p)).TryGetValue(out DistanceResult? near))
+            {
+                return null;
+            }
+            at = near.Solutions.IsDefaultOrEmpty ? p : near.Solutions[0].PointOnA;
+            return near.Value;
         }
 
         /// <summary>Whether the face is no further from a point than <paramref name="distance"/>, or can't be told to be.</summary>
-        public bool Within(Point3D p, double distance) => AtLeast(p) <= distance && !(To(p, double.PositiveInfinity) > distance);
+        public bool Within(Point3D p, double distance) => AtLeast(p) <= distance && !(To(p, Math.BitIncrement(distance)) > distance);
     }
 }
