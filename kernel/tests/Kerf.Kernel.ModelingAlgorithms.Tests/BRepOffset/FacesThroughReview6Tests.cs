@@ -303,4 +303,401 @@ public class FacesThroughReview6Tests
         Point3D corner = at - new Vector3D(frame.XDirection) * 150 - new Vector3D(frame.YDirection) * 150;
         return Solid.Box(300, 300, 200, new Frame3D(corner, frame.ZDirection, frame.XDirection)).Value.Shape;
     }
+
+    // A block 16 wide, its side leaning (x = 30 + k z), with grooves along y in the side: each from z = Low to High at the side, its walls going out by
+    // the slopes, Deep deep. The slopes are of walls that go on as far as they meet
+    private readonly record struct Groove(double Low, double High, double Rise, double Fall, double Deep);
+
+    private static Shape Prism(params (double X, double Z)[] corners) =>
+        Face.FromWire(Wire.Polygon([.. corners.Select(static c => new Point3D(c.X, -60, c.Z))], closed: true).Value).Value.Extrude(new Vector3D(0, 120, 0)).Value.Shape;
+
+    private static Shape Grooved(double k, Func<double, double> side, Groove[] grooves, bool whole = true)
+    {
+        Shape made = BooleanOperations.Intersect([Prism((-25, -10), (side(-10), -10), (side(10), 10), (-25, 10))], [Box(-100, -8, -20, 200, 8, 20)]).Value.Shape;
+        foreach (Groove g in grooves)
+        {
+            double low = 30 + k * g.Low, high = 30 + k * g.High, back = Math.Min(low, high) - g.Deep;
+            double Under(double x) => g.Low + g.Rise * (x - low);
+            double Over(double x) => g.High + g.Fall * (x - high);
+            double meet = g.Rise > g.Fall ? (g.High - g.Low + g.Rise * low - g.Fall * high) / (g.Rise - g.Fall) : 1e9;
+            made = Cut(made, meet < 90 ? Prism((back, Under(back)), (meet, Under(meet)), (back, Over(back))) : Prism((back, Under(back)), (90, Under(90)), (90, Over(90)), (back, Over(back))));
+        }
+        return whole ? One(made) : made.Simplify().Value.Shape;
+    }
+
+    private static Face[] Side(Shape part, double k) =>
+        [.. On<PlaneSurface>(part).Where(f => f.AllVertices().All(v => Math.Abs(v.Point.X - 30 - (k * v.Point.Z)) < 1e-6))];
+
+    // Two grooves with a strip 0.05 wide between them, the side drafted out 47.6 degrees. The upper groove's lower wall falls past the lower groove's upper
+    // wall and the strip closes up; further out the lower groove has closed too, and there the upper groove's wall came again and cut a wedge
+    // in the new side, 20724.778 for 20795.189, valid and with nothing said. 0.13.1 refuses it
+    // (just steeper than square to the side, the lower groove's wall is wrong; less, it's right, and may not be lost)
+    [Theory]
+    [InlineData(0.303, 0.052, 1.0962)]
+    [InlineData(0.304, 0.052, 1.0962)]
+    [InlineData(0.305, 0.052, 1.0962)]
+    [InlineData(0.304, 0.5, 1.0962)]
+    [InlineData(0.304, 0.052, 0.577)]
+    [InlineData(0.304, 0.052, 0.268)]
+    [InlineData(0.302, 0.052, 1.0962)]
+    public void A_groove_wall_that_ended_at_the_groove_beside_it_doesnt_come_again_past_that_groove(double rise, double strip, double out1)
+    {
+        const double k = -0.302;
+        Groove[] grooves = [new(-2.32, 2.675, rise, 0, 4.5), new(2.675 + strip, 3.675 + strip, -0.161, -0.322, 1.6)];
+        Shape part = Grooved(k, static z => 30 + k * z, grooves);
+        Face[] side = Side(part, k);
+        Assert.Equal(3, side.Length);
+        Result<ShapeWithHistory<Shape>> made = Drafted(part, side, -Math.Atan(out1) * 180 / Math.PI, -10);
+        double anew = Volume(Grooved(k, z => 30 - 10 * k + out1 * (z + 10), grooves));
+        Assert.True(made.IsFailure || Math.Abs(Volume(made.Value.Shape) - anew) < 1e-3, made.IsFailure ? "" : $"made {Volume(made.Value.Shape)} for {anew}");
+        Assert.True(made.IsSuccess || rise > 0.302);
+    }
+
+    // Two grooves in an upright side, one level and one that falls across it: moved out past where they cross, the side is in two solids, a bar between the
+    // grooves loose. It was left out, with nothing said (the first: 19072 for 19104, the bar 2 by 2 by 16 over 2). 0.13.1 refuses all four.
+    // Moved by less than where they cross, no bar comes loose (the third)
+    [Theory]
+    [InlineData(1.0, 6.0, false)]
+    [InlineData(0.2, 4.0, false)]
+    [InlineData(0.5, 3.0, false)]
+    [InlineData(1.0, 30.0, true)]
+    public void A_bar_that_two_grooves_cut_loose_isnt_left_out(double strip, double by, bool draft)
+    {
+        Groove[] grooves = [new(-1, 1, 0, 0, 4), new(1 + strip, 2 + strip, -1, -1, 2)];
+        Shape part = Grooved(0, static _ => 30, grooves);
+        Face[] side = Side(part, 0);
+        Assert.Equal(3, side.Length);
+        Result<ShapeWithHistory<Shape>> made = draft ? Drafted(part, side, -by, -10) : part.OffsetFaces(side, by);
+        double anew = Volume(Grooved(0, z => draft ? 30 + (z + 10) * Math.Tan(by * Math.PI / 180) : 30 + by, grooves, whole: false));
+        Assert.True(made.IsFailure || made.Value.Shape.AllSolids().Count() == 1 && Math.Abs(Volume(made.Value.Shape) - anew) < 1e-3, made.IsFailure ? "" : $"made {Volume(made.Value.Shape)} for {anew}");
+        Assert.True(made.IsSuccess || strip != 0.5);
+    }
+
+    // The same of a round side, and round a bore: two ring grooves, one level, one at 45 degrees that runs through it and out above. Past where it does, a ring
+    // is loose. It was left out with nothing said: 5555.383 for 5585.752; drafted, 6498.7 for 11469.6. 0.13.1 refuses all; short of there, they're right
+    [Theory]
+    [InlineData("bar", 6.0, 2.0, 4.0, 5.0, false)]
+    [InlineData("bar", 6.0, 2.0, 4.0, 3.5, false)]
+    [InlineData("boss", 6.0, 2.0, 4.0, 5.0, false)]
+    [InlineData("bore", 6.0, 2.0, 4.0, 5.0, false)]
+    [InlineData("bar", 10.0, 1.0, 8.4, 40.0, true)]
+    public void A_ring_that_two_ring_grooves_cut_loose_isnt_left_out(string of, double low, double wide, double mouth, double by, bool draft)
+    {
+        double at = of == "bore" ? 10 : 5, way = of == "bore" ? -1 : 1, t = Math.Tan(by * Math.PI / 180);
+        double Side(double z) => at + way * (draft ? z * t : by);
+        Shape Turned(params (double R, double Z)[] corners) =>
+            Face.FromWire(Wire.Polygon([.. corners.Select(static c => new Point3D(c.R, 0, c.Z))], closed: true).Value).Value.Revolve(new Axis3D(Point3D.Origin, Direction3D.UnitZ)).Value.Shape;
+        Shape Part(bool moved)
+        {
+            double foot = moved ? Side(0) : at, top = moved ? Side(20) : at, back = at - way, far = at + way * (moved ? 20 : 1);
+            far = of == "bore" ? Math.Max(far, 0) : far;
+            Shape made = Turned((0, 0), (foot, 0), (top, 20), (0, 20));
+            made = of switch
+            {
+                "bar" => made,
+                "boss" => made.Fuse(Box(-15, -15, -4, 15, 15, 0)).Value.Shape,
+                _ => Cut(Box(-20, -20, 0, 20, 20, 20), made),
+            };
+            foreach (Shape groove in new[] { Turned((back, low), (far, low), (far, low + wide), (back, low + wide)), Turned((back, mouth - 1), (far, mouth + Math.Abs(far - at)), (far, mouth + 1 + Math.Abs(far - at)), (back, mouth)) })
+            {
+                made = Cut(made, groove);
+            }
+            return made;
+        }
+        Shape part = One(Part(false));
+        Face[] side = [.. On<CylindricalSurface>(part).Where(f => f.TryGetSurface(out Surface? own) && Math.Abs(((CylindricalSurface)own!).Radius - at) < 1e-9)];
+        Assert.Equal(3, side.Length);
+        Result<ShapeWithHistory<Shape>> made = draft ? Drafted(part, side, -by, 0) : part.OffsetFaces(side, by);
+        if (by != 3.5)
+        {
+            Assert.True(made.IsFailure, made.IsFailure ? "" : $"made {Volume(made.Value.Shape)} for {Volume(Part(true))}");
+            return;
+        }
+        Assert.True(made.IsSuccess, made.IsFailure ? made.Error!.Message : "");
+        Assert.Equal(Volume(Part(true)), Volume(made.Value.Shape), 5);
+    }
+
+    // A ring groove that opens into a slanted hole across it, the side moved out: a half plane through the axis meets the groove's one wall and the hole's far side,
+    // and what lies between isn't all in both. The first form of the check read it so and refused both, right rows of the reader's
+    [Theory]
+    [InlineData("bar", 8.5, 5.0, 2.5, -1.0, -0.59, 2.0, 7.5, 0.5, -0.75, -0.69, 3.0, 1.0)]
+    [InlineData("bore", 5.5, 9.0, 3.0, 0.0, 0.0, 1.0, 12.5, 1.0, -0.24, 0.87, 1.0, 2.0)]
+    public void A_ring_groove_that_opens_into_a_hole_isnt_taken_for_filled(string of, double r, double low, double wide, double under, double over, double deep, double z, double hole, double e, double k, double dp, double by)
+    {
+        double way = of == "bore" ? -1 : 1, far = of == "bore" ? r - 0.02 : 40;
+        Shape Turned(params (double R, double Z)[] corners) =>
+            Face.FromWire(Wire.Polygon([.. corners.Select(static c => new Point3D(c.R, 0, c.Z))], closed: true).Value).Value.Revolve(new Axis3D(Point3D.Origin, Direction3D.UnitZ)).Value.Shape;
+        Shape Part(double side)
+        {
+            Shape made = Cylinder(side, 20, Point3D.Origin, Direction3D.UnitZ);
+            made = of == "bore" ? Cut(Box(-15.5, -15.5, 0, 15.5, 15.5, 20), made) : made;
+            made = Cut(made, Turned((r - way * deep, low - under * deep), (r + way * far, low + under * far), (r + way * far, low + wide + over * far), (r - way * deep, low + wide - over * deep)));
+            double length = (of == "bore" ? r + dp - 0.02 : 60) * Math.Sqrt(1 + e * e + k * k);
+            Shape tool = Cylinder(hole, length, new Point3D(r - way * dp, -e * dp, z - k * dp), new Direction3D(new Vector3D(way, e, k)));
+            return Cut(made, of == "bore" ? Cut(tool, Box(-30, -30, -30, 0.02, 30, 60)) : tool);
+        }
+        Shape part = One(Part(r));
+        Face[] side = [.. On<CylindricalSurface>(part).Where(f => f.TryGetSurface(out Surface? own) && Math.Abs(((CylindricalSurface)own!).Radius - r) < 1e-9)];
+        Assert.NotEmpty(side);
+        Result<ShapeWithHistory<Shape>> made = part.OffsetFaces(side, by);
+        Assert.True(made.IsSuccess, made.IsFailure ? made.Error!.Message : "");
+        Assert.True(made.Value.Shape.Validate().IsValid);
+        Assert.Equal(Volume(Part(r + way * by)), Volume(made.Value.Shape), 4);
+    }
+
+    // A rib on a plate that hangs over a notch in the plate's edge, its side moved out: by hand, the rib's height by its length by the distance more. It was refused as
+    // filling the notch, by a place on the edge between the plate's top and the notch, where the rib's new part only lies against it; 0.13.1 makes them
+    [Theory]
+    [InlineData(6.0, 7.0, -9.0, 1.0)]
+    [InlineData(6.2, 7.0, -9.0, 1.0)]
+    [InlineData(6.0, 5.0, -9.0, 1.0)]
+    [InlineData(6.0, 7.5, -9.0, 1.1)]
+    [InlineData(6.0, 7.0, -9.0, 3.3)]
+    [InlineData(6.0, 7.0, -2.5, 1.0)]
+    [InlineData(30.0, 7.0, -2.5, 1.0)]
+    public void A_rib_that_hangs_over_a_notch_in_its_plate_grows_over_it(double to, double back, double down, double by)
+    {
+        Shape plate = Box(-12, -10, -6, 14, 10, 0).Fuse(Box(-3, -10, -1, 2, 10, 8)).Value.Shape;
+        Shape part = One(Cut(plate, Box(1, back, down, to, 20, 0)));
+        Face side = Assert.Single(On<PlaneSurface>(part), static f => f.AllVertices().All(static v => Math.Abs(v.Point.X - 2) < 1e-6));
+        Result<ShapeWithHistory<Shape>> made = part.OffsetFaces([side], by);
+        Assert.True(made.IsSuccess, made.IsFailure ? made.Error!.Message : "");
+        Assert.True(made.Value.Shape.Validate().IsValid);
+        Assert.Equal(Volume(part) + by * 20 * 8, Volume(made.Value.Shape), 6);
+    }
+
+    // The bottom strip of a side that leans 38 degrees, 0.24 high under a groove, is still there after a draft of 3 degrees, all of the side a little
+    // further in. Straight from the old side it comes in front of the groove, and offset.face-gone named it
+    [Theory]
+    [InlineData(-38.0, 2.98, 10.0, -9.76, -6.64, 5.3)]
+    [InlineData(-33.5, 7.89, 8.55, -9.82, -8.74, 3.9)]
+    [InlineData(-45.0, 15.0, 10.0, -7.0, -4.0, 3.0)]
+    [InlineData(-35.0, 10.0, 10.0, -9.0, -6.0, 3.0)]
+    [InlineData(-30.0, 10.0, 10.0, -9.0, -7.0, 3.0)]
+    public void A_narrow_piece_of_a_leaning_side_that_is_still_there_isnt_said_to_be_gone(double lean, double degrees, double z, double low, double high, double deep)
+    {
+        double k = Math.Tan(lean * Math.PI / 180), t = Math.Tan(degrees * Math.PI / 180);
+        Groove groove = new(low, high, 0, 0, deep);
+        Shape part = Grooved(k, h => 30 + k * h, [groove]);
+        Face[] side = Side(part, k);
+        Assert.Equal(2, side.Length);
+        Result<ShapeWithHistory<Shape>> made = Drafted(part, side, degrees, z);
+        Assert.True(made.IsSuccess, made.IsFailure ? made.Error!.Message : "");
+        Assert.Equal(Volume(Grooved(k, h => 30 + k * z - t * (h - z), [groove])), Volume(made.Value.Shape), 4);
+        Assert.DoesNotContain(made.Diagnostics, static d => d.Code == OffsetDiagnostics.FaceGone);
+        Assert.All(side, f => Assert.NotEmpty(made.Value.History.Modified(f)));
+        Assert.All(side, f => Assert.False(made.Value.History.IsRemoved(f)));
+    }
+
+    // A keyway straight in and one beside it that slants towards it, along a bar or a boss: past 2.4 out the two cross. Moved further, or drafted so, the piece between
+    // them was made wrong, valid and with nothing said (4,544 for 0.13.1's refusal); short of that it's right
+    [Theory]
+    [InlineData(false, 8.0, false, false)]
+    [InlineData(true, 8.0, false, false)]
+    [InlineData(false, 30.0, true, false)]
+    [InlineData(false, 2.0, false, true)]
+    [InlineData(false, 0.5, false, true)]
+    [InlineData(true, 2.0, false, true)]
+    [InlineData(true, 0.5, false, true)]
+    public void Keyways_that_cross_in_what_a_round_side_adds_are_refused_and_not_filled_wrong(bool onBlock, double by, bool draft, bool right)
+    {
+        double cos = Math.Cos(25 * Math.PI / 180), sin = Math.Sin(25 * Math.PI / 180);
+        Shape slanting = Face.FromWire(Wire.Polygon([.. new (double U, double V)[] { (4, 1), (45, -60.5), (45, -59.5), (4, 2) }.Select(c => new Point3D(c.U * cos - c.V * sin, c.U * sin + c.V * cos, 0))], closed: true).Value).Value
+            .Extrude(new Vector3D(0, 0, 60)).Value.Shape;
+        Shape Part(double r)
+        {
+            Shape made = Cylinder(r, 20, Point3D.Origin, Direction3D.UnitZ);
+            made = Cut(Cut(made, Box(4, -0.5, 0, 60, 0.5, 60)), slanting);
+            return onBlock ? Box(-20, -20, -5, 20, 20, 0).Fuse(made).Value.Shape : made;
+        }
+        Shape part = One(Part(5));
+        Face[] side = On<CylindricalSurface>(part);
+        Assert.NotEmpty(side);
+        Result<ShapeWithHistory<Shape>> made = draft ? Drafted(part, side, -by, 0) : part.OffsetFaces(side, by);
+        if (!right)
+        {
+            Assert.True(made.IsFailure, made.IsFailure ? "" : $"made {Volume(made.Value.Shape)}");
+            return;
+        }
+        Assert.True(made.IsSuccess, made.IsFailure ? made.Error!.Message : "");
+        Assert.True(made.Value.Shape.Validate().IsValid);
+        Assert.Equal(Volume(Part(5 + by)), Volume(made.Value.Shape), 5);
+    }
+
+    // A ball on a flat foot with a slot that slants down out of it, moved out: a piece of the new skin below the slot hung down past the level of the foot, valid
+    // and with nothing said. 0.13.1 refuses it
+    [Fact]
+    public void A_ball_moved_out_doesnt_hang_down_past_its_flat_foot()
+    {
+        Shape slot = Face.FromWire(Wire.Polygon([.. new (double X, double Up)[] { (3.9, -1.1), (60, -1.1), (60, 1.1), (3.9, 1.1) }.Select(static c => new Point3D(c.X, -60, -3 + c.Up - 0.94 * (c.X - 5.5)))], closed: true).Value).Value
+            .Extrude(new Vector3D(0, 120, 0)).Value.Shape;
+        Shape part = One(Cut(Cut(Solid.Sphere(5.5).Value.Shape, Box(-60, -60, -60, 60, 60, -2.54)), slot));
+        Result<ShapeWithHistory<Shape>> made = part.OffsetFaces(On<SphericalSurface>(part), 5);
+        Assert.True(made.IsFailure, made.IsFailure ? "" : $"made {Volume(made.Value.Shape)}, down to {made.Value.Shape.Bounds(optimal: true).Value.Minimum.Z}");
+    }
+
+    // A pocket cut down through a round boss, its wall across the boss and the boss's side drafted together: the boss's thin piece on the pocket's
+    // other side isn't picked and stays upright. It was refused as leaving part of a pocket's side standing; 0.13.1 makes it
+    [Fact]
+    public void A_pockets_wall_and_the_boss_it_cuts_are_drafted_together()
+    {
+        double tan = Math.Tan(9.19 * Math.PI / 180);
+        Point3D at = new(3.658, -1.168, 0);
+        Shape Part(bool now)
+        {
+            Shape boss = Cylinder(2.983, 2.55, at, Direction3D.UnitZ);
+            if (now)
+            {
+                Shape cone = Solid.Cone(2.983, 2.983 - 2.55 * tan, 2.55, new Frame3D(at, Direction3D.UnitZ)).Value.Shape;
+                boss = Cut(boss, Box(0.735, -9, -1, 9, 9, 9)).Fuse(Cut(cone, Box(-9, -9, -1, 0.735, 9, 9))).Value.Shape;
+            }
+            double low = now ? -2.922 * tan : 0, high = now ? 5 * tan : 0;
+            Shape pocket = Face.FromWire(Wire.Polygon([new Point3D(0.735, -3.49, -2.922), new Point3D(0.735, 0.142 + low, -2.922), new Point3D(0.735, 0.142 + high, 5), new Point3D(0.735, -3.49, 5)], closed: true).Value).Value
+                .Extrude(new Vector3D(3.632, 0, 0)).Value.Shape;
+            return Cut(Box(-7.72, -5.373, -6.048, 7.72, 5.373, 0).Fuse(boss).Value.Shape, pocket);
+        }
+        Shape part = One(Part(false));
+        Face[] picked = [.. part.AllFaces().Where(static f => ((Shape)f).Bounds(optimal: true).Value is var b
+            && (Math.Abs(b.Minimum.Y - 0.142) < 1e-6 && b.Maximum.Y < 1 || b.Minimum.Z > -1e-6 && b.Maximum.Z > 1 && b.Minimum.Z < 1 && b.Maximum.X > 6))];
+        Assert.Equal(2, picked.Length);
+        Result<ShapeWithHistory<Shape>> made = Drafted(part, picked, 9.19, 0);
+        Assert.True(made.IsSuccess, made.IsFailure ? made.Error!.Message : "");
+        Assert.True(made.Value.Shape.Validate().IsValid);
+        Assert.Equal(Volume(Part(true)), Volume(made.Value.Shape), 5);
+    }
+
+    // A pocket with one rounded corner, beside a boss it cuts into and over a second pocket, the round corner drafted and its two walls with it. It was refused
+    // as filling a hollow that isn't in front of it; 0.13.1 makes it
+    [Fact]
+    public void A_pockets_rounded_corner_is_drafted_with_its_walls_beside_a_boss()
+    {
+        Shape tool = Box(-7.5, 0.5, -3, -4.5, 3.5, 20);
+        tool = tool.Fillet([Assert.Single(tool.AllEdges().Distinct(), static e => e.AllVertices().All(static v => Math.Abs(v.Point.X + 7.5) < 1e-9 && Math.Abs(v.Point.Y - 0.5) < 1e-9))], 1.5, new FilletOptions()).Value.Shape;
+        Shape body = Box(-11, -5.5, -5.5, 11, 5.5, 0).Fuse(Cylinder(2.8, 5.5, new Point3D(-2.5, -0.5, -1), Direction3D.UnitZ)).Value.Shape;
+        Shape Part(Shape pocket) => Cut(Cut(body, pocket), Box(-7, 1.5, -2.5, -4, 4.5, 20));
+        Shape part = One(Part(tool));
+        Face corner = Assert.Single(On<CylindricalSurface>(part), static f => f.TryGetSurface(out Surface? own) && Math.Abs(((CylindricalSurface)own!).Radius - 1.5) < 1e-6);
+        Result<ShapeWithHistory<Shape>> made = Drafted(part, [corner], -4.92, 0);
+        Assert.True(made.IsSuccess, made.IsFailure ? made.Error!.Message : "");
+        Assert.True(made.Value.Shape.Validate().IsValid);
+        double tan = Math.Tan(4.92 * Math.PI / 180);
+        Shape round = Solid.Cone(1.5 + 3 * tan, 1.5 - 5 * tan, 8, new Frame3D(new Point3D(-6, 2, -3), Direction3D.UnitZ)).Value.Shape;
+        Shape leaning = Cut(Cut(Cut(Box(-9, -1, -3, -4.5, 3.5, 5), Beyond(new Point3D(-7.5, 0, 0), new Vector3D(-1, 0, tan))), Beyond(new Point3D(0, 0.5, 0), new Vector3D(0, -1, tan))), Box(-10, -10, -10, -6, 2, 10))
+            .Fuse(Cut(Cut(round, Box(-6, -10, -10, 10, 10, 10)), Box(-20, 2, -10, 10, 10, 10))).Value.Shape;
+        Assert.Equal(Volume(Part(leaning)), Volume(made.Value.Shape), 4);
+    }
+
+    // A hole down through a block's side and into a post on it, the side drafted out below the post and past the hole's axis: the hole's wall is carried on round to the
+    // new side, above and below the post. It was refused for the corner of the post's piece of that wall, which is nearer than the side's own edge; 0.13.1 makes it
+    [Fact]
+    public void A_holes_wall_is_carried_on_round_below_a_post_the_hole_bites_into()
+    {
+        double side = Math.Tan(6.36 * Math.PI / 180), front = Math.Tan(5.99 * Math.PI / 180), back = -Math.Tan(26.5 * Math.PI / 180);
+        Shape Part(double x, double y0, double y1)
+        {
+            Shape block = Box(-60, -60, -10, 60, 60, 10);
+            foreach ((Point3D at, Vector3D way) in new[] { (new Point3D(20, 0, 10), new Vector3D(1, 0, x)), (new Point3D(0, 15.4, 10), new Vector3D(0, 1, y1)),
+                         (new Point3D(0, -13.1, 10), new Vector3D(0, -1, y0)), (new Point3D(-20, 0, 0), new Vector3D(-1, 0, -0.067)) })
+            {
+                block = Cut(block, Beyond(at, way));
+            }
+            return Cut(block.Fuse(Box(19, -6.241, -7.533, 24.5, -2.967, -5.655)).Value.Shape, Cylinder(1.7, 40, new Point3D(21, -3.7, -20), Direction3D.UnitZ));
+        }
+        Shape part = One(Part(0, 0.09, -0.14));
+        var picked = new List<(Face, Angle)>();
+        foreach (Face face in On<PlaneSurface>(part))
+        {
+            Point3D[] at = [.. face.AllVertices().Select(static v => v.Point)];
+            double? lean = at.All(static p => Math.Abs(p.X - 20) < 1e-6) ? 6.36 : at.All(static p => Math.Abs(p.Y - 14 - 0.14 * p.Z) < 1e-6) ? -26.5 : at.All(static p => Math.Abs(p.Y + 14 - 0.09 * p.Z) < 1e-6) ? 5.99 : null;
+            if (lean is { } degrees)
+            {
+                picked.Add((face, Angle.FromDegrees(degrees)));
+            }
+        }
+        Assert.Equal(4, picked.Count);
+        Result<ShapeWithHistory<Shape>> made = part.Draft(picked, Direction3D.UnitZ, new Plane3D(new Point3D(0, 0, 10), Direction3D.UnitZ));
+        Assert.True(made.IsSuccess, made.IsFailure ? made.Error!.Message : "");
+        Assert.True(made.Value.Shape.Validate().IsValid);
+        Assert.Equal(Volume(Part(side, front, back)), Volume(made.Value.Shape), 5);
+    }
+
+    // The space a moved side goes over is checked between flat, round and conical walls only. A ball's hollow in the side can't be read; near an edge, where a wrong wall could cut
+    // the strip between them loose, the result comes with a warning, and away from the edges with none. By hand: the slab, less the ball's part in it
+    [Theory]
+    [InlineData(4.0, true)]
+    [InlineData(20.0, false)]
+    public void A_side_beside_a_wall_that_cant_be_read_is_moved_with_a_warning_near_an_edge(double under, bool warned)
+    {
+        Shape part = One(Cut(Box(-10, -20, -20, 10, 20, under), Solid.Sphere(3, new Frame3D(new Point3D(9, 0, 0), Direction3D.UnitZ)).Value.Shape));
+        Face side = Assert.Single(On<PlaneSurface>(part), static f => f.AllVertices().All(static v => Math.Abs(v.Point.X - 10) < 1e-6));
+        Result<ShapeWithHistory<Shape>> made = part.OffsetFaces([side], 1);
+        Assert.True(made.IsSuccess, made.IsFailure ? made.Error!.Message : "");
+        Assert.Equal(Volume(part) + 40 * (20 + under) - Math.PI * (9 - 7.0 / 3), Volume(made.Value.Shape), 4);
+        Assert.Equal(warned, made.Diagnostics.Any(static d => d.Code == OffsetDiagnostics.Unverified));
+    }
+
+    // Two keyways that lean, a bar's side drafted: they cross only towards the wide end, and cut a piece loose there that comes to a point half way along. It was
+    // left out, 18.7 of 7304, valid and with nothing said; 0.13.1 refuses it. Drafted a little, they don't cross and it's right
+    [Theory]
+    [InlineData(25.0, false)]
+    [InlineData(20.0, false)]
+    [InlineData(1.0, true)]
+    public void Keyways_that_cross_towards_the_wide_end_of_a_drafted_bar_are_refused(double degrees, bool right)
+    {
+        double tan = Math.Tan(degrees * Math.PI / 180);
+        static Shape Keyway(double turn, double lean)
+        {
+            (double sin, double cos) = Math.SinCos(turn * Math.PI / 180);
+            return Face.FromWire(Wire.Polygon([.. new (double U, double V)[] { (5, -0.8 - lean), (46, -0.8 + 40 * lean), (46, 0.8 + 40 * lean), (5, 0.8 - lean) }.Select(c => new Point3D(c.U * cos - c.V * sin, c.U * sin + c.V * cos, -1))], closed: true).Value).Value
+                .Extrude(new Vector3D(0, 0, 60)).Value.Shape;
+        }
+        Shape Part(Shape bar) => Cut(Cut(bar, Keyway(0, 1.1)), Keyway(25, -0.3));
+        Shape part = One(Part(Cylinder(6, 20, Point3D.Origin, Direction3D.UnitZ)));
+        Result<ShapeWithHistory<Shape>> made = Drafted(part, On<CylindricalSurface>(part), -degrees, 0);
+        if (!right)
+        {
+            Assert.True(made.IsFailure, made.IsFailure ? "" : $"made {Volume(made.Value.Shape)}");
+            return;
+        }
+        Assert.True(made.IsSuccess, made.IsFailure ? made.Error!.Message : "");
+        Assert.Equal(Volume(Part(Cone(6, 6 + 20 * tan, 0, 20))), Volume(made.Value.Shape), 4);
+    }
+
+    // A block's side with a straight slot and one beside it that bends down, between two arcs: moved out past where the bent one comes into the straight one, it goes
+    // on below it. It ended in the straight slot, 166.6 of 26029 too much, valid and with nothing said; 0.13.1 refuses it. Moved a little, it's right
+    [Theory]
+    [InlineData(8.0, false)]
+    [InlineData(0.5, true)]
+    public void A_slot_that_bends_doesnt_end_in_the_straight_slot_it_comes_to(double by, bool right)
+    {
+        Shape Round(double r) => Cylinder(r, 60, new Point3D(16, -30, -9), Direction3D.UnitY);
+        Shape bent = Cut(Cut(Cut(Round(10), Round(8.4)), Box(-30, -40, -40, 18.5, 40, 40)), Box(0, -40, -40, 60, 40, -9));
+        Shape Part(double side) => Cut(Cut(Box(-20, -14, -10, side, 14, 10), Box(17.5, -20, -4.5, 60, 20, -2.9)), bent);
+        Shape part = One(Part(20));
+        Face[] picked = [.. part.AllFaces().Where(static f => ((Shape)f).Bounds(optimal: true).Value.Minimum.X > 20 - 1e-6)];
+        Assert.Equal(3, picked.Length);
+        Result<ShapeWithHistory<Shape>> made = part.OffsetFaces(picked, by);
+        if (!right)
+        {
+            Assert.True(made.IsFailure, made.IsFailure ? "" : $"made {Volume(made.Value.Shape)} for {Volume(Part(20 + by))}");
+            return;
+        }
+        Assert.True(made.IsSuccess, made.IsFailure ? made.Error!.Message : "");
+        Assert.Equal(Volume(Part(20 + by)), Volume(made.Value.Shape), 4);
+    }
+
+    // A slot in a block, closed at one end and wider below a step, its upper side drafted steeply about half its height: the slot's end is carried on with it. It was
+    // refused, since the lower part's side, carried on up, shut off what lies past it; 0.13.1 makes it. By hand: as much is added below as is taken away above
+    [Theory]
+    [InlineData(20.0)]
+    [InlineData(45.79)]
+    public void A_stepped_slots_upper_side_drafted_steeply_carries_the_slots_end_on(double degrees)
+    {
+        Shape part = One(Cut(Cut(Box(-50, -15, -9, 50, 15, 13), Box(-2, -13, 0, 1.5, 40, 9)), Box(-1.5, -13, 8, 1, 40, 40)));
+        Face side = Assert.Single(On<PlaneSurface>(part), static f => f.AllVertices().All(static v => Math.Abs(v.Point.X - 1) < 1e-6));
+        Result<ShapeWithHistory<Shape>> made = Drafted(part, [side], degrees, 11);
+        Assert.True(made.IsSuccess, made.IsFailure ? made.Error!.Message : "");
+        Assert.True(made.Value.Shape.Validate().IsValid);
+        Assert.Equal(Volume(part), Volume(made.Value.Shape), 5);
+    }
 }

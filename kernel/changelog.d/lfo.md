@@ -51,3 +51,14 @@
 - **`OffsetFaces` and `Draft` refuse to fill a hollow that isn't in front of the moved faces** (decision 88309): a base raised past the
   lowest point of a pin hole through the lugs or the post that stand on it, by however little, or past a hollow in the underside of
   something that hangs over it. Such moves were refused before this change too.
+- **`OffsetFaces` and `Draft` refuse a result in which a piece the moved faces add was left out, or a groove's wall cut into the new
+  face** (decision 88309): where grooves in a side, or ring grooves round a bar or in a bore, cross in what the faces pass through, so
+  that a bar or ring between them comes loose. A draft or move that leaves the part in two solids was refused before this change too.
+- **`OffsetFaces` refuses to move a ball's side out past the flat face it stands on** (decision 88309), and keyways along a round side that
+  cross in what the side adds are refused as grooves are.
+- **`OffsetFaces` and `Draft` warn with `offset.unverified` where a wall beside the moved face is neither flat nor round** and a narrow strip
+  of the face lies beside it (decision 88309): whether a piece of what the face adds was cut off couldn't be told there.
+- **Known: a groove round a bar that narrows outwards closes to a void inside the part** when the side is moved out past where its walls
+  meet (decision 88309). The volume is right, and nothing is said.
+- **`OffsetFaces` and `Draft` refuse a side moved or drafted out past where a slot with round walls comes into the slot beside it** (decision 88309),
+  as past keyways that cross only towards the wide end of a drafted bar.
