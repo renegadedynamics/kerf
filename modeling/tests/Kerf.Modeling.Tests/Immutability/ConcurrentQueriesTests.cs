@@ -16,8 +16,9 @@ using Kerf.Modeling;
 /// one they wait a moment for each other: a busy machine takes far longer to release them than to ask. After
 /// <see cref="Enough"/> the race stops, though not before <see cref="LeastRounds"/>: a slow machine checks less, and doesn't
 /// fail for being slow. <c>KERF_STRESS_THREADS</c> sets the threads (by default the processors, from 2 to 4) and
-/// <c>KERF_RACE_ROUNDS</c> the rounds, all of which are then done, however long they take. With the fault put back, the
-/// least rounds caught it in 20 runs of 20, in both tests that race, on a machine with every processor taken.
+/// <c>KERF_RACE_ROUNDS</c> the rounds, rounded up to whole thousands, all of which are then done, however long they take
+/// together (each thousand still within <see cref="Standstill"/>). With the fault put back, the least rounds caught it in
+/// 20 runs of 20, in both tests that race, on a machine with every processor taken.
 /// The reflection guard below is the certain gate.
 /// </summary>
 public class ConcurrentQueriesTests(ITestOutputHelper output)
@@ -26,8 +27,9 @@ public class ConcurrentQueriesTests(ITestOutputHelper output)
 
     private static readonly TimeSpan Enough = TimeSpan.FromSeconds(10);
 
-    // With not one lap finished in this long, a thread is stuck: in the slowest race seen, among other tests on a machine
-    // with every processor taken, a lap took under six seconds
+    // With not one lap finished in this long, the race is called off: a thread is stuck, or late (as where the machine
+    // slept). In the slowest race seen, among other tests on a machine with every processor taken, a lap took under six
+    // seconds
     private static readonly TimeSpan Standstill = TimeSpan.FromMinutes(5);
 
     private static int Threads =>
@@ -43,14 +45,17 @@ public class ConcurrentQueriesTests(ITestOutputHelper output)
     /// Runs <paramref name="ask"/> on every thread at once, each round on a fresh one from <paramref name="make"/>, and checks
     /// that each thread got <paramref name="serial"/> every time.
     /// </summary>
-    private void Race<TSubject>(Func<TSubject> make, Func<TSubject, string> ask, string serial)
+    private void Race<TSubject>(Func<TSubject> make, Func<TSubject, string> ask, string serial, TimeSpan? standstill = null)
     {
+        TimeSpan longest = standstill ?? Standstill;
         int most = RoundsAsked ?? MostRounds, least = RoundsAsked ?? LeastRounds;
         var clock = Stopwatch.StartNew();
-        var (wrong, rounds, stuck) = Raced(make, ask, serial, Threads, most, done => done >= least && clock.Elapsed > Enough, Standstill);
+        var (wrong, rounds, stuck) = Raced(make, ask, serial, Threads, most, done => done >= least && clock.Elapsed > Enough, longest);
         output.WriteLine($"{rounds} rounds on {Threads} threads in {clock.Elapsed.TotalSeconds:F1} s; at least {least}, at most {most}");
-        Assert.True(stuck == 0, $"{stuck} of {Threads} racing threads stuck: no {Lap} rounds finished in {Standstill}, after {rounds} rounds.");
+        Assert.True(stuck == 0, $"{stuck} of {Threads} racing threads stuck: no {Lap} rounds finished in {longest}, after {rounds} rounds.");
         Assert.True(wrong.Count == 0, $"{wrong.Count} of {Threads * rounds} answers wrong; the first: {wrong.FirstOrDefault()}");
+        // Late threads that came back once the race was called off aren't stuck, but the race wasn't run
+        Assert.True(rounds >= least, $"The race was called off after {rounds} rounds of at least {least}: no {Lap} rounds finished in {longest}.");
     }
 
     /// <summary>
@@ -194,11 +199,33 @@ public class ConcurrentQueriesTests(ITestOutputHelper output)
         }
         var (wrong, rounds, stuck) = Raced(() => ++made, Ask, "", 3, 10 * Lap, _ => false, TimeSpan.FromSeconds(5));
         Assert.Equal((0, 0), (wrong.Count, rounds));
-        Assert.True(stuck > 0);
+        Assert.Equal(1, stuck);
         Assert.NotNull(held);
         // Coming back late, it finds the race called off, and ends by itself: nothing it needs was disposed
         letGo.Set();
         Assert.True(held.Join(TimeSpan.FromMinutes(1)));
+    }
+
+    [Fact]
+    public void A_race_called_off_fails_though_its_threads_come_back()
+    {
+        // One thread is late until the others have left, which they do only once the race is called off; then it comes back
+        var asking = new ConcurrentDictionary<Thread, bool>();
+        Thread? late = null;
+        int made = 0;
+        string Ask(int subject)
+        {
+            asking[Thread.CurrentThread] = true;
+            if (subject == 2 && Interlocked.CompareExchange(ref late, Thread.CurrentThread, null) is null)
+            {
+                while (asking.Count < Threads || asking.Keys.Any(t => t != Thread.CurrentThread && t.IsAlive))
+                    Thread.Sleep(10);
+            }
+            return "";
+        }
+        var failure = Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => Race(() => ++made, Ask, "", TimeSpan.FromSeconds(2)));
+        Assert.StartsWith("The race was called off after 0 rounds", failure.Message);
+        Assert.All(asking.Keys, t => Assert.False(t.IsAlive));
     }
 
     [Fact]
@@ -220,6 +247,7 @@ public class ConcurrentQueriesTests(ITestOutputHelper output)
         (wrong, rounds, stuck) = Raced(() => ++made > Lap + 50 ? throw new InvalidOperationException("made") : made, Ask, "", 3, 5 * Lap, _ => false, Standstill);
         Assert.Equal((Lap, 0), (rounds, stuck));
         Assert.NotEmpty(wrong);
+        Assert.All(wrong, w => Assert.Contains("InvalidOperationException: made", w));
         Assert.All(asking.Keys, t => Assert.False(t.IsAlive));
     }
 
