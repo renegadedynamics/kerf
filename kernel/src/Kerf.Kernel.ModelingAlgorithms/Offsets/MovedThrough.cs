@@ -1054,6 +1054,7 @@ internal static class MovedThrough
                 return "a moved face couldn't be read";
             }
             bool turned = from is PlaneSurface && Along(from).Dot(Along(to)) < 0, outward = Height(from, start + facing * off) > Height(from, start - facing * off);
+            List<(Surface Surface, int Side)>? rounds = null;
             HashSet<Shape> beside = new(faces.SelectMany(neighbours.Edges).SelectMany(neighbours.Faces).Select(static f => (Shape)f).Where(f => !picked.Contains(f)), ShapeHasher.Instance);
             List<Edge>? level = null;
             // (where the new surface is the old one moved level, all of it to one side, the layer is to that side only)
@@ -1178,7 +1179,8 @@ internal static class MovedThrough
                             && !new[] { off, 40 * off }.Any(by => groups.Exists(g => Foot(g.From, p + side * (by - off)) is { } swept && asked.Comes(p + side * by, swept) is { } first && picked.Contains(first)))
                             && asked.Shut(p + side * off, p + new Vector3D(below, p) * ((height + reach) / height)))
                         {
-                            if (kept)
+                            // (nor where it wasn't empty before: in a sharp corner of the hollow a place just off the one side is behind the other)
+                            if (kept || KeptClassifiers.Decided(solid, p + side * off, Tolerances.Linear) != Containment.Out)
                             {
                                 continue;
                             }
@@ -1237,6 +1239,12 @@ internal static class MovedThrough
                         if (Outward(face, p) is not { } side)
                         {
                             continue;
+                        }
+                        // (and what is left behind a round bar along the wall, where another face cuts the bar's side off before it comes round to the wall: the
+                        // bar's side carried on would leave it out. A foot 0.22 wide under such a bar stayed, valid and with nothing said, review 7)
+                        if (strict && was == Containment.On && !adds && Foot(from, p - side * (2 * off)) is { } foremost && Shelters(p, foremost) && KeptClassifiers.Decided(solid, foremost, Tolerances.Linear) == Containment.In)
+                        {
+                            return $"what stands by {LocalFrame.Said(p, "G6")} behind a round face could go with the moved faces as well as stay";
                         }
                         // (skin of a face beside the picked ones that is still there in the layer, seen from the result's own face, whose places
                         // find a small piece that the solid's face's places miss: if what is under it is the picked faces' own, part of what they
@@ -1304,6 +1312,14 @@ internal static class MovedThrough
             {
 
                 return unlike;
+            }
+
+            // Whether a round face beside the moved ones has the one place on its material's side and the other not
+            bool Shelters(Point3D past, Point3D front)
+            {
+                rounds ??= [.. beside.Select(static b => ShapeCasts.Face(b)).Select(static b => (Surface: Basis(Tool.Surface(b)), Face: b)).Where(static b => b.Surface is CylindricalSurface)
+                                     .Select(static b => (Surface: b.Surface!, Side: PointOf(b.Face) is { } at && Outward(b.Face, at) is { } away ? Math.Sign(Height(b.Surface!, at + away * 1e-3)) : 0))];
+                return rounds.Exists(r => Height(r.Surface, past) * r.Side > 2 * off && Height(r.Surface, front) * r.Side < -2 * off);
             }
 
             // A wall straight along the move from an edge a picked face shares with one left in its surface (decision 88301)
@@ -1689,6 +1705,23 @@ internal static class MovedThrough
             {
                 return null;
             }
+            // (of a slot's round wall that rises from a straight edge the result has nothing that is only on the half of the circle the slot isn't on, whichever way made
+            // it: elsewhere the circle has come round again. It took the edge off the new side and the block's bottom, right along, 26.2 of 22395.9, valid and with
+            // nothing said, review 7)
+            IEnumerable<Face> Its(Wall arc) => after.Select(static a => a.Face).Where(f => !had.Contains(f) && Basis(Tool.Surface(f)) is CylindricalSurface its && SameSurface(its, arc.Now));
+            foreach (Wall arc in walls.Where(static w => w.Rising is not null))
+            {
+                foreach (Face face in Its(arc))
+                {
+                    // (a face of which nothing is on that half; the round side of a bar with a flat on it is one face, on both)
+                    Point3D[] skin = [.. face.AllEdges().Where(static e => !e.IsDegenerate).SelectMany(Spaced)];
+                    if (walls.Where(w => w.Rising is not null && SameSurface(w.Now, arc.Now)).All(w => Array.TrueForAll(skin, p => w.Rising!.Off(p) > 0.01))
+                        && skin.Where(p => above(p) > 2 * off).Select(static p => (Point3D?)p).FirstOrDefault() is { } round)
+                    {
+                        return $"the round wall of a slot beside the moved faces comes round again where they go, by {LocalFrame.Said(round, "G6")}";
+                    }
+                }
+            }
             // (what another way made beside a slot's round wall that rises from a straight edge stands as it did before this was asked: that way's own answer is
             // nearly always right there, and what is left of such a slot is certain only where it meets nothing else)
             if (!strict && walls.Exists(static w => w.Rising is not null))
@@ -1707,6 +1740,7 @@ internal static class MovedThrough
                 }
             }
             const double by = 40 * off;
+            Wall[] over = [];
             Rays? rays = null;
             if ((Turned() ?? Crossed()) is { } broken)
             {
@@ -1813,6 +1847,8 @@ internal static class MovedThrough
 
             static Wall[][] Once(List<Wall[]> all) => [.. all.DistinctBy(static r => string.Join(',', r.Select(static w => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(w)).Order()))];
             Wall[][] empty = Once(hollows), untold = Once(unknown);
+            // (openings that lie over each other in the old side: past the line of one's wall there is another wall of it)
+            over = strict ? [] : [.. empty.Where(h => h.Any(w => h.Any(v => !ReferenceEquals(v, w) && v.Line.Any(p => w.Before(p) < -4 * off)))).SelectMany(static h => h).Distinct()];
             // The walls' planes, each once, with their edges, and the heights
             var planes = new List<(Vector3D Normal, double At, List<Point3D[]> Edges)>();
             foreach (Wall w in walls.Where(static w => w.Now is PlaneSurface))
@@ -2169,7 +2205,9 @@ internal static class MovedThrough
                             met.Add((at, w, rise > 0, p));
                         }
                     }
-                    if (met.Count < 2 || met.Count % 2 != 0)
+                    // (what another way made stands where one of them is round: carried on, a hole or a bent slot comes out of the bar again further round, where
+                    // there is none: a boss with one leaning hole, its side drafted, was refused, right in 0.13.1)
+                    if (met.Count < 2 || met.Count % 2 != 0 || !strict && met.Exists(static m => m.Wall.Now is not PlaneSurface))
                     {
                         return null;
                     }
@@ -2200,7 +2238,7 @@ internal static class MovedThrough
                         Wall[] gap = sole ? [one.Wall] : [one.Wall, next.Wall];
                         Vector3D mouth = new(origin + axis * z, On(one.At + wide / 2, 1, z));
                         Vector3D? a = Way(one.Wall, one.Place), b = Way(next.Wall, next.Place);
-                        (gap.All(w => w.Ahead * sign < 0) ? hollow : other).Add((gap, sole ? static _ => true
+                        (gap.All(w => w.Ahead * sign < 0) ? hollow : other).Add((gap, sole && (one.Wall.Now is PlaneSurface || Along(one.Wall.Now).Cross(axis).Magnitude < 0.5) ? static _ => true
                             : p => a is null && b is null ? new Vector3D(origin + axis * z, p).Dot(mouth) > 0
                                 : a is { } along && Within(new Vector3D(one.Place, p).Dot(along), one.Place, along) || b is { } beside && Within(new Vector3D(next.Place, p).Dot(beside), next.Place, beside)));
                     }
@@ -2287,6 +2325,21 @@ internal static class MovedThrough
                 {
                     return null;
                 }
+                // (whether a place is no further from a wall's edge than three times the layer is deep)
+                bool Reaches(Point3D p, Wall w)
+                {
+                    double least = 3 * (Math.Abs(above(q)) + Math.Abs(below(q))) + 1e-2;
+                    for (int k = 1; k < w.Line.Length; k++)
+                    {
+                        var way = new Vector3D(w.Line[k - 1], w.Line[k]);
+                        double t = way.Magnitude > 0 ? Math.Clamp(new Vector3D(w.Line[k - 1], p).Dot(way) / way.Dot(way), 0, 1) : 0;
+                        if ((w.Line[k - 1] + way * t).DistanceTo(p) < least)
+                        {
+                            return true;
+                        }
+                    }
+                    return false;
+                }
                 bool hollow = false, near = false;
                 foreach (Wall[] h in empty)
                 {
@@ -2303,9 +2356,10 @@ internal static class MovedThrough
                 {
                     return null;
                 }
-                // (nor of what another way made where two openings lie over each other in the old side and one of them is closed by here: where the one's wall
-                // comes past the other's, either may end the hollow. Two pockets with leaning walls, right in 0.13.1, were refused)
-                if (hollow && !strict && Foot(from, q) is { } under && empty.Any(h => h.All(w => w.Before(under) > 2 * off) && h.Any(w => w.Beyond(q) < -2 * off)))
+                // (nor of what another way made in front of openings that lie over each other in the old side: where the one's wall comes past the other's, either may
+                // end the hollow. Pockets with leaning walls, two and three over each other, right in 0.13.1, were refused)
+                if (!strict && Foot(from, q) is { } under && (hollow && empty.Any(h => h.All(w => w.Before(under) > 2 * off) && h.Any(w => w.Beyond(q) < -2 * off))
+                                                              || over.Length > 0 && (over.Any(w => Reaches(under, w)) || !picked.Any(f => LooseFaces.IsOn(ShapeCasts.Face(f), under, Tolerances.Linear) == true))))
                 {
                     return null;
                 }
@@ -2464,6 +2518,9 @@ internal static class MovedThrough
         }
 
         public bool Bulges => Side == Branch;
+
+        // How far a place of the wall is from the half of its circle that rises from the edge
+        public double Off(Point3D p) => new Vector3D(Centre, p) is var d ? Math.Abs(d.Dot(Across) - Branch * Math.Sqrt(Math.Max(0, Radius * Radius - d.Dot(Up) * d.Dot(Up)))) : 0;
 
         public double Past(Point3D p)
         {

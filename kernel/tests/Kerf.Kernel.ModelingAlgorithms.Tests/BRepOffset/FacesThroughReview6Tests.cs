@@ -801,4 +801,121 @@ public class FacesThroughReview6Tests
         Assert.True(made.Value.Shape.Validate().IsValid);
         Assert.Equal(Volume(Part(tan)), Volume(made.Value.Shape), 4);
     }
+
+    // A boss on a plate with one hole that leans a little, its side drafted. The hole's cylinder, carried on through the boss, comes out on the far side, and the
+    // boss was refused for what isn't there; 0.13.1 makes it. The second hole's sizes are round ones, and were right all along
+    [Theory]
+    [InlineData(9.64, -3.51, 45.47, 11.43, 1.35, 0.25, 0.08, 1.62)]
+    [InlineData(10, -3, 45, 11, 1.5, 0.25, 0.1, 1.5)]
+    public void A_boss_with_one_leaning_hole_is_drafted(double radius, double degrees, double around, double height, double r, double aside, double up, double deep)
+    {
+        double turn = around * Math.PI / 180, tan = Math.Tan(-degrees * Math.PI / 180), long1 = Math.Sqrt(1 + aside * aside + up * up);
+        Vector3D Round(double x, double y, double z) => new(x * Math.Cos(turn) - y * Math.Sin(turn), x * Math.Sin(turn) + y * Math.Cos(turn), z);
+        Vector3D along = Round(1 / long1, aside / long1, up / long1), from = Round(radius - deep, -deep * aside, height - deep * up);
+        Shape hole = Cylinder(r, 60, new Point3D(from.X, from.Y, from.Z), new Direction3D(along));
+        Shape Part(double lean)
+        {
+            Shape boss = lean == 0 ? Cylinder(radius, 20, new Point3D(0, 0, 0), Direction3D.UnitZ) : Cone(radius - 10 * lean, radius + 10 * lean, 0, 20);
+            return One(Box(-20, -20, -5, 20, 20, 0).Fuse(Cut(boss, hole)).Value.Shape);
+        }
+        Shape part = Part(0);
+        Face[] picked = [.. part.AllFaces().Where(f => f.TryGetSurface(out Surface? own) && own is CylindricalSurface c && Math.Abs(c.Radius - radius) < 1e-9)];
+        Result<ShapeWithHistory<Shape>> made = Drafted(part, picked, degrees, 10);
+        Assert.True(made.IsSuccess, made.IsFailure ? made.Error!.Message : "");
+        Assert.True(made.Value.Shape.Validate().IsValid);
+        double one = Volume(Part(tan)), other = Volume(Part(-tan)), got = Volume(made.Value.Shape);
+        Assert.True(Math.Min(Math.Abs(got - one), Math.Abs(got - other)) < 1e-4 * 5, $"{got} for {one} or {other}");
+    }
+
+    // A block's side with a bent slot in part of it and a hole along it that breaks the slot, drafted out: the slot's circle, carried on, comes back to the new side
+    // near the block's bottom, and took that edge off right along the block, 22369.68 for 22395.86, valid and with nothing said; 0.13.1 refuses it
+    [Fact]
+    public void A_bent_slots_circle_doesnt_take_the_edge_off_the_bottom_of_a_drafted_side()
+    {
+        const double slope = 0.58, radius = 10.57, wide = 1.73;
+        double e = radius / Math.Sqrt(1 + slope * slope), tan = Math.Tan(23.08 * Math.PI / 180);
+        Point3D centre = new(20 - slope * e, -60, 4.32 - e);
+        Shape bent = Cut(Cylinder(radius + wide / 2, 120, centre, Direction3D.UnitY), Cylinder(radius - wide / 2, 120, centre, Direction3D.UnitY));
+        bent = Cut(Cut(Cut(Cut(bent, Box(-90, -90, -90, 20 - 2.92, 90, 90)), Box(-90, -90, -90, 90, -2.46, 90)), Box(-90, 1, -90, 90, 90, 90)), Box(-90, -90, -90, 90, 90, centre.Z));
+        Shape hole = Cylinder(1.69, 120, new Point3D(20.65, -60, 6.85), Direction3D.UnitY);
+        Shape part = One(Cut(Cut(Box(-20, -14, -10, 20, 14, 10), bent), hole));
+        Face[] picked = [.. part.AllFaces().Where(static f => ((Shape)f).Bounds(optimal: true).Value.Minimum.X > 20 - 1e-6)];
+        Result<ShapeWithHistory<Shape>> made = Drafted(part, picked, 23.08, 0);
+        if (made.IsSuccess)
+        {
+            // (the bottom reaches the new side right along)
+            Assert.Equal(20 + 10 * tan, made.Value.Shape.Bounds(optimal: true).Value.Maximum.X, 5);
+        }
+    }
+
+    // A slot down into a hollow, a round bar along the slot's wall, half sunk in it and level with the hollow's ceiling; the wall drafted out behind the bar. A foot of what
+    // the wall passes, 0.22 wide, was left under the bar, 0.219 of 42,307, valid and with nothing said; 0.13.1 refuses it
+    [Theory]
+    [InlineData(-13.97)]
+    [InlineData(13.97)]
+    public void Nothing_is_left_behind_a_round_bar_along_a_drafted_slot_wall(double degrees)
+    {
+        double tan = Math.Tan(13.97 * Math.PI / 180);
+        Shape Part(double lean)
+        {
+            Shape slot = Cut(Box(-3.507, -13.564, -0.0, 5, 10.341, 9), Beyond(new Point3D(0.503, 0, 2.05), new Vector3D(1, 0, lean)));
+            Shape block = Cut(Cut(Box(-50, -15, -10.593, 50, 15, 5.399), Box(-17.903, -15, -5.593, 13.077, 15, 0)), slot);
+            return One(block.Fuse(Cylinder(1.125, 15 - 1.535, new Point3D(-0.049, 1.535, 0.749), Direction3D.UnitY)).Value.Shape);
+        }
+        Shape part = Part(0);
+        Face[] picked = [.. On<PlaneSurface>(part).Where(static f => ((Shape)f).Bounds(optimal: true).Value is var b && Math.Abs(b.Minimum.X - 0.503) < 1e-6 && Math.Abs(b.Maximum.X - 0.503) < 1e-6)];
+        Assert.NotEmpty(picked);
+        Result<ShapeWithHistory<Shape>> made = Drafted(part, picked, degrees, 2.05);
+        if (made.IsSuccess)
+        {
+            double got = Volume(made.Value.Shape), one = Volume(Part(tan)), other = Volume(Part(-tan));
+            Assert.True(Math.Min(Math.Abs(got - one), Math.Abs(got - other)) < 1e-3, $"{got} for {one} or {other}");
+        }
+    }
+
+    // Three pockets over each other in a side, two of them with a leaning wall, the side moved out: the other ways make it, as in 0.13.1, and it was refused for
+    // what a wall that isn't there would have left out
+    [Fact]
+    public void A_side_with_three_pockets_over_each_other_is_moved_as_before()
+    {
+        Shape Pocket(double y, double hy, double z, double hz, double deep, double e, double g)
+        {
+            Shape box = Box(20 - deep, -90, -90, 70, 90, 90);
+            foreach ((Point3D at, Vector3D away) in new[] { (new Point3D(20, y, z + hz), new Vector3D(-g, 0, 1)), (new Point3D(20, y, z - hz), new Vector3D(g, 0, -1)), (new Point3D(20, y + hy, z), new Vector3D(-e, 1, 0)), (new Point3D(20, y - hy, z), new Vector3D(e, -1, 0)) })
+            {
+                box = Cut(box, Beyond(at, away));
+            }
+            return box;
+        }
+        Shape Part(double by) => One(Cut(Cut(Cut(Box(-20, -14, -10, 20 + by, 14, 10), Pocket(0.46, 2.18, 2.5, 2.4, 3.44, 0, 0.18)), Pocket(-1.62, 1.58, 4.33, 1.62, 3.56, 0.18, 0)), Pocket(3.22, 1.42, 1.16, 1.08, 2.72, 0, -0.02)));
+        Shape part = Part(0);
+        Face[] picked = [.. part.AllFaces().Where(static f => ((Shape)f).Bounds(optimal: true).Value.Minimum.X > 20 - 1e-6)];
+        Result<ShapeWithHistory<Shape>> made = part.OffsetFaces(picked, 2.06);
+        Assert.True(made.IsSuccess, made.IsFailure ? made.Error!.Message : "");
+        Assert.True(made.Value.Shape.Validate().IsValid);
+        Assert.Equal(Volume(Part(2.06)), Volume(made.Value.Shape), 4);
+    }
+
+    // A slot in two widths with a slanted side at its top, down into a hollow, its lower sides drafted: right in 0.13.1, and refused since review 6 as filling a hollow.
+    // The slanted side and the upright one meet at less than 90 degrees, and a place just off the one there is behind the other: it never was empty
+    [Fact]
+    public void A_slot_with_a_sharp_corner_at_its_top_is_drafted_as_before()
+    {
+        double tan = Math.Tan(20 * Math.PI / 180);
+        Shape Part(double lean)
+        {
+            Shape low = Cut(Cut(Box(-30, -40, 0, 30, 40, 13), Beyond(new Point3D(0, 0, 13), new Vector3D(1, 0, lean))), Beyond(new Point3D(-4, 0, 13), new Vector3D(-1, 0, lean)));
+            Shape high = Cut(Box(-3.2, -40, 13, 9, 40, 17), Beyond(new Point3D(-3.2, 0, 17), new Vector3D(0.81, 0, 0.587)));
+            Shape top = Cut(Box(-30, -40, 0, 30, 40, 17), Beyond(new Point3D(-3.2, 0, 17), new Vector3D(0.81, 0, 0.587)));
+            return One(Cut(Cut(Cut(Box(-50, -15, -12, 50, 15, 22), Box(-15, -40, -7, 13, 40, 0)), Cut(low, Cut(Box(-60, -60, -60, 60, 60, 60), top))), high));
+        }
+        Shape part = Part(0);
+        Face[] picked = [.. On<PlaneSurface>(part).Where(static f => ((Shape)f).Bounds(optimal: true).Value is var b && b.Maximum.X - b.Minimum.X < 1e-6 && (Math.Abs(b.Minimum.X) < 1e-6 || Math.Abs(b.Minimum.X + 4) < 1e-6))];
+        Assert.Equal(2, picked.Length);
+        Result<ShapeWithHistory<Shape>> made = Drafted(part, picked, -20, 13);
+        Assert.True(made.IsSuccess, made.IsFailure ? made.Error!.Message : "");
+        Assert.True(made.Value.Shape.Validate().IsValid);
+        double got = Volume(made.Value.Shape), one = Volume(Part(tan)), other = Volume(Part(-tan));
+        Assert.True(Math.Min(Math.Abs(got - one), Math.Abs(got - other)) < 1e-3, $"{got} for {one} or {other}");
+    }
 }
