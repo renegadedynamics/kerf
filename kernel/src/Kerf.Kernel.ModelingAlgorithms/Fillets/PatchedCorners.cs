@@ -27,6 +27,37 @@ internal static class PatchedCorners
     public static Vertex[] Refused(MakeFillet fillet) =>
         [.. fillet.InternalBuilder().PatchesOffTheBall.Where(static c => c.Refused && c.Rounds == 2).Select(static c => c.Corner)];
 
+    /// <summary>The corners a fillet or chamfer failed at though what runs along its edges was made, each with its reason (decision 95902); none
+    /// where it failed elsewhere.</summary>
+    /// <param name="builder">What failed.</param>
+    /// <param name="specs">Each edge asked for, with its radius or length.</param>
+    /// <param name="what">A fillet or a chamfer.</param>
+    /// <param name="size">What its size is called: a radius or a length.</param>
+    public static ImmutableArray<Diagnostic> Unbuilt(FilletBuilderBase builder, IReadOnlyList<(Edge Edge, double Size)> specs, string what, string size)
+    {
+        var found = ImmutableArray.CreateBuilder<Diagnostic>();
+        for (int i = 1; i <= builder.FaultyVertexCount; i++)
+        {
+            Vertex at = builder.FaultyVertex(i);
+            if (found.Any(d => d.Shapes[0].IsSame(at)) || builder.PatchesOffTheBall.Any(p => p.Refused && p.Corner.IsSame(at)))
+            {
+                continue;
+            }
+            (Edge Edge, double Size)[] there = [.. specs.Where(s => s.Edge.AllVertices().Any(v => v.IsSame(at)))];
+            string done = what == "fillet" ? "rounded" : "chamfered";
+            string which = there.Length switch
+            {
+                0 => $"where an edge {done} with those asked for ends",
+                1 => $"where one edge that is {done} ends",
+                _ => $"where {there.Length} edges that are {done} meet",
+            };
+            found.Add(Diagnostic.Error(FilletDiagnostics.Failed,
+                $"The {what} couldn't be built at the corner at {LocalFrame.Said(at.Point, static c => Number(c))}, {which}: it was made along the edges, but no face was found that closes it there. Try a smaller {size}, or another for one of the edges.")
+                .WithShapes([at, .. there.Select(static s => (Shape)s.Edge)]).WithValue(size, there.Length > 0 ? there.Max(static s => s.Size) : specs.Max(static s => s.Size)));
+        }
+        return found.ToImmutable();
+    }
+
     private static Diagnostic Warning(PatchedCorner corner, EdgeFillet[] specs) =>
         Told(corner, specs, Diagnostic.Warning(FilletDiagnostics.CornerPatched,
             $"The fillet's corner at {At(corner)}, where {corner.SharpEdges} edges meet and {(corner.Rounds == 1 ? "one of them is" : $"{corner.Rounds} of them are")} rounded, "
@@ -40,14 +71,16 @@ internal static class PatchedCorners
             : $"where two of them meet at a corner{(FilletLimits.MeetAtDifferentAngles(shape, AtCorner(corner, specs)) ? " at different angles" : "")}";
         return Told(corner, specs, Diagnostic.Error(FilletDiagnostics.Failed,
             $"The fillet{size} on {(specs.Length == 1 ? "this edge" : $"these {specs.Length} edges")} is {(specs.Length == 1 ? "wrong where it ends at a corner" : $"wrong {where}")}, at {At(corner)}: "
-            + $"the patch that fills the corner is about {Off(corner)} off what a ball rolling along the edges leaves, "
+            + (double.IsFinite(corner.Off) ? $"the patch that fills the corner is about {Off(corner)} off what a ball rolling along the edges leaves, "
+                                          : "the two rounds' meeting wasn't found, and the patch in its place couldn't be shown to be what a ball rolling along the edges leaves, ")
             + "and this case can't be built yet: try a smaller radius."));
     }
 
     // The edges at the corner, the figures as values for a program
     private static Diagnostic Told(PatchedCorner corner, EdgeFillet[] specs, Diagnostic said)
     {
-        said = said.WithShapes([corner.Corner, .. AtCorner(corner, specs).Select(static e => (Shape)e)]).WithValue("radius", corner.Radius);
+        said = said.WithShapes([corner.Corner, .. AtCorner(corner, specs).Select(static e => (Shape)e)])
+                   .WithValue("radius", double.IsNaN(corner.Radius) ? specs.Max(static s => s.Largest) : corner.Radius);
         return double.IsFinite(corner.Off) ? said.WithValue("off", corner.Off) : said;
     }
 
@@ -55,7 +88,7 @@ internal static class PatchedCorners
         [.. specs.Select(static s => s.Edge).Where(e => e.AllVertices().Any(v => v.IsSame(corner.Corner)))];
 
     private static string Off(PatchedCorner corner) =>
-        double.IsFinite(corner.Off) ? $"{Number(corner.Off, 2)} ({Number(corner.Off / corner.Radius, 2)} of the radius)" : "an unknown distance";
+        $"{Number(corner.Off, 2)} ({Number(corner.Off / corner.Radius, 2)} of the radius)";
 
     private static string At(PatchedCorner corner) => LocalFrame.Said(corner.Corner.Point, static c => Number(c));
 
