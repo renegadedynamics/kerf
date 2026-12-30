@@ -135,7 +135,8 @@ public static class OffsetDiagnostics
     /// faces could be tried: <c>offset.unverified</c>. The result passed every other check; this one says nothing of it.
     /// From <c>OffsetFaces</c>, whether two faces it names meet, or whether the moved faces passed over the whole of one that is gone, couldn't be decided, or
     /// two already met (decision 3737). Also that how tightly a face or an edge it names bends couldn't be bounded, so its offset
-    /// may fold over itself (decision 87501).
+    /// may fold over itself (decision 87501). From <c>OffsetFaces</c> and <c>Draft</c>, that a narrow part of a face moved outwards lies beside a
+    /// face that is neither flat nor round, so whether a piece of what it adds was cut off couldn't be told (decision 88309).
     /// </summary>
     public static DiagnosticCode Unverified { get; } = new("offset.unverified");
 
@@ -174,8 +175,14 @@ public static class OffsetDiagnostics
     /// cut level, each with a place where; with them <see cref="LeftHanging"/> and <see cref="FaceGone"/>; nothing where there are none.
     /// </summary>
     internal static IEnumerable<Diagnostic> Said(IReadOnlyList<(Face Face, Point3D At)> found, Func<Face, bool> picked, string what,
-                                                 IReadOnlyList<(Face Face, Point3D At)>? hung = null, IReadOnlyList<(Face Face, Point3D At)>? gone = null)
+                                                 IReadOnlyList<(Face Face, Point3D At)>? hung = null, IReadOnlyList<(Face Face, Point3D At)>? gone = null,
+                                                 IReadOnlyList<(Face Face, Point3D At)>? unread = null)
     {
+        if (unread is { Count: > 0 })
+        {
+            yield return Diagnostic.Warning(Unverified, $"{what} couldn't be checked for whether all it adds is there, by {LocalFrame.Said(unread[0].At, "G6")}: a narrow part of it there lies beside a face that is neither flat nor round, and might be cut off by it.")
+                                   .WithShapes(unread.Select(static o => (Shape)o.Face));
+        }
         // (not of a face that is said to have gone through its wall)
         foreach ((Face face, Point3D at) in gone?.Where(g => !found.Any(f => f.Face.IsSame(g.Face))) ?? [])
         {

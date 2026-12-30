@@ -151,16 +151,17 @@ public static class FeatureOperations
         // (judged as the other way's is: decision 88309)
         var opened = new List<(Face Face, Point3D At)>();
         var hung = new List<(Face Face, Point3D At)>();
+        var unread = new List<(Face Face, Point3D At)>();
         for (int i = 0; solids.Length == after.Length && i < after.Length; i++)
         {
             (Face, Surface)[] own = [.. turned.Where(t => solids[i].AllFaces().Any(f => f.IsSame(t.Face)))];
-            if (own.Length > 0 && MovedThrough.Judged(solids[i], after[i], own, pull, opened, hung: hung) is { } ledge)
+            if (own.Length > 0 && MovedThrough.Judged(solids[i], after[i], own, pull, opened, hung: hung, unread: unread) is { } ledge)
             {
                 return Result<ShapeWithHistory<Shape>>.Failure([Diagnostic.Error(FeatureDiagnostics.DraftFaceFailed, $"The draft couldn't be built: {ledge}.").WithShapes(own.Select(static t => (Shape)t.Item1))]);
             }
         }
         // (a drafted face that went right through its wall: given, and said)
-        made = opened.Count + hung.Count == 0 ? made : Result<ShapeWithHistory<Shape>>.Success(made.Value, [.. made.Diagnostics, .. OffsetDiagnostics.Said(opened, f => turned.Any(t => t.Face.IsSame(f)), "A drafted face", hung)]);
+        made = opened.Count + hung.Count + unread.Count == 0 ? made : Result<ShapeWithHistory<Shape>>.Success(made.Value, [.. made.Diagnostics, .. OffsetDiagnostics.Said(opened, f => turned.Any(t => t.Face.IsSame(f)), "A drafted face", hung, unread: unread)]);
         for (int i = 0; i < after.Length; i++)
         {
             Face[] now = [.. after[i].AllFaces()];
@@ -373,7 +374,7 @@ public static class FeatureOperations
             }
             MovedThrough.Outcome made = MovedThrough.Within(budget, () => MovedThrough.ByCells(s, turned, pull: new Vector3D(pullDirection)));
             return made is { Solid: { } solid, History: { } history }
-                ? new EngineOutcome(true, () => solid, history, Warnings: [.. OffsetDiagnostics.Said(made.Opened ?? [], f => turned.Any(t => t.Face.IsSame(f)), "A drafted face", made.Hung, made.Gone)])
+                ? new EngineOutcome(true, () => solid, history, Warnings: [.. OffsetDiagnostics.Said(made.Opened ?? [], f => turned.Any(t => t.Face.IsSame(f)), "A drafted face", made.Hung, made.Gone, made.Unread)])
                 : new EngineOutcome(false, static () => default, Failure: Diagnostic.Error(FeatureDiagnostics.DraftFaceFailed, $"{made.Why}"));
         }, Failure, checkedAs: "The draft's result", alsoCheck: result => FeatureVolumes.DraftProblem(s, result, turned));
     }
