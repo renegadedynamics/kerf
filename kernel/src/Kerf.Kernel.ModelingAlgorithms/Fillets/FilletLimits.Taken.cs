@@ -845,14 +845,25 @@ internal static partial class FilletLimits
     private static double SideOf(FaceSurfaceAdaptor surface, in Point3D at) =>
         Foot(surface, at, out _, out Point3D on, out Vector3D up) ? (at - on).Dot(up) : 0;
 
-    // The side of a surface an edge blended is on: its point nearest, or its middle where that is on the surface
+    // The side of a surface an edge blended is on: its point nearest, or where that is on the surface, as at the end the surface is at, the first off it going on along
+    // the edge from there, ever further. Not its middle: that of an arc of more than half a circle may be past the wall it ends at (decision 87805)
     private static double EdgeSide(Wedge wedge, FaceSurfaceAdaptor surface, in Point3D at, double near)
     {
         Tool.Range(wedge.Edge, out double first, out double last);
         var curve = new EdgeCurveAdaptor(wedge.Edge);
         Point3D from = at;
-        double t = Enumerable.Range(0, 17).Select(i => first + (last - first) * i / 16).MinBy(t => (curve.Value(t) - from).Magnitude);
-        return SideOf(surface, curve.Value(t)) is var side && Math.Abs(side) > near ? side : SideOf(surface, curve.Value((first + last) / 2));
+        double t = Enumerable.Range(0, 17).Select(i => first + (last - first) * i / 16).MinBy(t => (curve.Value(t) - from).Magnitude), side = SideOf(surface, curve.Value(t));
+        for (double step = (last - first) / 1024; Math.Abs(side) <= near && step <= (last - first) / 2; step *= 2)
+        {
+            foreach (double there in new[] { t - step, t + step }.Where(p => p >= first && p <= last))
+            {
+                if (SideOf(surface, curve.Value(there)) is var its && Math.Abs(its) > Math.Abs(side))
+                {
+                    side = its;
+                }
+            }
+        }
+        return side;
     }
 
     // Whether only the faces beside the edges blended and those at their ends changed, those still there, and no face beside an inside edge goes on past its
