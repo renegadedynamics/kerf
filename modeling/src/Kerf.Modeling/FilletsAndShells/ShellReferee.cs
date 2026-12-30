@@ -69,7 +69,8 @@ internal static class ShellReferee
         var unsampled = 0;
         foreach (var face in shell.Faces())
         {
-            if (Points(face) is not { } points)
+            // A face of no width has no triangle, and is measured along its edges, which are all there is of it (kernel decision 96153)
+            if ((Points(face) ?? OfNoWidth(face, tolerance)) is not { } points)
             {
                 if (Nearest(faces, rims, face.Center(), depth, tolerance) is not { } kept || kept.D > onInput + 2 * kept.Allowance)
                     unsampled++;
@@ -321,6 +322,41 @@ internal static class ShellReferee
         foreach (var (at, byBoundary) in chosen)
             if (!byBoundary || inFace.Value.Classify(at).ValueOrFailure() == Containment.In)
                 points.Add(surface.Evaluate(at.X, at.Y));
+        return points;
+    }
+
+    // How near its other edges each point of a flat face's edges is, and how near an edge each point inside it can be, for it to have no width: a tenth
+    // of the tolerance the shell is checked to, and no less than two points are told apart by
+    private const double OfTolerance = 0.1, Apart = 1e-7;
+
+    // The points at which edges are measured against one another, and those of them the face is measured at: none is an end, which may lie on an opening's rim
+    private const int AlongEdge = 8;
+
+    /// <summary>
+    /// Points along the edges of a flat face that couldn't be meshed, where it is proved to have no width; null of any other. Where a riser's flat is just
+    /// used up by the wall and the round at its foot, its offset is two edges laid on each other. A face with any width shows it in one of two ways: some edge
+    /// of it lies away from all its others, or it has an area. (A point inside it further than w from every edge is the middle of a disc of radius w in it.)
+    /// </summary>
+    internal static List<Point3D>? OfNoWidth(Face face, double tolerance)
+    {
+        if (face.GeometryKind != GeometryKind.Plane || face.Wires().Count != 1)
+            return null;
+        var width = Math.Max(Apart, OfTolerance * tolerance);
+        var edges = face.Edges();
+        // Two straight edges are nowhere further apart than at an end of one of them; a curved one bends between its points, and proves nothing
+        if (edges.Count < 2 || edges.Any(e => e.GeometryKind != GeometryKind.Line)
+            || !face.AsShape().IntegrateArea().TryGetValue(out var area) || !(Math.Abs(area) <= Math.PI * width * width))
+            return null;
+        var points = new List<Point3D>();
+        foreach (var edge in edges)
+            for (var i = 0; i <= AlongEdge; i++)
+            {
+                var at = edge.PositionAt((double)i / AlongEdge);
+                if (!edges.Any(o => !o.IsSame(edge) && o.DistanceTo(at) <= width))
+                    return null;
+                if (i is > 0 and < AlongEdge)
+                    points.Add(at);
+            }
         return points;
     }
 
