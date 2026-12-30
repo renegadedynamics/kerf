@@ -66,5 +66,8 @@
   new side, more of them are made than in 0.13.1.
 - **Neither lets what it adds come out past a flat face beside the moved ones that the whole part lies behind** (decision 88309): a side
   with a bent slot in it could come out below the block's bottom. It is refused, and the error gives a place.
+- **Where the openings of two cuts overlap in the face that is moved or drafted, the solid has one opening there**, and it is that
+  opening's outline that is carried on (decision 88309): a slanted hole that breaks into a slot stops at the slot's far wall and doesn't
+  come out beyond it.
 - **Both refuse a side moved in behind a round bar along it** where another face cuts the bar's side off before it comes round to the wall
   (decision 88309): a foot of what the face passes would stay under the bar.
