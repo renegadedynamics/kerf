@@ -297,9 +297,10 @@ internal static partial class ChamferMeet
         }
     }
 
-    // A quarter above what the dearest measured part needs whose most that fits is told, a basin with lofted walls, all four edges of its rim: 294,700 (see Trial). Trays with thin
+    // It keeps every size told on the parts tried, as they were made: the dearest, a basin with lofted walls chamfered all round its rim, takes 294,700 (see Trial). Trays with thin
     // walls need 2, plates with one to four holes beside the edge 49,000 to 136,000. Trays whose fuse goes on for minutes take over a million at once, for their start points, and
-    // theirs is said as a bound. A check added to one of the engine's loops adds to these: the tests fail where a size that is told would turn into a bound
+    // theirs is said as a bound. The count depends on how the part is turned and on the order of its edges: that basin takes 197,000 to 427,000 over eight turns. So the same size of
+    // a costly part can be told as the most or as a bound, both true. A check added to one of the engine's loops adds to these: a test fails before the basin's size turns into a bound
     internal const long MostTrialWork = 370_000;
 
     /// <summary>For tests: called with the work counted in a trial started from this flow, on the thread that does it.</summary>
