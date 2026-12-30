@@ -282,6 +282,8 @@ public class OffsetRoomsTests
     [InlineData("cover", 1.8, 2)]
     [InlineData("cover", 1.2, 1.5)]
     [InlineData("key", 1.8, 2)]
+    [InlineData("corner", 2.9, 3)]
+    [InlineData("step over a hole", 2.9, 3)]
     public void A_strip_of_wall_beneath_an_opening_beside_a_low_step_is_refused(string shape, double rise, double t)
     {
         Shape block = Box(0, 0, 0, 40, shape is "boss" or "round boss" ? 40 : 30, 20);
@@ -294,6 +296,9 @@ public class OffsetRoomsTests
             "slot" => block.Cut(Box(14, -1, 20 - rise, 26, 31, 30)),
             "spigot" => Rod(15, 0, 20).Fuse(Rod(8, 19, 20 + rise)),
             "cover" => Box(0, 0, 0, 80, 50, 20).Fuse(Box(10, 10, 19, 70, 40, 20 + rise)),
+            "corner" => block.Fuse(Box(0, 0, 19, 18, 15, 20 + rise)),
+            // The hole's wall is beneath the opening too, rightly and nearer the step's foot, and the strip shows only from 0.1 past it
+            "step over a hole" => block.Fuse(Box(0, 0, 19, 18, 30, 20 + rise)).Value.Shape.Cut(Box(9.5, -1, 12.5, 15.5, 31, 18.5)),
             "key" => Box(0, 0, 0, 60, 40, 20).Fuse(Box(20, 18, 19, 40, 22, 20 + rise)),
             _ => block.Fuse(Box(-rise, 0, -rise, 40 + rise, 4, 20 + rise)),
         }).Value.Shape).AsShape();
@@ -303,8 +308,87 @@ public class OffsetRoomsTests
         Assert.False(made.IsSuccess);
         Assert.Contains(made.Diagnostics, static d => d.Message.Contains("beneath an opening", StringComparison.Ordinal));
 
+        // Nor turned in space
+        int at = Array.FindIndex([.. part.AllFaces()], f => f.IsSame(open));
+        part = part.Moved(Turn);
+        Assert.False(part.ThickSolid([part.AllFaces()[at]], -t, With(JoinKind.Arc)).IsSuccess);
+
         static Shape Rod(double r, double from, double to) => Solid.Cylinder(r, to - from, new Frame3D(new Point3D(20, 20, from), Direction3D.UnitZ, Direction3D.UnitX)).Value.Shape;
     }
+
+    // The face above slants down towards the opening, so its wall comes down further than it is thick, and beneath the opened floor where the side is higher than
+    // the wall too, by 0.01 to 361 mm³ here. A keyway's floor is clear from r - sqrt((r - t)² - (w / 2)²) deep on, a slope's from t / cos of its angle (decision 89308)
+    [Theory]
+    [InlineData("key", 12, 6, 3, 3.3)]
+    [InlineData("key", 12, 6, 3, 3.35)]
+    [InlineData("key", 12, 6, 3, 3.4)]
+    [InlineData("key", 12, 6, 3, 3.5)]
+    [InlineData("key", 20, 12, 4, 5)]
+    [InlineData("through key", 20, 10, 3, 0.9)]
+    [InlineData("through key", 12, 6, 3, 2.1)]
+    [InlineData("through key", 12, 6, 3, 3.3)]
+    [InlineData("slope", 45, 0, 3, 3)]
+    [InlineData("slope", 45, 0, 3, 3.373)]
+    [InlineData("slope", 60, 0, 3, 2)]
+    [InlineData("slope", 60, 0, 3, 5.7)]
+    [InlineData("mitred slope", 60, 0, 3, 5.4)]
+    [InlineData("slope", 30, 5, 3, 3.5)]
+    [InlineData("slope", 30, 15, 3, 4.5)]
+    [InlineData("leaning boss", 0.3, 0, 3, 2.997)]
+    public void Wall_that_comes_down_a_slant_beneath_an_opening_is_refused(string shape, double size, double other, double t, double rise)
+    {
+        (Shape part, double level) = Slanting(shape, size, other, rise);
+        OffsetOptions options = With(shape.StartsWith("mitred", StringComparison.Ordinal) ? JoinKind.Intersection : JoinKind.Arc);
+        Assert.False(part.ThickSolid([Floor(part, level)], -t, options).IsSuccess);
+        // Nor turned in space, nor far from the origin
+        int at = Array.FindIndex([.. part.AllFaces()], f => f.IsSame(Floor(part, level)));
+        part = part.Moved(Turn);
+        Assert.False(part.ThickSolid([part.AllFaces()[at]], -t, options).IsSuccess);
+        part = part.Moved(Transform3D.Translation(new Vector3D(1013.7, -987.1, 1009.3)));
+        Assert.False(part.ThickSolid([part.AllFaces()[at]], -t, options).IsSuccess);
+    }
+
+    // From those depths on nothing is left, and the volumes are the part less its room, worked out by hand
+    [Theory]
+    [InlineData("key", 12, 6, 3, 3.52, 9091.0419)]
+    [InlineData("key", 12, 6, 3, 3.6, 9094.4394)]
+    [InlineData("key", 12, 6, 3, 4, 9123.3303)]
+    [InlineData("key", 20, 12, 4, 5.1876, 23627.7961)]
+    [InlineData("slope", 45, 0, 3, 4.272640687, 17944.4368)]
+    public void Wall_that_ends_above_an_openings_plane_is_made(string shape, double size, double other, double t, double rise, double volume)
+    {
+        (Shape part, double level) = Slanting(shape, size, other, rise);
+        Result<ShapeWithHistory<Shape>> made = part.ThickSolid([Floor(part, level)], -t, With(JoinKind.Arc));
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Equal(volume, made.Value.Shape.IntegrateVolumeOrThrow(), 1e-3);
+    }
+
+    // A shaft 40 long with a keyway, closed and 20 long or right through it; a step whose top rises to the side by one angle and along it by another, the side's height at the
+    // middle given; and a boss that leans out. With the height of the face to open
+    private static (Shape Part, double Level) Slanting(string shape, double size, double other, double rise)
+    {
+        switch (shape)
+        {
+            case "key" or "through key":
+                Shape shaft = Solid.Cylinder(size, 40, new Frame3D(Point3D.Origin, Direction3D.UnitX, Direction3D.UnitY)).Value.Shape;
+                double end = shape == "key" ? 10 : -1;
+                return (One(shaft.Cut(Box(end, -other / 2, size - rise, 40 - end, other / 2, size + 1)).Value.Shape).AsShape(), size - rise);
+            case "leaning boss":
+                Shape boss = Solid.Cone(6, 6 + size * rise, rise, new Frame3D(new Point3D(20, 20, 20), Direction3D.UnitZ, Direction3D.UnitX)).Value.Shape;
+                return (One(Box(0, 0, 0, 40, 40, 20).Fuse(boss).Value.Shape).AsShape(), 20);
+            default:
+                double across = Math.Tan(size * Math.PI / 180), along = Math.Tan(other * Math.PI / 180);
+                Shape above = Box(-200, -200, 0, 200, 200, 200).Moved(Transform3D.Rotation(Direction3D.UnitZ, new Direction3D(-across, -along, 1)))
+                    .Moved(Transform3D.Translation(new Vector3D(18, 15, 20 + rise)));
+                Shape step = Box(0, 0, -20, 18, 30, 60).Cut(above).Value.Shape;
+                return (One(step.Fuse(Box(18, 0, -20, 40, 30, 20)).Value.Shape).AsShape(), 20);
+        }
+    }
+
+    private static readonly Transform3D Turn = Transform3D.Rotation(new Axis3D(new Point3D(3.7, -11.3, 5.1), new Direction3D(0.31, 0.72, -0.58)), Angle.FromDegrees(37.3));
+
+    private static Face Floor(Shape part, double level) => part.AllFaces().Single(f => f.BoundsOrThrow(optimal: true) is var b
+        && Math.Abs(b.Minimum.Z - level) < 1e-3 && Math.Abs(b.Maximum.Z - level) < 1e-3);
 
     // A slot with two undercuts, the side of the upper one opened: the wall of the lip between them and that of the slot's mouth reach a little beneath the
     // opening's plane by a way through the solid, and are right there. The strip's check mustn't take them for one
@@ -361,6 +445,29 @@ public class OffsetRoomsTests
         }
         Assert.True(made.IsSuccess, made.IsSuccess ? "" : made.Error!.ToString());
         Assert.Equal(volume, made.Value.Shape.IntegrateVolumeOrThrow(), 1e-3);
+        // Turned in space the check of strips took a point beneath the round for one beneath the opening, as the box round the opening held it
+        int at = Array.FindIndex([.. part.AllFaces()], f => f.IsSame(open));
+        part = part.Moved(Turn);
+        made = part.ThickSolid([part.AllFaces()[at]], -t, With(JoinKind.Arc));
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Equal(volume, made.Value.Shape.IntegrateVolumeOrThrow(), 1e-3);
+    }
+
+    // A rib with both feet rounded, one side opened, mitred, as drawn and turned in space, where a point beneath the round was taken for one behind the opening
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_rib_with_rounded_feet_is_hollowed_with_its_side_open_whichever_way_it_lies(bool turned)
+    {
+        Shape part = One(Box(0, 0, 0, 56, 30, 20).Fuse(Box(25.9, 0, 10, 30.1, 30, 26)).Value.Shape).AsShape();
+        Edge[] feet = [.. part.AllEdges().Where(e => e.AsShape().BoundsOrThrow(optimal: true) is var b && b.Minimum.Z > 19.99 && b.Maximum.Z < 20.01 && b.Minimum.X > 25 && b.Maximum.X < 31 && b.Maximum.X - b.Minimum.X < 0.01)];
+        Assert.Equal(2, feet.Length);
+        part = One(part.Fillet(feet, 3).Value.Shape).AsShape();
+        int at = Array.FindIndex([.. part.AllFaces()], f => f.IsSame(At(part, 30.1, 15, 24.5)));
+        part = turned ? part.Moved(Turn) : part;
+        Result<ShapeWithHistory<Shape>> made = part.ThickSolid([part.AllFaces()[at]], -3, With(JoinKind.Intersection));
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Equal(17467.7655, made.Value.Shape.IntegrateVolumeOrThrow(), 1e-3);
     }
 
     // The same round where the step's side is opened and the face at its foot is kept: the round runs on smoothly from the side too
