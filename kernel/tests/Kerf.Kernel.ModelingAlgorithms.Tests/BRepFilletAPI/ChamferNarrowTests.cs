@@ -801,11 +801,41 @@ public class ChamferNarrowTests
     // Trays with walls x and y thick, their inside corners rounded by r, the whole of the top's outline chamfered by one length. Just under what the walls take, the
     // chamfer doesn't end within minutes: the refusal does
     [Theory]
-    [InlineData(90, 50, 4, 8, 1.5, 5, 0, 2, 1.5)]
     [InlineData(90, 40, 4, 5, 3, 5, 2, 5, 3)]
     [InlineData(90, 40, 4, 5, 3, 5, 2, 4.5, 3)]
-    [InlineData(55, 35, 10, 8, 5, 2, 2, 5, 2)]
     public void A_refusal_doesnt_wait_for_a_build_that_doesnt_end(double length, double width, double height, double corner, double x, double y, double r, double asked, double most)
+    {
+        Diagnostic refused = RefusedTray(length, width, height, corner, x, y, r, asked);
+        Assert.True(refused.TryGetValue(DiagnosticValue.Bound, out double said) || refused.TryGetValue(DiagnosticValue.Limit, out said), refused.Message);
+        Assert.Equal(most, said, 1e-6);
+    }
+
+    // Where the count of work stops the trial, nobody knows whether the size builds: it's said as no more than a bound, never as the most that fits. These trays go on far past the count
+    [Theory]
+    [InlineData(90, 50, 4, 8, 1.5, 5, 0, 2, 1.5)]
+    [InlineData(55, 35, 10, 8, 5, 2, 2, 5, 2)]
+    [InlineData(52, 30, 10.5, 7, 4, 3, 0, 5, 3)]
+    public void A_trial_stopped_by_its_work_gives_a_bound_and_not_the_most(double length, double width, double height, double corner, double x, double y, double r, double asked, double bound)
+    {
+        int work = 0;
+        ChamferMeet.TrialWorkForTests.Value = w => Interlocked.Add(ref work, w);
+        try
+        {
+            Diagnostic refused = RefusedTray(length, width, height, corner, x, y, r, asked);
+            Assert.True(work > ChamferMeet.MostTrialWork, $"The trial ended by itself, after {work}."); // else this shows nothing
+            Assert.True(refused.TryGetValue(DiagnosticValue.Bound, out double said), refused.Message);
+            Assert.Equal(bound, said, 1e-6);
+            Assert.False(refused.TryGetValue(DiagnosticValue.Limit, out _), refused.Message);
+            Assert.Contains("no more than", refused.Message, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("the most that fits", refused.Message, StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            ChamferMeet.TrialWorkForTests.Value = null;
+        }
+    }
+
+    private static Diagnostic RefusedTray(double length, double width, double height, double corner, double x, double y, double r, double asked)
     {
         Shape tray = Upright(Block(0, 0, 0, length, width, height), corner).Cut(Upright(Block(x, y, 1, length - x, width - y, height + 1), r)).Value.Shape;
         Edge[] outline = [.. tray.AllEdges().Where(e => e.AllVertices().All(v => Math.Abs(v.Point.Z - height) < 1e-9 && (Math.Min(v.Point.X, length - v.Point.X) < 1e-9 || Math.Min(v.Point.Y, width - v.Point.Y) < 1e-9)))];
@@ -813,8 +843,7 @@ public class ChamferNarrowTests
         using Cancellation.Scope limit = Cancellation.Within(TimeSpan.FromSeconds(60));
         Diagnostic refused = tray.Chamfer(outline, asked).Error!;
         Assert.Equal(FilletDiagnostics.TooLarge, refused.Code);
-        Assert.True(refused.TryGetValue(DiagnosticValue.Bound, out double said) || refused.TryGetValue(DiagnosticValue.Limit, out said), refused.Message);
-        Assert.Equal(most, said, 1e-6);
+        return refused;
     }
 
     // Built past a face's end as asked, and through what lies behind it: both are said. Grooves in the side, 1 deep and under it 3 deep; and a hole with a counterbore, 8 being the
