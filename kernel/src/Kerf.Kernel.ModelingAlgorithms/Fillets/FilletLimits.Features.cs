@@ -468,8 +468,8 @@ internal static partial class FilletLimits
             return Proved(filled);
         }
 
-        if (stands && features.All(f => !f.Mixed && ((way != 0 && f.Stands == way > 0) || Clear(blended.Shape, f, way == 0)))
-            && MadeOf(shape, done.Value.Shape, blended.Shape, onBlend, plain, features, rounds ? 0 : blend.Largest))
+        if (stands && features.All(f => f.Mixed ? OnlyItsOwn(done.Value.Shape, neighbours, f, way, blend) : (way != 0 && f.Stands == way > 0) || Clear(blended.Shape, f, way == 0))
+            && MadeOf(shape, done.Value.Shape, blended.Shape, onBlend, plain, features, way, rounds || features.Any(static f => f.Mixed) ? 0 : blend.Largest))
         {
             return Proved(null);
         }
@@ -880,6 +880,31 @@ internal static partial class FilletLimits
         return true;
     }
 
+    // Whether a blend took or buried nothing of a mixed feature that it may not: each edge of its feet that turns the other way from the edges
+    // blended, or isn't known to turn, is in the result as the same edge, on what is left of the same two surfaces, or is no nearer to an edge
+    // blended than the contact, to the linear tolerance, where it touches that and was made again in pieces. The rest of its feet are the mouths of
+    // holes beside a convex edge, or the feet of what stands beside a concave one, and the blend and those go through each other (decision 89608)
+    private static bool OnlyItsOwn(Shape made, Neighbours neighbours, Feature feature, int way, Asked blend)
+    {
+        if (way == 0)
+        {
+            return false;
+        }
+        var left = new Neighbours(made);
+        return feature.Feet.TrueForAll(f => f.Foot.AllEdges().All(e => Turn(neighbours, e) == way || Stayed(e) || JustClear(f.Support, e)));
+
+        bool Stayed(Edge edge)
+        {
+            IReadOnlyList<Face> were = neighbours.Faces(edge), are = left.Faces(edge);
+            return were.Count == 2 && are.Count == 2 && (Same(were[0], are[0]) ? Same(were[1], are[1]) : Same(were[0], are[1]) && Same(were[1], are[0]));
+        }
+
+        static bool Same(Face one, Face other) => ReferenceEquals(Tool.Surface(one, out _), Tool.Surface(other, out _));
+
+        bool JustClear(Face support, Edge edge) => blend.Size is { } size && blend.Reaches.All(r => !neighbours.Faces(r.Edge).Any(f => f.IsSame(support))
+            || (Contact(neighbours, r.Edge, blend) is { } contact && new DistanceShapeShape(edge, r.Edge) is { IsDone: true } apart && apart.Value() >= contact * size - Tolerance));
+    }
+
     // How far two results may differ and be the same: well under the least feature's volume, and what the fit of the patches comes to
     private static double Slack(List<Feature> features, double taken) => 1e-4 * features.Min(static f => Math.Abs(f.Volume)) + 1e-6 * Math.Abs(taken);
 
@@ -928,9 +953,10 @@ internal static partial class FilletLimits
     // stands), and nowhere else. A ball that came to rest on a hollow's rim made a face that does not. The patches a
     // blend fits come out up to 2e-4 of its size apart from one part to the next, so a face may be off by as much as keeps the volume over
     // all such faces within what Agrees allows; not at all where the largest radius is given as nought
-    private static bool MadeOf(Shape shape, Shape made, Shape blended, Made plain, Shape without, List<Feature> features, double largest)
+    private static bool MadeOf(Shape shape, Shape made, Shape blended, Made plain, Shape without, List<Feature> features, int way, double largest)
     {
         var there = new Made(made);
+        Made? bare = null;
         foreach (Feature feature in features)
         {
             if (feature.Spots is not { Count: > 0 } spots)
@@ -940,12 +966,16 @@ internal static partial class FilletLimits
             foreach (Spot spot in spots)
             {
                 Containment state = plain.State(spot);
-                if (state != Containment.On && (state == (feature.Stands ? Containment.Out : Containment.In)) != (there.State(spot) == Containment.On))
+                if (state != Containment.On && Stays(feature, spot, state) != (there.State(spot) == Containment.On))
                 {
                     return false;
                 }
             }
         }
+
+        // One of a mixed feature is gone where the blend took it from the part without the feature, or buried it, and nowhere else
+        bool Stays(Feature feature, Spot spot, Containment state) => !feature.Mixed ? state == (feature.Stands ? Containment.Out : Containment.In)
+            : state != (way < 0 ? Containment.Out : Containment.In) || (bare ??= new Made(without)).State(spot) == state;
 
         // The blend's own faces: any other lies in a surface of the shape's, and ends where these do. Not their vertices, which may be
         // well off where a hollow's mouth only just crosses the blend's border
@@ -1364,19 +1394,47 @@ internal static partial class FilletLimits
                 }
             }
         }
-        Point3D at = Tool.Pnt(nearest.Feet[0].Foot.AllVertices()[0]);
-        string what = nearest.Stands ? "standing on" : "sunk in";
-        string said = $"{start}: the one {what} it at {At(at)} " + (overlaps
-            ? $"and the {blend.What} {Overlapping}" : "would be left with part or all of its foot gone");
+        // Of what is part hole and part boss, the part that is in the way, and where (decision 89608)
+        (Edge Edge, Point3D At)? met = nearest.Mixed ? Met(nearest) : null;
+        bool stands = met is { } part ? Turn(neighbours, part.Edge) != -1 : nearest.Stands;
+        Point3D at = met?.At ?? Tool.Pnt(nearest.Feet[0].Foot.AllVertices()[0]);
+        string what = stands ? "standing on" : "sunk in";
+        string said = $"{start}: the one {what} it at {At(at)} " + (overlaps ? $"and the {blend.What} {Overlapping}"
+            : met is not null && !stands ? $"runs into what stands there, and the {blend.What} couldn't be made with the two of them"
+            : "would be left with part or all of its foot gone");
         bool known = limit is { } l && double.IsFinite(l) && l > Tolerance;
         // Above it a round can still build, its ball resting against the foot of what stands there (decisions 3186 and 86105)
         said += !known ? $".{(limit is not <= Tolerance ? KeepsClear(blend, at) : "")}"
             : overlaps ? $". A {size} under {limit:G6} keeps clear of it."
-            : blend.What == "fillet" && nearest.Stands ? $". A {size} under {limit:G6} keeps clear of it; one above that may still build where the round can rest against its foot."
+            : blend.What == "fillet" && stands ? $". A {size} under {limit:G6} keeps clear of it; one above that may still build where the round can rest against its foot."
             : $". A {size} under {limit:G6} keeps clear of it.";
         said += overlaps ? " " + Joins : "";
         Diagnostic failure = Diagnostic.Error(FilletDiagnostics.ReachesFeature, said)
             .WithShapes([.. blend.Edges.Select(static e => (Shape)e), .. features.SelectMany(static f => f.Faces)]);
         return known ? failure.WithValue(DiagnosticValue.Limit, limit!.Value) : failure;
+
+        // The edge of its feet nearest to an edge blended beside it, and the point of it that is: of what stands there where the blend reaches that, as a
+        // hole's mouth nearer to it is no bar
+        (Edge Edge, Point3D At)? Met(Feature feature)
+        {
+            (Edge, Point3D)? first = null;
+            (bool Hole, double Far) least = (true, double.PositiveInfinity);
+            foreach ((Face support, Wire foot) in feature.Feet)
+            {
+                foreach ((Edge blended, double loosely) in blend.Reaches.Where(r => neighbours.Faces(r.Edge).Any(f => f.IsSame(support))))
+                {
+                    double reach = blend.Size is { } asked && Contact(neighbours, blended, blend) is { } contact ? contact * asked - Tolerance : loosely;
+                    foreach (Edge edge in foot.AllEdges())
+                    {
+                        if (new DistanceShapeShape(edge, blended) is { IsDone: true } apart
+                            && (Hole: Turn(neighbours, edge) == -1 || apart.Value() >= reach, Far: apart.Value()) is var far && far.CompareTo(least) < 0)
+                        {
+                            (least, first) = (far, (edge, apart.PointOnShape1(1)));
+                        }
+                    }
+                }
+            }
+            return first;
+        }
     }
 }
