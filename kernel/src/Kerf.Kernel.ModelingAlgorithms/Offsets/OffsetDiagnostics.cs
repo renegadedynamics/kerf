@@ -137,6 +137,8 @@ public static class OffsetDiagnostics
     /// two already met (decision 3737). Also that how tightly a face or an edge it names bends couldn't be bounded, so its offset
     /// may fold over itself (decision 87501). From <c>OffsetFaces</c> and <c>Draft</c>, that a narrow part of a face moved outwards lies beside a
     /// face that is neither flat nor round, so whether a piece of what it adds was cut off couldn't be told (decision 88309).
+    /// Also that the result may have small gaps filled in that should be open, as the search for them couldn't
+    /// decide or ran out of the work it is limited to (decision 89303); without it, a gap filled in can still have been missed.
     /// </summary>
     public static DiagnosticCode Unverified { get; } = new("offset.unverified");
 
