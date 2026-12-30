@@ -272,17 +272,20 @@ public class OffsetRoomsTests
     }
 
     // A slot or pocket with a lip, its floor opened, 7 beneath the lip. What lies across the opening is several faces: a T-slot's two strips, the four
-    // corners of a cross, the ring about a round hole and about a square one. The floor stays open (decision 89308)
+    // corners of a cross, the ring about a round hole and about a square one. The floor stays open (decision 89308). The volumes are worked out by hand, those of
+    // the cross as sums over sections. Four are refused still, as in 0.13.1, though a room remains beneath the floor and there is a right wall: the engine leaves
+    // the offsets of faces out, and of the way by slabs nothing comes, or for the cross at 9 a wall 1.33 thick, which is told
     [Theory]
-    [InlineData(0, 6, double.NaN)]
-    [InlineData(0, 9, 45434.4556)]
-    [InlineData(1, 6, double.NaN)]
-    [InlineData(1, 9, double.NaN)]
-    [InlineData(2, 6, double.NaN)]
-    [InlineData(2, 9, 46030.5398)]
-    [InlineData(3, 6, double.NaN)]
-    [InlineData(3, 9, 46003.5)]
-    public void A_floor_beneath_a_lip_stays_open_where_the_lip_is_nearer_than_the_wall(int lip, double t, double right)
+    [InlineData(0, 6, JoinKind.Arc, 38050.3185, true)]
+    [InlineData(0, 9, JoinKind.Arc, 45434.4567, true)]
+    [InlineData(1, 6, JoinKind.Intersection, 37561.875, true)]
+    [InlineData(1, 6, JoinKind.Arc, 37262.5876, false)]
+    [InlineData(1, 9, JoinKind.Arc, 44464.94, false)]
+    [InlineData(2, 6, JoinKind.Arc, 38302.9778, true)]
+    [InlineData(2, 9, JoinKind.Arc, 46015.924, false)]
+    [InlineData(3, 6, JoinKind.Arc, 38275.938, true)]
+    [InlineData(3, 9, JoinKind.Arc, 45988.8842, false)]
+    public void A_floor_beneath_a_lip_stays_open_where_the_lip_is_nearer_than_the_wall(int lip, double t, JoinKind join, double right, bool isMade)
     {
         Shape part = Box(0, 0, 0, 40, 50.5, 25.5);
         part = lip switch
@@ -293,10 +296,11 @@ public class OffsetRoomsTests
             2 => part.Cut(Solid.Cylinder(3, 10, new Frame3D(new Point3D(20, 25, 21), Direction3D.UnitZ, Direction3D.UnitX)).Value.Shape).Value.Shape.Cut(Box(14, 19, 15, 26, 31, 22)).Value.Shape,
             _ => part.Cut(Box(17, 22, 21, 23, 28, 26)).Value.Shape.Cut(Box(14, 19, 15, 26, 31, 22)).Value.Shape,
         };
-        Result<ShapeWithHistory<Shape>> made = One(part).AsShape().ThickSolid([At(part, 20, lip == 0 ? 25.25 : 25, 15)], -t, With(JoinKind.Arc));
-        Assert.True(made.IsSuccess || made.Error!.Code != OffsetDiagnostics.Unverified, made.Error?.Message);
-        if (made.IsSuccess && double.IsFinite(right))
+        Result<ShapeWithHistory<Shape>> made = One(part).AsShape().ThickSolid([At(part, 20, lip == 0 ? 25.25 : 25, 15)], -t, With(join));
+        Assert.True(made.IsSuccess || !isMade, made.Error?.Message);
+        if (made.IsSuccess)
         {
+            Assert.Empty(made.Diagnostics);
             Assert.Equal(right, made.Value.Shape.IntegrateVolumeOrThrow(), 0.01);
         }
     }

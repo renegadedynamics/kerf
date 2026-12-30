@@ -214,7 +214,7 @@ internal static class OffsetSlabs
     }
 
     // Whether a slab touches a kept face that shares no edge with its opening, but at the opening itself, of those nearer the opening than that
-    // (a face across a slot or a hole narrower than the wall is nearer than the wall; with round joins decision 89308 judges what is made there)
+    // (a face across a slot or a hole narrower than the wall may be: behind the opening it has no wall, decision 89308)
     private static bool Touches(Shape slab, Shape input, Face opening, IReadOnlyList<Face> openings, double nearer = double.PositiveInfinity)
     {
         Edge[] rim = [.. opening.AllEdges()];
