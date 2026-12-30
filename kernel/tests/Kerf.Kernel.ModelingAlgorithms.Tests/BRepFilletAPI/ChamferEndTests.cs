@@ -294,6 +294,7 @@ public class ChamferEndTests
     /// the chamfer (decision 87801), however far the step goes out. The end may lean, bar and boss together.
     /// </summary>
     [Theory]
+    [InlineData(0, 0)] // no step
     [InlineData(1, 0)]
     [InlineData(3, 0)]
     [InlineData(20, 0)]
@@ -307,7 +308,7 @@ public class ChamferEndTests
         Shape body = Fused(bar, Shared(rod, AlongY(-1, 30, (0, 0), (End(0), 0), (End(16), 16), (0, 16))));
         Edge foot = body.AllEdges().Single(e => new EdgeCurveAdaptor(e) is var c && c.GetType() == CurveKind.Circle && Math.Abs(c.Circle().Origin.Z - Flat) < 1e-6);
         Face floor = body.AllFaces().Single(f => f.AllEdges().Any(e => e.IsSame(foot)) && f.AllVertices().All(v => Math.Abs(v.Point.Z - Flat) < 1e-6));
-        foreach ((double on, double up) in new[] { (2.0, 3.0), (3, 2), (0.7, 1.1) })
+        foreach ((double on, double up) in new[] { (2.0, 3.0), (3, 2), (0.7, 1.1), (2, 2) })
         {
             // The strip over the flat, short of the end's plane at each height
             double expected = 0;
