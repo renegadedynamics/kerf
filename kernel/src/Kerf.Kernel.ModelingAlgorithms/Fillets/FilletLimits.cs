@@ -736,7 +736,8 @@ internal static partial class FilletLimits
         double perimeter = ownSize ? 10 * Tolerance * Math.Sqrt(area) : 0;
         if (Math.Abs(after - volume) > Allowed(volume, ownSize) + slack || (areaChange is not null && Math.Abs(areaAfter - area) > Allowed(area, ownSize) + perimeter)
             || Validity.Problem(solid, "The fillet") is not null || KeptTwice(shape, solid, edges) is not null
-            || (areaChange is null && (volumeChange == 0 || LeftSharp(shape, solid, edges) is not null)))
+            || (areaChange is null && (volumeChange == 0 || LeftSharp(shape, solid, made.Where(static m => m.Source.Type == ShapeKind.Edge)
+                .Select(static m => (ShapeCasts.Edge(m.Source), double.PositiveInfinity, (Func<Face, bool>?)m.IsNew))) is not null)))
         {
             // What the check of the volume can't see: rounds that overlap, each kept whole, add up to just what it asks (decision 87102). And where
             // the change is what a Boolean says was taken, not a formula's, one that misses it twice agrees with itself (decision 95851)

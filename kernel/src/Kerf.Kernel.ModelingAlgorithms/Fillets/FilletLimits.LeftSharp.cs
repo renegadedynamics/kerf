@@ -26,17 +26,20 @@ internal static partial class FilletLimits
     /// is still there doesn't depend on either. At each of the places asked an edge of the result has to pass within tolerance, between faces that face the
     /// way the first two did, to a tenth of the angle between them: the lines a blend ends on are smooth, or turn by less. One that is left in part isn't
     /// this: a round can end along an edge, or run on past it, and each says so itself.
+    /// <para>A chamfer much longer on one face than on the other has an edge of its own that turns by all but as much. Where the tolerances are as large as
+    /// its shorter length, that edge is within tolerance of where the first was, so each edge asked for comes with how far off one may be and still be it
+    /// (<see cref="HalfSetBack"/>), or with which faces are the blend's own.</para>
     /// </summary>
-    internal static Edge? LeftSharp(Shape before, Shape made, IEnumerable<Edge> blended)
+    internal static Edge? LeftSharp(Shape before, Shape made, IEnumerable<(Edge Edge, double Within, Func<Face, bool>? IsNew)> blended)
     {
-        Edge[] asked = [.. blended.Where(static e => !Tool.Degenerated(e))];
+        (Edge Edge, double Within, Func<Face, bool>? IsNew)[] asked = [.. blended.Where(static b => !Tool.Degenerated(b.Edge))];
         if (asked.Length == 0)
         {
             return null;
         }
         // The shape's other edges are where they were, which isn't here
         var had = new HashSet<Shape>(before.AllEdges().Select(static e => (Shape)e), ShapeHasher.Instance);
-        had.ExceptWith(asked.Select(static e => (Shape)e));
+        had.ExceptWith(asked.Select(static b => (Shape)b.Edge));
         List<(Edge Edge, Box Box)> now = [];
         foreach (Edge edge in made.AllEdges())
         {
@@ -48,23 +51,23 @@ internal static partial class FilletLimits
             }
         }
         Neighbours? was = null, sits = null;
-        foreach (Edge edge in asked)
+        foreach ((Edge edge, double within, Func<Face, bool>? isNew) in asked)
         {
             Cancellation.ThrowIfRequested();
             Tool.Range(edge, out double first, out double last);
-            if (last > first && Places.All(place => Remains(edge, first + (last - first) * place)))
+            if (last > first && Places.All(place => Remains(edge, first + (last - first) * place, within, isNew)))
             {
                 return edge;
             }
         }
         return null;
 
-        bool Remains(Edge edge, double t)
+        bool Remains(Edge edge, double t, double within, Func<Face, bool>? isNew)
         {
             Point3D at = new EdgeCurveAdaptor(edge).Value(t);
             foreach ((Edge other, Box box) in now)
             {
-                double near = Math.Max(Tolerance, Tool.Tolerance(edge) + Tool.Tolerance(other));
+                double near = Math.Max(Tolerance, Math.Min(within, Tool.Tolerance(edge) + Tool.Tolerance(other)));
                 if (box.IsVoid || box.Distance(new Box(at, at)) > near || ParameterAt(other, at, near) is not { } u)
                 {
                     continue;
@@ -75,6 +78,10 @@ internal static partial class FilletLimits
                     return false;
                 }
                 sits ??= new Neighbours(made);
+                if (isNew is not null && sits.Faces(other).Any(isNew))
+                {
+                    continue;
+                }
                 if (Sides(sits, other, u) is { } here
                     && ((Same(then.One, here.One, turn / 10) && Same(then.Two, here.Two, turn / 10)) || (Same(then.One, here.Two, turn / 10) && Same(then.Two, here.One, turn / 10))))
                 {
@@ -129,8 +136,22 @@ internal static partial class FilletLimits
         }
     }
 
-    /// <summary>The same of a whole result, whatever made it: the failure to give, or null.</summary>
-    internal static Diagnostic? LeftSharpProblem(Shape before, Shape made, IEnumerable<Edge> blended, string what, string done)
+    /// <summary>
+    /// Half the least a chamfer is set back from its edge on either face. By an angle, the other face's length is d sin α / sin(θ + α), so at least d sin α;
+    /// by its throat, which is the height of its section, both are longer than that.
+    /// </summary>
+    private static double HalfSetBack(in EdgeChamfer chamfer) =>
+        0.5 * Math.Min(chamfer.Distance, chamfer.Angle is { } angle ? chamfer.Distance * Math.Sin(angle.Radians) : chamfer.SecondDistance ?? chamfer.Distance);
+
+    /// <summary>The same of a whole fillet, whatever made it: the failure to give, or null. The lines it ends on are smooth, so none is taken for its edge.</summary>
+    internal static Diagnostic? LeftSharpProblem(Shape before, Shape made, IEnumerable<EdgeFillet> fillets) =>
+        LeftSharpProblem(before, made, fillets.Select(static s => (s.Edge, double.PositiveInfinity, (Func<Face, bool>?)null)), "The fillet's result", "rounded");
+
+    /// <summary>The same of a whole chamfer.</summary>
+    internal static Diagnostic? LeftSharpProblem(Shape before, Shape made, IEnumerable<EdgeChamfer> chamfers) =>
+        LeftSharpProblem(before, made, chamfers.Select(static s => (s.Edge, HalfSetBack(s), (Func<Face, bool>?)null)), "The chamfer's result", "chamfered");
+
+    private static Diagnostic? LeftSharpProblem(Shape before, Shape made, IEnumerable<(Edge Edge, double Within, Func<Face, bool>? IsNew)> blended, string what, string done)
     {
         // What a side's curve is fitted within is this check's own, not the result's to warn of
         using InexactFits.Scope fits = InexactFits.WatchIsolated();
