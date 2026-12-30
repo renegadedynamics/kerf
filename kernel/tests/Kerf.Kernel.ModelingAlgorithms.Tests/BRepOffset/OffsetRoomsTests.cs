@@ -319,6 +319,25 @@ public class OffsetRoomsTests
 
     private static Shape Boss(double x, double y) => Upright(10, x, y, 50, 70);
 
+    // Three bosses that run into one another on a plate, moved inwards: the room up each was lost, and given with a warning at most, as the mitre of the neck
+    // between two of them was taken to fill the third. The right volumes are sums over sections
+    [Theory]
+    [InlineData(18, 332075.4975)]
+    [InlineData(19.2, 331823.0427)]
+    public void The_rooms_up_three_bosses_are_there_or_it_is_refused(double apart, double right)
+    {
+        Shape part = Box(-50, -50, 0, 50, 50, 50);
+        foreach ((double x, double y) in new[] { (-apart / 2, 0.0), (apart / 2, 0.0), (0.0, apart * Math.Sqrt(3) / 2) })
+        {
+            part = part.Fuse(Boss(x, y)).Value.Shape;
+        }
+        Result<ShapeWithHistory<Shape>> made = One(part).AsShape().Offset(-4.9, With(JoinKind.Intersection));
+        if (made.IsSuccess)
+        {
+            Assert.Equal(right, made.Value.Shape.IntegrateVolumeOrThrow(), 0.05);
+        }
+    }
+
     // Where the work runs out the hollow is given with a warning that says so
     [Fact]
     public void A_check_that_runs_out_of_work_says_so()

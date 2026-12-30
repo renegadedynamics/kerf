@@ -430,8 +430,8 @@ internal sealed class OffsetWalls(Shape input, Face[] kept, IReadOnlyCollection<
         // the edge. Past the edge's end it is still those two faces'
         if (inFront && join != JoinKind.Arc && !Open.Contains(of) && Sides[of] is { Count: 2 } own)
         {
-            return to.At.DistanceTo(p) <= Meet(to.At, on) + allowed && Slabs(p, own, to.At) is { } between && between.Most <= _asked + allowed
-                && (InFront(p, own, to.At, allowed) || own.TrueForAll(f => IsPast((Edge)of, f, to.At, p, allowed)))
+            return to.At.DistanceTo(p) <= Meet(to.At, on) + allowed
+                && (InWalls(p, own, to.At, -allowed, allowed) || InWalls(p, own, to.At, -_asked - allowed, allowed) && own.TrueForAll(f => IsPast((Edge)of, f, to.At, p, allowed)))
                 && (to.Corner.IsDefault || Slabs(p, [.. Sides[on].Where(f => !own.Any(o => o.IsSame(f)) && !Ends(f, on))], to.At) is not { } others || others.Most <= _asked + allowed);
         }
         return to.At.DistanceTo(p) <= Meet(to.At, on) + allowed
@@ -487,11 +487,9 @@ internal sealed class OffsetWalls(Shape input, Face[] kept, IReadOnlyCollection<
 
     // Whether a point is behind no surface of the kept faces an edge or a corner is of: of a round face carried on straight in a
     // mitre, neither behind the face run on round nor behind it carried straight from that point
-    private bool InFront(Point3D p, Shape of, Point3D from, double allowed) => InFront(p, Sides.GetValueOrDefault(of, []), from, allowed);
-
-    private bool InFront(Point3D p, List<Face> faces, Point3D from, double allowed)
+    private bool InFront(Point3D p, Shape of, Point3D from, double allowed)
     {
-        foreach (Face face in faces)
+        foreach (Face face in Sides.GetValueOrDefault(of, []))
         {
             double along = Along(face, p) ?? double.PositiveInfinity;
             if (Normal(face, from) is { } normal)
@@ -536,6 +534,26 @@ internal sealed class OffsetWalls(Shape input, Face[] kept, IReadOnlyCollection<
             (least, most) = (Math.Min(least, along), Math.Max(most, along));
         }
         return most >= least ? (least, most) : null;
+    }
+
+    // Whether a point is in the walls of all the faces, no further behind any than the least given: of a round face run on round, or straight from that point
+    // (decision 2893). One of the two must have it by itself: beyond a neck between three rounds a point far behind one of them run on round is before it
+    // run on straight, and in the wall by neither
+    private bool InWalls(Point3D p, List<Face> faces, Point3D from, double least, double allowed)
+    {
+        foreach (Face face in faces)
+        {
+            if (Along(face, p) is not { } round)
+            {
+                return false;
+            }
+            double straight = Normal(face, from) is { } normal ? (p - from).Dot(normal) * Math.Sign(distance) : round;
+            if (!(round >= least && round <= _asked + allowed || straight >= least && straight <= _asked + allowed))
+            {
+                return false;
+            }
+        }
+        return true;
     }
 
     // How far from an edge or a corner its walls can meet: twice as far as any two of them do, or any one and an opening's surface,
