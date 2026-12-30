@@ -5,7 +5,7 @@
   `Chamfer` and `Fillet` (each edge's own radius and radius laws included), where the parts together are further than 1,024 times their size from the origin. Of
   980 operations tried on parts placed 100 m to 100 km off, 9 were refused and 160 gave another count of edges or faces, or a
   vertex elsewhere, than the same operation near the origin, nearly all of them edges left in two (their volumes were
-  right); now none of the 980 is refused and 2 differ, by vertices on an edge. What is refused near the origin is refused far off too,
+  right); now none of the 980 is refused and 2 differ, by vertices on an edge. What is refused near the origin is refused far off too (a 3D chamfer may not be: decision 95856),
   and parts just nearer than that (40 mm across at 2 km, say) work as before, edges left in two included.
   Faces and edges left alone are the same ones, and tags, history, warnings and assurance are as they were; points in
   messages are the world's. Nothing changes nearer the origin, nor for a part whose own geometry was drawn far off.
