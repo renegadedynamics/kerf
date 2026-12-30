@@ -1887,8 +1887,8 @@ instead, often the circular round:
     between two very large balls at 0.04 mm, a leaning ring drawn with a spline at 0.09 mm, and a face made as the offset of a spline face, as a shelled part's inner wall may be, when the face it was made from comes nearer than the offset's own
     distance (a sheet 0.7 thick and 0.5 away was refused). So is any shape whose own tolerance is
     larger than the gap.
-16. **A corner tighter than the radius, with `TightCorners.Collapse`**: the round that uses such a corner up is made with the circular section only, and the two options asked together are refused
-    there, naming both. Where no corner is tighter, `TightCorners` changes nothing.
+16. **A corner tighter than the radius, with `TightCorners.Collapse`**: the round that uses such a corner up is made with the circular section only, and where that may be built the two options asked
+    together are refused, naming both. Elsewhere `TightCorners` changes nothing: the rim of a disc or a boss, which has no corner to collapse, is refused as without it, saying the most that fits.
 
 It is never made circular without a word, and an edge you didn't ask for is never rounded (one that runs on smoothly from an edge you did ask for makes the whole call fail). It takes
 14 to 21 ms where the circular round takes 1.4 to 1.8 (a box's edge, a hole's rim), 20 to 67 against 2 to 22 beside a cylinder along the edge or with ends that aren't square to it, and

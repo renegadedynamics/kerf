@@ -12,7 +12,7 @@
   radii and other faces fail, with the kernel's `fillet.section-not-built`; it is never made circular without a word.
 - **Refused: a straight edge where the ball rolls inside a cylinder**, such as a bar cut by a flat (this section would pass through the
   flat close to its contact).
-- **Refused: a corner tighter than the radius with `TightCorners.Collapse`**, naming both options: the corner is collapsed with the circular section only.
+- **Refused: a corner that could be collapsed, with `TightCorners.Collapse`**, naming both options: the corner is collapsed with the circular section only.
 - **Refused: a straight edge between two cylinders**, such as two bars side by side (the circular round it is made from is a fitted
   surface there).
 - **Cost**: 14 to 21 ms where the circular round takes 1.4 to 1.8 (a box's edge, a hole's rim), 20 to 67 against 2 to 22 beside a cylinder along the

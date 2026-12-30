@@ -110,7 +110,7 @@ internal static partial class FilletLimits
                 ? Result<ShapeWithHistory<Shape>>.Success(value, [.. round.Diagnostics, .. done.Diagnostics, .. stated])
                 : done;
 
-            // A refusal where TightCorners.Collapse was asked for and would have been used says that the two options don't go together; one that offers it says that it takes the circular section
+            // A refusal where TightCorners.Collapse was asked for and may build the circular round says that the two options don't go together; one that offers it says that it takes the circular section
             Result<ShapeWithHistory<Shape>> Refused(Result<ShapeWithHistory<Shape>> refused)
             {
                 if (options.TightCorners == TightCorners.Collapse)
@@ -118,7 +118,7 @@ internal static partial class FilletLimits
                     using Cancellation.Scope heeded = Cancellation.Enter(Cancellation.Effective(cancellationToken));
                     return TightestCorner(solid, specs, options) is not { } fits ? refused
                         : Result<ShapeWithHistory<Shape>>.Failure(NotBuilt(specs, string.Create(CultureInfo.InvariantCulture,
-                            $"the radius is more than the tightest corner beside those edges fits ({fits:G6}), and TightCorners.Collapse, which would use that corner up, isn't made together with FilletSection.Curvature; use the circular section (FilletSection.Circular) with TightCorners.Collapse there"), builds: null));
+                            $"the radius is more than the tightest corner beside those edges fits ({fits:G6}), and TightCorners.Collapse, which would use that corner up, isn't made together with FilletSection.Curvature; with the circular section (FilletSection.Circular) and TightCorners.Collapse it may be built"), builds: null));
                 }
                 return refused.Error is { } error && error.Message.Contains(WithCollapse, StringComparison.Ordinal)
                     ? Result<ShapeWithHistory<Shape>>.Failure(error with { Message = error.Message.Replace(WithCollapse, WithCollapse + " and Section to Circular", StringComparison.Ordinal) })
@@ -158,8 +158,8 @@ internal static partial class FilletLimits
                 $"The curvature-continuous round of {specs.Max(static s => s.Largest):G6} on {Edges([.. specs.Select(static s => s.Edge)])} was built and didn't measure up: {why}. The circular round of the same radius (FilletSection.Circular, the default) was made on the way, and may do."))
             .WithShapes(specs.Select(static s => (Shape)s.Edge));
 
-    // The most that the tightest corner beside these edges fits, where their radius is more: what the circular fillet refuses, or collapses if asked to (JudgeBends). Null where none is
-    // too tight, or it can't be told
+    // The most that the tightest corner beside these edges fits, where their radius is more: what the circular fillet refuses, saying that a collapse may build it (JudgeBends and
+    // Chains, as SayingCollapse). Null where none is too tight, where the edges aren't what a collapse is for, as a whole rim, which has no corner, or it can't be told
     private static double? TightestCorner(Shape solid, EdgeFillet[] specs, FilletOptions options)
     {
         if (specs.Any(static s => s.Varies))
@@ -176,11 +176,11 @@ internal static partial class FilletLimits
             {
                 fillet.Add(spec.Radius, spec.Edge);
             }
-            return FilletBends(solid, fillet) is { Count: > 0 } bends && JudgeBends(bends, fillet, specs, [], out _) is { } bent
+            return FilletBends(solid, fillet) is { Count: > 0 } bends && JudgeBends(bends, fillet, specs, [], out _) is { } bent && Chains(solid, specs, fillet, out _, out _, out _) is not null
                 ? bent.TryGetValue(DiagnosticValue.Limit, out double fits) ? fits : specs.Max(static s => s.Radius)
                 : null;
         }
-        catch (Exception e) when (ModelAlgo.IsCaughtFailure(e))
+        catch (Exception e) when (Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e))
         {
             return null;
         }
