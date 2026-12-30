@@ -5792,6 +5792,7 @@ Kerf.Offsets.OffsetVolumes			type
 Kerf.Offsets.OffsetVolumes.Check			member	
 Kerf.Offsets.OffsetVolumes.CheckEdges			member	
 Kerf.Offsets.OffsetVolumes.CheckFaces			member	
+Kerf.Offsets.OffsetVolumes.InMitres			member	new (decision 89304)
 Kerf.ParallelVolumes			type	
 Kerf.ParallelVolumes.Current			member	
 Kerf.ParallelVolumes.Scope			type	
