@@ -291,9 +291,10 @@ internal class SolidExplorer
 
     // Kerf (decision 95451): how many points of a face's coarse grid have been asked, in OCCT's order, how many of them count, and
     // how many of those are by an edge. Such a point costs the 2D classifier's answer for nothing where that is asked first. Any
-    // other costs it in both orders, so with fewer than one in three of all points by an edge the new order asks it at most half
-    // as often again; with that many or more of the coarse grid, the face keeps OCCT's order. The 16 points inside the range
-    // count: where the grid's third step falls short of the range's end by rounding, as it does in every few ranges, it has
+    // other costs it in both orders, so were fewer than one in three of all points by an edge, the new order would ask it at most
+    // half as often again. The coarse grid can't promise that: it stands for the rest, and a face can have its edges everywhere
+    // but there. With one in three or more of the coarse grid by an edge, the face keeps OCCT's order. The 16 points inside the
+    // range count: where the grid's third step falls short of the range's end by rounding, as it does in every few ranges, it has
     // points on the rim too
     private sealed class CoarseGrid
     {
