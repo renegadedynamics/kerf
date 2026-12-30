@@ -969,4 +969,41 @@ public class FacesThroughReview6Tests
         Assert.True(made.Value.Shape.Validate().IsValid);
         Assert.Equal(volume, Volume(made.Value.Shape), 5);
     }
+
+    // A shaft with one five-sided pocket in its side, the side drafted or moved out: a place beside the pocket, past one of its walls, was taken for one in it, as
+    // that was asked from the nearest edge, the shaft's end, and not from the pocket's own (right in 0.13.1). Volumes from the areas of slices, added up along the shaft
+    [Fact]
+    public void A_shaft_with_a_five_sided_pocket_is_drafted_wider() => Pocketed(
+        [
+            new(0.9102792585726028, -0.37318652525753016, -0.179230267473782), new(0.3384743824758941, 0.3463100979783199, -0.8749310878268122),
+            new(-0.7564885892317146, -0.20112493625225605, -0.6223132445800397), new(-0.4598104334404802, 0.7002499393182852, 0.5460992471923175),
+            new(0.4666200192943666, 0.07933221028530496, 0.8808928186816903),
+        ], [-2.158122837931467, 7.800435021480794, -11.017355430134682, 8.833704379186422, 3.295729922579163], 0, 25124.312644,
+        static (part, side) => part.Draft(side, -Direction3D.UnitZ, Angle.FromRadians(-Math.Atan(0.37365936481385875)), new Plane3D(new Point3D(0, 0, 8.256868804458932), Direction3D.UnitZ)), 33732.144180);
+
+    [Fact]
+    public void A_tapered_shaft_with_a_five_sided_pocket_is_moved_out() => Pocketed(
+        [
+            new(0.5577863680356159, -0.570078195011397, 0.6032289940032594), new(0.3773314962551401, -0.8750821061446391, -0.3030713603086237),
+            new(0.6395783905359337, -0.5229179235127183, -0.5634681247671529), new(0.9236995458595283, 0.26320431992754023, -0.2783929506118685),
+            new(0.877202646432627, 0.24471832516618022, 0.41307197728659295),
+        ], [16.575854015362182, 15.832808829754775, 14.438293219914133, 9.061096198803535, 10.234902171169692], 0.019862205334874972, 25131.744224,
+        static (part, side) => part.OffsetFaces(side, 2.5418), 31853.609789);
+
+    private static void Pocketed(Vector3D[] ways, double[] at, double slope, double before, Func<Shape, Face[], Result<ShapeWithHistory<Shape>>> move, double after)
+    {
+        Shape pocket = Box(-60, -60, -60, 60, 60, 60);
+        for (int i = 0; i < ways.Length; i++)
+        {
+            pocket = Cut(pocket, Beyond(new Point3D(0, 0, 0) + ways[i] * at[i], -ways[i]));
+        }
+        Shape part = One(Cut(slope == 0 ? Cylinder(20, 20, new Point3D(0, 0, -10), Direction3D.UnitZ) : Cone(20 - 10 * slope, 20 + 10 * slope, -10, 10), pocket));
+        Assert.Equal(before, Volume(part), 1e-3);
+        Face[] side = slope == 0 ? On<CylindricalSurface>(part) : On<ConicalSurface>(part);
+        Assert.Single(side);
+        Result<ShapeWithHistory<Shape>> made = move(part, side);
+        Assert.True(made.IsSuccess, made.IsFailure ? made.Error!.Message : "");
+        Assert.True(made.Value.Shape.Validate().IsValid);
+        Assert.Equal(after, Volume(made.Value.Shape), 3);
+    }
 }

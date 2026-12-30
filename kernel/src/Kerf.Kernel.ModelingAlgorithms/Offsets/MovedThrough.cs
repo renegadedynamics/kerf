@@ -2093,6 +2093,7 @@ internal static class MovedThrough
                         met.Sort(static (a, b) => a.At.CompareTo(b.At));
                         var hollow = new List<Wall[]>();
                         var other = new List<Wall[]>();
+                        var mouths = new List<(Wall[] Walls, Point3D[] Edges)>();
                         for (int i = 0; i < met.Count; i++)
                         {
                             Wall[] gap = met[i].Up && i + 1 < met.Count ? [met[i].Wall, met[i + 1].Wall] : [met[i].Wall];
@@ -2104,8 +2105,14 @@ internal static class MovedThrough
                             if (met[i].Up || i == 0)
                             {
                                 (gap.All(w => w.Ahead * sign < 0) ? hollow : other).Add(gap);
+                                mouths.Add((gap, gap.Length == 2 ? [met[i].Place, met[i + 1].Place] : [met[i].Place]));
                             }
                         }
+                        // (whether a place in front of an opening's walls lies past another wall that isn't met here, as seen from the opening's own edges: it's beside the
+                        // hollow and not in it. The nearest edge may be another opening's, or the part's end: a shaft with one five-sided pocket, its side drafted or moved
+                        // out, was refused as filling the pocket by a place outside it, right in 0.13.1)
+                        bool Leaves(Point3D q) => mouths.Exists(m => m.Walls.All(w => w.Beyond(q) > -2 * off)
+                            && walls.Exists(w => !met.Exists(t => ReferenceEquals(t.Wall, w)) && Array.Exists(m.Edges, e => w.Before(e) * w.Beyond(q) <= 0)));
                         // (each surface as a line, a r + b z = c)
                         (double A, double B, double C)? Line(Surface s) => s is PlaneSurface plane ? Along(plane) is var n ? (n.Dot(away), n.Dot(axis), new Vector3D(origin, plane.Origin).Dot(n)) : null
                             : !Ring(s) ? null
@@ -2137,7 +2144,7 @@ internal static class MovedThrough
                                     // breaks a bore, or of a slot whose end leans)
                                     if (rr > far && q.DistanceTo(all.Center) < reach + 1 && Foot(from, q) is { } foot && met.MinBy(m => m.Place.DistanceTo(q)).Place is var edge
                                         && !walls.Exists(w => !met.Exists(m => ReferenceEquals(m.Wall, w)) && (w.Before(foot) * w.Beyond(q) <= 0 || w.Before(edge) * w.Beyond(q) <= 0))
-                                        && Wrong(q, hollow, other) is { } why)
+                                        && !Leaves(q) && Wrong(q, hollow, other) is { } why)
                                     {
                                         return why;
                                     }
