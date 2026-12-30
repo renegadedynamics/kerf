@@ -1173,7 +1173,21 @@ internal static class MovedThrough
                         same ??= [.. before.Where(b => !picked.Contains(b.Face) && Basis(Tool.Surface(b.Face)) is { } its && its.GetType() == own.GetType() && SameSurface(own, its)).Select(static b => b.Face)];
                         // (only a face that goes on out past the old surface is the side of something that stays)
                         longer ??= [.. same.Where(n => n.AllEdges().Where(static e => !e.IsDegenerate).SelectMany(Spaced).Concat(spots.PointsOf(n)).Concat(Beside(n, faces)).Any(q => Off(q) < -2 * Tolerances.Linear))];
-                        if (longer.Any(n => Outward(n, p) is { } its && its.Dot(side) > 0.5 && Longer(n, p) && (!Torn(n) || Open(n, p, side))) || Straight(p))
+                        // (of the pieces apart from the solid's own face, whether they are come to: what costs most last)
+                        List<Face> apart = [];
+                        if (longer.Any(n =>
+                            {
+                                if (!(Outward(n, p) is { } its && its.Dot(side) > 0.5 && Longer(n, p)))
+                                {
+                                    return false;
+                                }
+                                if (Torn(n))
+                                {
+                                    apart.Add(n);
+                                    return false;
+                                }
+                                return true;
+                            }) || Straight(p) || apart.Exists(n => Open(n, p, side)))
                         {
                             continue;
                         }
@@ -1190,11 +1204,11 @@ internal static class MovedThrough
                         // (a piece of the result's face with none of the solid's own in it)
                         bool Torn(Face n)
                         {
-                            if (!torn.TryGetValue(n, out bool apart))
+                            if (!torn.TryGetValue(n, out bool loose))
                             {
-                                torn.Add(n, apart = own is PlaneSurface && !spots.PointsOf(n).Any(q => LooseFaces.IsOn(face, q, on) == true));
+                                torn.Add(n, loose = own is PlaneSurface && !spots.PointsOf(n).Any(q => LooseFaces.IsOn(face, q, on) == true));
                             }
-                            return apart;
+                            return loose;
                         }
                         return hangs ? $"what stands beside the moved faces by {LocalFrame.Said(p, "G6")} could be cut off with them as well as left hanging over them"
                             : $"the moved faces would leave {(adds ? "a hollow" : "something standing")} by {LocalFrame.Said(p, "G6")} whose side carries on no face of the solid";
@@ -1435,12 +1449,21 @@ internal static class MovedThrough
                 foreach (double t in new[] { 0.5, 0.25, 0.75, 0.03, 0.97 }.Select(part => first + (last - first) * part).Prepend(Math.Clamp(Nearest(curve, p), first + (last - first) * 0.03, last - (last - first) * 0.03)))
                 {
                     Vector3D way = new(p, curve.Value(t));
-                    Point3D[] met = [.. Enumerable.Range(1, parts - 1).Select(k => p + way * ((double)k / parts) + side * (2 * off)).Where(q => KeptClassifiers.Decided(made, q, Tolerances.Linear) == Containment.In)];
-                    if (met.Length == 0)
+                    bool clear = true;
+                    // (no further along a line than it takes to tell: a draft's check has little work to spend)
+                    for (int k = 1; k < parts && (clear || !added); k++)
+                    {
+                        Point3D q = p + way * ((double)k / parts) + side * (2 * off);
+                        if (KeptClassifiers.Decided(made, q, Tolerances.Linear) == Containment.In)
+                        {
+                            clear = false;
+                            added = added || KeptClassifiers.Decided(solid, q, Tolerances.Linear) != Containment.In;
+                        }
+                    }
+                    if (clear)
                     {
                         return true;
                     }
-                    added |= met.Any(q => KeptClassifiers.Decided(solid, q, Tolerances.Linear) != Containment.In);
                 }
             }
             return !added;
