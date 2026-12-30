@@ -191,14 +191,18 @@ internal abstract partial class FilletBuilderBase
                 // stands, and the check after says so
                 return false;
             }
-            if (surface.GetType() == SurfaceKind.Plane)
+            // It ends on the edge's own side of the wall's surface, so it never came to the wall: where the contact meets that surface it is
+            // elsewhere, as at the edge's other end, or further round a rounded end's whole cylinder
+            if (index != 0)
             {
-                // It ends on the edge's own side of the wall's plane, so it never came to the wall: where the contact lies in that plane
-                // it is elsewhere, as at the edge's other end, for the foot of a boss cut flush with a bar's end
-                new EdgeCurveAdaptor(ending).D1(Tool.Parameter(vtx, ending), out Point3D corner, out Vector3D course);
-                Vector3D normal = Normal(across[i]);
-                double squarely = (Exploration.FirstVertex(ending).IsSame(vtx) ? -1 : 1) * course.Dot(normal) / course.Magnitude;
-                if (Math.Abs(squarely) > 1e-6 && squarely * new Vector3D(corner, end.Point()).Dot(normal) < 0)
+                new EdgeCurveAdaptor(ending).D1(Tool.Parameter(vtx, ending), out Point3D _, out Vector3D course);
+                Point2D at0 = Tool.Parameters(vtx, across[i]);
+                surface.D1(at0.X, at0.Y, out Point3D _, out Vector3D u0, out Vector3D v0);
+                nearest.Point(index).Parameter(out double footU, out double footV);
+                surface.D1(footU, footV, out Point3D foot, out Vector3D u1, out Vector3D v1);
+                Vector3D here = u0.Cross(v0), there = u1.Cross(v1);
+                double squarely = (Exploration.FirstVertex(ending).IsSame(vtx) ? -1 : 1) * course.Dot(here) / (course.Magnitude * here.Magnitude);
+                if (Math.Abs(squarely) > 1e-6 && squarely * new Vector3D(foot, end.Point()).Dot(there) < 0)
                 {
                     return false;
                 }
