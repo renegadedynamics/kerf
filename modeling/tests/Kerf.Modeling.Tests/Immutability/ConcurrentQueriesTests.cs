@@ -1,6 +1,8 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using Xunit.Abstractions;
 
 namespace Kerf.Modeling.Tests.Immutability;
 
@@ -10,55 +12,142 @@ using Kerf.Modeling;
 /// The questions asked of one object from many threads at once get the answers asked one at a time (Swarf's report of 4
 /// December 2026). A record works out what it needs to answer <c>Select.Last</c> and <c>Select.New</c> when first asked,
 /// so the first questions, asked together, are the ones that race: each round here asks them of a record that hasn't
-/// answered yet, on several threads released together. <c>KERF_STRESS_THREADS</c> sets the threads (by default the
-/// processors, from 2 to 4) and <c>KERF_RACE_ROUNDS</c> the rounds: 4,000 by default, which threw before the fix but not
-/// every time; 40,000 (<c>KERF_RACE_ROUNDS=40000</c>) threw in every run. The reflection guard below is the certain gate.
+/// answered yet, on several threads at once. The threads are released together once for a thousand rounds, and before each
+/// one they wait a moment for each other: a busy machine takes far longer to release them than to ask. After
+/// <see cref="Enough"/> the race stops, though not before <see cref="LeastRounds"/>: a slow machine checks less, and doesn't
+/// fail for being slow. <c>KERF_STRESS_THREADS</c> sets the threads (by default the processors, from 2 to 4) and
+/// <c>KERF_RACE_ROUNDS</c> the rounds, all of which are then done, however long they take. With the fault put back, the
+/// least rounds caught it in 20 runs of 20, in both tests that race, on a machine with every processor taken.
+/// The reflection guard below is the certain gate.
 /// </summary>
-public class ConcurrentQueriesTests
+public class ConcurrentQueriesTests(ITestOutputHelper output)
 {
+    private const int MostRounds = 40_000, LeastRounds = 20_000, Lap = 1000;
+
+    private static readonly TimeSpan Enough = TimeSpan.FromSeconds(10);
+
+    // With not one lap finished in this long, a thread is stuck: in the slowest race seen, among other tests on a machine
+    // with every processor taken, a lap took under six seconds
+    private static readonly TimeSpan Standstill = TimeSpan.FromMinutes(5);
+
     private static int Threads =>
         int.TryParse(Environment.GetEnvironmentVariable("KERF_STRESS_THREADS"), out int n) && n > 1 ? n : Math.Clamp(Environment.ProcessorCount, 2, 4);
 
-    private static int Rounds =>
-        int.TryParse(Environment.GetEnvironmentVariable("KERF_RACE_ROUNDS"), out int n) && n > 0 ? n : 4000;
+    private static int? RoundsAsked =>
+        int.TryParse(Environment.GetEnvironmentVariable("KERF_RACE_ROUNDS"), out int n) && n > 0 ? n : null;
 
     // A box with a cylinder through it: of the fused faces, some are the box's, some the cylinder's, some rebuilt
     private static readonly Part Fused = new Box(10, 10, 10) + Placement.Translation(5, 0, 0) * new Cylinder(2, 20);
 
     /// <summary>
-    /// Runs <paramref name="ask"/> on every thread at once, each round on a fresh <paramref name="make"/>, and returns
-    /// what each thread got that differs from <paramref name="serial"/>, or the exception it threw.
+    /// Runs <paramref name="ask"/> on every thread at once, each round on a fresh one from <paramref name="make"/>, and checks
+    /// that each thread got <paramref name="serial"/> every time.
     /// </summary>
-    private static List<string> Raced<TSubject>(Func<TSubject> make, Func<TSubject, string> ask, string serial)
+    private void Race<TSubject>(Func<TSubject> make, Func<TSubject, string> ask, string serial)
     {
-        int threads = Threads, rounds = Rounds;
-        var subjects = new TSubject[rounds];
-        for (int r = 0; r < rounds; r++)
-            subjects[r] = make();
+        int most = RoundsAsked ?? MostRounds, least = RoundsAsked ?? LeastRounds;
+        var clock = Stopwatch.StartNew();
+        var (wrong, rounds, stuck) = Raced(make, ask, serial, Threads, most, done => done >= least && clock.Elapsed > Enough, Standstill);
+        output.WriteLine($"{rounds} rounds on {Threads} threads in {clock.Elapsed.TotalSeconds:F1} s; at least {least}, at most {most}");
+        Assert.True(stuck == 0, $"{stuck} of {Threads} racing threads stuck: no {Lap} rounds finished in {Standstill}, after {rounds} rounds.");
+        Assert.True(wrong.Count == 0, $"{wrong.Count} of {Threads * rounds} answers wrong; the first: {wrong.FirstOrDefault()}");
+    }
+
+    /// <summary>
+    /// The race: what threads got that differs from <paramref name="serial"/>, or the exceptions they threw; the rounds
+    /// done, in whole laps; and how many threads never came back. Every other thread has ended when this returns, or throws.
+    /// </summary>
+    private static (List<string> Wrong, int Rounds, int Stuck) Raced<TSubject>(Func<TSubject> make, Func<TSubject, string> ask, string serial,
+                                                                              int threads, int most, Func<int, bool> enough, TimeSpan standstill)
+    {
         var wrong = new ConcurrentQueue<string>();
-        using var start = new Barrier(threads);
+        var subjects = new TSubject[Lap];
+        int[] arrived = new int[Lap];
+        int laps = -1;
+        bool stop = false;
+        // Between laps, on one thread while the others wait: a lap is over, and either the race is or the next has its
+        // subjects. So all the threads leave after the same lap
+        void Next(Barrier _)
+        {
+            Volatile.Write(ref laps, laps + 1);
+            stop = laps * Lap >= most || enough(laps * Lap);
+            Array.Clear(arrived);
+            for (int i = 0; i < Lap && !stop; i++)
+                subjects[i] = make();
+        }
+        // Neither is disposed: a thread that is stuck may still come back to them, finds the race called off, and ends
+        var start = new Barrier(threads, Next);
+        var off = new CancellationTokenSource();
         var workers = Enumerable.Range(0, threads).Select(_ => new Thread(() =>
         {
-            for (int r = 0; r < rounds; r++)
+            try
             {
-                start.SignalAndWait();
-                try
+                while (true)
                 {
-                    string answer = ask(subjects[r]);
-                    if (answer != serial)
-                        wrong.Enqueue($"round {r}: {answer}");
-                }
-                catch (Exception e)
-                {
-                    wrong.Enqueue($"round {r}: {e.GetType().Name}: {e.Message}\n{e.StackTrace}");
+                    start.SignalAndWait(off.Token);
+                    if (stop)
+                        return;
+                    for (int i = 0; i < Lap; i++)
+                    {
+                        // Asked together where the others are running; not waited for long, as one may be waiting for a processor
+                        Interlocked.Increment(ref arrived[i]);
+                        for (int spins = 0; spins < 2000 && Volatile.Read(ref arrived[i]) < threads; spins++)
+                            Thread.SpinWait(1);
+                        try
+                        {
+                            string answer = ask(subjects[i]);
+                            if (answer != serial)
+                                wrong.Enqueue($"round {laps * Lap + i}: {answer}");
+                        }
+                        catch (Exception e)
+                        {
+                            wrong.Enqueue($"round {laps * Lap + i}: {e.GetType().Name}: {e.Message}\n{e.StackTrace}");
+                        }
+                    }
                 }
             }
-        })).ToList();
-        workers.ForEach(t => t.Start());
-        // A worker that never ends is a hang, said, not waited on for ever
-        foreach (var worker in workers)
-            Assert.True(worker.Join(TimeSpan.FromMinutes(5)), "A racing thread didn't finish within five minutes.");
-        return [.. wrong];
+            catch (OperationCanceledException) when (off.IsCancellationRequested)
+            {
+            }
+            catch (Exception e)
+            {
+                // Making the subjects failed: said, and the others let go
+                wrong.Enqueue($"after {laps * Lap} rounds: {e}");
+                off.Cancel();
+            }
+        }) { IsBackground = true }).ToList();   // so that one stuck for good doesn't keep the test host alive
+        var started = new List<Thread>();
+        try
+        {
+            foreach (var worker in workers)
+            {
+                worker.Start();
+                started.Add(worker);
+            }
+            int seen = -1;
+            var since = Stopwatch.StartNew();
+            while (!started.TrueForAll(t => t.Join(TimeSpan.FromMilliseconds(100))))
+            {
+                if (Volatile.Read(ref laps) is var now && now != seen)
+                {
+                    seen = now;
+                    since.Restart();
+                }
+                else if (since.Elapsed > standstill)
+                {
+                    break;
+                }
+            }
+        }
+        finally
+        {
+            // Those waiting for a stuck one leave at once; the stuck one can't be ended from here
+            off.Cancel();
+            var last = Stopwatch.StartNew();
+            foreach (var worker in started)
+                worker.Join(TimeSpan.FromSeconds(Math.Max(0, 10 - last.Elapsed.TotalSeconds)));
+        }
+        return ([.. wrong], Math.Max(0, Volatile.Read(ref laps)) * Lap, started.Count(t => t.IsAlive));
     }
 
     private static string Verdicts(ModelHistory record, IReadOnlyList<Face> faces) =>
@@ -73,8 +162,7 @@ public class ConcurrentQueriesTests
         // Last and new both told apart, so a wrong answer can't pass as the right one
         Assert.Contains('L', serial);
         Assert.Contains('-', serial);
-        var wrong = Raced(() => record.WithInputs(record.ExistingInputs, record.AddedInputs), r => Verdicts(r, faces), serial);
-        Assert.True(wrong.Count == 0, $"{wrong.Count} of {Threads * Rounds} answers wrong; the first: {wrong.FirstOrDefault()}");
+        Race(() => record.WithInputs(record.ExistingInputs, record.AddedInputs), r => Verdicts(r, faces), serial);
     }
 
     private static string Selected(Part part) =>
@@ -88,8 +176,51 @@ public class ConcurrentQueriesTests
         var record = Fused.History!;
         Part Fresh() => (Part)Fused.WithRecord(record.WithInputs(record.ExistingInputs, record.AddedInputs));
         string serial = Selected(Fresh());
-        var wrong = Raced(Fresh, Selected, serial);
-        Assert.True(wrong.Count == 0, $"{wrong.Count} of {Threads * Rounds} selections wrong; the first: {wrong.FirstOrDefault()}");
+        Race(Fresh, Selected, serial);
+    }
+
+    [Fact]
+    public void A_racing_thread_stuck_for_good_is_said_and_the_others_end()
+    {
+        // The second record asked holds one thread until the test lets it go, after the race has given up on it
+        using var letGo = new ManualResetEventSlim();
+        Thread? held = null;
+        int made = 0;
+        string Ask(int subject)
+        {
+            if (subject == 2 && Interlocked.CompareExchange(ref held, Thread.CurrentThread, null) is null)
+                letGo.Wait();
+            return "";
+        }
+        var (wrong, rounds, stuck) = Raced(() => ++made, Ask, "", 3, 10 * Lap, _ => false, TimeSpan.FromSeconds(5));
+        Assert.Equal((0, 0), (wrong.Count, rounds));
+        Assert.True(stuck > 0);
+        Assert.NotNull(held);
+        // Coming back late, it finds the race called off, and ends by itself: nothing it needs was disposed
+        letGo.Set();
+        Assert.True(held.Join(TimeSpan.FromMinutes(1)));
+    }
+
+    [Fact]
+    public void A_race_that_fails_ends_its_threads()
+    {
+        var asking = new ConcurrentDictionary<Thread, bool>();
+        string Ask(int subject)
+        {
+            asking[Thread.CurrentThread] = true;
+            return subject == 2 * Lap + 50 ? throw new InvalidOperationException("asked") : "";
+        }
+        int made = 0;
+        // An answer that throws is each thread's own, and the race goes on to its end
+        var (wrong, rounds, stuck) = Raced(() => ++made, Ask, "", 3, 5 * Lap, _ => false, Standstill);
+        Assert.Equal((3, 5 * Lap, 0), (wrong.Count, rounds, stuck));
+        Assert.All(wrong, w => Assert.StartsWith($"round {2 * Lap + 49}: InvalidOperationException: asked", w));
+        // Subjects that can't be made end the race
+        made = 0;
+        (wrong, rounds, stuck) = Raced(() => ++made > Lap + 50 ? throw new InvalidOperationException("made") : made, Ask, "", 3, 5 * Lap, _ => false, Standstill);
+        Assert.Equal((Lap, 0), (rounds, stuck));
+        Assert.NotEmpty(wrong);
+        Assert.All(asking.Keys, t => Assert.False(t.IsAlive));
     }
 
     /// <summary>
