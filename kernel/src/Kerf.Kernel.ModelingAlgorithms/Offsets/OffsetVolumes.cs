@@ -162,7 +162,13 @@ public static class OffsetVolumes
     /// <param name="cancellationToken">Stops the check.</param>
     /// <exception cref="ArgumentNullException"><paramref name="openings"/> is null.</exception>
     public static Diagnostic? CheckFaces(Shape input, double distance, JoinKind join, Shape result, IReadOnlyCollection<Face> openings, string operationName,
-                                         CancellationToken cancellationToken = default)
+                                         CancellationToken cancellationToken = default) =>
+        FacesChecked(input, distance, join, result, openings, operationName, rooms: true, cancellationToken);
+
+    /// <summary>As the public one, without looking for a lost room where <paramref name="rooms"/> is false: of a void on the way to a wall, which is
+    /// asked itself once it is made (decision 89303).</summary>
+    internal static Diagnostic? FacesChecked(Shape input, double distance, JoinKind join, Shape result, IReadOnlyCollection<Face> openings, string operationName, bool rooms,
+                                           CancellationToken cancellationToken)
     {
         KernelArgumentNullException.ThrowIfNull(openings);
         if (OffsetOperations.Refused(join, nameof(join)) is { } refused)
@@ -170,7 +176,7 @@ public static class OffsetVolumes
             return refused;
         }
         // An expected failure on the way is the verdict, an error (decision 3008)
-        return ExpectedFailures.Verdict((input, distance, join, result, openings, operationName, cancellationToken), static a =>
+        return ExpectedFailures.Verdict((input, distance, join, result, openings, operationName, rooms, cancellationToken), static a =>
             // Decision 89901: a repair can close a gap by an edge's tolerance alone
             OffsetSeams.Parted(a.input, a.result, a.distance, a.operationName, a.cancellationToken) ??
             // Decision 3741: a repair can shut an opening again
@@ -180,16 +186,19 @@ public static class OffsetVolumes
             // Decision 87501: a repair keeps no record of whose offset a face is, so every face is asked
             (a.openings.Count == 0 ? OffsetFolds.Check(new OffsetFolds.Known(a.input, a.distance, a.openings, a.cancellationToken), OffsetOptions.Default.Tolerance, a.result, null, a.operationName) : null) ??
             OffsetOpenings.Covered(a.result, a.input, a.openings, a.distance, a.join, a.operationName) ??
-            Measured(a.input, a.distance, a.join, a.result, a.openings, a.operationName, a.cancellationToken));
+            Measured(a.input, a.distance, a.join, a.result, a.openings, a.operationName, a.rooms, a.cancellationToken));
 
-        static Diagnostic? Measured(Shape input, double distance, JoinKind join, Shape result, IReadOnlyCollection<Face> openings, string what, CancellationToken cancellationToken)
+        static Diagnostic? Measured(Shape input, double distance, JoinKind join, Shape result, IReadOnlyCollection<Face> openings, string what, bool rooms, CancellationToken cancellationToken)
         {
             Diagnostic? reach = OffsetReach.Check(input, distance, join, result, openings, openings.Count > 0 ? OffsetReach.Kind.Wall : OffsetReach.Kind.Offset, what, cancellationToken, boundWall: true);
             // Decision 87904: a repair closes the gaps an engine left by widening the edges beside them
-            return reach is { IsError: true } ? reach
-                : OffsetDepths.Check(input, openings, distance, join, result, what)
-                // Decision 89303: nor does it put back a room
-                ?? OffsetOperations.Lost(input, [.. openings], distance, join, [], result, openings.Count > 0, what, cancellationToken, remade: true) ?? reach;
+            if (reach is { IsError: true } || (reach = OffsetDepths.Check(input, openings, distance, join, result, what) ?? reach) is { IsError: true } || !rooms)
+            {
+                return reach;
+            }
+            // Decision 89303: nor does a repair put back a room. Two warnings of what couldn't be checked are said as one
+            Diagnostic? lost = OffsetOperations.Lost(input, [.. openings], distance, join, [], result, openings.Count > 0, what, cancellationToken, remade: true);
+            return lost is { IsError: false } && reach is not null ? reach with { Message = reach.Message + " " + lost.Message } : lost ?? reach;
         }
     }
 

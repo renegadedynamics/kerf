@@ -475,7 +475,7 @@ internal static class OffsetPlugs
             // sixteenth as far, which would keep it. Only asked of a hollow that serves otherwise, as it is most of the work
             yield return (back.Void, of => deeper.Images(of).SelectMany(back.Images), () =>
                 OffsetVolumes.Check(input, distance, options.Join, back.Void, "The offset", isWall: false, openings: null) is null
-                && OffsetVolumes.CheckFaces(input, distance, options.Join, back.Void, [], "The offset", cancellationToken) is null
+                && OffsetVolumes.FacesChecked(input, distance, options.Join, back.Void, [], "The offset", rooms: false, cancellationToken) is null
                 && In(distance / 256) is { } less && Holds(back.Void, less.Void)
                 && Moved(less.Void, -distance / 256, JoinKind.Intersection) is { } near
                 && back.Void.AsShape().IntegrateVolume(Measured).TryGetValue(out double one) && near.Void.AsShape().IntegrateVolume(Measured).TryGetValue(out double other)

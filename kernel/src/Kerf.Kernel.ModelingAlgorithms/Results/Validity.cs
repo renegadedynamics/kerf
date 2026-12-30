@@ -6,6 +6,7 @@ using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Brep;
 using Kerf.Geometry;
 using Kerf.Healing;
+using Kerf.Measurement;
 using Kerf.Topology;
 
 namespace Kerf.Engine.Foundation;
@@ -49,6 +50,51 @@ internal static class Validity
     }
 
     private static bool IsMove(in Transform3D t) => !t.IsNegative && Math.Abs(t.ScaleFactor - 1.0) <= Placement.ScalePrec();
+
+    // The loosest edge or corner a result may have, as a share of its size and against its inputs' loosest (decision 88202): on
+    // the right results tried none came near either, and the faults it is for were 20 to 1,000 times past both
+    private const double LooseShare = 1e-3;
+    private const double LooseGrowth = 10;
+
+    /// <summary>Whether a result's edges and corners meet its faces much less closely than its inputs', and loosely for its size; null where its size can't be measured.</summary>
+    /// <param name="result">The result.</param>
+    /// <param name="inputs">What it was made from.</param>
+    /// <param name="loosest">The largest tolerance of the result's edges and corners.</param>
+    /// <param name="inputsLoosest">The inputs' largest, or the least that counts. Only measured for a loose result.</param>
+    internal static bool? IsLoose(Shape result, Shape[] inputs, double loosest, out double inputsLoosest)
+    {
+        inputsLoosest = Tolerances.Linear;
+        if (loosest <= LooseGrowth * inputsLoosest)
+        {
+            return false;
+        }
+        inputsLoosest = inputs.Select(LargestTolerance).Append(inputsLoosest).Max();
+        // The box of the corners is no larger than the shape's, and costs next to nothing where a fitted surface's box doesn't
+        if (loosest <= LooseGrowth * inputsLoosest || loosest <= LooseShare * CornerSpan(result))
+        {
+            return false;
+        }
+        try
+        {
+            // The loose box, which is never measured from a mesh: one a little large only lets a little more pass
+            BoundingBox box = result.BoundsOrThrow(optimal: false);
+            return !box.IsEmpty && loosest > LooseShare * box.Minimum.DistanceTo(box.Maximum);
+        }
+        catch (Exception e) when (ExpectedFailures.Is(e) || Refusal.IsFailure(e))
+        {
+            return null;
+        }
+    }
+
+    private static double CornerSpan(Shape shape)
+    {
+        BoundingBox box = BoundingBox.Empty;
+        for (var corners = new Explorer(shape, ShapeKind.Vertex); corners.More(); corners.Next())
+        {
+            box = box.Including(Tool.Pnt((Vertex)corners.Current()));
+        }
+        return box.IsEmpty ? 0 : box.Minimum.DistanceTo(box.Maximum);
+    }
 
     /// <summary>The error for <paramref name="shape"/> if it isn't valid (what it's called in <paramref name="what"/>), or null.</summary>
     public static Diagnostic? Problem(Shape shape, string what)

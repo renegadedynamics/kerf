@@ -379,11 +379,11 @@ internal static class OffsetRooms
                     return false;
                 }
             }
-            if (Sure(p))
+            if (Sure(p, wrong))
             {
                 return true;
             }
-            Doubt(p, depth, $"{holds} the result's corners are held together only by their tolerances, and its nearest face tells otherwise");
+            Doubt(p, depth, $"{holds} the nearest of its faces tells otherwise");
             return false;
 
             // Whether it is past what no distance to the faces tells: a wall that ends at an opening's plane, or a mitre
@@ -428,7 +428,7 @@ internal static class OffsetRooms
                 return false;
             }
             // A gap at a loose corner tells a line through it the wrong side
-            return !Loose();
+            return !Loose() && Sure(at, wrong == Containment.In ? Containment.Out : Containment.In);
         }
 
         Diagnostic Thin(Point3D at, Face of) => Diagnostic.Error(OffsetDiagnostics.FaceLeftOut, string.Create(CultureInfo.InvariantCulture,
@@ -437,30 +437,28 @@ internal static class OffsetRooms
 
         bool Loose() => (loosest = loosest >= 0 ? loosest : result.AllVertices().Select(static v => Tool.Tolerance(v)).Concat(result.AllEdges().Select(static e => Tool.Tolerance(e))).DefaultIfEmpty(0).Max()) > margin;
 
-        // A result whose corners the engine holds together by a tolerance has gaps there, and a line that goes through one tells the side of a point
-        // wrongly, however far off (decision 75004). There the nearest of its faces must tell the same: of those that are equally near, as at
-        // an edge, the one that looks most straight at the point
-        bool Sure(Point3D p)
+        // The classifier's word is no proof alone. A result whose corners the engine holds together by a tolerance has gaps there, and a line that goes
+        // through one tells the side of a point wrongly, however far off (decision 75004); and beside a fitted face at a rounded corner it has been
+        // seen to tell it wrongly with no such gap. So the nearest of the result's faces must tell the same: of those that are equally near, as at an
+        // edge, the one that looks most straight at the point
+        bool Sure(Point3D p, Containment there)
         {
-            if (!Loose())
-            {
-                return true;
-            }
             work += Measured;
             nearest ??= new FaceDistances(result.AllFaces());
-            if (nearest.To(p) is not { } away)
+            if (nearest.To(p, out _, out Point3D foot) is not { } away)
             {
                 return false;
             }
+            // Before or behind there, not of the face's surface run on: round a bore the surface's far side is nearer, and tells the other way
             double before = 0;
-            foreach (Face at in nearest.Within(p, away + Math.Max(tolerance, Math.Min(loosest, away / 10))))
+            foreach (Face at in nearest.Within(p, away + Math.Max(tolerance, Loose() ? Math.Min(loosest, away / 10) : 0)))
             {
-                if (OffsetWalls.Before(at, p) is { } far && Math.Abs(far) > Math.Abs(before))
+                if (OffsetWalls.Before(at, foot, p) is { } far && Math.Abs(far) > Math.Abs(before))
                 {
                     before = far;
                 }
             }
-            return wrong == Containment.In ? before < 0 : before > 0;
+            return there == Containment.In ? before < 0 : before > 0;
         }
 
         Walls At(Point3D p) => Before(p)?.Behind ?? all;

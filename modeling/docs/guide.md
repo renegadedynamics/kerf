@@ -2001,10 +2001,15 @@ smooth patch that is only near the round, with the warning `fillet.corner-patche
 `off` and `radius` say how far off the patch is. Radii less than 1e-7 apart count as one.
 
 **Where an outside edge and an inside one end at one corner,** as a bracket's inner corner and the front edge of one of
-its flats, and another edge there is left sharp, the corner is filled with a smooth patch between the two rounds, or
-chamfers. It isn't the exact shape, and the result carries the warning `fillet.corner-patched` with the corner's place
-(this one has no `off`). Taking all of the corner's edges together usually gives the exact corner; so does blending the
-outside edges first and then the inside ones, in a second call, where that builds.
+its flats, and another edge there is left sharp, the outside edge is blended first and the inside one over it, as two
+calls in that order would. A round runs on along the short edge the outside edge's round leaves on the other face, as that
+edge is tangent to it: the ball rolls out over the front edge's round. A chamfer stops at the plane of the outside edge's
+chamfer, as the short edge there turns a corner and wasn't asked for. Only the edges asked for are blended. Where the ball would run on along another, as from a boss's upright and one side of its foot to the
+foot's other side, where a radius varies, or where the two steps can't be built, the corner is filled with a smooth
+patch between the two instead. That isn't the exact shape, and the result carries the warning `fillet.corner-patched`
+with the corner's place (this one has no `off`). Taking all of the corner's edges together usually gives the exact one for a fillet; for a
+chamfer it gives a small face across the corner, flat where the faces there are square to one another and curved where
+one leans.
 
 **Chamfers at their limit where faces close to a point or a line** are built on a box, a prism or any convex solid of
 flat faces, for one length on both faces: a 10 mm cube with every edge chamfered 5 is the octahedron of its faces'
@@ -2252,7 +2257,7 @@ large on an edge that does lie on its faces is no fault, and only warns (`kerf.t
 **A room filled in.** The kernel's offset can also lose a whole room, and hand back a valid solid without it: a rod of
 radius 11 with a square hole across it, closed, came back with two of its four rooms. So a result is searched for a point that
 is further than the thickness from every face kept, and yet is filled in; one is enough to refuse it (`offset.face-left-out`,
-saying where). The search is made where the offset threw a piece away, where the result was repaired or made another way,
+saying where), unless another way of making it, tried as after any failure, gives a right one. The search is made where the offset threw a piece away, where the result was repaired or made another way,
 and where two faces that aren't neighbors lie within a little more than twice the thickness of each other.
 
 Where the search can't tell, the result comes with the warning `offset.unverified`: Kerf couldn't check whether a small gap was filled in. The warning says why

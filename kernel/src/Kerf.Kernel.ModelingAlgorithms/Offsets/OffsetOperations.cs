@@ -929,9 +929,9 @@ public static partial class OffsetOperations
         return Whole(built, engine, s, [], distance, options, isWall: false, reversed: false, "The offset's result", cancellationToken);
     }
 
-    // Decision 89303: what was made, or a failure where a room was lost, most often with the shells the engine threw away. Asked of the result once
-    // it is frozen, as a classifier is kept only for a shape that is. Not of one that isn't valid: a face
-    // turned the wrong way tells a point's side wrongly, and what a repair makes of it is asked in its turn (OffsetVolumes.CheckFaces)
+    // Decision 89303: what was made; a failure where a room is proved lost, most often with the shells the engine threw away; or what was made with a
+    // warning, where that couldn't be told. Asked of the result once it is frozen, as a classifier is kept only for a shape that is. Not of one that
+    // isn't valid: a face turned the wrong way tells a point's side wrongly, and what a repair makes of it is asked in its turn (OffsetVolumes.CheckFaces)
     private static Result<ShapeWithHistory<T>> Whole<T>(Result<ShapeWithHistory<T>> built, MakeOffset? engine, Shape s, Face[] openings, double distance, OffsetOptions options,
                                              bool isWall, bool reversed, string what, CancellationToken cancellationToken)
         where T : struct, IShape<T>
@@ -941,13 +941,16 @@ public static partial class OffsetOperations
             return built;
         }
         Shape shape = made.Shape.AsShape();
-        // Made without the engine, about plugs (decision 75003), it's asked everything, as one made another way is
-        return Lost(s, openings, distance, options.Join, engine?.DroppedFaces ?? [], reversed ? shape.Reversed() : shape, isWall, what, cancellationToken, remade: engine is null) is not { } lost ? built
-            : lost.IsError ? Result<ShapeWithHistory<T>>.Failure([lost, .. built.Diagnostics])
-            : Result<ShapeWithHistory<T>>.Success(made, [.. built.Diagnostics, lost]);
+        // Made without the engine, about plugs (decision 75003), it's asked everything, as a repaired one is
+        return Lost(s, openings, distance, options.Join, engine?.DroppedFaces ?? [], reversed ? shape.Reversed() : shape, isWall, what, cancellationToken, remade: engine is null) switch
+        {
+            null => built,
+            { IsError: true } lost => Result<ShapeWithHistory<T>>.Failure([lost, .. built.Diagnostics]),
+            var untold => Result<ShapeWithHistory<T>>.Success(made, [.. built.Diagnostics, untold]),
+        };
     }
 
-    // What OffsetRooms says of a result, or why it couldn't
+    // What OffsetRooms says of a result, or a warning of why it couldn't
     internal static Diagnostic? Lost(Shape s, Face[] openings, double distance, JoinKind join, IReadOnlyList<Face> dropped, Shape result, bool isWall, string what,
                                     CancellationToken cancellationToken, bool remade = false)
     {
@@ -960,7 +963,6 @@ public static partial class OffsetOperations
         catch (Exception e) when (Refusal.IsFailure(e) || ExpectedFailures.Is(e) || e is Kerf.Engine.Foundation.UndecidedPointException)
         {
             Cancellation.ThrowIfRequested(cancellationToken);
-            // The check failed, not the offset
             return Diagnostic.Warning(OffsetDiagnostics.Unverified, $"{what} couldn't be checked for a small gap filled in: {OperationDiagnostics.FromException(e)[0].Message}");
         }
     }
