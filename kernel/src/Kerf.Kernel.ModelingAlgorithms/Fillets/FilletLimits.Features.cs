@@ -912,8 +912,8 @@ internal static partial class FilletLimits
 
         static bool Same(Face one, Face other) => ReferenceEquals(Tool.Surface(one, out _), Tool.Surface(other, out _));
 
-        bool JustClear(Face support, Edge edge) => blend.Size is { } size && blend.Reaches.All(r => !neighbours.Faces(r.Edge).Any(f => f.IsSame(support))
-            || (Contact(neighbours, r.Edge, blend) is { } contact && new DistanceShapeShape(edge, r.Edge) is { IsDone: true } apart && apart.Value() >= contact * size - Tolerance));
+        bool JustClear(Face support, Edge edge) => blend.Reaches.All(r => !neighbours.Faces(r.Edge).Any(f => f.IsSame(support))
+            || (ContactOn(support, neighbours, r.Edge, blend) is { } contact && new DistanceShapeShape(edge, r.Edge) is { IsDone: true } apart && apart.Value() >= contact - Tolerance));
     }
 
     // How far two results may differ and be the same: well under the least feature's volume, and what the fit of the patches comes to
@@ -1194,6 +1194,26 @@ internal static partial class FilletLimits
         return blend.What == "chamfer" ? 1 : c <= -1 + 1e-9 ? null : Math.Sqrt((1 - c) / (1 + c));
     }
 
+    // How far the blend's contact is from an edge on one of its two faces, where Contact is plain: by the one size, or of a chamfer by two lengths the one on
+    // that face, whichever face it was given from. Null elsewhere, by a length and an angle, and for an edge a chain took with those asked for
+    private static double? ContactOn(Face support, Neighbours neighbours, Edge edge, Asked blend)
+    {
+        if (Contact(neighbours, edge, blend) is not { } contact)
+        {
+            return null;
+        }
+        if (blend.Size is { } size)
+        {
+            return contact * size;
+        }
+        if (blend.ReachesOf is not ChamferKind { Options.Mode: ChamferMode.ByDistances } chamfers
+            || chamfers.Edges.Where(e => e.Edge.IsSame(edge)).DistinctBy(static e => (e.Distance, e.SecondDistance, e.Angle, e.ReferenceFace)).ToArray() is not [{ Angle: null } given])
+        {
+            return null;
+        }
+        return support.IsSame(given.ReferenceFace ?? FilletOperations.FirstFaceOf(chamfers.Shape, edge)) ? given.Distance : given.SecondDistance ?? given.Distance;
+    }
+
     // The features on the inner wires chosen, each once: the faces hanging on the wire, on to every inner wire of a face that isn't
     // reached otherwise. None where they run on to an edge blended, or to the support itself
     private static List<Feature> AllFeatures(Shape shape, Neighbours neighbours, Asked blend, Func<Face, Wire, bool> chosen)
@@ -1434,7 +1454,7 @@ internal static partial class FilletLimits
             {
                 foreach ((Edge blended, double loosely) in blend.Reaches.Where(r => neighbours.Faces(r.Edge).Any(f => f.IsSame(support))))
                 {
-                    double reach = blend.Size is { } asked && Contact(neighbours, blended, blend) is { } contact ? contact * asked - Tolerance : loosely;
+                    double reach = ContactOn(support, neighbours, blended, blend) is { } contact ? contact - Tolerance : loosely;
                     foreach (Edge edge in foot.AllEdges())
                     {
                         if (new DistanceShapeShape(edge, blended) is { IsDone: true } apart

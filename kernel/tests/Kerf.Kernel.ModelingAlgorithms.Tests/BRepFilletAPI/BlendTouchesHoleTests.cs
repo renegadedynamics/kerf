@@ -246,4 +246,117 @@ public class BlendTouchesHoleTests
         }
         return size <= from ? 0 : sum * Math.PI / 2 / n;
     }
+
+    private static Face FaceAt(Shape part, double x, double y, double z) => part.AllFaces().MinBy(f => f.Distance(ShapeFactory.VertexAt(new Point3D(x, y, z))).Value.Value);
+
+    // A flange 5 thick with a hub on it or under it, bored through, and its chamfer by two lengths, given from the hub's face or from the side
+    private static Shape Bored(bool under) =>
+        Only(Rod(0, 0, 18, 0, 5).Fuse(under ? Rod(0, 0, 12, -8, 1) : Rod(0, 0, 12, 4, 13)).Value.Shape.Cut(Rod(0, 0, 5, -9, 14)).Value.Shape);
+
+    private static Result<ShapeWithHistory<Shape>> Across(Shape part, double z, double across, double down, bool fromSide) => part.Chamfer([fromSide
+        ? EdgeChamfer.Distances(Rim(part, 18, z), down, across, FaceAt(part, 18 * Math.Cos(2), 18 * Math.Sin(2), 2.5))
+        : EdgeChamfer.Distances(Rim(part, 18, z), across, down, FaceAt(part, 15, 0.3, z))]);
+
+    // 6 by 1.5 takes 452.38934: it uses up the flange round the hub. Only the length on the hub's own face says how near it comes, whichever is given first
+    [Theory]
+    [InlineData(6, 1.5, false, false)]
+    [InlineData(6, 1.5, true, false)]
+    [InlineData(6, 1.5, false, true)]
+    [InlineData(6, 1.5, true, true)]
+    [InlineData(6, 0.5, true, false)]
+    [InlineData(6, 4.5, false, false)]
+    [InlineData(6, 4.5, true, false)]
+    [InlineData(6.00000005, 1.5, false, false)]
+    [InlineData(6.00000005, 1.5, true, false)]
+    public void A_chamfer_of_two_lengths_may_touch_a_bored_hub(double across, double down, bool fromSide, bool under)
+    {
+        Shape part = Bored(under);
+        Right(across * down / 2 * Tau * (18 - across / 3), part, Across(part, under ? 0 : 5, across, down, fromSide));
+    }
+
+    // Past the foot by more than the tolerance, and well past it
+    [Theory]
+    [InlineData(6.0000005, false)]
+    [InlineData(6.0000005, true)]
+    [InlineData(6.1, false)]
+    [InlineData(6.1, true)]
+    public void A_chamfer_of_two_lengths_may_not_reach_under_a_bored_hub(double across, bool fromSide) =>
+        Assert.Contains("standing on it", Refused(Across(Bored(false), 5, across, 1.5, fromSide)).Message, StringComparison.Ordinal);
+
+    // 60: a block's edge 40 long, 3 on top and 1 down, that touches a boss a hole beside it cuts into, however it is given
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void A_chamfer_by_length_and_angle_may_touch_a_boss_a_hole_cuts_into(bool byAngle, bool fromSide)
+    {
+        Shape part = Less(Fused(Box(0, 0, 0, 40, 34, 10), Rod(20, 9, 6, 9, 18)), Rod(26, 9, 3, -1, 10.5));
+        Edge edge = Rims(part, false)[0];
+        Face on = fromSide ? FaceAt(part, 9, 0, 5) : FaceAt(part, 2, 20, 10);
+        (double first, double second) = fromSide ? (1.0, 3.0) : (3.0, 1.0);
+        Right(60, part, part.Chamfer([byAngle ? EdgeChamfer.DistanceAngle(edge, first, Angle.FromRadians(Math.Atan2(second, first)), on) : EdgeChamfer.Distances(edge, first, second, on)]));
+    }
+
+    // 1832.59571: the contact touches the rims of three holes in one point each, on the side away from the hub
+    [Fact]
+    public void A_chamfer_under_a_hub_may_touch_three_holes_in_a_point_each()
+    {
+        Shape part = Rod(0, 0, 25, 0, 10).Fuse(Rod(0, 0, 17, 9, 15)).Value.Shape.Cut(Rod(0, 0, 9, -1, 16)).Value.Shape;
+        part = Less(part, Rod(17.25, 0, 2.75, -1, 10.5), Rod(-8.625, 14.93894, 2.75, -1, 10.5), Rod(-8.625, -14.93894, 2.75, -1, 10.5));
+        Right(12.5 * Tau * (25 - 5 / 3.0), part, Blend(false, part, Rim(part, 25, 0), 5));
+    }
+
+    // 104.89868: a cone whose foot the contact touches, and a slot through the edge that cuts into the cone. ChFi3d makes the foot again in pieces, so
+    // only how near it is says that nothing was taken of it
+    [Fact]
+    public void A_foot_made_again_where_the_contact_touches_it_is_kept()
+    {
+        const double floor = 8.21186334533238;
+        (double X, double Y)[] corners = [(26.680672225437174, 0.6893081128773396), (24.048843830820378, 6.262867671971669), (23.55544898866766, 6.029887196645774), (26.187277383284457, 0.4563276375514439)];
+        var along = new Vector3D(corners[1].X - corners[0].X, corners[1].Y - corners[0].Y, 0);
+        double wide = Math.Sqrt(Math.Pow(corners[3].X - corners[0].X, 2) + Math.Pow(corners[3].Y - corners[0].Y, 2));
+        Shape cone = Solid.Cone(1.0273806806923182, 1.2528994991770048, 7, new Frame3D(new Point3D(25.118060607052435, 3.3595976547615587, 9), Direction3D.UnitZ, Direction3D.UnitX)).Value.Shape;
+        Shape slot = Solid.Box(along.Magnitude, wide, 10.5 - floor, new Frame3D(new Point3D(corners[0].X, corners[0].Y, floor), Direction3D.UnitZ, new Direction3D(along))).Value.Shape;
+        Shape part = Less(Fused(Box(0, 0, 0, 40, 30, 10), cone), slot);
+
+        double taken = 40 * 2.3 * 2.3 / 2, y0 = corners[3].Y;
+        const int n = 200_000;
+        for (int i = 0; i < n; i++)
+        {
+            double y = y0 + (2.3 - y0) * (i + 0.5) / n;
+            double[] at = [.. Enumerable.Range(0, 4).Select(k => (A: corners[k], B: corners[(k + 1) % 4])).Where(e => e.A.Y > y != e.B.Y > y).Select(e => e.A.X + (e.B.X - e.A.X) * (y - e.A.Y) / (e.B.Y - e.A.Y))];
+            taken -= Math.Abs(at[0] - at[1]) * Math.Min(2.3 - y, 10 - floor) * (2.3 - y0) / n;
+        }
+        Assert.Equal(104.8986786, taken, 1e-6);
+        Right(taken, part, Blend(false, part, Rims(part, false), 2.3));
+    }
+
+    // A boss whose foot is 5e-8 inside the contact, within the linear tolerance, stands. 1.2e-7 inside it doesn't: what would hang over the chamfer is
+    // too thin for a point of it to show, and only the foot's own distance does
+    [Theory]
+    [InlineData(5e-8, true)]
+    [InlineData(1.2e-7, false)]
+    public void A_foot_past_the_contact_by_more_than_the_tolerance_is_refused(double past, bool stands)
+    {
+        Shape part = Less(Fused(Rod(0, 0, 16, 0, 10), Rod(16 - 4.44 + past, 0, 1.15, 9, 14)), Rod(9, -0.34, 1.52, -1, 15));
+        Result<ShapeWithHistory<Shape>> made = Blend(false, part, Rim(part, 16, 10), 3.29);
+        if (stands)
+        {
+            Right(3.29 * 3.29 / 2 * Tau * (16 - 3.29 / 3), part, made);
+        }
+        else
+        {
+            Assert.Contains("standing on it", Refused(made).Message, StringComparison.Ordinal);
+        }
+    }
+
+    // ChFi3d's round leaves the bar all of its foot, but it takes 104.276 where the edges' own round has 105.015 of this part: it leaves that round beside
+    // the holes, and only the faces it made show it
+    [Fact]
+    public void A_round_that_leaves_the_edges_own_beside_a_hole_is_refused()
+    {
+        Shape part = Less(Fused(Box(0, 0, 0, 30, 20, 10), Box(16.35, 2.26, 9, 18.41, 7.45, 14)), Rod(17.54, 3.64, 2.42, -1, 10.5), Rod(19.36, 3.38, 1.22, -1, 10.5));
+        Refused(Blend(true, part, Rims(part, true), 2.26));
+    }
 }
