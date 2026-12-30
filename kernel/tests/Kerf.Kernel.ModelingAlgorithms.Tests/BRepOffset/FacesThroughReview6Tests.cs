@@ -1006,4 +1006,52 @@ public class FacesThroughReview6Tests
         Assert.True(made.Value.Shape.Validate().IsValid);
         Assert.Equal(after, Volume(made.Value.Shape), 3);
     }
+
+    // A drum with a hole that breaks out through its side, and a rib across the break-out that fills the hole for part of its height. The rib's side moved in part of
+    // the way across the hole, the filling stayed and the drum's side was carried on across it, a wall the part never had: 52.9 of 7528.1 too much, valid and with
+    // nothing said. Refused, as in 0.13.1. Where the side stops short of the hole, or goes past all of it, the rib alone is cut
+    [Theory]
+    [InlineData(-3.83, true)]
+    [InlineData(-0.4, false)]
+    public void A_rib_that_fills_a_broken_out_hole_isnt_left_in_it_behind_a_new_wall(double by, bool refused)
+    {
+        Shape part = One(Cut(Cylinder(14, 12, new Point3D(0, 0, -6), Direction3D.UnitZ), Cylinder(2.25, 40, new Point3D(10.8, -6.5, -20), Direction3D.UnitZ)).Fuse(Box(0, -9.3, 0.7, 15.25, -3.7, 5.2)).Value.Shape);
+        Face[] side = [.. On<PlaneSurface>(part).Where(static f => ((Shape)f).Bounds(optimal: true).Value is var b && b.Maximum.Y < -9.3 + 1e-6)];
+        Assert.Single(side);
+        double before = Volume(part);
+        Result<ShapeWithHistory<Shape>> made = part.OffsetFaces(side, by);
+        if (refused)
+        {
+            Assert.True(made.IsFailure);
+            Assert.Contains("fills a hollow", made.Error!.Message, StringComparison.Ordinal);
+            return;
+        }
+        Assert.True(made.IsSuccess, made.IsFailure ? made.Error!.Message : "");
+        // (what goes: the rib from the drum's side out to its end, over the depth moved)
+        static double Under(double y) => (y * Math.Sqrt(196 - y * y) + 196 * Math.Asin(y / 14)) / 2;
+        double gone = 4.5 * (0.4 * 15.25 - (Under(9.3) - Under(8.9)));
+        Assert.Equal(before - gone, Volume(made.Value.Shape), 4);
+    }
+
+    // A leaning side with two grooves, the narrow one leaning across the wide one on the way out and closing just past its far wall: the tip past that wall was filled,
+    // 0.82 of 19207.87 too much, valid and with nothing said, as the space was asked about at four heights and the tip lay between two of them. Refused, as in 0.13.1
+    [Fact]
+    public void A_grooves_tip_past_the_groove_it_crosses_isnt_filled()
+    {
+        static double X(double z) => 30 - 0.302 * z;
+        static Shape Groove((double Z, double Slope) low, (double Z, double Slope) high, double deep)
+        {
+            double floor = Math.Min(X(low.Z), X(high.Z)) - deep;
+            Shape groove = Cut(Box(-90, -60, -90, 90, 60, 90), Beyond(new Point3D(floor, 0, 0), new Vector3D(-1, 0, 0)));
+            groove = Cut(groove, Beyond(new Point3D(X(low.Z), 0, low.Z), new Vector3D(low.Slope, 0, -1)));
+            return Cut(groove, Beyond(new Point3D(X(high.Z), 0, high.Z), new Vector3D(-high.Slope, 0, 1)));
+        }
+        Shape part = Cut(Box(-25, -8, -10, 60, 8, 10), Beyond(new Point3D(30, 0, 0), new Vector3D(1, 0, 0.302)));
+        part = One(Cut(Cut(part, Groove((-2.32, 0.304), (2.675, 0), 4.5)), Groove((3.675, -0.7), (4.675, -0.8), 1.6)));
+        Assert.Equal(17068.139, Volume(part), 1e-2);
+        Face[] side = [.. On<PlaneSurface>(part).Where(static f => f.AllVertices().All(static v => Math.Abs(v.Point.X - X(v.Point.Z)) < 1e-6))];
+        Assert.Equal(3, side.Length);
+        Result<ShapeWithHistory<Shape>> made = part.OffsetFaces(side, 8);
+        Assert.True(made.IsFailure || Math.Abs(Volume(made.Value.Shape) - 19207.86732) < 1e-3, made.IsSuccess ? $"{Volume(made.Value.Shape):F5}" : "");
+    }
 }
