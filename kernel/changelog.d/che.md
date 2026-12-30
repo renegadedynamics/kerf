@@ -15,6 +15,12 @@
 - **New warning, `fillet.past-edge-end`** (`FilletDiagnostics.PastEdgeEnd`; decision 87802): the chamfer still runs on past a
   wall its edge ends at, where Kerf can't stop it yet, as at a wall that reaches less far down beside the edge than the
   chamfer does (7 for 4). It was silent. It looks only at edges that end at a wall.
+- **Fixed: a chamfer at a post with sides narrower than the chamfer is wide was cut short at the first side's plane, with
+  nothing said** (decision 87808): a hexagonal post flush with a slab's front, radius 4, chamfer 3: 56.18 for 61.60. The chamfer
+  goes on to the post's next side, as in 0.13.1, and at a hollow of that shape no longer has a false `fillet.past-edge-end`.
+  Two lengths or an angle there, which 0.13.1 refuses and which came out short, are refused again.
+- **`fillet.past-edge-end` is also given where the chamfer is wider than the whole post**: it stops in the plane of the post's
+  first side, carried on past the post, unless that side is square to the edge (decision 87808). It was silent.
 - **Fillets are not changed**, nor `Kerf.Engine`'s own chamfer builder, which stays as OCCT's.
 - **Known misses, not new, and silent:** a nook, a wall on each face of the edge square to it (3.972 for 4), and a round upright
   that overhangs the slab with its underside level with the edge's end (4.791 for 4.349), and an edge that turns inwards from
