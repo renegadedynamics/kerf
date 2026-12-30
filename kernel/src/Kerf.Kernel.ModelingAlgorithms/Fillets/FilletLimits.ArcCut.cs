@@ -59,12 +59,22 @@ internal static partial class FilletLimits
             }
         }
 
-        if (notPast is not null && !blended.Any(a => PastACut(a, cuts.Find(c => SameCircle(c.Rim!.Value, new EdgeCurveAdaptor(a).Circle())))))
+        // Each gap between the arcs, with how much of the blend's reach it is deep: past one ChFi3d finds no cut to stop at
+        bool ribbed = false;
+        var ends = new HashSet<Shape>(blended.SelectMany(static a => a.AllVertices()).Select(static v => (Shape)v), ShapeHasher.Instance);
+        (Cutter Cut, Point3D Middle, double Deep)[] gaps = [.. blended.SelectMany(a => GapsAfter(a, cuts.Find(c => SameCircle(c.Rim!.Value, new EdgeCurveAdaptor(a).Circle()))))];
+        if (notPast is not null && gaps.All(static g => g.Deep > 1))
         {
             notPast();
             return null;
         }
-        if (tooLarge?.Invoke() == true)
+        // A rib that stands on a cut would lose its own corner, which wasn't asked for (Wrong): on a gear with a flat across it that took 10 s to find
+        if (ribbed)
+        {
+            return null;
+        }
+        // One that leaves nothing of a face beside an arc isn't cut (StandsOnBoth), and the tool's edge is on the face's own, where far out their intersection can take over 20 s
+        if (blended.Any(a => neighbours.Faces(a).Any(f => UsedUp(f, cuts.Find(c => SameCircle(c.Rim!.Value, new EdgeCurveAdaptor(a).Circle()))))) || tooLarge?.Invoke() == true)
         {
             return null;
         }
@@ -83,21 +93,124 @@ internal static partial class FilletLimits
                 return null;
             }
         }
-        return CutArcs(shape, blended, [.. cuts]);
+        return CutArcs(shape, blended, [.. cuts.Select(c => gaps.Where(g => g.Cut == c && g.Deep > 1).ToArray() is { Length: > 0 } own ? TurnedTo(c, own.MaxBy(static g => g.Deep).Middle) : c)]);
 
-        // Whether a contact is further from the arc, on its face, than any of the edge that face ends in at the arc's end: ChFi3d doesn't find the cut from there
-        bool PastACut(Edge arc, Cutter cut) => arc.AllVertices().Any(end => neighbours.Faces(arc).Any(face =>
+        // The gap at each end of an arc, to the next arc of the circle: the outline of the cut on each face beside the arc, followed from the one to the other
+        IEnumerable<(Cutter Cut, Point3D Middle, double Deep)> GapsAfter(Edge arc, Cutter cut)
         {
             Circle3D rim = cut.Rim!.Value;
-            Vector3D axis = new(rim.Axis.Direction);
-            return neighbours.Edges(end).Any(e => !blended.Any(b => b.IsSame(e)) && !IsSeam(neighbours, e) && neighbours.Faces(e).Any(f => f.IsSame(face))
-                && ContactOnSame(cut, face) > Nine(new EdgeCurveAdaptor(e)).Max(p =>
+            var curve = new EdgeCurveAdaptor(arc);
+            Point3D inside = curve.Value((curve.FirstParameter() + curve.LastParameter()) / 2);
+            foreach (Vertex end in arc.AllVertices())
+            {
+                double deep = double.PositiveInfinity;
+                double half = double.PositiveInfinity;
+                foreach (Face face in neighbours.Faces(arc))
                 {
-                    Vector3D from = new(rim.Origin, p);
-                    double height = from.Dot(axis);
-                    return Math.Sqrt(height * height + Math.Pow((from - axis * height).Magnitude - rim.Radius, 2));
-                }) - 10 * Tolerance);
-        }));
+                    if (Follow(end, face, rim) is not { } outline)
+                    {
+                        continue;
+                    }
+                    double contact = ContactOnSame(cut, face) - 10 * Tolerance;
+                    deep = Math.Min(deep, outline.Deep / contact);
+                    ribbed = ribbed || HasRib(outline.Along, face, contact);
+                    // The outline of a wall under the arc comes back at the arc's own other end, further round than the next arc is
+                    if (outline.Last is { } last && Half(rim, Tool.Pnt(end), Tool.Pnt(last), inside) is var turn && Math.Abs(turn) < Math.Abs(half))
+                    {
+                        half = turn;
+                    }
+                }
+                if (double.IsFinite(deep))
+                {
+                    yield return (cut, double.IsFinite(half) ? rim.Origin.Translated(new Vector3D(rim.Origin, Tool.Pnt(end)).Rotated(rim.Axis, half)) : cut.Corner.Start, deep);
+                }
+            }
+        }
+
+        // A flat face round a bore that ends no further from the arc than the blend does. Not one inside its rim, whose middle is further than its edges are
+        bool UsedUp(Face face, Cutter cut)
+        {
+            Circle3D rim = cut.Rim!.Value;
+            Side side = OneGround(neighbours, face, cut.Corner.One.Face) ? cut.Corner.One : cut.Corner.Two;
+            return new FaceSurfaceAdaptor(face).GetType() == SurfaceKind.Plane && new Vector3D(side.Inward).Dot(new Vector3D(rim.Origin, cut.Corner.Start)) > 0
+                && face.AllEdges().Where(static e => !Tool.Degenerated(e)).All(e => FromRim(e, rim).Most <= ContactOnSame(cut, face) + (10 * Tolerance));
+        }
+
+        // How near an edge comes to a circle, and how far it goes from it
+        static (double Least, double Most) FromRim(Edge edge, Circle3D rim)
+        {
+            Vector3D axis = new(rim.Axis.Direction);
+            double[] far = [.. Nine(new EdgeCurveAdaptor(edge)).Select(p =>
+            {
+                Vector3D off = new(rim.Origin, p);
+                double height = off.Dot(axis);
+                return Math.Sqrt((height * height) + Math.Pow((off - (axis * height)).Magnitude - rim.Radius, 2));
+            })];
+            return (far.Min(), far.Max());
+        }
+
+        // Whether the cut's outline comes back within reach on a face of its own, no arc's end on it, between places a hundredth of the contact further from the arc: what stands on
+        // the cut there, as a rib or a tooth cut short by a flat. A hole or a slot in a flat goes only further
+        bool HasRib(List<(Edge Edge, double Least, double Most)> along, Face face, double contact)
+        {
+            double margin = 0.01 * contact;
+            for (int i = 1; i < along.Count - 1; i++)
+            {
+                (Edge edge, double least, double most) = along[i];
+                if (least < contact - margin && along.Take(i).Any(o => o.Most > most + margin) && along.Skip(i + 1).Any(o => o.Most > most + margin)
+                    && neighbours.Faces(edge).Any(f => !f.IsSame(face) && !f.AllEdges().Any(e => e.AllVertices().Any(v => ends.Contains(v)))))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        // How far from the arc, on its face, the cut's outline goes before it comes to an arc again, and where that is; null where nothing but an arc goes on from the end
+        (double Deep, Vertex? Last, List<(Edge Edge, double Least, double Most)> Along)? Follow(Vertex from, Face face, Circle3D rim)
+        {
+            var seen = new HashSet<Shape>(ShapeHasher.Instance);
+            double deep = 0;
+            var along = new List<(Edge, double, double)>();
+            Vertex at = from;
+            while (neighbours.Edges(at).Where(e => !blended.Any(b => b.IsSame(e)) && !IsSeam(neighbours, e) && !seen.Contains(e) && neighbours.Faces(e).Any(f => f.IsSame(face)))
+                .Select(static e => (Edge?)e).FirstOrDefault() is { } next)
+            {
+                seen.Add(next);
+                (double least, double most) = FromRim(next, rim);
+                along.Add((next, least, most));
+                deep = Math.Max(deep, most);
+                Vertex here = at;
+                if (next.AllVertices().Where(v => !v.IsSame(here)).Select(static v => (Vertex?)v).FirstOrDefault() is not { } other)
+                {
+                    break;
+                }
+                at = other;
+                if (neighbours.Edges(at).Any(e => blended.Any(b => b.IsSame(e))))
+                {
+                    return (deep, at, along);
+                }
+            }
+            return seen.Count == 0 ? null : (deep, null, along);
+        }
+
+        // The angle halfway round the circle from one point to another, on the side a third isn't
+        static double Half(Circle3D rim, Point3D from, Point3D to, Point3D apart)
+        {
+            double Turned(Point3D p) => (new Vector3D(rim.Origin, from).SignedAngleRadiansTo(new Vector3D(rim.Origin, p), new Vector3D(rim.Axis.Direction)) + 2 * Math.PI) % (2 * Math.PI);
+            double all = from.DistanceTo(to) <= Tolerance ? 2 * Math.PI : Turned(to);
+            return Turned(apart) < all ? (all - 2 * Math.PI) / 2 : all / 2;
+        }
+
+        // The same cutter with its section at another point of the circle, which is where the turned tool has its seam: in a gap the new face stops at, it has none. A face that goes
+        // all the way round needs one, and it stays at an arc's end, where it splits no other edge
+        static Cutter TurnedTo(Cutter cut, Point3D at)
+        {
+            Circle3D rim = cut.Rim!.Value;
+            double turn = new Vector3D(rim.Origin, cut.Corner.Start).SignedAngleRadiansTo(new Vector3D(rim.Origin, at), new Vector3D(rim.Axis.Direction));
+            Side Turned(Side side) => side with { Normal = new Direction3D(new Vector3D(side.Normal).Rotated(rim.Axis, turn)), Inward = new Direction3D(new Vector3D(side.Inward).Rotated(rim.Axis, turn)) };
+            return cut with { Corner = cut.Corner with { Start = at, End = at, One = Turned(cut.Corner.One), Two = Turned(cut.Corner.Two) } };
+        }
 
         // The arc's face may be another of the circle's than the one the lengths were read on, in the same surface
         double ContactOnSame(Cutter cut, Face face) => OneGround(neighbours, face, cut.Corner.One.Face) ? cut.On1 : cut.On2;
