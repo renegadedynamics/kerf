@@ -23,7 +23,7 @@ namespace Kerf.Tests;
 /// <b>How it reads catches.</b> A typed catch catches what derives from its type; a filter catches the types it tests
 /// (<c>isinst</c>), looking one level into a predicate it calls (<c>ExpectedFailures.Is</c>), and all four where it calls
 /// <c>IsKernelFailure</c>; a handler that rethrows catches nothing. Where a method opens an <c>InexactFits</c> scope
-/// (<c>Watch</c>), a fit can't throw <c>UnwatchedFitException</c> from the call to the scope's <c>Dispose</c>: that span
+/// (<c>Watch</c>, <c>WatchIsolated</c>), a fit can't throw <c>UnwatchedFitException</c> from the call to the scope's <c>Dispose</c>: that span
 /// catches it, and only that span, so code before the scope opens or after it ends is read as unwatched (review 1 of A1b-K).
 /// <c>Watched(lambda)</c> needs nothing of its own: its catch and scope are where it runs the lambda.
 /// </para>
@@ -255,7 +255,7 @@ internal sealed class ExpectedFailureEscapes
             if (x.Op is 0x28 or 0x6F or 0x73 or 0xFE06 or 0xFE07)
             {
                 List<int> targets = Resolve(m.Assembly, md, MetadataTokens.EntityHandle(x.Token), out string type, out string name);
-                if (type == "Kerf.InexactFits" && name == "Watch")
+                if (type == "Kerf.InexactFits" && name is ("Watch" or "WatchIsolated"))
                 {
                     // the scope's Dispose: called on Scope, or through IDisposable constrained to it (a using of a struct)
                     int end = 0;
