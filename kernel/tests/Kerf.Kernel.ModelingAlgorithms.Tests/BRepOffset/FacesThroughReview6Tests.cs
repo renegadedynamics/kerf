@@ -216,4 +216,32 @@ public class FacesThroughReview6Tests
         Diagnostic said = Assert.Single(made.Diagnostics, static d => d.Code == OffsetDiagnostics.FaceGone);
         Assert.True(Assert.Single(said.Shapes).IsSame(side.MinBy(static f => f.IntegrateArea().Value)));
     }
+
+    // The sweeps' near 346.3 and near nb 251.3, to three figures, both refused by 0.13.1: a drum that narrows upwards with a slot down its side and its rim cut
+    // off aslant beside the slot, the side drafted out, where the slot's wall was carried on over the slant (36 too much of 14695.8); and one with a hole, a
+    // pocket at the top and a post, the side moved out, where the pocket's back was carried on past the pocket's end (2.24 of 8692.6). Neither may come
+    // back with nothing said but as the part built anew
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_slots_wall_isnt_carried_on_over_what_ends_it(bool slant)
+    {
+        double r = slant ? 18.719 : 12.448, lean = slant ? 0.396 : 0.094, half = slant ? 5.719 : 7.221;
+        Shape Part(double low, double high)
+        {
+            Shape drum = Cone(low, high, -half, half);
+            return One(slant
+                ? Cut(Cut(drum, Box(14.633, -9.910, -35, 60, -1.819, 35)), Cylinder(200, 200, new Point3D(22.883 / 2, 0, 22.883 / 2), new Direction3D(1, 0, 1)))
+                : Cut(Cut(drum, Cylinder(1.089, 120, new Point3D(9.985, -2.876, -60), Direction3D.UnitZ)), Box(11.164, -4.999, 5.026, 11.810, -0.170, 60))
+                    .Fuse(Cylinder(2.586, 17.504, new Point3D(0, 0.694, 2.875), Direction3D.UnitX)).Value.Shape);
+        }
+        Shape part = Part(r + lean * half, r - lean * half);
+        // (a cone, or a trimmed one)
+        Face[] side = [.. part.AllFaces().Where(static f => f.TryGetSurface(out Surface? own) && own is not (PlaneSurface or CylindricalSurface))];
+        Assert.Single(side);
+        double low = r + lean * half, by = 1.363 * Math.Sqrt(1 + lean * lean);
+        Result<ShapeWithHistory<Shape>> made = slant ? Drafted(part, side, 4.218, -half) : part.OffsetFaces(side, 1.363);
+        double anew = Volume(slant ? Part(low, low - 2 * half * Math.Tan(4.218 * Math.PI / 180)) : Part(low + by, low - 2 * lean * half + by));
+        Assert.True(made.IsFailure || Math.Abs(Volume(made.Value.Shape) - anew) < 1e-3, made.IsFailure ? "" : $"made {Volume(made.Value.Shape)} for {anew}");
+    }
 }
