@@ -1637,7 +1637,7 @@ internal static class MovedThrough
                 Edge[] all = [.. neighbours.Edges(face).Where(static e => !e.IsDegenerate)];
                 foreach (Edge edge in all)
                 {
-                    if (neighbours.Faces(edge).FirstOrDefault(f => !f.IsSame(face)) is not { IsDefault: false } hollow || picked.Contains(hollow) || Basis(Tool.Surface(hollow)) is not ((PlaneSurface or CylindricalSurface or ConicalSurface) and { } its) || !Leads(hollow, edge, -1))
+                    if (neighbours.Faces(edge).FirstOrDefault(f => !f.IsSame(face)) is not { IsDefault: false } hollow || picked.Contains(hollow) || Basis(Tool.Surface(hollow)) is not ((PlaneSurface or CylindricalSurface or ConicalSurface or SphericalSurface or ToroidalSurface) and { } its) || !Leads(hollow, edge, -1))
                     {
                         continue;
                     }
@@ -3005,6 +3005,11 @@ internal static class MovedThrough
         var from = new Vector3D(round.Origin, at);
         Vector3D axis = new(round.Axis.Direction);
         double z = from.Dot(axis);
+        if (surface is SphericalSurface or ToroidalSurface)
+        {
+            // (out from a ball's middle, or from the circle along the middle of a ring)
+            return surface is ToroidalSurface ring ? Math.Sqrt(Math.Pow((from - axis * z).Magnitude - ring.MajorRadius, 2) + z * z) - ring.MinorRadius : from.Magnitude - ((SphericalSurface)surface).Radius;
+        }
         return surface is PlaneSurface ? z : (from - axis * z).Magnitude - (surface is ConicalSurface cone ? cone.ReferenceRadius + z * Math.Tan(cone.SemiAngle.Radians) : ((CylindricalSurface)surface).Radius);
     }
 

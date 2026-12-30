@@ -1049,6 +1049,34 @@ public class FacesThroughReview6Tests
         Assert.Equal(84711.690591, Volume(made.Value.Shape), 3);
     }
 
+    // The same with a ball's hollow in a slab, or a ring's, and a rib across it: the rib's side moved in part of the way across, the filling stayed and the slab's top was
+    // carried on over it, 32020.516 for 32013.864 with this ball, valid and with nothing said. Refused, as in 0.13.1. Where the side stops short of the hollow, the rib
+    // alone is cut
+    [Theory]
+    [InlineData(false, -0.1314, -3.581, true)]
+    [InlineData(true, -0.1314, -3.581, true)]
+    [InlineData(false, 4, -3.581, false)]
+    [InlineData(true, 4, -3.581, false)]
+    public void A_rib_across_a_ball_or_ring_hollow_doesnt_leave_its_filling_behind(bool ring, double side, double by, bool refused)
+    {
+        var at = new Frame3D(new Point3D(-2.85366, 1.92344, ring ? 0 : 0.19013), Direction3D.UnitZ);
+        Shape slab = Cut(Box(-20, -20, -20, 20, 20, 0), ring ? Solid.Torus(1.7, 0.6, at).Value.Shape : Solid.Sphere(1.746444, at).Value.Shape);
+        Shape Ribbed(double to) => slab.Fuse(Box(-4.9648, -0.1818, -1.3268, to, 2.9107, 5.6425)).Value.Shape;
+        Shape part = One(Ribbed(side));
+        Face[] moved = [.. On<PlaneSurface>(part).Where(f => f.AllVertices().All(v => Math.Abs(v.Point.X - side) < 1e-6))];
+        Assert.NotEmpty(moved);
+        Result<ShapeWithHistory<Shape>> made = part.OffsetFaces(moved, by);
+        Assert.True(refused == made.IsFailure, made.IsFailure ? made.Error!.Message : $"made {Volume(made.Value.Shape)}, right {Volume(Ribbed(side + by))}");
+        if (refused)
+        {
+            Assert.Contains("leave what fills a hollow", made.Error!.Message, StringComparison.Ordinal);
+        }
+        else
+        {
+            Assert.Equal(Volume(Ribbed(side + by)), Volume(made.Value.Shape), 3);
+        }
+    }
+
     // What lies behind all of some planes, n . p <= at
     private static Shape Walled((Vector3D Way, double At)[] walls) =>
         walls.Aggregate(Box(-60, -60, -60, 60, 60, 60), static (s, w) => Cut(s, Beyond(new Point3D(0, 0, 0) + w.Way * w.At, w.Way)));
