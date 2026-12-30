@@ -2492,6 +2492,7 @@ public static class Kerf.Fillets.FilletDiagnostics
   public static DiagnosticCode RestsOnRim { get; }
   public static DiagnosticCode RoundMeasured { get; }
   public static DiagnosticCode RunsOn { get; }
+  public static DiagnosticCode SectionNotBuilt { get; }
   public static DiagnosticCode SelfIntersecting { get; }
   public static DiagnosticCode SizeNotComputed { get; }
   public static DiagnosticCode TangencyError { get; }
@@ -2519,12 +2520,16 @@ public sealed record Kerf.Fillets.FilletOptions : IEquatable<FilletOptions>
   public FilletOptions()
   public Angle AngularTolerance { get; init; }
   public Continuity InternalContinuity { get; init; }
+  public FilletSection Section { get; init; }
   public FilletSurfaceForm SurfaceForm { get; init; }
   public FilletTolerances Tolerances { get; init; }
   public TightCorners TightCorners { get; init; }
   public bool CheckResult { get; init; }
   public bool MeasureRounds { get; init; }
   public static FilletOptions Default { get; }
+public enum Kerf.Fillets.FilletSection
+  Circular = 0
+  Curvature = 1
 public enum Kerf.Fillets.FilletSurfaceForm
   Rational = 0
   QuasiAngular = 1
