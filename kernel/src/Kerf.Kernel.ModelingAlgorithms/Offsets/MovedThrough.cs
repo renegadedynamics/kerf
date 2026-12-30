@@ -989,8 +989,9 @@ internal static class MovedThrough
             static Point3D[] Places(Shape shape) => [.. shape.AllEdges().Where(static e => !e.IsDegenerate).SelectMany(Spaced), .. shape.AllFaces().Select(PointOf).OfType<Point3D>()];
             HashSet<Shape> gone = new(moved.Select(static m => (Shape)m.Face), ShapeHasher.Instance);
             Face[] sides = [.. moved.SelectMany(m => neighbours.Edges(m.Face)).Where(static e => !e.IsDegenerate).SelectMany(neighbours.Faces).Where(f => !gone.Contains(f)).DistinctBy(static f => (Shape)f, ShapeHasher.Instance)];
-            // (and beside a round wall beside them: a bent slot's, that comes out of the block's bottom. Not the rest of a flat side, one piece of which moves)
-            foreach (Face flat in sides.Concat(sides.Where(static f => Basis(Tool.Surface(f)) is CylindricalSurface).SelectMany(neighbours.Edges).Where(static e => !e.IsDegenerate).SelectMany(neighbours.Faces).Where(f => !gone.Contains(f)))
+            // (and beside a round wall beside them, where it lies along the way: a bent slot's, that comes out of the block's bottom; a side goes on out past the end of a
+            // round post that stands on it. Not the rest of a flat side, one piece of which moves)
+            foreach (Face flat in sides.Concat(sides.Where(static f => Basis(Tool.Surface(f)) is CylindricalSurface).SelectMany(neighbours.Edges).Where(static e => !e.IsDegenerate).SelectMany(neighbours.Faces).Where(f => !gone.Contains(f) && Aside(f)))
                                        .DistinctBy(static f => (Shape)f, ShapeHasher.Instance))
             {
                 if (Basis(Tool.Surface(flat)) is not PlaneSurface plane || moved.Any(m => Basis(Tool.Surface(m.Face)) is PlaneSurface old && Level(old, plane)) || PointOf(flat) is not { } at || Outward(flat, at) is not { } away)
@@ -1005,6 +1006,7 @@ internal static class MovedThrough
             }
             return null;
 
+            bool Aside(Face face) => Basis(Tool.Surface(face)) is PlaneSurface its && moved.All(m => Basis(Tool.Surface(m.Face)) is PlaneSurface was && Math.Abs(Along(was).Dot(Along(its))) < 0.7);
             // (as near as makes no difference here: the bottom of a hole a hair deep in the moved face is no bound to it)
             static bool Level(PlaneSurface a, PlaneSurface b) => Along(a).Cross(Along(b)).Magnitude < 1e-9 && Math.Abs(Height(a, b.Origin)) < 40 * off;
         }

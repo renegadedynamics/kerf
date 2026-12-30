@@ -918,4 +918,17 @@ public class FacesThroughReview6Tests
         double got = Volume(made.Value.Shape), one = Volume(Part(tan)), other = Volume(Part(-tan));
         Assert.True(Math.Min(Math.Abs(got - one), Math.Abs(got - other)) < 1e-3, $"{got} for {one} or {other}");
     }
+
+    // A block's side with a round post on it, drafted out about its top so that its foot goes out past the post's end: the post's end is no bound to it (right in 0.13.1)
+    [Fact]
+    public void A_side_is_drafted_out_past_the_end_of_a_round_post_on_it()
+    {
+        double tan = Math.Tan(20 * Math.PI / 180);
+        Shape Part(double lean) => One(Cut(Box(-20, -14, -10, 60, 14, 10), Beyond(new Point3D(20, 0, 10), new Vector3D(1, 0, lean))).Fuse(Cylinder(2, 10, new Point3D(12.2, 1.6, 5.3), Direction3D.UnitX)).Value.Shape);
+        Shape part = Part(0);
+        Face[] picked = [.. On<PlaneSurface>(part).Where(static f => ((Shape)f).Bounds(optimal: true).Value is var b && b.Minimum.X > 20 - 1e-6 && b.Maximum.X < 20 + 1e-6)];
+        Assert.Single(picked);
+        double[] got = [.. new[] { 20.0, -20.0 }.Select(d => Drafted(part, picked, d, 10)).Where(static m => m.IsSuccess).Select(static m => Volume(m.Value.Shape))];
+        Assert.Contains(got, v => Math.Abs(v - Volume(Part(tan))) < 1e-3);
+    }
 }
