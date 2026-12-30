@@ -119,6 +119,23 @@ public class OffsetScrapsTests
         Assert.InRange(OffsetScraps.s_boxes, 1, 20_001);
     }
 
+    // A comb whose moved faces cross so far that its piece holds a point just as deep as a scrap may be. No box that holds that point is ever
+    // decided, and all 20,000 went on halving the one about it
+    [Fact]
+    public void A_piece_with_a_point_just_as_deep_as_a_scrap_may_be_is_given_up_at_once()
+    {
+        const double t = 5.6377;
+        Shape comb = Box(0, 0, 0, 37.56, 22.7, 17.7);
+        foreach (var (x, y, turned) in new[] { (6.1807, 22.5252, 0.0), (11.7390, 22.5950, -6.3660), (18.8674, 23.7483, 0), (25.8047, 23.5640, 0), (30.5468, 22.5245, 4.8361) })
+        {
+            comb = comb.Cut(Box(-0.8, -11.55, -1, 0.8, 11.55, 19).Moved(new Placement(new Transform3D().WithRotation(new Axis3D(new Point3D(), new Direction3D(0, 0, 1)), turned * Math.PI / 180)))
+                                                                .Moved(new Placement(new Transform3D().WithTranslation(new Vector3D(x, y, 0))))).Value.Shape;
+        }
+        Shape one = comb.AllSolids().Single(), raw = one.Offset(-t, All with { CheckResult = false }).Value.Shape;
+        Assert.Empty(OffsetScraps.Find(one, -t, raw, default));
+        Assert.InRange(OffsetScraps.s_boxes, 20, 2_000);
+    }
+
     [Fact]
     public void Outwards_and_alone_there_is_no_scrap()
     {
