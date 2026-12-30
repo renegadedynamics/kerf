@@ -110,4 +110,17 @@ public class FilletLoftRootTests
         Assert.True(made.Value.IsValid);
         Assert.Contains(made.Diagnostics, static d => d.Code == FilletDiagnostics.CornerPatched);
     }
+
+    // A round's end that nothing closed, though nothing said so: the message was "the operation failed", of a program error (decision 95904)
+    [Fact]
+    public void A_round_whose_end_nothing_closes_says_where()
+    {
+        const double wide = 6.3062911354034625, thick = 2.373179707291154, turn = 91.68824241109576, twist = -54.71482889480648, lean = 0.04275878825819063;
+        Sketch Section(double x) => (Sketch)(Placement.Translation(x, 0, 0) * Turned(0, 90, 0) * Placement.Translation(lean * (x - 9), lean * (x - 9) * 0.5, 0) * Turned(0, 0, turn - twist * (x - 9) / 55)
+            * (Sketch)FillOutline(new Spline([new Point3D(wide, 0, 0), new Point3D(wide * 0.3, thick, 0), new Point3D(-wide, thick * 0.2, 0), new Point3D(-wide * 0.2, -thick * 0.7, 0)], periodic: true)).Value);
+        Part host = (Part)(Placement.Translation(11, 0, 0) * new Box(6, 44, 44)), body = Loft(new double[] { 9, 22, 36, 50, 64 }.Select(Section).ToArray()).Value.Part, part = (Part)(host + body);
+        Result<Part> made = Fillet(part, Root(part, host, body), 3);
+        Assert.Contains("The fillet couldn't be built at the corner at (14, 6.1963, 0.887498), where 2 edges that are rounded meet", made.Error!.Message);
+        Assert.DoesNotContain(made.Diagnostics, static d => d.Code.Value.StartsWith("engine.", StringComparison.Ordinal));
+    }
 }

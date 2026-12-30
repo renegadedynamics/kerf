@@ -232,6 +232,36 @@ internal partial class FilletBuilderBase
         }
     }
 
+    // The corners where a chain of rounds ends and nothing was made that closes it, though none said so: its end has no point there. Putting the
+    // part together throws then, and says nothing: the corners do (decision 95904)
+    private bool RefuseOpenEnds()
+    {
+        List<Vertex> open = [];
+        for (int j = 1; j <= _vDataMap.Extent(); j++)
+        {
+            Vertex corner = _vDataMap.FindKey(j);
+            for (NCollection_List<Stripe>.Iterator it = new(_vDataMap[j]); it.More(); it.Next())
+            {
+                Stripe stripe = it.Value();
+                if ((stripe.Spine().FirstVertex().IsSame(corner) && (stripe.IndexFirstPointOnS1() == 0 || stripe.IndexFirstPointOnS2() == 0))
+                    || (stripe.Spine().LastVertex().IsSame(corner) && (stripe.IndexLastPointOnS1() == 0 || stripe.IndexLastPointOnS2() == 0)))
+                {
+                    open.Add(corner);
+                    break;
+                }
+            }
+        }
+        if (open.Count == 0)
+        {
+            return false;
+        }
+        _patchesOff.Clear();
+        open.ForEach(corner => _badvertices.Append(corner));
+        _hasresult = false;
+        _done = false;
+        return true;
+    }
+
     // A patch at a corner of more than three edges, measured: noted where it's off the ball by more than a hundredth of the radius
     // (decision 87301). Every surface made for a corner is asked, so that what was built exactly passes
     private PatchedCorner? NoteManyEdgePatch(Vertex corner, NCollection_List<Stripe> stripes, int sharp)

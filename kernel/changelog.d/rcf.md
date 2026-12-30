@@ -66,3 +66,4 @@
   result has the warning `fillet.corner-patched` with how far off it is: about 0.0001 of the radius on the blade reported.
 - **Fixed: a fillet or chamfer that fails at a corner says which corner and why** (decision 95902). The message could be
   "on 0 of 8 edges (error: )", or name a seam that had nothing to do with it.
+- **Fixed: a round's end that nothing closes is refused with its place** (decision 95904). It was `engine.program-error`, "the operation failed".

@@ -331,9 +331,17 @@ internal abstract partial class FilletBuilderBase
             {
                 ComputeCore();
             }
-            catch (Exception exception) when (_missedMitres.Count > 0 && Refusal.IsFailure(exception))
+            catch (Exception exception) when (Refusal.IsFailure(exception))
             {
-                RefuseMissedMitres(); // Kerf (decision 95901)
+                // Kerf (decisions 95901 and 95904)
+                if (_missedMitres.Count > 0)
+                {
+                    RefuseMissedMitres();
+                }
+                else if (!RefuseOpenEnds())
+                {
+                    throw;
+                }
             }
         }
     }
