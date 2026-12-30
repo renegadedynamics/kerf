@@ -23,8 +23,10 @@ namespace Kerf.Fillets;
 //   - It leaves over another convex edge, and the contact doesn't come back onto the face before the edge's end: the face has run out.
 //   - It leaves over one and comes back, as at a hole: the lengths off the face are added up, and where they're more than half of the contact between the
 //     edge's two ends, the face has run out. Otherwise the hole's own rule holds (3178, 3189, 3194).
-//     A hole whose rim is closed inside the face counts so at the edge's end too, as the contact comes back past the end; one that opens there runs the face out.
-//   - It leaves over a concave edge, where something stands on the face or beside it: the same, and it's said apart, as no chamfer goes on into that (89602).
+//     A hole whose rim is closed inside the face counts so at the edge's end too, as the contact comes back past the end, and so does one that opens
+//     through the side there, where the side goes on beyond it on the same line.
+//   - It leaves over a concave edge, where something stands on the face or beside it: the same. Where the chamfered edge is an outside one it's said apart, as no chamfer
+//     goes on into that (89602); an inside edge's adds, and what it adds goes on over what stands there, as a post's foot by a pocket's wall.
 //   - It leaves onto a face that carries on smoothly: the rules of those stand (1899, 3197, 3199).
 // Two chamfers on one face that face each other have run out of room where the one's contact lies in what the other takes; of a convex and a concave edge, where
 // the one takes and the other adds, 88712's rule stands. A contact within the tolerance of
@@ -54,7 +56,7 @@ internal static partial class FilletLimits
     /// <param name="To">Where that ends.</param>
     /// <param name="Opposite">The chamfered edge it meets, where that's why.</param>
     /// <param name="What">The face, as a message says it.</param>
-    /// <param name="Walled">Whether it runs out at a concave edge somewhere, against what stands there.</param>
+    /// <param name="Walled">Whether it's an outside edge's chamfer, and the face runs out at a concave edge somewhere, against what stands there.</param>
     /// <param name="PerDistance">For a chamfer by an angle, the length on that face for each unit of its distance; otherwise nought.</param>
     /// <param name="OnReference">Whether the length is the chamfer's first, on its reference face.</param>
     /// <param name="Both">Whether the face on the edge's other side runs out too, at the same place along it.</param>
@@ -62,7 +64,8 @@ internal static partial class FilletLimits
     /// <param name="AllRound">Whether it runs out all the way round a closed edge.</param>
     /// <param name="PocketDepth">Whether the most that fits is the depth of the pocket whose rim the edge is on.</param>
     /// <param name="Over">The edge of the face that the contact leaves it over, as said where no size is; null where it isn't one, as all the way round.</param>
-    internal sealed record Narrow(Edge Edge, Face Face, int Spec, double Length, double Limit, Point3D From, Point3D To, Edge? Opposite, string What, bool Walled, double PerDistance, bool OnReference, bool Both, double Tolerance, bool AllRound, bool PocketDepth, string? Over);
+    /// <param name="Inside">Whether the edge is an inside one, whose chamfer adds.</param>
+    internal sealed record Narrow(Edge Edge, Face Face, int Spec, double Length, double Limit, Point3D From, Point3D To, Edge? Opposite, string What, bool Walled, double PerDistance, bool OnReference, bool Both, double Tolerance, bool AllRound, bool PocketDepth, string? Over, bool Inside);
 
     /// <summary>What the faces beside a chamfer's edges have room for.</summary>
     /// <param name="Narrow">The first chamfer a face is too narrow for, with the most that fits; null where all have room.</param>
@@ -106,7 +109,7 @@ internal static partial class FilletLimits
             var narrow = new Narrow(strip.Chart.EdgeAt((found.From + found.To) / 2), strip.Face, strip.Spec, asked, limit, strip.Chart.OnEdge(found.From), strip.Chart.OnEdge(found.To),
                                     found.Opposite?.Chart.Edge, FaceSaid(neighbours, strip.Face), found.Walled, strip.PerDistance, strip.OnReference, found.Opposite is null && strips.Any(s => RunsOutBeside(s, found)), strip.Tolerance,
                                     strip.Chart.Closed && found.To - found.From >= strip.Chart.Length - strip.Tolerance, found.Walled && strip.PerDistance == 0 && IsPocketDepth(neighbours, strip, limit),
-                                    found.Opposite is null && strip.LeavesOver(found.From, found.To) is { } over ? OverSaid(neighbours, strip.Face, over) : null);
+                                    found.Opposite is null && strip.LeavesOver(found.From, found.To) is { } over ? OverSaid(neighbours, strip.Face, over) : null, strip.Concave);
             return new FaceRoom(narrow, walls, strips.Max(static s => s.Asked));
         }
         catch (Exception e) when (ExpectedFailures.Is(e) || Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e))
@@ -246,8 +249,8 @@ internal static partial class FilletLimits
             } + $"{own} {Where(narrow)} "
             + (said == MostSaid.None && narrow.Over is { } over ? $"There the chamfer leaves that face over {over}. " : "")
             + (said == MostSaid.None ? "Try a smaller length. " : "")
-            + (past == PastFace.MeetsWhatStands ? $"{nameof(ChamferOptions)}.{nameof(ChamferOptions.NarrowFaces)} doesn't help here: a chamfer isn't built past a concave edge." : past == PastFace.OpensSpace ? "Past it the chamfer would open a closed space inside the part, and isn't built."
-                : $"{nameof(ChamferOptions)}.{nameof(ChamferOptions.NarrowFaces)} = {nameof(NarrowFaceChamfer.Continue)} builds it as if the face went on, where it can."))
+            + (past == PastFace.MeetsWhatStands ? $"{nameof(ChamferOptions)}.{nameof(ChamferOptions.NarrowFaces)} doesn't help here: an outside edge's chamfer isn't built past a concave edge." : past == PastFace.OpensSpace ? "Past it the chamfer would open a closed space inside the part, and isn't built."
+                : $"{(narrow.Inside ? "This holds for an inside edge too. " : "")}{nameof(ChamferOptions)}.{nameof(ChamferOptions.NarrowFaces)} = {nameof(NarrowFaceChamfer.Continue)} builds it as if the face went on, where it can."))
             .WithShapes(at);
         return said == MostSaid.None ? refused : refused.WithValue(said is MostSaid.OfFace or MostSaid.OfOther ? DiagnosticValue.Limit : DiagnosticValue.Bound, most);
     }
@@ -401,7 +404,7 @@ internal static partial class FilletLimits
             {
                 continue;
             }
-            bool concave = asked.Length > 1 && IsConcave(neighbours, edge);
+            bool concave = IsConcave(neighbours, edge);
             foreach (Face face in beside)
             {
                 bool reference = face.IsSame(on);
@@ -944,7 +947,7 @@ internal static partial class FilletLimits
         private readonly Direction3D? _other;
         private readonly (Point3D Centre, double Radius) _ball;
 
-        // Spec: which chamfer. OnReference: on the face its first length is on. concave: its edge is, and the chamfer adds there; told only where several are asked. PerDistance: for one by an angle, this length for each unit of its distance; otherwise nought. Other: the normal of the
+        // Spec: which chamfer. OnReference: on the face its first length is on. concave: its edge is, and the chamfer adds there. PerDistance: for one by an angle, this length for each unit of its distance; otherwise nought. Other: the normal of the
         // other face beside the edge, where it's flat
         public FaceStrip(int spec, bool onReference, bool concave, Face face, FaceChart chart, double asked, double perDistance, List<FaceEdge> bounds, Direction3D? other)
         {
@@ -1037,8 +1040,8 @@ internal static partial class FilletLimits
                     }
                     if (rim.Count > 0 && SameCarrier(_bounds[on], _bounds[side]))
                     {
-                        // Into the face all the way: not a lug that stands out from the side
-                        bool inwards = rim.All(b => Path(b).All(m => (Side(m.Depth) - m.Place) * (start ? -1 : 1) >= -10 * Tolerance));
+                        // Into the face all the way, and nothing standing there: not a lug that stands out from the side, nor one on the face, flush with the side
+                        bool inwards = rim.All(b => _bounds[b].Turn != Over.Concave && Path(b).All(m => (Side(m.Depth) - m.Place) * (start ? -1 : 1) >= -10 * Tolerance));
                         return inwards ? ([.. rim], on) : null;
                     }
                     rim.Add(on);
@@ -1131,6 +1134,8 @@ internal static partial class FilletLimits
         }
 
         public FaceChart Chart { get; }
+
+        public bool Concave => _concave;
 
         public double Asked { get; }
 
@@ -1321,7 +1326,7 @@ internal static partial class FilletLimits
                 {
                     // The corner is acute, and the contact ends in it before the edge's last piece starts: with nothing of the contact beside that piece ChFi3d stops the chamfer
                     // short there, and says nothing, or fails along a straight concave edge. A concave arc's chamfer is built whole: the foot of a boss, whose seam parts it
-                    contact = _bounds[exit].Turn == Over.Concave ? Contact.Walled : Contact.Off;
+                    contact = _bounds[exit].Turn == Over.Concave && !_concave ? Contact.Walled : Contact.Off;
                 }
                 switch (contact)
                 {
@@ -1329,7 +1334,8 @@ internal static partial class FilletLimits
                         ended += to - from;
                         break;
                     case Contact.Off or Contact.Walled:
-                        bool hole = contact == Contact.Off && (_open[exit] || InHole(exit));
+                        // Over a concave edge something stands: that is no hole, nor an opening
+                        bool hole = contact == Contact.Off && _bounds[exit].Turn != Over.Concave && (_open[exit] || InHole(exit));
                         off = off is [.., var last] && from - last.To <= 1e-8 * Math.Max(1, whole) ? [.. off[..^1], (last.From, to, last.Walled || contact == Contact.Walled, last.Hole && hole)]
                             : [.. off, (from, to, contact == Contact.Walled, hole)];
                         (start, end) = (double.IsNaN(start) ? from : start, to);
@@ -1470,7 +1476,7 @@ internal static partial class FilletLimits
                 return Contact.On;
             }
             return (_atStart[exit] && _startReach >= depth) || (_atEnd[exit] && _endReach >= depth) || (_open[exit] && PastSide(place, depth)) ? Contact.Ended
-                : _bounds[exit].Turn switch { Over.Convex => Contact.Off, Over.Concave => Contact.Walled, _ => Contact.On }; // over another kind of edge its own rules stand
+                : _bounds[exit].Turn switch { Over.Convex => Contact.Off, Over.Concave => _concave ? Contact.Off : Contact.Walled, _ => Contact.On }; // over another kind of edge its own rules stand
         }
 
         // How far along the edge the straight edge of the face at one of its ends goes for each unit it goes into the face, as the chamfer goes to it: nought

@@ -1904,9 +1904,10 @@ at one end and 2 at the other takes a chamfer of 2. The face is judged along the
 difference. An acute corner has room up to its point, and one that is broken has it too where the side beyond the break turns away from the edge by 45° or
 more, while a sharper corner, broken, has run out. Where the chamfer's line leaves the face and comes back, as at a hole, the lengths
 off the face are added up: more than half of the line between the edge's two ends, and the face has run out; otherwise the chamfer is cut through the hole as
-below. A hole at the edge's end counts the same way if its rim is closed inside the face; one that opens through the part's end has run the face out, and
-if it opens wholly past the edge's end, a tip of the face it cuts off there isn't chamfered. Where the edge goes on smoothly, as round a rounded corner, a hole inside
-the face counts against the whole run, but beside a straight edge it counts by the half of that edge's own line, so a tray's thin wall is held to its width whether the corners are rounded or not. Two chamfers that face each other across a face have run it out where they would cross. To build past a face's end anyway, ask for it:
+below. A hole at the edge's end counts the same way, and so does a hole or a slot that opens through the side there, but one that opens round a corner, through two sides or through a
+curved side has run the face out. If a hole opens wholly past the edge's end, a tip of the face it cuts off there isn't chamfered. Where the edge goes on smoothly, as round a rounded corner, a hole inside
+the face counts against the whole run, but beside a straight edge it counts by the half of that edge's own line, so a tray's thin wall is held to its width whether the corners are rounded or not. Two chamfers that face each other across a face have run it out where they would cross. Inside edges, as at the foot of a boss, are refused in the same way:
+round a boss of radius 8 on a bar 17 wide, whose land beside the boss is 0.5 wide, 2 is refused, with the limit 0.5. To build past a face's end anyway, at an outside or an inside edge, ask for it:
 
 ```csharp
 using Kerf.Fillets;   // ChamferOptions, NarrowFaceChamfer
@@ -1917,7 +1918,8 @@ Result<Part> past = Chamfer(bar, [top], 6, options: new ChamferOptions { NarrowF
 ```
 
 With `Continue` the chamfer is its own plane as if the face went on, cut where the part is. Where the face ends at a concave edge
-within the chamfer's reach, as a pocket's wall at its floor or a top against a wall, it's refused either way, and so is one that would take the whole of the
+within the chamfer's reach, as a pocket's wall at its floor or a top against a wall, an outside edge's chamfer is refused either way (an inside edge's, as round a
+post's foot beside a pocket's wall, goes on over what stands there), and so is one that would take the whole of the
 part's end or open a closed space inside the part. Kerf doesn't judge the room along an edge
 that is neither straight nor circular, on a face that isn't flat, cylindrical or conical, past a seam where the face carries on smoothly as another, or for `ChamferMode`s other than `ByDistances`: such a chamfer may
 still be built past a face's end.
