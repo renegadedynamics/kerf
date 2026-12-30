@@ -63,8 +63,7 @@ internal static partial class FilletLimits
     /// <param name="AllRound">Whether it runs out all the way round a closed edge.</param>
     /// <param name="PocketDepth">Whether the most that fits is the depth of the pocket whose rim the edge is on.</param>
     /// <param name="Over">The edge of the face that the contact leaves it over, as said where no size is; null where it isn't one, as all the way round.</param>
-    /// <param name="Inside">Whether only inside edges' chamfers run out and none is to be refused for it: they're built, with the warning.</param>
-    internal sealed record Narrow(Edge Edge, Face Face, int Spec, double Length, double Limit, Point3D From, Point3D To, Edge? Opposite, string What, bool Walled, double PerDistance, bool OnReference, bool Both, double Tolerance, bool AllRound, bool PocketDepth, string? Over, bool Inside);
+    internal sealed record Narrow(Edge Edge, Face Face, int Spec, double Length, double Limit, Point3D From, Point3D To, Edge? Opposite, string What, bool Walled, double PerDistance, bool OnReference, bool Both, double Tolerance, bool AllRound, bool PocketDepth, string? Over);
 
     /// <summary>What the faces beside a chamfer's edges have room for.</summary>
     /// <param name="Narrow">The first chamfer a face is too narrow for, with the most that fits; null where all have room.</param>
@@ -85,17 +84,7 @@ internal static partial class FilletLimits
             var neighbours = new Neighbours(shape);
             List<FaceStrip> strips = Strips(neighbours, specs, RunOn(neighbours, specs) ? AlongChains(shape, neighbours, specs, referenceFaces) : [.. specs.Select((s, i) => (s.Edge, i, referenceFaces[i]))]);
             Edge[] walls = [.. strips.Where(static s => s.ThroughWall()).SelectMany(static s => s.Chart.Edges)];
-
-            // By default an outside edge's chamfer is refused, and an inside one's built: so the outside ones are asked first, and the most that fits is theirs
-            Func<FaceStrip, bool> judged = options.NarrowFaces == NarrowFaceChamfer.Refuse ? static s => !s.Concave : static _ => true;
-            RunsOut? first = FirstOut(strips, static s => s.Asked, slack: true, judged);
-            bool inside = first is null && options.NarrowFaces == NarrowFaceChamfer.Refuse;
-            if (inside)
-            {
-                judged = static _ => true;
-                first = FirstOut(strips, static s => s.Asked, slack: true, judged);
-            }
-            if (first is not { } found)
+            if (strips.Count == 0 || FirstOut(strips, static s => s.Asked, slack: true) is not { } found)
             {
                 return walls.Length == 0 ? null : new FaceRoom(null, walls, strips.Max(static s => s.Asked));
             }
@@ -108,14 +97,14 @@ internal static partial class FilletLimits
                     : strip.PerDistance != 0 ? length / asked * s.Asked
                     : s.OnReference == strip.OnReference || IsSymmetric(specs[strip.Spec]) ? length : s.Asked;
             List<FaceStrip> held = AllOneLength(specs) ? strips : [.. strips.Where(s => s == strip || s == found.Opposite || shorter(s, 0) != s.Asked)]; // its other length may be too much for its own face
-            double limit = Most(held, asked, shorter, judged);
+            double limit = Most(held, asked, shorter);
 
             // Given by an angle, what the caller sets is the distance on the reference face
             limit = strip.PerDistance != 0 ? limit / strip.PerDistance : limit;
             var narrow = new Narrow(strip.Chart.EdgeAt((found.From + found.To) / 2), strip.Face, strip.Spec, asked, limit, strip.Chart.OnEdge(found.From), strip.Chart.OnEdge(found.To),
                                     found.Opposite?.Chart.Edge, FaceSaid(neighbours, strip.Face), found.Walled, strip.PerDistance, strip.OnReference, found.Opposite is null && strips.Any(s => RunsOutBeside(s, found)), strip.Tolerance,
                                     strip.Chart.Closed && found.To - found.From >= strip.Chart.Length - strip.Tolerance, found.Walled && strip.PerDistance == 0 && IsPocketDepth(neighbours, strip, limit),
-                                    found.Opposite is null && strip.LeavesOver(found.From, found.To) is { } over ? OverSaid(neighbours, strip.Face, over) : null, inside);
+                                    found.Opposite is null && strip.LeavesOver(found.From, found.To) is { } over ? OverSaid(neighbours, strip.Face, over) : null);
             return new FaceRoom(narrow, walls, strips.Max(static s => s.Asked));
         }
         catch (Exception e) when (ExpectedFailures.Is(e) || Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e))
@@ -174,7 +163,7 @@ internal static partial class FilletLimits
             Point3D[] points = [.. shape.AllVertices().Select(static v => Tool.Pnt(v))];
             size = points.Length == 0 ? 0 : 2 * points.Max(p => p.DistanceTo(points[0]));
         }
-        return size > Tolerance && NarrowFaces(shape, [.. specs.Select(s => s with { Distance = size })], referenceFaces, ChamferOptions.Default) is { Narrow: { Inside: false } narrow }
+        return size > Tolerance && NarrowFaces(shape, [.. specs.Select(s => s with { Distance = size })], referenceFaces, ChamferOptions.Default) is { Narrow: { } narrow }
             && narrow.Limit > Tolerance ? new SizeBound(narrow.Limit, Math.Max(Tolerance, Tool.Tolerance(narrow.Face))) : null;
     }
 
@@ -195,11 +184,10 @@ internal static partial class FilletLimits
             : s.Angle is not null || narrow.OnReference ? s with { Distance = narrow.Limit } : s with { SecondDistance = narrow.Limit })];
     }
 
-    /// <summary>What a refusal says of a chamfer past a face's end: that the option builds it, or why nothing does; or that it was gone on with unasked, on an inside edge, and
-    /// didn't build.</summary>
+    /// <summary>What a refusal says of a chamfer past a face's end: that the option builds it, or why nothing does.</summary>
     internal enum PastFace
     {
-        IsAnOption, MeetsWhatStands, OpensSpace, DidNotBuild,
+        IsAnOption, MeetsWhatStands, OpensSpace,
     }
 
     /// <summary>Whether a chamfer that went on past a face's end has cut into a closed space inside the part, or taken one whole.</summary>
@@ -257,7 +245,6 @@ internal static partial class FilletLimits
             + (said == MostSaid.None && narrow.Over is { } over ? $"There the chamfer leaves that face over {over}. " : "")
             + (said == MostSaid.None ? "Try a smaller length. " : "")
             + (past == PastFace.MeetsWhatStands ? $"{nameof(ChamferOptions)}.{nameof(ChamferOptions.NarrowFaces)} doesn't help here: an outside edge's chamfer isn't built past a concave edge." : past == PastFace.OpensSpace ? "Past it the chamfer would open a closed space inside the part, and isn't built."
-                : past == PastFace.DidNotBuild ? "An inside edge's chamfer goes on past that where it can, and this one didn't build."
                 : $"{nameof(ChamferOptions)}.{nameof(ChamferOptions.NarrowFaces)} = {nameof(NarrowFaceChamfer.Continue)} builds it as if the face went on, where it can."))
             .WithShapes(at);
         return said == MostSaid.None ? refused : refused.WithValue(said is MostSaid.OfFace or MostSaid.OfOther ? DiagnosticValue.Limit : DiagnosticValue.Bound, most);
@@ -265,7 +252,7 @@ internal static partial class FilletLimits
 
     /// <summary>The most the faces beside these edges take, where a size said to fit them all is more than that; null where they have room for it, or the edges' lengths aren't one.</summary>
     internal static double? NarrowestBelow(Shape shape, EdgeChamfer[] specs, Face[] referenceFaces, ChamferOptions options, double size) =>
-        AllOneLength(specs) && size < specs[0].Distance && NarrowFaces(shape, [.. specs.Select(s => s with { Distance = size, SecondDistance = null })], referenceFaces, options)?.Narrow is { Inside: false } narrow && narrow.Limit > Tolerance
+        AllOneLength(specs) && size < specs[0].Distance && NarrowFaces(shape, [.. specs.Select(s => s with { Distance = size, SecondDistance = null })], referenceFaces, options)?.Narrow is { } narrow && narrow.Limit > Tolerance
             ? narrow.Limit : null;
 
     /// <summary>What a warning or a refusal says of where a face runs out.</summary>
@@ -575,12 +562,12 @@ internal static partial class FilletLimits
     // One place where a face is too narrow
     private readonly record struct RunsOut(FaceStrip Strip, double From, double To, FaceStrip? Opposite, bool Walled);
 
-    // The first strip that hasn't room at these lengths, of those to be judged. slack: a length within the tolerance of the most that fits is taken as fitting
-    private static RunsOut? FirstOut(List<FaceStrip> strips, Func<FaceStrip, double> lengthOf, bool slack, Func<FaceStrip, bool> judged)
+    // The first strip that hasn't room at these lengths. slack: a length within the tolerance of the most that fits is taken as fitting
+    private static RunsOut? FirstOut(List<FaceStrip> strips, Func<FaceStrip, double> lengthOf, bool slack)
     {
         RunsOut? first = null;
         var counts = new List<(FaceStrip Strip, OffFace Count)>();
-        foreach (FaceStrip strip in strips.Where(judged))
+        foreach (FaceStrip strip in strips)
         {
             if (strip.Out(lengthOf(strip) - (slack ? strip.Tolerance : 0), out OffFace count) is { } stretch)
             {
@@ -618,7 +605,7 @@ internal static partial class FilletLimits
             {
                 for (int j = 0; j < own.Length; j++)
                 {
-                    if (i != j && judged(own[i]) && own[i].Meets(own[j], own, Length) is { } stretch)
+                    if (i != j && own[i].Meets(own[j], own, Length) is { } stretch)
                     {
                         return new RunsOut(own[i], stretch.From, stretch.To, own[j], false);
                     }
@@ -630,10 +617,10 @@ internal static partial class FilletLimits
 
     // The largest length up to the one asked, joined to the sizes below it, at which all have room: by steps and the depths of the faces' corners, and
     // then the first step it fails in, halved
-    private static double Most(List<FaceStrip> strips, double asked, Func<FaceStrip, double, double> at, Func<FaceStrip, bool> judged)
+    private static double Most(List<FaceStrip> strips, double asked, Func<FaceStrip, double, double> at)
     {
-        bool Fits(double length) => FirstOut(strips, s => at(s, length), slack: false, judged) is null;
-        double[] depths = [.. strips.Where(judged).SelectMany(static s => s.Depths()).Where(d => d > Tolerance && d < asked).Order()];
+        bool Fits(double length) => FirstOut(strips, s => at(s, length), slack: false) is null;
+        double[] depths = [.. strips.SelectMany(static s => s.Depths()).Where(d => d > Tolerance && d < asked).Order()];
         double[] steps = [.. Enumerable.Range(1, LimitSteps).Select(k => asked * k / LimitSteps).Concat(depths).Order()];
         double below = 0, above = asked;
         foreach (double step in steps)
@@ -926,6 +913,7 @@ internal static partial class FilletLimits
         private readonly (double Place, double Depth)[]?[] _paths;
         private readonly (double Low, double High, double Left, double Right)[] _spans;
         private readonly bool[] _clear;
+        private readonly bool _concave;
         private bool[]? _holes;
         private readonly Direction3D? _other;
         private readonly (Point3D Centre, double Radius) _ball;
@@ -936,7 +924,7 @@ internal static partial class FilletLimits
         {
             _other = other;
             _ball = new EdgeCurveAdaptor(chart.Edge) is var own && own.GetType() == CurveKind.Line ? (chart.OnEdge(chart.Length / 2), chart.Length / 2) : FaceEdge.BallOf(own);
-            (Spec, OnReference, Concave, Face, Chart, Asked, PerDistance, _bounds) = (spec, onReference, concave, face, chart, asked, perDistance, bounds);
+            (Spec, OnReference, _concave, Face, Chart, Asked, PerDistance, _bounds) = (spec, onReference, concave, face, chart, asked, perDistance, bounds);
             double tolerance = Math.Max(FilletLimits.Tolerance, Tool.Tolerance(face));
             (_atStart, _atEnd, _clear) = (new bool[bounds.Count], new bool[bounds.Count], new bool[bounds.Count]);
             (_paths, _spans) = (new (double, double)[]?[bounds.Count], new (double, double, double, double)[bounds.Count]);
@@ -1040,7 +1028,7 @@ internal static partial class FilletLimits
         /// <summary>Whether the other's edge goes on smoothly from this one's, beside the same face: at the end they share, the ways into the face are the same.</summary>
         public bool GoesOnSmoothly(FaceStrip other)
         {
-            if (other.Ground != Ground || other.Concave != Concave || Chart.Closed || other.Chart.Closed)
+            if (other.Ground != Ground || other._concave != _concave || Chart.Closed || other.Chart.Closed)
             {
                 return false;
             }
@@ -1058,8 +1046,6 @@ internal static partial class FilletLimits
         }
 
         public FaceChart Chart { get; }
-
-        public bool Concave { get; }
 
         public double Asked { get; }
 
@@ -1240,11 +1226,11 @@ internal static partial class FilletLimits
                     continue;
                 }
                 Contact contact = Between(near, (from + to) / 2, depth, out int exit);
-                if (contact == Contact.Ended && (!Concave || Chart.IsStraight) && ((_atStart[exit] && Chart.Joins.Any(j => Math.Abs(j - from) <= 1e-9 * Math.Max(1, whole))) || (_atEnd[exit] && Chart.Joins.Any(j => Math.Abs(j - to) <= 1e-9 * Math.Max(1, whole)))))
+                if (contact == Contact.Ended && (!_concave || Chart.IsStraight) && ((_atStart[exit] && Chart.Joins.Any(j => Math.Abs(j - from) <= 1e-9 * Math.Max(1, whole))) || (_atEnd[exit] && Chart.Joins.Any(j => Math.Abs(j - to) <= 1e-9 * Math.Max(1, whole)))))
                 {
                     // The corner is acute, and the contact ends in it before the edge's last piece starts: with nothing of the contact beside that piece ChFi3d stops the chamfer
                     // short there, and says nothing, or fails along a straight concave edge. A concave arc's chamfer is built whole: the foot of a boss, whose seam parts it
-                    contact = _bounds[exit].Turn == Over.Concave && !Concave ? Contact.Walled : Contact.Off;
+                    contact = _bounds[exit].Turn == Over.Concave && !_concave ? Contact.Walled : Contact.Off;
                 }
                 switch (contact)
                 {
@@ -1393,7 +1379,7 @@ internal static partial class FilletLimits
                 return Contact.On;
             }
             return (_atStart[exit] && _startReach >= depth) || (_atEnd[exit] && _endReach >= depth) ? Contact.Ended
-                : _bounds[exit].Turn switch { Over.Convex => Contact.Off, Over.Concave => Concave ? Contact.Off : Contact.Walled, _ => Contact.On }; // over another kind of edge its own rules stand
+                : _bounds[exit].Turn switch { Over.Convex => Contact.Off, Over.Concave => _concave ? Contact.Off : Contact.Walled, _ => Contact.On }; // over another kind of edge its own rules stand
         }
 
         // How far along the edge the straight edge of the face at one of its ends goes for each unit it goes into the face, as the chamfer goes to it: nought
@@ -1421,7 +1407,7 @@ internal static partial class FilletLimits
         /// the other, or to where the chamfer of the next edge cuts it: a tab chamfered all round has room till the sides' contacts meet short of its end's.</summary>
         public (double From, double To)? Meets(FaceStrip other, FaceStrip[] all, Func<FaceStrip, double> lengthOf)
         {
-            if (Concave != other.Concave)
+            if (_concave != other._concave)
             {
                 return null; // the one takes from the face what the other adds to: whether they overlap is asked of their shapes (88712)
             }
@@ -1438,7 +1424,7 @@ internal static partial class FilletLimits
             FaceStrip[] next = [.. all.Where(s => s != this && Touches(s) && lengthOf(s) is > 0 and var l && l <= s.Chart.Deepest)];
 
             // Where the chamfer next to the other one takes the face as well, it's the corner of those two that this one comes to, and not the other from across the face
-            FaceStrip[] third = [.. all.Where(s => s != this && s != other && !Touches(s) && other.Touches(s) && s.Concave == Concave && lengthOf(s) is > 0 and var l && l <= s.Chart.Deepest)];
+            FaceStrip[] third = [.. all.Where(s => s != this && s != other && !Touches(s) && other.Touches(s) && s._concave == _concave && lengthOf(s) is > 0 and var l && l <= s.Chart.Deepest)];
             bool Taken(FaceStrip by, in Point3D point) => by.Chart.At(point) is var (along, into) && along > 0 && along < by.Chart.Length && into > 0 && into < by.Chart.DepthOf(lengthOf(by));
             if (Chart.IsFlat && other.Chart.IsFlat)
             {

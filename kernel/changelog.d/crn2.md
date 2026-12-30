@@ -1,13 +1,11 @@
-### Changed: an outside edge's chamfer on a face too narrow for it is refused by default (lane CRN2; breaking)
+### Changed: a chamfer on a face too narrow for it is refused by default (lane CRN2; breaking)
 
-- **An outside edge's chamfer is refused with `fillet.too-large` where a face beside its edge is too narrow for it anywhere along the edge** (decisions 89621 and 89624), as 6
+- **A chamfer is refused with `fillet.too-large` where a face beside its edge is too narrow for it anywhere along the edge** (decisions 89621 and 89624), as 6
   along a top 4 wide, or one that tapers from 8 to 2. These were built past the face's end, some without a word. The error names the edge and the face, says from
   where to where along the edge it runs out, and gives the most that fits as `DiagnosticValue.Limit` where a length just under it builds. **`ChamferOptions.NarrowFaces =
   NarrowFaceChamfer.Continue`** builds them as before, with the warning `fillet.past-face-end`, which says the same.
   **An example:** a plate 48 by 30 by 12, its corners square, with a slot 36 long, 6 wide and 7 deep, 4 behind its front edge, that edge chamfered 6.5. 0.13.1 built it, taking 901.5,
   with `fillet.past-face-end`; now it's refused by default with most 4, and `Continue` builds the same 901.5 with that warning, and with `fillet.through-wall`.
-- **An inside edge's chamfer, as at the foot of a boss, isn't refused for a narrow face**: it adds, and is built past the face's end as before, now with the warning
-  `fillet.past-face-end` (decision 89625). It's refused, with the most that fits, only where that doesn't build.
 - A face is judged along the edge itself, not past its ends. An acute corner has room; a corner that is broken has it too where the side beyond the break turns
   away from the edge by 45 degrees or more, and a sharper corner, broken, has run out. At a hole the face has run out only where the chamfer's contact is off it for
   more than half of its length, also at a hole by the edge's end, if its rim is closed inside the face. Edges that go on smoothly, as round a rounded corner, are one run for

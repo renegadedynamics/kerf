@@ -50,18 +50,12 @@ public class ChamferNarrowTests
 
     private static readonly ChamferOptions GoOn = new() { NarrowFaces = NarrowFaceChamfer.Continue };
 
-    // Has room: built with no word of a face's end, whatever the option says. Hasn't: refused with the most that fits, or built with the warning, as asked. An inside edge's
-    // is built with it either way
-    private static Diagnostic? Judged(Func<ChamferOptions, Result<ShapeWithHistory<Shape>>> chamfer, double? limit, double? volume = null, double tolerance = 1e-6, bool inside = false)
+    // Has room: built with no word of a face's end, whatever the option says. Hasn't: refused with the most that fits, or built with the warning, as asked
+    private static Diagnostic? Judged(Func<ChamferOptions, Result<ShapeWithHistory<Shape>>> chamfer, double? limit, double? volume = null, double tolerance = 1e-6)
     {
         Result<ShapeWithHistory<Shape>> asked = chamfer(ChamferOptions.Default), made = chamfer(GoOn);
-        Assert.Equal(limit is null || inside, asked.IsSuccess);
-        if (limit is not null && inside)
-        {
-            Assert.Equal(made.Diagnostics.Select(static d => d.Message), asked.Diagnostics.Select(static d => d.Message));
-            Assert.Equal(made.Value.Shape.IntegrateVolume().Value, asked.Value.Shape.IntegrateVolume().Value, 1e-9);
-        }
-        else if (limit is { } fitting)
+        Assert.Equal(limit is null, asked.IsSuccess);
+        if (limit is { } fitting)
         {
             Assert.Equal(FilletDiagnostics.TooLarge, asked.Error!.Code);
             Assert.True(asked.Error.TryGetValue(DiagnosticValue.Limit, out double said1), asked.Error.Message);
@@ -612,8 +606,8 @@ public class ChamferNarrowTests
         Judged(o => part.Chamfer(foot, d, o), null, part.IntegrateVolume().Value + (length / 40 * Beside(d, x => 2 * (8 + x) * Math.Asin(8 / (8 + x)))), 1e-3);
     }
 
-    // On a bar a little wider than its boss the land beside the boss is narrower than the chamfer at both ends of the foot, and has run out: the chamfer is built past it, as an
-    // inside edge's adds, and the warning says how wide the land is, and where
+    // On a bar a little wider than its boss the land beside the boss is narrower than the chamfer at both ends of the foot, and has run out: the refusal says how wide, where, and that
+    // it can be built past that
     [Theory]
     [InlineData(0.01)]
     [InlineData(1.5)]
@@ -623,14 +617,15 @@ public class ChamferNarrowTests
         Shape boss = Solid.Cylinder(8, 20, new Frame3D(new Point3D(40, half, 0), new Direction3D(0, 0, 1))).Value.Shape;
         Shape part = Block(0, 0, 0, 40, 2 * half, 10).Fuse(boss).Value.Shape;
         Edge foot = Near(part, 32, half, 10);
-        Judged(o => part.Chamfer([foot], 2, o), land, part.IntegrateVolume().Value + Beside(2, x => 2 * (8 + x) * Math.Asin(Math.Min(1, half / (8 + x)))), 1e-3, inside: true);
-        string said = Assert.Single(part.Chamfer([foot], 2).Diagnostics, static d => d.Code == FilletDiagnostics.PastFaceEnd).Message;
+        Judged(o => part.Chamfer([foot], 2, o), land, part.IntegrateVolume().Value + Beside(2, x => 2 * (8 + x) * Math.Asin(Math.Min(1, half / (8 + x)))), 1e-3);
+        string said = part.Chamfer([foot], 2).Error!.Message;
+        Assert.Contains(string.Create(CultureInfo.InvariantCulture, $"the most that fits is {land:G12}, "), said, StringComparison.Ordinal);
         Assert.Contains(string.Create(CultureInfo.InvariantCulture, $"runs out from (40, {half + 8:G12}, 10) to "), said, StringComparison.Ordinal);
-        Assert.DoesNotContain("NarrowFaces", said, StringComparison.Ordinal);
+        Assert.Contains("ChamferOptions.NarrowFaces = Continue builds it", said, StringComparison.Ordinal);
     }
 
     // A post at the end of a pocket 30 long and 10 deep, or of a channel, cut flush with the end: its foot, on the floor, is an inside edge, and beside it the floor is narrower than the
-    // chamfer, ending at the pocket's side. What stands there stops no chamfer that adds: 0.13.1 built these, and they go on over it, with the warning. The first four by the section
+    // chamfer, ending at the pocket's side. What stands there stops no chamfer that adds: 0.13.1 built these, and with Continue they go on over it. The first four by the section
     // integrated round the post; the rounded pockets' by the same integral over the drawing, its crossings worked out exactly
     [Theory]
     [InlineData(false, 16, 0, 8, 7, 0, 2, 45.97221, 1.0)]
@@ -645,12 +640,6 @@ public class ChamferNarrowTests
     [InlineData(false, 16, 0, 8, 5, 0, 4, 156.97516, 3.0)]
     public void The_foot_of_a_post_beside_a_pockets_side_goes_on_over_it(bool channel, double width, double corner, double y, double radius, double seam, double d, double taken, double? most)
     {
-        (Shape part, Edge[] foot) = PostInPocket(channel, width, corner, y, radius, seam);
-        Judged(o => part.Chamfer(foot, d, o), most, part.IntegrateVolume().Value + taken, 1e-4, inside: true);
-    }
-
-    private static (Shape Part, Edge[] Foot) PostInPocket(bool channel, double width, double corner, double y, double radius, double seam)
-    {
         Shape room = Block(0, 0, 5, 30, width, 16), past = channel ? Block(-9, 0, 5, 39, width, 16) : room;
         if (corner > 0)
         {
@@ -662,40 +651,7 @@ public class ChamferNarrowTests
         Edge[] foot = [.. part.AllEdges().Where(e => new EdgeCurveAdaptor(e) is var curve && curve.GetType() == CurveKind.Circle && Math.Abs(curve.Circle().Radius - radius) < 1e-9
             && e.AllVertices().All(static v => Math.Abs(v.Point.Z - 5) < 1e-9))];
         Assert.NotEmpty(foot);
-        return (part, foot);
-    }
-
-    // The post's seam in the middle of its foot: no chamfer of 2 is built, as in 0.13.1, and the refusal gives the most the floor has room for, and then why it wasn't built
-    [Fact]
-    public void An_inside_edge_that_doesnt_build_past_a_face_says_the_most_that_fits()
-    {
-        (Shape part, Edge[] foot) = PostInPocket(false, 16, 0, 8, 7, 90);
-        Result<ShapeWithHistory<Shape>> made = part.Chamfer(foot, 2);
-        Assert.True(made.IsFailure);
-        Assert.Equal([FilletDiagnostics.TooLarge, FilletDiagnostics.Failed], made.Diagnostics.Take(2).Select(static d => d.Code));
-        Assert.True(made.Error!.TryGetValue(DiagnosticValue.Limit, out double most), made.Error.Message);
-        Assert.Equal(1, most, 1e-6);
-        Assert.Contains("this one didn't build", made.Error.Message, StringComparison.Ordinal);
-        Assert.True(part.Chamfer(foot, 0.999).IsSuccess);
-    }
-
-    // Asked for with outside edges, a boss's foot on a narrow land is built and warned of where they have room; where one hasn't, the call is refused with the most that one takes
-    [Fact]
-    public void An_inside_and_an_outside_edge_are_each_held_to_their_own_rule()
-    {
-        Shape boss = Solid.Cylinder(8, 20, new Frame3D(new Point3D(40, 8.5, 0), new Direction3D(0, 0, 1))).Value.Shape.Intersect(Block(0, 0, 0, 40, 17, 20)).Value.Shape;
-        Shape part = Block(0, 0, 0, 40, 17, 10).Fuse(boss).Value.Shape;
-        Edge foot = Near(part, 32, 8.5, 10), under = Near(part, 20, 0, 0);
-        double added = Beside(2, x => 2 * (8 + x) * Math.Asin(Math.Min(1, 8.5 / (8 + x))));
-        Result<ShapeWithHistory<Shape>> both = part.Chamfer([EdgeChamfer.Symmetric(foot, 2), EdgeChamfer.Symmetric(under, 3)]);
-        Assert.True(both.IsSuccess, both.Error?.Message);
-        Assert.Equal(part.IntegrateVolume().Value + added - (3 * 3 / 2.0 * 40), both.Value.Shape.IntegrateVolume().Value, 1e-3);
-        Assert.Single(both.Diagnostics, static d => d.Code == FilletDiagnostics.PastFaceEnd);
-        Diagnostic refused = part.Chamfer([EdgeChamfer.Symmetric(foot, 2), EdgeChamfer.Symmetric(under, 11)]).Error!;
-        Assert.Equal(FilletDiagnostics.TooLarge, refused.Code);
-        Assert.True(refused.TryGetValue(DiagnosticValue.Limit, out double most), refused.Message);
-        Assert.Equal(10, most, 1e-6);
-        Assert.Contains("NarrowFaces = Continue", refused.Message, StringComparison.Ordinal);
+        Judged(o => part.Chamfer(foot, d, o), most, part.IntegrateVolume().Value + taken, 1e-4);
     }
 
     // An inside edge that is straight does fail there, so it has run out as an outer one: a wall along a triangle's side, its foot in pieces
