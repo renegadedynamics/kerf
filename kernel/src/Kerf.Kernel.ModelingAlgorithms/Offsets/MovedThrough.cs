@@ -2219,11 +2219,24 @@ internal static class MovedThrough
                                 mouths.Add((gap, gap.Length == 2 ? [met[i].Place, met[i + 1].Place] : [met[i].Place]));
                             }
                         }
-                        // (whether a place in front of an opening's walls lies past another wall that isn't met here, as seen from the opening's own edges: it's beside the
-                        // hollow and not in it. The nearest edge may be another opening's, or the part's end: a shaft with one five-sided pocket, its side drafted or moved
-                        // out, was refused as filling the pocket by a place outside it, right in 0.13.1)
-                        bool Leaves(Point3D q) => mouths.Exists(m => m.Walls.All(w => w.Beyond(q) > -2 * off)
-                            && walls.Exists(w => !met.Exists(t => ReferenceEquals(t.Wall, w)) && Array.Exists(m.Edges, e => w.Before(e) * w.Beyond(q) <= 0)));
+                        // (whether a place in front of an opening's walls lies past another wall of the same opening, one that isn't met here: it's beside the hollow and not in
+                        // it. The nearest edge may be another opening's, or the part's end: a shaft with one five-sided pocket, its side drafted or moved out, was refused as
+                        // filling the pocket by a place outside it, right in 0.13.1. Told only of an opening whose edges go once round it, each in front of all the
+                        // others: what such a hollow is lies in front of every one of its walls. A pocket that opens into a groove isn't one: let through, its side moved
+                        // out cut 2.17 of 30654 out of the shaft beyond the groove, valid and with nothing said. Nor told where another opening may hold the place)
+                        bool Leaves(Point3D q) => mouths.Where(m => m.Walls.All(w => w.Beyond(q) > -2 * off)).ToArray() is { Length: > 0 } before
+                            && Array.Exists(before, m => walls.Exists(w => !met.Exists(t => ReferenceEquals(t.Wall, w)) && Array.Exists(m.Edges, e => w.Before(e) * w.Beyond(q) <= 0)))
+                            && Array.TrueForAll(before, m => Whole(m.Walls) is { } its && its.Exists(w => w.Beyond(q) < -2 * off));
+                        // (the walls of an opening, where its edges go once round it and each lies in front of all the others)
+                        List<Wall>? Whole(Wall[] gap)
+                        {
+                            var its = new List<Wall> { gap[0] };
+                            for (int i = 0; i < its.Count; i++)
+                            {
+                                its.AddRange(walls.Where(w => !its.Contains(w) && new[] { its[i].Line[0], its[i].Line[^1] }.Any(p => p.DistanceTo(w.Line[0]) < off || p.DistanceTo(w.Line[^1]) < off)).ToArray());
+                            }
+                            return gap.All(its.Contains) && its.TrueForAll(w => its.TrueForAll(o => ReferenceEquals(o, w) || Array.TrueForAll(w.Line, p => o.Before(p) > -2 * off))) ? its : null;
+                        }
                         // (each surface as a line, a r + b z = c)
                         (double A, double B, double C)? Line(Surface s) => s is PlaneSurface plane ? Along(plane) is var n ? (n.Dot(away), n.Dot(axis), new Vector3D(origin, plane.Origin).Dot(n)) : null
                             : !Ring(s) ? null
@@ -2255,7 +2268,7 @@ internal static class MovedThrough
                                     // breaks a bore, or of a slot whose end leans)
                                     if (rr > far && q.DistanceTo(all.Center) < reach + 1 && Foot(from, q) is { } foot && met.MinBy(m => m.Place.DistanceTo(q)).Place is var edge
                                         && !walls.Exists(w => !met.Exists(m => ReferenceEquals(m.Wall, w)) && (w.Before(foot) * w.Beyond(q) <= 0 || w.Before(edge) * w.Beyond(q) <= 0))
-                                        && !Leaves(q) && Wrong(q, hollow, other) is { } why)
+                                        && Wrong(q, hollow, other) is { } why && !Leaves(q))
                                     {
                                         return why;
                                     }
