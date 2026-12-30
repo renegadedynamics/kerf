@@ -68,8 +68,8 @@ internal static partial class FilletLimits
     /// <param name="Narrow">The first chamfer a face is too narrow for, with the most that fits; null where all have room.</param>
     /// <param name="Walls">The edges whose chamfer passes through a flat wall between the face beside it and an opening in the other.</param>
     /// <param name="Length">The longest length asked.</param>
-    /// <param name="Opening">Whether all have room, but one goes over an opening through the side at an end of its edge.</param>
-    internal sealed record FaceRoom(Narrow? Narrow, Edge[] Walls, double Length, bool Opening = false);
+    /// <param name="Openings">Where all have room, but one reaches an opening through the side at an end of its edge: the walls of those openings beside the face; else null.</param>
+    internal sealed record FaceRoom(Narrow? Narrow, Edge[] Walls, double Length, Face[]? Openings = null);
 
     /// <summary>Whether the faces beside the chamfers' edges have room; null where they have, or where this can't tell: an edge that is
     /// neither straight nor a circle, or a face that is no plane, cylinder or cone beside it.</summary>
@@ -86,8 +86,8 @@ internal static partial class FilletLimits
             Edge[] walls = [.. strips.Where(static s => s.ThroughWall()).SelectMany(static s => s.Chart.Edges)];
             if (strips.Count == 0 || FirstOut(strips, static s => s.Asked, slack: true) is not { } found)
             {
-                bool opening = strips.Exists(static s => s.OverOpening);
-                return walls.Length == 0 && !opening ? null : new FaceRoom(null, walls, strips.Max(static s => s.Asked), opening);
+                Face[] openings = [.. strips.SelectMany(static s => s.Openings())];
+                return walls.Length + openings.Length == 0 ? null : new FaceRoom(null, walls, strips.Max(static s => s.Asked), openings.Length == 0 ? null : openings);
             }
             FaceStrip strip = found.Strip;
             double asked = strip.Asked;
@@ -690,6 +690,9 @@ internal static partial class FilletLimits
 
         public Over Turn => _over ??= Ask();
 
+        /// <summary>The faces across the edge.</summary>
+        public IEnumerable<Face> Beyond() => neighbours.Faces(Edge).Where(f => !f.IsSame(face));
+
         /// <summary>Whether over this edge there's an opening's flat wall, back to back with a face of this normal.</summary>
         public bool Backs(in Direction3D normal, bool open)
         {
@@ -1269,8 +1272,12 @@ internal static partial class FilletLimits
             }
         }
 
-        /// <summary>Whether the chamfer reaches an opening through the side at an end of the edge, its contact over the opening or past it.</summary>
-        public bool OverOpening => Enumerable.Range(0, _bounds.Count).Any(b => _open[b] && Path(b).Min(static p => p.Depth) < Chart.DepthOf(Asked - Tolerance));
+        /// <summary>The walls beside the face of the openings through the side at an end of the edge, where the chamfer reaches one, its contact over it or past it; else none.</summary>
+        public IEnumerable<Face> Openings()
+        {
+            int[] open = [.. Enumerable.Range(0, _bounds.Count).Where(b => _open[b])];
+            return open.Any(b => Path(b).Min(static p => p.Depth) < Chart.DepthOf(Asked - Tolerance)) ? open.SelectMany(b => _bounds[b].Beyond()) : [];
+        }
 
         /// <summary>The lengths at which a corner of the face is where the contact would be.</summary>
         public IEnumerable<double> Depths() =>
