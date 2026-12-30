@@ -1121,6 +1121,43 @@ public class FacesThroughReview6Tests
         Assert.Equal(Volume(Block(by)), Volume(made.Value.Shape), 3);
     }
 
+    // A box-shaped pocket in a round side, leaning along the axis. In a plane across the axis its floor and its two sides are met as two openings, and a place just past
+    // the one side was taken to lie in the part ended by the other: a bore made narrower was refused. And a shaft with a groove drafted wider was, by a place on the side
+    // of it the pocket isn't on. Right in 0.13.1, both. The volumes are of the parts built anew
+    [Fact]
+    public void A_bore_with_a_leaning_pocket_is_made_narrower()
+    {
+        static Shape Part(double bore) => Cut(Cut(Cut(Cylinder(30, 40, new Point3D(0, 0, -20), Direction3D.UnitZ), Cylinder(bore, 40, new Point3D(0, 0, -20), Direction3D.UnitZ)),
+            Cylinder(12.11, 3.62, new Point3D(0, 0, 12.75), Direction3D.UnitZ)), Leaning(6.83, 4.52, 17.68, new Point3D(0, 0, 6.7), 2.2, 0.29));
+        Shape part = Part(10);
+        Face[] bore = [.. On<CylindricalSurface>(part).Where(static f => f.AllVertices().Any(static v => Math.Abs(Math.Sqrt(v.Point.X * v.Point.X + v.Point.Y * v.Point.Y) - 10) < 1e-6 && Math.Abs(Math.Abs(v.Point.Z) - 20) < 1e-6))];
+        Assert.Equal(2, bore.Length);
+        Result<ShapeWithHistory<Shape>> made = part.OffsetFaces(bore, 3.36);
+        Assert.True(made.IsSuccess, made.IsFailure ? made.Error!.Message : "");
+        Assert.Equal(106048.274292, Volume(made.Value.Shape), 3);
+        Assert.Equal(Volume(Part(10 - 3.36)), Volume(made.Value.Shape), 3);
+    }
+
+    [Fact]
+    public void A_shaft_with_a_groove_and_a_leaning_pocket_is_drafted_wider()
+    {
+        Vector3D o = new(Math.Cos(2.71), Math.Sin(2.71), 0);
+        Shape groove = Cut(Cylinder(90, 5.68, new Point3D(0, 0, 9.71), Direction3D.UnitZ), Cylinder(17, 5.68, new Point3D(0, 0, 9.71), Direction3D.UnitZ));
+        Shape part = Cut(Cut(Cylinder(20, 40, new Point3D(0, 0, -20), Direction3D.UnitZ), groove), Leaning(7.74, 11.35, 90, new Point3D(0, 0, -13.83) + o * 13.12, 2.71, 0.16));
+        Face[] side = [.. On<CylindricalSurface>(part).Where(static f => f.AllVertices().Any(static v => Math.Abs(v.Point.X * v.Point.X + v.Point.Y * v.Point.Y - 400) < 1e-3 && Math.Abs(Math.Abs(v.Point.Z) - 20) < 1e-6))];
+        Assert.Equal(2, side.Length);
+        Result<ShapeWithHistory<Shape>> made = part.Draft(side, Direction3D.UnitZ, Angle.FromRadians(Math.Atan(0.23)), new Plane3D(new Point3D(0, 0, 16.92), Direction3D.UnitZ));
+        Assert.True(made.IsSuccess, made.IsFailure ? made.Error!.Message : "");
+        Assert.Equal(68708.4249, Volume(made.Value.Shape), 3);
+    }
+
+    // A box from a place out along an angle round the z axis, rising by lean along it: wide across, long along the axis
+    private static Shape Leaning(double wide, double length, double deep, Point3D at, double angle, double lean)
+    {
+        Vector3D x = new(-Math.Sin(angle), Math.Cos(angle), 0), up = new(new Direction3D(Math.Cos(angle), Math.Sin(angle), lean));
+        return Solid.Box(wide, length, deep, new Frame3D(at - x * (wide / 2) - up.Cross(x) * (length / 2), new Direction3D(up), new Direction3D(x))).Value.Shape;
+    }
+
     private static void PocketedAndGrooved(Vector3D[] ways, double[] at, (double Z, double Slope) low, (double Z, double Slope) high, double deep, double slope, double before, double by, double right, bool mirrored = false)
     {
         double Radius(double z) => 20 + slope * z;

@@ -2675,6 +2675,7 @@ internal static class MovedThrough
                         ? along.Normalized() * (along.Dot(new Vector3D(origin + axis * z, place)) * (goal - was) < 0 ? -1 : 1) : null;
                     var hollow = new List<(Wall[] Walls, Func<Point3D, bool> Ahead)>();
                     var other = new List<(Wall[] Walls, Func<Point3D, bool> Ahead)>();
+                    var ends = new List<(Wall[] Walls, Point3D[] Places)>();
                     for (int i = 0; i < met.Count; i++)
                     {
                         (double At, Wall Wall, bool Up, Point3D Place) one = met[i], next = met[(i + 1) % met.Count];
@@ -2695,11 +2696,26 @@ internal static class MovedThrough
                         // (the planes of a slot's two walls hold places behind its mouth as well, on the far side of the bar: only what lies ahead of it is in it)
                         Wall[] gap = sole ? [one.Wall] : [one.Wall, next.Wall];
                         Vector3D mouth = new(origin + axis * z, On(one.At + wide / 2, 1, z));
-                        Vector3D? a = Way(one.Wall, one.Place), b = Way(next.Wall, next.Place);
+                        // (a floor or ceiling, which lies more across the axis than along it, says nothing of that: along it the plane runs sideways out of the opening)
+                        bool Level(Wall w) => w.Now is PlaneSurface && Math.Abs(axis.Dot(Along(w.Now))) > 0.7;
+                        Vector3D? a = Level(one.Wall) ? null : Way(one.Wall, one.Place), b = Level(next.Wall) ? null : Way(next.Wall, next.Place);
+                        ends.Add((gap, [one.Place, next.Place]));
                         (gap.All(w => w.Ahead * sign < 0) ? hollow : other).Add((gap, sole && (one.Wall.Now is PlaneSurface || Along(one.Wall.Now).Cross(axis).Magnitude < 0.5) ? static _ => true
                             : p => a is null && b is null ? new Vector3D(origin + axis * z, p).Dot(mouth) > 0
                                 : a is { } along && Within(new Vector3D(one.Place, p).Dot(along), one.Place, along) || b is { } beside && Within(new Vector3D(next.Place, p).Dot(beside), next.Place, beside)));
                     }
+                    // (the floor of a pocket that leans along the axis crosses the plane between its two sides: one opening, met as two, each of them ended by the other's walls
+                    // too. A place just past the one side was taken to be in the other's part, and six of 219 ordinary parts right in 0.13.1 were refused, review 9)
+                    var joined = new List<(Wall[] Walls, Func<Point3D, bool> Ahead)>();
+                    for (int i = 0; i < hollow.Count; i++)
+                    {
+                        (Wall[] its, Func<Point3D, bool> ahead) = hollow[i];
+                        Point3D[] places = ends.First(e => ReferenceEquals(e.Walls, its)).Places;
+                        Wall[] more = [.. ends.Where(e => !ReferenceEquals(e.Walls, its) && e.Walls.Any(its.Contains)
+                                                          && e.Walls.Concat(its).All(w => places.Concat(e.Places).All(p => w.Before(p) > -off))).SelectMany(static e => e.Walls).Except(its).Distinct()];
+                        joined.Add(([.. its, .. more], ahead));
+                    }
+                    hollow = joined;
                     bool Within(double t, Point3D place, Vector3D along) => t > 0 && (goal > was || t < Far(place, along) + 40 * off);
                     // (to the new circle; in a bore a wall that passes it by, to the bore's far side)
                     double Far(Point3D place, Vector3D along)

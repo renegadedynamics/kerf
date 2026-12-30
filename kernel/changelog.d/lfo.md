@@ -78,3 +78,4 @@
 - **`OffsetFaces` and `Draft` refuse a side with a pocket that opens into a groove or another pocket beside it, where one comes out past the
   other's far wall in what the side adds** (decision 88309): the pocket was ended at the groove and the part past it filled, or a wedge past
   its own wall was cut out there, and nothing was said. 0.13.1 refused most of these. To be made right in 0.15.0.
+- **A bore or shaft with a box-shaped pocket that leans along its axis is moved and drafted again** (decision 88309): it was refused, where 0.13.1 makes it.
