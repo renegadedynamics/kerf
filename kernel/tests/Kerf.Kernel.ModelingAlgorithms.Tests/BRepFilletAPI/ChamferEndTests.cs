@@ -4,6 +4,7 @@ using Kerf.Booleans;
 using Kerf.Construction;
 using Kerf.Engine.Construction.Api;
 using Kerf.Engine.Topology;
+using Kerf.Engine.Topology.Adaptors;
 using Kerf.Fillets;
 using Kerf.Geometry;
 using Kerf.Measurement;
@@ -247,6 +248,150 @@ public class ChamferEndTests
                 Assert.Equal(expected, Changed(body, body.Chamfer([EdgeAt(body, at, end)], 1)), 1e-6);
             }
         }
+    }
+
+    /// <summary>
+    /// The foot of a boss cut flush with a bar's end, touching the bar's side at the corner: the wall's plane meets the chamfer's line on
+    /// the floor at the foot's other end alone, and doesn't stop it at this one. A step beyond that end changes nothing.
+    /// </summary>
+    [Theory]
+    [InlineData(8, 0, false)]
+    [InlineData(8, 90, false)]
+    [InlineData(8, 100, false)]
+    [InlineData(8, 180, false)]
+    [InlineData(5, 0, false)]
+    [InlineData(5, 250, false)]
+    [InlineData(6, 45, false)]
+    [InlineData(8, 0, true)]
+    [InlineData(8, 90, true)]
+    public void A_wall_met_at_the_edges_other_end_doesnt_stop_the_chamfer(double radius, double seam, bool step)
+    {
+        Shape Box(double y0, double x1, double y1, double z1) => Solid.Box(new Point3D(0, y0, 0), new Point3D(x1, y1, z1)).Value.Shape;
+        double stepAt = (2 * radius) + 4, turn = seam * Math.PI / 180;
+        Shape bar = step ? Fused(Box(0, 40, stepAt, 10), Box(stepAt, 60, 30, 10)) : Box(0, 40, 22, 10);
+        Shape rod = Solid.Cylinder(radius, 16, new Frame3D(new Point3D(40, radius, 0), Direction3D.UnitZ, new Direction3D(Math.Cos(turn), Math.Sin(turn), 0))).Value.Shape;
+        Shape body = Fused(bar, Shared(rod, Box(0, 40, 30, 16)));
+        // In two pieces where the rod's seam is on the bar
+        Edge[] foot = [.. body.AllEdges().Where(e => new EdgeCurveAdaptor(e) is var c && c.GetType() == CurveKind.Circle && Math.Abs(c.Circle().Origin.Z - 10) < 1e-6)];
+        Face floor = body.AllFaces().Single(f => f.AllEdges().Any(e => e.IsSame(foot[0])) && f.AllVertices().All(v => Math.Abs(v.Point.Z - 10) < 1e-6));
+        foreach ((double on, double up) in new[] { (2.0, 3.0), (3, 2), (0.7, 1.1), (2, 2) })
+        {
+            // Each ring of the strip on the floor: the quarter over the bar, and what is left of the other before the side
+            double expected = 0;
+            const int N = 4000;
+            for (int i = 0; i < N; i++)
+            {
+                double s = (i + 0.5) / N, r = radius + (on * s * s);
+                expected += up * (1 - (s * s)) * r * ((Math.PI / 2) + Math.Asin(radius / r)) * 2 * on * s / N;
+            }
+            Assert.Equal(expected, Changed(body, body.Chamfer([.. foot.Select(e => EdgeChamfer.Distances(e, on, up, floor))])), 1e-3);
+        }
+    }
+
+    /// <summary>
+    /// The same foot where the bar steps out just where the foot ends, so that the step's edge runs straight on from it. Two walls meet the
+    /// foot there, the ends of the boss and the bar in one plane, square to it, and the step's side, along it: the facing one, the first, ends
+    /// the chamfer (decision 87801), however far the step goes out. The end may lean, bar and boss together.
+    /// </summary>
+    [Theory]
+    [InlineData(1, 0)]
+    [InlineData(3, 0)]
+    [InlineData(20, 0)]
+    [InlineData(20, -0.3)]
+    public void A_foot_that_a_steps_edge_runs_straight_on_from_ends_at_the_facing_wall(double outBy, double lean)
+    {
+        const double R = 8, Flat = 10;
+        double End(double z) => 40 + (lean * (z - Flat));
+        Shape bar = Fused(AlongY(0, 2 * R, (0, 0), (End(0), 0), (End(Flat), Flat), (0, Flat)), Solid.Box(new Point3D(0, 2 * R, 0), new Point3D(40 + outBy, 30, Flat)).Value.Shape);
+        Shape rod = Solid.Cylinder(R, 16, new Frame3D(new Point3D(40, R, 0), Direction3D.UnitZ)).Value.Shape;
+        Shape body = Fused(bar, Shared(rod, AlongY(-1, 30, (0, 0), (End(0), 0), (End(16), 16), (0, 16))));
+        Edge foot = body.AllEdges().Single(e => new EdgeCurveAdaptor(e) is var c && c.GetType() == CurveKind.Circle && Math.Abs(c.Circle().Origin.Z - Flat) < 1e-6);
+        Face floor = body.AllFaces().Single(f => f.AllEdges().Any(e => e.IsSame(foot)) && f.AllVertices().All(v => Math.Abs(v.Point.Z - Flat) < 1e-6));
+        foreach ((double on, double up) in new[] { (2.0, 3.0), (3, 2), (0.7, 1.1) })
+        {
+            // The strip over the flat, short of the end's plane at each height
+            double expected = 0;
+            const int N = 1000;
+            for (int i = 0; i < N; i++)
+            {
+                double s = (i + 0.5) / N, r = R + (on * s * s), top = up * (1 - (s * s));
+                for (int j = 0; j < 20; j++)
+                {
+                    double past = Math.Asin(lean * top * (j + 0.5) / 20 / r); // how far round from the centre's line the plane is at this height
+                    expected += top / 20 * r * ((Math.PI / 2) + past + Math.Min((Math.PI / 2) + past, Math.Asin(R / r))) * 2 * on * s / N;
+                }
+            }
+            Assert.Equal(expected, Changed(body, body.Chamfer([EdgeChamfer.Distances(foot, on, up, floor)])), 2e-3);
+        }
+    }
+
+    /// <summary>
+    /// A foot that starts at the corner of a bar's side and its rounded end, flush with both: the end's whole cylinder is met by the
+    /// chamfer's line on the floor further along, where there is no wall, and doesn't stop it there. A rib right across the bar, and a boss.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_rounded_end_met_again_further_along_doesnt_stop_the_chamfer(bool boss)
+    {
+        const double Round = 12, R = 8, Flat = 10;
+        double turn = 25 * Math.PI / 180, c = Math.Cos(turn), q = Math.Sin(turn);
+        Shape Bar(double height) => Fused(Solid.Box(new Point3D(-60, 0, 0), new Point3D(40 - Round, 30, height)).Value.Shape,
+            Shared(Solid.Cylinder(Round, height, new Frame3D(new Point3D(40 - Round, 0, 0), Direction3D.UnitZ, new Direction3D(-1, 0, 0))).Value.Shape,
+                   Solid.Box(new Point3D(-60, 0, 0), new Point3D(60, 30, height)).Value.Shape));
+        Shape upright = boss ? Solid.Cylinder(R, 20, new Frame3D(new Point3D(40, R, Flat), Direction3D.UnitZ)).Value.Shape
+            : Along(new Vector3D(0, 0, 20), new Point3D(40, 0, Flat), new(40 - (150 * c), 150 * q, Flat), new(40 - (150 * c) + (300 * q), (150 * q) + (300 * c), Flat), new(40 + (300 * q), 300 * c, Flat));
+        Shape body = Fused(Bar(Flat), Shared(Bar(16), upright));
+        Edge foot = body.AllEdges().Single(e => e.AllVertices() is { Length: 2 } ends && ends.Any(v => v.Point.DistanceTo(new Point3D(40, 0, Flat)) < 1e-6) && ends.All(v => Math.Abs(v.Point.Z - Flat) < 1e-6
+            && Math.Abs(boss ? v.Point.DistanceTo(new Point3D(40, R, Flat)) - R : ((v.Point.X - 40) * q) + (v.Point.Y * c)) < 1e-6));
+        Face floor = body.AllFaces().Single(f => f.AllEdges().Any(e => e.IsSame(foot)) && f.AllVertices().All(v => Math.Abs(v.Point.Z - Flat) < 1e-6));
+        foreach ((double on, double up) in new[] { (2.0, 3.0), (3, 2), (0.7, 1.1) })
+        {
+            double expected = on * up / 2 * 30 / q; // the rib's: every line of the strip goes from side to side
+            if (boss)
+            {
+                expected = 0;
+                const int N = 2000;
+                for (int i = 0; i < N; i++)
+                {
+                    double s = (i + 0.5) / N, r = R + (on * s * s), within = 0, past = 1.2;
+                    for (int j = 0; j < 50; j++) // where the ring leaves the rounded end
+                    {
+                        double at = (within + past) / 2, x = Round - (r * Math.Cos(at)), y = R + (r * Math.Sin(at));
+                        (within, past) = (x * x) + (y * y) < Round * Round ? (at, past) : (within, at);
+                    }
+                    expected += up * (1 - (s * s)) * r * (Math.Asin(R / r) + within) * 2 * on * s / N;
+                }
+            }
+            Assert.Equal(expected, Changed(body, body.Chamfer([EdgeChamfer.Distances(foot, on, up, floor)])), 1e-3);
+        }
+    }
+
+    /// <summary>
+    /// A post thinner than the chamfer's line on the front runs on, over a corner of a slab whose end slopes out: that line ends past the post's
+    /// far side, so outside its cylinder again, and the chamfer still stops where the line first comes to the post.
+    /// </summary>
+    [Theory]
+    [InlineData(1, 45, 2, 0.7, 1.1)]
+    [InlineData(2, 60, 1, 1.1, 1.5)]
+    [InlineData(3, 60, 2, 2, 2)]
+    [InlineData(3, 60, 2, 2, 3)]
+    [InlineData(5, 65, 2, 2, 3)]
+    public void A_post_the_chamfers_line_runs_right_through_stops_it(double radius, double turn, double slope, double on, double down)
+    {
+        double cx = 40 + (radius * Math.Cos(turn * Math.PI / 180)), cy = radius * Math.Sin(turn * Math.PI / 180);
+        Shape post = Solid.Cylinder(radius, 8, new Frame3D(new Point3D(cx, cy, 10), Direction3D.UnitZ)).Value.Shape;
+        Shape body = Fused(AlongY(0, 30, (0, 0), (40 + (10 * slope), 0), (40, 10), (0, 10)), post);
+        Edge edge = EdgeAt(body, new Point3D(0, 0, 10), new Point3D(40, 0, 10));
+        Face top = body.AllFaces().Single(f => f.AllEdges().Any(e => e.IsSame(edge)) && f.AllVertices().All(v => Math.Abs(v.Point.Z - 10) < 1e-6));
+        double expected = 0;
+        const int N = 2000;
+        for (int i = 0; i < N; i++)
+        {
+            double y = on * (i + 0.5) / N; // each line along the edge ends where it comes to the post's cylinder
+            expected += on / N * down * (1 - (y / on)) * (cx - Math.Sqrt((radius * radius) - ((y - cy) * (y - cy))));
+        }
+        Assert.Equal(-expected, Changed(body, body.Chamfer([EdgeChamfer.Distances(edge, on, down, top)])), 2e-3);
     }
 
     [Fact]
