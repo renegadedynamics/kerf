@@ -4,6 +4,7 @@ using System.Globalization;
 using Kerf.Booleans;
 using Kerf.Construction;
 using Kerf.Engine.Foundation;
+using Kerf.Engine.Topology.Adaptors;
 using Kerf.Fillets;
 using Kerf.Geometry;
 using Kerf.Measurement;
@@ -621,6 +622,36 @@ public class ChamferNarrowTests
         Assert.Contains(string.Create(CultureInfo.InvariantCulture, $"the most that fits is {land:G12}, "), said, StringComparison.Ordinal);
         Assert.Contains(string.Create(CultureInfo.InvariantCulture, $"runs out from (40, {half + 8:G12}, 10) to "), said, StringComparison.Ordinal);
         Assert.Contains("ChamferOptions.NarrowFaces = Continue builds it", said, StringComparison.Ordinal);
+    }
+
+    // A post at the end of a pocket 30 long and 10 deep, or of a channel, cut flush with the end: its foot, on the floor, is an inside edge, and beside it the floor is narrower than the
+    // chamfer, ending at the pocket's side. What stands there stops no chamfer that adds: 0.13.1 built these, and with Continue they go on over it. The first four by the section
+    // integrated round the post; the rounded pockets' by the same integral over the drawing, its crossings worked out exactly
+    [Theory]
+    [InlineData(false, 16, 0, 8, 7, 0, 2, 45.97221, 1.0)]
+    [InlineData(false, 16, 0, 8, 7, 0, 4, 173.21468, 1.0)]
+    [InlineData(true, 16, 0, 8, 7, 0, 4, 173.21468, 1.0)]
+    [InlineData(false, 30, 0, 8, 7, 0, 4, 191.32710, 1.0)]
+    [InlineData(false, 30, 4, 7, 7, 0, 2, 41.24765, 1.0622577483)]
+    [InlineData(false, 30, 4, 7, 7, 0, 4, 171.36289, 1.0622577483)]
+    [InlineData(false, 30, 4, 6, 6, 90, 2, 35.28771, 1.2111025509)]
+    [InlineData(false, 30, 4, 6, 6, 90, 4, 148.14384, 1.2111025509)]
+    [InlineData(false, 16, 0, 8, 5, 0, 2, 35.60472, null)]
+    [InlineData(false, 16, 0, 8, 5, 0, 4, 156.97516, 3.0)]
+    public void The_foot_of_a_post_beside_a_pockets_side_goes_on_over_it(bool channel, double width, double corner, double y, double radius, double seam, double d, double taken, double? most)
+    {
+        Shape room = Block(0, 0, 5, 30, width, 16), past = channel ? Block(-9, 0, 5, 39, width, 16) : room;
+        if (corner > 0)
+        {
+            room = past = room.Fillet([.. room.AllEdges().Where(static e => Math.Abs(e.AllVertices()[0].Point.Z - e.AllVertices()[^1].Point.Z) > 1)], corner).Value.Shape;
+        }
+        double turn = seam * Math.PI / 180;
+        Shape post = Solid.Cylinder(radius, 10, new Frame3D(new Point3D(0, y, 5), new Direction3D(0, 0, 1), new Direction3D(Math.Cos(turn), Math.Sin(turn), 0))).Value.Shape.Intersect(room).Value.Shape;
+        Shape part = Block(channel ? 0 : -8, -8, 0, channel ? 30 : 38, width + 8, 15).Cut(past).Value.Shape.Fuse(post).Value.Shape;
+        Edge[] foot = [.. part.AllEdges().Where(e => new EdgeCurveAdaptor(e) is var curve && curve.GetType() == CurveKind.Circle && Math.Abs(curve.Circle().Radius - radius) < 1e-9
+            && e.AllVertices().All(static v => Math.Abs(v.Point.Z - 5) < 1e-9))];
+        Assert.NotEmpty(foot);
+        Judged(o => part.Chamfer(foot, d, o), most, part.IntegrateVolume().Value + taken, 1e-4);
     }
 
     // An inside edge that is straight does fail there, so it has run out as an outer one: a wall along a triangle's side, its foot in pieces

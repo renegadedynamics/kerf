@@ -1917,7 +1917,8 @@ Result<Part> past = Chamfer(bar, [top], 6, options: new ChamferOptions { NarrowF
 ```
 
 With `Continue` the chamfer is its own plane as if the face went on, cut where the part is. Where the face ends at a concave edge
-within the chamfer's reach, as a pocket's wall at its floor or a top against a wall, it's refused either way, and so is one that would take the whole of the
+within the chamfer's reach, as a pocket's wall at its floor or a top against a wall, an outside edge's chamfer is refused either way (an inside edge's, as round a
+post's foot beside a pocket's wall, goes on over what stands there), and so is one that would take the whole of the
 part's end or open a closed space inside the part. Kerf doesn't judge the room along an edge
 that is neither straight nor circular, on a face that isn't flat, cylindrical or conical, past a seam where the face carries on smoothly as another, or for `ChamferMode`s other than `ByDistances`: such a chamfer may
 still be built past a face's end.

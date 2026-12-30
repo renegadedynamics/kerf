@@ -17,7 +17,7 @@
   seam that a face carries on smoothly over (decision 89621).
 - **A slot or a hole that breaks out through the end of the part beside the edge** runs the face out too, but where a hole's side turns away from the edge by 45 degrees or more there.
 - **With `Continue`, chamfers of two lengths that meet, on ends that lean and on faces shared by two of them go on past a face's end too**, which were refused.
-- **Past a face that ends at a concave edge within its reach a chamfer is refused whatever the option says**, with the most that fits. 0.13.1 built these, cut off at
+- **Past a face that ends at a concave edge within its reach an outside edge's chamfer is refused whatever the option says**, with the most that fits. 0.13.1 built these, cut off at
   the plane of what stands there, and 0.14.0 doesn't: along a top that narrows towards a wall at its far edge (8 to 2, chamfered 3 or 6); OCCT's `chamfer` A5, down an
   upright edge whose foot stands beside the slope of an earlier chamfer; down a pocket's wall past a floor that slopes (5 deep to 8, chamfered 7), all three without a word;
   and, with `fillet.past-face-end`, past a floor that steps, or against a block at the edge's end. Chamfer first and add the wall, the
