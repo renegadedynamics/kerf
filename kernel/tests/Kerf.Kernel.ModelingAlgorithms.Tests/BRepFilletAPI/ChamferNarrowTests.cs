@@ -868,6 +868,27 @@ public class ChamferNarrowTests
         Assert.DoesNotContain("runs out from", said, StringComparison.Ordinal);
     }
 
+    // A hole beside the edge's end that opens through the next side: a hair under the most that fits, 1.0042, the chamfer isn't valid, so no size is said, but where the top runs out,
+    // over what, and that it can be built on past that. Volume as from 0.13.1
+    [Fact]
+    public void Where_no_size_is_known_a_refusal_says_where_the_face_runs_out_and_over_what()
+    {
+        Shape part = Face.FromWire(Wire.Polygon([new(0, 0, 0), new(23.333, 0, 0), new(35, 20.207, 0), new(23.333, 40.415, 0), new(0, 40.415, 0), new(-11.667, 20.207, 0)], closed: true).Value,
+                                   planarOnly: true).Value.Extrude(new Vector3D(0, 0, 20)).Value.Shape.Cut(Bore(23.5, 4.3, 3.3)).Value.Shape;
+        Edge edge = Near(part, 23.333 / 2, 0, 20);
+        Result<ShapeWithHistory<Shape>> made = part.Chamfer([edge], 2);
+        Assert.Equal(FilletDiagnostics.TooLarge, made.Error?.Code);
+        Assert.False(made.Error!.TryGetValue(DiagnosticValue.Limit, out double _));
+        Assert.False(made.Error.TryGetValue(DiagnosticValue.Bound, out double _));
+        Assert.Contains("the flat face facing (0, 0, 1) runs out from (21.1336, 0, 20) to (23.333, 0, 20)", made.Error.Message, StringComparison.Ordinal);
+        Assert.Contains("There the chamfer leaves that face over the edge at (", made.Error.Message, StringComparison.Ordinal);
+        Assert.Contains("beside the round face of radius 3.3", made.Error.Message, StringComparison.Ordinal);
+        Assert.Contains("ChamferOptions.NarrowFaces = Continue builds it", made.Error.Message, StringComparison.Ordinal);
+        Result<ShapeWithHistory<Shape>> on = part.Chamfer([edge], 2, GoOn);
+        Assert.True(on.IsSuccess, on.Error?.Message);
+        Assert.Equal(47.245577, part.IntegrateVolume().Value - on.Value.Shape.IntegrateVolume().Value, 1e-5);
+    }
+
     // A shaft with a slot for a key, its rim chamfered past its radius: at a hair under 5.5 the chamfer fails, after a time
     [Fact]
     public void A_refusal_doesnt_wait_for_a_long_failure()

@@ -61,7 +61,8 @@ internal static partial class FilletLimits
     /// <param name="Tolerance">The face's and the edge's.</param>
     /// <param name="AllRound">Whether it runs out all the way round a closed edge.</param>
     /// <param name="PocketDepth">Whether the most that fits is the depth of the pocket whose rim the edge is on.</param>
-    internal sealed record Narrow(Edge Edge, Face Face, int Spec, double Length, double Limit, Point3D From, Point3D To, Edge? Opposite, string What, bool Walled, double PerDistance, bool OnReference, bool Both, double Tolerance, bool AllRound, bool PocketDepth);
+    /// <param name="Over">The edge of the face that the contact leaves it over, as said where no size is; null where it isn't one, as all the way round.</param>
+    internal sealed record Narrow(Edge Edge, Face Face, int Spec, double Length, double Limit, Point3D From, Point3D To, Edge? Opposite, string What, bool Walled, double PerDistance, bool OnReference, bool Both, double Tolerance, bool AllRound, bool PocketDepth, string? Over);
 
     /// <summary>What the faces beside a chamfer's edges have room for.</summary>
     /// <param name="Narrow">The first chamfer a face is too narrow for, with the most that fits; null where all have room.</param>
@@ -101,13 +102,22 @@ internal static partial class FilletLimits
             limit = strip.PerDistance != 0 ? limit / strip.PerDistance : limit;
             var narrow = new Narrow(strip.Chart.EdgeAt((found.From + found.To) / 2), strip.Face, strip.Spec, asked, limit, strip.Chart.OnEdge(found.From), strip.Chart.OnEdge(found.To),
                                     found.Opposite?.Chart.Edge, FaceSaid(neighbours, strip.Face), found.Walled, strip.PerDistance, strip.OnReference, found.Opposite is null && strips.Any(s => RunsOutBeside(s, found)), strip.Tolerance,
-                                    strip.Chart.Closed && found.To - found.From >= strip.Chart.Length - strip.Tolerance, found.Walled && strip.PerDistance == 0 && IsPocketDepth(neighbours, strip, limit));
+                                    strip.Chart.Closed && found.To - found.From >= strip.Chart.Length - strip.Tolerance, found.Walled && strip.PerDistance == 0 && IsPocketDepth(neighbours, strip, limit),
+                                    found.Opposite is null && strip.LeavesOver(found.From, found.To) is { } over ? OverSaid(neighbours, strip.Face, over) : null);
             return new FaceRoom(narrow, walls, strips.Max(static s => s.Asked));
         }
         catch (Exception e) when (ExpectedFailures.Is(e) || Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e))
         {
             return null; // nothing is known of the faces then, and the chamfer goes on as it did
         }
+    }
+
+    // The edge a contact leaves its face over, with the face beyond it
+    private static string OverSaid(Neighbours neighbours, Face face, Edge over)
+    {
+        Face beyond = neighbours.Faces(over).FirstOrDefault(f => !f.IsSame(face));
+        bool named = !beyond.IsDefault && (neighbours.Normal(beyond) is not null || new FaceSurfaceAdaptor(beyond).GetType() is SurfaceKind.Cylinder or SurfaceKind.Cone);
+        return $"{Edges([over])}{(named ? $", beside {FaceSaid(neighbours, beyond)}" : "")}";
     }
 
     // Whether the size is how deep a pocket's flat floor lies under the flat face its rim is in: the edge is in the rim, inside that face, and the wall beside it stands on the floor
@@ -231,6 +241,7 @@ internal static partial class FilletLimits
                 MostSaid.BoundOfOther => $"a face beside the edge is too narrow for it. No more than {most:G12} fits, for another reason, and that may not build.",
                 _ => "a face beside the edge is too narrow for it.",
             } + $"{own} {Where(narrow)} "
+            + (said == MostSaid.None && narrow.Over is { } over ? $"There the chamfer leaves that face over {over}. " : "")
             + (past == PastFace.MeetsWhatStands ? $"{nameof(ChamferOptions)}.{nameof(ChamferOptions.NarrowFaces)} doesn't help here: a chamfer isn't built past a concave edge." : past == PastFace.OpensSpace ? "Past it the chamfer would open a closed space inside the part, and isn't built."
                 : $"{nameof(ChamferOptions)}.{nameof(ChamferOptions.NarrowFaces)} = {nameof(NarrowFaceChamfer.Continue)} builds it as if the face went on, where it can."))
             .WithShapes(at);
@@ -1258,6 +1269,19 @@ internal static partial class FilletLimits
             double gone = off.Sum(static s => s.To - s.From), counted = InRun && !Chart.IsStraight ? off.Where(static s => !s.Hole).Sum(static s => s.To - s.From) : gone;
             count = count with { Off = gone * scale, From = off[0].From, To = off[^1].To, Walled = off.Any(static s => s.Walled) };
             return counted > ((whole - ended) / 2) + Tolerance ? (off[0].From, off[^1].To, off.Any(static s => s.Walled)) : null;
+        }
+
+        /// <summary>The edge of the face the contact leaves it over, where it runs out from here to there: at the first end of that which isn't the chamfered edge's own.</summary>
+        public Edge? LeavesOver(double from, double to)
+        {
+            double hair = 1e-6 * (to - from);
+            if (Asked > Chart.Deepest || hair <= 0)
+            {
+                return null;
+            }
+            double place = from > hair ? from + hair : to < Chart.Length - hair ? to - hair : (from + to) / 2;
+            Between([.. Enumerable.Range(0, _bounds.Count).Where(b => !_clear[b])], place, Chart.DepthOf(Asked), out int exit);
+            return exit < 0 ? null : _bounds[exit].Edge;
         }
 
         // How long the contact is for each unit of the edge: beside an arc in a flat face it's shorter or longer
