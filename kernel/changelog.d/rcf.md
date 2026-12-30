@@ -66,4 +66,8 @@
   result has the warning `fillet.corner-patched` with how far off it is: about 0.0001 of the radius on the blade reported.
 - **Fixed: a fillet or chamfer that fails at a corner says which corner and why** (decision 95902). The message could be
   "on 0 of 8 edges (error: )", or name a seam that had nothing to do with it.
+- **Results change: a fillet whose corner of three edges can't be made exactly builds where its patch is within a tenth of the radius**
+  (decision 95903), with the warning `fillet.corner-patched` saying how far off it is, as corners of four edges or more did. It was refused past a
+  twentieth. The root of a lofted post on a slab tilted by 15 degrees now builds, as in 0.13.1, which said nothing. Where anything exact can be
+  built, it still is. A refusal for such a corner no longer advises a smaller radius where that can't help.
 - **Fixed: a round's end that nothing closes is refused with its place** (decision 95904). It was `engine.program-error`, "the operation failed".

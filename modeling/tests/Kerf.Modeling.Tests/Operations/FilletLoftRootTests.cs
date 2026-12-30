@@ -111,6 +111,75 @@ public class FilletLoftRootTests
         Assert.Contains(made.Diagnostics, static d => d.Code == FilletDiagnostics.CornerPatched);
     }
 
+    // A post 16 by 10, or a hole, lofted straight through or onto a slab 8 thick or a drum of radius 20 that leans
+    private static (Part Part, Edge[] Root) Leaning(string host, double x, double y, bool hole)
+    {
+        bool slab = host == "slab";
+        Part on = slab ? (Part)(Turned(x, y, 0) * new Box(60, 60, 8)) : (Part)(Turned(90 + x, y, 0) * new Cylinder(20, 60));
+        double from = hole ? -10 : slab ? 0 : 12, to = hole ? 30 : from + 40;
+        Part body = Loft(new[] { from, to }.Select(static z => (Sketch)(Placement.Translation(0, 0, z) * new Rectangle(16, 10))).ToArray()).Value.Part;
+        Part part = (Part)(hole ? on - body : on + body);
+        Edge[] root = [.. Root(part, on, body).Where(static e => e.PositionAt(0.5).Z > 0)];
+        Assert.Equal(4, root.Length);
+        return (part, root);
+    }
+
+    // Each corner is a patch that a ball rolling about the post's upright edge would leave elsewhere, by 0.02 to 0.06 of the radius (decision
+    // 95903): built as 0.13.1 built it, and said. `off` is the most, by points of every patch
+    [Theory]
+    [InlineData("slab", 0, 15, false, 0.25, 0.7620789, 0.055)]
+    [InlineData("slab", 0, 15, false, 1.0, 12.45184, 0.055)]
+    [InlineData("drum", 15, 20, false, 1.0, 9.2756, 0.034)]
+    [InlineData("drum", 15, 20, false, 2.0, 36.89397, 0.041)]
+    [InlineData("slab", 0, 15, true, 1.0, -12.46088, 0.055)]
+    public void A_corner_up_to_a_tenth_of_the_radius_off_is_built_and_said(string host, double x, double y, bool hole, double radius, double changes, double off)
+    {
+        (Part part, Edge[] root) = Leaning(host, x, y, hole);
+        Result<Part> made = Fillet(part, root, radius);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.True(made.Value.IsValid);
+        Assert.Equal(changes, made.Value.Volume - part.Volume, 1e-4 * radius * radius);
+        Diagnostic[] said = [.. made.Diagnostics.Where(static d => d.Code == FilletDiagnostics.CornerPatched)];
+        Assert.NotEmpty(said);
+        Assert.All(said, static d => Assert.Contains("where 3 edges meet and 2 of them are rounded, isn't held to the radius: it is filled with a smooth patch, which is about ", d.Message));
+        double most = said.Max(d => d.TryGetValue("off", out double o) ? o : double.NaN);
+        Assert.InRange(most / radius, 0.9 * off, 1.1 * off);
+    }
+
+    // By the ball's normals the patch is 0.13 of the radius off, and as much at any radius
+    [Theory]
+    [InlineData(0.25)]
+    [InlineData(2.0)]
+    public void A_corner_more_than_a_tenth_of_the_radius_off_is_refused_without_advising_a_smaller_one(double radius)
+    {
+        (Part part, Edge[] root) = Leaning("slab", 15, 20, false);
+        Result<Part> made = Fillet(part, root, radius);
+        Assert.Contains("(0.13 of the radius) off what a ball rolling along the edges leaves", made.Error!.Message);
+        Assert.Contains("A smaller radius helps only where the faces there curve", made.Error.Message);
+        Assert.DoesNotContain("try a smaller radius", made.Error.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    // The corner past a tenth is the reason, not one of those that would have been kept
+    [Fact]
+    public void The_reason_is_the_corner_that_is_too_far_off()
+    {
+        (Part part, Edge[] root) = Leaning("drum", 0, 15, true);
+        Assert.Contains("(0.14 of the radius) off", Fillet(part, root, 0.5).Error!.Message);
+    }
+
+    [Fact]
+    public void An_extruded_posts_root_keeps_its_exact_corners()
+    {
+        Part part = (Part)(new Box(60, 60, 8) + Extrude(new Rectangle(16, 10), 40).Value);
+        Edge[] root = [.. part.Edges().Where(static e => Math.Abs(e.PositionAt(0.5).Z - 4) < 1e-9 && Math.Abs(e.PositionAt(0.5).X) < 9 && Math.Abs(e.PositionAt(0.5).Y) < 6)];
+        Assert.Equal(4, root.Length);
+        Result<Part> made = Fillet(part, root, 1);
+        // The section along the edges, and turned about the corners a quarter each: its centroid is 0.2234 from the wall
+        const double section = 1 - Math.PI / 4;
+        Assert.Equal(52 * section + 2 * Math.PI * (5.0 / 6 - Math.PI / 4), made.Value.Volume - part.Volume, 1e-6);
+        Assert.DoesNotContain(made.Diagnostics, static d => d.Code == FilletDiagnostics.CornerPatched);
+    }
+
     // A round's end that nothing closed, though nothing said so: the message was "the operation failed", of a program error (decision 95904)
     [Fact]
     public void A_round_whose_end_nothing_closes_says_where()

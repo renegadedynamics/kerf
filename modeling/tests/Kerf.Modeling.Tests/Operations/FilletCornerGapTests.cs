@@ -261,7 +261,7 @@ public class FilletCornerGapTests
         EdgeFillet Of(int edge, double r) => new((global::Kerf.Topology.Edge)edges[edge], r) { EndRadius = widens == 1 ? null : r * widens };
         var refused = RoundEach(part, tolerance, Of(first, r1), Of(second, r2));
         Assert.False(refused.IsSuccess);
-        Assert.Contains(refused.Diagnostics, d => d.Message.Contains("off what a ball rolling along the edges leaves, and this case can't be built yet: try a smaller radius", StringComparison.Ordinal));
+        Assert.Contains(refused.Diagnostics, d => d.Message.Contains("off what a ball rolling along the edges leaves, and this case can't be built yet. A smaller radius helps only where", StringComparison.Ordinal));
         Assert.True(RoundEach(part, tolerance, Of(first, r1 / 20), Of(second, r2 / 20)).IsSuccess);
     }
 

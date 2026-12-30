@@ -2005,6 +2005,12 @@ another. What can't be built so (a convex edge with a concave one, every edge am
 smooth patch that is only near the round, with the warning `fillet.corner-patched`: it names the corner, and its values
 `off` and `radius` say how far off the patch is. Radii less than 1e-7 apart count as one.
 
+**Where two rounds meet at a corner of three edges that Kerf can't build exactly,** as at the root of a lofted post on a
+tilted slab, the corner is filled with such a patch too, if it is within a tenth of the radius of the round, and the
+result has the same warning. Further off the fillet fails, saying which corner and how far. A smaller radius helps only
+where the faces there curve or a round runs past a face's end: between flat faces the patch is off by the same share of
+any radius. An extruded post on a flat slab has the exact corner.
+
 **Where an outside edge and an inside one end at one corner,** as a bracket's inner corner and the front edge of one of
 its flats, and another edge there is left sharp, the outside edge is blended first and the inside one over it, as two
 calls in that order would. A round runs on along the short edge the outside edge's round leaves on the other face, as that

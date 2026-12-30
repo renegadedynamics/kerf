@@ -697,6 +697,9 @@ internal static partial class FilletLimits
         // Whether that was for a corner of both kinds with an edge left sharp (decision 95102)
         public bool MixedInTurn { get; set; }
 
+        // Refused only for patches near enough to be kept, with a warning, where nothing else builds (decision 95903)
+        public bool NearPatches { get; set; }
+
         // Built flush with an opening, on nothing past it (decision 88715)
         public bool Flush { get; set; }
     }

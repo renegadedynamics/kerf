@@ -21,7 +21,8 @@ namespace Kerf.Engine.Fillets;
 /// <param name="Off">How far the balls that touch the patch are from resting on the faces round the corner: the most.</param>
 /// <param name="Radius">The smallest radius there.</param>
 /// <param name="Refused">Whether the fillet was refused for it.</param>
-internal readonly record struct PatchedCorner(Vertex Corner, int SharpEdges, int Rounds, double Off, double Radius, bool Refused);
+/// <param name="Near">Whether it was refused, but is near enough to be kept and said where nothing better is built (decision 95903).</param>
+internal readonly record struct PatchedCorner(Vertex Corner, int SharpEdges, int Rounds, double Off, double Radius, bool Refused, bool Near = false);
 
 // Kerf (decision 86505): the corners of two rounds that were filled with a patch, checked against the ball. Not a port.
 internal partial class FilletBuilderBase
@@ -41,6 +42,19 @@ internal partial class FilletBuilderBase
     /// The same where the corner should be the mitre: a patch never is one, and between faces that turn little it measures nearer than it is (decision 87309).
     /// </summary>
     private const double PatchForMitre = 1e-4;
+
+    /// <summary>
+    /// How far off a patch at a corner of three edges may be and be kept, with a warning, where nothing better is built (decision 95903).
+    /// </summary>
+    private const double PatchKeptOffBall = 0.1;
+
+    /// <summary>Whether patches at corners of three edges are kept between <see cref="PatchOffBall"/> and <see cref="PatchKeptOffBall"/>, each noted
+    /// for a warning: asked for once everything else has failed (decision 95903).</summary>
+    internal bool KeepsNearPatches { get; set; }
+
+    /// <summary>Whether the last <see cref="Compute"/> was refused for nothing but patches near enough to be kept (decision 95903).</summary>
+    internal bool OnlyNearPatches => _patchesOff.Exists(static p => p.Refused) && _patchesOff.TrueForAll(static p => !p.Refused || p.Near)
+                                     && _badstripes.IsEmpty() && _badvertices.Extent() == _patchesOff.Count(static p => p.Refused);
 
     private readonly List<PatchedCorner> _patchesOff = [];
 
@@ -121,6 +135,7 @@ internal partial class FilletBuilderBase
         bool mended = _miterMended;
         _miterMended = false;
         _patchesOff.Clear();
+        List<Vertex> kept = [];
         for (int j = 1; j <= _vDataMap.Extent(); j++)
         {
             Vertex corner = _vDataMap.FindKey(j);
@@ -192,12 +207,40 @@ internal partial class FilletBuilderBase
             }
             if (worst > PatchOffBall && (_vDataMap[j].Extent() == 2 || new Analyzer(_shapeResult).IsValid()))
             {
-                Refuse(corner, sharp, _vDataMap[j].Extent(), worst * radii.Min(), radii.Min());
+                bool near = worst <= PatchKeptOffBall && RestsAt(corner, _vDataMap[j]) is not null;
+                if (near && KeepsNearPatches)
+                {
+                    kept.Add(corner);
+                }
+                else
+                {
+                    Refuse(corner, sharp, _vDataMap[j].Extent(), worst * radii.Min(), radii.Min(), near);
+                }
             }
             else if (missed && !_patchedPivots.Exists(p => p.IsSame(corner)))
             {
                 // A patch in the mitre's place is said to be there however near it measures, as at a corner of more edges (decision 87309)
                 _patchesOff.Add(new PatchedCorner(corner, sharp, _vDataMap[j].Extent(), worst * radii.Min(), radii.Min(), false));
+            }
+        }
+
+        // Built with such a patch the fillet leaves none unsaid, nor a figure from normals, which say more than the patch is off mostly and now and
+        // then less: each is measured where it lies, those too that the normals pass or that aren't asked above (decision 95903)
+        for (int j = 1; KeepsNearPatches && _done && j <= _vDataMap.Extent(); j++)
+        {
+            Vertex corner = _vDataMap.FindKey(j);
+            if (_eviMap.ContainsKey(corner) && (_vDataMap[j].Extent() == 2 || kept.Exists(k => k.IsSame(corner))) && ChFi3d_NumberOfSharpEdges(corner, _veMap, _efMap) == 3
+                && !_patchesOff.Exists(p => p.Corner.IsSame(corner)) && RestsAt(corner, _vDataMap[j]) is { } rests)
+            {
+                double radius = rests.Min(static r => r.Radius), off = OffInPlace(rests, corner);
+                if (off > PatchKeptOffBall)
+                {
+                    Refuse(corner, 3, _vDataMap[j].Extent(), off * radius, radius);
+                }
+                else if (off > ManyEdgePatchOffBall)
+                {
+                    _patchesOff.Add(new PatchedCorner(corner, 3, _vDataMap[j].Extent(), off * radius, radius, false));
+                }
             }
         }
 
@@ -214,9 +257,9 @@ internal partial class FilletBuilderBase
         }
     }
 
-    private void Refuse(Vertex corner, int sharp, int rounds, double off, double radius)
+    private void Refuse(Vertex corner, int sharp, int rounds, double off, double radius, bool near = false)
     {
-        _patchesOff.Add(new PatchedCorner(corner, sharp, rounds, off, radius, true));
+        _patchesOff.Add(new PatchedCorner(corner, sharp, rounds, off, radius, true, near));
         _badvertices.Append(corner);
         _hasresult = false;
         _done = false;
@@ -529,6 +572,241 @@ internal partial class FilletBuilderBase
             }
         }
         return distinct;
+    }
+
+    // The edges rounded at a corner, each with the two faces its ball rests on and its radius; null where one changes, whose ball has no one place
+    private List<(Face One, Face Two, double Radius)>? RestsAt(Vertex corner, NCollection_List<Stripe> stripes)
+    {
+        List<(Face One, Face Two, double Radius)> rests = [];
+        foreach (Stripe stripe in stripes)
+        {
+            if (stripe.Spine() is not FilSpine spine || !spine.IsConstant())
+            {
+                return null;
+            }
+            foreach (int k in new[] { 1, spine.EdgeCount })
+            {
+                Edge edge = spine.Edges(k);
+                if (Distinct<Vertex>(VerticesOf(edge), static s => ShapeCasts.Vertex(s)).Exists(v => v.IsSame(corner))
+                    && Distinct<Face>(_efMap[edge], static s => ShapeCasts.Face(s)) is [var one, var two]
+                    && !rests.Exists(r => r.One.IsSame(one) && r.Two.IsSame(two)))
+                {
+                    rests.Add((one, two, spine.Radius()));
+                }
+            }
+        }
+        return rests.Count > 0 ? rests : null;
+    }
+
+    // How far the patches at a corner are from the skin the balls leave there: at points of each, the distance to the nearest centre a ball can
+    // have clear of the faces, less its radius; the most, as a share of the radius, or infinite where no ball is found (decision 95903). The
+    // balls are those of each round, of which the one that reaches least tells, or where the radii are one those clear of every face there
+    private double OffInPlace(List<(Face One, Face Two, double Radius)> rests, Vertex corner)
+    {
+        List<Face> around = Distinct<Face>(_vfMap[corner], static s => ShapeCasts.Face(s));
+        bool one = rests.TrueForAll(r => Math.Abs(r.Radius - rests[0].Radius) < Tolerances.Linear);
+        double worst = 0.0;
+        foreach (int index in _eviMap[corner])
+        {
+            foreach (Shape made in _coup.NewFaces(index))
+            {
+                Face patch = ShapeCasts.Face(made);
+                List<Point2D> edge = [];
+                for (Explorer edges = new(patch, ShapeKind.Edge); edges.More(); edges.Next())
+                {
+                    if (Tool.CurveOnSurface(ShapeCasts.Edge(edges.Current()), patch, out double first, out double last) is { } curve)
+                    {
+                        edge.AddRange(Enumerable.Range(1, 3).Select(k => curve.Value(first + (last - first) * k / 4)));
+                    }
+                }
+                if (edge.Count == 0)
+                {
+                    return double.PositiveInfinity;
+                }
+                Point2D middle = new(edge.Average(p => p.X), edge.Average(p => p.Y));
+                var surface = Tool.Surface(patch);
+                int side = 0; // the balls' side of the patch, found at its middle
+                worst = Math.Max(worst, Off(middle));
+                foreach (Point2D p in edge)
+                {
+                    for (int k = 1; k <= 2; k++)
+                    {
+                        worst = Math.Max(worst, Off(new(middle.X + (p.X - middle.X) * k / 3, middle.Y + (p.Y - middle.Y) * k / 3)));
+                    }
+                }
+
+                double Off(Point2D uv)
+                {
+                    surface.D1(uv.X, uv.Y, out Point3D p, out Vector3D du, out Vector3D dv);
+                    Vector3D normal = du.Cross(dv);
+                    if (normal.Magnitude < 1e-12)
+                    {
+                        return 0.0;
+                    }
+                    normal /= normal.Magnitude;
+                    if (side != 0 && Distance(p, patch) > 1e-5 * rests[0].Radius)
+                    {
+                        return 0.0; // on its surface past its edges, which can bend inwards
+                    }
+                    double least = double.PositiveInfinity;
+                    int[] ways = side == 0 ? [-1, 1] : [side];
+                    foreach (int way in ways)
+                    {
+                        double each = double.NegativeInfinity;
+                        List<Vector3D> found = [];
+                        foreach ((Face a, Face b, double radius) in rests)
+                        {
+                            Vector3D? ball = ToBall(p, [way * radius * normal], [a, b], radius);
+                            each = Math.Max(each, ball is { } to ? to.Magnitude / radius - 1.0 : double.PositiveInfinity);
+                            found.AddRange(ball is { } there ? [there] : []);
+                        }
+                        found.Add(way * rests[0].Radius * normal);
+                        double off = Math.Abs(each);
+                        if (one && off > ManyEdgePatchOffBall && ToBall(p, found, around, rests[0].Radius) is { } clear)
+                        {
+                            off = Math.Min(off, Math.Abs(clear.Magnitude / rests[0].Radius - 1.0));
+                        }
+                        if (off < least)
+                        {
+                            (least, side) = (off, way);
+                        }
+                    }
+                    return least;
+                }
+            }
+        }
+        return worst;
+    }
+
+    // The way from a point to the nearest centre that keeps a ball clear of the faces; null where none is found. Looked for from these, and where none
+    // is near a radius away from the way out between the faces too: a rough normal can lead to another place where a ball is clear, further off
+    private static Vector3D? ToBall(Point3D p, List<Vector3D> starts, List<Face> faces, double radius)
+    {
+        Vector3D? best = null;
+        foreach (Vector3D start in starts)
+        {
+            Take(ToBallFrom(p, start, faces, radius));
+            if (best is { } near && Math.Abs(near.Magnitude - radius) < ManyEdgePatchOffBall * radius)
+            {
+                return best;
+            }
+        }
+        if (best is { } far && Math.Abs(far.Magnitude - radius) < PatchOffBall * radius)
+        {
+            return best;
+        }
+        Vector3D between = new(0, 0, 0);
+        foreach (Face face in faces)
+        {
+            var distance = new DistanceShapeShape(new MakeVertex(p).InternalVertex(), face);
+            if (distance.IsDone && distance.SolutionCount > 0 && distance.Value() is var from && from > 1e-6 * radius && from < 1.5 * radius)
+            {
+                between += new Vector3D(distance.PointOnShape2(1), p) / from;
+            }
+        }
+        if (between.Magnitude > 0.1)
+        {
+            Take(ToBallFrom(p, 1.5 * radius / between.Magnitude * between, faces, radius));
+        }
+        return best;
+
+        void Take(Vector3D? found)
+        {
+            if (found is { } it && !(it.Magnitude >= best?.Magnitude))
+            {
+                best = it;
+            }
+        }
+    }
+
+    // Each step takes the faces as planes at the feet of the last centre
+    private static Vector3D? ToBallFrom(Point3D p, Vector3D towards, List<Face> faces, double radius)
+    {
+        Vector3D at = towards;
+        Vector3D? nearest = null;
+        int since = 0;
+        for (int i = 0; i < 25; i++)
+        {
+            List<(Vector3D Away, double Least)> clear = [];
+            double inside = 0.0;
+            foreach (Face face in faces)
+            {
+                var distance = new DistanceShapeShape(new MakeVertex(p + at).InternalVertex(), face);
+                if (!distance.IsDone || distance.SolutionCount == 0)
+                {
+                    return null;
+                }
+                double from = distance.Value();
+                if (from < 1e-9 * radius || from > 2.5 * radius)
+                {
+                    continue;
+                }
+                Vector3D away = new Vector3D(distance.PointOnShape2(1), p + at) / from;
+                inside = Math.Max(inside, radius - from);
+                clear.Add((away, radius - from + away.Dot(at)));
+            }
+            // Where two feet of one face take turns no step is the last: the nearest that was clear
+            if (inside < 1e-4 * radius)
+            {
+                since = at.Magnitude > nearest?.Magnitude - 1e-3 * radius ? since + 1 : 0;
+                nearest = at.Magnitude >= nearest?.Magnitude ? nearest : at;
+                if (since == 2)
+                {
+                    break;
+                }
+            }
+            if (Nearest(clear, 1e-9 * radius) is not { } next)
+            {
+                break;
+            }
+            Vector3D step = next - at;
+            double length = step.Magnitude;
+            at += length > 0.4 * radius ? 0.4 * radius / length * step : step;
+            if (length < 1e-3 * radius && inside < 1e-4 * radius)
+            {
+                return at;
+            }
+        }
+        return nearest;
+    }
+
+    // The shortest vector on the far side of each of these planes, given by its unit normal and distance; null where there is none
+    private static Vector3D? Nearest(List<(Vector3D Away, double Least)> planes, double tolerance)
+    {
+        Vector3D? best = null;
+        Try(new Vector3D(0, 0, 0));
+        for (int i = 0; i < planes.Count; i++)
+        {
+            (Vector3D a, double x) = planes[i];
+            Try(x * a);
+            for (int j = i + 1; j < planes.Count; j++)
+            {
+                (Vector3D b, double y) = planes[j];
+                double cos = a.Dot(b), sin2 = 1 - cos * cos;
+                if (sin2 > 1e-12)
+                {
+                    Try((x - cos * y) / sin2 * a + (y - cos * x) / sin2 * b);
+                }
+                for (int k = j + 1; k < planes.Count; k++)
+                {
+                    (Vector3D c, double z) = planes[k];
+                    double volume = a.Dot(b.Cross(c));
+                    if (Math.Abs(volume) > 1e-9)
+                    {
+                        Try((x * b.Cross(c) + y * c.Cross(a) + z * a.Cross(b)) / volume);
+                    }
+                }
+            }
+        }
+        return best;
+
+        void Try(Vector3D v)
+        {
+            if (!(v.Magnitude >= best?.Magnitude) && planes.TrueForAll(p => p.Away.Dot(v) > p.Least - tolerance))
+            {
+                best = v;
+            }
+        }
     }
 
     // How far the balls that touch the patch at its middle, and half way from there to the middle of each edge, are from resting on
