@@ -200,7 +200,7 @@ public class OffsetRoomsTests
         Shape? about = round ? Solid.Torus(6.5, 5, new Frame3D(new Point3D(17, 16.75, 15), Direction3D.UnitZ, Direction3D.UnitX)).Value.Shape : null;
         // Beside the opening, from its plane down or across by so much, and along it from one place to another
         Shape Beside(double from, double to, double y0, double y1) => round
-            ? Upright(12, 17, 16.75, 13 - to, 13 - from).Cut(Upright(6.5, 17, 16.75, 0, 18)).Value.Shape.Intersect(about!).Value.Shape.Intersect(Box(0, y0, 0, 34, y1, 18)).Value.Shape
+            ? Upright(12, 17, 16.75, 13 - to, 13 - from).Cut(Upright(6.5, 17, 16.75, 0, 18)).Value.Shape.Intersect(about!.Value).Value.Shape.Intersect(Box(0, y0, 0, 34, y1, 18)).Value.Shape
             : Box(22, y0, 5 + from, 26, y1, 5 + to).Intersect(Solid.Cylinder(5, 30, new Frame3D(new Point3D(18, 0, 8), Direction3D.UnitY, Direction3D.UnitX)).Value.Shape).Value.Shape;
         (double y, double end) = round ? (5, 28.5) : (5, 25);
         Shape[] fills =
