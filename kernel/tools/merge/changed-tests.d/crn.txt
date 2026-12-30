@@ -1,1 +1,0 @@
-Kerf.Kernel.ModelingAlgorithms.Tests/Kerf.Kernel.ModelingAlgorithms.Tests.BRepFilletAPI.ChamferEndTests.A_chamfer_that_runs_on_past_a_wall_warns 4+0:861e6383f24d gone Lane CRN: such a chamfer now stops at the wall, 4 where it took 7, with no warning (89606); the same four rows are in A_chamfer_stops_at_a_wall_lower_than_itself
