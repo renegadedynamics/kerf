@@ -14,6 +14,9 @@ namespace Kerf.Fillets;
 
 internal static partial class FilletLimits
 {
+    // Up to how many arcs what is left of a cut between holes and slots is asked about: more take seconds
+    private const int FewArcs = 8;
+
     /// <summary>
     /// A blend of convex arcs that end at cuts, as a shaft's rim at a flat, cut as the region the whole circle's blend takes: what blending the rim before
     /// making the cuts gives (decision 95502). ChFi3d leaves such an arc in a straight line, or caps its end where the contact doesn't reach the cut's face
@@ -61,6 +64,9 @@ internal static partial class FilletLimits
 
         // Each gap between the arcs, with how much of the blend's reach it is deep: past one ChFi3d finds no cut to stop at
         bool ribbed = false;
+        HashSet<Shape>? hollows = null;
+        Face[]? walls = null;
+        NotchEnds? notches = null;
         var ends = new HashSet<Shape>(blended.SelectMany(static a => a.AllVertices()).Select(static v => (Shape)v), ShapeHasher.Instance);
         (Cutter Cut, Point3D Middle, double Deep)[] gaps = [.. blended.SelectMany(a => GapsAfter(a, cuts.Find(c => SameCircle(c.Rim!.Value, new EdgeCurveAdaptor(a).Circle()))))];
         if (notPast is not null && gaps.All(static g => g.Deep > 1))
@@ -150,7 +156,8 @@ internal static partial class FilletLimits
         }
 
         // Whether the cut's outline comes back within reach on a face of its own, no arc's end on it, between places a hundredth of the contact further from the arc: what stands on
-        // the cut there, as a rib or a tooth cut short by a flat. A hole or a slot in a flat goes only further
+        // the cut there, as a rib or a tooth cut short by a flat. A hole or a slot in a flat goes only further, and what several leave of the flat between them is the cut's own, as
+        // it is to Wrong
         bool HasRib(List<(Edge Edge, double Least, double Most)> along, Face face, double contact)
         {
             double margin = 0.01 * contact;
@@ -158,12 +165,31 @@ internal static partial class FilletLimits
             {
                 (Edge edge, double least, double most) = along[i];
                 if (least < contact - margin && along.Take(i).Any(o => o.Most > most + margin) && along.Skip(i + 1).Any(o => o.Most > most + margin)
-                    && neighbours.Faces(edge).Any(f => !f.IsSame(face) && !f.AllEdges().Any(e => e.AllVertices().Any(v => ends.Contains(v)))))
+                    && neighbours.Faces(edge).Any(f => !f.IsSame(face) && !f.AllEdges().Any(e => e.AllVertices().Any(v => ends.Contains(v))) && !OfTheCut(f, edge)))
                 {
                     return true;
                 }
             }
             return false;
+        }
+
+        bool OfTheCut(Face face, Edge edge)
+        {
+            // Of a gear's many arcs the tool is dear, and Wrong turned it down for the teeth a flat cuts short
+            if (blended.Length > FewArcs)
+            {
+                return false;
+            }
+            // In the surface of a wall an arc ends at, it isn't past that wall
+            walls ??= [.. ends.SelectMany(v => neighbours.Edges(ShapeCasts.Vertex(v))).SelectMany(e => neighbours.Faces(e)).Where(f => f.AllVertices().Any(v => ends.Contains(v)) && !blended.Any(a => neighbours.Faces(a).Any(b => b.IsSame(f))))
+                .DistinctBy(static f => (Shape)f, ShapeHasher.Instance)];
+            if (walls.Any(w => OneGround(neighbours, w, face)))
+            {
+                return true;
+            }
+            Tool.Range(edge, out double first, out double last);
+            return (hollows ??= HollowsBeside(shape, blend.Edges)).Contains(face)
+                || InANotch(notches ??= new NotchEnds(shape, ShapeHistory.Empty, neighbours, [.. blended.Select(a => WedgeOf(neighbours, a))]), neighbours, face, new EdgeCurveAdaptor(edge).Value((first + last) / 2));
         }
 
         // How far from the arc, on its face, the cut's outline goes before it comes to an arc again, and where that is; null where nothing but an arc goes on from the end
