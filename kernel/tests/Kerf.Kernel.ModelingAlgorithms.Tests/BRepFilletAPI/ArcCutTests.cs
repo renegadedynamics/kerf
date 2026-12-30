@@ -148,6 +148,77 @@ public class ArcCutTests
         IsRight(part, chamfer ? part.Chamfer(both, 2) : part.Fillet(both, 2), right);
     }
 
+    // A rib on the flat, or a key left in a bore's keyway, flush with the end face, has a corner of its own that wasn't asked for: with it the whole circle's tool took
+    // 516.310 and 257.256. Without a word it may not; below the cut's depth the rib is left alone
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_rib_on_the_cut_keeps_its_corner(bool chamfer)
+    {
+        Shape rod = Less(Rod(0, 0, -20, 10, 20), Block(6, -30, -60, 70, 30, 60)), ribbed = rod.Fuse(Block(5, -1.5, -20, 8.5, 1.5, 0)).Value.Shape;
+        Shape bore = Less(Block(-20, -20, -20, 20, 20, 0), Rod(0, 0, -30, 6, 40), Block(0, -2, -30, 9, 2, 10)), keyed = bore.Fuse(Block(7, -1, -20, 9.5, 1, 0)).Value.Shape;
+        foreach ((Shape part, double radius, double size) in new[] { (ribbed, 10.0, 5.0), (ribbed, 10, 7), (keyed, 6, 3.5), (keyed, 6, 5) })
+        {
+            Edge[] rim = Rim(part, radius, 0);
+            Result<ShapeWithHistory<Shape>> made = chamfer ? part.Chamfer(rim, size) : part.Fillet(rim, size);
+            Assert.True(made.IsFailure || made.Diagnostics.Any(static d => d.Code == FilletDiagnostics.PastArcEnd), $"{radius}, {size}");
+        }
+        Edge[] shallow = Rim(ribbed, 10, 0), bare = Rim(rod, 10, 0);
+        double kept = chamfer ? Volume(rod) - Volume(rod.Chamfer(bare, 3.5).Value.Shape) : Volume(rod) - Volume(rod.Fillet(bare, 3.5).Value.Shape);
+        IsRight(ribbed, chamfer ? ribbed.Chamfer(shallow, 3.5) : ribbed.Fillet(shallow, 3.5), kept, 1e-5);
+    }
+
+    // A flat 3 deep that is only 3 long: the blend takes from its floor too, as if the flat had been made after. A rib on that floor, flush with the end face, isn't its to take
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_short_flat_s_floor_goes_with_the_blend(bool chamfer)
+    {
+        Shape rod = Less(Rod(0, 0, -20, 10, 20), Block(7, -20, -3, 20, 20, 5)), ribbed = rod.Fuse(Block(6, -1, -5, 8.8, 1, 0)).Value.Shape;
+        foreach (double size in new[] { 3.5, 5, 7 })
+        {
+            double Deep(double r) => chamfer ? r - 10 + size : size - Math.Sqrt((size * size) - ((r - 10 + size) * (r - 10 + size)));
+            IsRight(rod, chamfer ? rod.Chamfer(Rim(rod, 10, 0), size) : rod.Fillet(Rim(rod, 10, 0), size),
+                Taken(10, size, Deep, static (x, _) => x < 7) + Taken(10, size, r => Math.Max(0, Deep(r) - 3), static (x, _) => x >= 7), 1e-3);
+            Result<ShapeWithHistory<Shape>> made = chamfer ? ribbed.Chamfer(Rim(ribbed, 10, 0), size) : ribbed.Fillet(Rim(ribbed, 10, 0), size);
+            Assert.True(made.IsFailure || made.Diagnostics.Any(static d => d.Code == FilletDiagnostics.PastArcEnd), $"{size}");
+        }
+    }
+
+    // A pocket in the end face goes with the chamfer, as one made after it
+    [Fact]
+    public void A_pocket_within_reach_is_as_one_made_after()
+    {
+        Shape part = Less(Rod(0, 0, -20, 10, 20), Block(9, -30, -60, 70, 30, 60), Block(-7.5, -2, -1.2, 0, 2, 5));
+        static bool Inside(double x, double y) => x < 9;
+        static bool OverThePocket(double x, double y) => x is > -7.5 and < 0 && Math.Abs(y) < 2;
+        foreach (double size in new[] { 1.5, 3.5 })
+        {
+            double right = Taken(10, size, r => r - 10 + size, Inside) - Taken(10, size, r => Math.Min(1.2, r - 10 + size), OverThePocket);
+            IsRight(part, part.Chamfer(Rim(part, 10, 0), size), right);
+        }
+    }
+
+    // Turned and 50 to 300 m out, with the wall under the rim all but used up: what builds is right, and one that takes nothing, or not all, isn't given
+    [Theory]
+    [InlineData(50e3, 37)]
+    [InlineData(150e3, 122)]
+    [InlineData(300e3, 251)]
+    public void Far_out_and_turned(double far, double degrees)
+    {
+        Shape near = Less(Rod(0, 0, -3, 20, 3).Fuse(Rod(0, 0, -20, 5, 25)).Value.Shape, Block(18.5, -40, -60, 90, 40, 60), Block(-90, -40, -60, -19, 40, 60));
+        Edge[] own = [.. near.AllEdges()];
+        int[] rim = [.. Rim(near, 20, 0).Select(e => Array.FindIndex(own, o => o.IsSame(e)))];
+        Transform3D place = Transform3D.Translation(new Vector3D(new Direction3D(3, -2, 1)) * far) * Transform3D.Rotation(new Axis3D(new Point3D(3, 4, 5), new Direction3D(1, 2, 3)), Angle.FromDegrees(degrees));
+        Shape part = near.Transformed(place, true).Value.Shape;
+        Edge[] edges = [.. part.AllEdges()];
+        Assert.Equal(2, rim.Length);
+        foreach (double size in new[] { 2.9, 2.999 })
+        {
+            IsRight(part, part.Chamfer([.. rim.Select(i => edges[i])], size), Taken(20, size, r => r - 20 + size, static (x, _) => x is < 18.5 and > -19), 2e-3);
+        }
+    }
+
     // The history leads from each arc to its own part of the new face, and the end face and the wall are the old ones, less
     [Fact]
     public void The_history_is_that_of_a_chamfer()

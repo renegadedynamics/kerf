@@ -119,6 +119,7 @@ internal static partial class FilletLimits
             return elsewhere;
         }
         HashSet<Shape>? gone = null;
+        NotchEnds? notches = null;
         // Two radii build what they did before the laws, and say where something that stood on the part is gone whole
         if (blend.By == Judged.TwoRadii)
         {
@@ -220,7 +221,7 @@ internal static partial class FilletLimits
         }
 
         // Taken from the notch that an arc asked for ends at, which isn't past its end (95009)
-        bool Notched(Face face, in Spot spot, int way) => way <= 0 && InANotch(shape, result.History, neighbours, wedges, face, spot.At);
+        bool Notched(Face face, in Spot spot, int way) => way <= 0 && (blend.Hollowed?.Contains(face) == true || InANotch(notches ??= new NotchEnds(shape, result.History, neighbours, wedges), neighbours, face, spot.At));
 
         HashSet<Shape> Gone() => gone ??= new HashSet<Shape>(changed.Where(f => !beside.Contains(f) && !made.Left(f).Any()).Select(static f => (Shape)f), ShapeHasher.Instance);
 

@@ -77,12 +77,12 @@ internal static partial class FilletLimits
 
         Face[] FacesOf(Shape maker) => [.. made.History.Generated(maker).Where(static s => s.Type == ShapeKind.Face).Select(static s => ShapeCasts.Face(s))];
 
-        static IEnumerable<Point3D> Nine(EdgeCurveAdaptor c) => Enumerable.Range(0, 9).Select(i => c.Value(c.FirstParameter() + (c.LastParameter() - c.FirstParameter()) * i / 8));
-
         // The faces of the result that are the shape's own, or were made by an edge
         HashSet<Shape> Accounted() => new([.. shape.AllFaces().SelectMany(f => made.History.Modified(f).Append((Shape)f)), .. shape.AllEdges().SelectMany(e => made.History.Generated(e))],
                                           ShapeHasher.Instance);
     }
+
+    private static IEnumerable<Point3D> Nine(EdgeCurveAdaptor c) => Enumerable.Range(0, 9).Select(i => c.Value(c.FirstParameter() + (c.LastParameter() - c.FirstParameter()) * i / 8));
 
     // Whether a face's surface is turned about a circle's axis: a plane square to it, a cylinder, cone or ring about it, or a ball with its centre on it
     private static bool IsTurnedAbout(Face face, in Circle3D circle)

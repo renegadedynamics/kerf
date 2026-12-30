@@ -4,6 +4,7 @@ using Kerf.Engine.Foundation;
 using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Adaptors;
 using Kerf.Engine.Topology.Brep;
+using Kerf.Engine.Meshing.Tools;
 using Kerf.Geometry;
 using Kerf.Topology;
 using EngineCommon = Kerf.Engine.Booleans.Api.Common;
@@ -19,8 +20,8 @@ internal static partial class FilletLimits
     /// at all, and leaves material. Null where an arc ends at anything but cuts, where part of its circle isn't blended, or where the cut doesn't check out:
     /// it takes something outside the corner, as from a part that isn't round there, or opens a wall.
     /// </summary>
-    // made: what ChFi3d built, whose blended edges have to be these arcs; null where it built nothing
-    private static EngineOutcome? ArcsCut(Shape shape, ShapeWithHistory<Shape>? made, Asked blend) => Safely(() =>
+    // made: what ChFi3d built, whose blended edges have to be these arcs; null where it built nothing. notPast: given where it is only for a contact that doesn't come to a cut's own edge, and told of one that does
+    private static EngineOutcome? ArcsCut(Shape shape, ShapeWithHistory<Shape>? made, Asked blend, Action? notPast = null) => Safely(() =>
     {
         if (shape.AllSolids().Length != 1 || shape.Type is not (ShapeKind.Solid or ShapeKind.Compound))
         {
@@ -57,6 +58,12 @@ internal static partial class FilletLimits
             }
         }
 
+        if (notPast is not null && !blended.Any(a => PastACut(a, cuts.Find(c => SameCircle(c.Rim!.Value, new EdgeCurveAdaptor(a).Circle())))))
+        {
+            notPast();
+            return null;
+        }
+
         // All of each circle that is there is blended, and it ends at cuts alone: a wall, or a face it runs into smoothly, isn't one
         foreach (Edge edge in all)
         {
@@ -73,6 +80,23 @@ internal static partial class FilletLimits
         }
         return CutArcs(shape, blended, [.. cuts]);
 
+        // Whether a contact is further from the arc, on its face, than any of the edge that face ends in at the arc's end: ChFi3d doesn't find the cut from there
+        bool PastACut(Edge arc, Cutter cut) => arc.AllVertices().Any(end => neighbours.Faces(arc).Any(face =>
+        {
+            Circle3D rim = cut.Rim!.Value;
+            Vector3D axis = new(rim.Axis.Direction);
+            return neighbours.Edges(end).Any(e => !blended.Any(b => b.IsSame(e)) && !IsSeam(neighbours, e) && neighbours.Faces(e).Any(f => f.IsSame(face))
+                && ContactOnSame(cut, face) > Nine(new EdgeCurveAdaptor(e)).Max(p =>
+                {
+                    Vector3D from = new(rim.Origin, p);
+                    double height = from.Dot(axis);
+                    return Math.Sqrt(height * height + Math.Pow((from - axis * height).Magnitude - rim.Radius, 2));
+                }) - 10 * Tolerance);
+        }));
+
+        // The arc's face may be another of the circle's than the one the lengths were read on, in the same surface
+        double ContactOnSame(Cutter cut, Face face) => OneGround(neighbours, face, cut.Corner.One.Face) ? cut.On1 : cut.On2;
+
         // The arcs asked for, and those that go on from them round the same circle, as over a seam, which a blend takes with them
         Edge[] OnTheirCircles()
         {
@@ -86,15 +110,15 @@ internal static partial class FilletLimits
             return [.. chain];
         }
 
-        // The lengths along the two faces, as they were asked for
+        // The lengths along the two faces, as they were asked for; null for an arc given twice with two sizes, of which ChFi3d takes one
         (double On1, double On2, double? Radius)? Sized(Edge arc, in Corner corner)
         {
-            if (blend.ReachesOf is RoundKind { Options.SurfaceForm: FilletSurfaceForm.Rational } round && round.Edges.FirstOrDefault(e => e.Edge.IsSame(arc)) is { Varies: false, Radius: > 0 } fillet)
+            if (blend.ReachesOf is RoundKind { Options.SurfaceForm: FilletSurfaceForm.Rational } round && round.Edges.Where(e => e.Edge.IsSame(arc)).DistinctBy(static e => e.Radius).ToArray() is [{ Varies: false, Radius: > 0 } fillet])
             {
                 double on = fillet.Radius * corner.ContactPerRadius;
                 return (on, on, fillet.Radius);
             }
-            if (blend.ReachesOf is not ChamferKind { Options.Mode: ChamferMode.ByDistances } chamfers || chamfers.Edges.FirstOrDefault(e => e.Edge.IsSame(arc)) is not { Distance: > 0 } spec)
+            if (blend.ReachesOf is not ChamferKind { Options.Mode: ChamferMode.ByDistances } chamfers || chamfers.Edges.Where(e => e.Edge.IsSame(arc)).DistinctBy(static e => (e.Distance, e.SecondDistance, e.Angle, e.ReferenceFace)).ToArray() is not [{ Distance: > 0 } spec])
             {
                 return null;
             }
@@ -123,9 +147,69 @@ internal static partial class FilletLimits
         return InItsPlace(shape, null, blend) ?? done;
     }
 
-    // Passed by every check a blend of these edges is
-    private static Result<ShapeWithHistory<Shape>>? InItsPlace(Shape shape, ShapeWithHistory<Shape>? made, Asked blend) =>
-        ArcsCut(shape, made, blend) is { } region && blend.Finish(region) is { IsSuccess: true } right && PastArcEnd(shape, right.Value, blend) is null ? right : default(Result<ShapeWithHistory<Shape>>?);
+    /// <summary>The same before ChFi3d is asked, where a contact is past a cut's own edge at an arc's end: ChFi3d leaves such an arc in a straight line or fails, and can take
+    /// seconds over it. Null where the region isn't the answer; <paramref name="tried"/> says it was looked for, and needn't be again.</summary>
+    public static Result<ShapeWithHistory<Shape>>? ArcsFirst(Shape shape, Asked blend, out bool tried)
+    {
+        tried = false;
+        if (!AreArcs(blend.Edges))
+        {
+            return null;
+        }
+        using InexactFits.Scope fits = InexactFits.WatchIsolated();
+        bool looked = true;
+        Result<ShapeWithHistory<Shape>>? region = InItsPlace(shape, null, blend, () => looked = false);
+        tried = looked;
+        return region;
+    }
+
+    // Passed by every check a blend of these edges is, what it may take past an arc's end among them: a rib or a key that stands on a cut, flush with a face beside the
+    // arc, has a corner of its own there, which wasn't asked for
+    private static Result<ShapeWithHistory<Shape>>? InItsPlace(Shape shape, ShapeWithHistory<Shape>? made, Asked blend, Action? notPast = null)
+    {
+        try
+        {
+            return ArcsCut(shape, made, blend, notPast) is { } region && blend.Finish(region) is { IsSuccess: true } right && PastArcEnd(shape, right.Value, blend) is null
+                && Wrong(shape, right.Value, blend with { Hollowed = HollowsBeside(shape, blend.Edges) }, region: true, rebuilt: false, new HashSet<Shape>(ShapeHasher.Instance), out Diagnostic? over) is null && over is null
+                ? right : default(Result<ShapeWithHistory<Shape>>?);
+        }
+        catch (Exception e) when (ExpectedFailures.Is(e) || Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e))
+        {
+            // One that couldn't be checked isn't given
+            return null;
+        }
+    }
+
+    // The faces of what is hollowed out beside the edges: a pocket in a face beside them, its walls and floor, and the floor of a cut an arc ends at, as of a flat that isn't as
+    // long as the shaft. The region goes with them whatever it takes of them, as what it leaves is the blend with the hollow made after, and of a pocket in a whole rim ChFi3d
+    // leaves the same. No further than a pocket's floor, where something else may stand. A cut's floor has nothing round it but the cut's walls, which rise from it, and the
+    // faces beside the arcs: a rib or a key on a cut has sides of its own
+    private static HashSet<Shape> HollowsBeside(Shape shape, Edge[] edges)
+    {
+        var neighbours = new Neighbours(shape);
+        var beside = new HashSet<Shape>(edges.SelectMany(e => neighbours.Faces(e)).Select(static f => (Shape)f), ShapeHasher.Instance);
+        var ends = new HashSet<Shape>(edges.SelectMany(static e => e.AllVertices()).Select(static v => (Shape)v), ShapeHasher.Instance);
+        var found = new HashSet<Shape>(ShapeHasher.Instance);
+        // Not a bore's own mouth, whose arcs are the ones blended: its cuts' walls are asked
+        foreach (Wire mouth in beside.Select(static f => ShapeCasts.Face(f)).SelectMany(InnerWires).Where(w => w.AllEdges().All(e => Turn(neighbours, e) < 0 && !e.AllVertices().Any(v => ends.Contains(v)))))
+        {
+            foreach (Face wall in mouth.AllEdges().SelectMany(e => neighbours.Faces(e)).Where(f => !beside.Contains(f)))
+            {
+                found.Add(wall);
+                found.UnionWith(Next(wall).Select(static f => (Shape)f));
+            }
+        }
+        foreach (Face floor in ends.SelectMany(v => neighbours.Edges(ShapeCasts.Vertex(v))).SelectMany(e => neighbours.Faces(e)).Where(f => !beside.Contains(f)).SelectMany(Next).Where(f => !found.Contains(f)))
+        {
+            if (floor.AllEdges().All(e => IsSeam(neighbours, e) || (neighbours.Faces(e).Any(f => beside.Contains(f)) ? Turn(neighbours, e) < 0 : Turn(neighbours, e) > 0)))
+            {
+                found.Add(floor);
+            }
+        }
+        return found;
+
+        IEnumerable<Face> Next(Face face) => neighbours.Edges(face).SelectMany(e => neighbours.Faces(e)).Where(f => !f.IsSame(face) && !beside.Contains(f));
+    }
 
     // The shape less the turned tools, held to what they take, as CutWith's are. Two tools that overlap would be two blends that do, which isn't one cut
     private static EngineOutcome? CutArcs(Shape shape, Edge[] arcs, Cutter[] cuts)
@@ -133,7 +217,7 @@ internal static partial class FilletLimits
         Shape[] tools = [.. cuts.Select(static c => c.Tool())];
         var cut = new EngineCut();
         if (Boolean(cut, shape, tools, out History? made) is not { } result || result.AllSolids().Length != 1 || InCommon() is not { } taken
-            || !InsideCorners(taken, cuts) || !Apart() || !EachOnAnArc() || Opens(shape, taken, cuts) || !StandsOnBoth())
+            || !InsideCorners(taken, cuts) || !Apart() || !EachOnAnArc() || Opens(shape, taken, cuts) || !StandsOnBoth() || !AsAsked())
         {
             return null;
         }
@@ -154,6 +238,57 @@ internal static partial class FilletLimits
             var edges = new HashSet<Shape>(result.AllFaces().Where(f => cuts.Any(c => c.IsNewFace(f))).SelectMany(static f => f.AllEdges()).Select(static e => (Shape)e), ShapeHasher.Instance);
             return cuts.All(c => new[] { c.Corner.One.Face, c.Corner.Two.Face }.All(f =>
                 made?.IsRemoved(f) != true && (made?.Modified(f) is { Count: > 0 } left ? left : [f]).Any(g => g.Type == ShapeKind.Face && ShapeCasts.Face(g).AllEdges().Any(e => edges.Contains(e)))));
+        }
+
+        // The result asked for itself, at points either side of the new face beside each arc: the Booleans say the same of each other where both have lost a tool, or an arc's
+        // piece of it, as a turned part far out has had. The volumes then differ by nothing, and nothing was taken
+        bool AsAsked()
+        {
+            double near = Math.Max(Tolerance, 10 * Precision.Confusion());
+            var before = new Kerf.Engine.Classification.SolidClassifier(shape);
+            var after = new Kerf.Engine.Classification.SolidClassifier(result);
+            foreach (Edge arc in arcs)
+            {
+                Cancellation.ThrowIfRequested();
+                var curve = new EdgeCurveAdaptor(arc);
+                Cutter cut = cuts.First(c => SameCircle(c.Rim!.Value, curve.Circle()));
+                Circle3D rim = cut.Rim!.Value;
+                Vector3D axis = new(rim.Axis.Direction);
+                Point3D start = cut.Corner.Start;
+                Vector3D one = new(start, cut.Contact1(start)), two = new(start, cut.Contact2(start)), middle = (one + two) / 2;
+                if (cut.Radius is { } r)
+                {
+                    Vector3D towards = new(cut.BallCentre, start);
+                    middle = new Vector3D(start, cut.BallCentre) + towards * (r / towards.Magnitude);
+                }
+                foreach (double along in new[] { 0.1, 0.5, 0.9 })
+                {
+                    Vector3D outward = new Vector3D(rim.Origin, curve.Value(curve.FirstParameter() + (curve.LastParameter() - curve.FirstParameter()) * along)) / rim.Radius;
+                    foreach ((Vector3D from, bool goes) in new[] { (middle * 0.5, true), (middle * 0.9, true), (middle * 1.1, false), (one * 1.02 + two * 0.02, false), (one * 0.02 + two * 1.02, false) })
+                    {
+                        // Turned about the axis from the section the lengths are in to the arc's
+                        Vector3D from0 = new Vector3D(rim.Origin, start) + from;
+                        double height = from0.Dot(axis), across = from0.Dot(new Vector3D(rim.Origin, start)) / rim.Radius;
+                        Point3D at = rim.Origin.Translated(axis * height + outward * across);
+                        Containment was = State(before, at), now = State(after, at);
+                        if (!goes && cuts.Length > 1)
+                        {
+                            continue; // it may be another's
+                        }
+                        if (was != Containment.On && now != Containment.On && now != (goes ? Containment.Out : was))
+                        {
+                            return false;
+                        }
+                    }
+                }
+            }
+            return true;
+
+            Containment State(Kerf.Engine.Classification.SolidClassifier classifier, Point3D at)
+            {
+                classifier.Perform(at, near);
+                return classifier.State();
+            }
         }
 
         // Every piece taken has an arc on it: a tool that reaches across a gap takes a piece no arc is on
