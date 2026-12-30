@@ -1905,8 +1905,8 @@ difference. An acute corner has room up to its point, and one that is broken has
 more, while a sharper corner, broken, has run out. Where the chamfer's line leaves the face and comes back, as at a hole, the lengths
 off the face are added up: more than half of the line between the edge's two ends, and the face has run out; otherwise the chamfer is cut through the hole as
 below. A hole at the edge's end counts the same way, and so does a hole or a slot that opens through the side there, but one that opens round a corner, through two sides or through a
-curved side, or at the end of an arc, has run the face out: 0.13.1 built some of these, as at the foot of
-half a post flush with a plate's end, and `Continue` (below) builds them. If a hole opens wholly past the edge's end, a tip of the face it cuts off there isn't chamfered. Where the edge goes on smoothly, as round a rounded corner, a hole inside
+curved side, or at the end of an arc, may be refused, however short: 0.13.1 built some of these, as at the foot of
+half a post flush with a plate's end, and `Continue` (below) builds most of them. If a hole opens wholly past the edge's end, a tip of the face it cuts off there isn't chamfered. Where the edge goes on smoothly, as round a rounded corner, a hole inside
 the face counts against the whole run, but beside a straight edge it counts by the half of that edge's own line, so a tray's thin wall is held to its width whether the corners are rounded or not. Two chamfers that face each other across a face have run it out where they would cross. Inside edges, as at the foot of a boss, are refused in the same way:
 round a boss of radius 8 on a bar 17 wide, whose land beside the boss is 0.5 wide, 2 is refused, with the limit 0.5. To build past a face's end anyway, at an outside or an inside edge, ask for it:
 
