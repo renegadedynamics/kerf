@@ -1283,7 +1283,7 @@ internal static class MovedThrough
                                 return true;
                             }) || Straight(p) || apart.Exists(n => Open(n, p, side)))
                         {
-                            if (!adds && Plugged(same, own, p, beside))
+                            if (!adds && own is PlaneSurface or CylindricalSurface or ConicalSurface && Plugged(same, Facing(own, face), p, beside))
                             {
                                 return $"the moved faces would leave what fills a hollow of a face beside them, closed by a wall the solid hasn't, by {LocalFrame.Said(p, "G6")}";
                             }
@@ -1637,10 +1637,11 @@ internal static class MovedThrough
                 Edge[] all = [.. neighbours.Edges(face).Where(static e => !e.IsDegenerate)];
                 foreach (Edge edge in all)
                 {
-                    if (neighbours.Faces(edge).FirstOrDefault(f => !f.IsSame(face)) is not { IsDefault: false } hollow || picked.Contains(hollow) || Basis(Tool.Surface(hollow)) is not { } round || !Leads(hollow, edge, -1))
+                    if (neighbours.Faces(edge).FirstOrDefault(f => !f.IsSame(face)) is not { IsDefault: false } hollow || picked.Contains(hollow) || Basis(Tool.Surface(hollow)) is not ((PlaneSurface or CylindricalSurface or ConicalSurface) and { } its) || !Leads(hollow, edge, -1))
                     {
                         continue;
                     }
+                    Surface round = Facing(its, hollow);
                     ends.Add(round);
                     if (beside.Contains(hollow))
                     {
@@ -1654,9 +1655,9 @@ internal static class MovedThrough
                     }
                     foreach (Edge end in all.Where(e => !e.IsSame(edge) && e.AllVertices().Any(v => edge.AllVertices().Any(w => w.IsSame(v)))))
                     {
-                        if (neighbours.Faces(end).FirstOrDefault(f => !f.IsSame(face)) is { IsDefault: false } wall && beside.Contains(wall) && Basis(Tool.Surface(wall)) is { } flat && Leads(wall, end, 1))
+                        if (neighbours.Faces(end).FirstOrDefault(f => !f.IsSame(face)) is { IsDefault: false } wall && beside.Contains(wall) && Basis(Tool.Surface(wall)) is (PlaneSurface or CylindricalSurface or ConicalSurface) and { } flat && Leads(wall, end, 1))
                         {
-                            mouths.Add((wall, flat, round, Math.Sign(Height(round, inner))));
+                            mouths.Add((wall, Facing(flat, wall), round, Math.Sign(Height(round, inner))));
                         }
                     }
                 }

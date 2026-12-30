@@ -1009,7 +1009,7 @@ public class FacesThroughReview6Tests
 
     // A drum with a hole that breaks out through its side, and a rib across the break-out that fills the hole for part of its height. The rib's side moved in part of
     // the way across the hole, the filling stayed and the drum's side was carried on across it, a wall the part never had: 52.9 of 7528.1 too much, valid and with
-    // nothing said. Refused, as in 0.13.1. Where the side stops short of the hole, or goes past all of it, the rib alone is cut
+    // nothing said. Refused, as in 0.13.1. Where the side stops short of the hole, the rib alone is cut
     [Theory]
     [InlineData(-3.83, true)]
     [InlineData(-0.4, false)]
