@@ -538,12 +538,29 @@ public static class FilletOperations
             // asking: Whether this is a law scaled to fit, built to see that it does before it is said to (decision 81118)
             Result<ShapeWithHistory<Shape>> Here(Shape solid, EdgeFillet[] given, bool asking = false)
             {
+                // An arc whose round is past the cut it ends at, by the region the whole circle's takes (decision 95502)
+                bool arcs = false;
+                FilletLimits.Asked? region = asking || !options.CheckResult || options.IsStep || given.Any(static s => s.Varies) ? null : new FilletLimits.Asked(
+                    [.. given.Select(static s => s.Edge)], new FilletLimits.RoundKind(solid, given, options), null, given.Max(static s => s.Largest), "fillet", FilletLimits.Judged.Constant,
+                    (_, _, _) => Result<ShapeWithHistory<Shape>>.Failure(Failure),
+                    outcome => EngineOperation.Run<Shape>(_ => outcome, Failure, progress, cancellationToken, "The fillet's result", shape => FilletChecks(solid, given, [], shape)));
+                if (region is not null && !options.MeasureRounds)
+                {
+                    using Cancellation.Scope first = Cancellation.Enter(Cancellation.Effective(cancellationToken));
+                    if (FilletLimits.ArcsFirst(solid, region, () => FilletLimits.Judge(solid, given) is { Above: true }, out arcs) is { } cut)
+                    {
+                        return cut;
+                    }
+                }
+
                 // Built in turn for a corner of both kinds and then refused as a whole: left as ChFi3d makes it, with its warning (decision 95102)
-                Result<ShapeWithHistory<Shape>> made = Held(solid, given, asking, options.KeepsMixedPatches, out bool inTurn);
-                return inTurn && made.IsFailure ? Held(solid, given, asking, true, out _) : made;
+                Result<ShapeWithHistory<Shape>> made = Held(solid, given, asking, options.KeepsMixedPatches, arcs, out bool inTurn);
+                made = inTurn && made.IsFailure ? Held(solid, given, asking, true, arcs, out _) : made;
+                using Cancellation.Scope heeded = Cancellation.Enter(Cancellation.Effective(cancellationToken));
+                return made.IsSuccess || arcs || region is null ? made : FilletLimits.OrArcsCut(solid, region, made);
             }
 
-            Result<ShapeWithHistory<Shape>> Held(Shape solid, EdgeFillet[] given, bool asking, bool patches, out bool inTurn)
+            Result<ShapeWithHistory<Shape>> Held(Shape solid, EdgeFillet[] given, bool asking, bool patches, bool arcsTried, out bool inTurn)
             {
                 bool cut = false;
                 var laws = new FilletLimits.Settled();
@@ -574,7 +591,7 @@ public static class FilletOperations
                             return OnShape(plain, again, new FilletLimits.Settled(), ref plainCut, volume, asking: true, patches: patches || !laws.MixedInTurn); // the two are compared, so made alike
                         },
                         outcome => EngineOperation.Run<Shape>(_ => outcome, Failure, progress, cancellationToken, "The fillet's result",
-                                                              made => FilletChecks(solid, given, laws.Laws.Chains, made))) { InTurn = laws.OneByOne }, cut);
+                                                              made => FilletChecks(solid, given, laws.Laws.Chains, made))) { InTurn = laws.OneByOne, ArcsTried = arcsTried }, cut);
 
                 // Flush with an opening is past no end, though it is level there with the walls beside the edge
                 if (laws.Flush && held.IsSuccess && done.IsSuccess && held.Value.Shape.IsSame(done.Value.Shape))
@@ -1444,7 +1461,7 @@ public static class FilletOperations
             // asked for, on the caller's shape: not of a step's, whose shape is the call's own (decision 95105)
             FilletLimits.FaceRoom? room = options.CheckResult && !options.IsStep ? FilletLimits.NarrowFaces(solid, given, faces, options) : null;
             using Kerf.Engine.Construction.Surfaces.ConstrainedFilling.Remembering corners = Kerf.Engine.Construction.Surfaces.ConstrainedFilling.Remember();
-            bool patches = options.KeepsMixedPatches, inTurn = false;
+            bool patches = options.KeepsMixedPatches, inTurn = false, arcs = false;
             (Result<ShapeWithHistory<Shape>> held, Result<ShapeWithHistory<Shape>>? otherwise) = Made();
             if (inTurn && (otherwise ?? held).IsFailure)
             {
@@ -1463,6 +1480,15 @@ public static class FilletOperations
             // Built and held to what is beside the edges; and what it comes to where its region is asked for, null where it isn't
             (Result<ShapeWithHistory<Shape>> Held, Result<ShapeWithHistory<Shape>>? Otherwise) Made()
             {
+                // An arc whose chamfer is past the cut it ends at, by the region the whole circle's takes (decision 95502)
+                if (options.CheckResult && !options.IsStep && !arcs)
+                {
+                    using Cancellation.Scope first = Cancellation.Enter(Cancellation.Effective(cancellationToken));
+                    if (FilletLimits.ArcsFirst(solid, AskedOf(given), () => FilletLimits.Judge(solid, given, options) is { Above: true }, out arcs) is { } region)
+                    {
+                        return (region, null);
+                    }
+                }
                 bool cut = false;
                 Result<ShapeWithHistory<Shape>> chamfered = Chamfered(solid, given, faces, () => cut = true);
                 patches |= !inTurn; // what the part without its features is made as, to compare
@@ -1476,7 +1502,9 @@ public static class FilletOperations
             }
 
             Result<ShapeWithHistory<Shape>> Held(EdgeChamfer[] given, Result<ShapeWithHistory<Shape>> made, bool cut) => !options.CheckResult ? made
-                : FilletLimits.WithFeatures(solid, made, new FilletLimits.Asked(
+                : FilletLimits.WithFeatures(solid, made, AskedOf(given), cut);
+
+            FilletLimits.Asked AskedOf(EdgeChamfer[] given) => new(
                     [.. given.Select(static s => s.Edge)],
                     new FilletLimits.ChamferKind(solid, given, options),
                     options.Mode == ChamferMode.ByDistances && given.All(s => s.Angle is null && s.Distance == given[0].Distance && (s.SecondDistance ?? s.Distance) == s.Distance)
@@ -1484,7 +1512,7 @@ public static class FilletOperations
                     given.Max(static s => Math.Max(s.Distance, s.SecondDistance ?? 0.0)), "chamfer", FilletLimits.Judged.Constant,
                     (plain, face, volume) => Chamfered(plain, [.. given.Select(s => s.ReferenceFace is { } own ? s with { ReferenceFace = face(own) } : s)],
                                                [.. faces.Select(face)], static () => { }, volume),
-                    outcome => Checked(given, outcome)) { InTurn = inTurn }, cut);
+                    outcome => Checked(given, outcome)) { InTurn = inTurn, ArcsTried = arcs };
 
             Result<ShapeWithHistory<Shape>> Checked(EdgeChamfer[] given, EngineOutcome outcome) =>
                 EngineOperation.Run<Shape>(_ => outcome, ChamferFailureDefault, progress, cancellationToken, "The chamfer's result",
@@ -1499,6 +1527,10 @@ public static class FilletOperations
                 if (Region(given) is { IsSuccess: true } built)
                 {
                     return built;
+                }
+                if (!arcs && refused.IsFailure && FilletLimits.OrArcsCut(solid, AskedOf(given), refused) is { IsSuccess: true } region)
+                {
+                    return region;
                 }
 
                 // The most that fits is said only where that length passes every check too, and a thousandth more isn't built the ordinary way either
@@ -3128,7 +3160,7 @@ public static class FilletOperations
         return own;
     }
 
-    private static Face FirstFaceOf(Shape shape, Edge edge) =>
+    internal static Face FirstFaceOf(Shape shape, Edge edge) =>
         shape.AllFaces().FirstOrDefault(f => f.AllEdges().Any(e => e.IsSame(edge)));
 
     private static Vertex[] Corners(Face face, IEnumerable<Vertex> vertices)

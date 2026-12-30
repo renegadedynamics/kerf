@@ -119,6 +119,7 @@ internal static partial class FilletLimits
             return elsewhere;
         }
         HashSet<Shape>? gone = null;
+        NotchEnds? notches = null;
         // Two radii build what they did before the laws, and say where something that stood on the part is gone whole
         if (blend.By == Judged.TwoRadii)
         {
@@ -220,7 +221,7 @@ internal static partial class FilletLimits
         }
 
         // Taken from the notch that an arc asked for ends at, which isn't past its end (95009)
-        bool Notched(Face face, in Spot spot, int way) => way <= 0 && InANotch(shape, result.History, neighbours, wedges, face, spot.At);
+        bool Notched(Face face, in Spot spot, int way) => way <= 0 && (blend.Hollowed?.Contains(face) == true || InANotch(notches ??= new NotchEnds(shape, result.History, neighbours, wedges), neighbours, face, spot.At));
 
         HashSet<Shape> Gone() => gone ??= new HashSet<Shape>(changed.Where(f => !beside.Contains(f) && !made.Left(f).Any()).Select(static f => (Shape)f), ShapeHasher.Instance);
 
@@ -459,6 +460,7 @@ internal static partial class FilletLimits
             Taken best = Taken.No;
             Point3D? under = null;
             bool looked = false;
+            bool? beyond = null; // of the face and the point, and so the same for each of its wedges
             foreach (Wedge wedge in closer.Wedges)
             {
                 if (wedge.Off(at) > closer.Reach(wedge) + near || !Between(closer, wedge, spot.Face, at, near, way))
@@ -479,7 +481,7 @@ internal static partial class FilletLimits
                         (under, within) = (foot, closer.Inside.Value.Perform(uv) != Containment.Out);
                     }
                 }
-                Taken here = !within && !Beyond(closer, spot.Face, at, under ?? at, near, way) ? Taken.No : Past(wedge, at, near) ? Taken.Over : Taken.Yes;
+                Taken here = !within && !(beyond ??= Beyond(closer, spot.Face, at, under ?? at, near, way)) ? Taken.No : Past(wedge, at, near) ? Taken.Over : Taken.Yes;
                 best = here > best ? here : best;
                 if (best == Taken.Yes)
                 {

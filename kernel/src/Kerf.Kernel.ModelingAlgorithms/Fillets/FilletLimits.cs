@@ -710,9 +710,10 @@ internal static partial class FilletLimits
     // straight edge at a limit, as it was; of the shape's own size elsewhere, as a small shape's figures are small, with what the shape's
     // tolerance can move a face by over its area, which is the larger part only at the smallest sizes. Where it's known which faces the
     // answer kept, the shape's figures are those faces' and the ones it lost, and the answer's those kept and the new: the faces kept
-    // are integrated once, not twice, and each face adds the same as in the whole (unit 13B)
+    // are integrated once, not twice, and each face adds the same as in the whole (unit 13B). finely: the volume's change measured to a
+    // tolerance, for where the fixed points are too rough to tell, as on a cone's face cut across (decision 95502)
     private static EngineOutcome? Checked(Shape shape, Shape solid, History history, double volumeChange, double? areaChange, (Shape Source, Func<Face, bool> IsNew)[] made, bool ownSize,
-                                          FacesChanged? changed = null)
+                                          FacesChanged? changed = null, Func<double>? finely = null)
     {
         double before, after, areaBefore, areaAfter;
         Edge[] edges = [.. made.Select(static m => m.Source).Where(static m => m.Type == ShapeKind.Edge).Select(static m => ShapeCasts.Edge(m))];
@@ -734,6 +735,10 @@ internal static partial class FilletLimits
         double area = areaBefore + (areaChange ?? 0);
         double slack = ownSize ? Tolerance * (areaChange is null ? Math.Max(area, areaAfter) : area) : 0;
         double perimeter = ownSize ? 10 * Tolerance * Math.Sqrt(area) : 0;
+        if (finely is not null && Math.Abs(after - volume) > Allowed(volume, ownSize) + slack)
+        {
+            (volume, after) = (Integral.FineVolume(shape) + finely(), Integral.FineVolume(solid));
+        }
         if (Math.Abs(after - volume) > Allowed(volume, ownSize) + slack || (areaChange is not null && Math.Abs(areaAfter - area) > Allowed(area, ownSize) + perimeter)
             || Validity.Problem(solid, "The fillet") is not null || KeptTwice(shape, solid, edges) is not null
             || (areaChange is null && (volumeChange == 0 || LeftSharp(shape, solid, made.Where(static m => m.Source.Type == ShapeKind.Edge)
@@ -1692,7 +1697,11 @@ internal static partial class FilletLimits
         // Fixed points: planes and cylinders are exact by them, and these are held to one part in a million (decision 1879)
         private static readonly Kerf.Measurement.MassOptions Fixed = new() { Tolerance = 0 };
 
+        private static readonly Kerf.Measurement.MassOptions Fine = new() { Tolerance = 1e-7 };
+
         public static double Volume(in Shape shape) => Kerf.Measurement.MeasureOperations.IntegrateVolumeOrThrow(shape, Fixed);
+
+        public static double FineVolume(in Shape shape) => Kerf.Measurement.MeasureOperations.IntegrateVolumeOrThrow(shape, Fine);
 
         // What some of a solid's faces add to its volume, about the point the whole solid's is taken about, and their area: planar
         // faces of lines and circles in closed form, which the fixed points are exact on too but slower (unit 13B)
