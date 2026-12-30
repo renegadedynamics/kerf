@@ -20,3 +20,6 @@
   that overhangs the slab with its underside level with the edge's end (4.791 for 4.349), and an edge that turns inwards from
   the slab's front below a leaning upright (1.920 for 1.885). Half the rim of a cylinder that
   ends at two walls is still refused.
+- **Fixed: a small chamfer at a round boss's foot could run on past the foot's end, along a step that begins there, with
+  no warning** (decision 87804). It now ends at the boss's end where the boss is flush with the bar's, and warns
+  (`fillet.past-edge-end`) where it can't be ended there. The same check, and so the same warning, holds for fillets.

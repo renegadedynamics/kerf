@@ -327,6 +327,50 @@ public class ChamferEndTests
     }
 
     /// <summary>
+    /// The same foot at small lengths, where all that goes on past its end is in the last tenth of the chamfer's border, between the points once looked at:
+    /// it was 3 to 5 % too much without a word (decision 87804). A boss that hangs over the bar's end can't be stopped there yet, and says so.
+    /// </summary>
+    [Theory]
+    [InlineData(12, 90, 20, 0.5, false)]
+    [InlineData(12, 0, 20, 0.35, false)]
+    [InlineData(8, 170, 3, 0.35, false)]
+    [InlineData(5, 90, 3, 0.2, false)]
+    [InlineData(8, 0, 6, 0.1, false)]
+    [InlineData(30, 170, 60, 0.6, false)]
+    [InlineData(12, 90, 20, 0.5, true)]
+    [InlineData(8, 0, 3, 0.2, true)]
+    [InlineData(8, 270, 12, 0.1, true)]
+    public void A_small_chamfer_there_ends_at_the_facing_wall_or_says_it_runs_on(double radius, double seam, double outBy, double length, bool hangsOver)
+    {
+        double turn = seam * Math.PI / 180;
+        Shape Box(double y0, double x1, double y1, double z1) => Solid.Box(new Point3D(0, y0, 0), new Point3D(x1, y1, z1)).Value.Shape;
+        Shape bar = Fused(Box(0, 40, 2 * radius, 10), Box(2 * radius, 40 + outBy, (2 * radius) + 14, 10));
+        Shape rod = Solid.Cylinder(radius, hangsOver ? 8 : 16, new Frame3D(new Point3D(40, radius, hangsOver ? 8 : 0), Direction3D.UnitZ, new Direction3D(Math.Cos(turn), Math.Sin(turn), 0))).Value.Shape;
+        Shape body = Fused(bar, hangsOver ? rod : Shared(rod, Box(0, 40, 2 * radius, 16)));
+        Edge foot = body.AllEdges().Single(e => e.AllVertices() is { Length: 2 } ends && ends.All(v => Math.Abs(v.Point.Z - 10) < 1e-6) && new EdgeCurveAdaptor(e) is var c
+                                                && c.GetType() == CurveKind.Circle && Math.Abs(c.Circle().Origin.Z - 10) < 1e-6);
+        double expected = 0;
+        const int N = 2000;
+        for (int i = 0; i < N; i++)
+        {
+            double s = (i + 0.5) / N, r = radius + (length * s * s);
+            expected += length * (1 - (s * s)) * r * ((Math.PI / 2) + Math.Asin(radius / r)) * 2 * length * s / N;
+        }
+        Result<ShapeWithHistory<Shape>> made = body.Chamfer([foot], length);
+        double added = Changed(body, made);
+        if (hangsOver)
+        {
+            Assert.True(added > expected * 1.01);
+            Assert.Single(made.Diagnostics, static d => d.Code == FilletDiagnostics.PastEdgeEnd);
+        }
+        else
+        {
+            Assert.Equal(expected, added, 1e-3 * expected);
+            Assert.DoesNotContain(made.Diagnostics, static d => d.Code == FilletDiagnostics.PastEdgeEnd);
+        }
+    }
+
+    /// <summary>
     /// A foot that starts at the corner of a bar's side and its rounded end, flush with both: the end's whole cylinder is met by the
     /// chamfer's line on the floor further along, where there is no wall, and doesn't stop it there. A rib right across the bar, and a boss.
     /// </summary>
