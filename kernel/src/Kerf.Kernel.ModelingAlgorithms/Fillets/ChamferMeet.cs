@@ -240,7 +240,9 @@ internal static partial class ChamferMeet
         using var budget = new Budget(Limit(options));
         using var joined = CancellationTokenSource.CreateLinkedTokenSource(caller, budget.Token);
         Budget? outer = BudgetInForce.Value;
+        Action<int>? counted = EdgeEdge.Counted.Value;
         BudgetInForce.Value = budget;
+        EdgeEdge.Counted.Value = pairs => budget.Step(pairs * StepsAPair);
         try
         {
             using (Cancellation.UseJoined(joined.Token))
@@ -260,6 +262,7 @@ internal static partial class ChamferMeet
         }
         finally
         {
+            EdgeEdge.Counted.Value = counted;
             BudgetInForce.Value = outer;
             s_budgetTrace?.Invoke(budget);
         }
@@ -270,9 +273,15 @@ internal static partial class ChamferMeet
     /// stripe, a corner, a face of the fuse, a line of the volume's integral) and each of the fuse's progress reports is
     /// one. Counted, not timed, so a chamfer builds or is refused alike on every machine, however busy. The suites' 120
     /// constructions take at most 6,027 (about 10 s), so this is some sixteen times that. It bounds the construction's own
-    /// loops; one engine call inside a step (a fuse, ChFi3d's stripes) isn't divided by it, and only a cancellation stops it.
+    /// loops; one engine call inside a step (a fuse, ChFi3d's stripes) isn't divided by it, and only a cancellation stops it, but
+    /// for the fuse's search for where two edges meet (<see cref="StepsAPair"/>).
     /// </summary>
     internal const long MostSteps = 100_000;
+
+    // The steps that a pair of pieces of two edges counts as, past the first 1,024 the fuse looks at of those edges (decision 95857): two edges
+    // side by side at their tolerance were cut into pieces for minutes in one step. One search spends the budget at 7,424 pairs, where
+    // the most met in 519 chamfers that were built and in the suites' chamfers is 2,148
+    internal const int StepsAPair = 16;
 
     // The steps a construction under these options may take: the budget times the options' scale
     internal static long Limit(ChamferOptions options) => (long)Math.Min(long.MaxValue / 2.0, Math.Ceiling(MostSteps * options.WorkLimitScale));
@@ -360,10 +369,10 @@ internal static partial class ChamferMeet
         /// <summary>Whether it was spent: more steps taken than its limit.</summary>
         public bool Spent => _source.IsCancellationRequested;
 
-        /// <summary>One more step; past the limit, the token is cancelled.</summary>
-        public void Step()
+        /// <summary>One more step, or <paramref name="count"/>; past the limit, the token is cancelled.</summary>
+        public void Step(int count = 1)
         {
-            if (Interlocked.Increment(ref _steps) > limit && !_source.IsCancellationRequested)
+            if (Interlocked.Add(ref _steps, count) > limit && !_source.IsCancellationRequested)
             {
                 _source.Cancel();
             }

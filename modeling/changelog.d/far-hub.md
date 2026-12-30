@@ -9,3 +9,5 @@
 - **A 3D chamfer that can't be built near the origin, for a part placed far from it, is tried once more where the part is** (kernel decision 95856), as
   at the round end of a loft from a rectangle to a circle, some of which 0.13.1 made. Such a chamfer that can't be built in either place takes about twice as long to fail (up to 3.4
   times, measured with `ChamferMode.RollingBall`), and one made at the second try takes as long as the failed first one and more: seconds, or minutes for some lofts.
+- **Some chamfers that took minutes to be refused now stop at their work limit** (kernel decision 95857), with `fillet.work-limit-reached` among the diagnostics: those where the
+  fuse of the chamfer's faces meets two edges side by side at their tolerance, as at the round end of some lofts. `ChamferOptions.WorkLimitScale` raises the limit.
