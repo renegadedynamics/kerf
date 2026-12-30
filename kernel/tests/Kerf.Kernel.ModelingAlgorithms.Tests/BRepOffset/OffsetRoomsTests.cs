@@ -2,6 +2,7 @@
 
 using Kerf.Booleans;
 using Kerf.Construction;
+using Kerf.Fillets;
 using Kerf.Geometry;
 using Kerf.Measurement;
 using Kerf.Offsets;
@@ -329,6 +330,71 @@ public class OffsetRoomsTests
         Result<ShapeWithHistory<Shape>> made = part.ThickSolid([open], -3, With(JoinKind.Arc));
         Assert.True(made.IsSuccess, made.IsSuccess ? "" : made.Error!.ToString());
         Assert.Equal(12144, made.Value.Shape.IntegrateVolumeOrThrow(), 1e-3);
+    }
+
+    // A round at the foot of a step, or along both edges of a slot's floor, runs on smoothly from the opened face. Its wall ends square to that face at the
+    // round's edge, as an opened face stays open (decision 89313). Rounded about the edge it held a quarter disc of the wall more, 169.646 mm³ here for a step
+    [Theory]
+    [InlineData(false, 2.9, 0.4, 3, double.NaN)]
+    [InlineData(false, 5, 0.4, 3, 12438.2910)]
+    [InlineData(false, 5, 3, 3, 12557.1960)]
+    [InlineData(false, 10, 1, 3, 13724.0309)]
+    [InlineData(false, 10, 5, 3, 13919.3230)]
+    [InlineData(false, 10, 2, 2, 9784.4779)]
+    [InlineData(true, 10, 1, 3, 46874.9202)]
+    [InlineData(true, 10, 3, 2, 32846.8848)]
+    public void The_wall_of_a_round_at_the_foot_of_a_step_ends_at_its_edge(bool slot, double rise, double r, double t, double volume)
+    {
+        Shape part = One((slot ? Box(0, 0, 0, 80, 60, 30).Cut(Box(30, -1, 30 - rise, 50, 61, 40)) : Box(0, 0, 0, 40, 30, 20).Fuse(Box(0, 0, 10, 18, 30, 20 + rise))).Value.Shape).AsShape();
+        double level = slot ? 30 - rise : 20;
+        Edge[] feet = [.. part.AllEdges().Where(e => e.AsShape().BoundsOrThrow(optimal: true) is var b && Math.Abs(b.Minimum.Z - level) < 0.01 && Math.Abs(b.Maximum.Z - level) < 0.01
+            && b.Maximum.X - b.Minimum.X < 0.01 && b.Minimum.X is > 17 and < 51 and not (> 39 and < 41))];
+        Assert.Equal(slot ? 2 : 1, feet.Length);
+        part = One(part.Fillet(feet, r).Value.Shape).AsShape();
+        Face open = part.AllFaces().Single(f => f.BoundsOrThrow(optimal: true) is var b && b.Minimum.Z > level - 0.01 && b.Maximum.Z < level + 0.01);
+        Result<ShapeWithHistory<Shape>> made = part.ThickSolid([open], -t, With(JoinKind.Arc));
+        if (double.IsNaN(volume))
+        {
+            // Lower than the wall, the round end of the wall under the step's top would leave a strip here too
+            Assert.False(made.IsSuccess);
+            return;
+        }
+        Assert.True(made.IsSuccess, made.IsSuccess ? "" : made.Error!.ToString());
+        Assert.Equal(volume, made.Value.Shape.IntegrateVolumeOrThrow(), 1e-3);
+    }
+
+    // The same round where the step's side is opened and the face at its foot is kept: the round runs on smoothly from the side too
+    [Theory]
+    [InlineData(1.05, 15687.6178)]
+    [InlineData(3, 15777.9265)]
+    public void The_wall_of_a_round_beside_an_opened_riser_ends_at_its_edge(double r, double volume)
+    {
+        Shape part = One(Box(0, 0, 0, 44, 30, 20).Fuse(Box(0, 0, 10, 19, 30, 29.9)).Value.Shape).AsShape();
+        Edge foot = part.AllEdges().Single(e => e.AsShape().BoundsOrThrow(optimal: true) is var b && b.Minimum.X > 18.99 && b.Maximum.X < 19.01 && b.Minimum.Z > 19.99 && b.Maximum.Z < 20.01);
+        part = One(part.Fillet([foot], r).Value.Shape).AsShape();
+        Result<ShapeWithHistory<Shape>> made = part.ThickSolid([At(part, 19, 15, (20 + r + 29.9) / 2)], -3, With(JoinKind.Arc));
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Equal(volume, made.Value.Shape.IntegrateVolumeOrThrow(), 1e-3);
+    }
+
+    // A round that falls away from the opened face has its wall straight in from its edge (decision 75003), and is no foot
+    [Theory]
+    [InlineData(1, 10121.5619)]
+    [InlineData(3, 10070.0575)]
+    [InlineData(5, 10131.6504)]
+    [InlineData(8, 10204.7256)]
+    public void A_block_with_a_rounded_top_edge_is_hollowed_with_its_top_open(double r, double volume)
+    {
+        Shape block = Box(0, 0, 0, 40, 30, 20);
+        Edge edge = block.AllEdges().Single(e => e.AsShape().BoundsOrThrow(optimal: true) is var b && b.Minimum.X > 39.99 && b.Minimum.Z > 19.99);
+        Shape part = One(block.Fillet([edge], r).Value.Shape).AsShape();
+        Face open = part.AllFaces().Single(f => f.BoundsOrThrow(optimal: true) is var b && b.Minimum.Z > 19.99);
+        foreach (JoinKind join in new[] { JoinKind.Arc, JoinKind.Intersection })
+        {
+            Result<ShapeWithHistory<Shape>> made = part.ThickSolid([open], -3, With(join));
+            Assert.True(made.IsSuccess, made.IsSuccess ? "" : made.Error!.ToString());
+            Assert.Equal(volume, made.Value.Shape.IntegrateVolumeOrThrow(), 1e-3);
+        }
     }
 
     // A block with a pocket whose floor slopes to a drain hole, and the floor and a side opened: the walls of the other sides end at the floor's own plane, run

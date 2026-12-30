@@ -157,7 +157,10 @@ internal static class ShellReferee
         if (edges.Count == 0)
             yield break;
         var corners = opening.Vertices();
-        var others = kept.Where(f => !curved.Contains(f) || !(f.Face.Edges().Any(x => edges.Any(e => e.IsSame(x)))
+        // Beneath an opening nothing that rises from a round at its foot has a wall (kernel decision 89313)
+        var level = opening.Center();
+        bool Rises(Face face) => face.Vertices().Count > 0 && face.Vertices().All(v => (v.Center() - level).Dot(outwards) > -1e-6);
+        var others = kept.Where(f => !Rises(f.Face)).Where(f => !curved.Contains(f) || !(f.Face.Edges().Any(x => edges.Any(e => e.IsSame(x)))
             || f.Face.Vertices().Any(v => corners.Any(c => c.IsSame(v)) && Smooth(f.Face, v.Center())))).ToList();
         foreach (var edge in edges)
             yield return (edge, edge.PositionAt(0.5), outwards, others);

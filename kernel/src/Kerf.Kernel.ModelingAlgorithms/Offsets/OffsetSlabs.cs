@@ -26,8 +26,10 @@ namespace Kerf.Offsets;
 /// which the face beside it has too. The wall is the solid less that void.</para>
 /// <para>That holds of a face beside an opening that goes straight in from its edge, or in beneath the opening. One that falls away
 /// from the edge, as a frustum's side does from its small end, has its wall carried on to the opening's plane, which a slab
-/// doesn't do; it is served only with round joins, where its offset never comes to that plane, and the wall is then round about the edge. So it
-/// is where a hollow round runs on smoothly from the edge.</para>
+/// doesn't do; it is served only with round joins, where its offset never comes to that plane, and the wall is then round about the edge.</para>
+/// <para>Where a hollow round runs on smoothly from the edge, its wall ends square to the opening at that edge, as an opened face stays open (decision
+/// 89313). The slab alone would have it round about the edge and beneath the opening. So there the round is covered too, and of that void what is
+/// straight beneath the opening is added.</para>
 /// <para>One that rises from the edge, as the top of a step does beside the riser, is covered by the slab, whose void
 /// would then be wrong above the opening's plane: there the void is the solid's own, moved inwards with nothing laid on it, and
 /// that of the solid with its slabs only below the plane.</para>
@@ -80,6 +82,7 @@ internal static class OffsetSlabs
         // Whether some of the solid is above an opening's plane, where a slab may cover it
         bool above = false;
         var corners = new List<(Edge Edge, Vector3D One, Vector3D Other)>();
+        var rounds = new List<(Face Round, Vector3D Up)>();
         for (int i = 0; i < openings.Count; i++)
         {
             Vector3D up = OffsetPlugs.Normal(openings[i]);
@@ -102,6 +105,10 @@ internal static class OffsetSlabs
                     if (!Serves(edge, openings[i], next, up, wall, options.Join))
                     {
                         return options.Join == JoinKind.Intersection ? Kept(input, openings, distance, options, dropped) : null;
+                    }
+                    if (options.Join == JoinKind.Arc && RisesFrom(edge, openings[i], next, up) && !rounds.Exists(r => r.Round.IsSame(next)))
+                    {
+                        rounds.Add((next, up));
                     }
                 }
                 else if (other > i)
@@ -200,6 +207,41 @@ internal static class OffsetSlabs
             images = of => ownImages(of).Concat(before(of).SelectMany(x => OffsetPlugs.After(below.History, x)));
             joined.Add(both.History);
             hollow = both.Shape;
+            if (rounds.Count > 0)
+            {
+                // Each round covered as high as the slabs, and of the void beneath only what is straight under an opening
+                var covers = new List<Shape>();
+                foreach ((Face round, Vector3D up) in rounds)
+                {
+                    if (!round.AsShape().Extrude(up * height, null, null, cancellationToken).TryGetValue(out ShapeWithHistory<Shape>? cover))
+                    {
+                        return null;
+                    }
+                    covers.Add(cover.Shape);
+                }
+                double deep = around.Minimum.DistanceTo(around.Maximum);
+                var beneath = new List<Shape>();
+                foreach (Face opening in openings)
+                {
+                    if (!opening.AsShape().Extrude(OffsetPlugs.Normal(opening) * -deep, null, null, cancellationToken).TryGetValue(out ShapeWithHistory<Shape>? shaft))
+                    {
+                        return null;
+                    }
+                    beneath.Add(shaft.Shape);
+                }
+                if (!BooleanOperations.Fuse([input], [.. slabs, .. covers], AsMade, null, cancellationToken).TryGetValue(out ShapeWithHistory<Shape>? covered)
+                    || covered.Shape.AllSolids() is not [var under]
+                    || !OffsetOperations.OffsetOnce(under, distance, careful, scaledToo: false, cancellationToken).TryGetValue(out ShapeWithHistory<Shape>? open)
+                    || !BooleanOperations.Intersect([open.Shape], beneath, AsMade with { Simplify = false }, null, cancellationToken).TryGetValue(out ShapeWithHistory<Shape>? straight)
+                    || !BooleanOperations.Fuse([hollow], [straight.Shape], AsMade, null, cancellationToken).TryGetValue(out ShapeWithHistory<Shape>? all))
+                {
+                    return null;
+                }
+                Func<Shape, IEnumerable<Shape>> first = images, openImages = OffsetOperations.Images(open.History);
+                images = of => first(of).Concat(OffsetPlugs.After(covered.History, of).SelectMany(openImages).SelectMany(x => OffsetPlugs.After(straight.History, x)));
+                joined.Add(all.History);
+                hollow = all.Shape;
+            }
         }
         return Cut(input, openings, distance, hollow, joined, images);
     }
@@ -492,7 +534,7 @@ internal static class OffsetSlabs
     }
 
     // Whether the wall of the face beside an opening's edge ends there as a slab has it: straight in from the edge or in beneath
-    // the opening; straight up, or leaning over it; or round about the edge, as its offset never comes to the opening's plane
+    // the opening; straight up, or leaning over it; round about the edge, as its offset never comes to the opening's plane; or a hollow round, covered
     private static bool Serves(Edge edge, Face opening, Face next, Vector3D up, double wall, JoinKind join)
     {
         double least = double.PositiveInfinity;

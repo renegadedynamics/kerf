@@ -70,6 +70,7 @@ internal static class OffsetDepths
         // Where the rim is cut: by the opening's surface run on
         Surface[] cuts = [.. openings.Select(static o => Tool.Surface(o)!)];
         bool rounds = left.Count > openings.Count;
+        (Face Opening, Vector3D Up, Face[] Above)[]? feet = null;
         var walls = new OffsetWalls(input, kept, openings, distance, join);
         // What the input's own tolerances can put an edge off by is no fault of the wall's
         double excused = Math.Max(Excused * asked, 10 * input.AllVertices().Select(static v => Tool.Tolerance(v)).Append(0).Max());
@@ -106,7 +107,7 @@ internal static class OffsetDepths
                 if (away < asked)
                 {
                     // Nearer only a face whose wall ends at an opening between the two is no fault
-                    if (distance > 0 || walls.Walled(p, allowed) is not { } wall || wall >= asked - allowed || !((skin ??= new FaceDistances(faces)).To(p) > allowed) || Array.Exists(cuts, c => c.TryProjectNearest(p, out var on) && on.Point.DistanceTo(p) <= allowed)
+                    if (distance > 0 || Beside(p).Walled(p, allowed) is not { } wall || wall >= asked - allowed || !((skin ??= new FaceDistances(faces)).To(p) > allowed) || Array.Exists(cuts, c => c.TryProjectNearest(p, out var on) && on.Point.DistanceTo(p) <= allowed)
                         // A corner looser than it is out of place can stand off a room that is right, and the result's tolerance is said
                         || loose >= asked - away && loose < asked && !Room(p, asked - away - allowed))
                     {
@@ -126,6 +127,20 @@ internal static class OffsetDepths
             }
         }
         return null;
+
+        // The walls that count at a point: straight beneath an opening not those of a round at its foot, nor of the face above that round (decision 89313)
+        OffsetWalls Beside(Point3D p)
+        {
+            foreach ((Face opening, Vector3D up, Face[] above) in feet ??= distance < 0 && rounds ? [.. Footed(input, openings)] : [])
+            {
+                double depth = -new Vector3D(opening.AllVertices().First().Point, p).Dot(up);
+                if (depth > -Tolerances.Linear && depth < asked && ((Shape)opening).Distance(ShapeFactory.VertexAt(p)).TryGetValue(out DistanceResult? gap) && gap.Value <= depth + 100 * Tolerances.Linear)
+                {
+                    return new OffsetWalls(input, [.. kept.Where(f => !above.Any(a => a.IsSame(f)))], openings, distance, join);
+                }
+            }
+            return walls;
+        }
 
         // Whether the hollow reaches nearer a kept face than allowed: about a point that is so by this much, tried a quarter, a half and
         // nine tenths as far from it, each way, or anywhere, at points a twelfth of the solid's least side apart
@@ -168,6 +183,25 @@ internal static class OffsetDepths
         static (double, double, double) Rounded(Point3D p) => (Math.Round(p.X, 5), Math.Round(p.Y, 5), Math.Round(p.Z, 5));
     }
 
+    // The flat openings with a round at a foot on them, one that runs on smoothly from the opening and rises from it, each with those rounds and the faces that go
+    // on from them wholly above the opening
+    private static IEnumerable<(Face Opening, Vector3D Up, Face[] Above)> Footed(Shape input, IReadOnlyCollection<Face> openings)
+    {
+        Face[] faces = [.. input.AllFaces().Where(f => !openings.Any(o => o.IsSame(f)))];
+        foreach (Face opening in openings.Where(static o => new FaceSurfaceAdaptor(o, false).GetType() == SurfaceKind.Plane))
+        {
+            Vector3D up = OffsetPlugs.Normal(opening);
+            Point3D on = opening.AllVertices().First().Point;
+            bool Rises(Face face) => face.AllEdges().All(e => e.IsDegenerate || Tool.Curve(e, out double first, out double last) is { } curve
+                && Enumerable.Range(0, Feet + 1).All(i => new Vector3D(on, curve.Value(first + (last - first) * i / Feet)).Dot(up) > -10 * Tolerances.Linear));
+            Face[] rounds = [.. OffsetWalls.Smooth(faces, [opening]).Where(Rises)];
+            if (rounds.Length > 0)
+            {
+                yield return (opening, up, [.. rounds, .. faces.Where(f => !rounds.Any(r => r.IsSame(f)) && f.AllEdges().Any(e => rounds.Any(r => r.AllEdges().Any(x => x.IsSame(e)))) && Rises(f))]);
+            }
+        }
+    }
+
     // The error where wall is left just beneath a flat opening that only faces across the opening are near enough to have there (decision 89308): the round
     // end of the wall under a step or boss lower than the thickness goes on past its side. Asked about the foot of each edge above the opening, and
     // about the opening's own edges, where anything rises from it
@@ -205,7 +239,10 @@ internal static class OffsetDepths
                     }
                 }
             }
-            if (!rises)
+            // The faces that rise from the opening's edge, a round that runs on smoothly from it too: their walls end at its plane (decision 89313)
+            Face[] ending = [.. input.AllFaces().Where(f => !openings.Any(o => o.IsSame(f)) && f.AllEdges().Any(e => opening.AllEdges().Any(o => o.IsSame(e)))
+                && f.AllEdges().Any(e => !e.IsDegenerate && Tool.Curve(e, out double first, out double last) is { } curve && Enumerable.Range(0, Feet + 1).Any(i => Above(curve.Value(first + (last - first) * i / Feet)) > close)))];
+            if (!rises && ending.Length == 0)
             {
                 continue;
             }
@@ -224,8 +261,7 @@ internal static class OffsetDepths
                     // All the faces kept, and those that run on smoothly from an opening too
                     kept ??= [.. input.AllFaces().Where(f => !openings.Any(o => o.IsSame(f)))];
                     walls ??= new OffsetWalls(input, kept, openings, -asked, join);
-                    Face[] ending = [.. walls.Ending.Where(e => e.Lid.IsSame(opening)).Select(static e => e.Side)];
-                    if (walls.From(p) < asked && !Array.Exists(kept, f => Reaches(f, p, ending)) && !walls.IsCarried(p, close))
+                    if (walls.From(p) < asked && !Array.Exists(kept, f => Reaches(f, p)) && !walls.IsCarried(p, close, ending))
                     {
                         return Diagnostic.Error(DiagnosticCode.InvalidResult, string.Create(CultureInfo.InvariantCulture,
                             $"{what} is wrong: its wall goes on beneath an opening at {LocalFrame.Said(p, "G6")}, where every face kept within {asked:G4} is across that opening."));
@@ -235,9 +271,10 @@ internal static class OffsetDepths
 
             bool Open(Point3D p) => KeptClassifiers.Decided(input, p, Tolerances.Linear) == Containment.Out;
 
-            // Whether a face is within the thickness of a point beneath the opening by a way that doesn't cross the opening. The wall of one that rises from
+            // Whether a face is within the thickness of a point beneath the opening by a way through the solid: one that cuts across no more than the corner of
+            // the hollow above the opening counts, as beside a groove in its side. The wall of one that rises from
             // the opening's edge ends at its plane, so only what of that face is beneath it counts
-            bool Reaches(Face face, Point3D p, Face[] ending)
+            bool Reaches(Face face, Point3D p)
             {
                 if (!face.Distance(ShapeFactory.VertexAt(p)).TryGetValue(out DistanceResult? found) || found.Solutions.IsDefaultOrEmpty)
                 {
@@ -382,9 +419,15 @@ internal sealed class OffsetWalls(Shape input, Face[] kept, IReadOnlyCollection<
         return before;
     }
 
-    /// <summary>Whether a point is in a wall carried on past its face: in a mitre, or past an edge of an opening as far as the opening's surface.</summary>
-    public bool IsCarried(Point3D p, double allowed) => kept.Any(f => RunsOn(f, p, allowed))
-        || Sides.Keys.Any(of => of.Type == ShapeKind.Edge && (join != JoinKind.Arc || Open.Contains(of)) && Holds(of, p, allowed, inFront: true));
+    /// <summary>Whether a point is in a wall carried on past its face: in a mitre, or past an edge of an opening as far as the opening's surface. The walls of
+    /// the faces <paramref name="ending"/> end at that edge.</summary>
+    public bool IsCarried(Point3D p, double allowed, Face[]? ending = null)
+    {
+        return kept.Any(f => !Ends(f) && RunsOn(f, p, allowed))
+            || Sides.Any(s => s.Key.Type == ShapeKind.Edge && (Open.Contains(s.Key) ? !s.Value.Exists(Ends) : join != JoinKind.Arc) && Holds(s.Key, p, allowed, inFront: true));
+
+        bool Ends(Face face) => ending is not null && Array.Exists(ending, e => e.IsSame(face));
+    }
 
     private HashSet<Shape> Open => _open ??= new(openings.SelectMany(static o => o.AllEdges().Select(static e => (Shape)e).Concat(o.AllVertices().Select(static v => (Shape)v))), ShapeComparer.Same);
 
