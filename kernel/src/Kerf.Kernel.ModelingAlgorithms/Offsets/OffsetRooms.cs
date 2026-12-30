@@ -157,6 +157,19 @@ internal static class OffsetRooms
         {
             held.AddRange(all.Whole.Mitres(3 * margin).Where(m => Before(m.At) is null && Holds(within, m.At)));
         }
+        // A passage may be bounded only by walls run on past their faces, as where a boss stands over the brim of a pocket, and then no face's offset lies in
+        // it: it starts where two walls meet. In a result that has it two of its faces meet there
+        if (!apart && join != JoinKind.Arc && (distance < 0 || openings.Count == 0))
+        {
+            int tip = 0;
+            foreach ((Point3D at, Vector3D apartFrom) in all.Whole.Tips())
+            {
+                if (Holds(within, at) && !Met(at))
+                {
+                    seeds[tip++ % Rounds].Add((at, apartFrom));
+                }
+            }
+        }
         foreach ((Point3D from, Point3D at, Face of) in held)
         {
             if (work > budget)
@@ -506,6 +519,25 @@ internal static class OffsetRooms
             return false;
         }
 
+        // Whether two of the result's elementary faces meet at a point, and not smoothly
+        bool Met(Point3D p)
+        {
+            Vector3D? first = null;
+            for (int k = 0; k < made.Length; k++)
+            {
+                work += k % 16 == 0 ? Bounded : 0;
+                if (made[k].Holds(p, margin / 10, ref work) && OffsetWalls.Normal(made[k].Face, p) is { } normal)
+                {
+                    if (first is { } other && other.Cross(normal).Magnitude > 0.01)
+                    {
+                        return true;
+                    }
+                    first ??= normal;
+                }
+            }
+            return false;
+        }
+
         // The points of a face, or of its offset, no nearer than the thickness to any kept face, and on none of the result's
         void Seed(Face face, double off, int most, bool isOpening = false)
         {
@@ -586,9 +618,14 @@ internal static class OffsetRooms
             string at = LocalFrame.Said(p, static c => c.ToString("G6", CultureInfo.InvariantCulture)), number = asked.ToString("G6", CultureInfo.CurrentCulture);
             string why = wrong == Containment.Out
                 ? $"it lacks material at {at}, though that is further than the {number} it was moved inwards from every face of the input, so a piece of the offset there was left out"
+                : isWall && Beneath(p) ? $"its wall reaches beneath an opening at {at}, further than its thickness of {number} from every face kept that has a wall there; it may be too thick to leave the opening open"
                 : isWall ? $"it has material at {at}, though that is further than its thickness of {number} from every face kept, so a room there is filled in"
                 : $"it has material at {at}, though that is further than the {number} it was moved outwards from every face of the input, so a gap there is filled in";
             return Diagnostic.Error(OffsetDiagnostics.FaceLeftOut, $"{what} is wrong: {why}.").WithValue("x", p.X).WithValue("y", p.Y).WithValue("z", p.Z);
+
+            // Whether a point is straight beneath a flat opening, no deeper than the wall is thick
+            bool Beneath(Point3D p) => openings.Any(o => new FaceSurfaceAdaptor(o, false).GetType() == SurfaceKind.Plane && OffsetPlugs.Normal(o) is var up
+                && new Vector3D(p, o.AllVertices().First().Point).Dot(up) is var deep && deep > 0 && deep < asked && OffsetDepths.Held(o, Tolerances.Linear)(p + up * deep));
         }
     }
 

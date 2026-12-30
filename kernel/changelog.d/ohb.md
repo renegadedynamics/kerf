@@ -7,6 +7,11 @@
 - **What can't be cut away is refused** with `offset.too-large`, naming the face, the place and the bend's radius (values
   `radius`, `distance`, `nearest`): a dish round both ways alike, two folds that run into each other, most mitred joins. An amount
   under the radius doesn't fold.
+- **Fixed: a block with a boss, moved in by a little to half as much again more than the boss's radius with round joins, could come out too large in
+  silence**, by 0.004 to 2.4 in volume, where the join along the boss's foot went past the boss's axis. It is refused with
+  `offset.too-large`; a distance under the boss's radius doesn't fold. Where the piece holds next to nothing (5e-6 of the distance cubed, or less) the
+  part is made with that code as a warning, which says how much. A boss with a rounded foot can still be up to 0.2 too large.
+  A result the modelling layer repaired isn't asked for such pieces, and with bosses that overlap can still be up to 5.5 too large, as in 0.13.1.
 - **No bend is too narrow to be seen:** each face is bounded, not sampled. Where a face's bends can't be bounded the result
   carries the warning `offset.unverified`, naming it.
 - **A face or shell offset past a bend in it** has its fold cut away too, so a face can come back as two faces that meet at the

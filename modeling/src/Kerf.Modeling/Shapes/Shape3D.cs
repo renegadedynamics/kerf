@@ -396,8 +396,7 @@ public static partial class Shape3DExtensions
                 if (target.Type != ShapeKind.Solid && solids.Count > 1)
                 {
                     // A part of several solids: each hollowed as it would be alone, with its own openings, the results together
-                    var hollowed = solids.Select(solid => (Shape)solid.Hollow(faceList.Where(f => solid.Faces().Any(o => o.IsSame(f))), thickness, tolerance, kind)).ToList();
-                    return TopoUtil.MakeCompoundOf(hollowed);
+                    return TopoUtil.MakeCompoundOf(Walled(solids, solid => solid.Hollow(faceList.Where(f => solid.Faces().Any(o => o.IsSame(f))), thickness, tolerance, kind)));
                 }
                 // The coincidence tolerance (decision 3704): the one given, or the offset rule's for this thickness on this solid
                 tolerance ??= ToleranceSizes.OffsetTolerance(null, [target], thickness, "hollow");
@@ -414,7 +413,7 @@ public static partial class Shape3DExtensions
                 if (OffAFace(made, OtherJoin(target, faceList.Count > 0, join, "An alternative kind may resolve this error.")) is { } off)
                     throw off;
                 if (made.TryGetInvalid(out _))
-                    throw Failures.Expected(ModelingDiagnostics.OffsetFailed, PassedACentre(made) ? "" : Bent(bend) ?? OtherJoin(target, faceList.Count > 0, join, "An alternative kind may resolve this error."), made);
+                    throw Failures.Expected(ModelingDiagnostics.OffsetFailed, PassedACentre(made) ? "" : Bent(bend) ?? KernelWhy(made) + OtherJoin(target, faceList.Count > 0, join, "An alternative kind may resolve this error."), made);
                 if (made.IsFailure && PassedACentre(made))
                     throw Failures.Failed(made.Diagnostics);
                 // OCCT can report success and still hand back a null shape
@@ -425,12 +424,12 @@ public static partial class Shape3DExtensions
                     if (Shape3DExtensions.PastACentre(self.AsShape(), thickness) is { } past)
                         throw Failures.Failed([past, .. made.IsFailure ? made.Diagnostics : []]);
                     throw made.IsFailure
-                        ? Failures.Expected(ModelingDiagnostics.OffsetFailed, Bent(bend) ?? OtherJoin(target, faceList.Count > 0, join, "An alternative kind may resolve this error."), made)
+                        ? Failures.Expected(ModelingDiagnostics.OffsetFailed, Bent(bend) ?? KernelWhy(made) + OtherJoin(target, faceList.Count > 0, join, "An alternative kind may resolve this error."), made)
                         : Failures.Expected(ModelingDiagnostics.OffsetFailed, "The hollow solid couldn't be built: the kernel made no shape. " + OtherJoin(target, faceList.Count > 0, join, "An alternative kind may resolve this error."));
                 }
                 var shellShape = thick.Shape;
                 if (faceList.Count > 0)
-                    return Refereed(target, shellShape, thickness, join, faceList, check, bend);
+                    return Refereed(target, shellShape, thickness, join, faceList, check, bend, Several(made));
                 // With no faces removed, make a watertight solid of the solid's shells and its offset's, the outer first. A room that a
                 // neck narrower than two walls parts in two is a shell each (kernel decision 87903)
                 var made1 = shellShape.Shells();
@@ -512,7 +511,7 @@ public static partial class Shape3DExtensions
             if (!made.TryKeep(out var thick))
                 throw PassedACentre(made) && !made.TryGetInvalid(out _)
                     ? Failures.Failed(made.Diagnostics)
-                    : Failures.Expected(ModelingDiagnostics.OffsetFailed, PassedACentre(made) ? "" : "The offset failed. " + ShellOpenWhy(made) + (bend?.Message ?? OtherJoin(self.AsShape(), faceList.Count > 0, join, "Another kind of join may work.")), made);
+                    : Failures.Expected(ModelingDiagnostics.OffsetFailed, PassedACentre(made) ? "" : "The offset failed. " + KernelWhy(made) + (bend?.Message ?? OtherJoin(self.AsShape(), faceList.Count > 0, join, "Another kind of join may work.")), made);
             var solid = thick.Shape;
             if (solid.IsDefault)
                 throw Failures.Expected(ModelingDiagnostics.OffsetFailed, "The offset couldn't be built: the kernel made no shape. " + OtherJoin(self.AsShape(), faceList.Count > 0, join, "Another kind of join may work."));
@@ -524,7 +523,7 @@ public static partial class Shape3DExtensions
             // A shell the kernel made is checked as a hollow's is (decision 2922), and so is a whole solid offset where the solid
             // has a cone's apex, which the kernel's offset can't move but has been seen to build all the same (decision 2925)
             if (faceList.Count > 0 || HasConeApex(self.AsShape()))
-                result = Refereed(self.AsShape(), result, thickness, join, faceList, options.Tolerance, bend);
+                result = Refereed(self.AsShape(), result, thickness, join, faceList, options.Tolerance, bend, Several(made));
             // Turning the solid forward or over keeps its faces. With openings the kernel's record names the faces the wall keeps
             // as modified into what stands for them (decision 2763); Operations.Offset checks that it names every one
             // An offset face, edge or vertex takes its source's place, unless the wall keeps that too
@@ -572,9 +571,9 @@ public static partial class Shape3DExtensions
     /// passes, the failure thrown where it doesn't.
     /// </summary>
     private static Shape Refereed(Shape input, Shape shell, double thickness, JoinKind join, IReadOnlyCollection<Face> openings, double tolerance,
-                                  Diagnostic? bend)
+                                  Diagnostic? bend, int? several = null)
     {
-        if (ShellReferee.Check(input, shell, thickness, join, openings, tolerance) is not { } wrong)
+        if (ShellReferee.Check(input, shell, thickness, join, openings, tolerance, several) is not { } wrong)
             return shell;
         // At a cone's apex, what may work instead, as the solid is (decision 2925); past a hollow bend, that
         if (!HasConeApex(input) && bend is null)
@@ -585,6 +584,29 @@ public static partial class Shape3DExtensions
         var failure = Failures.Failed([said, .. wrong.Diagnostics.Where(d => !ReferenceEquals(d, first))]);
         failure.Invalid = wrong.Invalid;
         throw failure;
+    }
+
+    // The number of solids a wall falls into, as the kernel's warning says it (kernel decision 89307)
+    private static int? Several<T>(Result<T> made) =>
+        made.Diagnostics.FirstOrDefault(d => d.Code == OffsetDiagnostics.NotConnectedShell && d.Severity == Severity.Warning) is { } said
+        && said.TryGetValue("solids", out double solids) ? (int)solids : null;
+
+    /// <summary>
+    /// Each solid's wall. One that falls into several solids says how many it is (kernel decision 89307); what is given is all of them, so where
+    /// there is more than one solid the warning is raised once, with the number of them all.
+    /// </summary>
+    internal static List<Shape> Walled(IReadOnlyList<Solid> solids, Func<Solid, Shape> wall)
+    {
+        if (solids.Count < 2)
+            return [.. solids.Select(wall)];
+        // Where one can't be made nothing is given, and what the others warned of with it
+        using var each = WarningLog.TryingAll();
+        List<Shape> made = [.. solids.Select(wall)];
+        int count = made.Sum(static m => m.Solids().Count);
+        each.Replace(OffsetDiagnostics.NotConnectedShell, () => Diagnostic.Warning(OffsetDiagnostics.NotConnectedShell,
+            $"The thick solids are {count} separate solids, of a part of {solids.Count}: with the openings taken away, the faces kept don't hang together.").WithValue("solids", count));
+        each.Stands();
+        return made;
     }
 
     // Why a wall past a hollow bend couldn't be built, and up to what it can, from the kernel's note
@@ -636,10 +658,11 @@ public static partial class Shape3DExtensions
                 : face.GeometryKind == GeometryKind.Torus && face.Radii is { } radii ? radii.Minor : null;
             if (radius is not { } r || r >= most)
                 continue;
-            // Convex where its centre of curvature, a radius in from the face's middle, lies in the solid
+            // Convex where its centre of curvature, a radius in from the face's middle, lies in the solid. A hollow one's centre is the other way, and its
+            // wall grows from it: half a radius past where the centre would be is then further than half a radius from the surface
             var at = face.Center();
             var inward = face.NormalAt(at) * -r;
-            if (global::Kerf.Measurement.MeasureOperations.ClassifyPoint(shape, at + inward, Constants.Tolerance).ValueOrFailure() is Containment.In or Containment.On)
+            if (face.AsSurface().TryProjectNearest(at + inward * 1.5, out var back) && back.Point.DistanceTo(at + inward * 1.5) < r && (global::Kerf.Measurement.MeasureOperations.ClassifyPoint(shape, at + inward, Constants.Tolerance).ValueOrFailure() is Containment.In or Containment.On))
                 (tightest, most) = (face, r);
         }
         if (tightest is not { } bent || -thickness < most - Constants.Tolerance)
@@ -684,8 +707,9 @@ public static partial class Shape3DExtensions
         return false;
     }
 
-    // The kernel's reason where its glued shell came out open (kernel decision 2969), which says where, else nothing
-    private static string ShellOpenWhy<T>(Result<T> made) => made.Error is { } error && error.Code == OffsetDiagnostics.ShellOpen ? error.Message + " " : "";
+    // The kernel's own reason, ahead of any advice. A fault inside its engine is none: it is among the failure's diagnostics. Nor is that of a shape it made
+    // and refused, which the failure has already
+    private static string KernelWhy<T>(Result<T> made) => made.Error is { } error && error.Code != DiagnosticCode.EngineFault && !made.TryGetInvalid(out _) ? error.Message + " " : "";
 
     // The failure where an edge lies off a face (kernel decision 89901): the kernel's account first, as it says where, then the advice, but not at a sharp corner
     // at a face's seam, where the account says what to do and another join fails as well
@@ -698,7 +722,11 @@ public static partial class Shape3DExtensions
             : Failures.Failed(made.Diagnostics.Replace(error, said.Length == 0 ? error : error with { Message = $"{error.Message} {said}" }));
     }
 
-    private static bool PassedACentre<T>(Result<T> made) => made.Error?.Code is { } code && (code == OffsetDiagnostics.TooLarge || code == OffsetDiagnostics.FacesMeet || code == OffsetDiagnostics.FaceLeftOut);
+    // Where the kernel's own account of a failure is the one given: no other join would mend it. Besides a face past its centre, a wall that
+    // would be several solids, and one that couldn't be checked (kernel decisions 89303 and 89307)
+    private static bool PassedACentre<T>(Result<T> made) => made.Error?.Code is { } code
+        && (code == OffsetDiagnostics.TooLarge || code == OffsetDiagnostics.FacesMeet || code == OffsetDiagnostics.FaceLeftOut
+            || code == OffsetDiagnostics.NotConnectedShell || code == OffsetDiagnostics.Unverified);
 
     /// <summary>A 3D operation's result as topology rather than as the source's class: a Solid, or a Part of several.</summary>
     internal static Shape Make3DResult(Shape shape)

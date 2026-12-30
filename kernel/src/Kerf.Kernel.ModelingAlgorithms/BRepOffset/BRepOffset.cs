@@ -14,6 +14,87 @@ namespace Kerf.Engine.Offsets;
 /// <summary>Auxiliary tools for the offset algorithms.</summary>
 internal static class BRepOffset
 {
+    // How far a normal may turn across a line of knots for the offsets of its two sides to meet: by the angle that parts them by the
+    // confusion tolerance, and no less than what rounding makes of a smooth surface's
+    private const double LeastTurn = 1e-9;
+
+    /// <summary>
+    /// Kerf (decision 89301): whether a surface that counts as only C0, by the multiplicity of its knots, is smooth all the same over the
+    /// parameters given: its normal doesn't turn across any line of such knots there. A circle written as a quadratic spline (a revolved
+    /// spline, a fillet's band, most of what a STEP file holds) has a double knot each quarter turn, and a cubic through points as three
+    /// Béziers a triple one at each point, though both are smooth. The offset of such a surface is as whole as that of any C1 one.
+    /// </summary>
+    internal static bool SmoothAcross(Surface surface, double u0, double u1, double v0, double v1, double offset)
+    {
+        while (surface is TrimmedSurface trimmed)
+        {
+            surface = trimmed.BasisSurface;
+        }
+        double turn = Math.Max(LeastTurn, global::Kerf.Engine.Foundation.Precision.Confusion() / Math.Max(Math.Abs(offset), global::Kerf.Engine.Foundation.Precision.Confusion()));
+        switch (surface)
+        {
+            case BSplineSurface spline:
+                return !spline.IsUPeriodic && !spline.IsVPeriodic && Smooth(spline, inU: true) && Smooth(spline, inU: false);
+            case SweptSurface { BasisCurve: BSplineCurve3D { IsPeriodic: false } curve } swept:
+                return swept is ExtrusionSurface ? curve.IsG1(u0, u1, turn) : curve.IsG1(v0, v1, turn);
+            default:
+                return false;
+        }
+
+        // The normals either side of each such line of knots, at more points of each span along it than its degree
+        bool Smooth(BSplineSurface s, bool inU)
+        {
+            (int degree, int along) = inU ? (s.UDegree, s.VDegree) : (s.VDegree, s.UDegree);
+            IReadOnlyList<double> knots = inU ? s.UKnots : s.VKnots, others = inU ? s.VKnots : s.UKnots;
+            IReadOnlyList<int> multiplicities = inU ? s.UMultiplicities : s.VMultiplicities;
+            (double from, double to, double start, double end) = inU ? (u0, u1, v0, v1) : (v0, v1, u0, u1);
+            double near = global::Kerf.Engine.Foundation.Precision.PConfusion();
+            for (int k = 1; k + 1 < knots.Count; k++)
+            {
+                if (multiplicities[k] < degree || knots[k] <= from + near || knots[k] >= to - near)
+                {
+                    continue;
+                }
+                if (multiplicities[k] > degree)
+                {
+                    return false;
+                }
+                for (int span = 0; span + 1 < others.Count; span++)
+                {
+                    double a = Math.Max(others[span], start), b = Math.Min(others[span + 1], end);
+                    int points = b > a ? 2 * along + 3 : 0;
+                    for (int i = 0; i < points; i++)
+                    {
+                        double w = a + (b - a) * (i + 0.5) / points;
+                        if (Normal(k, w, span + 1, before: true) is { } one && Normal(k, w, span + 1, before: false) is { } other
+                            && !(one.Cross(other).Magnitude <= turn && one.Dot(other) > 0))
+                        {
+                            return false;
+                        }
+                    }
+                }
+            }
+            return true;
+
+            // The unit normal on one side of the line of knots, or null at a pole
+            Vector3D? Normal(int k, double w, int span, bool before)
+            {
+                (int first, int last) = before ? (k, k + 1) : (k + 1, k + 2);
+                Vector3D du, dv;
+                if (inU)
+                {
+                    s.LocalD1(knots[k], w, first, last, span, span + 1, out _, out du, out dv);
+                }
+                else
+                {
+                    s.LocalD1(w, knots[k], span, span + 1, first, last, out _, out du, out dv);
+                }
+                Vector3D normal = du.Cross(dv);
+                return normal.Magnitude > global::Kerf.Engine.Foundation.Precision.Confusion() * Math.Max(du.Magnitude, dv.Magnitude) ? normal / normal.Magnitude : null;
+            }
+        }
+    }
+
     //=================================================================================================
 
     /// <summary>

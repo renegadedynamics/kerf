@@ -269,7 +269,7 @@ internal static class OffsetPlugs
     private static IEnumerable<Shape> After(IEnumerable<ShapeHistory> steps, IEnumerable<Shape> of) =>
         steps.Aggregate(of, static (shapes, step) => [.. shapes.SelectMany(x => After(step, x))]);
 
-    private static IEnumerable<Shape> After(ShapeHistory step, Shape of) => step.IsRemoved(of) ? [] : step.Modified(of) is { Count: > 0 } parts ? parts : [of];
+    internal static IEnumerable<Shape> After(ShapeHistory step, Shape of) => step.IsRemoved(of) ? [] : step.Modified(of) is { Count: > 0 } parts ? parts : [of];
 
     // Whether a face runs on smoothly from an opening, at one of its rounded edges or at a corner of it
     private static bool RunsOnFrom(Face opening, Face face, List<Edge> rounded)
@@ -534,7 +534,8 @@ internal static class OffsetPlugs
         return false;
     }
 
-    private static Vector3D? NormalAt(Edge edge, Face face, double at)
+    /// <summary>A face's outward unit normal at a point of an edge of it.</summary>
+    internal static Vector3D? NormalAt(Edge edge, Face face, double at)
     {
         if (Tool.CurveOnSurface(edge, face, out _, out _) is not { } curve)
         {
@@ -548,7 +549,7 @@ internal static class OffsetPlugs
 
     // The solid's own faces, edges and vertices, whole or cut; the inside's as made from the faces they are the offset of, as the
     // engine records a wall; and the walls of an opening that go straight in from its edge as made from the opening
-    private static ShapeHistory Recorded(Shape input, IReadOnlyList<Face> openings, Func<Shape, IEnumerable<Shape>> offset, List<(Face Opening, Face Floor, ShapeWithHistory<Shape> Plug)> plugs,
+    internal static ShapeHistory Recorded(Shape input, IReadOnlyList<Face> openings, Func<Shape, IEnumerable<Shape>> offset, List<(Face Opening, Face Floor, ShapeWithHistory<Shape> Plug)> plugs,
                                          List<ShapeHistory> joined, ShapeHistory cut, Shape result, double wall)
     {
         var present = new HashSet<Shape>(ShapeComparer.Same);
@@ -559,6 +560,8 @@ internal static class OffsetPlugs
 
         var entries = new List<ShapeHistoryEntry>();
         var said = new HashSet<Shape>(given, ShapeComparer.Same);
+        // Of the inside's faces, the face each is the offset of
+        var makers = new Dictionary<Shape, Shape>(ShapeComparer.Same);
         foreach (Shape of in given)
         {
             if (of.Type is not (ShapeKind.Face or ShapeKind.Edge or ShapeKind.Vertex))
@@ -579,38 +582,66 @@ internal static class OffsetPlugs
             {
                 Shape[] inside = [.. offset(of).SelectMany(Inside).Distinct(ShapeComparer.Same).Where(x => !given.Contains(x) && !kept.Contains(x, ShapeComparer.Same))];
                 said.UnionWith(inside);
+                if (of.Type == ShapeKind.Face)
+                {
+                    foreach (Shape face in inside.Where(static x => x.Type == ShapeKind.Face))
+                    {
+                        makers.TryAdd(face, of);
+                    }
+                }
                 if (inside.Length > 0)
                 {
                     entries.Add(new ShapeHistoryEntry(of, ShapeHistoryKind.Generated, [.. inside]));
                 }
             }
         }
-        foreach (IGrouping<Shape, (Face Opening, Face Floor, ShapeWithHistory<Shape> Plug)> of in plugs.GroupBy(static p => (Shape)p.Opening, ShapeComparer.Same))
+        Dictionary<Shape, List<Face>> round = Beside(result);
+        foreach (Shape key in openings.Select(static o => (Shape)o).Distinct(ShapeComparer.Same))
         {
-            Shape[] straight = [.. of.SelectMany(static p => p.Plug.Shape.AllFaces()).SelectMany(f => Inside(f)).Distinct(ShapeComparer.Same).Where(x => !said.Contains(x) && !OnOpening((Face)x))];
+            Shape[] straight = [.. plugs.Where(p => p.Opening.IsSame(key)).SelectMany(static p => p.Plug.Shape.AllFaces()).SelectMany(f => Inside(f)).Distinct(ShapeComparer.Same).Where(x => !said.Contains(x) && !OnOpening((Face)x))];
             if (straight.Length > 0)
             {
-                entries.Add(new ShapeHistoryEntry(of.Key, ShapeHistoryKind.Generated, [.. straight]));
+                entries.Add(new ShapeHistoryEntry(key, ShapeHistoryKind.Generated, [.. straight]));
                 said.UnionWith(straight);
             }
             // The rim's inner edges and corners: each made from the opening's own that the offset's below it was made from, as the
             // engine records them, or where the round took that one with it, from the opening
-            (Shape From, Shape Under)[] below = [.. of.Key.AllEdges().Select(static e => (Shape)e).Concat(of.Key.AllVertices().Select(static v => (Shape)v))
+            (Shape From, Shape Under)[] below = [.. key.AllEdges().Select(static e => (Shape)e).Concat(key.AllVertices().Select(static v => (Shape)v))
                 .SelectMany(x => offset(x).Where(y => y.Type == x.Type).Select(y => (x, y)))];
-            Vector3D rise = Normal((Face)of.Key) * wall;
-            foreach (Shape inner in cut.Modified(of.Key).Where(present.Contains).SelectMany(static f => f.AllEdges().Select(static e => (Shape)e).Concat(f.AllVertices().Select(static v => (Shape)v))).Distinct(ShapeComparer.Same))
+            Vector3D rise = Normal((Face)key) * wall;
+            // What the wall ends with on the opening's plane past its edge, as beneath a step's riser: where the opening went
+            Plane3D level = new FaceSurfaceAdaptor((Face)key, false).Plane();
+            Shape[] past = [.. present.Where(x => x.Type == ShapeKind.Face && !said.Contains(x) && InPlane((Face)x, level))];
+            if (past.Length > 0)
+            {
+                entries.Add(new ShapeHistoryEntry(key, ShapeHistoryKind.Generated, [.. past]));
+                said.UnionWith(past);
+            }
+            foreach (Shape inner in cut.Modified(key).Where(present.Contains).Concat(past).SelectMany(static f => f.AllEdges().Select(static e => (Shape)e).Concat(f.AllVertices().Select(static v => (Shape)v))).Distinct(ShapeComparer.Same))
             {
                 if (said.Add(inner))
                 {
                     Shape from = below.FirstOrDefault(x => x.Under.Type == inner.Type && Middle(x.Under) is { } low && Middle(inner) is { } high && (low + rise).DistanceTo(high) <= 1e-5 + Tolerances.Linear).From;
-                    entries.Add(new ShapeHistoryEntry(from.IsDefault ? of.Key : from, ShapeHistoryKind.Generated, [inner]));
+                    // Or where the plane meets the offset of the face beside one of its edges, from that edge
+                    if (from.IsDefault && inner.Type == ShapeKind.Edge
+                        && round[inner].Select(f => makers.GetValueOrDefault(f)).FirstOrDefault(m => !m.IsDefault) is { IsDefault: false } maker
+                        && key.AllEdges().Where(e => maker.AllEdges().Any(o => o.IsSame(e))).ToArray() is [var only])
+                    {
+                        from = only;
+                    }
+                    entries.Add(new ShapeHistoryEntry(from.IsDefault ? key : from, ShapeHistoryKind.Generated, [inner]));
                 }
             }
 
             // The rim is the opening's, said above
-            bool OnOpening(Face x) => cut.Modified(of.Key).Contains(x, ShapeComparer.Same);
+            bool OnOpening(Face x) => cut.Modified(key).Contains(x, ShapeComparer.Same);
         }
         return ShapeHistory.Create(entries);
+
+        static bool InPlane(Face face, Plane3D level) =>
+            new FaceSurfaceAdaptor(face, false) is var surface && surface.GetType() == SurfaceKind.Plane
+            && face.AllVertices().All(v => Math.Abs(new Vector3D(level.Origin, v.Point).Dot(new Vector3D(level.Axis.Direction))) <= 10 * Tolerances.Linear)
+            && new Vector3D(surface.Plane().Axis.Direction).Cross(new Vector3D(level.Axis.Direction)).Magnitude <= 1e-6;
 
         static void Hold(Shape shape, HashSet<Shape> held)
         {
@@ -627,7 +658,8 @@ internal static class OffsetPlugs
     private static Point3D? Middle(Shape of) =>
         of.Type == ShapeKind.Vertex ? ((Vertex)of).Point : Tool.Curve((Edge)of, out double first, out double last) is { } curve ? curve.Value((first + last) / 2) : null;
 
-    private static Dictionary<Shape, List<Face>> Beside(Shape shape)
+    /// <summary>The faces at each edge of a shape.</summary>
+    internal static Dictionary<Shape, List<Face>> Beside(Shape shape)
     {
         var beside = new Dictionary<Shape, List<Face>>(ShapeComparer.Same);
         foreach (Face face in shape.AllFaces())

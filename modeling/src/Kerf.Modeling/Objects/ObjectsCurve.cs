@@ -1271,7 +1271,7 @@ public class Helix : BaseEdgeObject
                 throw radius == 0
                     ? new LayerArgumentOutOfRangeException(nameof(radius), radius, $"A helix on a cone that narrows ({Formatting.Number(coneAngle.Degrees)}°) needs a radius above 0 to start from; it was 0.")
                     : new LayerArgumentOutOfRangeException(nameof(height), height,
-                        $"A helix of radius {Formatting.Number(radius)} on a cone of {Formatting.Number(coneAngle.Degrees)}° reaches the cone's tip at a height of {Formatting.Number(most)}; its height was {Formatting.Number(height)}. Give at most that.");
+                        $"A helix of radius {Formatting.Number(radius)} on a cone of {Formatting.Number(coneAngle.Degrees)}° reaches the cone's tip at a height of {most.ToString("G12", System.Globalization.CultureInfo.InvariantCulture)}; its height was {Formatting.Number(height)}. Give at most that.");
         }
         return null;
     }

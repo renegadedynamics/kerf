@@ -191,9 +191,40 @@ internal abstract partial class FilletBuilderBase
                 // stands, and the check after says so
                 return false;
             }
+            // The side of the wall's surface the edge runs out to at the vertex: along its normal, or against it. None where that's a cone's tip, or along the edge
+            double squarely = 0;
+            bool isOwnSide = false;
+            if (index != 0)
+            {
+                new EdgeCurveAdaptor(ending).D1(Tool.Parameter(vtx, ending), out Point3D _, out Vector3D course);
+                Point2D at0 = Tool.Parameters(vtx, across[i]);
+                surface.D1(at0.X, at0.Y, out Point3D _, out Vector3D u0, out Vector3D v0);
+                nearest.Point(index).Parameter(out double footU, out double footV);
+                surface.D1(footU, footV, out Point3D foot, out Vector3D u1, out Vector3D v1);
+                Vector3D here = u0.Cross(v0), there = u1.Cross(v1);
+                squarely = (Exploration.FirstVertex(ending).IsSame(vtx) ? -1 : 1) * course.Dot(here) / (course.Magnitude * here.Magnitude);
+                isOwnSide = Math.Abs(squarely) > 1e-6 && squarely * new Vector3D(foot, end.Point()).Dot(there) < 0;
+            }
+            Point3D ended = end.Point();
             Point2D onWall = new();
             double at = fd.Interference(i + 1).Parameter(isfirst);
-            return Update(surface, along, ref contact, ref end, ref onWall, isfirst, ref at);
+            // Nor is it cut short where all of it would go
+            if (!Update(surface, along, ref contact, ref end, ref onWall, isfirst, ref at)
+                || !(end.Point().DistanceTo(line.Value(isfirst ? contact.LastParameter() : contact.FirstParameter())) > _tolapp3d))
+            {
+                return false;
+            }
+            if (!isOwnSide)
+            {
+                return true;
+            }
+            // It ends on the edge's own side of the wall's surface. Where it goes out through that surface before its end, it came to the wall and ran on
+            // past the far side of what the wall belongs to, as of a post thinner than the contact runs on. Where it comes in there, or its curve goes out
+            // only past its end, that is elsewhere, as at the edge's other end, or further round a rounded end's whole cylinder: it never came to the wall
+            along.D1(at, out Point3D through, out Vector3D onward);
+            surface.D1(onWall.X, onWall.Y, out Point3D _, out Vector3D u2, out Vector3D v2);
+            double way = isfirst ? -1 : 1;
+            return way * onward.Dot(new Vector3D(through, ended)) > _tolapp3d * onward.Magnitude && way * squarely * onward.Dot(u2.Cross(v2)) > 0;
         }
     }
 
