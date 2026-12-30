@@ -225,8 +225,8 @@ public sealed record FilletOptions
 
     /// <summary>The curve of the round's section: the ball's arc (the default), or one that leaves each face with that face's own curvature
     /// (<see cref="FilletSection.Curvature"/>), on the edges it is built on. The radius is the rolling ball's with either: it sets the lines where the round
-    /// meets the faces, not the curvature section's own radius. With <see cref="TightCorners"/> set to collapse, a corner tighter than the radius is refused for a
-    /// curvature-continuous section, naming both; where no corner is, that option changes nothing.</summary>
+    /// meets the faces, not the curvature section's own radius. With <see cref="TightCorners"/> set to collapse, a corner tighter than the radius that could be collapsed is refused for a
+    /// curvature-continuous section, naming both; elsewhere that option changes nothing, nor what a refusal says.</summary>
     /// <exception cref="ArgumentOutOfRangeException">Set to a value that is neither.</exception>
     public FilletSection Section
     {
@@ -256,7 +256,7 @@ public sealed record FilletOptions
     /// fillet's: refuse (the default), saying the most that fits, or collapse the corner: the arc is used up, and the rounds of the walls
     /// beside it are carried on until they meet (docs/fillet-corners.md). Where no corner is tight it changes nothing. As with a chamfer's,
     /// collapsing is applied whatever <see cref="CheckResult"/> says. It is made with the circular <see cref="Section"/> only: with
-    /// <see cref="FilletSection.Curvature"/> such a corner is refused, naming both.</summary>
+    /// <see cref="FilletSection.Curvature"/> a corner that could be collapsed is refused, naming both.</summary>
     public TightCorners TightCorners { get; init; } = TightCorners.Refuse;
 
     // Whether a corner of a convex and a concave edge with another left sharp is left to ChFi3d's patch: a step of one built in turn (decision 95102)
