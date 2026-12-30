@@ -17,6 +17,9 @@ internal interface ILineProof
     /// <paramref name="to"/>] of it, those off the face among them; unproved where they couldn't be settled there.
     /// </summary>
     RayProof.Outcome Crossings(in Line3D line, double from, double to, List<RayProof.Crossing> found);
+
+    /// <summary>Whether the face is on an offset surface, which may shrink to almost nothing beside the point, so that no line from it is settled.</summary>
+    bool OfOffset { get; }
 }
 
 /// <summary>A face on the offset of a B-spline or Bézier surface, as that surface's Bézier patches: where a line crosses it.</summary>
@@ -78,6 +81,9 @@ internal sealed class OffsetProof : ILineProof
             ? proof
             : null;
     }
+
+    /// <inheritdoc/>
+    public bool OfOffset => true;
 
     /// <inheritdoc/>
     public RayProof.Outcome Crossings(in Line3D line, double from, double to, List<RayProof.Crossing> found)
@@ -191,7 +197,10 @@ internal sealed class OffsetProof : ILineProof
         }
 
         Enclosure square = Squared(across.A) + Squared(across.B) + Squared(across.W);
-        // the ways the piece is long, on the offset: by a crease of the surface it can be long where the surface's piece is short
+        // How long the piece is each way: the surface's own, or by how far the offset turns with its normal, which at a crease is far. A way
+        // so short that its slope is mostly rounding tells no direction, and is halved no more
+        double thin = 200 * Math.Max(nu, nv) * off / least;
+        bool shortU = Longest(su) < thin, shortV = Longest(sv) < thin;
         (double longU, double longV) = (Longest(su), Longest(sv));
         if (square.Low > 0)
         {
@@ -208,8 +217,9 @@ internal sealed class OffsetProof : ILineProof
             }
 
             (suu, suv, svv) = (suu.Over(weight), suv.Over(weight), svv.Over(weight));
-            Box3 ou = su + (by * Turned(suu.Cross(sv) + su.Cross(suv), normal, length)), ov = sv + (by * Turned(suv.Cross(sv) + su.Cross(svv), normal, length));
-            (longU, longV) = (Math.Max(longU, Longest(ou)), Math.Max(longV, Longest(ov)));
+            Box3 tu = by * Turned(suu.Cross(sv) + su.Cross(suv), normal, length), tv = by * Turned(suv.Cross(sv) + su.Cross(svv), normal, length);
+            Box3 ou = su + tu, ov = sv + tv;
+            (longU, longV) = (Math.Max(longU, Longest(tu)), Math.Max(longV, Longest(tv)));
             Enclosure determinant = (ou.A * ov.B) - (ou.B * ov.A);
             if (determinant.ExcludesZero && Newton(patch, view, out RayProof.Crossing crossing, out bool settled))
             {
@@ -217,13 +227,13 @@ internal sealed class OffsetProof : ILineProof
             }
         }
 
-        if (depth >= MaxDepth)
+        if (depth >= MaxDepth || (shortU && shortV))
         {
             return false;
         }
 
         // halved across its longer way
-        (SplinePatches.Patch low, SplinePatches.Patch high) = RayProof.Split(patch, longU >= longV, 0.5);
+        (SplinePatches.Patch low, SplinePatches.Patch high) = RayProof.Split(patch, shortV || (!shortU && longU >= longV), 0.5);
         return Search(low, view, depth + 1, ref visited, found, first) && Search(high, view, depth + 1, ref visited, found, first);
     }
 

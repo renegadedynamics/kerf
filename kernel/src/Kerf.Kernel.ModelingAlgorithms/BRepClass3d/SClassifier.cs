@@ -46,6 +46,9 @@ internal class SClassifier
     // Kerf (decision 78002): the line may cross, before the crossing that decided it, a face whose crossings nothing proves
     private bool _uncovered;
 
+    // Kerf (decision 98104): the line passes an offset wall whose crossings couldn't be settled there
+    private bool _unsettled;
+
     // Kerf (decision 3467): a line was unproved by a face that leaves every line from the point unproved
     private bool _everyLineUnproved;
 
@@ -378,6 +381,7 @@ internal class SClassifier
         LooseLines byLoose = default; // Kerf (decision 78003)
         int chosenLines = 0;
         bool others = false; // Kerf (decision 78005)
+        bool doubtful = false; // Kerf (decision 98104): a line in byLoose is there for an offset wall
         while (isFaultyLine)
         {
             Cancellation.ThrowIfRequested();
@@ -404,11 +408,12 @@ internal class SClassifier
                 par = (2 * solidExplorer.BoxDiagonal()) + 1;
                 iFlag = 0;
             }
-            else if (chosenLines == LooseDirections.Length && !_unproved && byLoose.Agreed(out int agreed, out Face agreedFace))
+            else if (chosenLines == LooseDirections.Length && (!_unproved || doubtful) && byLoose.Agreed(out int agreed, out Face agreedFace))
             {
                 (_state, _face) = (agreed, agreedFace);
                 s_agreed++;
-                s_route?.Add($"the lines by loose edges agree {_state}");
+                s_doubted += doubtful ? 1 : 0;
+                s_route?.Add($"the lines in doubt agree {_state}");
                 return;
             }
             else if (indFace == 0)
@@ -434,23 +439,24 @@ internal class SClassifier
                 // Kerf (decision 2796): every line from the faces failed (a point on a cone's axis below its apex, whose
                 // lines all run through the apex's vertex): lines in fixed directions are tried, and with none clean the
                 // point is undecided, not OUT, which OCCT reads a faulty line as
-                if (!_unproved && byLoose.Agreed(out _state, out _face))
+                if ((!_unproved || doubtful) && byLoose.Agreed(out _state, out _face))
                 {
                     s_agreed++;
-                    s_route?.Add($"no more lines: those by loose edges agree {_state}");
+                    s_doubted += doubtful ? 1 : 0;
+                    s_route?.Add($"no more lines: those in doubt agree {_state}");
                     return;
                 }
 
                 // Kerf (decision 78005): the explorer offers a line a face, often the same one again, so lines given up on as
                 // unproved say nothing of the others: the fixed directions are tried before the point is undecided
-                if (_unproved && s_testLine is null && chosenLines < LooseDirections.Length)
+                if ((_unproved || doubtful) && s_testLine is null && chosenLines < LooseDirections.Length)
                 {
                     others = true;
                     continue;
                 }
 
-                _state = _unproved ? 5 : FallbackLines(solidExplorer, p, tol);
-                s_route?.Add($"no more lines: {(_unproved ? "unproved" : "fallback")} {_state}");
+                _state = _unproved || doubtful ? 5 : FallbackLines(solidExplorer, p, tol);
+                s_route?.Add($"no more lines: {(_unproved || doubtful ? "unproved" : "fallback")} {_state}");
                 return;
             }
 
@@ -624,7 +630,7 @@ internal class SClassifier
                 $"walked faulty {isFaultyLine} state {_state} nearest {parmin:R} near fault {nearFaultPar:R}"));
             if (!isFaultyLine && _state is 0 or 3 or 4 && !s_withoutProof)
             {
-                _uncovered = false;
+                _uncovered = _unsettled = false;
                 RayProof.Outcome proof = Proved(solidExplorer, l, par, tol, ref parmin);
                 s_route?.Add(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"proof {proof} state {_state} nearest {parmin:R}"));
                 switch (proof)
@@ -652,6 +658,15 @@ internal class SClassifier
                         _state = 5;
                         _face = new Face();
                         return;
+                }
+
+                // Kerf (decision 98104): an offset wall on the way couldn't be settled, as where it shrinks to almost nothing beside the
+                // point, which may be so of every line from it. A line that settles all it passes decides alone, and only without one do
+                // these, as those by a loose edge do
+                if (!isFaultyLine && _unsettled && _state is 0 or 3 or 4)
+                {
+                    isFaultyLine = doubtful = true;
+                    byLoose.Add(l.Direction, _state == 3 ? 3 : 4, _face);
                 }
 
                 // Kerf (decision 78003): the crossing that decided is inside the tolerance of an edge or a vertex, where the faces beside it needn't meet, so which of them the line crosses there, or whether any,
@@ -877,7 +892,15 @@ internal class SClassifier
             Cancellation.ThrowIfRequested();
             found ??= [];
             found.Clear();
-            if (proof.Crossings(l, from, reach, found) is var outcome and not RayProof.Outcome.Proved
+            RayProof.Outcome outcome = proof.Crossings(l, from, reach, found);
+            if (outcome == RayProof.Outcome.Unproved && proof.OfOffset)
+            {
+                // Kerf (decision 98104)
+                _unsettled = true;
+                continue;
+            }
+
+            if (outcome is not RayProof.Outcome.Proved
                 || (outcome = NearestOf(solidExplorer, face, found, nearer, tol, ref nearest, ref nearestFace)) is not RayProof.Outcome.Proved)
             {
                 return outcome;
@@ -969,9 +992,9 @@ internal class SClassifier
         return RayProof.Outcome.Proved;
     }
 
-    /// <summary>For the tests, on this thread: the lines given up on by a loose edge, those a second was asked after, and the points that agreeing lines by loose edges decided.</summary>
+    /// <summary>For the tests, on this thread: the lines given up on by a loose edge, those a second was asked after, the points that agreeing lines in doubt decided, and those of them where one was in doubt for an offset wall (decision 98104).</summary>
     [ThreadStatic]
-    internal static int s_loose, s_second, s_agreed;
+    internal static int s_loose, s_second, s_agreed, s_doubted;
 
     // Every fifth of twelve in turn, so that each line leaves well away from the one before, and from its loose edge
     private static readonly Vector3D[] LooseDirections = EveryFifth(SpiralDirections(12));

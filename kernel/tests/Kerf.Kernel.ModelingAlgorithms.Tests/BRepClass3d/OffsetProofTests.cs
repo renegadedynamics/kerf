@@ -23,7 +23,7 @@ public class OffsetProofTests
         {
             for (int j = 0; j < 7; j++)
             {
-                poles[(7 * i) + j] = new Point3D(i * 10 / 6.0, j * 10 / 6.0, random.NextDouble() - 0.5);
+                poles[(7 * i) + j] = new Point3D(i * 10 / 6.0, j * 10 / 6.0, 1.6 * (random.NextDouble() - 0.5));
                 weights[(7 * i) + j] = rational ? 1 + (0.4 * random.NextDouble()) : 1;
             }
         }
@@ -59,10 +59,10 @@ public class OffsetProofTests
     }
 
     [Theory]
-    [InlineData(false, 0.4)]
-    [InlineData(false, -0.6)]
-    [InlineData(true, 0.4)]
-    [InlineData(true, -0.6)]
+    [InlineData(false, 0.3)]
+    [InlineData(false, -0.4)]
+    [InlineData(true, 0.3)]
+    [InlineData(true, -0.4)]
     public void Random_lines_cross_where_the_distance_from_the_surface_is_the_offset(bool rational, double offset)
     {
         BSplineSurface hills = Hills(rational);
@@ -80,7 +80,7 @@ public class OffsetProofTests
 
         var random = new Random(3);
         int settled = 0, crossings = 0, several = 0;
-        const int lines = 60;
+        const int lines = 200;
         for (int i = 0; i < lines; i++)
         {
             // through the middle, half of them nearly along the hills, over a stretch that stays above the surface's own range
@@ -119,7 +119,7 @@ public class OffsetProofTests
             }
         }
 
-        Assert.True(settled >= lines - 3, $"only {settled} of {lines} lines settled");
+        Assert.True(settled >= lines - (lines / 20), $"only {settled} of {lines} lines settled");
         Assert.True(crossings > lines / 2 && several > 3, $"{crossings} crossings, {several} lines with more than one");
     }
 }
