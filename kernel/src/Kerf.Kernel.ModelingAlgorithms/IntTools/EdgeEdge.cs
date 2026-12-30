@@ -29,7 +29,7 @@ namespace Kerf.Engine.Intersection.Tools;
 /// <see cref="CommonPrt"/> objects (a class, decision 620): callers copy one with
 /// <c>new IntTools_CommonPrt(x)</c> to keep it.
 /// </remarks>
-internal class EdgeEdge
+internal partial class EdgeEdge
 {
     protected Edge _edge1 = new();
     protected Edge _edge2 = new();
@@ -327,6 +327,7 @@ internal class EdgeEdge
         NCollection_Sequence<ParameterRange> ranges1 = new(), ranges2 = new();
         //
         // 3.2. Find ranges containing solutions
+        _pairs = 0;
         bool bSplit2;
         FindSolutions(ranges1, ranges2, out bSplit2);
         //
@@ -458,6 +459,11 @@ internal class EdgeEdge
         //
         b1 = box1;
         b2 = box2;
+        //
+        if (AreApart(t11, t12, t21, t22))
+        {
+            return;
+        }
         //
         bThin = false;
         bStop = false;
