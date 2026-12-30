@@ -135,10 +135,6 @@ internal static class OffsetFolds
     /// could fold, and isn't said (<see cref="NoPlace"/>); without <paramref name="images"/> that isn't known.</summary>
     internal static Diagnostic? Untold(Known known, double tolerance, Shape result, Func<Shape, IEnumerable<Shape>>? images, string what)
     {
-        if (known.Small.Count > 0)
-        {
-            return SmallPieces(known, what);
-        }
         if (known.Unsure.Count == 0)
         {
             return null;
@@ -149,9 +145,14 @@ internal static class OffsetFolds
                 .WithShapes(told);
     }
 
-    // The warning of the small pieces the result holds, with their total
-    private static Diagnostic SmallPieces(Known known, string what)
+    /// <summary>The warning of the small pieces the last result asked of holds (<see cref="Known.Small"/>), with their total, or null. It is said beside
+    /// whatever couldn't be checked, not instead.</summary>
+    internal static Diagnostic? Pieces(Known known, string what)
     {
+        if (known.Small.Count == 0)
+        {
+            return null;
+        }
         var worst = known.Small.MaxBy(static p => p.Volume);
         double asked = Math.Abs(known.Distance), total = known.Small.Sum(static p => p.Volume);
         // Only the piece is spoken of: the result can be off elsewhere for another reason

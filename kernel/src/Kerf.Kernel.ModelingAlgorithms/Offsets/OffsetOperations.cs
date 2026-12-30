@@ -371,11 +371,11 @@ public static partial class OffsetOperations
             if (folds.Folded.Count > 0 && OffsetLimits.Remains(input, distance, built.Shape.AsShape(), Images(built.History), what) is null
                 && Creased(built, options, out folded) is { } creased)
             {
-                return Result<ShapeWithHistory<T>>.Success(creased.Made, [.. made.Diagnostics, .. Warned(creased.Unverified)]);
+                return Result<ShapeWithHistory<T>>.Success(creased.Made, [.. made.Diagnostics, .. Warned(creased.Unverified, folds, what)]);
             }
             if ((wrong = Wrong(built, options.Join, out unverified, foldless: !folded)) is null)
             {
-                return unverified is null ? made : Result<ShapeWithHistory<T>>.Success(built, [.. made.Diagnostics, unverified]);
+                return Warned(unverified, folds, what) is { IsEmpty: false } warned ? Result<ShapeWithHistory<T>>.Success(built, [.. made.Diagnostics, .. warned]) : made;
             }
         }
         // Where a face was left out besides a fold, that says more of why: nothing may be left at this distance at all
@@ -388,7 +388,7 @@ public static partial class OffsetOperations
             && retried.TryGetValue(out ShapeWithHistory<T>? other)
             && Wrong(other, mitred.Join, out Diagnostic? otherUnverified) is null)
         {
-            return Result<ShapeWithHistory<T>>.Success(other, [.. retried.Diagnostics, JoinWarning(wrong ?? made.Error!), .. Warned(otherUnverified)]);
+            return Result<ShapeWithHistory<T>>.Success(other, [.. retried.Diagnostics, JoinWarning(wrong ?? made.Error!), .. Warned(otherUnverified, folds, what)]);
         }
         // Decision 87904: the same solid by round joins, so nothing is said of the join
         if (RoundInstead(input, openings, distance, options, cancellationToken) is { } round
@@ -396,7 +396,7 @@ public static partial class OffsetOperations
             && rounded.TryGetValue(out ShapeWithHistory<T>? same)
             && Wrong(same, round.Join, out Diagnostic? sameUnverified) is null)
         {
-            return Result<ShapeWithHistory<T>>.Success(same, [.. rounded.Diagnostics, .. Warned(sameUnverified)]);
+            return Result<ShapeWithHistory<T>>.Success(same, [.. rounded.Diagnostics, .. Warned(sameUnverified, folds, what)]);
         }
         // Decision 3631: a small part that failed for a reason of accuracy is made again on a copy scaled up by a power of two,
         // its result scaled back and checked here, at the caller's size, as the first was; where that fails too, the first
@@ -420,7 +420,7 @@ public static partial class OffsetOperations
             {
                 if ((refusedScaled = Wrong(scaled.Made, options.Join, out Diagnostic? scaledUnverified)) is null)
                 {
-                    return scaled.Taken(Warned(scaledUnverified));
+                    return scaled.Taken(Warned(scaledUnverified, folds, what));
                 }
             }
             Result<ShapeWithHistory<T>> standing = first();
@@ -548,8 +548,7 @@ public static partial class OffsetOperations
             }
             if (reach is { IsError: false })
             {
-                // A fold that was found says more than that something wasn't checked
-                notChecked = fold is { } found && found.Code == OffsetDiagnostics.TooLarge ? found : reach;
+                notChecked = reach;
                 return null;
             }
             notChecked = reach is null ? fold : null;
@@ -560,7 +559,12 @@ public static partial class OffsetOperations
     // Folds of one offset cut away, one after another
     private const int MostFolds = 24;
 
-    private static ImmutableArray<Diagnostic> Warned(Diagnostic? warning) => warning is null ? [] : [warning];
+    // What is said of a result taken: what couldn't be checked, and beside it the small pieces the last look for folds, which was at this result, found in it
+    private static ImmutableArray<Diagnostic> Warned(Diagnostic? warning, OffsetFolds.Known folds, string what)
+    {
+        ImmutableArray<Diagnostic> said = warning is null ? [] : [warning];
+        return OffsetFolds.Pieces(folds, what) is { } pieces ? said.Add(pieces) : said;
+    }
 
     // An offset's build on a shape (the caller's, or a copy of it scaled, decision 3631): its openings among that shape's faces,
     // the distance, the options and the progress to report

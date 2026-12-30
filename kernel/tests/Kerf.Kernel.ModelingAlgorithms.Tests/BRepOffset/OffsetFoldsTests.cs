@@ -124,6 +124,40 @@ public class OffsetFoldsTests
         }
     }
 
+    // What couldn't be checked is said beside the piece, not instead of it or lost to it: a side of the block whose bends can't be bounded, or faces with
+    // tolerances too large for a face left out to be looked for
+    [Theory]
+    [InlineData(true, "wasn't checked for folds everywhere")]
+    [InlineData(false, "wasn't checked for a face whose offset was left out")]
+    public void A_piece_past_its_middle_is_said_beside_what_couldnt_be_checked(bool wavy, string unchecked_)
+    {
+        Shape part;
+        if (wavy)
+        {
+            BSplineCurve3D spline = BSplineCurve3D.Interpolate([new Point3D(27, 27, 0), new Point3D(13.5, 27.2, 0), new Point3D(0, 27, 0)]).Value;
+            Edge wave = Edge.FromCurve(new OffsetCurve3D(spline, 0.01, Direction3D.UnitZ), new Interval(0, spline.LastParameter)).Value;
+            Point3D[] ends = [.. wave.AllVertices().Select(static v => v.Point)];
+            Point3D right = ends.MaxBy(static e => e.X), left = ends.MinBy(static e => e.X), a = new(0, 0, 0), b = new(27, 0, 0);
+            Shape block = Face.FromWire(Wire.FromEdgesInAnyOrder([wave, Edge.Line(left, a).Value, Edge.Line(a, b).Value, Edge.Line(b, right).Value]).Value).Value
+                              .Extrude(new Vector3D(0, 0, 29.5)).Value.Shape;
+            part = WithBoss(block);
+        }
+        else
+        {
+            // 120 times 0.043 is more than the 5.1 asked
+            part = new Kerf.Engine.Healing.Fixes.ShapeToleranceFixer().WithTolerance(WithBoss(Solid.Box(new Point3D(0, 0, 0), new Point3D(27, 27, 29.5)).Value.Shape), 0.043, ShapeKind.Face);
+        }
+        var made = part.ThickSolid([], -5.1, OffsetOptions.Default with { Tolerance = 1e-4, IntersectAllFaces = true, Join = JoinKind.Arc });
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Contains(unchecked_, Assert.Single(made.Diagnostics, static d => d.Code == OffsetDiagnostics.Unverified).Message);
+        Diagnostic piece = Assert.Single(made.Diagnostics, static d => d.Code == OffsetDiagnostics.TooLarge);
+        Assert.Equal(Severity.Warning, piece.Severity);
+        Assert.Contains("still holds a piece of a round join", piece.Message);
+
+        static Shape WithBoss(Shape block) => Assert.Single(
+            block.Fuse(Solid.Cylinder(5, 5.25, new Frame3D(new Point3D(13.5, 13.5, 28.5), Direction3D.UnitZ, Direction3D.UnitX)).Value.Shape).Value.Shape.AllSolids());
+    }
+
     private static Result<ShapeWithHistory<Shape>> MovedIn(Vector3D size, double x, double y, double radius, double distance, double hole, double deep, double scale = 1)
     {
         Shape block = Solid.Box(new Point3D(0, 0, 0), new Point3D(size.X * scale, size.Y * scale, size.Z * scale)).Value.Shape;
