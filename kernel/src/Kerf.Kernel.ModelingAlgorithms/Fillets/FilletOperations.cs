@@ -303,10 +303,10 @@ public enum ChamferMode
     RollingBall,
 }
 
-/// <summary>What a chamfer does where a face beside its edge is too narrow for it (decision 89624).</summary>
+/// <summary>What a chamfer does where a face beside its edge is too narrow for it (decisions 89624 and 89625).</summary>
 public enum NarrowFaceChamfer
 {
-    /// <summary>Refuse it, with <c>fillet.too-large</c> and the most that fits.</summary>
+    /// <summary>Refuse an outside edge's, with <c>fillet.too-large</c> and the most that fits. An inside edge's, which adds, is built as with <see cref="Continue"/>.</summary>
     Refuse,
 
     /// <summary>Build it as if the face went on, cut where the part is, with the warning <c>fillet.past-face-end</c>.</summary>
@@ -331,10 +331,11 @@ public sealed record ChamferOptions
     public ChamferMode Mode { get; init; } = ChamferMode.ByDistances;
 
     /// <summary>
-    /// What to do where a face beside an edge is too narrow for the chamfer anywhere along the edge: refuse (the default) with <c>fillet.too-large</c>,
+    /// What to do where a face beside an outside edge is too narrow for the chamfer anywhere along the edge: refuse (the default) with <c>fillet.too-large</c>,
     /// saying the most that fits, or build the chamfer's own plane as if the face went on, cut where the part is, with the warning
     /// <c>fillet.past-face-end</c>. The face is judged along the edge itself; what the chamfer meets past the edge's ends doesn't count. Past a face that ends
-    /// at a concave edge, as a pocket's wall at its floor, an outside edge's chamfer is refused whatever is asked. Asked of chamfers by distances, with
+    /// at a concave edge, as a pocket's wall at its floor, an outside edge's chamfer is refused whatever is asked. An inside edge's chamfer, as at
+    /// the foot of a boss, adds to the part and is built past the face's end either way, with that warning (decision 89625). Asked of chamfers by distances, with
     /// <see cref="CheckResult"/> on (decisions 89621 and 89624; docs/api/fillets.md).
     /// </summary>
     public NarrowFaceChamfer NarrowFaces { get; init; } = NarrowFaceChamfer.Refuse;
@@ -1465,7 +1466,7 @@ public static class FilletOperations
             // Whether a face beside an edge is too narrow for its chamfer, asked before anything is built (lane CRN2, decision 89621). Of the edges
             // asked for, on the caller's shape: not of a step's, whose shape is the call's own (decision 95105)
             FilletLimits.FaceRoom? room = options.CheckResult && !options.IsStep ? FilletLimits.NarrowFaces(solid, given, faces, options) : null;
-            if (room?.Narrow is { } narrow && (narrow.Walled || options.NarrowFaces == NarrowFaceChamfer.Refuse))
+            if (room?.Narrow is { } narrow && (narrow.Walled || (options.NarrowFaces == NarrowFaceChamfer.Refuse && !narrow.Inside)))
             {
                 // An outside edge's past a concave edge, against what stands there, is refused whatever is asked
                 return TooNarrow(narrow, narrow.Walled ? FilletLimits.PastFace.MeetsWhatStands : FilletLimits.PastFace.IsAnOption);
@@ -1519,8 +1520,11 @@ public static class FilletOperations
                 return made.TryGetInvalid(out ShapeWithHistory<Shape>? broken) ? Result<ShapeWithHistory<Shape>>.Invalid(broken, all) : Result<ShapeWithHistory<Shape>>.Failure(all);
             }
 
-            // Built past a face's end as asked, but never into a closed space
+            // Built past a face's end as asked, but never into a closed space. An inside edge's that went on unasked, and didn't build with no
+            // size given for it, says the most that fits first
             Result<ShapeWithHistory<Shape>> Past(Result<ShapeWithHistory<Shape>> made, FilletLimits.FaceRoom room) =>
+                room.Narrow is { Inside: true } unasked && made.IsFailure && !made.Error!.TryGetValue(DiagnosticValue.Limit, out double _) && !made.Diagnostics.Any(static d => d.Code == FilletDiagnostics.WorkLimitReached)
+                    ? Result<ShapeWithHistory<Shape>>.Failure([.. TooNarrow(unasked, FilletLimits.PastFace.DidNotBuild).Diagnostics, .. made.Diagnostics]) :
                 room.Narrow is not { } past || made.IsFailure ? FilletLimits.Warned(made, room, inTurn)
                     : FilletLimits.OpensSpace(solid, made.Value.Shape) ? TooNarrow(past, FilletLimits.PastFace.OpensSpace)
                     : FilletLimits.Warned(made, room, inTurn);

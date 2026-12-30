@@ -1897,7 +1897,7 @@ a curvature round has many more triangles than one of a circular round. Its
 `Assurance` states how far the round is from its section (`FigureReference.Section`), measured on the face as built, and the kernel's
 `fillet.round-measured` how far its curvature is from the faces' where they join.
 
-**A chamfer needs room on both faces beside its edge, all along the edge.** Where a face is too narrow for it anywhere, `Chamfer` refuses it
+**A chamfer of an outside edge needs room on both faces beside its edge, all along the edge.** Where a face is too narrow for it anywhere, `Chamfer` refuses it
 (`fillet.too-large`), saying which face, from where to where along the edge it runs out, and the most that fits, as `limit`, where a length just under it builds.
 Where that is the depth of the pocket the edge goes round, the message says "a little under 4 (the pocket's depth)": at the depth itself the pocket's wall is used up to a line. A top 8 wide
 at one end and 2 at the other takes a chamfer of 2. The face is judged along the edge itself, so a corner cut off at the edge's end makes no
@@ -1917,11 +1917,14 @@ Result<Part> past = Chamfer(bar, [top], 6, options: new ChamferOptions { NarrowF
 ```
 
 With `Continue` the chamfer is its own plane as if the face went on, cut where the part is. Where the face ends at a concave edge
-within the chamfer's reach, as a pocket's wall at its floor or a top against a wall, an outside edge's chamfer is refused either way (an inside edge's, as round a
-post's foot beside a pocket's wall, goes on over what stands there), and so is one that would take the whole of the
+within the chamfer's reach, as a pocket's wall at its floor or a top against a wall, it's refused either way, and so is one that would take the whole of the
 part's end or open a closed space inside the part. Kerf doesn't judge the room along an edge
 that is neither straight nor circular, on a face that isn't flat, cylindrical or conical, past a seam where the face carries on smoothly as another, or for `ChamferMode`s other than `ByDistances`: such a chamfer may
 still be built past a face's end.
+
+An inside edge's chamfer, as at the foot of a boss, adds to the part, and is built past a face's end without being asked: round a boss of radius 8 on a bar 17 wide, 2 is built
+though the land beside the boss is 0.5 wide, the bar's sides carried up to it, with the warning `fillet.past-face-end` and its limit 0.5. It goes on over what
+stands there too, as a pocket's wall beside a post.
 
 **A fillet wider than a face beside its edge**, or a chamfer told to go on, runs past that face's end: on a straight edge between flat
 faces, where the face ends at an edge that turns away, it's the edge's round as if the face went on, cut where the part
