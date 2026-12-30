@@ -2447,6 +2447,7 @@ public enum Kerf.Fillets.ChamferMode
 public sealed record Kerf.Fillets.ChamferOptions : IEquatable<ChamferOptions>
   public ChamferOptions()
   public ChamferMode Mode { get; init; }
+  public NarrowFaceChamfer NarrowFaces { get; init; }
   public TightCorners TightCorners { get; init; }
   public bool CheckResult { get; init; }
   public double WorkLimitScale { get; init; }
@@ -2542,6 +2543,9 @@ public sealed record Kerf.Fillets.FilletTolerances : IEquatable<FilletTolerances
   public double EdgeChain { get; init; }
   public double Parametric { get; init; }
   public static FilletTolerances Default { get; }
+public enum Kerf.Fillets.NarrowFaceChamfer
+  Refuse = 0
+  Continue = 1
 public sealed class Kerf.Fillets.RadiusLaw : IEquatable<RadiusLaw>
   public const int MaximumDegree = 9
   public const int MaximumRadii = 1000

@@ -85,8 +85,9 @@ internal static partial class FilletLimits
     }
 
     /// <summary>The chamfer cut as its region, where the edges are convex and straight between planes, each end a corner of three planar
-    /// faces, and the result passes <see cref="Accepted"/>; null otherwise. Only asked where the chamfer has been refused.</summary>
-    internal static EngineOutcome? ChamferByRegion(Shape shape, EdgeChamfer[] specs, Face[] referenceFaces, ChamferOptions options)
+    /// faces, and the result passes <see cref="Accepted"/>; null otherwise. Only asked where the chamfer has been refused, or goes on past the end of
+    /// a face as asked (goesOn, decision 89624).</summary>
+    internal static EngineOutcome? ChamferByRegion(Shape shape, EdgeChamfer[] specs, Face[] referenceFaces, ChamferOptions options, bool goesOn = false)
     {
         if (options.Mode != ChamferMode.ByDistances)
         {
@@ -94,7 +95,7 @@ internal static partial class FilletLimits
         }
         if (shape.Type == ShapeKind.Solid)
         {
-            return OfOneSolid(shape, specs, referenceFaces);
+            return OfOneSolid(shape, specs, referenceFaces, goesOn);
         }
 
         // Several solids, or one in a compound: each that has a chamfered edge by itself, where they share nothing and nothing is loose beside them
@@ -114,7 +115,7 @@ internal static partial class FilletLimits
             {
                 continue;
             }
-            if (OfOneSolid(solid, [.. own.Select(i => specs[i])], [.. own.Select(i => referenceFaces[i])]) is not { IsDone: true } made)
+            if (OfOneSolid(solid, [.. own.Select(i => specs[i])], [.. own.Select(i => referenceFaces[i])], goesOn) is not { IsDone: true } made)
             {
                 return null;
             }
@@ -148,7 +149,7 @@ internal static partial class FilletLimits
         return shape.Type == ShapeKind.CompositeSolid ? Builder.MakeCompSolid(children) : Builder.MakeCompound(children);
     }
 
-    private static EngineOutcome? OfOneSolid(Shape shape, EdgeChamfer[] specs, Face[] referenceFaces) =>
+    private static EngineOutcome? OfOneSolid(Shape shape, EdgeChamfer[] specs, Face[] referenceFaces, bool goesOn) =>
         Safely(() =>
         {
             if (WithChains(shape, specs, referenceFaces) is not { } chains)
@@ -166,7 +167,7 @@ internal static partial class FilletLimits
                 faces = [.. faces.Select(f => ShapeCasts.Face(read.Of(f)))];
             }
             if (ReadBevels(part, own, faces) is not { } bevels || TakenBy(bevels.Neighbours, bevels.Bevels) is not { } region
-                || CutRegion(part, bevels.Neighbours, region) is not { IsDone: true } made)
+                || CutRegion(part, bevels.Neighbours, region, goesOn) is not { IsDone: true } made)
             {
                 return null;
             }
@@ -838,11 +839,11 @@ internal static partial class FilletLimits
         return [.. tools];
     }
 
-    private static EngineOutcome? CutRegion(Shape shape, Neighbours neighbours, TakenRegion region)
+    private static EngineOutcome? CutRegion(Shape shape, Neighbours neighbours, TakenRegion region, bool goesOn)
     {
         // Asked before anything is cut: Booleans of pieces that run past the faces are what is slow
         double tolerance = LoosestOf(region);
-        if (Enumerable.Range(0, region.Bevels.Length).Any(i => !FitsFaces(region, i, tolerance)))
+        if (!goesOn && Enumerable.Range(0, region.Bevels.Length).Any(i => !FitsFaces(region, i, tolerance)))
         {
             return null;
         }
@@ -855,9 +856,9 @@ internal static partial class FilletLimits
         (low, high) = (low.Translated(new Vector3D(-reach, -reach, -reach)), high.Translated(new Vector3D(reach, reach, reach)));
 
         // Two pieces that overlap other than at a corner of their own: chamfers that meet over a face between them, where nothing says which is
-        // cut (as 3183)
+        // cut (as 3183). Where they go on past a face's end each takes its own, and what both take is taken once
         (Vector3D Low, Vector3D High)?[] spans = [.. region.Cells.Select(c => Span(c, low, high))];
-        for (int i = 0; i < region.Cells.Count; i++)
+        for (int i = 0; i < region.Cells.Count && !goesOn; i++)
         {
             Cancellation.ThrowIfRequested();
             for (int j = i + 1; j < region.Cells.Count; j++)
@@ -896,7 +897,7 @@ internal static partial class FilletLimits
         {
             return null;
         }
-        return Accepted(shape, neighbours, region, cut.AllSolids()[0], made ?? new History(), taken, kept ?? new History());
+        return Accepted(shape, neighbours, region, cut.AllSolids()[0], made ?? new History(), taken, kept ?? new History(), goesOn);
     }
 
     // The box round a cell of half-spaces, from the middle of all; null for an arc's piece
@@ -987,7 +988,7 @@ internal static partial class FilletLimits
     /// <item>The volume left and the volume taken, by a second Boolean, make up the shape's, and the result is valid (Checked).</item>
     /// </list>
     /// </summary>
-    private static EngineOutcome? Accepted(Shape shape, Neighbours neighbours, TakenRegion region, Shape solid, History history, Shape taken, History takenFrom)
+    private static EngineOutcome? Accepted(Shape shape, Neighbours neighbours, TakenRegion region, Shape solid, History history, Shape taken, History takenFrom, bool goesOn)
     {
         double tolerance = LoosestOf(region);
 
@@ -1049,7 +1050,7 @@ internal static partial class FilletLimits
         // 2. The contacts
         for (int i = 0; i < chamfers.Length; i++)
         {
-            if (!MeetsFaces(region, i, chamfers, neighbours, tolerance))
+            if (goesOn ? chamfers[i].Count == 0 : !MeetsFaces(region, i, chamfers, neighbours, tolerance))
             {
                 return null;
             }
@@ -1060,6 +1061,17 @@ internal static partial class FilletLimits
             return null;
         }
 
+        // Going on past a face's end, no chamfer may take the whole of a face its edge ends at: that would make the part shorter (3609)
+        if (goesOn)
+        {
+            var left = new HashSet<Shape>(solid.AllFaces().Select(static f => (Shape)f), ShapeHasher.Instance);
+            var beside = new HashSet<Shape>(region.Bevels.SelectMany(static b => new Shape[] { b.Corner.One.Face, b.Corner.Two.Face }), ShapeHasher.Instance);
+            if (region.Bevels.SelectMany(static b => b.Corner.Edge.AllVertices()).SelectMany(neighbours.Faces).Any(f => !beside.Contains(f) && !left.Contains(f) && !history.Modified(f).Any(left.Contains)))
+            {
+                return null;
+            }
+        }
+
         // 3. The pieces taken
         if (!EachMeets(taken, region.Bevels))
         {
@@ -1067,7 +1079,7 @@ internal static partial class FilletLimits
         }
 
         // 4. No way into a space behind a wall (3185 builds that on straight chamfers with square ends, and only there)
-        if (OpensBehind(shape, neighbours, region, solid, history, taken, takenFrom))
+        if (OpensBehind(shape, neighbours, region, solid, history, taken, takenFrom, goesOn))
         {
             return null;
         }
@@ -1097,7 +1109,9 @@ internal static partial class FilletLimits
     //   - in the result, every edge of a face the cut made is shared with another it made or with what's left of a known face: a space whose wall lies on the
     //     chamfer's own plane, or within the tolerance of it, loses nothing to the chamfer but shows here;
     //   - in each solid taken, the part's own faces are known, and one skin with a face beside an edge
-    private static bool OpensBehind(Shape shape, Neighbours neighbours, TakenRegion region, Shape solid, History solidFrom, Shape taken, History takenFrom)
+    // Going on past a face's end, the chamfer is asked to run over what lies there: a face reached from one beside an edge over an edge that bounds it, where that's in what is
+    // taken, counts as beside the edge too, and so on from it, with the holes in it. A void has no such edge, and neither has a face that only an end's hole leads to
+    private static bool OpensBehind(Shape shape, Neighbours neighbours, TakenRegion region, Shape solid, History solidFrom, Shape taken, History takenFrom, bool goesOn)
     {
         var sides = new HashSet<Shape>(ShapeHasher.Instance);
         var known = new HashSet<Shape>(ShapeHasher.Instance);
@@ -1135,6 +1149,10 @@ internal static partial class FilletLimits
                 known.UnionWith(there.Select(static f => (Shape)f));
             }
         }
+        if (goesOn)
+        {
+            RunOver();
+        }
 
         Dictionary<Shape, List<Shape>> left = Pieces(solidFrom), from = Pieces(takenFrom);
         var cut = new HashSet<Shape>(solid.AllFaces().Where(f => !left.ContainsKey(f)).SelectMany(static f => f.AllEdges()).Select(static e => (Shape)e), ShapeHasher.Instance);
@@ -1162,6 +1180,39 @@ internal static partial class FilletLimits
             }
         }
         return false;
+
+        void RunOver()
+        {
+            var within = new HashSet<Shape>(taken.AllEdges().Select(static e => (Shape)e), ShapeHasher.Instance);
+            bool IsTaken(Edge edge) => within.Contains(edge) || takenFrom.Modified(edge).Any(within.Contains);
+            var ends = new HashSet<Shape>(region.Bevels.SelectMany(static b => b.Corner.Edge.AllVertices()).SelectMany(v => neighbours.Faces(v)).Select(static f => (Shape)f), ShapeHasher.Instance);
+            var next = new Queue<Shape>(sides);
+            while (next.TryDequeue(out Shape side))
+            {
+                Face from = ShapeCasts.Face(side);
+                foreach (Edge edge in BrepTools.OuterWire(from).AllEdges().Where(IsTaken))
+                {
+                    foreach (Face over in Across(edge).Where(f => !ends.Contains(f)))
+                    {
+                        if (!sides.Add(over))
+                        {
+                            continue;
+                        }
+                        known.Add(over);
+                        next.Enqueue(over);
+                        Wire outer = BrepTools.OuterWire(over);
+                        foreach (Edge mouth in over.AllWires().Where(w => !w.IsSame(outer)).SelectMany(static w => w.AllEdges()))
+                        {
+                            foreach (Face wall in new FaceEdge(neighbours, over, mouth) is { Turn: Over.Convex } ? Across(mouth).Where(f => !f.IsSame(over)) : [])
+                            {
+                                known.Add(wall);
+                                known.UnionWith(BrepTools.OuterWire(wall).AllEdges().SelectMany(Across).Select(static f => (Shape)f));
+                            }
+                        }
+                    }
+                }
+            }
+        }
 
         // The faces on an edge, but none where more than two share it: a space that touches a face there with an edge of its own isn't what's round it
         IEnumerable<Face> Across(Edge edge) => neighbours.Faces(edge) is { Count: <= 2 } faces ? faces : [];

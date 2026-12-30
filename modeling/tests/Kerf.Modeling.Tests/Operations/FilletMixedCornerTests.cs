@@ -184,10 +184,14 @@ public class FilletMixedCornerTests
     {
         Part part = Bracket(90) - Block(6, 1.5, -3, 41, 31, 1);
         Edge front = Front(part), root = Root(part);
-        Result<Part> made = Chamfer(part, [root, front], 2);
+        Diagnostic refused = Chamfer(part, [root, front], 2).Diagnostics.Single(static d => d.Code == FilletDiagnostics.TooLarge); // by default
+        Assert.True(refused.TryGetValue(DiagnosticValue.Limit, out double most), refused.Message);
+        Assert.Equal(1.5, most, 1e-6);
+        var past = new ChamferOptions { NarrowFaces = NarrowFaceChamfer.Continue };
+        Result<Part> made = Chamfer(part, [root, front], 2, options: past);
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.Single(made.Diagnostics, static d => d.Code == FilletDiagnostics.PastFaceEnd);
-        Assert.Equal(Change(part, made), Change(part, Chamfer(part, [front, root], 2)), 1e-6);
+        Assert.Equal(Change(part, made), Change(part, Chamfer(part, [front, root], 2, options: past)), 1e-6);
     }
 
     // A rib as long as its plate, cut by a plane that leans in height, so that the upright stands at an angle to the foot. The angle is the material's at the corner, in the rib's side

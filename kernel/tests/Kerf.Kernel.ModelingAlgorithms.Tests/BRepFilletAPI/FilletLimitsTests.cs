@@ -173,7 +173,9 @@ public class FilletLimitsTests
         // the face to 2 on the other leaves a trapezoid of 10 (2 + 2/11) / 2 = 120/11 of the section
         Edge edge = box.AllEdges()[0];
         Face face = box.AllFaces().First(f => f.AllEdges().Any(e => e.IsSame(edge)));
-        var two = box.Chamfer([EdgeChamfer.Distances(edge, 11, 2, face)]);
+        Assert.True(box.Chamfer([EdgeChamfer.Distances(edge, 11, 2, face)]).Error!.TryGetValue(DiagnosticValue.Limit, out limit)); // refused but where it's asked to go on (89624)
+        Assert.Equal(10, limit);
+        var two = box.Chamfer([EdgeChamfer.Distances(edge, 11, 2, face)], new ChamferOptions { NarrowFaces = NarrowFaceChamfer.Continue });
         Assert.True(two.IsSuccess, two.Error?.Message);
         Assert.Equal(1000 - 10 * 120.0 / 11, two.Value.Shape.IntegrateVolume().Value, 1e-6);
         Assert.True(Assert.Single(two.Diagnostics, d => d.Code == FilletDiagnostics.PastFaceEnd).TryGetValue(DiagnosticValue.Limit, out limit));

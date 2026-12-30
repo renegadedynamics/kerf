@@ -15,6 +15,9 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepFilletAPI;
 /// <summary>Review of lane GAT: what its gate on fillets of one radius and chamfers (decision 88401) still lets by, or says wrongly.</summary>
 public class FilletBlendGateReviewTests
 {
+    // Told to go on past a face too narrow for it, which a chamfer is refused for otherwise (decision 89624)
+    private static readonly ChamferOptions GoOn = new() { NarrowFaces = NarrowFaceChamfer.Continue };
+
     private static Shape Block(double x0, double y0, double z0, double x1, double y1, double z1) =>
         Solid.Box(x1 - x0, y1 - y0, z1 - z0, new Frame3D(new Point3D(x0, y0, z0), Direction3D.UnitZ, Direction3D.UnitX)).Value.Shape;
 
@@ -27,8 +30,10 @@ public class FilletBlendGateReviewTests
         return Enumerable.Range(0, 201).Min(i => curve.Value(first + (last - first) * i / 200).DistanceTo(at));
     });
 
-    private static Result<ShapeWithHistory<Shape>> Blended(Shape part, string how, double size, params Point3D[] at) => how == "fillet"
-        ? part.Fillet([.. at.Select(p => new EdgeFillet(EdgeAt(part, p), size))]) : part.Chamfer([.. at.Select(p => EdgeChamfer.Symmetric(EdgeAt(part, p), size))]);
+    private static Result<ShapeWithHistory<Shape>> Blended(Shape part, string how, double size, params Point3D[] at) => Blended(part, how, size, null, at);
+
+    private static Result<ShapeWithHistory<Shape>> Blended(Shape part, string how, double size, ChamferOptions? options, params Point3D[] at) => how == "fillet"
+        ? part.Fillet([.. at.Select(p => new EdgeFillet(EdgeAt(part, p), size))]) : part.Chamfer([.. at.Select(p => EdgeChamfer.Symmetric(EdgeAt(part, p), size))], options);
 
     // Refused, said, or none of what stands past x = 80 gone
     private static void NothingLostInSilence(Shape body, Shape standing, Result<ShapeWithHistory<Shape>> made)
@@ -254,7 +259,7 @@ public class FilletBlendGateReviewTests
     {
         Shape cup = Solid.Cylinder(20, 30, new Frame3D(new Point3D(0, 0, 0), Direction3D.UnitZ, Direction3D.UnitX)).Value.Shape
             .Cut(Solid.Cylinder(17, 30, new Frame3D(new Point3D(0, 0, 5), Direction3D.UnitZ, Direction3D.UnitX)).Value.Shape).Value.Shape;
-        Result<ShapeWithHistory<Shape>> made = Blended(cup, how, 4, new Point3D(radius, 0, 30));
+        Result<ShapeWithHistory<Shape>> made = Blended(cup, how, 4, GoOn, new Point3D(radius, 0, 30));
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.Contains(made.Diagnostics, static d => d.Code == FilletDiagnostics.PastFaceEnd);
         double taken = Enumerable.Range(0, 30000).Select(static i => (i + 0.5) * 1e-4).Sum(x => 2 * Math.PI * (radius == 17 ? 17 + x : 20 - x) * (how == "fillet" ? 4 - Math.Sqrt(16 - (4 - x) * (4 - x)) : 4 - x) * 1e-4);
@@ -366,7 +371,7 @@ public class FilletBlendGateReviewTests
             "pin over the end" => (body.Fuse(Rod(58.5, size + 3, 29, 3, 8)).Value.Shape, new Point3D(20, 0, 30), 0.0, 0.0),
             _ => (body.Fuse(Solid.Cylinder(3, 8, new Frame3D(new Point3D(58.5, 1, 27 - size), -Direction3D.UnitY, Direction3D.UnitX)).Value.Shape).Value.Shape, new Point3D(20, 0, 30), 0.0, 0.0),
         };
-        Result<ShapeWithHistory<Shape>> made = Blended(part, how, size, at);
+        Result<ShapeWithHistory<Shape>> made = Blended(part, how, size, GoOn, at);
         Assert.True(made.IsSuccess, made.Error?.Message);
         // The section turned about the rim's axis, as far as the bore, or along the edge
         double Height(double x) => x >= size ? 0 : how == "fillet" ? size - Math.Sqrt(size * size - (size - x) * (size - x)) : size - x;

@@ -1929,7 +1929,35 @@ a curvature round has many more triangles than one of a circular round. Its
 `Assurance` states how far the round is from its section (`FigureReference.Section`), measured on the face as built, and the kernel's
 `fillet.round-measured` how far its curvature is from the faces' where they join.
 
-**A fillet or chamfer wider than a face beside its edge** runs past that face's end: on a straight edge between flat
+**A chamfer needs room on both faces beside its edge, all along the edge.** Where a face is too narrow for it anywhere, `Chamfer` refuses it
+(`fillet.too-large`), saying which face, from where to where along the edge it runs out, and the most that fits, as `limit`, where a length just under it builds.
+Where that is the depth of the pocket the edge goes round, the message says "a little under 4 (the pocket's depth)": at the depth itself the pocket's wall is used up to a line. A top 8 wide
+at one end and 2 at the other takes a chamfer of 2. The face is judged along the edge itself, so a corner cut off at the edge's end makes no
+difference. An acute corner has room up to its point, and one that is broken has it too where the side beyond the break turns away from the edge by 45° or
+more, while a sharper corner, broken, has run out. Where the chamfer's line leaves the face and comes back, as at a hole, the lengths
+off the face are added up: more than half of the line between the edge's two ends, and the face has run out; otherwise the chamfer is cut through the hole as
+below. A hole at the edge's end counts the same way, and so does a hole or a slot that opens through the side there, but one that opens round a corner, through two sides or through a
+curved side, or at the end of an arc, has run the face out: 0.13.1 built some of these, as at the foot of
+half a post flush with a plate's end, and `Continue` (below) builds them. If a hole opens wholly past the edge's end, a tip of the face it cuts off there isn't chamfered. Where the edge goes on smoothly, as round a rounded corner, a hole inside
+the face counts against the whole run, but beside a straight edge it counts by the half of that edge's own line, so a tray's thin wall is held to its width whether the corners are rounded or not. Two chamfers that face each other across a face have run it out where they would cross. Inside edges, as at the foot of a boss, are refused in the same way:
+round a boss of radius 8 on a bar 17 wide, whose land beside the boss is 0.5 wide, 2 is refused, with the limit 0.5. To build past a face's end anyway, at an outside or an inside edge, ask for it:
+
+```csharp
+using Kerf.Fillets;   // ChamferOptions, NarrowFaceChamfer
+Part bar = new Box(30, 4, 12);
+Edge top = bar.Edges().ParallelTo(Axis3D.XAxis).GroupBy(Axis3D.ZAxis).Last()[0];
+Result<Part> refused = Chamfer(bar, [top], 6);                       // 6 on a top 4 wide: refused, limit 4
+Result<Part> past = Chamfer(bar, [top], 6, options: new ChamferOptions { NarrowFaces = NarrowFaceChamfer.Continue });   // 960, with fillet.past-face-end
+```
+
+With `Continue` the chamfer is its own plane as if the face went on, cut where the part is. Where the face ends at a concave edge
+within the chamfer's reach, as a pocket's wall at its floor or a top against a wall, an outside edge's chamfer is refused either way (an inside edge's, as round a
+post's foot beside a pocket's wall, goes on over what stands there), and so is one that would take the whole of the
+part's end or open a closed space inside the part. Kerf doesn't judge the room along an edge
+that is neither straight nor circular, on a face that isn't flat, cylindrical or conical, past a seam where the face carries on smoothly as another, or for `ChamferMode`s other than `ByDistances`: such a chamfer may
+still be built past a face's end.
+
+**A fillet wider than a face beside its edge**, or a chamfer told to go on, runs past that face's end: on a straight edge between flat
 faces, where the face ends at an edge that turns away, it's the edge's round as if the face went on, cut where the part
 is, with the warning `fillet.past-face-end` (its `limit` the width that keeps the face). Past the ends of both faces at
 the same place along the edge it's the same, as if both went on, the warning saying it runs past both (a fillet there was
@@ -1938,12 +1966,10 @@ their ends only at different places is past one at each. Past one or both, one t
 section beside the corner at an end of the edge (the part's end) is refused. A notch under the round, a hole or one with a shelf or floor left in it, is the round less the notch, with
 no warning unless the round cuts into the notch's floor (`fillet.through-wall`), and refused where something stands
 proud of the faces there. A pocket whose near wall runs along the edge counts as the face's end: `fillet.past-face-end`,
-its limit the wall's distance from the edge. In 0.15.0 the default
-will change: the face's far edge will stay where it is, and today's way, where it moves in, will be an option. A wall wide enough at one end of the edge only
+its limit the wall's distance from the edge, and for a chamfer `fillet.through-wall` too, as it opens the wall. (A chamfer is refused for a pocket only where the
+pocket takes more than half of its line, as above.) For a fillet the default
+will change in 0.15.0: the face's far edge will stay where it is, and today's way, where it moves in, will be an option. A wall wide enough at one end of the edge only
 (2 to 6 wide, radius 4, say) is rounded rightly all along, but without the warning.
-A chamfer has the warning wherever a face beside its edge is too narrow for it anywhere along the edge, saying where.
-Kerf doesn't judge the room along an edge that is neither straight nor circular, on a face that isn't flat, cylindrical or conical, past a seam where a
-face carries on smoothly as another, for `ChamferMode`s other than `ByDistances`, or with `CheckResult` off: such a chamfer may be built past a face's end without a word.
 
 **A chamfer that opens a hidden space says so**, with `fillet.through-wall`: a closed cavity it breaks into or leaves no wall
 to, a slit or pocket that leans under it, or the arm of a T slot, whose walls hide it from both faces beside the edge. An upright slit,

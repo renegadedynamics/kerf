@@ -105,7 +105,7 @@ public class ChamferNarrowReviewTests
     {
         const double d = 5.9;
         Shape wedge = InTwo(new(0, 0, 0), new(20, 0, 0), new(30, 0, 0), new(0, 30 / Math.Sqrt(3), 0));
-        Result<ShapeWithHistory<Shape>> made = wedge.Chamfer([Along(wedge, 0, 12)], d);
+        Result<ShapeWithHistory<Shape>> made = wedge.Chamfer([Along(wedge, 0, 12)], d, new ChamferOptions { NarrowFaces = NarrowFaceChamfer.Continue }); // refused by default since step B
         Assert.True(made.IsSuccess, made.Error?.Message);
         bool right = Math.Abs(Volume(wedge) - Volume(made.Value.Shape) - ((15 * d * d) - (Math.Sqrt(3) * d * d * d / 6))) < 1e-3;
         Assert.True(right || made.Diagnostics.Any(static w => w.Code == FilletDiagnostics.PastFaceEnd), "A wrong volume without a word.");
@@ -121,7 +121,7 @@ public class ChamferNarrowReviewTests
         Shape taper = InTwo(new(0, 0, 0), new(10, 0, 0), new(30, 0, 0), new(30, 2, 0), new(0, 8, 0));
         Edge wide = taper.AllEdges().First(static e => e.AllVertices().ToArray() is { Length: 2 } ends && ends.All(static v => Math.Abs(v.Point.Y) < 1e-6 && v.Point.Z > 11 && v.Point.X < 11));
         Face on = taper.AllFaces().First(static f => f.AllVertices().All(static v => v.Point.Z > 11));
-        Result<ShapeWithHistory<Shape>> made = taper.Chamfer([EdgeChamfer.Distances(wide, top, front, on)]);
+        Result<ShapeWithHistory<Shape>> made = taper.Chamfer([EdgeChamfer.Distances(wide, top, front, on)], new ChamferOptions { NarrowFaces = NarrowFaceChamfer.Continue }); // refused by default since step B
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.Contains(made.Diagnostics, static w => w.Code == FilletDiagnostics.PastFaceEnd);
     }
@@ -140,7 +140,7 @@ public class ChamferNarrowReviewTests
         double z = low ? 4 : 12, asked = 1.2 * (low ? 4 : 2) / Math.Tan(degrees * Math.PI / 180);
         Edge edge = Along(part, 0, z);
         Face on = part.AllFaces().First(f => f.AllVertices().All(v => low ? v.Point.Z > z - 1 : Math.Abs(v.Point.Y) < 1e-9));
-        Result<ShapeWithHistory<Shape>> Made(double distance) => part.Chamfer([EdgeChamfer.DistanceAngle(edge, distance, Angle.FromDegrees(degrees), on)]);
+        Result<ShapeWithHistory<Shape>> Made(double distance) => part.Chamfer([EdgeChamfer.DistanceAngle(edge, distance, Angle.FromDegrees(degrees), on)], new ChamferOptions { NarrowFaces = NarrowFaceChamfer.Continue }); // refused by default since step B
         Diagnostic warning = Made(asked).Diagnostics.Single(static w => w.Code == FilletDiagnostics.PastFaceEnd);
         Assert.True(warning.TryGetValue(DiagnosticValue.Limit, out double limit));
         Assert.Equal(asked / 1.2, limit, 1e-6);

@@ -1070,6 +1070,7 @@ Kerf.Fillets.ChamferOptions.Default		default	member	b123d derived (verify); was 
 Kerf.Fillets.ChamferOptions.Equals			member	to fill
 Kerf.Fillets.ChamferOptions.GetHashCode			member	to fill
 Kerf.Fillets.ChamferOptions.Mode			member	
+Kerf.Fillets.ChamferOptions.NarrowFaces			member	new in 0.14.0 (lane CRN2, decision 89624)
 Kerf.Fillets.ChamferOptions.TightCorners		tight_corners	member	b123d derived (verify); was Kerf.Modeling.Operations.ChamferOptions.TightCorners
 Kerf.Fillets.ChamferOptions.ToString			member	to fill
 Kerf.Fillets.ChamferOptions.Tolerance			member	new in 0.13.0 (decision 3709)
@@ -1170,6 +1171,9 @@ Kerf.Fillets.FilletTolerances.Equals			member	to fill
 Kerf.Fillets.FilletTolerances.GetHashCode			member	to fill
 Kerf.Fillets.FilletTolerances.Parametric			member	
 Kerf.Fillets.FilletTolerances.ToString			member	to fill
+Kerf.Fillets.NarrowFaceChamfer			enum	new in 0.14.0 (lane CRN2, decision 89624)
+Kerf.Fillets.NarrowFaceChamfer.Continue			enum-member	new in 0.14.0 (lane CRN2, decision 89624)
+Kerf.Fillets.NarrowFaceChamfer.Refuse			enum-member	new in 0.14.0 (lane CRN2, decision 89624)
 Kerf.Fillets.RadiusLaw			type	new in 0.14.0 (lane VRF, decision 81101): a radius along a chain of edges
 Kerf.Fillets.RadiusLaw.ChordWidth			member	new in 0.14.0 (lane VRF, decision 81101)
 Kerf.Fillets.RadiusLaw.Degree			member	new in 0.14.0 (lane VRF, decision 81101)

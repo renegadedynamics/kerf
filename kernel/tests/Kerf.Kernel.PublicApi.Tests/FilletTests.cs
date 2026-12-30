@@ -121,7 +121,8 @@ public class FilletTests
         Assert.Equal(FilletDiagnostics.TooLarge, box.Chamfer([edge], 11).Error!.Code);
         Assert.Equal(5, box.Chamfer([edge], 10).Value.Shape.AllFaces().Length);
         // Two lengths, the longer past its face's end, the other kept: built as if the face went on, saying what fits (decision 3183)
-        var two = box.Chamfer([EdgeChamfer.Distances(edge, 11, 2)]);
+        Assert.Equal(FilletDiagnostics.TooLarge, box.Chamfer([EdgeChamfer.Distances(edge, 11, 2)]).Error!.Code); // but where it's asked to go on (89624)
+        var two = box.Chamfer([EdgeChamfer.Distances(edge, 11, 2)], new ChamferOptions { NarrowFaces = NarrowFaceChamfer.Continue });
         Assert.Equal(1000 - 10 * 120.0 / 11, two.Value.Shape.IntegrateVolume().Value, 1e-6);
         Assert.Contains(two.Diagnostics, d => d.Code == FilletDiagnostics.PastFaceEnd);
     }
@@ -212,11 +213,14 @@ public class FilletTests
         Assert.InRange(chamfer.Error.Shapes.Length, 1, edges.Length);
         Assert.All(chamfer.Error.Shapes, shape => Assert.Contains(edges, edge => edge.IsSame(shape.As<Edge>())));
 
-        // Past the cut faces' quarter circles of 5 it's refused before ChFi3d, naming those three (decision 1985)
+        // Past the cut faces, quarter discs of 5, it's refused before ChFi3d, naming an edge and the face too narrow for it (decision 89624). No length is given: 5, said
+        // till then, doesn't build (89604)
         Result<ShapeWithHistory<Shape>> past = cut.Chamfer(edges, 6);
         Assert.Equal(new DiagnosticCode("fillet.too-large"), past.Error!.Code);
-        Assert.Contains("the most that fits is 5,", past.Error.Message, StringComparison.Ordinal);
-        Assert.Equal(3, past.Error.Shapes.Length);
+        Assert.Contains("a face beside the edge is too narrow for it", past.Error.Message, StringComparison.Ordinal);
+        Assert.False(past.Error.TryGetValue(DiagnosticValue.Limit, out _));
+        Assert.Contains(past.Error.Shapes, shape => edges.Any(edge => edge.IsSame(shape)));
+        Assert.True(cut.Chamfer(edges, 5).IsFailure);
     }
 
     [Fact]

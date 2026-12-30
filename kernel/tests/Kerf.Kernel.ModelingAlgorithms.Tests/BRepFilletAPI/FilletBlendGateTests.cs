@@ -17,6 +17,9 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepFilletAPI;
 /// right isn't refused.</summary>
 public class FilletBlendGateTests(ITestOutputHelper output)
 {
+    // Told to go on past a face too narrow for it, which a chamfer is refused for otherwise (decision 89624)
+    private static readonly ChamferOptions GoOn = new() { NarrowFaces = NarrowFaceChamfer.Continue };
+
     private static readonly string[] Ways = ["fillet", "chamfer"];
 
     private static Shape Block(double x0, double y0, double z0, double x1, double y1, double z1) =>
@@ -38,9 +41,9 @@ public class FilletBlendGateTests(ITestOutputHelper output)
         return Enumerable.Range(0, 201).Min(i => curve.Value(first + (last - first) * i / 200).DistanceTo(at));
     });
 
-    private static Result<ShapeWithHistory<Shape>> Blended(Shape part, Point3D at, double size, string how) => how == "fillet"
+    private static Result<ShapeWithHistory<Shape>> Blended(Shape part, Point3D at, double size, string how, ChamferOptions? options = null) => how == "fillet"
         ? part.Fillet([new EdgeFillet(EdgeAt(part, at), size)])
-        : part.Chamfer([EdgeChamfer.Symmetric(EdgeAt(part, at), size)]);
+        : part.Chamfer([EdgeChamfer.Symmetric(EdgeAt(part, at), size)], options);
 
     private static Shape Ended(string end) => end switch
     {
@@ -120,7 +123,7 @@ public class FilletBlendGateTests(ITestOutputHelper output)
             Shape plain = Ended(end), part = plain.Fuse(tool).Value.Shape.Simplify().Value.Shape;
             foreach (string how in Ways)
             {
-                Result<ShapeWithHistory<Shape>> made = Blended(part, new Point3D(40, 0, 40), 6, how), alone = Blended(plain, new Point3D(40, 0, 40), 6, how);
+                Result<ShapeWithHistory<Shape>> made = Blended(part, new Point3D(40, 0, 40), 6, how, GoOn), alone = Blended(plain, new Point3D(40, 0, 40), 6, how, GoOn);
                 if (made.IsFailure)
                 {
                     output.WriteLine($"{what}, {how}: {made.Error!.Code}: {made.Error.Message}");

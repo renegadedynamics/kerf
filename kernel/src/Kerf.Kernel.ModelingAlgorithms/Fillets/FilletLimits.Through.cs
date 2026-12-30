@@ -287,6 +287,11 @@ internal static partial class FilletLimits
         return cut;
     }
 
+    /// <summary>Whether a chamfer built past a face's end as its region breaks through a wall, as the same chamfer cut is held to (decision 3185); false where the cut isn't made.</summary>
+    internal static bool ChamferOpensWall(Shape shape, EdgeChamfer[] specs, Face[] referenceFaces, ChamferOptions options) =>
+        (PastFaceEnd(shape, specs, referenceFaces, options, out bool past) is { IsDone: true } && past)
+        || (ChamferCut(shape, specs, referenceFaces, options, true, out bool cut) is { IsDone: true } && cut);
+
     /// <summary>The warning on a fillet or chamfer built past the end of a face beside its edge (decision 3183).</summary>
     // sampled: The limit is the least width of the face found at the points checked along the edge, its far edge not straight
     // along it (decision 3197): what fits is at most that, not known to be that

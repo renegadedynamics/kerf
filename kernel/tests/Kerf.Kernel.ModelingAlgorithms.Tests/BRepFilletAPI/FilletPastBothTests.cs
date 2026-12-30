@@ -18,6 +18,9 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepFilletAPI;
 /// </summary>
 public class FilletPastBothTests
 {
+    // Told to go on past a face too narrow for it, which a chamfer is refused for otherwise (decision 89624)
+    private static readonly ChamferOptions GoOn = new() { NarrowFaces = NarrowFaceChamfer.Continue };
+
     private static Shape Box(double x, double y, double z, double l, double w, double h) =>
         Solid.Box(new Point3D(x, y, z), new Point3D(x + l, y + w, z + h)).Value.Shape;
 
@@ -126,7 +129,7 @@ public class FilletPastBothTests
         // both). No chamfer as if the faces went on removes the part's end: refused, saying so (SCP review 2's F1; ChFi3d's own result
         // there is invalid)
         Shape fin = DoubleTaper();
-        var made = fin.Chamfer(AlongX(fin, 0, 10), 2.5);
+        var made = fin.Chamfer(AlongX(fin, 0, 10), 2.5, GoOn);
         Assert.False(made.IsSuccess);
         Assert.Equal(FilletDiagnostics.TooLarge, made.Error!.Code);
         Assert.Contains("removing the part's end", made.Error.Message);
@@ -154,7 +157,7 @@ public class FilletPastBothTests
     {
         Shape fin = DoubleTaper(end);
         Edge[] edge = AlongX(fin, 0, 10);
-        var made = chamfer ? fin.Chamfer(edge, size) : fin.Fillet(edge, size);
+        var made = chamfer ? fin.Chamfer(edge, size, GoOn) : fin.Fillet(edge, size);
         if (made.IsSuccess)
         {
             Point3D[] points = [.. made.Value.Shape.AllVertices().Select(static v => v.Point)];
@@ -184,7 +187,7 @@ public class FilletPastBothTests
     public void Past_both_the_section_beside_the_corner_must_survive_however_much_else_is_on_the_end()
     {
         Shape fin = DoubleTaper().Fuse(Box(0, 1, 4, 2, 2, 4)).Value.Shape.Fuse(Box(0, 1, 0, 40, 2, 5)).Value.Shape;
-        var made = fin.Chamfer(AlongX(fin, 0, 10), 2.5);
+        var made = fin.Chamfer(AlongX(fin, 0, 10), 2.5, GoOn);
         Assert.False(made.IsSuccess);
         Assert.Contains("removing the part's end", made.Error!.Message);
     }
@@ -196,7 +199,7 @@ public class FilletPastBothTests
     public void Past_one_face_the_section_beside_the_corner_must_survive_too()
     {
         Shape fin = DoubleTaper().Fuse(Box(0, 2.8, 0, 2, 3.2, 10)).Value.Shape.Fuse(Box(0, 6, 0, 40, 3, 10)).Value.Shape;
-        var made = fin.Chamfer(AlongX(fin, 0, 10), 2.5);
+        var made = fin.Chamfer(AlongX(fin, 0, 10), 2.5, GoOn);
         Assert.False(made.IsSuccess);
         Assert.Contains("removing the part's end", made.Error!.Message);
     }
@@ -212,7 +215,7 @@ public class FilletPastBothTests
     {
         Shape fin = DoubleTaper(end);
         Edge[] edge = AlongX(fin, 0, 10);
-        var made = chamfer ? fin.Chamfer(edge, size) : fin.Fillet(edge, size);
+        var made = chamfer ? fin.Chamfer(edge, size, GoOn) : fin.Fillet(edge, size);
         Assert.Equal(builds, made.IsSuccess);
         if (builds)
         {
@@ -241,7 +244,7 @@ public class FilletPastBothTests
             "two lengths" => EdgeChamfer.Distances(edge, 1.98, 1.95, top),
             "45 degrees" => EdgeChamfer.DistanceAngle(edge, 1.98, Angle.FromDegrees(45), top),
             _ => EdgeChamfer.DistanceAngle(edge, 1.98, Angle.FromDegrees(44), top),
-        }]);
+        }], GoOn);
         Assert.True(made.IsSuccess, made.Error?.Message);
         Diagnostic warned = Assert.Single(made.Diagnostics, static d => d.Code == FilletDiagnostics.PastFaceEnd);
         Assert.True(warned.Message.Contains("BOTH faces", StringComparison.Ordinal), warned.Message);
@@ -354,7 +357,7 @@ public class FilletPastBothTests
         var round = part.Fillet(AlongX(part, 0, 10), 2);
         Assert.Equal(NotchedRound(2), Built(round), 1e-6);
         Assert.Single(round.Diagnostics, d => d.Code == FilletDiagnostics.PastFaceEnd);
-        var chamfer = part.Chamfer(AlongX(part, 0, 10), 2);
+        var chamfer = part.Chamfer(AlongX(part, 0, 10), 2, GoOn);
         Assert.Equal(NotchedChamfer(2), Built(chamfer), 1e-6);
         Assert.Single(chamfer.Diagnostics, d => d.Code == FilletDiagnostics.PastFaceEnd);
     }
@@ -388,7 +391,7 @@ public class FilletPastBothTests
         // Built, as on base, warned as past a face's end (3609's F4); the end check, whose planes are square to the edge, isn't asked
         // at an end that isn't
         Shape part = SlantedEnd(out Edge[] edge);
-        var made = part.Chamfer(edge, 2);
+        var made = part.Chamfer(edge, 2, GoOn);
         Assert.Equal(1398.796875, Built(made), 1e-6);
         Assert.Single(made.Diagnostics, d => d.Code == FilletDiagnostics.PastFaceEnd);
     }
@@ -398,7 +401,7 @@ public class FilletPastBothTests
     {
         Shape part = SlantedEnd(out Edge[] edge);
         Assert.Equal(1398.796875, SlantedEndChamfer(), 1e-9);
-        Assert.Equal(SlantedEndChamfer(), Built(part.Chamfer(edge, 2)), 1e-6);
+        Assert.Equal(SlantedEndChamfer(), Built(part.Chamfer(edge, 2, GoOn)), 1e-6);
     }
 
     [Theory]
@@ -416,7 +419,7 @@ public class FilletPastBothTests
         Assert.Contains("BOTH faces", warned.Message);
         Assert.True(warned.TryGetValue(DiagnosticValue.Limit, out double limit));
         Assert.Equal(1.5, limit, 1e-9);
-        var chamfer = part.Chamfer(AlongX(part, 0, 10), 2);
+        var chamfer = part.Chamfer(AlongX(part, 0, 10), 2, GoOn);
         Assert.False(chamfer.IsSuccess);
     }
 
