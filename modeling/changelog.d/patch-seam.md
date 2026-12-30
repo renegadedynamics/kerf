@@ -3,11 +3,13 @@
 - **Changed: `Enclose` now refuses some parts it used to build, because their faces go through one another**: two arched patches
   whose middles pass each other, or a floor or lid that bulges out through a wall. 0.13.1 builds most of these too, so this is
   stricter than 0.13.1; every such part we know has faces that really cross. `Enclose` used to find only crossings that reach an
-  edge. The failure is `modeling.enclose-self-intersects`, with the depth (value `depth`) where the search on the faces found it.
-  Where the depth is within what the faces' own edges and corners state, the part is built with a new warning from `Enclose`,
-  `kerf.faces-cross`, with the depth and the two faces. A narrow crossing can still be missed, however deep: one within about 0.1%
-  of the face's width of a side the two faces share, or one narrower than about a thirtieth of the face's length. `Sew` doesn't
-  look for one (decisions 95357 and 95359).
+  edge. The failure is `modeling.enclose-self-intersects`, with an estimate of the depth (value `depth`) where the search on the
+  faces found it. Where the depth is within what the faces' own edges and corners state, the part is built with a new warning from
+  `Enclose`, `kerf.faces-cross`, with the depth and the two faces. A crossing can still be missed: one within about 0.1% of the
+  face's width of a side the two faces share, or one narrower than about a thirtieth of the face's length, as one of a row of
+  small bumps (a 40 x 30 x 10 box under a lid with 24 small bumps in a row towards a wall, 1.65 mm apart, one of them out through
+  it, was built without a word at 0.3 mm through and refused at 1 mm). Whether such a one is found can depend on how the part is
+  turned. `Sew` doesn't look for one (decisions 95357 and 95359).
 - **Fixed: walls with arched tops and the `Patch` over them were often refused at the default tolerance**,
   `modeling.sew-inconsistent`, though they meet exactly. Where `Enclose`, `Sew` or `Openings` would refuse faces for the
   sewing's own coarse fit, they now sew them once more with a closer one, under the same checks (decision 95351). Faces that

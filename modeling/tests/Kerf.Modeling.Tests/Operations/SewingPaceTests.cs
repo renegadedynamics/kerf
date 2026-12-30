@@ -402,7 +402,7 @@ public class SewingPaceTests
         return faces;
     }
 
-    // These sew at the first try, so the proof is never asked, and the section finds no crossing as it touches no edge: only the search on the
+    // These sew at the first try, so the proof is never asked, and the section can find no crossing, as it touches no edge: the search on the
     // faces themselves does (decision 95359)
     [Theory]
     [InlineData(0.05, false)]
@@ -414,15 +414,23 @@ public class SewingPaceTests
     [InlineData(60, 25, 6)]
     public void Patches_a_little_into_each_other_are_refused_at_the_first_try_too(double w, double d, double h) => IsRefusedForCrossing(Facing(0.01, 1, false, w, d, h), 0.01);
 
-    // Refused at the first try, with the depth, about the one given, and the two faces
+    // Refused at the first try, with the two faces, and with the depth, about the one given, where the search on the faces found it
     private static void IsRefusedForCrossing(List<Face> faces, double deep)
     {
         Assert.Null(Refusal(faces));
         var made = Closed(faces);
         Assert.Equal(ModelingDiagnostics.EncloseSelfIntersects, made.Error?.Code);
         var said = made.Diagnostics.Single(d => d.Code == ModelingDiagnostics.EncloseSelfIntersects);
-        Assert.True(said.TryGetValue("depth", out double depth) && depth >= 0.5 * deep && depth <= 1.25 * deep, $"{depth} for {deep}");
         Assert.Equal(2, said.Shapes.Length);
+        if (said.TryGetValue("depth", out double depth))
+            Assert.InRange(depth, 0.5 * deep, 1.25 * deep);
+        // The section may find it first, as on some systems it does, and says no depth: so the search is asked too, of the two faces, whichever found it
+        var (one, other) = (FacesCross.Sampled.Of((Face)said.Shapes[0]), FacesCross.Sampled.Of((Face)said.Shapes[1]));
+        Assert.NotNull(one);
+        Assert.NotNull(other);
+        var found = FacesCross.Deepest(one, other, 1e-6);
+        Assert.NotNull(found);
+        Assert.InRange(found.Value.Depth, 0.5 * deep, 1.25 * deep);
     }
 
     // Boxes with straight sides whose lid bulges out through the wall y = 0, or stays inside: the wall flat, the lid's edges where they were (decision 95359)
@@ -514,7 +522,7 @@ public class SewingPaceTests
             Assert.Null(Closed(faces).Error);
     }
 
-    // Two patches side by side that cross beside the straight side they share, sewn at the first try, which the kernel's section takes for the side alone. The first of
+    // Two patches side by side that cross beside the straight side they share, sewn at the first try, which the kernel's section can take for the side alone. The first of
     // the poles' rows by that side put over the other patch: 2 or 0.5 a row, 0.02 to 4 up at one end and down at the other, or up all along with the next row down
     [Theory]
     [InlineData(1, true, "from", 2, 0.04, 0.0259)]

@@ -1004,13 +1004,16 @@ Result<Patch> dome = Patch.Make([rim2], new PatchOptions { TangentTo = [side] })
   `modeling.enclose-invalid`, with the reason. A closed surface of one face, a sphere or a torus, encloses its solid too.
 - **Faces that go through one another** are refused by `Enclose`, `modeling.enclose-self-intersects`, also where the crossing
   touches no edge of either: two arched patches whose middles go past each other, or a bump in a floor that goes out through a wall.
-  The value `depth` says how far, where the search on the faces found it; a crossing found by their section has none. If the depth
-  is more than the tolerance asked but no more than the two faces' loosest edges and corners state together, the part is built with
-  the warning `kerf.faces-cross`, the depth and the two faces in it.
-- **A narrow crossing can still go unsaid, however deep it is:** one that lies within about 0.1% of the face's width of a side the
-  two faces share (0.3 mm on a face 300 wide), or one narrower than about a thirtieth of the face's length. `Enclose` doesn't tell
-  of a face that goes through itself, or of two that lie on each other, either; and `Sew` looks for no crossing at all. To look for
-  one yourself:
+  The value `depth` estimates how far, and can be far off where a face bends sharply; a crossing found by the faces' section has
+  none. If the depth is more than the tolerance asked but no more than the two faces' loosest edges and corners state together, the
+  part is built with the warning `kerf.faces-cross`, the depth and the two faces in it.
+- **A crossing can still go unsaid:** one that lies within about 0.1% of the face's width of a side the two faces share (0.3 mm on a
+  face 300 wide), or further in where the two are steep to each other there; or one narrower than about a thirtieth of the face's
+  length, beside such a side too. Two were built without a word: a lid that goes 0.1 mm through the floor over 4.2 × 10.4 mm, beside
+  a side they share of a 400 × 300 face; and a 40 × 30 × 10 box under a lid with 24 small bumps in a row towards a wall, 1.65 mm
+  apart, one of them 0.3 mm out through it (at 1 mm it was refused). Whether such a crossing is found can depend on how the part is
+  turned: the same lid can be built as drawn and refused turned. `Enclose` doesn't tell of a face that goes through itself, or of
+  two that lie on each other, either; and `Sew` looks for no crossing at all. To look for one yourself:
   - **First, `Section` of the part by a plane through the place where the faces come nearest.** It gives two faces where the part is in
     one piece there, and one face where they are held a little clear. A plane beside the crossing shows nothing.
   - **The distance between the two faces** (`a.Distance(b)`), if they share no edge or corner: 0, but for rounding, where they touch or
