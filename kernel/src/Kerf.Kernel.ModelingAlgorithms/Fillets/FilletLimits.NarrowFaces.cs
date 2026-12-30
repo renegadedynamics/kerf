@@ -1040,8 +1040,9 @@ internal static partial class FilletLimits
                     }
                     if (rim.Count > 0 && SameCarrier(_bounds[on], _bounds[side]))
                     {
-                        // Into the face all the way, and nothing standing there: not a lug that stands out from the side, nor one on the face, flush with the side
-                        bool inwards = rim.All(b => _bounds[b].Turn != Over.Concave && Path(b).All(m => (Side(m.Depth) - m.Place) * (start ? -1 : 1) >= -10 * Tolerance));
+                        // Into the face all the way, and nothing standing there that the contact comes to: not a lug that stands out from the side, nor one on the face, flush
+                        // with the side. The foot of a boss further in, which the opening cuts into, is no matter of the chamfer's
+                        bool inwards = rim.All(b => (_bounds[b].Turn != Over.Concave || Shallowest(b) >= Chart.DepthOf(Asked) - Tolerance) && Path(b).All(m => (Side(m.Depth) - m.Place) * (start ? -1 : 1) >= -10 * Tolerance));
                         return inwards ? ([.. rim], on) : null;
                     }
                     rim.Add(on);
@@ -1049,6 +1050,27 @@ internal static partial class FilletLimits
                 }
             }
             return null;
+        }
+
+        // How near an edge of the face comes to the chamfered edge: between the points of its path as well
+        private double Shallowest(int bound)
+        {
+            (double Place, double Depth)[] path = Path(bound);
+            int least = Enumerable.Range(0, path.Length).MinBy(k => path[k].Depth);
+            if (path.Length == 2)
+            {
+                return path[least].Depth;
+            }
+            EdgeCurveAdaptor curve = _bounds[bound].Curve;
+            double first = curve.FirstParameter(), step = (curve.LastParameter() - first) / (path.Length - 1);
+            double low = first + (Math.Max(least - 1, 0) * step), high = first + (Math.Min(least + 1, path.Length - 1) * step);
+            double Depth(double at) => Chart.At(curve.Value(at)).Depth;
+            for (int n = 0; n < 60; n++)
+            {
+                double third = (high - low) / 3;
+                (low, high) = Depth(low + third) < Depth(high - third) ? (low, high - third) : (low + third, high);
+            }
+            return Math.Min(path[least].Depth, Depth((low + high) / 2));
         }
 
         // Whether a place of the contact is past the line of the side at an end, in an opening through that side: there is nothing of the edge's own there

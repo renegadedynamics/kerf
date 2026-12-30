@@ -1153,6 +1153,48 @@ public class ChamferNarrowTests
         Assert.Equal(371.09861, part.IntegrateVolume().Value - made.Value.Shape.IntegrateVolume().Value, 1e-3);
     }
 
+    // An opening through the end that cuts into a boss's foot further in: the outline goes over the foot on its way back to the side, which the contact doesn't come to, so it's an
+    // opening like any other. A round hole, by integral over the drawing; a slot 5 long, 1 to 5 from the edge, by hand: the edge's 40 at half of 2 by 2, less 5 by half of 1 by 1. The
+    // boss of radius 3 is 3 from the edge at its nearest, between the slot's corners and the rest of the foot
+    [Theory]
+    [InlineData("hole", 1.17, 26.7084814)]
+    [InlineData("slot", 2, 77.5)]
+    [InlineData("slot", 3, 170)]
+    public void An_opening_that_cuts_into_a_bosss_foot_past_the_contact_is_one_all_the_same(string which, double length, double taken)
+    {
+        Shape part = Bitten(which);
+        Result<ShapeWithHistory<Shape>> made = part.Chamfer([Near(part, 15, 0, 10)], length);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.True(new Kerf.Engine.Healing.Checks.Analyzer(made.Value.Shape).IsValid());
+        Assert.Equal(taken, part.IntegrateVolume().Value - made.Value.Shape.IntegrateVolume().Value, 1e-3);
+        Assert.DoesNotContain(made.Diagnostics, static d => d.Code == FilletDiagnostics.PastFaceEnd);
+    }
+
+    private static Shape Bitten(string which)
+    {
+        Shape Rod(double x, double y, double radius, double from, double to) => Solid.Cylinder(radius, to - from, new Frame3D(new Point3D(x, y, from), new Direction3D(0, 0, 1))).Value.Shape;
+        Shape plate = Block(0, 0, 0, 40, 30, 10);
+        return which == "hole"
+            ? plate.Fuse(Rod(37.27828409298243, 4.0917159070175675, 2.421715907017568, 9, 16)).Value.Shape.Cut(Rod(38.91025269555378, 2.2061634328245012, 1.9061634328245014, -1, 10.5)).Value.Shape
+            : plate.Fuse(Rod(33, 6, 3, 9, 16)).Value.Shape.Cut(Block(35, 1, -1, 41, 5, 20)).Value.Shape;
+    }
+
+    // Where the contact does come to what stands there it's no opening: the boss's foot above, and a lug flush with the end, 10 long and 2 from the edge. Refused with Continue as well
+    [Theory]
+    [InlineData("boss", 3.5, 1)]
+    [InlineData("lug", 3, 2)]
+    public void What_the_contact_comes_to_beside_an_edges_end_is_no_opening(string which, double length, double most)
+    {
+        Shape part = which == "boss" ? Bitten("slot") : Block(0, 0, 0, 40, 30, 10).Fuse(Block(30, 2, 0, 40, 6, 14)).Value.Shape;
+        foreach (NarrowFaceChamfer way in which == "boss" ? new[] { NarrowFaceChamfer.Refuse } : [NarrowFaceChamfer.Refuse, NarrowFaceChamfer.Continue])
+        {
+            Diagnostic refused = part.Chamfer([Near(part, 15, 0, 10)], length, new ChamferOptions { NarrowFaces = way }).Error!;
+            Assert.Equal(FilletDiagnostics.TooLarge, refused.Code);
+            Assert.True(refused.TryGetValue(DiagnosticValue.Limit, out double said), refused.Message);
+            Assert.Equal(most, said, 1e-6);
+        }
+    }
+
     // Two slots with a tab between them that stands out past the side: the outline comes back onto the side's line, but not by going into the face all the way, so it's no opening
     [Fact]
     public void Slots_with_a_tab_between_them_that_stands_out_are_no_opening()
