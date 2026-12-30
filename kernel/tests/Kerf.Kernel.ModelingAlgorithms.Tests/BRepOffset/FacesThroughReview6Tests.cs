@@ -969,4 +969,157 @@ public class FacesThroughReview6Tests
         Assert.True(made.Value.Shape.Validate().IsValid);
         Assert.Equal(volume, Volume(made.Value.Shape), 5);
     }
+
+    // A shaft with one five-sided pocket in its side, the side drafted or moved out: a place beside the pocket, past one of its walls, was taken for one in it, as
+    // that was asked from the nearest edge, the shaft's end, and not from the pocket's own (right in 0.13.1). Volumes from the areas of slices, added up along the shaft
+    [Fact]
+    public void A_shaft_with_a_five_sided_pocket_is_drafted_wider() => Pocketed(
+        [
+            new(0.9102792585726028, -0.37318652525753016, -0.179230267473782), new(0.3384743824758941, 0.3463100979783199, -0.8749310878268122),
+            new(-0.7564885892317146, -0.20112493625225605, -0.6223132445800397), new(-0.4598104334404802, 0.7002499393182852, 0.5460992471923175),
+            new(0.4666200192943666, 0.07933221028530496, 0.8808928186816903),
+        ], [-2.158122837931467, 7.800435021480794, -11.017355430134682, 8.833704379186422, 3.295729922579163], 0, 25124.312644,
+        static (part, side) => part.Draft(side, -Direction3D.UnitZ, Angle.FromRadians(-Math.Atan(0.37365936481385875)), new Plane3D(new Point3D(0, 0, 8.256868804458932), Direction3D.UnitZ)), 33732.144180);
+
+    [Fact]
+    public void A_tapered_shaft_with_a_five_sided_pocket_is_moved_out() => Pocketed(
+        [
+            new(0.5577863680356159, -0.570078195011397, 0.6032289940032594), new(0.3773314962551401, -0.8750821061446391, -0.3030713603086237),
+            new(0.6395783905359337, -0.5229179235127183, -0.5634681247671529), new(0.9236995458595283, 0.26320431992754023, -0.2783929506118685),
+            new(0.877202646432627, 0.24471832516618022, 0.41307197728659295),
+        ], [16.575854015362182, 15.832808829754775, 14.438293219914133, 9.061096198803535, 10.234902171169692], 0.019862205334874972, 25131.744224,
+        static (part, side) => part.OffsetFaces(side, 2.5418), 31853.609789);
+
+    // The same pocket opening into a ring groove: let through as beside the pocket, the side moved out cut a wedge out of the shaft on the groove's other side, past the
+    // pocket's own wall, 30651.907756 for 30654.075903, valid and with nothing said. Refused, as in 0.13.1
+    [Fact]
+    public void A_shaft_whose_pocket_opens_into_a_ring_groove_isnt_cut_past_the_groove()
+    {
+        Shape part = One(Cut(Cut(Cylinder(20, 20, new Point3D(0, 0, -10), Direction3D.UnitZ), Walled(
+        [
+            (new(-0.591717457336068, -0.5750424773322323, -0.5649748666510287), -16.464112232649665),
+            (new(-0.8844197153488607, -0.3023636450964779, 0.3554968259017393), -15.56019312326737),
+            (new(-0.607033753202009, -0.5629448822317255, 0.5608948939352107), -14.539189613976152),
+            (new(0.11610570867408344, -0.9469313421079513, 0.29973404502479084), -8.798084326988771),
+            (new(0.18069435710422072, -0.9230070421162281, -0.3397168666912848), -9.818081497482822),
+        ])),
+            Turned([new(16.49814464175056, 0, 2.72410160691017), new(16.49814464175056, 0, -2.176388000022833), new(24.154606516240968, 0, -2.9861928825520954)])));
+        Assert.Equal(23625.2539, Volume(part), 3);
+        Result<ShapeWithHistory<Shape>> made = part.OffsetFaces(Outer(part), 2.903284012760633);
+        Assert.True(made.IsFailure, made.IsFailure ? "" : $"made {Volume(made.Value.Shape)}");
+        Assert.Contains("fill part of a hollow", made.Error!.Message, StringComparison.Ordinal);
+    }
+
+    // Two that are let through and right: a groove beside such a pocket, the side drafted, and a shaft that stands on a slab, moved out. Volumes from the part built anew
+    // and from the lengths of rays from the axis, added up
+    [Fact]
+    public void A_shaft_with_a_groove_beside_its_five_sided_pocket_is_drafted()
+    {
+        Shape part = One(Cut(Cut(Cylinder(20, 20, new Point3D(0, 0, -10), Direction3D.UnitZ), Walled(
+        [
+            (new(-0.6799733055799893, 0.7012100247858675, 0.21433806203851263), 2.3198743767401506),
+            (new(-0.44964917913415464, -0.23311044515994817, 0.8622500426566019), -7.3201120148737235),
+            (new(0.7701180022073312, -0.10937084657763604, 0.6284554722453137), 10.36228328658016),
+            (new(0.21153485017916138, -0.8198576270405531, -0.5320587171949287), -8.349741285579821),
+            (new(-0.449865685905341, 0.06189025152008811, -0.8909491912627214), -3.751371734007538),
+        ])),
+            Turned([new(18.21520320662074, 0, 4.7739517356523), new(18.21520320662074, 0, 2.307745776594678), new(24.888457685912087, 0, 5.069040662587701)])));
+        Assert.Equal(24662.4781, Volume(part), 3);
+        Result<ShapeWithHistory<Shape>> made = part.Draft(Outer(part), Direction3D.UnitZ, Angle.FromRadians(-Math.Atan(-0.739660719210401)), new Plane3D(new Point3D(0, 0, 3.2640739592090604), Direction3D.UnitZ));
+        Assert.True(made.IsSuccess, made.IsFailure ? made.Error!.Message : "");
+        Assert.True(made.Value.Shape.Validate().IsValid);
+        Assert.Equal(32326.914666, Volume(made.Value.Shape), 3);
+    }
+
+    [Fact]
+    public void A_shaft_on_a_slab_with_a_five_sided_pocket_is_moved_out()
+    {
+        Shape part = One(Cut(Cylinder(20, 20, new Point3D(0, 0, -10), Direction3D.UnitZ), Walled(
+        [
+            (new(0.5636146770520253, -0.5084208403826503, -0.6510351333654282), -16.64364332335175),
+            (new(0.4863766206294113, -0.8201179086707484, 0.3014040457303642), -16.19731454422625),
+            (new(0.7027036242403828, -0.41461317811432336, 0.5781898728042296), -13.914148810309122),
+            (new(0.9051131183788647, 0.27970580155930597, 0.3202107236064304), -8.420012298428096),
+            (new(0.848840261503366, 0.35311954615690205, -0.39341682294080993), -10.588215559807571),
+        ])).Fuse(Box(-45, -45, -16, 45, 45, -10)).Value.Shape);
+        Assert.Equal(73732.4360, Volume(part), 3);
+        Result<ShapeWithHistory<Shape>> made = part.OffsetFaces(Outer(part), 4.03047679142583);
+        Assert.True(made.IsSuccess, made.IsFailure ? made.Error!.Message : "");
+        Assert.True(made.Value.Shape.Validate().IsValid);
+        Assert.Equal(84711.690591, Volume(made.Value.Shape), 3);
+    }
+
+    // What lies behind all of some planes, n . p <= at
+    private static Shape Walled((Vector3D Way, double At)[] walls) =>
+        walls.Aggregate(Box(-60, -60, -60, 60, 60, 60), static (s, w) => Cut(s, Beyond(new Point3D(0, 0, 0) + w.Way * w.At, w.Way)));
+
+    private static Shape Turned(Point3D[] profile) =>
+        Face.FromWire(Wire.Polygon(profile, closed: true).Value).Value.Revolve(new Axis3D(new Point3D(0, 0, 0), Direction3D.UnitZ)).Value.Shape;
+
+    private static Face[] Outer(Shape s) => [.. On<CylindricalSurface>(s).Where(static f => f.TryGetSurface(out Surface? own) && Math.Abs(((CylindricalSurface)own).Radius - 20) < 1e-6)];
+
+    private static void Pocketed(Vector3D[] ways, double[] at, double slope, double before, Func<Shape, Face[], Result<ShapeWithHistory<Shape>>> move, double after)
+    {
+        Shape pocket = Box(-60, -60, -60, 60, 60, 60);
+        for (int i = 0; i < ways.Length; i++)
+        {
+            pocket = Cut(pocket, Beyond(new Point3D(0, 0, 0) + ways[i] * at[i], -ways[i]));
+        }
+        Shape part = One(Cut(slope == 0 ? Cylinder(20, 20, new Point3D(0, 0, -10), Direction3D.UnitZ) : Cone(20 - 10 * slope, 20 + 10 * slope, -10, 10), pocket));
+        Assert.Equal(before, Volume(part), 1e-3);
+        Face[] side = slope == 0 ? On<CylindricalSurface>(part) : On<ConicalSurface>(part);
+        Assert.Single(side);
+        Result<ShapeWithHistory<Shape>> made = move(part, side);
+        Assert.True(made.IsSuccess, made.IsFailure ? made.Error!.Message : "");
+        Assert.True(made.Value.Shape.Validate().IsValid);
+        Assert.Equal(after, Volume(made.Value.Shape), 3);
+    }
+
+    // A drum with a hole that breaks out through its side, and a rib across the break-out that fills the hole for part of its height. The rib's side moved in part of
+    // the way across the hole, the filling stayed and the drum's side was carried on across it, a wall the part never had: 52.9 of 7528.1 too much, valid and with
+    // nothing said. Refused, as in 0.13.1. Where the side stops short of the hole, the rib alone is cut
+    [Theory]
+    [InlineData(-3.83, true)]
+    [InlineData(-0.4, false)]
+    public void A_rib_that_fills_a_broken_out_hole_isnt_left_in_it_behind_a_new_wall(double by, bool refused)
+    {
+        Shape part = One(Cut(Cylinder(14, 12, new Point3D(0, 0, -6), Direction3D.UnitZ), Cylinder(2.25, 40, new Point3D(10.8, -6.5, -20), Direction3D.UnitZ)).Fuse(Box(0, -9.3, 0.7, 15.25, -3.7, 5.2)).Value.Shape);
+        Face[] side = [.. On<PlaneSurface>(part).Where(static f => ((Shape)f).Bounds(optimal: true).Value is var b && b.Maximum.Y < -9.3 + 1e-6)];
+        Assert.Single(side);
+        double before = Volume(part);
+        Result<ShapeWithHistory<Shape>> made = part.OffsetFaces(side, by);
+        if (refused)
+        {
+            Assert.True(made.IsFailure);
+            Assert.Contains("fills a hollow", made.Error!.Message, StringComparison.Ordinal);
+            return;
+        }
+        Assert.True(made.IsSuccess, made.IsFailure ? made.Error!.Message : "");
+        // (what goes: the rib from the drum's side out to its end, over the depth moved)
+        static double Under(double y) => (y * Math.Sqrt(196 - y * y) + 196 * Math.Asin(y / 14)) / 2;
+        double gone = 4.5 * (0.4 * 15.25 - (Under(9.3) - Under(8.9)));
+        Assert.Equal(before - gone, Volume(made.Value.Shape), 4);
+    }
+
+    // A leaning side with two grooves, the narrow one leaning across the wide one on the way out and closing just past its far wall: the tip past that wall was filled,
+    // 0.82 of 19207.87 too much, valid and with nothing said, as the space was asked about at four heights and the tip lay between two of them. Refused, as in 0.13.1
+    [Fact]
+    public void A_grooves_tip_past_the_groove_it_crosses_isnt_filled()
+    {
+        static double X(double z) => 30 - 0.302 * z;
+        static Shape Groove((double Z, double Slope) low, (double Z, double Slope) high, double deep)
+        {
+            double floor = Math.Min(X(low.Z), X(high.Z)) - deep;
+            Shape groove = Cut(Box(-90, -60, -90, 90, 60, 90), Beyond(new Point3D(floor, 0, 0), new Vector3D(-1, 0, 0)));
+            groove = Cut(groove, Beyond(new Point3D(X(low.Z), 0, low.Z), new Vector3D(low.Slope, 0, -1)));
+            return Cut(groove, Beyond(new Point3D(X(high.Z), 0, high.Z), new Vector3D(-high.Slope, 0, 1)));
+        }
+        Shape part = Cut(Box(-25, -8, -10, 60, 8, 10), Beyond(new Point3D(30, 0, 0), new Vector3D(1, 0, 0.302)));
+        part = One(Cut(Cut(part, Groove((-2.32, 0.304), (2.675, 0), 4.5)), Groove((3.675, -0.7), (4.675, -0.8), 1.6)));
+        Assert.Equal(17068.139, Volume(part), 1e-2);
+        Face[] side = [.. On<PlaneSurface>(part).Where(static f => f.AllVertices().All(static v => Math.Abs(v.Point.X - X(v.Point.Z)) < 1e-6))];
+        Assert.Equal(3, side.Length);
+        Result<ShapeWithHistory<Shape>> made = part.OffsetFaces(side, 8);
+        Assert.True(made.IsFailure || Math.Abs(Volume(made.Value.Shape) - 19207.86732) < 1e-3, made.IsSuccess ? $"{Volume(made.Value.Shape):F5}" : "");
+    }
 }
