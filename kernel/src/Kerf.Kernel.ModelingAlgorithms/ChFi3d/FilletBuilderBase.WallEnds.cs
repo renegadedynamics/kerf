@@ -224,7 +224,7 @@ internal abstract partial class FilletBuilderBase
             along.D1(at, out Point3D through, out Vector3D onward);
             surface.D1(onWall.X, onWall.Y, out Point3D _, out Vector3D u2, out Vector3D v2);
             double way = isfirst ? -1 : 1;
-            return way * onward.Dot(new Vector3D(through, ended)) > 0 && way * squarely * onward.Dot(u2.Cross(v2)) > 0;
+            return way * onward.Dot(new Vector3D(through, ended)) > _tolapp3d * onward.Magnitude && way * squarely * onward.Dot(u2.Cross(v2)) > 0;
         }
     }
 

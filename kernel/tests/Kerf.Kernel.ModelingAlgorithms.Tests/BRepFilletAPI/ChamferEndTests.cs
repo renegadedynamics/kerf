@@ -261,6 +261,7 @@ public class ChamferEndTests
     [InlineData(8, 180, false)]
     [InlineData(5, 0, false)]
     [InlineData(5, 250, false)]
+    [InlineData(6, 45, false)]
     [InlineData(8, 0, true)]
     [InlineData(8, 90, true)]
     public void A_wall_met_at_the_edges_other_end_doesnt_stop_the_chamfer(double radius, double seam, bool step)
