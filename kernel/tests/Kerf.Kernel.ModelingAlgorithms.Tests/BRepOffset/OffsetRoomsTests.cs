@@ -122,6 +122,41 @@ public class OffsetRoomsTests
         Assert.Contains("ThickSolid gives them all", string.Concat(one.Diagnostics.Select(static d => d.Message)), StringComparison.Ordinal);
     }
 
+    // The cup stands 0.4 clear of a wall. How loosely the corners are recorded says nothing of that: at 0.05 the two were taken to touch, and it was refused
+    [Theory]
+    [InlineData(1e-7)]
+    [InlineData(0.01)]
+    [InlineData(0.05)]
+    [InlineData(0.2)]
+    public void Two_solids_with_a_clear_gap_are_given_however_loosely_the_corners_are_recorded(double loose)
+    {
+        Shape part = new Kerf.Engine.Healing.Fixes.ShapeToleranceFixer().WithTolerance(One(Box(0, 0, 0, 60, 40, 30).Cut(Box(6.4, 12, 14, 42, 28, 31)).Value.Shape).AsShape(), loose);
+        Face top = part.AllFaces().Single(f => f.AllVertices().All(v => Math.Abs(v.Point.Z - 30) < 1e-6));
+        Result<ShapeWithHistory<Shape>> made = part.ThickSolid([top], -3, With(JoinKind.Intersection));
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Equal(2, made.Value.Shape.AllSolids().Length);
+        double walls = 60 * 40 * 30 - 54 * 34 * 27, cup = (35.6 + 6) * 22 * 19 - 35.6 * 16 * 16;
+        Assert.Equal(walls + cup, made.Value.Shape.IntegrateVolumeOrThrow(), 1e-3);
+    }
+
+    // A cup, or the walls, gone whole out of the two is one solid, so nothing asks whether each has its faces: that the wall reaches every face kept is asked
+    [Theory]
+    [InlineData(24, 16, 16, true)]
+    [InlineData(24, 16, 16, false)]
+    [InlineData(2, 2, 2, true)]
+    public void A_wall_that_lost_one_of_its_two_solids_whole_is_told(double x, double y, double deep, bool withoutTheCup)
+    {
+        Shape pocket = Box(30 - x / 2, 20 - y / 2, 30 - deep, 30 + x / 2, 20 + y / 2, 31), part = One(Box(0, 0, 0, 60, 40, 30).Cut(pocket).Value.Shape).AsShape();
+        Face top = part.AllFaces().Single(f => f.AllVertices().All(v => Math.Abs(v.Point.Z - 30) < 1e-6));
+        Shape left = withoutTheCup ? Box(0, 0, 0, 60, 40, 30).Cut(Box(3, 3, 3, 57, 37, 31)).Value.Shape
+            : Box(27 - x / 2, 17 - y / 2, 27 - deep, 33 + x / 2, 23 + y / 2, 30).Cut(pocket).Value.Shape;
+        foreach (JoinKind join in new[] { JoinKind.Arc, JoinKind.Intersection })
+        {
+            Diagnostic? told = OffsetReach.Check(part, -3, join, One(left).AsShape(), [top], OffsetReach.Kind.Wall, "The wall", CancellationToken.None);
+            Assert.Equal(OffsetDiagnostics.FaceLeftOut, told?.Code);
+        }
+    }
+
     // Of the same rod, the two values given out before, from 5.4 up, were for half of the rooms (53.506 at 5.4). By a sum over sections, and
     // by a count of 1.5 million points spread evenly: 107.01 and 56.22
     [Theory]

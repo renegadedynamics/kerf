@@ -52,8 +52,8 @@ internal static class OffsetSlabs
     // Of a solid made, the least part of the thickness cubed for it to be one, and not what is left of two faces that nearly match
     private const double Crumb = 1e-3;
 
-    // How far apart two solids of a wall must be, in the solid's own tolerances, not to be taken to touch
-    private const double Touching = 10;
+    // How far apart two solids of a wall must be, in the solid's own tolerances, not to be taken to touch; and that many thicknesses are always enough
+    private const double Touching = 10, Apart = 1e-3;
 
     /// <summary>Why no mitred wall is made beside a curved face that rises from an opening at a hollow edge (decision 89305).</summary>
     internal static readonly Diagnostic KnifeEdge = Diagnostic.Error(OffsetDiagnostics.Failed,
@@ -303,7 +303,8 @@ internal static class OffsetSlabs
         {
             return Refused("one of them is of no face kept, so it is a sliver and no wall");
         }
-        double least = Touching * input.AllVertices().Select(static v => Tool.Tolerance(v)).Append(Tolerances.Linear).Max();
+        // A corner recorded loosely says nothing of how far apart the solids are: no more than a thousandth of the thickness is taken for touching
+        double least = Math.Min(Touching * input.AllVertices().Select(static v => Tool.Tolerance(v)).Append(Tolerances.Linear).Max(), Math.Max(Touching * Tolerances.Linear, Apart * -distance));
         for (int i = 0; i < walls.Count; i++)
         {
             for (int j = i + 1; j < walls.Count; j++)
