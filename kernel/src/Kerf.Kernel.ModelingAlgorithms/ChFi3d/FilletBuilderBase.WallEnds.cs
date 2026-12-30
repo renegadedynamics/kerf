@@ -191,9 +191,23 @@ internal abstract partial class FilletBuilderBase
                 // stands, and the check after says so
                 return false;
             }
+            if (surface.GetType() == SurfaceKind.Plane)
+            {
+                // It ends on the edge's own side of the wall's plane, so it never came to the wall: where the contact lies in that plane
+                // it is elsewhere, as at the edge's other end, for the foot of a boss cut flush with a bar's end
+                new EdgeCurveAdaptor(ending).D1(Tool.Parameter(vtx, ending), out Point3D corner, out Vector3D course);
+                Vector3D normal = Normal(across[i]);
+                double squarely = (Exploration.FirstVertex(ending).IsSame(vtx) ? -1 : 1) * course.Dot(normal) / course.Magnitude;
+                if (Math.Abs(squarely) > 1e-6 && squarely * new Vector3D(corner, end.Point()).Dot(normal) < 0)
+                {
+                    return false;
+                }
+            }
             Point2D onWall = new();
             double at = fd.Interference(i + 1).Parameter(isfirst);
-            return Update(surface, along, ref contact, ref end, ref onWall, isfirst, ref at);
+            // Nor is it cut short where all of it would go
+            return Update(surface, along, ref contact, ref end, ref onWall, isfirst, ref at)
+                && end.Point().DistanceTo(line.Value(isfirst ? contact.LastParameter() : contact.FirstParameter())) > _tolapp3d;
         }
     }
 

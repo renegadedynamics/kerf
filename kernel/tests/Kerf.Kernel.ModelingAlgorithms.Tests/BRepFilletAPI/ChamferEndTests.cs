@@ -4,6 +4,7 @@ using Kerf.Booleans;
 using Kerf.Construction;
 using Kerf.Engine.Construction.Api;
 using Kerf.Engine.Topology;
+using Kerf.Engine.Topology.Adaptors;
 using Kerf.Fillets;
 using Kerf.Geometry;
 using Kerf.Measurement;
@@ -246,6 +247,43 @@ public class ChamferEndTests
                 double expected = -Prism(at, end, new Vector3D(side, 0, 1).Normalized(), out_.Normalized(), 1, 1, new Vector3D(1, 0, 0), new Vector3D(1, 0, 0));
                 Assert.Equal(expected, Changed(body, body.Chamfer([EdgeAt(body, at, end)], 1)), 1e-6);
             }
+        }
+    }
+
+    /// <summary>
+    /// The foot of a boss cut flush with a bar's end, touching the bar's side at the corner: the wall's plane meets the chamfer's line on
+    /// the floor at the foot's other end alone, and doesn't stop it at this one. A step beyond that end changes nothing.
+    /// </summary>
+    [Theory]
+    [InlineData(8, 0, false)]
+    [InlineData(8, 90, false)]
+    [InlineData(8, 100, false)]
+    [InlineData(8, 180, false)]
+    [InlineData(5, 0, false)]
+    [InlineData(5, 250, false)]
+    [InlineData(8, 0, true)]
+    [InlineData(8, 90, true)]
+    public void A_wall_met_at_the_edges_other_end_doesnt_stop_the_chamfer(double radius, double seam, bool step)
+    {
+        Shape Box(double y0, double x1, double y1, double z1) => Solid.Box(new Point3D(0, y0, 0), new Point3D(x1, y1, z1)).Value.Shape;
+        double stepAt = (2 * radius) + 4, turn = seam * Math.PI / 180;
+        Shape bar = step ? Fused(Box(0, 40, stepAt, 10), Box(stepAt, 60, 30, 10)) : Box(0, 40, 22, 10);
+        Shape rod = Solid.Cylinder(radius, 16, new Frame3D(new Point3D(40, radius, 0), Direction3D.UnitZ, new Direction3D(Math.Cos(turn), Math.Sin(turn), 0))).Value.Shape;
+        Shape body = Fused(bar, Shared(rod, Box(0, 40, 30, 16)));
+        // In two pieces where the rod's seam is on the bar
+        Edge[] foot = [.. body.AllEdges().Where(e => new EdgeCurveAdaptor(e) is var c && c.GetType() == CurveKind.Circle && Math.Abs(c.Circle().Origin.Z - 10) < 1e-6)];
+        Face floor = body.AllFaces().Single(f => f.AllEdges().Any(e => e.IsSame(foot[0])) && f.AllVertices().All(v => Math.Abs(v.Point.Z - 10) < 1e-6));
+        foreach ((double on, double up) in new[] { (2.0, 3.0), (3, 2), (0.7, 1.1), (2, 2) })
+        {
+            // Each ring of the strip on the floor: the quarter over the bar, and what is left of the other before the side
+            double expected = 0;
+            const int N = 4000;
+            for (int i = 0; i < N; i++)
+            {
+                double s = (i + 0.5) / N, r = radius + (on * s * s);
+                expected += up * (1 - (s * s)) * r * ((Math.PI / 2) + Math.Asin(radius / r)) * 2 * on * s / N;
+            }
+            Assert.Equal(expected, Changed(body, body.Chamfer([.. foot.Select(e => EdgeChamfer.Distances(e, on, up, floor))])), 1e-3);
         }
     }
 
