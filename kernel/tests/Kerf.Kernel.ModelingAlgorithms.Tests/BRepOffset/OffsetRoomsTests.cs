@@ -287,14 +287,18 @@ public class OffsetRoomsTests
     }
 
     // A boss over the brim of a pocket in a plate, all of it moved inwards. The rooms of the two are joined by a flat passage, twice the wall high, where the
-    // boss stands on the plate: every side of it is a wall run on past its face. It was lost and nothing said (decision 89303)
+    // boss stands on the plate: every side of it is a wall run on past its face. It was lost and nothing said (decision 89309). Where the boss's room
+    // lies wholly over the pocket's walls there is no passage, and what the engine makes is right: that is still made
     [Theory]
-    [InlineData(6, 1)]
-    [InlineData(6, 0.6)]
-    [InlineData(4, 1.5)]
-    [InlineData(9, 2)]
-    [InlineData(12, 1)]
-    public void The_passage_beneath_a_boss_over_a_pockets_brim_is_there_or_it_is_refused(double apart, double t)
+    [InlineData(6, 1, false)]
+    [InlineData(6, 0.6, false)]
+    [InlineData(4, 1.5, false)]
+    [InlineData(9, 2, false)]
+    [InlineData(12, 1, false)]
+    [InlineData(6, 3, true)]
+    [InlineData(6, 4, true)]
+    [InlineData(2, 1, true)]
+    public void The_passage_beneath_a_boss_over_a_pockets_brim_is_there_or_it_is_refused(double apart, double t, bool isMade)
     {
         Shape plate = Box(-50, -50, 0, 50, 50, 50).Fuse(Boss(0, 0)).Value.Shape;
         Shape part = One(plate.Cut(Upright(10, apart, 0, 30, 50)).Value.Shape).AsShape();
@@ -302,6 +306,7 @@ public class OffsetRoomsTests
         double right = side * side * (50 - 2 * t) - pocket * 20 + 2 * t * (boss - Common(10 - t, 10 + t, apart)) + (20 - 2 * t) * boss;
         foreach (Result<ShapeWithHistory<Shape>> made in new[] { part.Offset(-t, With(JoinKind.Intersection)), part.ThickSolid([], -t, With(JoinKind.Intersection)) })
         {
+            Assert.True(made.IsSuccess || !isMade);
             if (made.IsSuccess)
             {
                 Assert.Equal(right, made.Value.Shape.IntegrateVolumeOrThrow(), 0.01);
@@ -310,8 +315,8 @@ public class OffsetRoomsTests
     }
 
     // What two circles have in common, their middles that far apart
-    private static double Common(double r, double q, double d) =>
-        r * r * Math.Acos((d * d + r * r - q * q) / (2 * d * r)) + q * q * Math.Acos((d * d + q * q - r * r) / (2 * d * q))
+    private static double Common(double r, double q, double d) => d <= Math.Abs(r - q) ? Math.PI * Math.Min(r, q) * Math.Min(r, q)
+        : r * r * Math.Acos((d * d + r * r - q * q) / (2 * d * r)) + q * q * Math.Acos((d * d + q * q - r * r) / (2 * d * q))
             - 0.5 * Math.Sqrt((r + q - d) * (d + r - q) * (d - r + q) * (d + r + q));
 
     private static Shape Upright(double radius, double x, double y, double z0, double z1) =>
