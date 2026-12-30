@@ -1,5 +1,6 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
+using System.Globalization;
 using Kerf.Booleans;
 using Kerf.Construction;
 using Kerf.Engine.Foundation;
@@ -582,6 +583,75 @@ public class ChamferNarrowTests
         }
     }
 
+    // An inside arc in pieces, its corner acute: its chamfer is built whole where the contact ends before the last piece starts, so there is room. The foot of a round boss as wide as the
+    // bar, at the bar's end or in the middle of it, its seam a little past the bar's side or not. In the middle the bar's top is a face on each side of the boss, which meet only where
+    // the boss touches the bar's sides: past 8 (sqrt 2 - 1) = 3.31 more than half of the whole contact is past those sides, as it is at the bar's end
+    [Theory]
+    [InlineData(40, 100, 1)]
+    [InlineData(40, 100, 4.5)]
+    [InlineData(40, 95, 4.5)]
+    [InlineData(40, 250, 9)]
+    [InlineData(80, 0, 4.5)]
+    [InlineData(80, 90, 4.5)]
+    [InlineData(80, 100, 4.5)]
+    [InlineData(80, 250, 9)]
+    public void The_foot_of_a_boss_as_wide_as_its_bar_has_room_up_to_the_bars_sides(double length, double seam, double d)
+    {
+        double turn = seam * Math.PI / 180;
+        Shape boss = Solid.Cylinder(8, 20, new Frame3D(new Point3D(40, 8, 0), new Direction3D(0, 0, 1), new Direction3D(Math.Cos(turn), Math.Sin(turn), 0))).Value.Shape;
+        Shape part = Block(0, 0, 0, length, 16, 10).Fuse(boss).Value.Shape;
+        Edge[] foot = [.. part.AllEdges().Where(static e => e.AllVertices().All(static v => Math.Abs(v.Point.Z - 10) < 1e-9 && Math.Abs(Math.Sqrt(((v.Point.X - 40) * (v.Point.X - 40)) + ((v.Point.Y - 8) * (v.Point.Y - 8))) - 8) < 1e-9))];
+        Assert.Equal((length == 80 ? 1 : 0) + (seam is 90 ? 1 : 2), foot.Length);
+        Judged(o => part.Chamfer(foot, d, o), null, part.IntegrateVolume().Value + (length / 40 * Beside(d, x => 2 * (8 + x) * Math.Asin(8 / (8 + x)))), 1e-3);
+    }
+
+    // On a bar a little wider than its boss the land beside the boss is narrower than the chamfer at both ends of the foot, and has run out: the refusal says how wide, where, and that
+    // it can be built past that
+    [Theory]
+    [InlineData(0.01)]
+    [InlineData(1.5)]
+    public void The_foot_of_a_boss_a_little_narrower_than_its_bar_says_how_wide_the_land_is(double land)
+    {
+        double half = 8 + land;
+        Shape boss = Solid.Cylinder(8, 20, new Frame3D(new Point3D(40, half, 0), new Direction3D(0, 0, 1))).Value.Shape;
+        Shape part = Block(0, 0, 0, 40, 2 * half, 10).Fuse(boss).Value.Shape;
+        Edge foot = Near(part, 32, half, 10);
+        Judged(o => part.Chamfer([foot], 2, o), land, part.IntegrateVolume().Value + Beside(2, x => 2 * (8 + x) * Math.Asin(Math.Min(1, half / (8 + x)))), 1e-3);
+        string said = part.Chamfer([foot], 2).Error!.Message;
+        Assert.Contains(string.Create(CultureInfo.InvariantCulture, $"the most that fits is {land:G12}, "), said, StringComparison.Ordinal);
+        Assert.Contains(string.Create(CultureInfo.InvariantCulture, $"runs out from (40, {half + 8:G12}, 10) to "), said, StringComparison.Ordinal);
+        Assert.Contains("ChamferOptions.NarrowFaces = Continue builds it", said, StringComparison.Ordinal);
+    }
+
+    // An inside edge that is straight does fail there, so it has run out as an outer one: a wall along a triangle's side, its foot in pieces
+    [Theory]
+    [InlineData(20)]
+    [InlineData(30)]
+    [InlineData(45)]
+    public void The_foot_of_a_wall_on_an_acute_corner_in_pieces(double degrees)
+    {
+        double slope = Math.Tan(degrees * Math.PI / 180);
+        foreach (double[] at in new double[][] { [10], [20], [26], [8, 22] })
+        {
+            Shape part = Prism(12, [(0, 0), .. at.Select(static x => (x, 0.0)), (30, 0), (0, 30 * slope)])
+                .Fuse(Prism(30, [(0, -5), (30, -5), (30, 0), .. at.Reverse().Select(static x => (x, 0.0)), (0, 0)]), new BooleanOptions { Simplify = false }).Value.Shape;
+            Edge[] foot = [.. part.AllEdges().Where(static e => e.AllVertices().All(static v => Math.Abs(v.Point.Z - 12) + Math.Abs(v.Point.Y) < 1e-9))];
+            Assert.Equal(at.Length + 1, foot.Length);
+            double fits = (30 - at[^1]) * slope, volume = part.IntegrateVolume().Value;
+            foreach (double d in new[] { 0.98 * fits, 5.9 }.Where(d => d < Math.Min(7, fits)))
+            {
+                Judged(o => part.Chamfer(foot, d, o), null, volume + Beside(d, y => 30 - (y / slope)), 1e-3);
+            }
+            if (fits < 5.9)
+            {
+                Diagnostic refused = part.Chamfer(foot, 5.9).Error!;
+                Assert.Equal(FilletDiagnostics.TooLarge, refused.Code);
+                Assert.True(refused.TryGetValue(DiagnosticValue.Limit, out double said), refused.Message);
+                Assert.Equal(fits, said, 1e-6);
+            }
+        }
+    }
+
     // A chamfer by two lengths, or an angle, goes on to the edges its edge runs on to with the same length on the same side, and those are judged as well: a top 8 wide to 2
     // with its front in two pieces, the wide one asked, is as narrow as with the front whole
     [Theory]
@@ -911,7 +981,7 @@ public class ChamferNarrowTests
         Assert.False(made.Error.TryGetValue(DiagnosticValue.Bound, out double _));
         Assert.Contains("the flat face facing (0, 0, 1) runs out from (21.1336, 0, 20) to (23.333, 0, 20)", made.Error.Message, StringComparison.Ordinal);
         Assert.Contains("There the chamfer leaves that face over the edge at (", made.Error.Message, StringComparison.Ordinal);
-        Assert.Contains("beside the round face of radius 3.3", made.Error.Message, StringComparison.Ordinal);
+        Assert.Contains("beside the round face of radius 3.3. Try a smaller length. ChamferOptions.", made.Error.Message, StringComparison.Ordinal);
         Assert.Contains("ChamferOptions.NarrowFaces = Continue builds it", made.Error.Message, StringComparison.Ordinal);
         Result<ShapeWithHistory<Shape>> on = part.Chamfer([edge], 2, GoOn);
         Assert.True(on.IsSuccess, on.Error?.Message);

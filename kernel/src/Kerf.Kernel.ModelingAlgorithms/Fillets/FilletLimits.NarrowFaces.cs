@@ -242,6 +242,7 @@ internal static partial class FilletLimits
                 _ => "a face beside the edge is too narrow for it.",
             } + $"{own} {Where(narrow)} "
             + (said == MostSaid.None && narrow.Over is { } over ? $"There the chamfer leaves that face over {over}. " : "")
+            + (said == MostSaid.None ? "Try a smaller length. " : "")
             + (past == PastFace.MeetsWhatStands ? $"{nameof(ChamferOptions)}.{nameof(ChamferOptions.NarrowFaces)} doesn't help here: a chamfer isn't built past a concave edge." : past == PastFace.OpensSpace ? "Past it the chamfer would open a closed space inside the part, and isn't built."
                 : $"{nameof(ChamferOptions)}.{nameof(ChamferOptions.NarrowFaces)} = {nameof(NarrowFaceChamfer.Continue)} builds it as if the face went on, where it can."))
             .WithShapes(at);
@@ -409,10 +410,11 @@ internal static partial class FilletLimits
             sides.RemoveAt(0);
 
             // Chamfered edges of one face that go on along one line or circle are judged as one, as they'd be if nothing parted them. So are those of flat faces in one plane that
-            // a seam parts, over all of these faces
+            // a seam parts, over all of these faces. But an inside edge's faces that only meet at a corner of it, as a bar's top on the two sides of a boss as wide as the bar, are two, and
+            // each ends there at the bar's side
             var run = new EdgeRun(side.Edge);
             var ground = new HashSet<Shape>(ShapeHasher.Instance) { side.Face };
-            while (sides.FindIndex(s => side.GoesOnAs(s, neighbours) && run.Add(s.Edge)) is >= 0 and var at)
+            while (sides.FindIndex(s => side.GoesOnAs(s, neighbours) && (!side.Concave || ground.Any(f => f.IsSame(s.Face) || Meet(ShapeCasts.Face(f), s.Face))) && run.Add(s.Edge)) is >= 0 and var at)
             {
                 ground.Add(sides[at].Face);
                 sides.RemoveAt(at);
@@ -459,6 +461,8 @@ internal static partial class FilletLimits
             strip.InRun = strips.Exists(s => s != strip && s.Run == strip.Run);
         }
         return strips;
+
+        bool Meet(Face one, Face other) => Outline(one).Any(b => Outline(other).Any(c => c.Edge.IsSame(b.Edge)));
 
         List<FaceEdge> Outline(Face face)
         {
@@ -1221,10 +1225,10 @@ internal static partial class FilletLimits
                     continue;
                 }
                 Contact contact = Between(near, (from + to) / 2, depth, out int exit);
-                if (contact == Contact.Ended && ((_atStart[exit] && Chart.Joins.Any(j => Math.Abs(j - from) <= 1e-9 * Math.Max(1, whole))) || (_atEnd[exit] && Chart.Joins.Any(j => Math.Abs(j - to) <= 1e-9 * Math.Max(1, whole)))))
+                if (contact == Contact.Ended && (!_concave || Chart.IsStraight) && ((_atStart[exit] && Chart.Joins.Any(j => Math.Abs(j - from) <= 1e-9 * Math.Max(1, whole))) || (_atEnd[exit] && Chart.Joins.Any(j => Math.Abs(j - to) <= 1e-9 * Math.Max(1, whole)))))
                 {
                     // The corner is acute, and the contact ends in it before the edge's last piece starts: with nothing of the contact beside that piece ChFi3d stops the chamfer
-                    // short there, and says nothing
+                    // short there, and says nothing, or fails along a straight concave edge. A concave arc's chamfer is built whole: the foot of a boss, whose seam parts it
                     contact = _bounds[exit].Turn == Over.Concave ? Contact.Walled : Contact.Off;
                 }
                 switch (contact)
