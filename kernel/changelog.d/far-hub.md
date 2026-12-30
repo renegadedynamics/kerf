@@ -5,3 +5,5 @@
   as sharp as it was and all along, is refused.
 - **Fillets that were refused only because the part is far from the origin now build** (decision 95852): one that fails further than 64 times the
   part's size away is tried once more near the origin. Such a failure can take up to twice as long.
+- **Fixed: a fillet or a Boolean could run for minutes or longer where two curved edges lie side by side just past the tolerance**, about 3e-7 apart, and
+  couldn't be cancelled (decision 95853), as where a round leaves 3e-7 of a tube's wall. 0.13.1 did too.

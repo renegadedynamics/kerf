@@ -66,7 +66,29 @@ public class FilletFaceUsedUpFarTests
         Assert.DoesNotContain(made.Warnings, w => w.Severity == Severity.Warning);
     }
 
-    /// <summary>One in three ways to be refused far out that build at the origin: a foot whose ball turns about the upright edges.</summary>
+    /// <summary>What's left of a tube's wall between its two rounds is as wide as the tolerance (kernel decisions 95853 and 95854): it ran for minutes, and couldn't be cancelled.</summary>
+    [Theory]
+    [InlineData(3e-7, 0)]
+    [InlineData(3e-7, 50_000)]
+    [InlineData(3.1e-7, 50_000)]
+    [InlineData(5e-7, 50_000)]
+    [InlineData(3e-7, 150_000)]
+    public void Rims_rounded_to_leave_next_to_nothing_between_them(double left, double away)
+    {
+        const double r = 18.2, bore = 15.2, h = 20;
+        Placement at = Placement.Translation(away, 0, 0) * Turned;
+        Part tube = at * (Rod(r, h) - Rod(bore, h));
+        Point3D top = at.Transform * new Point3D(0, 0, h);
+        Edge[] rims = [.. tube.Edges().Where(e => e.GeometryKind == GeometryKind.Circle && e.ArcCenter is { } c && c.DistanceTo(top) < 1e-6)];
+        double round = (r - bore - left) / 2, volume = Math.PI * (r * r - bore * bore) * h - Ring(round, r, false) - Ring(round, bore, true);
+        using var stop = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+        using Cancellation.Scope heard = Cancellation.Use(stop.Token);
+        Part made = Fillet(tube, rims, round).Value;
+        Assert.True(made.IsValid);
+        Assert.Equal(volume, made.Volume, 1e-6 * volume);
+    }
+
+    /// <summary>One of those refused far out that build at the origin: a foot whose ball turns about the upright edges.</summary>
     [Theory]
     [InlineData(0, 0)]
     [InlineData(1, 1.5e5)]

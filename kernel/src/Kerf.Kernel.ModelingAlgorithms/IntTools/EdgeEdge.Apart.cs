@@ -9,12 +9,15 @@ namespace Kerf.Engine.Intersection.Tools;
 // Kerf: two curves that run beside one another just past the tolerance (decision 95853)
 internal partial class EdgeEdge
 {
-    // The pairs of ranges looked at by boxes alone. An ordinary pair of edges asks a few hundred, and what is asked no more is as it was
-    private const int ByBoxesAlone = 4_096;
+    // The pairs of ranges looked at by boxes alone. Of 245,000 pairs of edges of ordinary parts none asked for more than 512, so all of them are as they were
+    private const int ByBoxesAlone = 1_024;
 
-    // From here on any curve is asked, and what keeps just inside the tolerance counts as past it: by a thousandth of it, from four times as many a
-    // hundredth, and from four times that a tenth. Two circles whose distance is the tolerance to the last digits are past it here and within it there
-    private const int NearEnough = 16_384;
+    // From here on any curve is asked, and what keeps just inside the tolerance counts as past it: by a thousandth of it, from twice as many a
+    // hundredth, and from four times as many a tenth. Two circles whose distance is the tolerance to the last digits are past it here and within it there
+    private const int NearEnough = 4_096;
+
+    // A piece this many tolerances long is short enough to be measured by points along it
+    private const double Short = 1_000;
 
     // How many pairs of ranges this intersection has looked at
     private int _pairs;
@@ -39,16 +42,16 @@ internal partial class EdgeEdge
             return false;
         }
         bool any = _pairs > NearEnough;
-        if (Strays(_curve1, t11, t12, any) is not { } off1 || Strays(_curve2, t21, t22, any) is not { } off2)
+        if (Strays(_curve1, t11, t12, any, Short * _tol) is not { } off1 || Strays(_curve2, t21, t22, any, Short * _tol) is not { } off2)
         {
             return false;
         }
         double near = Between(_curve1.Value(t11), _curve1.Value(t12), _curve2.Value(t21), _curve2.Value(t22)) - off1 - off2;
-        return near > _tol * (_pairs <= NearEnough ? 1 : _pairs <= 4 * NearEnough ? 0.999 : _pairs <= 16 * NearEnough ? 0.99 : 0.9);
+        return near > _tol * (_pairs <= NearEnough ? 1 : _pairs <= 2 * NearEnough ? 0.999 : _pairs <= 4 * NearEnough ? 0.99 : 0.9);
     }
 
     // The furthest a curve comes from its chord on a range; null where it isn't known. any: worked out from points along it, twice the most found
-    private static double? Strays(EdgeCurveAdaptor curve, double t1, double t2, bool any)
+    private static double? Strays(EdgeCurveAdaptor curve, double t1, double t2, bool any, double shortest)
     {
         switch (curve.GetType())
         {
@@ -65,7 +68,12 @@ internal partial class EdgeEdge
         {
             return null;
         }
+        // On a piece too short for a curve to do more between the points than twice what it does at them: another's shape has no such detail
         Point3D a = curve.Value(t1), b = curve.Value(t2);
+        if (a.DistanceTo(b) > shortest)
+        {
+            return null;
+        }
         double most = 0;
         const int points = 8;
         for (int i = 1; i < points; i++)
