@@ -73,14 +73,14 @@ public class LostRoomsTests
     private static readonly Shaft Named = new(5, 9.5, 3.5, 14, 22, 34, 2);
 
     // Right or refused: wrong with a warning won't do for rooms this large
-    private static void RightOrRefused(Result<ShapeWithHistory<Shape>> made, double right, string of)
+    private static void RightOrRefused(Result<ShapeWithHistory<Shape>> made, double right, string of, string? other = null)
     {
         if (made.IsSuccess)
         {
             Assert.True(Math.Abs(made.Value.Shape.IntegrateVolumeOrThrow() - right) <= 1e-5 * right, $"{of}: made {made.Value.Shape.IntegrateVolumeOrThrow()}, right {right}");
             return;
         }
-        Assert.Contains(made.Diagnostics, static d => d.Code == OffsetDiagnostics.FaceLeftOut);
+        Assert.True(made.Diagnostics.Any(d => d.Code == OffsetDiagnostics.FaceLeftOut || d.Code.ToString() == other), $"{of}: {string.Join("; ", made.Diagnostics)}");
     }
 
     // Right, refused, or said not to be checked. The room is lost, so never made without a word
@@ -135,13 +135,14 @@ public class LostRoomsTests
         }
     }
 
-    // The same with other walls, holes and steps: the engine lost the room in most. Some are right, the others refused now
+    // The same with other walls, holes and steps: the engine lost the room in most. Some are right, the others refused now.
+    // A wall of 3.8 is more than the end's radius of 3.5: there the engine fails before it makes anything
     [Fact]
     public void The_shafts_like_it_are_right_or_refused()
     {
         foreach (double t in new[] { 1.5, 2.6, 2.9, 3.1, 3.5, 3.8 })
         {
-            RightOrRefused(Named.Make().AsShape().Offset(-t, With(JoinKind.Intersection)), Named.Rooms(t), $"t {t}");
+            RightOrRefused(Named.Make().AsShape().Offset(-t, With(JoinKind.Intersection)), Named.Rooms(t), $"t {t}", t > Named.Top ? "engine.no-such-object" : null);
         }
         foreach (double hole in new[] { 1, 1.7, 2.3, 2.8, 2.9 })
         {
