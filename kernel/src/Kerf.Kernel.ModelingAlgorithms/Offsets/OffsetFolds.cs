@@ -246,11 +246,13 @@ internal static class OffsetFolds
     /// <summary>Whether a diagnostic is this check's, not a face's past its centre, which has the same code.</summary>
     internal static bool Said(Diagnostic diagnostic) => diagnostic.Code == OffsetDiagnostics.TooLarge && diagnostic.TryGetValue("nearest", out _);
 
-    /// <summary>A fold the result holds, or null, as <see cref="Check"/>.</summary>
+    /// <summary>A fold the result holds, or null, as <see cref="Check"/>. One no deeper than the engine's fit (<see cref="Slight"/>) is given only where
+    /// there is none deeper, so that it hides neither a fold nor a small piece (<see cref="Known.Small"/>).</summary>
     internal static Fold? Find(Known known, double tolerance, Shape result, Func<Shape, IEnumerable<Shape>>? images)
     {
         double asked = Math.Abs(known.Distance);
         known.Small.Clear();
+        Fold? slight = null;
         foreach (var (source, bends) in known.Folded)
         {
             Face[] made = images is null
@@ -269,6 +271,7 @@ internal static class OffsetFolds
             // A point δ too near is δ or more from every point of a right result, so one within a part of that is on this one: the
             // face's tolerance alone can be less than what the distance to it is found to
             double Near(double away) => Math.Max(on, Math.Min(0.25 * (asked - away), 1e-5 * asked));
+            Fold? found = null;
             foreach (var (bend, moved, away) in folded)
             {
                 Cancellation.ThrowIfRequested(known.Cancel);
@@ -276,24 +279,45 @@ internal static class OffsetFolds
                 {
                     if (face.Holds(bend, moved, Near(away)))
                     {
-                        return new Fold(source, bends[0], face.Face, bend, moved, away, [.. folded.Where(b => b.At != moved && face.Holds(b.Bend, b.At, Near(b.Away))).Select(static b => b.At)]);
+                        found = new Fold(source, bends[0], face.Face, bend, moved, away, [.. folded.Where(b => b.At != moved && face.Holds(b.Bend, b.At, Near(b.Away))).Select(static b => b.At)]);
+                        break;
                     }
                 }
+                if (found is not null)
+                {
+                    break;
+                }
             }
+            if (found is { } deep && !Slight(deep, known.Distance))
+            {
+                return deep;
+            }
+            slight ??= found;
             // The ways tried across a round join can all miss what is left of its fold, a band as narrow as the faces beside it leave: the
             // join's own faces in the result are asked too. A piece found only so can be next to nothing, and is then said, not refused
             if (source.Type == ShapeKind.Edge && images is not null && Left(known, source, made, on, least) is { } left)
             {
+                var at = new Fold(source, bends[0], left.Holds, bends[0], left.At, left.Away, left.Others);
+                bool barely = Slight(at, known.Distance);
+                if (barely && found is not null)
+                {
+                    // The same slight fold, found both ways
+                    continue;
+                }
                 var (volume, sure) = Holding(known, (Edge)source, made, least);
                 if (!(volume > MostHeld * asked * asked * asked))
                 {
                     known.Small.Add((source, bends[0], left.At, left.Away, volume, sure));
                     continue;
                 }
-                return new Fold(source, bends[0], left.Holds, bends[0], left.At, left.Away, left.Others);
+                if (!barely)
+                {
+                    return at;
+                }
+                slight ??= at;
             }
         }
-        return null;
+        return slight;
     }
 
     // Of points of the faces a round join left in the result the one nearest the edge's loop, if that is nearer than the least it may be, with the

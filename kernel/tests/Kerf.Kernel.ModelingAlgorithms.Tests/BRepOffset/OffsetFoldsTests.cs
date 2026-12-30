@@ -158,6 +158,40 @@ public class OffsetFoldsTests
             block.Fuse(Solid.Cylinder(5, 5.25, new Frame3D(new Point3D(13.5, 13.5, 28.5), Direction3D.UnitZ, Direction3D.UnitX)).Value.Shape).Value.Shape.AllSolids());
     }
 
+    // A side bulging out to a radius of 5.30, moved in by 5.353, folds no deeper than the engine's fit, which is a warning. It hid what was looked for after it:
+    // the piece of a boss's join, 72 times what is let through for a radius of 5. With 5.2 the piece is let through and said beside the fold, each boss's counted;
+    // with 6 there is none
+    [Theory]
+    [InlineData(5, 1, 0)]
+    [InlineData(5.2, 1, 1)]
+    [InlineData(5.2, 2, 2)]
+    [InlineData(6, 1, 0)]
+    public void A_fold_within_the_engines_fit_hides_no_piece(double radius, int bosses, int pieces)
+    {
+        Edge bulge = Edge.FromCurve(BSplineCurve3D.Interpolate([new Point3D(40, 34, 0), new Point3D(28, 34, 0), new Point3D(20, 37.435, 0), new Point3D(12, 34, 0), new Point3D(0, 34, 0)]).Value).Value;
+        Point3D a = new(0, 34, 0), b = new(0, 0, 0), c = new(40, 0, 0), d = new(40, 34, 0);
+        Shape part = Face.FromWire(Wire.FromEdges([bulge, Edge.Line(a, b).Value, Edge.Line(b, c).Value, Edge.Line(c, d).Value]).Value, true).Value.Extrude(new Vector3D(0, 0, 29.5)).Value.Shape;
+        foreach (double x in bosses == 1 ? new[] { 20.0 } : [10, 30])
+        {
+            part = part.Fuse(Solid.Cylinder(radius, 5.25, new Frame3D(new Point3D(x, 14, 28.5), Direction3D.UnitZ, Direction3D.UnitX)).Value.Shape).Value.Shape;
+        }
+        var made = Assert.Single(part.AllSolids()).ThickSolid([], -5.353, OffsetOptions.Default with { Tolerance = 1e-5, IntersectAllFaces = true, Join = JoinKind.Arc });
+        if (radius == 5)
+        {
+            // The build fails at the part's own size, which stands as the error; what the copy made at another scale is refused for the piece
+            Assert.True(made.IsFailure);
+            Diagnostic refused = Assert.Single(made.Diagnostics, static d => d.Code == OffsetDiagnostics.TooLarge && d.IsError);
+            Assert.Contains("the round join along an edge was moved 5.353 into a hollow bend of radius 5,", refused.Message);
+            return;
+        }
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Diagnostic[] told = [.. made.Diagnostics.Where(static d => d.Code == OffsetDiagnostics.TooLarge)];
+        Assert.All(told, static d => Assert.Equal(Severity.Warning, d.Severity));
+        Assert.Single(told, static d => d.Message.Contains("folds over itself slightly", StringComparison.Ordinal));
+        Assert.Equal(pieces, told.Sum(static d => d.TryGetValue("pieces", out double held) ? (int)held : 0));
+        Assert.Equal(pieces == 0 ? 1 : 2, told.Length);
+    }
+
     private static Result<ShapeWithHistory<Shape>> MovedIn(Vector3D size, double x, double y, double radius, double distance, double hole, double deep, double scale = 1)
     {
         Shape block = Solid.Box(new Point3D(0, 0, 0), new Point3D(size.X * scale, size.Y * scale, size.Z * scale)).Value.Shape;
