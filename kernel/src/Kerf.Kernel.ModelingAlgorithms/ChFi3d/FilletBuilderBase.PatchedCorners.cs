@@ -226,13 +226,14 @@ internal partial class FilletBuilderBase
 
         // Built with such a patch the fillet leaves none unsaid, nor a figure from normals, which say more than the patch is off mostly and now and
         // then less: each is measured where it lies, those too that the normals pass or that aren't asked above (decision 95903)
+        var distances = new FaceDistances();
         for (int j = 1; KeepsNearPatches && _done && j <= _vDataMap.Extent(); j++)
         {
             Vertex corner = _vDataMap.FindKey(j);
             if (_eviMap.ContainsKey(corner) && (_vDataMap[j].Extent() == 2 || kept.Exists(k => k.IsSame(corner))) && ChFi3d_NumberOfSharpEdges(corner, _veMap, _efMap) == 3
                 && !_patchesOff.Exists(p => p.Corner.IsSame(corner)) && RestsAt(corner, _vDataMap[j]) is { } rests)
             {
-                double radius = rests.Min(static r => r.Radius), off = OffInPlace(rests, corner);
+                double radius = rests.Min(static r => r.Radius), off = OffInPlace(rests, corner, distances);
                 if (off > PatchKeptOffBall)
                 {
                     Refuse(corner, 3, _vDataMap[j].Extent(), off * radius, radius);
@@ -601,7 +602,7 @@ internal partial class FilletBuilderBase
     // How far the patches at a corner are from the skin the balls leave there: at points of each, the distance to the nearest centre a ball can
     // have clear of the faces, less its radius; the most, as a share of the radius, or infinite where no ball is found (decision 95903). The
     // balls are those of each round, of which the one that reaches least tells, or where the radii are one those clear of every face there
-    private double OffInPlace(List<(Face One, Face Two, double Radius)> rests, Vertex corner)
+    private double OffInPlace(List<(Face One, Face Two, double Radius)> rests, Vertex corner, FaceDistances distances)
     {
         List<Face> around = Distinct<Face>(_vfMap[corner], static s => ShapeCasts.Face(s));
         bool one = rests.TrueForAll(r => Math.Abs(r.Radius - rests[0].Radius) < Tolerances.Linear);
@@ -644,7 +645,7 @@ internal partial class FilletBuilderBase
                         return 0.0;
                     }
                     normal /= normal.Magnitude;
-                    if (side != 0 && Distance(p, patch) > 1e-5 * rests[0].Radius)
+                    if (side != 0 && !distances.IsInside(uv, patch) && (distances.From(p, patch)?.Value ?? double.PositiveInfinity) > 1e-5 * rests[0].Radius)
                     {
                         return 0.0; // on its surface past its edges, which can bend inwards
                     }
@@ -656,13 +657,13 @@ internal partial class FilletBuilderBase
                         List<Vector3D> found = [];
                         foreach ((Face a, Face b, double radius) in rests)
                         {
-                            Vector3D? ball = ToBall(p, [way * radius * normal], [a, b], radius);
+                            Vector3D? ball = ToBall(p, [way * radius * normal], [a, b], radius, distances);
                             each = Math.Max(each, ball is { } to ? to.Magnitude / radius - 1.0 : double.PositiveInfinity);
                             found.AddRange(ball is { } there ? [there] : []);
                         }
                         found.Add(way * rests[0].Radius * normal);
                         double off = Math.Abs(each);
-                        if (one && off > ManyEdgePatchOffBall && ToBall(p, found, around, rests[0].Radius) is { } clear)
+                        if (one && off > ManyEdgePatchOffBall && ToBall(p, found, around, rests[0].Radius, distances) is { } clear)
                         {
                             off = Math.Min(off, Math.Abs(clear.Magnitude / rests[0].Radius - 1.0));
                         }
@@ -680,12 +681,12 @@ internal partial class FilletBuilderBase
 
     // The way from a point to the nearest centre that keeps a ball clear of the faces; null where none is found. Looked for from these, and where none
     // is near a radius away from the way out between the faces too: a rough normal can lead to another place where a ball is clear, further off
-    private static Vector3D? ToBall(Point3D p, List<Vector3D> starts, List<Face> faces, double radius)
+    private static Vector3D? ToBall(Point3D p, List<Vector3D> starts, List<Face> faces, double radius, FaceDistances distances)
     {
         Vector3D? best = null;
         foreach (Vector3D start in starts)
         {
-            Take(ToBallFrom(p, start, faces, radius));
+            Take(ToBallFrom(p, start, faces, radius, distances));
             if (best is { } near && Math.Abs(near.Magnitude - radius) < ManyEdgePatchOffBall * radius)
             {
                 return best;
@@ -698,15 +699,14 @@ internal partial class FilletBuilderBase
         Vector3D between = new(0, 0, 0);
         foreach (Face face in faces)
         {
-            var distance = new DistanceShapeShape(new MakeVertex(p).InternalVertex(), face);
-            if (distance.IsDone && distance.SolutionCount > 0 && distance.Value() is var from && from > 1e-6 * radius && from < 1.5 * radius)
+            if (distances.From(p, face) is var (from, foot) && from > 1e-6 * radius && from < 1.5 * radius)
             {
-                between += new Vector3D(distance.PointOnShape2(1), p) / from;
+                between += new Vector3D(foot, p) / from;
             }
         }
         if (between.Magnitude > 0.1)
         {
-            Take(ToBallFrom(p, 1.5 * radius / between.Magnitude * between, faces, radius));
+            Take(ToBallFrom(p, 1.5 * radius / between.Magnitude * between, faces, radius, distances));
         }
         return best;
 
@@ -719,8 +719,16 @@ internal partial class FilletBuilderBase
         }
     }
 
-    // Each step takes the faces as planes at the feet of the last centre
-    private static Vector3D? ToBallFrom(Point3D p, Vector3D towards, List<Face> faces, double radius)
+    // Each step takes the faces as planes at the feet of the last centre. The feet are followed from one centre to the next, which costs little, and the
+    // exact distances have the last word: where one of them is another at the end, the search is made again with those alone
+    private static Vector3D? ToBallFrom(Point3D p, Vector3D towards, List<Face> faces, double radius, FaceDistances distances)
+    {
+        return ToBallFrom(p, towards, faces, radius, distances, true) is { } found && faces.TrueForAll(Same) ? found : ToBallFrom(p, towards, faces, radius, distances, false);
+
+        bool Same(Face face) => distances.From(p + found, face, true) is var (near, _) && distances.From(p + found, face) is var (exact, _) && Math.Abs(near - exact) < 1e-6 * radius;
+    }
+
+    private static Vector3D? ToBallFrom(Point3D p, Vector3D towards, List<Face> faces, double radius, FaceDistances distances, bool followed)
     {
         Vector3D at = towards;
         Vector3D? nearest = null;
@@ -731,17 +739,15 @@ internal partial class FilletBuilderBase
             double inside = 0.0;
             foreach (Face face in faces)
             {
-                var distance = new DistanceShapeShape(new MakeVertex(p + at).InternalVertex(), face);
-                if (!distance.IsDone || distance.SolutionCount == 0)
+                if (distances.From(p + at, face, followed) is not var (from, foot))
                 {
                     return null;
                 }
-                double from = distance.Value();
                 if (from < 1e-9 * radius || from > 2.5 * radius)
                 {
                     continue;
                 }
-                Vector3D away = new Vector3D(distance.PointOnShape2(1), p + at) / from;
+                Vector3D away = new Vector3D(foot, p + at) / from;
                 inside = Math.Max(inside, radius - from);
                 clear.Add((away, radius - from + away.Dot(at)));
             }
