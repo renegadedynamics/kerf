@@ -1461,7 +1461,7 @@ public static class FilletOperations
             // asked for, on the caller's shape: not of a step's, whose shape is the call's own (decision 95105)
             FilletLimits.FaceRoom? room = options.CheckResult && !options.IsStep ? FilletLimits.NarrowFaces(solid, given, faces, options) : null;
             using Kerf.Engine.Construction.Surfaces.ConstrainedFilling.Remembering corners = Kerf.Engine.Construction.Surfaces.ConstrainedFilling.Remember();
-            bool patches = options.KeepsMixedPatches, inTurn = false, arcs = false;
+            bool patches = options.KeepsMixedPatches, inTurn = false, arcs = false, wholeFoot = false, ownFoot = false;
             (Result<ShapeWithHistory<Shape>> held, Result<ShapeWithHistory<Shape>>? otherwise) = Made();
             if (inTurn && (otherwise ?? held).IsFailure)
             {
@@ -1490,7 +1490,9 @@ public static class FilletOperations
                     }
                 }
                 bool cut = false;
+                wholeFoot = false;
                 Result<ShapeWithHistory<Shape>> chamfered = Chamfered(solid, given, faces, () => cut = true);
+                bool replaced = wholeFoot;
                 patches |= !inTurn; // what the part without its features is made as, to compare
                 if (!options.CheckResult || (options.IsStep && chamfered.IsFailure))
                 {
@@ -1498,7 +1500,31 @@ public static class FilletOperations
                 }
                 using Cancellation.Scope heeded = Cancellation.Enter(Cancellation.Effective(cancellationToken)); // for the checks, as a fillet's
                 Result<ShapeWithHistory<Shape>> held = Held(given, chamfered, cut);
+                if (replaced && RunsPast(held) && OwnFoot(held) is { } own)
+                {
+                    held = own;
+                }
                 return (held, FilletLimits.RegionAsked(solid, given, held));
+            }
+
+            static bool RunsPast(Result<ShapeWithHistory<Shape>> made) => made.IsSuccess && made.Diagnostics.Any(static d => d.Code == FilletDiagnostics.PastEdgeEnd);
+
+            // The whole circle's chamfer, taken for ChFi3d's own at a boss's foot, goes on over all that is level with the flat, as a step that begins where the
+            // foot ends (decision 87803). ChFi3d's own then, if it passes the same checks, says nothing the other didn't, and has no patch at an end (88710)
+            Result<ShapeWithHistory<Shape>>? OwnFoot(Result<ShapeWithHistory<Shape>> whole)
+            {
+                bool cut = false;
+                ownFoot = true;
+                try
+                {
+                    Result<ShapeWithHistory<Shape>> own = Held(given, Chamfered(solid, given, faces, () => cut = true), cut);
+                    return own.IsSuccess && !RunsPast(own) && own.Diagnostics.All(d => whole.Diagnostics.Any(w => w.Code == d.Code))
+                        && !given.SelectMany(static s => s.Edge.AllVertices()).Any(v => own.Value.History.Generated(v).Count > 0) ? own : default(Result<ShapeWithHistory<Shape>>?);
+                }
+                finally
+                {
+                    ownFoot = false;
+                }
             }
 
             Result<ShapeWithHistory<Shape>> Held(EdgeChamfer[] given, Result<ShapeWithHistory<Shape>> made, bool cut) => !options.CheckResult ? made
@@ -1778,14 +1804,15 @@ public static class FilletOperations
                     if (outcome.IsDone && options.CheckResult && (chamfer.InternalBuilder().SettledEnds || (Chain() is var ring && FilletLimits.AreArcs(ring) && FilletLimits.EndsAtTouch(solid, ring))))
                     {
                         double longest = specs.Max(static s => Math.Max(s.Distance, s.SecondDistance ?? 0.0));
-                        if (!chamfer.InternalBuilder().SettledEnds && FilletLimits.Feet(solid, Chain(), specs, options) is { } oneSide)
+                        if (!ownFoot && !chamfer.InternalBuilder().SettledEnds && FilletLimits.Feet(solid, Chain(), specs, options) is { } oneSide)
                         {
+                            wholeFoot = true;
                             return oneSide;
                         }
                         if (FilletLimits.OtherWithinReach(solid, Chain(), longest, chamfer: true) is { } gap)
                         {
                             Diagnostic near = FilletLimits.WithinReachFailure([.. specs.Select(static s => s.Edge)], longest, gap, "chamfer", "length");
-                            return FilletLimits.Feet(solid, Chain(), specs, options) ?? new EngineOutcome(false, static () => default, Failure: near, MoreFailures: [near]);
+                            return (ownFoot ? null : FilletLimits.Feet(solid, Chain(), specs, options)) ?? new EngineOutcome(false, static () => default, Failure: near, MoreFailures: [near]);
                         }
                     }
 
