@@ -83,7 +83,7 @@ internal static partial class FilletLimits
         // The walls edges end at, facing the edge, and whose edges those are: a chamfer ended by one has that wall carried on beside it
         public required List<(HalfSpace Plane, int[] Bevels)> Walls { get; init; }
 
-        // Ends at a wall that stops short of the chamfer's far side, where nothing else stands in its way: the wall's plane carried on ends it there. Not a wall square to the edge,
+        // Ends at a wall that stops short of the chamfer's far side, where nothing else stands in its way: the wall's plane carried on ends it there. Not a wall square to the edge or one that ends its line on a face beside it,
         // whose plane is where the edge ends (87808)
         public List<(Edge Edge, Vertex End, Face Wall, double Most)> CarriedOn { get; } = [];
     }
@@ -609,6 +609,8 @@ internal static partial class FilletLimits
 
                     // A wall narrower than the chamfer is wide: on to the next side of what stands there isn't built here (87808)
                     Bevel bevel = bevels[here[0]];
+                    double? most = null;
+                    bool stops = Math.Abs(sine[0]) >= 1 - 1e-9; // square to the edge, its plane is where the edge ends
                     for (int side = 0; side < 2; side++)
                     {
                         (int? reached, double passes) = SideReached(neighbours, bevel.Corner.Edge, vertex, bevel.Of(side).Face, Beyond(bevel, side), Tolerance);
@@ -616,10 +618,12 @@ internal static partial class FilletLimits
                         {
                             return null;
                         }
-                        if (reached is null && Math.Abs(sine[0]) < 1 - 1e-9)
-                        {
-                            region.CarriedOn.Add((bevel.Corner.Edge, vertex, faces.First(f => !f.IsSame(bevel.Corner.One.Face) && !f.IsSame(bevel.Corner.Two.Face)), bevel.On(side) - passes));
-                        }
+                        stops |= reached == 0;
+                        most = reached is null ? bevel.On(side) - passes : most;
+                    }
+                    if (!stops && most is { } fits)
+                    {
+                        region.CarriedOn.Add((bevel.Corner.Edge, vertex, faces.First(f => !f.IsSame(bevel.Corner.One.Face) && !f.IsSame(bevel.Corner.Two.Face)), fits));
                     }
                 }
                 continue;

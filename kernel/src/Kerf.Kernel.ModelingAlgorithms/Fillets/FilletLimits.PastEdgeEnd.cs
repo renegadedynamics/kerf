@@ -296,7 +296,7 @@ internal static partial class FilletLimits
     }
 
     // Whether a chamfer's contact, given by how far beyond it a point is, ends at the wall its edge ends at (0), at a later side of what stands there (its
-    // number), or passes them all (null), by how much (Short). Where there is no wall with a foot on the face, it is as if at the wall
+    // number), or passes them all (null), by how much (Short). Where nothing there has a foot on the face, -1
     private static (int? Side, double Short) SideReached(Neighbours neighbours, Edge edge, Vertex end, Face floor, Func<Point3D, double> beyond, double tolerance)
     {
         double furthest = double.NegativeInfinity;
@@ -312,7 +312,7 @@ internal static partial class FilletLimits
                 return (k, 0);
             }
         }
-        return round.Count == 0 ? (0, 0) : (null, -furthest);
+        return round.Count == 0 ? (-1, 0) : (null, -furthest);
     }
 
     // A corner on the wall is as near it as the chamfer's own tolerance; past it by less isn't said
