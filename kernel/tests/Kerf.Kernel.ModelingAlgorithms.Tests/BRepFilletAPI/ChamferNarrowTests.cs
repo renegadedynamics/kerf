@@ -1128,6 +1128,42 @@ public class ChamferNarrowTests
         Assert.Equal(most, said, 1e-6);
     }
 
+    // Between a slot in the top and a groove in the front, both open through the end, a bar 3 by 3 is left along the last 20 of the edge. A chamfer that takes it whole would leave
+    // nothing of the end's face beside the edge and make the part shorter there: 1307.5, 1027.7 and 1022.3 would be taken. The end square, and leaning out and in by 6 over 30
+    [Theory]
+    [InlineData(60, 7.5)]
+    [InlineData(66, 6.5)]
+    [InlineData(54, 6.5)]
+    public void A_chamfer_that_would_take_the_whole_of_what_openings_leave_at_the_end_is_refused(double far, double length)
+    {
+        Shape part = Prism(10, (0, 0), (60, 0), (far, 30), (0, 30)).Cut(Block(40, 3, 3, 70, 9, 11)).Value.Shape.Cut(Block(40, -1, 3, 70, 9, 7)).Value.Shape;
+        Diagnostic refused = part.Chamfer([Near(part, 30, 0, 10)], length).Error!;
+        Assert.Equal(FilletDiagnostics.TooLarge, refused.Code);
+        Assert.Contains("it would take the whole of a face the edge ends at", refused.Message, StringComparison.Ordinal);
+    }
+
+    // What of an opening is past the side's own line isn't off the face, as beyond an acute corner there is no contact: a triangle's edge of 20, a hole of radius 5.6 half in the part,
+    // its middle on the slanted side. By integral
+    [Fact]
+    public void What_an_opening_takes_past_the_sides_line_doesnt_count()
+    {
+        Shape part = Prism(10, (0, 0), (20, 0), (0, 20)).Cut(Bore(14, 6, 5.6)).Value.Shape;
+        Result<ShapeWithHistory<Shape>> made = part.Chamfer([Near(part, 10, 0, 10)], 8);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Equal(371.09861, part.IntegrateVolume().Value - made.Value.Shape.IntegrateVolume().Value, 1e-3);
+    }
+
+    // Two slots with a tab between them that stands out past the side: the outline comes back onto the side's line, but not by going into the face all the way, so it's no opening
+    [Fact]
+    public void Slots_with_a_tab_between_them_that_stands_out_are_no_opening()
+    {
+        Shape part = Block(0, 0, 0, 40, 30, 10).Fuse(Block(39, 3, 0, 44, 6, 10)).Value.Shape.Cut(Block(34, 6, -1, 50, 8, 11)).Value.Shape.Cut(Block(34, 1, -1, 50, 2.5, 11)).Value.Shape;
+        Diagnostic refused = part.Chamfer([Near(part, 20, 0, 10)], 7).Error!;
+        Assert.Equal(FilletDiagnostics.TooLarge, refused.Code);
+        Assert.True(refused.TryGetValue(DiagnosticValue.Limit, out double said), refused.Message);
+        Assert.Equal(6, said, 1e-6);
+    }
+
     // What openings at both ends take, and a hole between them, is added up and held to half together. A plate 60 long with slots 2 wide and 4 deep, 3 behind the edge, chamfered 4
     [Theory]
     [InlineData(15, 0, 15, true)]
