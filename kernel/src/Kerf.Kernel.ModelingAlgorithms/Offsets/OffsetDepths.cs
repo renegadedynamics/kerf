@@ -167,6 +167,9 @@ internal sealed class OffsetWalls(Shape input, Face[] kept, IReadOnlyCollection<
     // The sine of the angle between two faces under which they aren't taken to meet, some 3 degrees
     private const double Sliver = 0.05;
 
+    // The same of a wall and the opening it ends at, at a hollow edge: the angle under which Hollows takes the two to run on smoothly
+    private const double Shallow = 1e-6;
+
     // How far off square, as the cosine of the angle between them, two faces may meet and count as square; and where along an edge that is asked
     private const double Upright = 1e-6;
     private const int EdgePoints = 9;
@@ -527,7 +530,8 @@ internal sealed class OffsetWalls(Shape input, Face[] kept, IReadOnlyCollection<
             foreach (Vector3D lid in lids)
             {
                 double turn = walls[i].Cross(lid).Magnitude;
-                most = turn > Sliver ? Math.Max(most, 1 / turn) : most;
+                // Kerf (decision 96151): at a hollow edge however little they turn, as the wall runs up to the opening's surface and ends there (Reaches)
+                most = turn > (Hollows.ContainsKey(of) ? Shallow : Sliver) ? Math.Max(most, 1 / turn) : most;
             }
         }
         double furthest = 2 * most;
