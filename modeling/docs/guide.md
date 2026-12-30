@@ -1868,7 +1868,8 @@ radians (5.7 degrees). Where it goes over a join of 0.01 radians (0.57 degrees) 
 warning `fillet.runs-on` names the edge and the join's angle. Ask for that edge too and nothing is said.
 
 **A round edge that ends at a flat or a keyway** is an arc. The blend goes on round to the cut's face, as if the edge had been
-blended first and cut afterwards, whatever the cut's depth. Ask for every arc of the circle at once. An arc that meets a wall at a
+blended first and cut afterwards, whatever the cut's depth. Ask for every arc of the circle at once. A rib or a key left standing on
+the cut, flush with the end face, keeps its corner: a blend that would take it gives a warning or fails. An arc that meets a wall at a
 slant is another matter: from some size on, the blend leaves the arc in a straight line and leaves material there, with the
 warning `fillet.past-arc-end`. So does one arc blended alone where a flat splits the circle in two. Use a smaller size, or blend
 the edge before adding the wall. An arc whose end meets another edge blended with it isn't judged for this, nor are radii that vary
