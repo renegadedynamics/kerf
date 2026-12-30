@@ -658,10 +658,11 @@ public static partial class Shape3DExtensions
                 : face.GeometryKind == GeometryKind.Torus && face.Radii is { } radii ? radii.Minor : null;
             if (radius is not { } r || r >= most)
                 continue;
-            // Convex where its centre of curvature, a radius in from the face's middle, lies in the solid
+            // Convex where its centre of curvature, a radius in from the face's middle, lies in the solid. A hollow one's centre is the other way, and its
+            // wall grows from it: half a radius past where the centre would be is then further than half a radius from the surface
             var at = face.Center();
             var inward = face.NormalAt(at) * -r;
-            if (global::Kerf.Measurement.MeasureOperations.ClassifyPoint(shape, at + inward, Constants.Tolerance).ValueOrFailure() is Containment.In or Containment.On)
+            if (face.AsSurface().TryProjectNearest(at + inward * 1.5, out var back) && back.Point.DistanceTo(at + inward * 1.5) < r && (global::Kerf.Measurement.MeasureOperations.ClassifyPoint(shape, at + inward, Constants.Tolerance).ValueOrFailure() is Containment.In or Containment.On))
                 (tightest, most) = (face, r);
         }
         if (tightest is not { } bent || -thickness < most - Constants.Tolerance)
@@ -706,8 +707,9 @@ public static partial class Shape3DExtensions
         return false;
     }
 
-    // The kernel's own reason, ahead of any advice
-    private static string KernelWhy<T>(Result<T> made) => made.Error is { } error ? error.Message + " " : "";
+    // The kernel's own reason, ahead of any advice. A fault inside its engine is none: it is among the failure's diagnostics. Nor is that of a shape it made
+    // and refused, which the failure has already
+    private static string KernelWhy<T>(Result<T> made) => made.Error is { } error && error.Code != DiagnosticCode.EngineFault && !made.TryGetInvalid(out _) ? error.Message + " " : "";
 
     // The failure where an edge lies off a face (kernel decision 89901): the kernel's account first, as it says where, then the advice, but not at a sharp corner
     // at a face's seam, where the account says what to do and another join fails as well

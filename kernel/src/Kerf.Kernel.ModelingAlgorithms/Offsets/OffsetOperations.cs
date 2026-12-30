@@ -360,6 +360,8 @@ public static partial class OffsetOperations
         Diagnostic? parted = null;
         // And why it is refused otherwise, said after the engine's own reasons
         Diagnostic? unlaid = null;
+        // The first wall refused for a strip left beneath an opening (decision 89308), which is said before every other reason: another wall is what it needs
+        Diagnostic? strip = null;
         Diagnostic? meetCache = null;
         if (!options.CheckResult)
         {
@@ -384,7 +386,7 @@ public static partial class OffsetOperations
             {
                 return Result<ShapeWithHistory<T>>.Success(creased.Made, [.. made.Diagnostics, .. Warned(creased.Unverified)]);
             }
-            if ((wrong = Wrong(built, options.Join, out unverified, foldless: !folded)) is null)
+            if ((wrong = Told(Wrong(built, options.Join, out unverified, foldless: !folded))) is null)
             {
                 return unverified is null ? made : Result<ShapeWithHistory<T>>.Success(built, [.. made.Diagnostics, unverified]);
             }
@@ -429,10 +431,26 @@ public static partial class OffsetOperations
         return small && Laid() is { } last ? last : Parted(FirstFailure());
 
         Result<ShapeWithHistory<T>> Parted(Result<ShapeWithHistory<T>> refused) =>
-            refused.IsSuccess || (parted ?? unlaid) is null ? refused
+            refused.IsSuccess ? refused
+            // Where no wall came so far as to have a strip, whether one would: the code stays that of what stopped it
+            : (strip ??= isWall && distance < 0 && options.Join == JoinKind.Arc
+                ? OffsetDepths.Strip(input, openings, -distance, options.Join, null, what) is { } would ? would with { Code = refused.Error!.Code } : null : null) is not null ? First(strip!, refused)
+            : (parted ?? unlaid) is null ? refused
             : parted is not null ? Result<ShapeWithHistory<T>>.Failure([parted, .. refused.Diagnostics.Where(static d => d.Code != OffsetDiagnostics.NotConnectedShell)])
             : refused.TryGetInvalid(out ShapeWithHistory<T>? invalid) ? Result<ShapeWithHistory<T>>.Invalid(invalid, [.. refused.Diagnostics, unlaid!])
             : Result<ShapeWithHistory<T>>.Failure([.. refused.Diagnostics, unlaid!]);
+
+        static Result<ShapeWithHistory<T>> First(Diagnostic said, Result<ShapeWithHistory<T>> refused)
+        {
+            ImmutableArray<Diagnostic> all = [said, .. refused.Diagnostics.Where(d => d.Message != said.Message)];
+            return refused.TryGetInvalid(out ShapeWithHistory<T>? invalid) ? Result<ShapeWithHistory<T>>.Invalid(invalid, all) : Result<ShapeWithHistory<T>>.Failure(all);
+        }
+
+        Diagnostic? Told(Diagnostic? found)
+        {
+            strip ??= found is not null && OffsetDepths.IsStrip(found) ? found : null;
+            return found;
+        }
 
         Result<ShapeWithHistory<T>>? Laid()
         {
@@ -449,7 +467,7 @@ public static partial class OffsetOperations
                 return default;
             }
             // The kept faces' own offsets say where to look for a room here, where nothing was thrown away in making it
-            Diagnostic? unmade = Wrong(wall, options.Join, out Diagnostic? wallUnverified);
+            Diagnostic? unmade = Told(Wrong(wall, options.Join, out Diagnostic? wallUnverified));
             parted = unmade?.Code == OffsetDiagnostics.NotConnectedShell ? unmade : null;
             // Nothing else vouches for a wall made so: where this can't be told, it isn't given
             unmade ??= Lost(input, openings, distance, options.Join, dropped, wall.Shape.AsShape(), isWall: true, what, cancellationToken, remade: true);
@@ -475,7 +493,7 @@ public static partial class OffsetOperations
             Diagnostic? refusedScaled = null;
             if (Scaled.Attempt(input, openings, distance, options, exponent, what, rebuild, cancellationToken) is { } scaled)
             {
-                if ((refusedScaled = Wrong(scaled.Made, options.Join, out Diagnostic? scaledUnverified)) is null)
+                if ((refusedScaled = Told(Wrong(scaled.Made, options.Join, out Diagnostic? scaledUnverified))) is null)
                 {
                     return scaled.Taken(Warned(scaledUnverified));
                 }

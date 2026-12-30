@@ -213,8 +213,14 @@ internal static class OffsetDepths
         }
     }
 
+    // What a strip's error says, and by which it is known
+    private const string Left = "left beneath the opened face";
+
+    /// <summary>Whether an error is that of a strip of wall left beneath an opening (decision 89308), which is said before the reasons of the ways tried first.</summary>
+    internal static bool IsStrip(Diagnostic said) => said.Message.Contains(Left, StringComparison.Ordinal);
+
     // Whether a point on a flat face's plane is on the face
-    private static Func<Point3D, bool> Held(Face face, double close, bool inside = false)
+    internal static Func<Point3D, bool> Held(Face face, double close, bool inside = false)
     {
         FaceSurfaceAdaptor surface = new(face, false);
         if (surface.GetType() != SurfaceKind.Plane)
@@ -292,7 +298,8 @@ internal static class OffsetDepths
     // The error where wall is left just beneath a flat opening that only faces across the opening are near enough to have there (decision 89308): the round
     // end of the wall under a step or boss lower than the thickness goes on past its side. Asked about the foot of each edge above the opening, and
     // about the opening's own edges, where anything rises from it
-    private static Diagnostic? Strip(Shape input, IReadOnlyCollection<Face> openings, double asked, JoinKind join, Shape result, string what)
+    // Without a result, asked of a wall that couldn't be made: whether what rises beside an opening is lower than the wall, which would leave a strip there
+    internal static Diagnostic? Strip(Shape input, IReadOnlyCollection<Face> openings, double asked, JoinKind join, Shape? result, string what)
     {
         double close = 10 * Tolerances.Linear, depth = Math.Max(Beneath * asked, 2 * close), off = Off * asked;
         Face[]? kept = null;
@@ -308,13 +315,13 @@ internal static class OffsetDepths
             Point3D on = opening.AllVertices().First().Point;
             double Above(Point3D p) => new Vector3D(on, p).Dot(up);
             // Wall just beneath the opening has its top on the opening's plane, so where no face of the result there comes in over the opening, there is none to ask about
-            Face[] tops = [.. result.AllFaces().Where(f => f.AllEdges().All(e => e.IsDegenerate || Tool.Curve(e, out double first, out double last) is { } curve
+            Face[]? tops = result is null ? null : [.. result.Value.AllFaces().Where(f => f.AllEdges().All(e => e.IsDegenerate || Tool.Curve(e, out double first, out double last) is { } curve
                 && Enumerable.Range(0, 5).All(i => Math.Abs(Above(curve.Value(first + (last - first) * i / 4))) <= Math.Max(Reach * asked, 10 * close)))).Where(f => ComesInOver(opening, f, asked))];
-            if (tops.Length == 0)
+            if (tops is { Length: 0 })
             {
                 continue;
             }
-            Func<Point3D, bool>[] rims = [.. tops.Select(static f => Held(f, Tolerances.Linear))];
+            Func<Point3D, bool>[]? rims = tops is null ? null : [.. tops.Select(static f => Held(f, Tolerances.Linear))];
             Func<Point3D, bool> within = Held(opening, Tolerances.Linear);
             BoundingBox near = opening.BoundsOrThrow(optimal: false).Enlarged(close), around = near.Enlarged(off);
             var feet = new List<Point3D>();
@@ -351,7 +358,7 @@ internal static class OffsetDepths
                 foreach (Vector3D aside in (ReadOnlySpan<Vector3D>)[one, other, one * -1, other * -1])
                 {
                     Point3D at = foot + aside, p = at - up * depth;
-                    if (!On(at) || KeptClassifiers.Decided(result, p, Tolerances.Linear) != Containment.In || !Open(at + up * depth))
+                    if (!On(at) || KeptClassifiers.Decided(result ?? input, p, Tolerances.Linear) != Containment.In || !Open(at + up * depth))
                     {
                         continue;
                     }
@@ -360,7 +367,10 @@ internal static class OffsetDepths
                     walls ??= new OffsetWalls(input, kept, openings, -asked, join);
                     if (walls.From(p) < asked && !Close(p).Any(f => Reaches(f, p)) && !walls.IsCarried(p, close, ending))
                     {
-                        return Said(p);
+                        if (Said(p, low: true) is { } said)
+                        {
+                            return said;
+                        }
                     }
                 }
             }
@@ -368,6 +378,10 @@ internal static class OffsetDepths
             // Further out, and beneath an edge higher than the wall, as where a round side leans in over the opening: the wall of a face above can come beneath it there
             // too. Straight down from the opening such wall ends in the room, and where it ends every face near enough is across the opening. Where it goes on down
             // into wall that comes by way of the solid it is that wall's
+            if (result is null)
+            {
+                continue;
+            }
             BoundingBox[] rising = [.. Kept().Select(static f => f.BoundsOrThrow(optimal: false)).Where(b => Highest(b) > close).Select(b => b.Enlarged(2 * asked))];
             if (rising.Length == 0)
             {
@@ -422,7 +436,7 @@ internal static class OffsetDepths
             }
 
             // And along the edges of those faces themselves, just inside each: such wall may be no wider than a channel across a step, anywhere along the opening
-            foreach (Edge edge in tops.SelectMany(static f => f.AllEdges()))
+            foreach (Edge edge in tops!.SelectMany(static f => f.AllEdges()))
             {
                 if (edge.IsDegenerate || Tool.Curve(edge, out double first, out double last) is not { } curve)
                 {
@@ -450,10 +464,10 @@ internal static class OffsetDepths
                 }
             }
 
-            bool On(Point3D at) => near.Contains(at) && within(at) && Array.Exists(rims, r => r(at));
+            bool On(Point3D at) => near.Contains(at) && within(at) && (rims is null || Array.Exists(rims, r => r(at)));
 
             // Whether a point is on the opening, in the open, with wall just beneath it
-            bool Under(Point3D at) => Array.Exists(rising, b => b.Contains(at)) && On(at) && KeptClassifiers.Decided(result, at - up * (Reach * asked), Tolerances.Linear) == Containment.In && Open(at + up * depth);
+            bool Under(Point3D at) => Array.Exists(rising, b => b.Contains(at)) && On(at) && KeptClassifiers.Decided(result.Value, at - up * (Reach * asked), Tolerances.Linear) == Containment.In && Open(at + up * depth);
 
             // The error where the wall beneath such a point is no face's: where it ends in the room, or at its top. A wall that comes by way of the solid may have a thin
             // wedge above it that is no face's. So at the top alone it is wrong only where it is so for a fifth of its depth, or goes down into the wall of
@@ -465,7 +479,7 @@ internal static class OffsetDepths
                 bool stray = end is { } last && Nobodys(last)
                     || Nobodys(top) && !(end is { } low && !Nobodys(at + new Vector3D(at, low) * Wedge) && KeptClassifiers.Decided(input, low - up * (3 * close), Tolerances.Linear) == Containment.In
                         && Close(low).Any(f => Owns(f, low) && f.Distance(ShapeFactory.VertexAt(top)).TryGetValue(out DistanceResult? to) && to.Value < asked));
-                return stray ? Said(top) : null;
+                return stray ? Said(top, low: false) : null;
             }
 
             // Whether a point of the wall is nearer than the thickness only to faces across the opening
@@ -484,7 +498,7 @@ internal static class OffsetDepths
             // Where wall beneath a point of the opening ends in the room, or null: there is none, or it is as deep as the wall is thick
             Point3D? Bottom(Point3D at)
             {
-                bool Wall(double down) => KeptClassifiers.Decided(result, at - up * down, Tolerances.Linear) == Containment.In;
+                bool Wall(double down) => KeptClassifiers.Decided(result.Value, at - up * down, Tolerances.Linear) == Containment.In;
                 double within = Reach * asked;
                 double past = within;
                 while (Wall(past))
@@ -521,8 +535,23 @@ internal static class OffsetDepths
 
             bool Open(Point3D p) => KeptClassifiers.Decided(input, p, Tolerances.Linear) == Containment.Out;
 
-            Diagnostic Said(Point3D p) => Diagnostic.Error(DiagnosticCode.InvalidResult, string.Create(CultureInfo.InvariantCulture,
-                $"{what} is wrong: its wall goes on beneath an opening at {LocalFrame.Said(p, "G6")}, where every face kept within {asked:G4} is across that opening."));
+            // At the foot of something lower than the wall, it says how high that is: a wall no thicker has no round end there. Anywhere else no wall is known that opens it
+            Diagnostic? Said(Point3D p, bool low)
+            {
+                // How high the lowest kept face goes above it, of those near enough to have wall here that don't meet the opening; where all of them do, the highest
+                var rising = Kept().Where(f => f.Distance(ShapeFactory.VertexAt(p)).TryGetValue(out DistanceResult? to) && to.Value <= asked)
+                    .Select(f => (Meets: Array.Exists(ending, e => e.IsSame(f)), High: f.AllVertices().Select(v => Above(v.Point)).Append(0).Max())).Where(f => f.High > close).ToArray();
+                double rise = Array.Exists(rising, static f => !f.Meets) ? rising.Where(static f => !f.Meets).Min(static f => f.High)
+                    : rising.Length > 0 ? rising.Max(static f => f.High) : double.PositiveInfinity;
+                if (result is null && !(rise < asked))
+                {
+                    return null;
+                }
+                string at = LocalFrame.Said(p, "G6");
+                return Diagnostic.Error(DiagnosticCode.InvalidResult, low && rise < asked
+                    ? string.Create(CultureInfo.InvariantCulture, $"{what} {(result is null ? "can't be made: wall would be" : "isn't right: wall is")} {Left} at {at}, beside a rise of {rise:G4}, lower than the wall of {asked:G4}. A wall thinner than the rise may work.")
+                    : $"{what} isn't right: wall is {Left} at {at}. The wall is too thick to leave it open there.");
+            }
 
             // Whether a face is within the thickness of a point beneath the opening by a way through the solid: one that cuts across no more than the corner of
             // the hollow above the opening counts, as beside a groove in its side. The wall of one that rises from
