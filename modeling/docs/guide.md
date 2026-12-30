@@ -1012,8 +1012,10 @@ Result<Patch> dome = Patch.Make([rim2], new PatchOptions { TangentTo = [side] })
   length, beside such a side too. Two were built without a word: a lid that goes 0.1 mm through the floor over 4.2 × 10.4 mm, beside
   a side they share of a 400 × 300 face; and a 40 × 30 × 10 box under a lid with 24 small bumps in a row towards a wall, 1.65 mm
   apart, one of them 0.3 mm out through it (at 1 mm it was refused). Whether such a crossing is found can depend on how the part is
-  turned: the same lid can be built as drawn and refused turned. `Enclose` doesn't tell of a face that goes through itself, or of
-  two that lie on each other, either; and `Sew` looks for no crossing at all. To look for one yourself:
+  turned: the same lid can be built as drawn and refused turned. `Enclose` doesn't look for a face that goes through itself or folds
+  over in its own plane, or for two that lie on each other, either. A box whose floor folds so can be refused,
+  `modeling.enclose-invalid`, or built with no word of the fold: it can turn on the last digits, so on the system and on where the
+  box stands. And `Sew` looks for no crossing at all. To look for one yourself:
   - **First, `Section` of the part by a plane through the place where the faces come nearest.** It gives two faces where the part is in
     one piece there, and one face where they are held a little clear. A plane beside the crossing shows nothing.
   - **The distance between the two faces** (`a.Distance(b)`), if they share no edge or corner: 0, but for rounding, where they touch or
