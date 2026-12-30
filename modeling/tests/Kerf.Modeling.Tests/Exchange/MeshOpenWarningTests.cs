@@ -271,9 +271,11 @@ public class MeshOpenWarningTests
         int alone = Open(hopeless.Shape);
         if (alone == 0)
         {
-            // Closed after all, as the Mac's is at 0.005 (for 0.15.0): right then, on any system. Its volume is 0.99724 of the part's at a
-            // deflection of 0.03; the open ones come to 0.99911 at 0.01108, 0.99626 at 0.05 and 0.99129 at 0.1
-            Assert.InRange(Share(hopeless.Shape, hopeless.Volume), 1 - (0.1 * deflection), 1.0);
+            // Closed after all, as the Mac's is at 0.005 (for 0.15.0): right then, on any system. The part is upright and its outline convex, so
+            // the mesh lacks only the slivers between the outline and its chords, each 2/3 of its chord by its height, which is the deflection
+            // at most. That is 2/3 of the deflection times the outline's length over its area, 0.2793: 0.1862 of the deflection, or 0.9943 of the
+            // volume at the least at 0.03. It was measured at 0.99724
+            Assert.InRange(Share(hopeless.Shape, hopeless.Volume), 1 - (0.19 * deflection), 1.0);
         }
         else
         {

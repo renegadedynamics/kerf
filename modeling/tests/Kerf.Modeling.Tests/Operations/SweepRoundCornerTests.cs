@@ -781,6 +781,14 @@ public class SweepRoundCornerTests
             Made(swept, Math.PI * b * (first + second));
             return;
         }
+        // The cut comes out differently by processor. Windows x64 refuses all four as off the mitre's plane; an Apple M1 builds two of them right and
+        // finds next to none of the cut in the others. So a Mac may refuse for either reason; MACDIFF, for 0.15.0
+        if (OperatingSystem.IsMacOS())
+        {
+            Assert.Equal(ConstructionDiagnostics.SweepFailed, swept.Error?.Code);
+            Assert.Matches("the two legs' sides couldn't be cut where they meet|off the mitre's plane", swept.Error!.Message);
+            return;
+        }
         Assert.Contains("couldn't be cut where they meet", swept.Error!.Message);
         Assert.Contains("off the mitre's plane", swept.Error.Message);
     }
