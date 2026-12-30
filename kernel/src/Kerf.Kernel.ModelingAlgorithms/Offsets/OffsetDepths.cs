@@ -296,6 +296,7 @@ internal static class OffsetDepths
     {
         double close = 10 * Tolerances.Linear, depth = Math.Max(Beneath * asked, 2 * close), off = Off * asked;
         Face[]? kept = null;
+        (Face Face, BoundingBox Within)[]? boxed = null;
         OffsetWalls? walls = null;
         foreach (Face opening in openings)
         {
@@ -357,7 +358,7 @@ internal static class OffsetDepths
                     // All the faces kept, and those that run on smoothly from an opening too
                     kept ??= [.. input.AllFaces().Where(f => !openings.Any(o => o.IsSame(f)))];
                     walls ??= new OffsetWalls(input, kept, openings, -asked, join);
-                    if (walls.From(p) < asked && !Array.Exists(kept, f => Reaches(f, p)) && !walls.IsCarried(p, close, ending))
+                    if (walls.From(p) < asked && !Close(p).Any(f => Reaches(f, p)) && !walls.IsCarried(p, close, ending))
                     {
                         return Said(p);
                     }
@@ -463,12 +464,16 @@ internal static class OffsetDepths
                 Point3D? end = Bottom(at);
                 bool stray = end is { } last && Nobodys(last)
                     || Nobodys(top) && !(end is { } low && !Nobodys(at + new Vector3D(at, low) * Wedge) && KeptClassifiers.Decided(input, low - up * (3 * close), Tolerances.Linear) == Containment.In
-                        && Array.Exists(Kept(), f => Owns(f, low) && f.Distance(ShapeFactory.VertexAt(top)).TryGetValue(out DistanceResult? to) && to.Value < asked));
+                        && Close(low).Any(f => Owns(f, low) && f.Distance(ShapeFactory.VertexAt(top)).TryGetValue(out DistanceResult? to) && to.Value < asked));
                 return stray ? Said(top) : null;
             }
 
             // Whether a point of the wall is nearer than the thickness only to faces across the opening
-            bool Nobodys(Point3D p) => Walls().From(p) < asked && !Array.Exists(Kept(), f => Owns(f, p)) && !Walls().IsCarried(p, close, ending);
+            bool Nobodys(Point3D p) => Walls().From(p) < asked && !Close(p).Any(f => Owns(f, p)) && !Walls().IsCarried(p, close, ending);
+
+            // The kept faces that can be within the thickness of a point, by their boxes
+            IEnumerable<Face> Close(Point3D p) => (boxed ??= [.. Kept().Select(f => (f, f.BoundsOrThrow(optimal: false).Enlarged(asked * (1 + 2 * Beneath) + 2 * close)))])
+                .Where(f => f.Within.Contains(p)).Select(static f => f.Face);
 
             Face[] Kept() => kept ??= [.. input.AllFaces().Where(f => !openings.Any(o => o.IsSame(f)))];
 
