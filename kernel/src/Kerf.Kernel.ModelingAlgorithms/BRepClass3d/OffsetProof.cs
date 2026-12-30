@@ -14,11 +14,12 @@ internal interface ILineProof
 {
     /// <summary>
     /// Into <paramref name="found"/>, the line's crossings with the surface over [<paramref name="from"/>,
-    /// <paramref name="to"/>] of it, those off the face among them; unproved where they couldn't be settled there.
+    /// <paramref name="to"/>] of it, those off the face among them; unproved where they couldn't be settled there, or not within
+    /// <paramref name="allowance"/> pieces of an offset wall, which is what is left of it after.
     /// </summary>
-    RayProof.Outcome Crossings(in Line3D line, double from, double to, List<RayProof.Crossing> found);
+    RayProof.Outcome Crossings(in Line3D line, double from, double to, List<RayProof.Crossing> found, ref int allowance);
 
-    /// <summary>Whether the face is on an offset surface, which may shrink to almost nothing beside the point, so that no line from it is settled.</summary>
+    /// <summary>Whether the face is on an offset surface, so that a line not settled there may still be asked with a second (decision 78002).</summary>
     bool OfOffset { get; }
 }
 
@@ -34,14 +35,17 @@ internal interface ILineProof
 /// <para>
 /// Rounding: each piece's poles carry the bound of <see cref="SplinePatches.Patch"/>; the ranges are <see cref="Enclosure"/>s, rounded
 /// outward. That a crossing is there is Newton's word. What isn't settled, as by a line that touches the surface, or passes a pole or a
-/// fold where it has no normal, leaves the line unproved.
+/// fold where it has no normal, leaves the line unproved. So does a search past its allowance: where the wall all but closes up (a bent
+/// pipe hollowed to a thread), its slopes all but vanish and thousands of pieces settle nothing, so such a face has no proof at all.
 /// </para>
 /// <para>A working object, made once for a face by its classifier's explorer and kept with it; it only reads the face.</para>
 /// </remarks>
 internal sealed class OffsetProof : ILineProof
 {
-    // The pieces of a search looked at before the line is unproved, and the halvings
-    private const int MostPieces = 6000, MaxDepth = 40;
+    private const int MaxDepth = 40;
+
+    // Where an offset scales its surface's own slopes by less than this, some way, it all but closes up
+    private const double Tight = 0.12;
 
     private readonly Surface _surface;
     private readonly SplinePatches.Patch[] _patches;
@@ -78,17 +82,49 @@ internal sealed class OffsetProof : ILineProof
 
         return offset != 0 && double.IsFinite(offset) && basis is BSplineSurface or BezierSurface && SplinePatches.Of(face, basis) is { CarriedOn: false } patches
                && new OffsetProof(surface!, patches, offset, face.Orientation == Orientation.Reversed) is { _patches.Length: > 0 } proof
+               && !ClosesUp(basis, offset, proof._patches)
             ? proof
             : null;
+    }
+
+    // Whether the offset scales its surface by next to nothing one way, 1 less the offset times a principal curvature, at half the points
+    // tried or more, three each way of every patch. Only what the proof is worth trying on hangs on it, so samples will do. A wall that
+    // does so along a crease alone keeps its proof
+    private static bool ClosesUp(Surface basis, double offset, SplinePatches.Patch[] patches)
+    {
+        int tight = 0, tried = 0;
+        foreach (SplinePatches.Patch patch in patches)
+        {
+            for (int i = 0; i < 9; i++)
+            {
+                basis.D2(patch.U0 + ((patch.U1 - patch.U0) * (i / 3) * 0.5), patch.V0 + ((patch.V1 - patch.V0) * (i % 3) * 0.5), out _, out Vector3D su, out Vector3D sv,
+                         out Vector3D suu, out Vector3D svv, out Vector3D suv);
+                Vector3D normal = su.Cross(sv);
+                double area = normal.Magnitude;
+                if (!(area > 1e-12 * su.Magnitude * sv.Magnitude) || area == 0)
+                {
+                    continue;
+                }
+
+                normal /= area;
+                double e = su.Dot(su), f = su.Dot(sv), g = sv.Dot(sv), l = suu.Dot(normal), m = suv.Dot(normal), n = svv.Dot(normal);
+                double half = ((e * n) - (2 * f * m) + (g * l)) / (2 * area * area), product = ((l * n) - (m * m)) / (area * area);
+                double apart = Math.Sqrt(Math.Max(0, (half * half) - product));
+                tried++;
+                tight += Math.Min(Math.Abs(1 - (offset * (half + apart))), Math.Abs(1 - (offset * (half - apart)))) < Tight ? 1 : 0;
+            }
+        }
+
+        return 2 * tight >= tried;
     }
 
     /// <inheritdoc/>
     public bool OfOffset => true;
 
     /// <inheritdoc/>
-    public RayProof.Outcome Crossings(in Line3D line, double from, double to, List<RayProof.Crossing> found)
+    public RayProof.Outcome Crossings(in Line3D line, double from, double to, List<RayProof.Crossing> found, ref int allowance)
     {
-        if (RayProof.s_proveNothing)
+        if (RayProof.s_proveNothing || allowance <= 0)
         {
             RayProof.s_unproved++;
             return RayProof.Outcome.Unproved;
@@ -97,10 +133,10 @@ internal sealed class OffsetProof : ILineProof
         var along = new Vector3D(line.Direction);
         Vector3D a = along.Cross(Math.Abs(along.X) < 0.6 ? new Vector3D(1, 0, 0) : new Vector3D(0, 1, 0)).Normalized();
         var view = new View(line.Origin, a, along.Cross(a), along, from, to, _toSurface * line.Origin, _toSurface * along);
-        int first = found.Count, visited = 0;
+        int first = found.Count;
         foreach (SplinePatches.Patch patch in _patches)
         {
-            if (!Search(patch, view, 0, ref visited, found, first))
+            if (!Search(patch, view, 0, ref allowance, found, first))
             {
                 RayProof.s_unproved++;
                 return RayProof.Outcome.Unproved;
@@ -131,14 +167,14 @@ internal sealed class OffsetProof : ILineProof
     }
 
     // False where the crossings on the piece can't be settled
-    private bool Search(in SplinePatches.Patch patch, in View view, int depth, ref int visited, List<RayProof.Crossing> found, int first)
+    private bool Search(in SplinePatches.Patch patch, in View view, int depth, ref int allowance, List<RayProof.Crossing> found, int first)
     {
-        if (++visited > MostPieces)
+        if (--allowance < 0)
         {
             return false;
         }
 
-        if ((visited & 63) == 0)
+        if ((allowance & 63) == 0)
         {
             Cancellation.ThrowIfRequested();
         }
@@ -234,7 +270,7 @@ internal sealed class OffsetProof : ILineProof
 
         // halved across its longer way
         (SplinePatches.Patch low, SplinePatches.Patch high) = RayProof.Split(patch, shortV || (!shortU && longU >= longV), 0.5);
-        return Search(low, view, depth + 1, ref visited, found, first) && Search(high, view, depth + 1, ref visited, found, first);
+        return Search(low, view, depth + 1, ref allowance, found, first) && Search(high, view, depth + 1, ref allowance, found, first);
     }
 
     private static double Longest(in Box3 b) => Math.Max(b.A.Magnitude, Math.Max(b.B.Magnitude, b.W.Magnitude));

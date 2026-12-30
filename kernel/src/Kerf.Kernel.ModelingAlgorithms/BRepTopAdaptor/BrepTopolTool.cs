@@ -161,6 +161,12 @@ internal class BrepTopolTool : TopolTool
         return On == ClassifierFor(tol).TestOnRestriction(p, tol, recadreOnPeriodic);
     }
 
+    /// <summary>
+    /// Kerf (decision 98105): <see cref="IsThePointOn"/> by the classifier of the tolerance points are told by, not one more made for
+    /// <paramref name="within"/>.
+    /// </summary>
+    internal bool IsWithin(in Point2D p, double within) => On == ClassifierFor(1e-7).TestOnRestriction(p, within);
+
     /// <summary>Drops the 2D classifier (OCCT's Destroy, also called by its destructor).</summary>
     public void Destroy() => _classifiers = null;
 

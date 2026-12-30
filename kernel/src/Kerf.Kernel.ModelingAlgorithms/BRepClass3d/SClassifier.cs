@@ -46,8 +46,11 @@ internal class SClassifier
     // Kerf (decision 78002): the line may cross, before the crossing that decided it, a face whose crossings nothing proves
     private bool _uncovered;
 
-    // Kerf (decision 98104): the line passes an offset wall whose crossings couldn't be settled there
-    private bool _unsettled;
+    // Kerf (decision 98103): the pieces of offset walls the proofs may still look at for this point, all its lines together
+    private int _offsetPieces;
+
+    // Kerf (decision 98105): the nearest crossing dropped as off its face, though within the gap in that face's outline of its side
+    private double _nearGap;
 
     // Kerf (decision 3467): a line was unproved by a face that leaves every line from the point unproved
     private bool _everyLineUnproved;
@@ -315,6 +318,7 @@ internal class SClassifier
         _unproved = false;
         _everyLineUnproved = false;
         _exhausted = false;
+        _offsetPieces = OffsetPieces;
         _why = null;
         _point = p;
         _budget = PointBudget;
@@ -378,10 +382,16 @@ internal class SClassifier
         double parmin = 0.0;
         int saidIn = 0, saidOut = 0; // Kerf (decision 78002): the answers of lines that nothing proves
         List<Direction3D>? voted = null; // and where those lines run
+        // Kerf (decision 98102): the answer two of those lines first gave, one of them perhaps the other over again, and its face: worth
+        // something only where no other line has any
+        int echoed = 0, echoIn = 0, echoOut = 0;
+        Face echoedFace = new();
+        double votedAt = 0; // how far the last of those lines' crossings was
+        bool near = false, further = false; // the line now asked is asked near the point alone, or is that line over again, all of it
         LooseLines byLoose = default; // Kerf (decision 78003)
         int chosenLines = 0;
+        Vector3D[] directions = s_directions ?? LooseDirections;
         bool others = false; // Kerf (decision 78005)
-        bool doubtful = false; // Kerf (decision 98104): a line in byLoose is there for an offset wall
         while (isFaultyLine)
         {
             Cancellation.ThrowIfRequested();
@@ -398,22 +408,31 @@ internal class SClassifier
                 (l, par, iFlag) = (testLine.Line, testLine.Par, 0);
                 indFace = 1;
             }
-            else if ((byLoose.Lines > 0 || others) && chosenLines < LooseDirections.Length)
+            else if ((byLoose.Lines > 0 || others) && (chosenLines < directions.Length || further))
             {
                 // Kerf (decision 78003): after a loose edge, lines in fixed directions, out past the solid, before the next the
                 // explorer offers: it looks for a point of a face to aim at, which costs far more than the line, and may offer
                 // the same line again
                 chosen = true;
-                l = new Line3D(p, new Direction3D(LooseDirections[chosenLines++]));
+                l = new Line3D(p, new Direction3D(directions[further ? chosenLines - 1 : chosenLines++]));
                 par = (2 * solidExplorer.BoxDiagonal()) + 1;
+                // Kerf (decision 98102): the time a line takes by a curved wall grows with its length, so a second vote is asked near the
+                // point first, by how far the last one's crossing was, and on past the solid only where it meets nothing there
+                near = false;
+                if (voted is not null && !further && Max(4 * votedAt, par / 100000) is var close && 10 * close < par)
+                {
+                    par = close;
+                    near = true;
+                }
+
+                further = false;
                 iFlag = 0;
             }
-            else if (chosenLines == LooseDirections.Length && (!_unproved || doubtful) && byLoose.Agreed(out int agreed, out Face agreedFace))
+            else if (chosenLines == directions.Length && !_unproved && byLoose.Agreed(out int agreed, out Face agreedFace))
             {
                 (_state, _face) = (agreed, agreedFace);
                 s_agreed++;
-                s_doubted += doubtful ? 1 : 0;
-                s_route?.Add($"the lines in doubt agree {_state}");
+                s_route?.Add($"the lines by loose edges agree {_state}");
                 return;
             }
             else if (indFace == 0)
@@ -439,24 +458,30 @@ internal class SClassifier
                 // Kerf (decision 2796): every line from the faces failed (a point on a cone's axis below its apex, whose
                 // lines all run through the apex's vertex): lines in fixed directions are tried, and with none clean the
                 // point is undecided, not OUT, which OCCT reads a faulty line as
-                if ((!_unproved || doubtful) && byLoose.Agreed(out _state, out _face))
+                if (!_unproved && byLoose.Agreed(out _state, out _face))
                 {
                     s_agreed++;
-                    s_doubted += doubtful ? 1 : 0;
-                    s_route?.Add($"no more lines: those in doubt agree {_state}");
+                    s_route?.Add($"no more lines: those by loose edges agree {_state}");
                     return;
                 }
 
                 // Kerf (decision 78005): the explorer offers a line a face, often the same one again, so lines given up on as
                 // unproved say nothing of the others: the fixed directions are tried before the point is undecided
-                if ((_unproved || doubtful) && s_testLine is null && chosenLines < LooseDirections.Length)
+                if (_unproved && s_testLine is null && chosenLines < directions.Length)
                 {
                     others = true;
                     continue;
                 }
 
-                _state = _unproved || doubtful ? 5 : FallbackLines(solidExplorer, p, tol);
-                s_route?.Add($"no more lines: {(_unproved || doubtful ? "unproved" : "fallback")} {_state}");
+                if (echoed != 0)
+                {
+                    (_state, _face) = (echoed, echoedFace);
+                    s_route?.Add($"no more lines: one said twice {_state}");
+                    return;
+                }
+
+                _state = _unproved ? 5 : FallbackLines(solidExplorer, p, tol);
+                s_route?.Add($"no more lines: {(_unproved ? "unproved" : "fallback")} {_state}");
                 return;
             }
 
@@ -552,6 +577,7 @@ internal class SClassifier
             // nothing, and it would add nothing to the walk. Not where a line before this one left the point ON (a faulty line
             // whose crossing was at the point): the walk then stops after the first face it asks, which may be one the index
             // would leave out, so every face is walked, as before
+            _nearGap = double.PositiveInfinity;
             FaceIndex? index = _state == 2 ? null : solidExplorer.IndexForALine();
             if (index is not null)
             {
@@ -628,9 +654,17 @@ internal class SClassifier
             // A line that found no crossing at all (state 0) is searched too, out to the farthest the intersectors were asked
             s_route?.Add(string.Create(System.Globalization.CultureInfo.InvariantCulture,
                 $"walked faulty {isFaultyLine} state {_state} nearest {parmin:R} near fault {nearFaultPar:R}"));
+            if (near && !isFaultyLine && _state == 0)
+            {
+                isFaultyLine = further = true;
+                near = false;
+                continue;
+            }
+
+            near = false;
             if (!isFaultyLine && _state is 0 or 3 or 4 && !s_withoutProof)
             {
-                _uncovered = _unsettled = false;
+                _uncovered = false;
                 RayProof.Outcome proof = Proved(solidExplorer, l, par, tol, ref parmin);
                 s_route?.Add(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"proof {proof} state {_state} nearest {parmin:R}"));
                 switch (proof)
@@ -660,12 +694,12 @@ internal class SClassifier
                         return;
                 }
 
-                // Kerf (decision 98104): an offset wall on the way couldn't be settled, as where it shrinks to almost nothing beside the
-                // point, which may be so of every line from it. A line that settles all it passes decides alone, and only without one do
-                // these, as those by a loose edge do
-                if (!isFaultyLine && _unsettled && _state is 0 or 3 or 4)
+                // Kerf (decision 98105): before the crossing that decided, one was dropped as off its face, though no further outside it
+                // than the gap in the face's outline, which its classifier closes with a straight cut: it may be on the face
+                if (!isFaultyLine && _state is 0 or 3 or 4 && _nearGap > tol && _nearGap < (_state == 0 ? double.PositiveInfinity : Math.Abs(parmin) - 1e-7))
                 {
-                    isFaultyLine = doubtful = true;
+                    s_gapped++;
+                    isFaultyLine = true;
                     byLoose.Add(l.Direction, _state == 3 ? 3 : 4, _face);
                 }
 
@@ -688,12 +722,18 @@ internal class SClassifier
                     Direction3D along = l.Direction;
                     bool again = voted is not null && voted.Exists(d => 1 - Math.Abs(d.Dot(along)) < SameLine);
                     (voted ??= []).Add(along);
+                    votedAt = _state == 0 ? 0 : Math.Abs(parmin);
                     int said = again ? 0 : _state == 3 ? ++saidIn : ++saidOut;
+                    if (echoed == 0 && (_state == 3 ? ++echoIn : ++echoOut) == 2)
+                    {
+                        (echoed, echoedFace) = (_state == 3 ? 3 : 4, _face);
+                    }
+
                     if (said < 2)
                     {
                         s_second++;
                         isFaultyLine = true;
-                        others |= again;
+                        others = true;
                     }
                 }
             }
@@ -730,6 +770,7 @@ internal class SClassifier
             double minW = -AddW;
             double maxW = Min(par * 10, par + addW);
             intersector3d.Perform(l, minW, maxW);
+            _nearGap = Min(_nearGap, intersector3d.NearGap);
             if (intersector3d.IsDone)
             {
                 if (intersector3d.PntCount == 0)
@@ -892,11 +933,11 @@ internal class SClassifier
             Cancellation.ThrowIfRequested();
             found ??= [];
             found.Clear();
-            RayProof.Outcome outcome = proof.Crossings(l, from, reach, found);
+            RayProof.Outcome outcome = proof.Crossings(l, from, reach, found, ref _offsetPieces);
             if (outcome == RayProof.Outcome.Unproved && proof.OfOffset)
             {
-                // Kerf (decision 98104)
-                _unsettled = true;
+                // Kerf (decision 98103): a line that isn't settled past an offset wall is what it was without the proof
+                _uncovered = true;
                 continue;
             }
 
@@ -964,7 +1005,7 @@ internal class SClassifier
     }
 
     // Of a face's crossings, the nearest on it that is nearer than the nearest so far
-    private static RayProof.Outcome NearestOf(SolidExplorer solidExplorer, in Face f, List<RayProof.Crossing> found, double nearer, double tol,
+    private RayProof.Outcome NearestOf(SolidExplorer solidExplorer, in Face f, List<RayProof.Crossing> found, double nearer, double tol,
                                               ref RayProof.Crossing? nearest, ref Face nearestFace)
     {
         foreach (RayProof.Crossing crossing in found)
@@ -987,14 +1028,18 @@ internal class SClassifier
                 nearest = crossing;
                 nearestFace = f;
             }
+            else if (solidExplorer.Intersector(f).ByGap(new Point2D(crossing.U, crossing.V)))
+            {
+                _nearGap = Min(_nearGap, Math.Abs(crossing.W));
+            }
         }
 
         return RayProof.Outcome.Proved;
     }
 
-    /// <summary>For the tests, on this thread: the lines given up on by a loose edge, those a second was asked after, the points that agreeing lines in doubt decided, and those of them where one was in doubt for an offset wall (decision 98104).</summary>
+    /// <summary>For the tests, on this thread: the lines given up on by a loose edge, those a second was asked after, the points that agreeing lines by loose edges decided, and the lines given up on by a gap in a face's outline.</summary>
     [ThreadStatic]
-    internal static int s_loose, s_second, s_agreed, s_doubted;
+    internal static int s_loose, s_second, s_agreed, s_gapped;
 
     // Every fifth of twelve in turn, so that each line leaves well away from the one before, and from its loose edge
     private static readonly Vector3D[] LooseDirections = EveryFifth(SpiralDirections(12));
@@ -1034,6 +1079,19 @@ internal class SClassifier
             return agreed;
         }
     }
+
+    // An offset wall's proof takes some tens of pieces where the wall is no tighter than its surface, and thousands where it all but
+    // closes up; past this the line has a second asked instead (decision 98103). For the tests' measures, another allowance on this thread
+    private const int MostOffsetPieces = 400;
+
+    [ThreadStatic]
+    internal static int? s_offsetPieces;
+
+    private static int OffsetPieces => s_offsetPieces ?? MostOffsetPieces;
+
+    /// <summary>For the tests, on this thread: other directions than the fixed ones.</summary>
+    [ThreadStatic]
+    internal static Vector3D[]? s_directions;
 
     // Two lines within about 8 degrees of each other, by one less the cosine, are one (decision 98102)
     private const double SameLine = 0.01;

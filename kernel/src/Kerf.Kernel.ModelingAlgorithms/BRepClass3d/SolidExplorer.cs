@@ -709,7 +709,7 @@ internal class SolidExplorer
                         {
                             // Kerf: the first kept, for the next point (ForANewPoint)
                             (_restricted ??= new(ShapeHasher.Instance)).TryAdd(face, restricted);
-                            var ptr = new CurveSurfaceIntersector(face, global::Kerf.Engine.Foundation.Precision.Confusion(), restr, false);
+                            var ptr = new CurveSurfaceIntersector(face, global::Kerf.Engine.Foundation.Precision.Confusion(), restr, false).MindingGaps();
                             PutIntersector(face, ptr);
                         }
                     }
@@ -1298,7 +1298,7 @@ internal class SolidExplorer
     /// (<see cref="FaceIntersectors"/>, decision 3028), which must make the same.
     /// </summary>
     internal static CurveSurfaceIntersector NewIntersector(in Face face) =>
-        new(face, global::Kerf.Engine.Foundation.Precision.Confusion(), true, false);
+        new CurveSurfaceIntersector(face, global::Kerf.Engine.Foundation.Precision.Confusion(), true, false).MindingGaps();
 
     private void PutIntersector(in Shape face, CurveSurfaceIntersector? intersector)
     {

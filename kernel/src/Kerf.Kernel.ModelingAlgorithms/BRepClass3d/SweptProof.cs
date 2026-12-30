@@ -545,6 +545,9 @@ internal sealed class SweptProof : ILineProof
     /// <inheritdoc/>
     public bool OfOffset => _offset != 0;
 
+    /// <inheritdoc/>
+    RayProof.Outcome ILineProof.Crossings(in Line3D line, double from, double to, List<RayProof.Crossing> found, ref int allowance) => Crossings(line, from, to, found);
+
     /// <summary>
     /// Into <paramref name="found"/>, the line's crossings with the surface over [<paramref name="from"/>,
     /// <paramref name="to"/>] of it, those off the face among them; unproved where they couldn't be settled there.

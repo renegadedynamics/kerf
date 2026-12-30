@@ -87,7 +87,8 @@ public class OffsetProofTests
             var from = new Point3D(3.5 + (3 * random.NextDouble()), 3.5 + (3 * random.NextDouble()), offset + (0.6 * (random.NextDouble() - 0.5)));
             var direction = new Direction3D(random.NextDouble() - 0.5, random.NextDouble() - 0.5, (random.NextDouble() - 0.5) * (i % 2 == 0 ? 0.1 : 2));
             var found = new List<RayProof.Crossing>();
-            if (proof.Crossings(new Line3D(from.Transformed(placement.Transform), direction), -2.5, 2.5, found) is not RayProof.Outcome.Proved)
+            int allowance = 6000;
+            if (proof.Crossings(new Line3D(from.Transformed(placement.Transform), direction), -2.5, 2.5, found, ref allowance) is not RayProof.Outcome.Proved)
             {
                 continue;
             }

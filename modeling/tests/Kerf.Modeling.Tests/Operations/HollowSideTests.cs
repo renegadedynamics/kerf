@@ -1,5 +1,7 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
+using Kerf.Engine.Classification;
+using Kerf.Engine.Topology.Brep;
 using Kerf.Geometry;
 using Kerf.Topology;
 using static Kerf.Modeling.Operations;
@@ -80,17 +82,118 @@ public class HollowSideTests
         }, point => Assert.False(wall.IsInside(point), $"{point}"));
     }
 
-    // Decision 98104: a rounded block with a spline side, hollowed by 2.695 where the rounding is 2.783, so that the rounding's inner wall
-    // shrinks to a sliver beside the point, and no line from it can be proved. The point is 2.6896 from the end at x = 43.22, so in the wall
+    // A block with a spline side and that side's upper edge rounded
+    private static Part Block(double length, double[] side, double height, double rounding)
+    {
+        Point3D[] top = [new(0, side[0], 0), new(length * 0.3, side[1], 0), new(length * 0.65, side[2], 0), new(length, side[3], 0)];
+        Part block = Extrude(FindRegions(new IShape[] { new Spline(top), new Polyline([top[^1], new Point3D(length, 0, 0), new Point3D(0, 0, 0), top[0]]) }).Value, height).Value;
+        return Fillet(block, block.Edges().Where(e => e.GeometryKind != GeometryKind.Line && Math.Abs(e.Center().Z - height) < 1e-6), rounding).Value;
+    }
+
+    // Decision 98103: hollowed by 2.695 where the rounding is 2.783, so that the rounding's inner wall shrinks to a sliver beside the point,
+    // and no line from it can be proved. The point is 2.6896 from the end at x = 43.22, so in the wall
     [Fact]
     public void A_point_beside_a_sliver_of_an_offset_wall_is_settled_by_lines_that_agree()
     {
-        Point3D[] top = [new(0, 13.3, 0), new(43.22 * 0.3, 9.57, 0), new(43.22 * 0.65, 14.5, 0), new(43.22, 13.3, 0)];
-        Part block = Extrude(FindRegions(new IShape[] { new Spline(top), new Polyline([top[^1], new Point3D(43.22, 0, 0), new Point3D(0, 0, 0), top[0]]) }).Value, 25.32).Value;
-        block = Fillet(block, block.Edges().Where(e => e.GeometryKind != GeometryKind.Line && Math.Abs(e.Center().Z - 25.32) < 1e-6), 2.783).Value;
+        Part block = Block(43.22, [13.3, 9.57, 14.5, 13.3], 25.32, 2.783);
         block -= (Part)(Placement.Translation(13.21, 2.4, 0) * new Cylinder(0.7, 100));
         block -= (Part)(Placement.Translation(6.277, 5.4, 0) * new Cylinder(1.175, 100));
         Solid solid = Assert.Single(Hollow(block, -2.695, new ModelOffsetOptions { Join = JoinKind.Arc }).Value.Solids());
         Assert.True(solid.IsInside(new Point3D(40.530391382584114, 11.671817648358257, 22.555830008013388)));
+    }
+
+    // Decision 98103: a bent pipe hollowed to a thread, whose wall no proof is tried on. Judged by the distance from the pipe's middle line
+    [Fact]
+    public void Points_in_a_bent_pipe_hollowed_to_a_thread_are_on_the_side_their_distance_says()
+    {
+        const double radius = 2.7352, wall = 2.6352;
+        Point3D[] through = [new(0, 0, 0), new(2, -1.5, 12), new(-4, 3, 25), new(3, 5, 38)];
+        var path = new Spline(through);
+        Edge line = path.Edges()[0];
+        Part pipe = Sweep(new Frame3D(through[0], new Direction3D(line.TangentAt(0))) * new Circle(radius), path).Value.Shape;
+        Solid solid = Assert.Single(Hollow(pipe, -wall, new ModelOffsetOptions { Join = JoinKind.Arc }).Value.Solids());
+        var random = new Random(11);
+        int walls = 0, rooms = 0;
+        for (int i = 0; i < 60; i++)
+        {
+            Point3D middle = line.PositionAt(0.2 + (0.6 * random.NextDouble()));
+            Point3D point = middle + (new Vector3D(random.NextDouble() - 0.5, random.NextDouble() - 0.5, random.NextDouble() - 0.5) * 0.3);
+            double distance = line.DistanceTo(point);
+            if (Math.Abs(distance - (radius - wall)) < 1e-3)
+            {
+                continue;
+            }
+
+            Assert.True(solid.IsInside(point) == distance > radius - wall, $"{point}, {distance} from the middle line, is on the wrong side");
+            (walls, rooms) = distance > radius - wall ? (walls + 1, rooms) : (walls, rooms + 1);
+        }
+
+        Assert.True(walls > 10 && rooms > 10, $"{walls} in the wall, {rooms} in the room");
+    }
+
+    // Decision 98102: the second line runs in the first of the classifier's fixed directions. The block stands so that every upright wall and
+    // edge, the offset one too, lies exactly along it, or a flat wall does
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Points_in_a_hollowed_block_whose_walls_lie_along_the_second_line_are_on_the_side_their_distance_says(bool upright)
+    {
+        const double wall = 2.2;
+        double z = 1 - (1.0 / 12), r = Math.Sqrt(1 - (z * z));
+        var along = new Vector3D(r * Math.Cos(0.37), r * Math.Sin(0.37), z);
+        Vector3D across = along.Cross(new Vector3D(0, 0, 1)).Normalized();
+        Part block = Block(30, [12, 9.5, 13, 12], 18, 2.8);
+        ShapeList<Face> faces = block.Faces();
+        Solid hollow = Assert.Single(Hollow(block, -wall, new ModelOffsetOptions { Join = JoinKind.Arc }).Value.Solids());
+        Placement turned = Placement.FromFrame(new Frame3D(new Point3D(1, 2, 3), new Direction3D(upright ? along : across)));
+        Solid solid = Assert.Single(((Part)(turned * new Part(hollow))).Solids());
+        var random = new Random(7);
+        int walls = 0, rooms = 0;
+        for (int i = 0; i < 150; i++)
+        {
+            // half of them by the room's walls, near its edges too
+            Point3D point = new(30 * random.NextDouble(), 13 * random.NextDouble(), 18 * random.NextDouble());
+            double distance = faces.Min(f => f.DistanceTo(point));
+            if (i % 2 == 0 && Math.Abs(distance - wall) > 0.6 || Math.Abs(distance - wall) < 1e-3 || !block.Solids()[0].IsInside(point))
+            {
+                continue;
+            }
+
+            Assert.True(solid.IsInside(turned.Transform * point) == distance < wall, $"{point}, {distance} from the block, is on the wrong side");
+            (walls, rooms) = distance < wall ? (walls + 1, rooms) : (walls, rooms + 1);
+        }
+
+        Assert.True(walls > 15 && rooms > 15, $"{walls} in the wall, {rooms} in the room");
+    }
+
+    // A loft's room, open at one end. Its wall's outline has a gap of 4e-5 of its width at a corner, so its classifier cuts a sliver off along
+    // a whole side. By a fine mesh the point is 0.0088 inside the wall
+    private static readonly Point3D ByTheGap = new(10.049776548085234, -0.12366847828834396, 0.8957957127376716);
+
+    private static Solid Gapped() => Opened(Loft([10.4, 10.31, 12.4], 20.7, 0.8393214358199954), -1.11, 1);
+
+    // Decision 98105: the first line's crossing, 0.0156 from the point, falls in the sliver
+    [Fact]
+    public void A_line_through_the_sliver_a_gap_cuts_off_a_face_doesn_t_decide_alone() => Assert.True(Gapped().IsInside(ByTheGap));
+
+    // Nor do any number of them together: here the fixed directions all lead through the sliver, up to most of the way along the side
+    [Fact]
+    public void Lines_through_the_sliver_a_gap_cuts_off_a_face_don_t_settle_a_point_between_them()
+    {
+        Solid solid = Gapped();
+        Face wall = solid.Faces().Where(f => Tool.Surface(f, out _) is OffsetSurface)
+            .Single(f => Tool.Surface(f, out Placement p)!.Value(0.99998728, 0.047616105).Transformed(p.Transform).DistanceTo(ByTheGap) < 0.02);
+        Surface surface = Tool.Surface(wall, out Placement at)!;
+        try
+        {
+            SClassifier.s_directions = [.. new[] { 0.06, 0.09, 0.13, 0.2, 0.3 }.Select(v => at.Transform * surface.Value(1 - (1.2e-5 * (1 - v)), v) - ByTheGap)];
+            SClassifier.s_gapped = 0;
+            Assert.True(solid.IsInside(ByTheGap));
+            Assert.True(SClassifier.s_gapped > 1, $"{SClassifier.s_gapped} lines through the sliver");
+        }
+        finally
+        {
+            SClassifier.s_directions = null;
+        }
     }
 }
