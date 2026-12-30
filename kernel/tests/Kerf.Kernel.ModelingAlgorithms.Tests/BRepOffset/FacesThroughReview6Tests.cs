@@ -635,4 +635,19 @@ public class FacesThroughReview6Tests
         Assert.Equal(Volume(part) + 40 * (20 + under) - Math.PI * (9 - 7.0 / 3), Volume(made.Value.Shape), 4);
         Assert.Equal(warned, made.Diagnostics.Any(static d => d.Code == OffsetDiagnostics.Unverified));
     }
+
+    // A slot in a block, closed at one end and wider below a step, its upper side drafted steeply about half its height: the slot's end is carried on with it. It was
+    // refused, since the lower part's side, carried on up, shut off what lies past it; 0.13.1 makes it. By hand: as much is added below as is taken away above
+    [Theory]
+    [InlineData(20.0)]
+    [InlineData(45.79)]
+    public void A_stepped_slots_upper_side_drafted_steeply_carries_the_slots_end_on(double degrees)
+    {
+        Shape part = One(Cut(Cut(Box(-50, -15, -9, 50, 15, 13), Box(-2, -13, 0, 1.5, 40, 9)), Box(-1.5, -13, 8, 1, 40, 40)));
+        Face side = Assert.Single(On<PlaneSurface>(part), static f => f.AllVertices().All(static v => Math.Abs(v.Point.X - 1) < 1e-6));
+        Result<ShapeWithHistory<Shape>> made = Drafted(part, [side], degrees, 11);
+        Assert.True(made.IsSuccess, made.IsFailure ? made.Error!.Message : "");
+        Assert.True(made.Value.Shape.Validate().IsValid);
+        Assert.Equal(Volume(part), Volume(made.Value.Shape), 5);
+    }
 }

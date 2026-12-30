@@ -1315,7 +1315,7 @@ internal static class MovedThrough
                     Func<Point3D, double, double>? side = null;
                     Func<Point3D, double>? across = null;
                     bool moves = neighbours.Faces(edge).Any(f => picked.Contains(f));
-                    bool apart = false, falls = false;
+                    bool apart = false, falls = false, rises = false;
                     foreach (Face other in neighbours.Faces(edge))
                     {
                         if (other.IsSame(face) || surface is null || Tool.Surface(other) is not { } its || Outward(face, at) is not { } normal || Outward(other, at) is not { } facing)
@@ -1338,7 +1338,8 @@ internal static class MovedThrough
                         {
                             break;
                         }
-                        falls = Inside(other, its, curve, middle, at, 0.1) is { } down && new Vector3D(at, down).Dot(normal) < -1e-4 * at.DistanceTo(down);
+                        double leads = Inside(other, its, curve, middle, at, 0.1) is { } on1 ? new Vector3D(at, on1).Dot(normal) / at.DistanceTo(on1) : 0;
+                        (falls, rises) = (leads < -1e-4, leads > 1e-4);
                         apart = !other.AllEdges().SelectMany(neighbours.Faces).Any(f => picked.Contains(f));
                         // (a flat face ends at any corner it has with a face that isn't picked: past one where the solid turns in, it would be a wall
                         // through what the solid has under the face beside it. Where that face runs on level with it, nothing ends)
@@ -1377,6 +1378,7 @@ internal static class MovedThrough
                         // (the face beside it there has no edge with a picked face: it isn't itself carried on with them)
                         Apart = apart,
                         Falls = falls,
+                        Rises = rises,
                     });
                 }
             }
@@ -1525,7 +1527,10 @@ internal static class MovedThrough
                             // a block no longer than it, its sides drafted out past the block's own, was refused, and is right in 0.13.1. Not past an edge
                             // it comes to without going over a corner first, a chamfer beside the face, nor past a wall that stands up out of
                             // the face, a pocket's: both were given, 36 and 4.5 of volume wrong, with nothing said, review 6)
-                            if (filling && over && to.Edge.Falls)
+                            // (nor, where the faces take away, past the far wall of a wider part of the hollow whose step it went out over: the same turned
+                            // inside out. A stepped slot's upper side drafted steeply into the block, the slot's end carried on with it: the lower part's
+                            // side carried on up shut off all beyond it, and the draft was refused, 20 of the reader's 753 that 0.13.1 makes right)
+                            if (over && (filling ? to.Edge.Falls : to.Edge.Rises))
                             {
                                 break;
                             }
@@ -2317,6 +2322,9 @@ internal static class MovedThrough
 
         // Whether the face beside it there falls away behind the face, the solid's own outer edge
         public bool Falls { get; init; }
+
+        // Whether it stands up out of the face there, a hollow's wall at the hollow's end or floor
+        public bool Rises { get; init; }
     }
 
     // The faces the picked ones reach: those beside them, and from each the next over any edge that has a part in the layer
