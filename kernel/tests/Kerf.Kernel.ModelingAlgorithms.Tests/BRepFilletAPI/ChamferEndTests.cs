@@ -329,24 +329,35 @@ public class ChamferEndTests
     /// <summary>
     /// The same foot at small lengths, where all that goes on past its end is in the last tenth of the chamfer's border, between the points once looked at:
     /// it was 3 to 5 % too much without a word (decision 87804). A boss that hangs over the bar's end can't be stopped there yet, and says so.
+    /// The same edge as an outside one, on the wall of a pocket of the body's shape, is cut the same, and was silent at every length.
     /// </summary>
     [Theory]
-    [InlineData(12, 90, 20, 0.5, false)]
-    [InlineData(12, 0, 20, 0.35, false)]
-    [InlineData(8, 170, 3, 0.35, false)]
-    [InlineData(5, 90, 3, 0.2, false)]
-    [InlineData(8, 0, 6, 0.1, false)]
-    [InlineData(30, 170, 60, 0.6, false)]
-    [InlineData(12, 90, 20, 0.5, true)]
-    [InlineData(8, 0, 3, 0.2, true)]
-    [InlineData(8, 270, 12, 0.1, true)]
-    public void A_small_chamfer_there_ends_at_the_facing_wall_or_says_it_runs_on(double radius, double seam, double outBy, double length, bool hangsOver)
+    [InlineData(12, 90, 20, 0.5, false, false)]
+    [InlineData(12, 0, 20, 0.35, false, false)]
+    [InlineData(8, 170, 3, 0.35, false, false)]
+    [InlineData(5, 90, 3, 0.2, false, false)]
+    [InlineData(8, 0, 6, 0.1, false, false)]
+    [InlineData(30, 170, 60, 0.6, false, false)]
+    [InlineData(12, 90, 20, 0.5, true, false)]
+    [InlineData(8, 0, 3, 0.2, true, false)]
+    [InlineData(8, 270, 12, 0.1, true, false)]
+    [InlineData(8, 0, 3, 0.35, true, true)]
+    [InlineData(8, 270, 3, 0.35, true, true)]
+    [InlineData(3, 90, 8, 1, true, true)]
+    [InlineData(3, 90, 8, 2.5, true, true)]
+    [InlineData(8, 90, 3, 0.35, false, true)]
+    [InlineData(12, 90, 20, 0.5, false, true)]
+    public void A_small_chamfer_there_ends_at_the_facing_wall_or_says_it_runs_on(double radius, double seam, double outBy, double length, bool hangsOver, bool pocket)
     {
         double turn = seam * Math.PI / 180;
         Shape Box(double y0, double x1, double y1, double z1) => Solid.Box(new Point3D(0, y0, 0), new Point3D(x1, y1, z1)).Value.Shape;
         Shape bar = Fused(Box(0, 40, 2 * radius, 10), Box(2 * radius, 40 + outBy, (2 * radius) + 14, 10));
         Shape rod = Solid.Cylinder(radius, hangsOver ? 8 : 16, new Frame3D(new Point3D(40, radius, hangsOver ? 8 : 0), Direction3D.UnitZ, new Direction3D(Math.Cos(turn), Math.Sin(turn), 0))).Value.Shape;
         Shape body = Fused(bar, hangsOver ? rod : Shared(rod, Box(0, 40, 2 * radius, 16)));
+        if (pocket)
+        {
+            body = Less(Solid.Box(new Point3D(-30, -10, -5), new Point3D(110, 90, 40)).Value.Shape, body);
+        }
         Edge foot = body.AllEdges().Single(e => e.AllVertices() is { Length: 2 } ends && ends.All(v => Math.Abs(v.Point.Z - 10) < 1e-6) && new EdgeCurveAdaptor(e) is var c
                                                 && c.GetType() == CurveKind.Circle && Math.Abs(c.Circle().Origin.Z - 10) < 1e-6);
         double expected = 0;
@@ -357,7 +368,7 @@ public class ChamferEndTests
             expected += length * (1 - (s * s)) * r * ((Math.PI / 2) + Math.Asin(radius / r)) * 2 * length * s / N;
         }
         Result<ShapeWithHistory<Shape>> made = body.Chamfer([foot], length);
-        double added = Changed(body, made);
+        double added = (pocket ? -1 : 1) * Changed(body, made);
         if (hangsOver)
         {
             Assert.True(added > expected * 1.01);

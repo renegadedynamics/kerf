@@ -317,10 +317,10 @@ internal static partial class FilletLimits
             return null;
         }
 
-        // The ends of the concave edges where no other blended edge goes on, with the faces the edge ends at
+        // The ends of the edges, inside and outside ones, where no other blended edge goes on, with the faces the edge ends at
         IEnumerable<(Wedge, Kerf.Topology.Vertex, FaceSurfaceAdaptor[])> OpenEnds()
         {
-            foreach (Wedge wedge in wedges.Where(static w => w.Turn > 0))
+            foreach (Wedge wedge in wedges.Where(static w => w.Turn != 0))
             {
                 foreach (Kerf.Topology.Vertex end in wedge.Edge.AllVertices())
                 {
@@ -337,7 +337,7 @@ internal static partial class FilletLimits
         }
 
         // A fill in a concave edge changes only the faces beside it, where what it goes on over past the edge's end is of one of them, as a lug
-        // flush with the floor: so its own borders are asked whether they pass every face the edge ends at (81124)
+        // flush with the floor, and a cut along a convex one takes from them there: so its own borders are asked whether they pass every face the edge ends at (81124)
         Diagnostic? FillsPast()
         {
             foreach ((Wedge wedge, Kerf.Topology.Vertex end, FaceSurfaceAdaptor[] faces) in ends)
@@ -355,7 +355,7 @@ internal static partial class FilletLimits
                             if (faces.All(f => SideOf(f, at) is var side && Math.Abs(side) > slack && side * EdgeSide(wedge, f, at, slack) < 0)
                                 && (at - Tool.Pnt(end)).Magnitude <= Distance(at, wedge.Edge) + slack)
                             {
-                                return RunsOver(wedge.Sides.MinBy(s => Math.Abs(SideOf(s.Surface, at))).Face, at, true, GoesOnAt(wedge, end));
+                                return RunsOver(wedge.Sides.MinBy(s => Math.Abs(SideOf(s.Surface, at))).Face, at, wedge.Turn > 0, GoesOnAt(wedge, end));
                             }
                         }
                     }
@@ -414,10 +414,10 @@ internal static partial class FilletLimits
             return false;
         }
 
-        Diagnostic RunsOver(Face face, in Point3D at, bool fills = false, bool fromTheEnd = false, Wedge[]? by = null) =>
+        Diagnostic RunsOver(Face face, in Point3D at, bool fills = false, bool? fromTheEnd = null, Wedge[]? by = null) =>
             Diagnostic.Warning(FilletDiagnostics.PastEdgeEnd,
                 $"The {blend.What} with a {SizeName(blend)} of {blend.Largest:G6} on {Edges(blend.Edges)} goes on past the end of {(blend.Edges.Length == 1 ? "the edge" : "one")}, "
-                + $"over what is level there with a face beside it, at {At(at)}, and {(fills ? "fills over" : "takes from")} that too.{(fills ? fromTheEnd ? "" : Advice() : Smaller(face, by))}")
+                + $"over what is level there with a face beside it, at {At(at)}, and {(fills ? "fills over" : "takes from")} that too.{(fromTheEnd is { } known ? known ? "" : Advice() : Smaller(face, by))}")
                 .WithShapes([.. blend.Edges.Select(static e => (Shape)e), face]);
 
         // No size keeps clear of what comes to an edge's own end: the face does, and it isn't only the end itself with something standing on it further off
@@ -855,7 +855,7 @@ internal static partial class FilletLimits
         return SideOf(surface, curve.Value(t)) is var side && Math.Abs(side) > near ? side : SideOf(surface, curve.Value((first + last) / 2));
     }
 
-    // Whether only the faces beside the edges blended and those at their ends changed, those still there, and no face beside an inside edge goes on past its
+    // Whether only the faces beside the edges blended and those at their ends changed, those still there, and no face beside an edge goes on past its
     // end, so that there is nothing to ask. By what the history says was blended, as finding the chains again takes as long as a small fillet does
     private static bool Adjoins(Neighbours neighbours, ShapeHistory history, Made made, Face[] changed, double size)
     {
@@ -877,8 +877,8 @@ internal static partial class FilletLimits
         {
             return false;
         }
-        Edge[] fills = [.. blended.Select(static e => ShapeCasts.Edge(e)).Where(e => Turn(neighbours, e) == 1)];
-        foreach (Edge edge in fills)
+        Edge[] turning = [.. blended.Select(static e => ShapeCasts.Edge(e)).Where(e => Turn(neighbours, e) != 0)];
+        foreach (Edge edge in turning)
         {
             Tool.Range(edge, out double first, out double last);
             Point3D middle = new EdgeCurveAdaptor(edge).Value((first + last) / 2);
