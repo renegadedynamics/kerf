@@ -271,8 +271,9 @@ public class MeshOpenWarningTests
         int alone = Open(hopeless.Shape);
         if (alone == 0)
         {
-            // Closed after all, as the Mac's is at 0.005 (for 0.15.0): right then, on any system
-            Assert.InRange(Share(hopeless.Shape, hopeless.Volume), 0.99, 1.0);
+            // Closed after all, as the Mac's is at 0.005 (for 0.15.0): right then, on any system. Its volume is 0.99724 of the part's at a
+            // deflection of 0.03; the open ones come to 0.99911 at 0.01108, 0.99626 at 0.05 and 0.99129 at 0.1
+            Assert.InRange(Share(hopeless.Shape, hopeless.Volume), 1 - (0.1 * deflection), 1.0);
         }
         else
         {
