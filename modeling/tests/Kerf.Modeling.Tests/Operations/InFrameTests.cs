@@ -852,7 +852,8 @@ public class InFrameTests
     [Fact]
     public void A_chamfer_no_place_would_change_is_not_tried_twice()
     {
-        foreach (var code in new[] { FilletDiagnostics.TooLarge, FilletDiagnostics.WorkLimitReached })
+        foreach (var code in new[] { FilletDiagnostics.TooLarge, FilletDiagnostics.WorkLimitReached, FilletDiagnostics.ReachesFeature, FilletDiagnostics.TangentEnd,
+                                     FilletDiagnostics.SelfIntersecting, FilletDiagnostics.OffDistance, FilletDiagnostics.OffRound, FilletDiagnostics.NotRounded })
         {
             var (made, again) = Tried(() => Failures.Expected(ModelingDiagnostics.ChamferFailed, "near", [Diagnostic.Error(code, "why")]), null);
             Assert.Equal((0, true), (again, made.IsFailure));
@@ -860,6 +861,8 @@ public class InFrameTests
         }
         foreach (var code in new[] { ModelingDiagnostics.ForeignSelection, ModelingDiagnostics.NoSolution })
             Assert.Equal(0, Tried(() => Failures.Expected(code, "near"), null).Again);
+        foreach (var code in new[] { FilletDiagnostics.Failed, DiagnosticCode.InvalidResult })
+            Assert.Equal(1, Tried(() => Failures.Expected(ModelingDiagnostics.ChamferFailed, "near", [Diagnostic.Error(code, "why")]), null).Again);
         Assert.Throws<OperationCanceledException>(() => Tried(() => new OperationCanceledException(), null));
         Assert.Throws<ArgumentException>(() => Tried(() => new ArgumentException("near"), null));
         Assert.Throws<OperationCanceledException>(() => Tried(() => Failures.Expected(ModelingDiagnostics.ChamferFailed, "near"), () => new OperationCanceledException()));
