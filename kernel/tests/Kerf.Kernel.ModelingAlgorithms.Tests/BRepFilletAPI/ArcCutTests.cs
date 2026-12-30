@@ -168,6 +168,43 @@ public class ArcCutTests
         IsRight(ribbed, chamfer ? ribbed.Chamfer(shallow, 3.5) : ribbed.Fillet(shallow, 3.5), kept, 1e-5);
     }
 
+    // Three holes through a flat leave pieces of it standing between them, with no arc's end on them. They are the flat's own and no ribs, and the blend goes over them
+    [Theory]
+    [InlineData(true, 0.5, 1.5)]
+    [InlineData(false, 0.5, 7)]
+    [InlineData(true, 1, 1.5)]
+    [InlineData(false, 1, 1.5)]
+    [InlineData(true, 2, 5)]
+    [InlineData(false, 4, 5)]
+    public void What_holes_leave_of_a_flat_is_no_rib(bool chamfer, double deep, double size)
+    {
+        Shape rod = Rod(0, 0, -20, 10, 20);
+        Shape[] cuts = [Block(10 - deep, -30, -60, 70, 30, 60), .. new[] { -2.0, 0, 2 }.Select(y => Rod(10 - deep, y, -30, 0.5, 40))];
+        Shape Blended(Shape shape) => (chamfer ? shape.Chamfer(Rim(shape, 10, 0), size) : shape.Fillet(Rim(shape, 10, 0), size)).Value.Shape;
+        Shape part = Less(rod, cuts);
+        IsRight(part, chamfer ? part.Chamfer(Rim(part, 10, 0), size) : part.Fillet(Rim(part, 10, 0), size), Volume(part) - Volume(Less(Blended(rod), cuts)), 1e-4);
+    }
+
+    // A flange with the same flat and nine holes in its rim has ten arcs, past the most that is asked of: it is refused or warned of, and never short without a word
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void What_holes_leave_of_a_flat_among_many_arcs_is_right_or_said(bool chamfer)
+    {
+        Shape rod = Rod(0, 0, -12, 34, 12);
+        Shape[] cuts = [Block(32, -50, -60, 90, 50, 60), .. new[] { -4.0, 0, 4 }.Select(y => Rod(32, y, -30, 1, 40)),
+            .. Enumerable.Range(1, 9).Select(k => Rod(34 * Math.Cos(k * Math.PI / 5), 34 * Math.Sin(k * Math.PI / 5), -30, 2.5, 40))];
+        Shape part = Less(rod, cuts);
+        Assert.Equal(10, Rim(part, 34, 0).Length);
+        foreach (double size in new[] { 3.5, 6 })
+        {
+            Shape whole = (chamfer ? rod.Chamfer(Rim(rod, 34, 0), size) : rod.Fillet(Rim(rod, 34, 0), size)).Value.Shape;
+            double right = Volume(part) - Volume(Less(whole, cuts));
+            Result<ShapeWithHistory<Shape>> made = chamfer ? part.Chamfer(Rim(part, 34, 0), size) : part.Fillet(Rim(part, 34, 0), size);
+            Assert.True(made.IsFailure || made.Diagnostics.Any(static d => d.Code == FilletDiagnostics.PastArcEnd) || Math.Abs(Volume(part) - Volume(made.Value.Shape) - right) <= 1e-3 * right, $"{size}");
+        }
+    }
+
     // A flat 3 deep that is only 3 long: the blend takes from its floor too, as if the flat had been made after. A rib on that floor, flush with the end face, isn't its to take
     [Theory]
     [InlineData(true)]
@@ -246,5 +283,66 @@ public class ArcCutTests
             IsRight(part, chamfer ? part.Chamfer(rim, s) : part.Fillet(rim, s),
                 Taken(10, s, r => chamfer ? r - 10 + s : s - Math.Sqrt((s * s) - ((r - 10 + s) * (r - 10 + s))), static (x, _) => x < 9), 2e-3);
         }
+    }
+
+    // A shaft's pocket has side walls 0.05 wide at the arc's ends and is 0.7 deep: ChFi3d finds its floor, and what it makes has no seam. A bore with a keyway deeper than the
+    // blend and one that isn't has the region's face, whose seam is in the deep one
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_cut_deeper_than_the_blend_ends_it_without_a_seam(bool chamfer)
+    {
+        Shape bore = Less(Block(-20, -20, -20, 20, 20, 0), Rod(0, 0, -30, 8, 40), Block(0, -1.5, -30, 8.8, 1.5, 10), Block(-10, -2, -30, 0, 2, 10));
+        Shape shaft = Less(Rod(0, 0, -20, 10, 20), Block(9.3, -2.78, -2.43, 30, 3.55, 5));
+        foreach ((Shape part, double radius, double size) in new[] { (bore, 8.0, 1.6), (shaft, 10, 0.4) })
+        {
+            Edge[] rim = Rim(part, radius, 0);
+            ShapeWithHistory<Shape> made = (chamfer ? part.Chamfer(rim, size) : part.Fillet(rim, size)).Value;
+            Face[] faces = [.. rim.SelectMany(e => made.History.Generated(e)).Where(static g => g.Type == ShapeKind.Face).Distinct().Select(static g => (Face)g)];
+            Assert.Equal(1 + part.AllFaces().Length, made.Shape.AllFaces().Length);
+            Assert.All(faces.SelectMany(static f => f.AllEdges()), e => Assert.Equal(2, made.Shape.AllFaces().Count(o => o.AllEdges().Any(q => q.IsSame(e)))));
+        }
+    }
+
+    // What is done to the part next works on the region's face: a round and a chamfer of its edges, a hole through it, and half of it cut away along its seam
+    [Theory]
+    [InlineData(1.5)]
+    [InlineData(4)]
+    public void What_comes_after_the_blend_builds(double size)
+    {
+        Shape rod = Rod(0, 0, -20, 10, 20), flat = Block(9, -30, -60, 70, 30, 60);
+        Shape part = Less(rod, flat), made = part.Chamfer(Rim(part, 10, 0), size).Value.Shape, right = Less(rod.Chamfer(Rim(rod, 10, 0), size).Value.Shape, flat);
+        Edge[] Inner(Shape shape) => Rim(shape, 10 - size, 0);
+        Edge first = part.AllEdges().First(static e => new EdgeCurveAdaptor(e).GetType() == CurveKind.Circle);
+        Point3D seam = first.AllVertices()[0].Point;
+        Shape half = Solid.Box(80, 80, 80, new Frame3D(Point3D.Origin.Translated(new Vector3D(0, 0, -50)), Direction3D.UnitZ, new Direction3D(seam.X, seam.Y, 0))).Value.Shape;
+        Func<Shape, Shape>[] next =
+        [
+            s => s.Fillet(Inner(s), 0.3).Value.Shape,
+            s => s.Chamfer(Inner(s), 0.12).Value.Shape,
+            s => Less(s, Rod(-10 + (size / 2), 0, -60, 0.3, 90)),
+            s => Less(s, Rod((10 - (size / 2)) * seam.X / 10, (10 - (size / 2)) * seam.Y / 10, -60, 0.3, 90)),
+            s => Less(s, half),
+        ];
+        Assert.All(next, step =>
+        {
+            Shape one = step(made), other = step(right);
+            Assert.True(one.Validate().IsValid);
+            Assert.Equal(Volume(right) - Volume(other), Volume(made) - Volume(one), 1e-3);
+        });
+    }
+
+    // As wide as the wall of the bore is thick, nothing of its end is left to stand on. Turned and 200 m out, the tool's edge along the wall's own took over 20 s to find that
+    [Fact]
+    public void A_round_as_wide_as_the_wall_is_refused_at_once()
+    {
+        Shape near = Less(Rod(0, 0, -30, 16.3, 30), Rod(0, 0, -40, 10.3, 50), Block(0, -2, -40, 12.4, 2, 10));
+        Edge[] own = [.. near.AllEdges()];
+        int[] rim = [.. Rim(near, 10.3, 0).Select(e => Array.FindIndex(own, o => o.IsSame(e)))];
+        Transform3D place = Transform3D.Translation(new Vector3D(new Direction3D(3, -2, 1)) * 200e3) * Transform3D.Rotation(new Axis3D(new Point3D(3, 4, 5), new Direction3D(1, 2, 3)), Angle.FromDegrees(77));
+        Shape part = near.Transformed(place, true).Value.Shape;
+        Edge[] edges = [.. part.AllEdges()];
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        Assert.True(part.Fillet([.. rim.Select(i => new EdgeFillet(edges[i], 6))], cancellationToken: limit.Token).IsFailure);
     }
 }

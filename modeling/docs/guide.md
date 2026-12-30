@@ -2331,6 +2331,20 @@ lies off them fails with `kerf.invalid-result`, saying how far and where (kernel
 centres 1.5 radii apart, hollowed by 4.9 with mitred joins came back as 148,136.25 where 141,290.22 is right. A tolerance that
 large on an edge that does lie on its faces is no fault, and only warns (`kerf.tolerance-grown`).
 
+**A room filled in.** The kernel's offset can also lose a whole room, or part of one, and hand back a valid solid with it filled in. So a
+result is searched for a point that is further than the thickness from every face kept, by the rule of its joins, and yet is
+filled in; one is enough to refuse it, with `offset.face-left-out` saying where, unless another way of making it, tried as after any failure, gives a right one. The search is made where the offset threw a piece
+away, where the result was repaired, and where two faces that aren't neighbors lie within twice the thickness of each other.
+Where it can't decide, or runs out of the work it is limited to, the result is given with the warning `offset.unverified`, which says why. A
+room so small or narrow that none of the search's points leads to it can still be missed, and so can one filled in just beneath a flat opening
+with rounded edges, between the opening and the wall's thickness below it. So where a part has several small rooms, or such an opening, compare the volume
+with the one you expect, or cut a section.
+
+What gets lost is often a small room of its own, cut off from the rest where a hole's wall all but reaches a corner. With `JoinKind.Intersection`
+the same hollow with `JoinKind.Arc` may keep it. Where a corner's round is exactly as large as the wall is thick and a hole cuts off that corner of the room,
+the hollow is refused with both joins. With `Arc` a slightly different wall gets past it; with `Intersection` the small room can be lost at other
+walls too.
+
 A wall ends at its openings, so its points are tried only where their way along the normal stays clear of each opening:
 of a flat opening's plane, of any other opening's box grown by the thickness. A wall around a flat opening is tried
 however near the opening (a plate 1 thick hollowed by 1 with its top open, every face within 1 of the opening); faces
