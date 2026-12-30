@@ -447,6 +447,18 @@ internal class MakeFillet : LocalOperation
     public override void Build(ProgressRange range = default)
     {
         _builder.Compute();
+        Take();
+    }
+
+    /// <summary>What <see cref="Build"/> does with near patches kept, after one that refused the fillet for them alone (Kerf, decision 95903).</summary>
+    internal void KeepNearPatches()
+    {
+        _builder.KeepNearPatches();
+        Take();
+    }
+
+    private void Take()
+    {
         if (_builder.IsDone)
         {
             Done();

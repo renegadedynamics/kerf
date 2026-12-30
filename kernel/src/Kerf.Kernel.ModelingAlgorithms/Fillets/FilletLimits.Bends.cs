@@ -259,7 +259,7 @@ internal static partial class FilletLimits
     /// <summary>The error for a chamfer too long for a bend beside its edges, or null if none is past one. Where it's past a face's
     /// width too (<paramref name="width"/>), and that is less than the bend's radius, it's the width's error, so that the most it says
     /// fits is the real limit, not one that fails again with a smaller one (decision 2524): a 4 mm wall beside a rim of 5.</summary>
-    public static Diagnostic? TooTight(IReadOnlyList<Bend> bends, EdgeChamfer[] specs, Fit? width)
+    public static Diagnostic? TooTight(IReadOnlyList<Bend> bends, EdgeChamfer[] specs, Fit? width, ChamferOptions options)
     {
         List<Bend> above = [.. bends.Where(static b => b.Above)];
         if (above.Count == 0)
@@ -271,7 +271,7 @@ internal static partial class FilletLimits
         {
             return narrower;
         }
-        return BendMessage(above, specs, atLimit: false);
+        return BendMessage(above, specs, atLimit: false, option: options.TightCorners == TightCorners.Refuse);
     }
 
     /// <summary>
@@ -303,7 +303,7 @@ internal static partial class FilletLimits
     public static Diagnostic? AtBend(IReadOnlyList<Bend> bends, EdgeChamfer[] specs) =>
         BendMessage(bends.Where(static b => b.AtLimit).ToList(), specs, atLimit: true);
 
-    private static Diagnostic? BendMessage(List<Bend> bends, EdgeChamfer[] specs, bool atLimit)
+    private static Diagnostic? BendMessage(List<Bend> bends, EdgeChamfer[] specs, bool atLimit, bool option = false)
     {
         if (bends.Count == 0)
         {
@@ -330,7 +330,8 @@ internal static partial class FilletLimits
         bool oneLength = specs.All(s => s.Angle?.Radians is null && (s.SecondDistance is null || s.SecondDistance == s.Distance)) && specs.All(s => s.Distance == specs[0].Distance);
         string length = oneLength ? $"with a length of {asked}" : $"with a length of {asked} on a face beside {them}";
         return Diagnostic.Error(FilletDiagnostics.TooLarge,
-            $"The chamfer {length} is too large for {Edges(named)}: the most that fits is {most}, {what}, where its edge on that face {(tightest.IsCircle ? "closes to a point" : "comes to a cusp")}.")
+            $"The chamfer {length} is too large for {Edges(named)}: the most that fits is {most}, {what}, where its edge on that face {(tightest.IsCircle ? "closes to a point" : "comes to a cusp")}."
+            + (option && tightest.IsCircle ? $" {nameof(ChamferOptions)}.{nameof(ChamferOptions.TightCorners)} = {nameof(TightCorners.Collapse)} goes past it, where the whole outline of a flat face is chamfered." : ""))
             .WithShapes(shapes)
             .WithValue(DiagnosticValue.Limit, limit);
     }

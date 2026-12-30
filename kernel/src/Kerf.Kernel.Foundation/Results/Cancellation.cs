@@ -34,8 +34,8 @@ public static class Cancellation
 
     // A scope's token; the nearest limit set by Within in force where it was opened (its own, for a Within's scope); whether
     // it is that Within's own scope; and whether its token is one Kerf joined to the token in force (so its cancel may be
-    // the limit's), not a caller's own
-    internal readonly record struct Entry(CancellationToken Token, TimeLimit? Limit, bool Own = false, bool Joined = false);
+    // the limit's), not a caller's own; and what counts the work done inside it, or null
+    internal readonly record struct Entry(CancellationToken Token, TimeLimit? Limit, bool Own = false, bool Joined = false, Action<int>? Counted = null);
 
     // The longest time a CancellationTokenSource's timer takes (CancelAfter's), about 49.7 days
     private static readonly TimeSpan LongestLimit = TimeSpan.FromMilliseconds(uint.MaxValue - 1.0);
@@ -46,17 +46,22 @@ public static class Cancellation
     // The nearest limit in force here, or null
     private static TimeLimit? NearestLimit => AmbientScope<Entry>.Live(Innermost.Value)?.Value.Limit;
 
+    // What counts the work here, or null
+    private static Action<int>? NearestCounted => AmbientScope<Entry>.Live(Innermost.Value)?.Value.Counted;
+
     /// <summary>
     /// Makes <paramref name="token"/> the one in force until the result is disposed. A limit set by <see cref="Within"/>
     /// around it still stops the work inside (decision 3694).
     /// </summary>
-    public static Scope Use(CancellationToken token) => new(AmbientScope<Entry>.Open(Innermost, new Entry(token, NearestLimit)));
+    public static Scope Use(CancellationToken token) => new(AmbientScope<Entry>.Open(Innermost, new Entry(token, NearestLimit, Counted: NearestCounted)));
 
     /// <summary>
     /// As <see cref="Use"/>, for a token Kerf made by joining the token in force to its own (a construction's budget): its
-    /// cancel is read as the limit's where a limit is reached.
+    /// cancel is read as the limit's where a limit is reached. <paramref name="counted"/>: called with the work done inside, on whichever
+    /// thread, one for each check and what <see cref="Count"/> is given, so that one engine call can be held to a count, the same on every machine.
     /// </summary>
-    internal static Scope UseJoined(CancellationToken token) => new(AmbientScope<Entry>.Open(Innermost, new Entry(token, NearestLimit, Joined: true)));
+    internal static Scope UseJoined(CancellationToken token, Action<int>? counted = null) =>
+        new(AmbientScope<Entry>.Open(Innermost, new Entry(token, NearestLimit, Joined: true, Counted: counted ?? NearestCounted)));
 
     /// <summary>
     /// Makes the token in force, joined to a wall-clock limit of <paramref name="limit"/> from now, the one in force until
@@ -111,7 +116,7 @@ public static class Cancellation
                 source.CancelAfter(limit);
             }
         }
-        return new Scope(AmbientScope<Entry>.Open(Innermost, new Entry(source.Token, timed, Own: true)), timed);
+        return new Scope(AmbientScope<Entry>.Open(Innermost, new Entry(source.Token, timed, Own: true, Counted: NearestCounted)), timed);
     }
 
     /// <summary>What <see cref="Use"/> and <see cref="Within"/> return: disposing it ends the scope, and the token that was in force outside it is again.</summary>
@@ -196,9 +201,11 @@ public static class Cancellation
 
     // The nearest limit reached among those in force here, or null; each nested limit's source is joined to the one
     // outside it, so only the one whose own time has passed is reached
-    private static TimeLimit? ReachedLimit()
+    private static TimeLimit? ReachedLimit() => ReachedLimit(NearestLimit);
+
+    private static TimeLimit? ReachedLimit(TimeLimit? nearest)
     {
-        for (var limit = NearestLimit; limit is not null; limit = limit.Parent)
+        for (TimeLimit? limit = nearest; limit is not null; limit = limit.Parent)
         {
             if (limit.Reached)
             {
@@ -224,7 +231,7 @@ public static class Cancellation
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void ThrowIfRequested(CancellationToken token)
     {
-        if (token.IsCancellationRequested || (Innermost.Value is not null && ReachedLimit() is not null))
+        if (token.IsCancellationRequested || (Innermost.Value is not null && Stopped()))
         {
             Throw(token);
         }
@@ -238,6 +245,24 @@ public static class Cancellation
     /// where a time limit was reached.</exception>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void ThrowIfRequested() => ThrowIfRequested(Current);
+
+    // The check counted, where a scope counts them, and whether a limit is reached
+    private static bool Stopped()
+    {
+        if (AmbientScope<Entry>.Live(Innermost.Value) is not { } scope)
+        {
+            return false;
+        }
+        scope.Value.Counted?.Invoke(1);
+        return ReachedLimit(scope.Value.Limit) is not null;
+    }
+
+    /// <summary>Work about to be done that the checks alone don't show, for a scope that counts it (<see cref="UseJoined"/>); then a check.</summary>
+    internal static void Count(int work)
+    {
+        NearestCounted?.Invoke(work);
+        ThrowIfRequested();
+    }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static void Throw(CancellationToken token) => throw As(token, null);

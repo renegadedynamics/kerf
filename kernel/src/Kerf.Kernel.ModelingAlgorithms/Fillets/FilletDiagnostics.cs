@@ -40,7 +40,8 @@ public static class FilletDiagnostics
     /// patch that isn't held to the radius (decision 87301): <c>fillet.corner-patched</c>, one for each such corner whose patch is more than a hundredth
     /// of the radius off what the rolling ball leaves, or stands where a mitre should (decision 87309). The message names the corner and says how far
     /// off it is; the values <c>off</c> and <c>radius</c> hold the figures, and the diagnostic's shapes are the corner's vertex, then the edges asked
-    /// that meet there. Also at a corner of three edges where the mitre of two rounds wasn't found (decision 95901).
+    /// that meet there. Also at a corner of three edges where the mitre of two rounds wasn't found (decision 95901),
+    /// or whose patch is between a twentieth and a tenth of the radius off and nothing better can be built (decision 95903); further off the fillet is refused.
     /// Also where two edges held as splines, as a loft's, meet round a re-entrant corner and are mitred, though the ball
     /// would turn on the corner (decision 87311): that one has no <c>off</c>. And at a corner of any number of edges where rounds meet of which one
     /// or more changes its radius, and the patch's edges are more than a hundredth of the radius off the faces beside them (decision 81123).
@@ -93,10 +94,9 @@ public static class FilletDiagnostics
     /// edge's round (or chamfer) as if the face went on, cut where the part is: it meets the faces past that end at an edge, not
     /// tangent, and the face it runs past is gone where it ran past. Past both faces' ends at the same place along the edge, the
     /// same, as if both went on, and the message says it runs past both (decision 3607). A chamfer has it wherever a face beside
-    /// its edge is too narrow for it, also where a hole or a slot takes more than half of its contact there or breaks out at the
-    /// edge's end, and where the face ends at a concave edge, against a wall or at a pocket's floor: it's then cut off at the plane
-    /// of what stands there (decisions 89621 and 89622). Edges, faces and modes that aren't judged have no such warning; decision
-    /// 89621 lists them. The message names the
+    /// its edge is too narrow for it, also where a hole or a slot takes more than half of its contact there or a step
+    /// in the part cuts it short at the edge's end; past a concave edge, as at a wall or a pocket's floor, it isn't built (decisions 89621, 89622 and 89624).
+    /// Edges, faces and modes that aren't judged have no such warning; decision 89621 lists them. The message names the
     /// edges, for a chamfer also the face and from where to where it runs out, and its <see cref="DiagnosticValue.Limit"/> is the largest size that keeps the face (past both, both faces), where
     /// that's known: where a face's far edge doesn't run along the edge, the least width found is said instead.
     /// </summary>
@@ -157,7 +157,8 @@ public static class FilletDiagnostics
     /// <summary>
     /// ChFi3d couldn't build the chamfer, and Kerf's own construction, which carries the chamfer faces on until they meet
     /// (or builds a rolling-ball chamfer from its fillet), spent its work budget before it finished (decision 3697):
-    /// <c>fillet.work-limit-reached</c>, its values <c>steps</c> (taken) and <c>work-limit</c> (the budget, in steps). The
+    /// <c>fillet.work-limit-reached</c>, its values <c>steps</c> (taken, or what one long search for where two
+    /// edges meet was worth, decision 95857) and <c>work-limit</c> (the budget, in steps). The
     /// message names the budget and <see cref="ChamferOptions.WorkLimitScale"/>, which raises it. ChFi3d's own failure follows
     /// it among the diagnostics. It replaces <c>fillet.timed-out</c>: there is no time limit (decision 3695).
     /// </summary>

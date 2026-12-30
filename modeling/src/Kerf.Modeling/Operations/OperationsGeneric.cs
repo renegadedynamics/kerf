@@ -664,6 +664,11 @@ public static partial class Operations
     /// the larger of 1e-6 mm and 1e-9 of the faces' size), any surface. The solid is turned outward, its volume positive. <see cref="Sew"/> makes an open sheet of
     /// faces; <see cref="Openings"/> finds what keeps faces from closing.
     /// </summary>
+    /// <remarks>
+    /// Faces that cross one another are refused where a crossing is found, also one that lies wholly inside both faces. A narrow
+    /// one can be missed (decision 95359), and one no deeper than the faces' own edges and corners state is warned of. Faces
+    /// that had to be sewn a second time, with edges fitted closer, are enclosed only where they are proved not to cross.
+    /// </remarks>
     /// <param name="surfaces">The faces, or shapes holding them.</param>
     /// <param name="options">The sewing tolerance; <see cref="EncloseOptions.Default"/> if null.</param>
     /// <returns>
@@ -673,7 +678,8 @@ public static partial class Operations
     /// one <see cref="ModelingDiagnostics.EncloseOpening"/> for each opening, its loop and largest gap;
     /// <see cref="ModelingDiagnostics.EncloseNotManifold"/> where an edge is on more than two faces;
     /// <see cref="ModelingDiagnostics.EncloseInvalid"/> where sewing left a face out, made more than one shell, or the solid
-    /// isn't valid; <see cref="ModelingDiagnostics.EncloseSelfIntersects"/> where faces cross away from their shared edges;
+    /// isn't valid; <see cref="ModelingDiagnostics.EncloseSelfIntersects"/> where faces cross away from their shared edges (within what
+    /// those state, the warning <see cref="DiagnosticCode.FacesCross"/> instead);
     /// <see cref="ModelingDiagnostics.EncloseNoVolume"/> where they enclose none;
     /// <see cref="ModelingDiagnostics.NoFaces"/> where no faces were given.
     /// </returns>
@@ -693,7 +699,12 @@ public static partial class Operations
         if (faces.Count == 0)
             throw Failures.NoFaces("enclose", given.Select(g => g.AsShape()));
         double tolerance = Sewing.Tolerance(asked, faces, state: true);
-        var sewing = Sewing.Sew(faces, tolerance, checkResult: true, "enclose");
+        return Sewing.Sew(faces, tolerance, checkResult: true, "enclose", sewing => Enclosed(faces, sewing, tolerance));
+    }
+
+    // The one solid that the sewn faces bound, or why they don't
+    private static Part Enclosed(List<Face> faces, Sewing.Sewn sewing, double tolerance)
+    {
         var sewn = sewing.Shape;
         // Each edge's uses: once on each face it bounds, twice on a face it is a seam of
         var uses = sewing.FacesOf.ToDictionary(u => u.Key, u => u.Value.Count, ShapeComparer.Same);
@@ -733,7 +744,7 @@ public static partial class Operations
         if (!report.IsValid)
             throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.EncloseInvalid, "The solid the faces enclose isn't valid; the kernel's check follows.")
                 .WithShapes([solid]), report.ToDiagnostic("The solid the faces enclose")]);
-        var boxes = CheckCrossings(solid);
+        var boxes = CheckCrossings(solid, tolerance);
         var volume = Failures.Get(solid.IntegrateVolume(), () => "enclose");
         if (volume < 0)
         {
@@ -768,9 +779,14 @@ public static partial class Operations
     // The solid's faces checked for crossing one another (decision 3317): the kernel's validity check doesn't look, and a
     // solid whose faces cross has the wrong volume. Each pair of faces whose boxes meet is sectioned; what the section finds
     // away from the edges and vertices the two share is a crossing. The faces' boxes are returned
-    private static List<(BoundingBox? Box, bool Known)> CheckCrossings(Solid solid)
+    private static List<(BoundingBox? Box, bool Known)> CheckCrossings(Solid solid, double tolerance)
     {
+        Exception? unproved = null;
         var faces = solid.SubShapes<Face>().ToList();
+        // Made ready once each, as they are wanted; none where a face can't be followed
+        var sampled = new Dictionary<int, FacesCross.Sampled?>();
+        FacesCross.Sampled? Sampled(int k) => sampled.TryGetValue(k, out var had) ? had : sampled[k] = FacesCross.Sampled.Of(faces[k]);
+        var overlaps = new List<Diagnostic>();
         var boxes = faces.Select(f => (Box: f.Bounds().TryGetValue(out var b) ? b : (BoundingBox?)null, Known: f.CheckedBounds().IsKnown)).ToList();
         for (int i = 0; i < faces.Count; i++)
             for (int j = i + 1; j < faces.Count; j++)
@@ -798,10 +814,18 @@ public static partial class Operations
                     if (again.IsSuccess)
                         section = again;
                 }
+                // The kernel's section can fail with the faces in one order and not in the other: asked the other way round, a crossing it
+                // finds counts as any, but that it finds none counts only with the proof that there is none, for these two faces here and for
+                // the whole solid below (decision 95358)
+                bool turned = !section.IsSuccess;
+                var failed = section;
+                if (turned)
+                    section = Kerf.Booleans.BooleanOperations.Section([faces[j]], [faces[i]]);
                 if (!section.TryGetValue(out var cut))
-                    throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.EncloseInvalid, string.Create(CultureInfo.InvariantCulture,
+                    throw Unchecked();
+                Exception Unchecked() => Failures.Failed([Diagnostic.Error(ModelingDiagnostics.EncloseInvalid, string.Create(CultureInfo.InvariantCulture,
                         $"The faces couldn't be checked for crossing one another: the kernel's section of faces {i + 1} and {j + 1} of the solid failed, its diagnostics following."))
-                        .WithShapes([faces[i], faces[j]]), .. section.Diagnostics]);
+                        .WithShapes([faces[i], faces[j]]), .. failed.Diagnostics]);
                 Point3D? crossing = null;
                 foreach (var edge in cut.Shape.SubShapes<Edge>())
                 {
@@ -830,7 +854,31 @@ public static partial class Operations
                     throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.EncloseSelfIntersects, string.Create(CultureInfo.InvariantCulture,
                         $"The faces cross one another: two of them meet at {Formatting.Point(at)}, away from the edges they share, so the solid would pass through itself (the validity check passes it, but its volume is wrong). Patch or trim the faces so that they meet only at their edges."))
                         .WithShapes([faces[i], faces[j]])]);
+                // The section can miss a crossing and still say that it succeeded, so it is looked for on the faces themselves: one past what
+                // the two faces state is refused, one past the tolerance asked and within that is said (decision 95359). Two planes meet in a line
+                if (!(faces[i].GeometryKind == GeometryKind.Plane && faces[j].GeometryKind == GeometryKind.Plane)
+                    && Sampled(i) is { } one && Sampled(j) is { } two && FacesCross.Deepest(one, two, tolerance) is { } found)
+                {
+                    double stated = Math.Max(one.Loosest, tolerance) + Math.Max(two.Loosest, tolerance);
+                    if (found.Depth > stated)
+                        throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.EncloseSelfIntersects, string.Create(CultureInfo.InvariantCulture,
+                            $"The faces cross one another: two of them meet at {Formatting.Point(found.At)}, away from the edges they share, and go {found.Depth:G3} mm past each other, so the solid would pass through itself (the validity check passes it, but its volume is wrong). Patch or trim the faces so that they meet only at their edges."))
+                            .WithShapes([faces[i], faces[j]]).WithValue("depth", found.Depth)]);
+                    overlaps.Add(Diagnostic.Warning(DiagnosticCode.FacesCross, string.Create(CultureInfo.InvariantCulture,
+                        $"Two faces pass through each other near {Formatting.Point(found.At)}, by {found.Depth:G3} mm: more than the tolerance of {tolerance:G3} mm asked, but no more than the {stated:G3} mm that their edges and corners state, so the solid is built."))
+                        .WithShapes([faces[i], faces[j]]).WithValue("depth", found.Depth));
+                }
+                if (turned && !FacesApart.AreProved(faces[i], faces[j], tolerance))
+                    throw Unchecked();
+                if (turned)
+                    unproved ??= Unchecked();
             }
+        // Built only because of a section turned round, it is held to what a part of the sewing's second try is: every two faces proved clear
+        // of each other, and none to fold or go through itself. The sections of the others could have missed a crossing
+        if (unproved is not null && !(FacesApart.AreProved(solid, tolerance, out _, out _) && FacesApart.AreUnfolded(solid, tolerance)))
+            throw unproved;
+        foreach (var overlap in overlaps)
+            WarningLog.Raise(overlap);
         return boxes;
     }
 
@@ -919,7 +967,7 @@ public static partial class Operations
     // Only where every error is that it wasn't built, or came out broken: what can turn on the last digits of the coordinates, as the
     // kernel's own frame for fillets has it (LocalFrame.AccuracyFailure). A refusal of what was asked, or of what was built for a reason a
     // check found (it reaches a feature, crosses itself, is off its distance), is the answer: the same check far off, where coordinates have
-    // fewer digits, could miss it
+    // fewer digits, could miss it. A work limit spent says how the coordinates fell, not what the part is (decision 95857)
     private static bool MayBuildInPlace(ModelingException failure) => failure.Diagnostics.All(d => !d.IsError || NotBuilt.Contains(d.Code));
 
     private static readonly HashSet<DiagnosticCode> NotBuilt =
@@ -927,7 +975,7 @@ public static partial class Operations
         ModelingDiagnostics.ChamferFailed, DiagnosticCode.InvalidResult, DiagnosticCode.NotConverged, DiagnosticCode.EngineFault,
         Kerf.Fillets.FilletDiagnostics.Failed, Kerf.Fillets.FilletDiagnostics.InterruptedByFault, Kerf.Fillets.FilletDiagnostics.WalkingFailed,
         Kerf.Fillets.FilletDiagnostics.NoStartingSolution, Kerf.Fillets.FilletDiagnostics.ConnectionError, Kerf.Fillets.FilletDiagnostics.TangencyError,
-        Kerf.Fillets.FilletDiagnostics.TwistedSurface, Kerf.Fillets.FilletDiagnostics.NoFace,
+        Kerf.Fillets.FilletDiagnostics.TwistedSurface, Kerf.Fillets.FilletDiagnostics.NoFace, Kerf.Fillets.FilletDiagnostics.WorkLimitReached,
     ];
 
     [NearOrigin]

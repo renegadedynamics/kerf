@@ -25,6 +25,10 @@ internal partial class EdgeEdge
     // Pieces this many tolerances apart are joined when they're merged
     private const double Joined = 20;
 
+    // What a construction with a work budget is told: how many pairs this intersection has looked at, every 256 past ByBoxesAlone (decision 95857);
+    // null where none runs
+    internal static readonly AsyncLocal<Action<int>?> Counted = new();
+
     // How many pairs of ranges this intersection has looked at
     private int _pairs;
 
@@ -41,6 +45,10 @@ internal partial class EdgeEdge
     {
         if ((_pairs & 255) == 0)
         {
+            if (_pairs > ByBoxesAlone)
+            {
+                Counted.Value?.Invoke(_pairs);
+            }
             Cancellation.ThrowIfRequested();
         }
         if (++_pairs <= ByBoxesAlone)

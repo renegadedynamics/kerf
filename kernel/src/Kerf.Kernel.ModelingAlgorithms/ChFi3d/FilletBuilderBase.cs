@@ -308,21 +308,7 @@ internal abstract partial class FilletBuilderBase
                 _walked.Clear();
             }
 
-            // Kerf (decisions 1119, 1136; unit 10H5): the result (or the partial result) holds new TShapes for the
-            // caller's sub-shapes the computation changed, the caller's own for the rest
-            if (overlay is not null)
-            {
-                if (_done && !_shapeResult.IsDefault)
-                {
-                    _shapeResult = overlay.Finish(_shapeResult);
-                    _finished = overlay;
-                }
-                else if (_hasresult && !_badShape.IsDefault)
-                {
-                    _badShape = overlay.Finish(_badShape);
-                    _finished = overlay;
-                }
-            }
+            FinishIn(overlay);
         }
 
         void Core()
@@ -331,9 +317,36 @@ internal abstract partial class FilletBuilderBase
             {
                 ComputeCore();
             }
-            catch (Exception exception) when (_missedMitres.Count > 0 && Refusal.IsFailure(exception))
+            catch (Exception exception) when (Refusal.IsFailure(exception))
             {
-                RefuseMissedMitres(); // Kerf (decision 95901)
+                // Kerf (decisions 95901 and 95904)
+                if (_missedMitres.Count > 0)
+                {
+                    RefuseMissedMitres();
+                }
+                else if (!RefuseOpenEnds())
+                {
+                    throw;
+                }
+            }
+        }
+    }
+
+    // Kerf (decisions 1119, 1136; unit 10H5): the result (or the partial result) holds new TShapes for the
+    // caller's sub-shapes the computation changed, the caller's own for the rest
+    private void FinishIn(WorkingOverlay? overlay)
+    {
+        if (overlay is not null)
+        {
+            if (_done && !_shapeResult.IsDefault)
+            {
+                _shapeResult = overlay.Finish(_shapeResult);
+                _finished = overlay;
+            }
+            else if (_hasresult && !_badShape.IsDefault)
+            {
+                _badShape = overlay.Finish(_badShape);
+                _finished = overlay;
             }
         }
     }

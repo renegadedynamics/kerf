@@ -188,7 +188,7 @@ public class InFrameTests
             "ModelRevolveOptions: BothDirections, Clean, SecondAngle",
             "ModelRibOptions: BothDirections, Depth, ExtendEnds",
             "ModelFilletOptions: Section, TightCorners, Tolerance",
-            "ChamferOptions: CheckResult, Mode, TightCorners, Tolerance, WorkLimitScale",
+            "ChamferOptions: CheckResult, Mode, NarrowFaces, TightCorners, Tolerance, WorkLimitScale",
             "BooleanOptions: ApproximateSection, CheckInsideOutInputs, CheckResult, CoincidentFaces, FuzzyTolerance, Parallel, ParallelVolumes, SectionCurvesOnFaces, Simplify, UseOrientedBoxes",
         ], [Of(typeof(ModelExtrudeOptions)), Of(typeof(ThinWall)), Of(typeof(ModelOffsetOptions)), Of(typeof(ModelRevolveOptions)), Of(typeof(ModelRibOptions)),
             Of(typeof(ModelFilletOptions)), Of(typeof(Kerf.Fillets.ChamferOptions)), Of(typeof(BooleanOptions))]);
@@ -802,6 +802,38 @@ public class InFrameTests
         Assert.Equal(12, made.Value.Faces().Count);
     }
 
+    // Near the origin, at (16, 16, 16), the fuse of its faces looks for where two edges side by side meet for minutes, which its work budget now
+    // stops (decision 95857); a part of the budget here, to be quick
+    [Fact]
+    public void A_chamfer_whose_work_is_spent_near_the_origin_is_made_where_the_part_is()
+    {
+        // A limit no other test has, as the trace hears them all
+        const int limit = 1_013;
+        var budgets = new System.Collections.Concurrent.ConcurrentQueue<(bool Spent, long Steps, long Reported)>();
+        void Heard(ChamferMeet.Budget budget)
+        {
+            if (budget.Limit == limit)
+                budgets.Enqueue((budget.Spent, budget.Steps, budget.Reported));
+        }
+        var part = At(170e3, 170e3, 170e3) * Loft([new Rectangle(30, 20), At(0, 0, 25) * (Sketch)new Circle(8)]).Value.Part;
+        Result<Part> made;
+        ChamferMeet.s_budgetTrace += Heard;
+        try
+        {
+            made = Chamfer(part, TopEdges(part, 170e3 + 25), 3, new ChamferOptions { WorkLimitScale = limit / 100_000.0 });
+        }
+        finally
+        {
+            ChamferMeet.s_budgetTrace -= Heard;
+        }
+        // Spent by one search, whose worth is what the failure says
+        Assert.True(budgets.TryPeek(out var first) && first.Spent && first.Steps < limit && first.Reported > limit, $"{budgets.Count} constructions, {first}");
+        Assert.True(made.IsSuccess, made.Error?.ToString());
+        Assert.Equal([ModelingDiagnostics.ToleranceApplied], made.Diagnostics.Select(d => d.Code));
+        Assert.True(made.Value.IsValid);
+        Assert.Equal(9441.44533, made.Value.Volume, 1e-3);
+    }
+
     [Fact]
     public void A_chamfer_that_fails_in_both_places_is_refused_as_near_the_origin()
     {
@@ -852,7 +884,7 @@ public class InFrameTests
     [Fact]
     public void A_chamfer_no_place_would_change_is_not_tried_twice()
     {
-        foreach (var code in new[] { FilletDiagnostics.TooLarge, FilletDiagnostics.WorkLimitReached, FilletDiagnostics.ReachesFeature, FilletDiagnostics.TangentEnd,
+        foreach (var code in new[] { FilletDiagnostics.TooLarge, FilletDiagnostics.ReachesFeature, FilletDiagnostics.TangentEnd,
                                      FilletDiagnostics.SelfIntersecting, FilletDiagnostics.OffDistance, FilletDiagnostics.OffRound, FilletDiagnostics.NotRounded })
         {
             var (made, again) = Tried(() => Failures.Expected(ModelingDiagnostics.ChamferFailed, "near", [Diagnostic.Error(code, "why")]), null);
@@ -861,7 +893,7 @@ public class InFrameTests
         }
         foreach (var code in new[] { ModelingDiagnostics.ForeignSelection, ModelingDiagnostics.NoSolution })
             Assert.Equal(0, Tried(() => Failures.Expected(code, "near"), null).Again);
-        foreach (var code in new[] { FilletDiagnostics.Failed, DiagnosticCode.InvalidResult })
+        foreach (var code in new[] { FilletDiagnostics.Failed, DiagnosticCode.InvalidResult, FilletDiagnostics.WorkLimitReached })
             Assert.Equal(1, Tried(() => Failures.Expected(ModelingDiagnostics.ChamferFailed, "near", [Diagnostic.Error(code, "why")]), null).Again);
         Assert.Throws<OperationCanceledException>(() => Tried(() => new OperationCanceledException(), null));
         Assert.Throws<ArgumentException>(() => Tried(() => new ArgumentException("near"), null));

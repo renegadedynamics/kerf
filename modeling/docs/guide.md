@@ -1002,6 +1002,33 @@ Result<Patch> dome = Patch.Make([rim2], new PatchOptions { TangentTo = [side] })
   cross one another, `modeling.enclose-self-intersects`, the two faces its shapes; a solid with no volume,
   `modeling.enclose-no-volume`; a face given twice, and anything else that doesn't make one valid solid,
   `modeling.enclose-invalid`, with the reason. A closed surface of one face, a sphere or a torus, encloses its solid too.
+- **Faces that go through one another** are refused by `Enclose`, `modeling.enclose-self-intersects`, also where the crossing
+  touches no edge of either: two arched patches whose middles go past each other, or a bump in a floor that goes out through a wall.
+  The value `depth` estimates how far, and can be far off where a face bends sharply; a crossing found by the faces' section has
+  none. If the depth is more than the tolerance asked but no more than the two faces' loosest edges and corners state together, the
+  part is built with the warning `kerf.faces-cross`, the depth and the two faces in it.
+- **A crossing can still go unsaid:** one that lies within about 0.1% of the face's width of a side the two faces share (0.3 mm on a
+  face 300 wide), or further in where the two are steep to each other there; or one narrower than about a thirtieth of the face's
+  length, beside such a side too. Two were built without a word: a lid that goes 0.1 mm through the floor over 4.2 × 10.4 mm, beside
+  a side they share of a 400 × 300 face; and a 40 × 30 × 10 box under a lid with 24 small bumps in a row towards a wall, 1.65 mm
+  apart, one of them 0.3 mm out through it (at 1 mm it was refused). Whether such a crossing is found can depend on how the part is
+  turned: the same lid can be built as drawn and refused turned. `Enclose` doesn't look for a face that goes through itself or folds
+  over in its own plane, or for two that lie on each other, either. A box whose floor folds so can be refused,
+  `modeling.enclose-invalid`, or built with no word of the fold: it can turn on the last digits, so on the system and on where the
+  box stands. And `Sew` looks for no crossing at all. To look for one yourself:
+  - **First, `Section` of the part by a plane through the place where the faces come nearest.** It gives two faces where the part is in
+    one piece there, and one face where they are held a little clear. A plane beside the crossing shows nothing.
+  - **The distance between the two faces** (`a.Distance(b)`), if they share no edge or corner: 0, but for rounding, where they touch or
+    cross, and the gap where they are clear.
+  - **The volume,** beside one worked out for the shape you meant, by a formula or another program. It shows a deep crossing only: a
+    floor 0.3 mm through the wall of a 400 × 300 × 100 part is off by less than one part in a million. `Volume` beside the mesh's volume
+    shows nothing, as both count the crossing alike.
+  - `Validate` passes these parts, and `Intersect` and `BooleanOperations.Section` of the two faces find no crossing.
+- **Faces that had to be sewn a second time,** with edges fitted closer, are the exception: `Enclose` and `Sew` then give a result only
+  where every two faces are proved not to go through one another, and no face to fold or go through itself. Faces that share an edge or
+  a corner can still overlap by up to twice the sewing tolerance. Where there is no proof, the failure is the first sewing's, `modeling.sew-inconsistent`.
+  Parts with faces that share a curved edge lying in no plane, with offset surfaces, with a surface turned round an axis from a
+  spline, or with a face that runs on past the end of its spline's knots, always keep that refusal. 0.13.1 closed some of the last kind.
 
 ### Sewing: openings, gaps and quilts
 
@@ -1058,6 +1085,11 @@ Wire rimOfSlot = TangentChain(slot, slot.Edges().Where(e => e.GeometryKind == Ge
   anything within it of that edge as touching it, and **features smaller than about ten times the raised tolerance near
   that edge may be lost by later Booleans** (a notch of 0.04 cut at an edge raised to 0.0656 vanishes; the Boolean
   warns `boolean.loose-input`). Sew with the smallest tolerance that closes your gaps.
+  A corner can also keep a tolerance past the one asked, though the edges there lie within it: corners of about 1e-5 were
+  seen at the default 1e-6. This holds for any sewing, not only one whose edges were fitted closer (`SewOptions.RefitEdges`).
+  Where `Enclose`, `Sew` or `Openings` had to sew the faces a second time, with edges fitted closer, the same warning says
+  so, with the loosest corner's tolerance and the one asked (`corner-tolerance`, `asked`). Otherwise no warning need say so:
+  read the vertices' `Tolerance` where it matters.
 
   ```csharp
   // A wall whose top has a bump of 0.05, sewn at 0.1 to a flat top: the edge keeps the bump, 0.05 off the top's plane
@@ -1897,7 +1929,35 @@ a curvature round has many more triangles than one of a circular round. Its
 `Assurance` states how far the round is from its section (`FigureReference.Section`), measured on the face as built, and the kernel's
 `fillet.round-measured` how far its curvature is from the faces' where they join.
 
-**A fillet or chamfer wider than a face beside its edge** runs past that face's end: on a straight edge between flat
+**A chamfer needs room on both faces beside its edge, all along the edge.** Where a face is too narrow for it anywhere, `Chamfer` refuses it
+(`fillet.too-large`), saying which face, from where to where along the edge it runs out, and the most that fits, as `limit`, where a length just under it builds.
+Where that is the depth of the pocket the edge goes round, the message says "a little under 4 (the pocket's depth)": at the depth itself the pocket's wall is used up to a line. A top 8 wide
+at one end and 2 at the other takes a chamfer of 2. The face is judged along the edge itself, so a corner cut off at the edge's end makes no
+difference. An acute corner has room up to its point, and one that is broken has it too where the side beyond the break turns away from the edge by 45° or
+more, while a sharper corner, broken, has run out. Where the chamfer's line leaves the face and comes back, as at a hole, the lengths
+off the face are added up: more than half of the line between the edge's two ends, and the face has run out; otherwise the chamfer is cut through the hole as
+below. A hole at the edge's end counts the same way, and so does a hole or a slot that opens through the side there, but one that opens round a corner, through two sides or through a
+curved side, or at the end of an arc, may be refused, however short: 0.13.1 built some of these, as at the foot of
+half a post flush with a plate's end, and `Continue` (below) builds most of them. If a hole opens wholly past the edge's end, a tip of the face it cuts off there isn't chamfered. Where the edge goes on smoothly, as round a rounded corner, a hole inside
+the face counts against the whole run, but beside a straight edge it counts by the half of that edge's own line, so a tray's thin wall is held to its width whether the corners are rounded or not. Two chamfers that face each other across a face have run it out where they would cross. Inside edges, as at the foot of a boss, are refused in the same way:
+round a boss of radius 8 on a bar 17 wide, whose land beside the boss is 0.5 wide, 2 is refused, with the limit 0.5. To build past a face's end anyway, at an outside or an inside edge, ask for it:
+
+```csharp
+using Kerf.Fillets;   // ChamferOptions, NarrowFaceChamfer
+Part bar = new Box(30, 4, 12);
+Edge top = bar.Edges().ParallelTo(Axis3D.XAxis).GroupBy(Axis3D.ZAxis).Last()[0];
+Result<Part> refused = Chamfer(bar, [top], 6);                       // 6 on a top 4 wide: refused, limit 4
+Result<Part> past = Chamfer(bar, [top], 6, options: new ChamferOptions { NarrowFaces = NarrowFaceChamfer.Continue });   // 960, with fillet.past-face-end
+```
+
+With `Continue` the chamfer is its own plane as if the face went on, cut where the part is. Where the face ends at a concave edge
+within the chamfer's reach, as a pocket's wall at its floor or a top against a wall, an outside edge's chamfer is refused either way (an inside edge's, as round a
+post's foot beside a pocket's wall, goes on over what stands there), and so is one that would take the whole of the
+part's end or open a closed space inside the part. Kerf doesn't judge the room along an edge
+that is neither straight nor circular, on a face that isn't flat, cylindrical or conical, past a seam where the face carries on smoothly as another, or for `ChamferMode`s other than `ByDistances`: such a chamfer may
+still be built past a face's end.
+
+**A fillet wider than a face beside its edge**, or a chamfer told to go on, runs past that face's end: on a straight edge between flat
 faces, where the face ends at an edge that turns away, it's the edge's round as if the face went on, cut where the part
 is, with the warning `fillet.past-face-end` (its `limit` the width that keeps the face). Past the ends of both faces at
 the same place along the edge it's the same, as if both went on, the warning saying it runs past both (a fillet there was
@@ -1906,12 +1966,10 @@ their ends only at different places is past one at each. Past one or both, one t
 section beside the corner at an end of the edge (the part's end) is refused. A notch under the round, a hole or one with a shelf or floor left in it, is the round less the notch, with
 no warning unless the round cuts into the notch's floor (`fillet.through-wall`), and refused where something stands
 proud of the faces there. A pocket whose near wall runs along the edge counts as the face's end: `fillet.past-face-end`,
-its limit the wall's distance from the edge. In 0.15.0 the default
-will change: the face's far edge will stay where it is, and today's way, where it moves in, will be an option. A wall wide enough at one end of the edge only
+its limit the wall's distance from the edge, and for a chamfer `fillet.through-wall` too, as it opens the wall. (A chamfer is refused for a pocket only where the
+pocket takes more than half of its line, as above.) For a fillet the default
+will change in 0.15.0: the face's far edge will stay where it is, and today's way, where it moves in, will be an option. A wall wide enough at one end of the edge only
 (2 to 6 wide, radius 4, say) is rounded rightly all along, but without the warning.
-A chamfer has the warning wherever a face beside its edge is too narrow for it anywhere along the edge, saying where.
-Kerf doesn't judge the room along an edge that is neither straight nor circular, on a face that isn't flat, cylindrical or conical, past a seam where a
-face carries on smoothly as another, for `ChamferMode`s other than `ByDistances`, or with `CheckResult` off: such a chamfer may be built past a face's end without a word.
 
 **A chamfer that opens a hidden space says so**, with `fillet.through-wall`: a closed cavity it breaks into or leaves no wall
 to, a slit or pocket that leans under it, or the arm of a T slot, whose walls hide it from both faces beside the edge. An upright slit,
@@ -2069,6 +2127,14 @@ A corner of three edges keeps the same rule, but for three rounds whose radii di
 another. What can't be built so (a convex edge with a concave one, every edge among curved faces) is filled with a
 smooth patch that is only near the round, with the warning `fillet.corner-patched`: it names the corner, and its values
 `off` and `radius` say how far off the patch is. Radii less than 1e-7 apart count as one.
+
+**Where two rounds meet at a corner of three edges that Kerf can't build exactly,** as at the root of a lofted post on a
+tilted slab, the corner is filled with such a patch too, if it is within a tenth of the radius of the round, and the
+result has the same warning. Further off the fillet fails, saying which corner and how far. A smaller radius helps only
+where the faces there curve or a round runs past a face's end: between flat faces the patch is off by the same share of
+any radius. An extruded post on a flat slab has the exact corner. Such a patch can fold slightly near its tip, where the
+upright edge meets it: over up to about 4% of its area, as in 0.13.1. It stays as near the round there as the warning
+says, but its normals turn over, which a mesh or a shaded view of it can show.
 
 **Where an outside edge and an inside one end at one corner,** as a bracket's inner corner and the front edge of one of
 its flats, and another edge there is left sharp, the outside edge is blended first and the inside one over it, as two
