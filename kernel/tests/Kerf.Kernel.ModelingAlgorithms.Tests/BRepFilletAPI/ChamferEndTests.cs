@@ -450,6 +450,30 @@ public class ChamferEndTests
     }
 
     /// <summary>
+    /// A boss whose centre is inside the bar's end, over a step whose side starts where its foot ends: the bar's own end is hidden in the boss there, and the
+    /// chamfer runs on to the step's side, which is what its edge ends at (decision 87805). Checked by its volume over all the floor there is.
+    /// </summary>
+    [Theory]
+    [InlineData(8, 1.8, 0.5, 3, 2, false, 170, 3.7441)]
+    [InlineData(3, 2.3, 0, 20, 0, true, 270, 1.5849)]
+    public void A_foot_over_half_way_round_runs_on_to_the_steps_side_it_ends_at_without_a_warning(double radius, double at, double inBy, double outBy, double slopes, bool through, double seam, double expected)
+    {
+        double x = 40 + (radius * Math.Cos(at)), y = radius + inBy, end = y + Math.Sqrt((radius * radius) - ((40 - x) * (40 - x))), turn = seam * Math.PI / 180;
+        Shape Box(double x0, double y0, double z0, double x1, double y1, double z1) => Solid.Box(new Point3D(x0, y0, z0), new Point3D(x1, y1, z1)).Value.Shape;
+        Shape step = Face.FromWire(Wire.Polygon([new Point3D(-20, end, 0), new(40 + outBy, end, 0), new(40 + outBy + (slopes * 12), end + 12, 0), new(-20, end + 12, 0)], closed: true).Value, planarOnly: true)
+            .Value.Extrude(new Vector3D(0, 0, 10)).Value.Shape;
+        double from = through ? 0 : 8;
+        Shape boss = Shared(Solid.Cylinder(radius, 16 - from, new Frame3D(new Point3D(x, y, from), Direction3D.UnitZ, new Direction3D(Math.Cos(turn), Math.Sin(turn), 0))).Value.Shape, Box(-20, 0, 0, 90, 70, 16));
+        Shape body = Fused(Fused(Box(-20, 0, 0, 40, end, 10), step), boss);
+        Edge[] foot = [.. body.AllEdges().Where(e => e.AllVertices() is { Length: 2 } ends && ends.All(v => Math.Abs(v.Point.Z - 10) < 1e-6) && new EdgeCurveAdaptor(e) is var c
+                                                     && c.GetType() == CurveKind.Circle && Math.Abs(c.Circle().Origin.Z - 10) < 1e-6 && c.Value((c.FirstParameter() + c.LastParameter()) / 2).X < 40)];
+        Assert.Equal(2, foot.Length);
+        Result<ShapeWithHistory<Shape>> made = body.Chamfer(foot, 0.5);
+        Assert.Equal(expected, Changed(body, made), 3e-4 * expected);
+        Assert.DoesNotContain(made.Diagnostics, static d => d.Code == FilletDiagnostics.PastEdgeEnd);
+    }
+
+    /// <summary>
     /// The foot of a post, 299 degrees round, that ends at the flat of another post cut off beside it: the chamfer goes 2.6 degrees further round to meet the
     /// flat, which isn't past the foot's end (decision 87805).
     /// </summary>
@@ -494,6 +518,56 @@ public class ChamferEndTests
         Result<ShapeWithHistory<Shape>> made = rounded ? body.Fillet([foot], size) : body.Chamfer([foot], size);
         Assert.True(Changed(body, made) > 0);
         Assert.Single(made.Diagnostics, static d => d.Code == FilletDiagnostics.PastEdgeEnd);
+    }
+
+    /// <summary>
+    /// A boss flush with a bar's end and its leaning side, whose foot comes to that side at a tangent: the end is closed there with a fitted patch many times
+    /// too large, that cuts into the bar below the floor, and says so (decision 87807). With the side upright, or leaning out, there is no patch and it's right.
+    /// </summary>
+    [Theory]
+    [InlineData(8, 0.3, 0.2, 20, 1, false, 11.8903)]
+    [InlineData(8, 0.3, 0.2, 20, 2, false, 47.5905)]
+    [InlineData(8, 0, 0.2, 3, 0.5, false, 2.9893)]
+    [InlineData(8, 0, 0.2, 0, 1.5, false, 26.5501)]
+    [InlineData(3, 0.3, 0.2, 3, 0.5, false, 1.1133)]
+    [InlineData(8, 0, 0.05, 0, 0.5, false, 3.0080)]
+    [InlineData(8, 0, 0.2, 3, 0.5, true, 2.9893)]
+    [InlineData(8, 0, 0, 3, 1, false, 11.9905)]
+    [InlineData(8, 0, 0, 0, 2, true, 48.0555)]
+    public void A_foot_tangent_to_a_leaning_side_says_its_end_cuts_into_the_part(double radius, double endLeans, double sideLeans, double step, double length, bool mirrored, double right)
+    {
+        Shape Prism(Vector3D along, params Point3D[] outline) => Face.FromWire(Wire.Polygon(outline, closed: true).Value, planarOnly: true).Value.Extrude(along).Value.Shape;
+        double End(double z) => 40 + (endLeans * (z - 10));
+        double Side(double z) => sideLeans * (z - 10);
+        Shape Outline(double top) => Shared(
+            Prism(new Vector3D(0, 110, 0), new Point3D(-20, -40, 0), new Point3D(End(0), -40, 0), new Point3D(End(top), -40, top), new Point3D(-20, -40, top)),
+            Prism(new Vector3D(120, 0, 0), new Point3D(-21, Side(0), 0), new Point3D(-21, 70, 0), new Point3D(-21, 70, top), new Point3D(-21, Side(top), top)));
+        double far = 2 * radius;
+        Shape bar = Shared(Outline(10), Solid.Box(new Point3D(-20, -9, 0), new Point3D(90, step > 0 ? far : far + 9, 10)).Value.Shape);
+        if (step > 0)
+        {
+            bar = Fused(bar, Solid.Box(new Point3D(-20, far, 0), new Point3D(40 + step, far + 12, 10)).Value.Shape);
+        }
+        Shape body = Fused(bar, Shared(Solid.Cylinder(radius, 16, new Frame3D(new Point3D(40, radius, 0), Direction3D.UnitZ, Direction3D.UnitY)).Value.Shape, Outline(16)));
+        if (mirrored)
+        {
+            body = body.Transformed(Transform3D.Mirror(new Frame3D(new Point3D(0, 3, 0), Direction3D.UnitY, Direction3D.UnitX))).Value.Shape;
+        }
+        Edge foot = body.AllEdges().Single(e => e.AllVertices() is { Length: 2 } ends && ends.All(v => Math.Abs(v.Point.Z - 10) < 1e-6) && new EdgeCurveAdaptor(e) is var c
+                                                && c.GetType() == CurveKind.Circle && Math.Abs(c.Circle().Origin.Z - 10) < 1e-6);
+        Result<ShapeWithHistory<Shape>> made = body.Chamfer([foot], length);
+        double added = Changed(body, made);
+        if (sideLeans > 0)
+        {
+            Assert.True(Math.Abs(added - right) > 1e-3 * right);
+            Diagnostic said = Assert.Single(made.Diagnostics, static d => d.Code == FilletDiagnostics.PastEdgeEnd);
+            Assert.Contains("cuts into the part", said.Message);
+        }
+        else
+        {
+            Assert.Equal(right, added, 1e-4 * right);
+            Assert.DoesNotContain(made.Diagnostics, static d => d.Code == FilletDiagnostics.PastEdgeEnd);
+        }
     }
 
     /// <summary>
