@@ -366,6 +366,33 @@ public class ChamferEndTests
         }
     }
 
+    /// <summary>
+    /// A post thinner than the chamfer's line on the front runs on, over a corner of a slab whose end slopes out: that line ends past the post's
+    /// far side, so outside its cylinder again, and the chamfer still stops where the line first comes to the post.
+    /// </summary>
+    [Theory]
+    [InlineData(1, 45, 2, 0.7, 1.1)]
+    [InlineData(2, 60, 1, 1.1, 1.5)]
+    [InlineData(3, 60, 2, 2, 2)]
+    [InlineData(3, 60, 2, 2, 3)]
+    [InlineData(5, 65, 2, 2, 3)]
+    public void A_post_the_chamfers_line_runs_right_through_stops_it(double radius, double turn, double slope, double on, double down)
+    {
+        double cx = 40 + (radius * Math.Cos(turn * Math.PI / 180)), cy = radius * Math.Sin(turn * Math.PI / 180);
+        Shape post = Solid.Cylinder(radius, 8, new Frame3D(new Point3D(cx, cy, 10), Direction3D.UnitZ)).Value.Shape;
+        Shape body = Fused(AlongY(0, 30, (0, 0), (40 + (10 * slope), 0), (40, 10), (0, 10)), post);
+        Edge edge = EdgeAt(body, new Point3D(0, 0, 10), new Point3D(40, 0, 10));
+        Face top = body.AllFaces().Single(f => f.AllEdges().Any(e => e.IsSame(edge)) && f.AllVertices().All(v => Math.Abs(v.Point.Z - 10) < 1e-6));
+        double expected = 0;
+        const int N = 2000;
+        for (int i = 0; i < N; i++)
+        {
+            double y = on * (i + 0.5) / N; // each line along the edge ends where it comes to the post's cylinder
+            expected += on / N * down * (1 - (y / on)) * (cx - Math.Sqrt((radius * radius) - ((y - cy) * (y - cy))));
+        }
+        Assert.Equal(-expected, Changed(body, body.Chamfer([EdgeChamfer.Distances(edge, on, down, top)])), 2e-3);
+    }
+
     [Fact]
     public void What_the_chamfer_was_made_of_is_in_its_history()
     {
