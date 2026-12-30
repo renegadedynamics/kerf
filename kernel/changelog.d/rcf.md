@@ -58,3 +58,11 @@
 - **Fixed: an edge given twice to `Fillet` is warned of** as when given once (decision 88717).
 - **Results change: a fillet at the foot of a round boss with a wall nearer than its radius is refused** (`fillet.off-round`, decision 88718). It was
   7% too small beside one wall, 13% between two, valid and without a warning: 69.996 for 75.569 at radius 3, half a unit from the wall.
+
+### Fixed: the root of a twisted blade, and failures without a reason (lane RCF)
+
+- **Fixed: fillets along the root of a loft whose strips meet at a corner that hardly turns build again** (GitHub issue 275, decision 95901).
+  They built in 0.13.1 and were refused in the previews of 0.14.0. The corner is filled with a patch that is held to the rolling ball, and the
+  result has the warning `fillet.corner-patched` with how far off it is: about 0.0001 of the radius on the blade reported.
+- **Fixed: a fillet or chamfer that fails at a corner says which corner and why** (decision 95902). The message could be
+  "on 0 of 8 edges (error: )", or name a seam that had nothing to do with it.

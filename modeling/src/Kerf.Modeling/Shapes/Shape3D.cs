@@ -143,8 +143,8 @@ public static partial class Shape3DExtensions
                                                 : chamfered.TryGetInvalid(out _) ? ""
                                                 // At an angle on a face that isn't a plane, a smaller length isn't known to help: OCCT's AddDA
                                                 // builds some lengths and not smaller ones (OPS-A review, B1)
-                                                : angle is not null ? $"The chamfer with a length of {Formatting.Number(length)} at {Formatting.Number(angle.Value.Degrees)}° failed."
-                                                : $"The chamfer with a length of {Formatting.Number(length)} failed; try a smaller length."),
+                                                : angle is not null ? $"The chamfer with a length of {Formatting.Number(length)} at {Formatting.Number(angle.Value.Degrees)}° failed.{Shape3DExtensions.KernelReason(chamfered.Diagnostics)}"
+                                                : $"The chamfer with a length of {Formatting.Number(length)} failed; try a smaller length.{Shape3DExtensions.KernelReason(chamfered.Diagnostics)}"),
                                             chamfered);
                 var result = Shape3DExtensions.Make3DResult(built.Shape);
                 return result.MadeBy(ModelHistory.FromAlgorithm(built.History, [self.AsShape()], result).KeepingMakers());
@@ -261,7 +261,9 @@ public static partial class Shape3DExtensions
                         // A corner it could only fill wrongly: which, how far off and what to try (kernel decision 87301)
                         : filleted.Diagnostics.FirstOrDefault(d => d.IsError && d.Code == FilletDiagnostics.Failed && d.TryGetValue("radius", out _))?.Message is { } corner ? corner
                         : $"The fillet with {sized}{details} failed; try a smaller radius, "
-                          + "or FindMaximumFilletRadius to find the largest that works.";
+                          + "or FindMaximumFilletRadius to find the largest that works."
+                          // Which edges says why; where none are known, or the kernel knows more, its own reason (kernel decision 95902)
+                          + (details.Length > 0 && filleted.Error!.Shapes.Any(s => s.Type == ShapeKind.Edge) ? "" : Shape3DExtensions.KernelReason(filleted.Diagnostics));
                     const string advice = "Try a smaller radius, or FindMaximumFilletRadius to find the largest that works.";
                     if (filleted.TryGetInvalid(out var invalid))
                         // A result that isn't valid is described from its own report; one the kernel failed for a reason of its own (its
@@ -810,6 +812,10 @@ public static partial class Shape3DExtensions
     private static string? TooLargeMessage(System.Collections.Immutable.ImmutableArray<Diagnostic> diagnostics) =>
         diagnostics.FirstOrDefault(d => d.Code == FilletDiagnostics.TooLarge)?.Message;
 
+    /// <summary>What the kernel says of a failed fillet or chamfer, to follow a sentence; empty where it says nothing.</summary>
+    private static string KernelReason(System.Collections.Immutable.ImmutableArray<Diagnostic> diagnostics) =>
+        diagnostics.FirstOrDefault(d => d.IsError && d.Message.Length > 0)?.Message is { } reason ? $" {reason}" : "";
+
     /// <summary>
     /// The faulty contours of a failed fillet, in terms of the caller's selected edges: the kernel reports each faulty contour
     /// after its first error, with the contour's status as its code and the contour's edges.
@@ -826,14 +832,17 @@ public static partial class Shape3DExtensions
                 "fillet.no-starting-solution" => "no starting solution",
                 "fillet.twisted-surface" => "twisted surface",
                 "fillet.too-large" => "too large",
-                _ => "error",
+                _ => "no surface could be made",
             };
+            // A failure that names no edge isn't a contour's
+            if (!contour.Shapes.Any(s => s.Type == ShapeKind.Edge))
+                continue;
             if (!faulty.TryGetValue(reason, out var set))
             {
                 faulty[reason] = set = new(ShapeComparer<Edge>.Same);
                 order.Add(reason);
             }
-            foreach (var edge in contour.Shapes)
+            foreach (var edge in contour.Shapes.Where(s => s.Type == ShapeKind.Edge))
                 set.Add((Edge)edge);
         }
         if (faulty.Count == 0)

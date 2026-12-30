@@ -341,6 +341,7 @@ internal abstract partial class FilletBuilderBase
         DsDataStructure dStr = _ds.ChangeDS();
         _done = true;
         _hasresult = false;
+        _missedMitres.Clear();
 
         // filling of myVDatatMap
         NCollection_List<Stripe>.Iterator itel = new();

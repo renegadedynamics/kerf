@@ -37,6 +37,11 @@ internal partial class FilletBuilderBase
     /// </summary>
     private const double ManyEdgePatchOffBall = 0.01;
 
+    /// <summary>
+    /// The same where the corner should be the mitre: a patch never is one, and between faces that turn little it measures nearer than it is (decision 87309).
+    /// </summary>
+    private const double PatchForMitre = 1e-4;
+
     private readonly List<PatchedCorner> _patchesOff = [];
 
     // Corners where two rounds meet round an edge that turns the other way and the mitre OCCT wants there wasn't found (decision 87311)
@@ -71,8 +76,13 @@ internal partial class FilletBuilderBase
 
     private List<Edge> EdgesAt(Vertex corner) => Distinct<Edge>(_veMap[corner], static s => ShapeCasts.Edge(s));
 
-    // A mitre that couldn't be found is refused (decision 86502), as a patch in its place stands off both rounds. But not round an edge that
-    // turns the other way: there the ball turns on that edge, the mitre isn't its skin and the patch can be, which is checked at the end
+    // Corners of three edges whose mitre wasn't found, filled with a patch that isn't kept unless the ball vouches for it (decision 95901)
+    private readonly List<Vertex> _missedMitres = [];
+
+    // A mitre that couldn't be found (decision 86502) mostly leaves a patch that stands off both rounds, but not always: where the third edge
+    // hardly turns, as between two strips of a loft, patch and mitre are one but for what the ball can't tell; and round an edge that turns the
+    // other way the ball turns on that edge, and the mitre isn't its skin (decision 87311). So a corner of three edges is filled and the patch
+    // checked at the end, and refused with its reason where it is off. Others are refused here
     private protected bool RefuseMissedMitre(int index)
     {
         if (!_miterFailed)
@@ -80,12 +90,16 @@ internal partial class FilletBuilderBase
             return false;
         }
         Vertex corner = _vDataMap.FindKey(index);
-        if (ChFi3d_NumberOfSharpEdges(corner, _veMap, _efMap) != 3 || EdgesAlike(corner))
+        if (ChFi3d_NumberOfSharpEdges(corner, _veMap, _efMap) != 3)
         {
             return true;
         }
         _miterFailed = false;
-        _patchedPivots.Add(corner);
+        _missedMitres.Add(corner);
+        if (!EdgesAlike(corner))
+        {
+            _patchedPivots.Add(corner);
+        }
         return false;
     }
 
@@ -110,8 +124,13 @@ internal partial class FilletBuilderBase
         for (int j = 1; j <= _vDataMap.Extent(); j++)
         {
             Vertex corner = _vDataMap.FindKey(j);
+            bool missed = _missedMitres.Exists(m => m.IsSame(corner));
             if (!_eviMap.ContainsKey(corner))
             {
+                if (missed)
+                {
+                    Refuse(corner, 3, _vDataMap[j].Extent(), double.PositiveInfinity, double.NaN); // filled with nothing of its own
+                }
                 continue;
             }
             int sharp = ChFi3d_NumberOfSharpEdges(corner, _veMap, _efMap);
@@ -139,6 +158,10 @@ internal partial class FilletBuilderBase
             }
             if (!rounds)
             {
+                if (missed)
+                {
+                    Refuse(corner, sharp, _vDataMap[j].Extent(), double.PositiveInfinity, double.NaN); // no ball to hold it to
+                }
                 continue;
             }
             List<Face> around = Distinct<Face>(_vfMap[corner], s => ShapeCasts.Face(s));
@@ -147,13 +170,15 @@ internal partial class FilletBuilderBase
                 continue; // one round runs on past the faces' ends, where a free-form face says nothing of where the ball would rest
             }
             double worst = 0.0;
+            bool asked = false;
             foreach (int surface in _eviMap[corner])
             {
                 foreach (Shape made in _coup.NewFaces(surface))
                 {
+                    asked = true;
                     // The feet found by stepping from the corner, which costs next to nothing; the kernel's own distance has the last word
                     Face patch = ShapeCasts.Face(made);
-                    if (OffTheBall(patch, corner, around, radii, false) > PatchOffBall)
+                    if (OffTheBall(patch, corner, around, radii, false) > (missed ? PatchForMitre : PatchOffBall))
                     {
                         worst = Math.Max(worst, OffTheBall(patch, corner, around, radii, true));
                     }
@@ -161,12 +186,18 @@ internal partial class FilletBuilderBase
             }
             // Where one round alone ends and the solid is broken as well, the checks on the result find that and say more: a round past
             // the ends of both faces is proved and warned of there, or refused as too large
+            if (missed && !asked)
+            {
+                worst = double.PositiveInfinity;
+            }
             if (worst > PatchOffBall && (_vDataMap[j].Extent() == 2 || new Analyzer(_shapeResult).IsValid()))
             {
-                _patchesOff.Add(new PatchedCorner(corner, sharp, _vDataMap[j].Extent(), worst * radii.Min(), radii.Min(), true));
-                _badvertices.Append(corner);
-                _hasresult = false;
-                _done = false;
+                Refuse(corner, sharp, _vDataMap[j].Extent(), worst * radii.Min(), radii.Min());
+            }
+            else if (missed && worst > PatchForMitre && !_patchedPivots.Exists(p => p.IsSame(corner)))
+            {
+                // A patch in the mitre's place is said to be there however near it measures, as at a corner of more edges (decision 87309)
+                _patchesOff.Add(new PatchedCorner(corner, sharp, _vDataMap[j].Extent(), worst * radii.Min(), radii.Min(), false));
             }
         }
 
@@ -180,6 +211,14 @@ internal partial class FilletBuilderBase
             {
                 NoteManyEdgePatch(corner, _vDataMap[j], edges.Count);
             }
+        }
+
+        void Refuse(Vertex corner, int sharp, int rounds, double off, double radius)
+        {
+            _patchesOff.Add(new PatchedCorner(corner, sharp, rounds, off, radius, true));
+            _badvertices.Append(corner);
+            _hasresult = false;
+            _done = false;
         }
     }
 
@@ -219,7 +258,7 @@ internal partial class FilletBuilderBase
         // corner should be the mitre, which a patch never is, so that one in its place is said to be there however near it measures: between
         // faces that turn little, a patch 0.05 of the radius off measured under 0.01 (decision 87309)
         bool ball = rounded.Count >= sharp && radii.Max() - radii.Min() < Tolerances.Linear;
-        double passed = ball || rounded.Count < 2 ? ManyEdgePatchOffBall : 1e-4;
+        double passed = ball || rounded.Count < 2 ? ManyEdgePatchOffBall : PatchForMitre;
         if (rounded.Count > 2 && ball)
         {
             List<Edge> sharps = Distinct<Edge>(_veMap[corner], static s => ShapeCasts.Edge(s)).FindAll(e => !rounded.Exists(r => r.IsSame(e)));

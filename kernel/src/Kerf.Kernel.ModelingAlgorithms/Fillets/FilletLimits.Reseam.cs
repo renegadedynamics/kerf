@@ -169,7 +169,10 @@ internal static partial class FilletLimits
 
     /// <summary>Whether an edge asked for ends on a face's seam, where the face's surface closes on itself: where ChFi3d fails (OCCT
     /// #26655), and what the failure says if the seam couldn't be moved.</summary>
-    public static bool EndsOnSeam(Shape shape, IReadOnlyList<Edge> asked)
+    /// <param name="shape">The shape.</param>
+    /// <param name="asked">The edges asked for.</param>
+    /// <param name="only">Where given, only an end that is one of these counts: the corners it failed at.</param>
+    public static bool EndsOnSeam(Shape shape, IReadOnlyList<Edge> asked, IReadOnlyList<Shape>? only = null)
     {
         var ends = new HashSet<Shape>(ShapeHasher.Instance);
         foreach (Edge one in asked)
@@ -182,7 +185,10 @@ internal static partial class FilletLimits
             }
             foreach (Vertex vertex in own)
             {
-                ends.Add(vertex);
+                if (only is null || only.Any(o => !o.IsDefault && o.IsSame(vertex)))
+                {
+                    ends.Add(vertex);
+                }
             }
         }
         foreach (Face face in shape.AllFaces())
