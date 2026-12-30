@@ -93,8 +93,9 @@ internal static partial class FilletLimits
     private static bool AtFoot(Neighbours neighbours, (Point3D At, Edge One, Edge Other) pair) => IsConcave(neighbours, pair.One) && IsConcave(neighbours, pair.Other);
 
     /// <summary>A warning for each re-entrant corner that ChFi3d mitred along edges straight but held as splines: along lines it is refused or
-    /// built by Kerf (decision 2559), but these have always been built, so they are, and said (decision 87311).</summary>
-    public static ImmutableArray<Diagnostic> MitredPivots(Shape shape, EdgeFillet[] specs, IReadOnlyList<Vertex> patched)
+    /// built by Kerf (decision 2559), but these have always been built, so they are, and said (decision 87311). Not where the corner is filled with a
+    /// patch, which <paramref name="patched"/> or <paramref name="said"/>, the warnings so far, tells of: it isn't mitred there.</summary>
+    public static ImmutableArray<Diagnostic> MitredPivots(Shape shape, EdgeFillet[] specs, IReadOnlyList<Vertex> patched, ImmutableArray<Diagnostic> said)
     {
         if (specs.Length < 2 || specs.All(static s => new EdgeCurveAdaptor(s.Edge).GetType() == CurveKind.Line))
         {
@@ -104,7 +105,8 @@ internal static partial class FilletLimits
         foreach ((Point3D p, Edge one, Edge other) in ReentrantPairs(shape, specs, asSplines: true))
         {
             Vertex[] shared = [.. one.AllVertices().Where(v => other.AllVertices().Any(w => w.IsSame(v)))];
-            if (shared.Length == 0 || patched.Any(v => v.IsSame(shared[0])))
+            if (shared.Length == 0 || patched.Any(v => v.IsSame(shared[0]))
+                || (!said.IsDefault && said.Any(d => d.Code == FilletDiagnostics.CornerPatched && !d.Shapes.IsDefaultOrEmpty && d.Shapes[0].IsSame(shared[0]))))
             {
                 continue;
             }

@@ -70,6 +70,7 @@ internal sealed class DistanceShapeShape
     private readonly NCollection_Array1<Box> _bf2 = new();
     private bool _isMultiThread;
     private bool _solidsWithin; // Kerf: see SetSolidsWithin
+    private DistanceWork? _kept; // Kerf: see KeepS2
 
     /// <summary>OSD_ThreadPool::DefaultPool()->NbThreads(): one thread per logical processor.</summary>
     private static int ThreadCount => OsdParallel.LogicalProcessorCount;
@@ -314,8 +315,8 @@ internal sealed class DistanceShapeShape
         public double Eps;
         public double StartDist;
 
-        // Kerf (decision 3072): what this computation's pairs share, dropped with the functor
-        public readonly DistanceWork Work = new();
+        // Kerf (decision 3072): what this computation's pairs share, dropped with the functor unless kept (KeepS2)
+        public readonly DistanceWork Work;
 
         // Kerf (decision 3072, review 1's F1): the face of a vertex–face pair, whose extremas the pairs share; null otherwise
         private Face? PairFace(in BRepExtrema_CheckPair pair)
@@ -353,8 +354,9 @@ internal sealed class DistanceShapeShape
         }
 
         public DistanceFunctor(NCollection_Array1<NCollection_Array1<BRepExtrema_CheckPair>> arrayOfArrays,
-                               ProgressRange range)
+                               DistanceWork? kept, ProgressRange range)
         {
+            Work = kept ?? new DistanceWork();
             ArrayOfArrays = arrayOfArrays;
             Solution = new ThreadSolution(ArrayOfArrays.Length());
             Scope = new ProgressScope(range, "Shapes distances calculating", arrayOfArrays.Length());
@@ -629,7 +631,7 @@ internal sealed class DistanceShapeShape
                 }
             }
         }
-        var functor = new DistanceFunctor(arrayOfArray, twinScope.Next(0.85));
+        var functor = new DistanceFunctor(arrayOfArray, _kept, twinScope.Next(0.85));
         functor.Map1 = map1;
         functor.Map2 = map2;
         functor.LBox1 = lBox1;
@@ -802,7 +804,21 @@ internal sealed class DistanceShapeShape
     {
         _shape2 = shape2;
         _isInitS2 = false;
+        _kept = null;
         Decomposition(shape2, _mapV2, _mapE2, _mapF2);
+    }
+
+    /// <summary>
+    /// Kerf (decision 95903): keeps what a computation works out of the second shape's faces alone (<see cref="DistanceWork"/>), until another is loaded, for one
+    /// asked from many first shapes in turn. The answers are the same.
+    /// </summary>
+    public void KeepS2()
+    {
+        _kept = new DistanceWork();
+        for (int i = 0; i < _mapF2.Count; i++)
+        {
+            _kept.Expect(ShapeCasts.Face(_mapF2[i])); // one more than will come, so that none is the last
+        }
     }
 
     //=================================================================================================

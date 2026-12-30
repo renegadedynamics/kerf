@@ -224,7 +224,7 @@ public static partial class OffsetOperations
         {
             return Refused("the rounds beside the moved faces, taken off to move them, can't be told apart to be put back each on its own edge", lost);
         }
-        Result<ShapeWithHistory<Shape>> rounded = movedSharp.Shape.Fillet(again, FilletOptions.Default, progress, cancellationToken);
+        Result<ShapeWithHistory<Shape>> rounded = movedSharp.Shape.Fillet(again, new FilletOptions { IsWithin = true }, progress, cancellationToken);
         if (!rounded.TryGetValue(out ShapeWithHistory<Shape>? done))
         {
             Diagnostic inner = rounded.Error!;

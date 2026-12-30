@@ -19,9 +19,9 @@ internal static class PatchedCorners
     public static ImmutableArray<Diagnostic> Warnings(MakeFillet fillet, EdgeFillet[] specs) =>
         [.. fillet.InternalBuilder().PatchesOffTheBall.Where(static c => !c.Refused).Select(c => Warning(c, specs))];
 
-    /// <summary>The reasons ChFi3d's fillet was refused for a corner, or none.</summary>
+    /// <summary>The reasons ChFi3d's fillet was refused for a corner, or none; those near enough to have been kept but for the others last (decision 95903).</summary>
     public static ImmutableArray<Diagnostic> Reasons(MakeFillet fillet, Shape shape, EdgeFillet[] specs) =>
-        [.. fillet.InternalBuilder().PatchesOffTheBall.Where(static c => c.Refused).Select(c => Reason(c, shape, specs))];
+        [.. fillet.InternalBuilder().PatchesOffTheBall.Where(static c => c.Refused).OrderBy(static c => c.Near).Select(c => Reason(c, shape, specs))];
 
     /// <summary>The corners of two rounds ChFi3d's fillet was refused for.</summary>
     public static Vertex[] Refused(MakeFillet fillet) =>
@@ -62,7 +62,8 @@ internal static class PatchedCorners
         Told(corner, specs, Diagnostic.Warning(FilletDiagnostics.CornerPatched,
             $"The fillet's corner at {At(corner)}, where {corner.SharpEdges} edges meet and {(corner.Rounds == 1 ? "one of them is" : $"{corner.Rounds} of them are")} rounded, "
             + $"isn't held to the radius: it is filled with a smooth patch, which is about {Off(corner)} off what a ball rolling along the edges leaves. "
-            + "Its volume and distances are out by as much there; the rounds along the edges are right."));
+            + "Its volume and distances are out by as much there; the rounds along the edges are right."
+            + (corner.SharpEdges == 3 ? " Near its tip the patch can fold slightly, over up to about 4% of its area." : "")));
 
     private static Diagnostic Reason(PatchedCorner corner, Shape shape, EdgeFillet[] specs)
     {
@@ -71,9 +72,9 @@ internal static class PatchedCorners
             : $"where two of them meet at a corner{(FilletLimits.MeetAtDifferentAngles(shape, AtCorner(corner, specs)) ? " at different angles" : "")}";
         return Told(corner, specs, Diagnostic.Error(FilletDiagnostics.Failed,
             $"The fillet{size} on {(specs.Length == 1 ? "this edge" : $"these {specs.Length} edges")} is {(specs.Length == 1 ? "wrong where it ends at a corner" : $"wrong {where}")}, at {At(corner)}: "
-            + (double.IsFinite(corner.Off) ? $"the patch that fills the corner is about {Off(corner)} off what a ball rolling along the edges leaves, "
-                                          : "the two rounds' meeting wasn't found, and the patch in its place couldn't be shown to be what a ball rolling along the edges leaves, ")
-            + "and this case can't be built yet: try a smaller radius."));
+            + (double.IsFinite(corner.Off) ? $"the patch that fills the corner is about {Off(corner)} off what a ball rolling along the edges leaves, and this case can't be built yet. "
+                                            + "A smaller radius helps only where the faces there curve or a round runs past a face's end: elsewhere the patch is off by the same share of any radius."
+                                          : "the two rounds' meeting wasn't found, and the patch in its place couldn't be shown to be what a ball rolling along the edges leaves, and this case can't be built yet. A smaller radius may help.")));
     }
 
     // The edges at the corner, the figures as values for a program
