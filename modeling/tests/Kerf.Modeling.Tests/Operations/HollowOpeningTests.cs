@@ -470,4 +470,38 @@ public class HollowOpeningTests
             Assert.DoesNotContain("internal fault", made.Error.Message, StringComparison.Ordinal);
         }
     }
+
+    // Kernel decision 89308: the strip is said first and the refusal keeps its own code, by which no repair of what was made is tried
+    [Theory]
+    [InlineData(false, 2)]
+    [InlineData(true, 6.5)]
+    public void A_hollow_refused_for_a_strip_too_keeps_its_own_code(bool bored, double t)
+    {
+        Part part = bored
+            ? Block(-23.25, -23.25, 0, 23.25, 23.25, 23) - Placement.Translation(0, 0, 18.25) * new Cylinder(8, 2.5) - Placement.Translation(0, 0, 21.5) * new Cylinder(4, 5)
+            : Block(0, 0, 0, 80, 60, 30) + Block(35, 25, 29, 45, 35, 30.5);
+        var made = Hollow(part, -t, new ModelOffsetOptions { Openings = [Flat(part, 'z', bored ? 17 : 30, 1)] });
+        Assert.False(made.IsSuccess);
+        Assert.Contains("wall is left beneath the opened face", made.Error!.Message, StringComparison.Ordinal);
+        Assert.Equal(bored ? OffsetDiagnostics.FaceLeftOut : OffsetDiagnostics.NotConnectedShell, made.Error.Code);
+        Assert.False(made.TryGetInvalid(out _));
+    }
+
+    // The wall of a hollow round grows from its centre, so its radius is no limit: refused, it isn't said to be one, and the kernel's own error is among the diagnostics.
+    // A round that stands out is still named, with the most that fits
+    [Fact]
+    public void Only_a_round_that_stands_out_is_given_as_the_limit()
+    {
+        Part bored = Block(-31, -21.75, 0, 31, 21.75, 24.5) - Placement.Translation(0, 0, 19) * new Cylinder(4, 4) - Placement.Translation(0, 0, 23) * new Cylinder(2.5, 4);
+        var made = Hollow(bored, -4.2, new ModelOffsetOptions { Join = JoinKind.Intersection });
+        Assert.Equal(ModelingDiagnostics.OffsetFailed, made.Error!.Code);
+        Assert.Contains(made.Diagnostics, static d => d.Code == OffsetDiagnostics.Failed);
+        Assert.DoesNotContain(made.Diagnostics, static d => d.Code == OffsetDiagnostics.TooLarge);
+
+        Assert.Null(Shape3DExtensions.PastACentre(bored.Shape, -4.2));
+        Diagnostic? past = Shape3DExtensions.PastACentre(new Cylinder(5, 40).Shape, -6);
+        Assert.Equal(OffsetDiagnostics.TooLarge, past?.Code);
+        Assert.True(past!.TryGetValue(DiagnosticValue.Limit, out double most));
+        Assert.Equal(5, most, 9);
+    }
 }
