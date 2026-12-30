@@ -278,6 +278,67 @@ public class FilletOverlapTests
 
     // The face falls away towards the edge, tangent to the flat: the ball rolls onto the flat and reaches further there than on the face
     // it started on
+    // Behind the inside corner of an L or a T, every top edge and the upright rounded: the round follows the upright's arc, so a hole is in the square two
+    // sharp walls would mitre in and yet clear of it. Right figures from the layers of the round, less the hole's columns
+    [Theory]
+    [InlineData(false, "dimple", 2.1, 2.0, 5156.656096)]
+    [InlineData(false, "hole", 2.1, 2.0, 5148.858663)]
+    [InlineData(false, "pocket", 1.5, 1.0, 5210.691998)]
+    [InlineData(true, "dimple", 2.1, 2.0, 4536.141624)]
+    [InlineData(true, "hole", 2.1, 2.0, 4528.344191)]
+    [InlineData(true, "pocket", 1.5, 1.0, 4582.950698)]
+    public void A_hole_behind_an_inside_corner_that_the_rounds_do_not_reach_is_left_alone(bool tee, string hole, double gap, double radius, double volume)
+    {
+        double x = tee ? 5 : 4, size = hole switch { "dimple" => 0.3, "hole" => 0.5, _ => 0.35 }, off = (gap + size) / Math.Sqrt(2);
+        Part tool = hole switch
+        {
+            "dimple" => Boss(x - off, 3 - off, 9.8, size, 2),
+            "hole" => Boss(x - off, 3 - off, -1, size, 12),
+            _ => Block(x - off - size, 3 - off - size, 9, x - off + size, 3 - off + size, 12),
+        };
+        Part Round(Part part) => Fillet(part, Rounded(part), radius).Value;
+        Part made = Round(CornerWith(tee, tool));
+        Assert.True(made.IsValid);
+        Assert.Equal(volume, made.Volume, 1e-5);
+    }
+
+    // How far a hole's near side is from each wall's line, for a round of 2: in the mitre's square and clear, within the radius of the corner, or past the
+    // square. Then uprights of a radius of their own
+    [Theory]
+    [InlineData(1.4, 1.4, 2.0)]
+    [InlineData(1.5, 1.9, 2.0)]
+    [InlineData(0.5, 1.9, 2.0)]
+    [InlineData(1.01, 1.01, 2.0)]
+    [InlineData(0.4, 0.8, 2.0)]
+    [InlineData(1.9, 1.9, 2.0)]
+    [InlineData(1.4, 1.4, 1.0)]
+    [InlineData(0.4, 0.8, 1.0)]
+    [InlineData(1.4, 1.4, 3.0)]
+    public void A_hole_near_an_inside_corner_is_cut_as_deep_as_without_the_rounds(double fromOne, double fromOther, double upright)
+    {
+        Part tool = Boss(4 - fromOne - 0.5, 3 - fromOther - 0.5, -1, 0.5, 12), sharp = CornerWith(false, tool), whole = CornerWith(false, Block(50, 50, 0, 51, 51, 1));
+        Part Round(Part part) => Fillet(part, Rounded(part).Select(e => new EdgeFillet(e, Math.Abs(e.PositionAt(0).Z - e.PositionAt(1).Z) > 1 ? upright : 2))).Value;
+        Part made = Round(sharp);
+        Assert.True(made.IsValid);
+        Assert.Equal((Round(whole) - tool).Volume, made.Volume, 1e-5);
+    }
+
+    private static Part CornerWith(bool tee, Part tool)
+    {
+        Part part = tee ? Block(-15, -10, 0, 15, 10, 10) - Block(5, 3, -5, 17, 11, 15) - Block(-17, 3, -5, -5, 11, 15) : Block(-15, -10, 0, 15, 10, 10) - Block(4, 3, -5, 16, 11, 15);
+        return part - tool;
+    }
+
+    // The straight edges of the top's outline, and the inside uprights
+    private static Edge[] Rounded(Part part)
+    {
+        Edge[] lines = [.. part.Edges().Where(static e => e.GeometryKind == GeometryKind.Line)];
+        bool On(Edge e, Func<Point3D, bool> on) => on(e.PositionAt(0)) && on(e.PositionAt(1));
+        bool Is(double a, double b) => Math.Abs(a - b) < 1e-6;
+        return [.. lines.Where(e => On(e, p => Is(p.Z, 10)) && (On(e, static p => p.Y > 3 - 1e-6) || On(e, p => Is(Math.Abs(p.X), 15)) || On(e, p => Is(p.Y, -10)))),
+                .. lines.Where(e => On(e, p => Is(p.Y, 3) && Math.Abs(p.X) < 6) && !Is(e.PositionAt(0).Z, e.PositionAt(1).Z))];
+    }
+
     [Fact]
     public void A_round_that_rolls_down_onto_a_flat_reaches_as_far_as_it_does_on_the_flat()
     {

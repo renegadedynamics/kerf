@@ -37,6 +37,49 @@ public class CurvatureFilletTests
         Assert.ThrowsAny<ArgumentOutOfRangeException>(() => new ModelFilletOptions { Section = (FilletSection)5 });
     }
 
+    /// <summary>
+    /// Both options reach the kernel by every way of asking: near the origin, placed and drawn far off, by edges, by each edge's own radius, and by the part's own methods. A part whose corners
+    /// are tighter than the radius is refused with a message that takes both; without <see cref="TightCorners"/> it would say another thing, and without the section it would be built.
+    /// </summary>
+    [Theory]
+    [InlineData("by the origin")]
+    [InlineData("placed far off")]
+    [InlineData("drawn far off")]
+    public void Both_options_arrive_by_every_way(string where)
+    {
+        var both = Curved with { TightCorners = TightCorners.Collapse };
+        Part block = Block();
+        Part body = Fillet(block, block.Edges().ParallelTo(Axis3D.ZAxis), 1.7).Value;
+        var far = Placement.Translation(1e6, -2e6, 0);
+        body = where switch
+        {
+            "placed far off" => far * body,
+            "drawn far off" => new Part(Kerf.Construction.ShapeTransforms.Transformed(body.Shape, far.Transform, copyGeometry: true).Value.Shape),
+            _ => body,
+        };
+        Edge[] end = [.. body.Edges().GroupBy(Axis3D.ZAxis).Last()];
+        Result<Part>[] asked =
+        [
+            Fillet(body, end, 3, both),
+            Fillet(body, end.Select(static e => new EdgeFillet(e, 3)), both),
+            Failures.Try(() => body.Fillet(end, 3, both)),
+            Failures.Try(() => body.Fillet(end.Select(static e => new EdgeFillet(e, 3)), both)),
+        ];
+        foreach (var made in asked)
+        {
+            Assert.True(made.IsFailure);
+            Assert.Contains("isn't made together with FilletSection.Curvature", made.Error!.Message, StringComparison.Ordinal);
+            Assert.Contains("TightCorners.Collapse", made.Error.Message, StringComparison.Ordinal);
+        }
+        // A law is refused with this section before any corner is looked at
+        Assert.Contains("varies", Fillet(body, end, RadiusLaw.Linear(1, 3), both).Error!.Message, StringComparison.Ordinal);
+        Assert.True(Fillet(body, end, 3, both with { Section = FilletSection.Circular }).IsSuccess);
+        // Each option stays when the other or the fit is set
+        Assert.Equal((FilletSection.Curvature, TightCorners.Collapse), (both with { Tolerance = 1e-4 }) is var o ? (o.Section, o.TightCorners) : default);
+        var kernel = both.KernelFor(body.Shape, 3);
+        Assert.Equal((FilletSection.Curvature, TightCorners.Collapse), (kernel.Section, kernel.TightCorners));
+    }
+
     [Fact]
     public void A_refusal_says_why_first()
     {

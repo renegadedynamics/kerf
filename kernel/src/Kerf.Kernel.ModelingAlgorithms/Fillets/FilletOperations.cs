@@ -213,7 +213,8 @@ public sealed record FilletTolerances
 /// <summary>How a 3D fillet is built (OCCT's <c>BRepFilletAPI_MakeFillet</c>).</summary>
 public sealed record FilletOptions
 {
-    /// <summary>Check the result, and fail with <c>kerf.invalid-result</c>, carrying it, if it isn't valid: true by default.</summary>
+    /// <summary>Check the result, and fail with <c>kerf.invalid-result</c>, carrying it, if it isn't valid: true by default.
+    /// <see cref="Kerf.Fillets.TightCorners.Collapse"/> is applied, and checks what it makes, whatever this says.</summary>
     public bool CheckResult { get; init; } = true;
 
     /// <summary>The defaults: rational fillets, C1 inside.</summary>
@@ -224,7 +225,8 @@ public sealed record FilletOptions
 
     /// <summary>The curve of the round's section: the ball's arc (the default), or one that leaves each face with that face's own curvature
     /// (<see cref="FilletSection.Curvature"/>), on the edges it is built on. The radius is the rolling ball's with either: it sets the lines where the round
-    /// meets the faces, not the curvature section's own radius.</summary>
+    /// meets the faces, not the curvature section's own radius. With <see cref="TightCorners"/> set to collapse, a corner tighter than the radius is refused for a
+    /// curvature-continuous section, naming both; where no corner is, that option changes nothing.</summary>
     /// <exception cref="ArgumentOutOfRangeException">Set to a value that is neither.</exception>
     public FilletSection Section
     {
@@ -249,6 +251,13 @@ public sealed record FilletOptions
     /// tolerance and radius allow: false by default. A round whose radius varies by a law is always measured, whatever this says.
     /// </summary>
     public bool MeasureRounds { get; init; }
+
+    /// <summary>What to do where the edges run round a convex arc of a planar face, its wall square to it, whose radius is less than the
+    /// fillet's: refuse (the default), saying the most that fits, or collapse the corner: the arc is used up, and the rounds of the walls
+    /// beside it are carried on until they meet (docs/fillet-corners.md). Where no corner is tight it changes nothing. As with a chamfer's,
+    /// collapsing is applied whatever <see cref="CheckResult"/> says. It is made with the circular <see cref="Section"/> only: with
+    /// <see cref="FilletSection.Curvature"/> such a corner is refused, naming both.</summary>
+    public TightCorners TightCorners { get; init; } = TightCorners.Refuse;
 
     // Whether a corner of a convex and a concave edge with another left sharp is left to ChFi3d's patch: a step of one built in turn (decision 95102)
     internal bool KeepsMixedPatches { get; init; }
@@ -731,13 +740,22 @@ public static class FilletOperations
                     // Where a contour bends in a plane beside it, past where the ball's contact there closes to a point no fillet fits
                     // (decision 2974): refused before ChFi3d, which built valid solids that were wrong. Each contour by its own radius;
                     // within the band above its limit, the limit, where ChFi3d is right (it was wrong at the band's edge)
-                    if (options.CheckResult && FilletLimits.FilletBends(solid, fillet) is { Count: > 0 } bends)
+                    bool collapses = options.TightCorners == TightCorners.Collapse;
+                    if ((options.CheckResult || collapses) && FilletLimits.FilletBends(solid, fillet) is { Count: > 0 } bends)
                     {
                         if (FilletLimits.JudgeBends(bends, fillet, specs, laws.Laws.Chains, out EdgeFillet[] taken) is { } bent)
                         {
-                            return new EngineOutcome(false, static () => default, Failure: bent, MoreFailures: [bent]);
+                            // Past a tight corner, where asked for (decision 95201): built, or refused saying why it can't be. Its faces are
+                            // exact, and no ball's over the corner: there is nothing to measure
+                            if (collapses)
+                            {
+                                laws.Built = null;
+                                return FilletLimits.CollapseTightFillets(solid, specs, fillet, bent);
+                            }
+                            Diagnostic refusal = FilletLimits.SayingCollapse(bent, solid, specs, fillet);
+                            return new EngineOutcome(false, static () => default, Failure: refusal, MoreFailures: [refusal]);
                         }
-                        if (taken != specs)
+                        if (taken != specs && options.CheckResult)
                         {
                             specs = taken;
                             fillet = laws.Built = Contours(specs);
@@ -1259,6 +1277,7 @@ public static class FilletOperations
         /// </summary>
         /// <returns>The bound, or null; an approximation kept past its tolerance on the way is the result's warning (decision
         /// 2797). Before 0.11 such an approximation threw (decision 3008).</returns>
+        /// <remarks>It's for the default options: <see cref="TightCorners.Collapse"/> builds past a corner's radius.</remarks>
         public Result<SizeBound?> FilletRadiusBound(IEnumerable<Edge> edges) =>
             ExpectedFailures.Run((shape, edges), static a => a.shape.FilletRadiusBoundOrThrow(a.edges));
 
@@ -1420,8 +1439,11 @@ public static class FilletOperations
                 (held, otherwise) = Made();
             }
             using Cancellation.Scope last = Cancellation.Enter(Cancellation.Effective(cancellationToken));
-            Result<ShapeWithHistory<Shape>> result = otherwise is not { } refusal ? held : options.IsStep ? refusal : ByRegion(refusal);
+            // In a step, only where it was built and runs on past its edge's end: the region stops it at the wall there (decisions 89606 and 95105)
+            Result<ShapeWithHistory<Shape>> result = otherwise is not { } asked ? held : !options.IsStep ? ByRegion(asked)
+                : asked.IsSuccess && Region(given) is { IsSuccess: true } stopped ? stopped : asked;
             result = room is null ? result : FilletLimits.Warned(result, room, inTurn);
+            result = options.CheckResult && !options.IsStep ? FilletLimits.SayingOpened(solid, given, options.Mode, result) : result;
             return options.CheckResult ? FilletLimits.SaysRunsOn(solid, [.. given.Select(static s => s.Edge)], result, "chamfer") : result;
 
             // Built and held to what is beside the edges; and what it comes to where its region is asked for, null where it isn't

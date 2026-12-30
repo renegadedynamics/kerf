@@ -292,8 +292,9 @@ public static partial class Shape3DExtensions
         /// them, or leaving an arc in a straight line past its end (which build, with a warning): for straight edgeItems between planes and circles between planes, cylinders and cones, what the geometry gives, if that can be
         /// built, or else that less what the shape's tolerance there needs, if that can; otherwise found by a binary search to within
         /// <paramref name="tolerance"/>, which doesn't try what the geometry says can't fit. It can be more than the size that keeps clear
-        /// of a boss beside the edges, where the round can rest against the boss's foot. It is the circular round's: a curvature-continuous one
-        /// (<see cref="ModelFilletOptions.Section"/>) can be refused there, as where it uses a face up exactly or reaches a hole.
+        /// of a boss beside the edges, where the round can rest against the boss's foot. It's for the default options: a curvature-continuous round
+        /// (<see cref="ModelFilletOptions.Section"/>) can be refused there, as where it uses a face up exactly or reaches a hole, and
+        /// <see cref="ModelFilletOptions.TightCorners"/> builds past a corner's radius.
         /// </summary>
         /// <returns>
         /// The radius, or a failure: <see cref="ModelingDiagnostics.FilletFailed"/> where no radius that builds was found within
@@ -408,6 +409,8 @@ public static partial class Shape3DExtensions
                 if (TaperHollow.Shell((Solid)target, faceList, thickness, join) is { } exact)
                     return exact;
                 var made = ThickSolid(target, faceList, thickness, options, "The hollow solid", out var bend);
+                if (OffAFace(made, OtherJoin(target, faceList.Count > 0, join, "An alternative kind may resolve this error.")) is { } off)
+                    throw off;
                 if (made.TryGetInvalid(out _))
                     throw Failures.Expected(ModelingDiagnostics.OffsetFailed, PassedACentre(made) ? "" : Bent(bend) ?? OtherJoin(target, faceList.Count > 0, join, "An alternative kind may resolve this error."), made);
                 if (made.IsFailure && PassedACentre(made))
@@ -433,7 +436,8 @@ public static partial class Shape3DExtensions
                 var solid = Failures.Get(Solid.FromShells(thickness > 0 ? [.. made1, .. own] : [.. own, .. made1], checkResult: false), () => "solid");
                 // The kernel's repair can leave the two shells apart, not one solid: where a rounding's radius is the thickness itself, its
                 // offset is a face of no width
-                if (!(solid.IsValid ? (Shape)solid : Failures.Uncarried(() => TopoUtil.Fix(solid))).TryAs(out Solid whole))
+                var isSound = solid.IsValid;
+                if (!(isSound ? (Shape)solid : Failures.Uncarried(() => TopoUtil.Fix(solid))).TryAs(out Solid whole))
                     throw Failures.Expected(ModelingDiagnostics.OffsetFailed,
                         $"The hollow solid couldn't be built: its inner and outer sides don't bound one solid. Where the thickness is the radius of a rounding, one a little more or less than {Formatting.Number(Math.Abs(thickness))} may work.");
                 // An offset whose sides miss one another can be closed inside out, and pass every other check: outwards the wall's volume
@@ -443,6 +447,10 @@ public static partial class Shape3DExtensions
                     throw Failures.Expected(ModelingDiagnostics.OffsetFailed,
                         $"The hollow solid is wrong: it came out inside out, with a volume of {Formatting.Number(volume)}. " + OtherJoin(target, faceList.Count > 0, join, "An alternative kind may resolve this error."),
                         shapes: [whole]);
+                // The repair can cut an edge short of the faces it bounds and give it a tolerance that hides it (kernel decision 89901). Nothing
+                // else is asked: the rules of size are for walls with openings, and a closed one's room may be as small as it likes
+                if (!isSound && OffsetVolumes.CheckEdges(target, thickness, whole, "The hollow solid") is { IsError: true } wrong)
+                    throw Failures.Failed([wrong, .. made.Diagnostics]);
                 return Refereed(target, Failures.Valid(whole, "The hollow solid", OtherJoin(target, faceList.Count > 0, join, "An alternative kind may resolve this error.")), thickness, join, faceList, check, bend);
             });
 
@@ -496,6 +504,8 @@ public static partial class Shape3DExtensions
                         $"The offset by {Formatting.Number(thickness)} leaves nothing: the solid is {Formatting.Number(across)} across at its narrowest, so inwards it must be less than half that.",
                         made.IsFailure ? made.Diagnostics : default);
             }
+            if (OffAFace(made, OtherJoin(self.AsShape(), faceList.Count > 0, join, "Another kind of join may work.")) is { } off)
+                throw off;
             // The kernel's account of faces that met, or of a face past its centre, is the failure as it stands
             if (!made.TryKeep(out var thick))
                 throw PassedACentre(made) && !made.TryGetInvalid(out _)
@@ -674,6 +684,17 @@ public static partial class Shape3DExtensions
 
     // The kernel's reason where its glued shell came out open (kernel decision 2969), which says where, else nothing
     private static string ShellOpenWhy<T>(Result<T> made) => made.Error is { } error && error.Code == OffsetDiagnostics.ShellOpen ? error.Message + " " : "";
+
+    // The failure where an edge lies off a face (kernel decision 89901): the kernel's account first, as it says where, then the advice, but not at a sharp corner
+    // at a face's seam, where the account says what to do and another join fails as well
+    private static ModelingException? OffAFace<T>(Result<T> made, string advice)
+    {
+        if (made.Error is not { } error || error.Code != DiagnosticCode.InvalidResult || !error.TryGetValue("gap", out _))
+            return null;
+        var said = error.Message.Contains("draw the curve as two edges", StringComparison.Ordinal) ? "" : advice;
+        return made.TryGetInvalid(out _) ? Failures.Expected(ModelingDiagnostics.OffsetFailed, said, made)
+            : Failures.Failed(made.Diagnostics.Replace(error, said.Length == 0 ? error : error with { Message = $"{error.Message} {said}" }));
+    }
 
     private static bool PassedACentre<T>(Result<T> made) => made.Error?.Code is { } code && (code == OffsetDiagnostics.TooLarge || code == OffsetDiagnostics.FacesMeet || code == OffsetDiagnostics.FaceLeftOut);
 

@@ -4,7 +4,9 @@ using System.Collections.Immutable;
 using System.Globalization;
 using Kerf.Construction;
 using Kerf.Engine.Construction.Library;
+using Kerf.Engine.Fillets.Api;
 using Kerf.Engine.Foundation;
+using Kerf.Engine.Meshing.Tools;
 using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Adaptors;
 using Kerf.Engine.Topology.Brep;
@@ -67,20 +69,22 @@ internal static partial class FilletLimits
             }
             if (early is not null)
             {
-                return Result<ShapeWithHistory<Shape>>.Failure(early);
+                return Refused(Result<ShapeWithHistory<Shape>>.Failure(early));
             }
 
-            // The circular round with its checks, whatever the caller left out: this one stands on its being right
-            Result<ShapeWithHistory<Shape>> round = circular(solid, specs, options with { Section = FilletSection.Circular, CheckResult = true, MeasureRounds = false });
+            // The circular round with its checks, whatever the caller left out: this one stands on its being right. Never with a corner collapsed: what is over such a corner is no ball's
+            // round. So where no corner is tight, TightCorners changes nothing
+            FilletOptions beneath = options with { Section = FilletSection.Circular, TightCorners = TightCorners.Refuse, CheckResult = true, MeasureRounds = false };
+            Result<ShapeWithHistory<Shape>> round = circular(solid, specs, beneath);
             if (!round.TryGetValue(out ShapeWithHistory<Shape>? made))
             {
                 // The circular fillet fails on some sets of edges in the one order and builds them in the other
                 Result<ShapeWithHistory<Shape>> back = specs.Length > 1 && round.Error?.Code == FilletDiagnostics.Failed
-                    ? circular(solid, [.. specs.Reverse()], options with { Section = FilletSection.Circular, CheckResult = true, MeasureRounds = false })
+                    ? circular(solid, [.. specs.Reverse()], beneath)
                     : round;
                 if (!back.TryGetValue(out made))
                 {
-                    return round;
+                    return Refused(round);
                 }
                 round = back;
             }
@@ -105,6 +109,21 @@ internal static partial class FilletLimits
             return done.TryGetValue(out ShapeWithHistory<Shape>? value)
                 ? Result<ShapeWithHistory<Shape>>.Success(value, [.. round.Diagnostics, .. done.Diagnostics, .. stated])
                 : done;
+
+            // A refusal where TightCorners.Collapse was asked for and would have been used says that the two options don't go together; one that offers it says that it takes the circular section
+            Result<ShapeWithHistory<Shape>> Refused(Result<ShapeWithHistory<Shape>> refused)
+            {
+                if (options.TightCorners == TightCorners.Collapse)
+                {
+                    using Cancellation.Scope heeded = Cancellation.Enter(Cancellation.Effective(cancellationToken));
+                    return TightestCorner(solid, specs, options) is not { } fits ? refused
+                        : Result<ShapeWithHistory<Shape>>.Failure(NotBuilt(specs, string.Create(CultureInfo.InvariantCulture,
+                            $"the radius is more than the tightest corner beside those edges fits ({fits:G6}), and TightCorners.Collapse, which would use that corner up, isn't made together with FilletSection.Curvature; use the circular section (FilletSection.Circular) with TightCorners.Collapse there"), builds: null));
+                }
+                return refused.Error is { } error && error.Message.Contains(WithCollapse, StringComparison.Ordinal)
+                    ? Result<ShapeWithHistory<Shape>>.Failure(error with { Message = error.Message.Replace(WithCollapse, WithCollapse + " and Section to Circular", StringComparison.Ordinal) })
+                    : refused;
+            }
 
             Diagnostic? Check(Shape result)
             {
@@ -138,6 +157,34 @@ internal static partial class FilletLimits
         Diagnostic.Error(FilletDiagnostics.OffRound, string.Create(CultureInfo.InvariantCulture,
                 $"The curvature-continuous round of {specs.Max(static s => s.Largest):G6} on {Edges([.. specs.Select(static s => s.Edge)])} was built and didn't measure up: {why}. The circular round of the same radius (FilletSection.Circular, the default) was made on the way, and may do."))
             .WithShapes(specs.Select(static s => (Shape)s.Edge));
+
+    // The most that the tightest corner beside these edges fits, where their radius is more: what the circular fillet refuses, or collapses if asked to (JudgeBends). Null where none is
+    // too tight, or it can't be told
+    private static double? TightestCorner(Shape solid, EdgeFillet[] specs, FilletOptions options)
+    {
+        if (specs.Any(static s => s.Varies))
+        {
+            return null;
+        }
+        try
+        {
+            var fillet = new MakeFillet(solid, options.SurfaceForm);
+            FilletTolerances t = options.Tolerances;
+            fillet.SetParams(t.Angular.Radians, t.EdgeChain, t.Parametric, t.Approximation3D, t.Approximation2D, t.Deflection);
+            fillet.SetContinuity(options.InternalContinuity, options.AngularTolerance.Radians);
+            foreach (EdgeFillet spec in specs)
+            {
+                fillet.Add(spec.Radius, spec.Edge);
+            }
+            return FilletBends(solid, fillet) is { Count: > 0 } bends && JudgeBends(bends, fillet, specs, [], out _) is { } bent
+                ? bent.TryGetValue(DiagnosticValue.Limit, out double fits) ? fits : specs.Max(static s => s.Radius)
+                : null;
+        }
+        catch (Exception e) when (ModelAlgo.IsCaughtFailure(e))
+        {
+            return null;
+        }
+    }
 
     // What the edges asked, and those they run on into, say before anything is built
     private static Diagnostic? NotForCurvature(Shape solid, EdgeFillet[] specs, FilletOptions options)

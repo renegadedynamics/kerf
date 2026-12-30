@@ -10,3 +10,5 @@
   past where they reach a leaning face's corner could leave that corner standing, a wrong part; they now give the right one or are refused (decision 89605).
   Some chamfers that ran on past their edge's end into a wall, with a warning, as in lofted pockets with a sloping floor, now stop at it (decision 89606).
 - **Not changed:** past the end of a face a chamfer is refused, except where it was built before (decision 89602).
+- **`fillet.through-wall` is now given where a chamfer opens a slit or a hidden space behind a flat wall beside its edge** (decision 89607). No shape
+  changes. `FindMaximumChamferDistance` stops at that wall: 1.8 where it gave 4 on a block with a T slot inside.

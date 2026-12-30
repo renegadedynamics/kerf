@@ -1153,6 +1153,14 @@ public class CurvatureFilletTests
     }
 
     // A shape written to a BREP file, its lines edited, and read back
+    // The whole shape as BREP text, every number to its last digit
+    private static string Written(Shape shape)
+    {
+        using var written = new MemoryStream();
+        Assert.True(Kerf.Exchange.Brep.Write(shape, written).IsSuccess);
+        return System.Text.Encoding.ASCII.GetString(written.ToArray());
+    }
+
     private static Shape Edited(Shape shape, Action<List<string>> edit)
     {
         using var written = new MemoryStream();
@@ -1351,6 +1359,80 @@ public class CurvatureFilletTests
         else
         {
             Refused(result, says);
+        }
+    }
+
+    /// <summary>
+    /// With <see cref="TightCorners.Collapse"/> asked as well, a corner tighter than the radius is refused, naming both options, wherever the part lies and whichever edges are asked: a whole
+    /// top, one of its edges, an arc between sharp corners. No collapsed round is ever the base of this one.
+    /// </summary>
+    [Theory]
+    [InlineData("top", 0)]
+    [InlineData("top", 1e6)]
+    [InlineData("one edge", 0)]
+    [InlineData("the corner's arc", 0)]
+    [InlineData("half a disc", 0)]
+    [InlineData("half a disc", 1e6)]
+    public void A_corner_to_collapse_is_refused_naming_both_options(string part, double far)
+    {
+        Shape box = Box(0, 0, 0, 40, 30, 20), half = Cut(Upright(4, 20, 0, 0, 0), Box(-20, -20, -1, 0, 20, 21));
+        Shape rounded = box.Fillet([.. new[] { (0, 0), (40, 0), (40, 30), (0, 30) }.Select(c => EdgeAt(box, new Point3D(c.Item1, c.Item2, 10)))], 2).Value.Shape;
+        Shape solid = (part == "half a disc" ? half : rounded).Moved(Placement.Translation(far, -far, 0));
+        Edge[] top = [.. solid.AllEdges().Where(static e => e.AllVertices().All(static v => Math.Abs(v.Point.Z - 20) < 1e-9))];
+        bool Arc(Edge e) => e.ToCurve().TryGetCircle(out _);
+        Edge[] asked = part switch
+        {
+            "top" => top,
+            "one edge" => [top.First(e => !Arc(e))],
+            _ => [top.First(Arc)],
+        };
+        FilletOptions both = Curved with { TightCorners = TightCorners.Collapse };
+        double limit = part == "half a disc" ? 4 : 2;
+        foreach (FilletOptions options in new[] { both, both with { CheckResult = false } })
+        {
+            string said = Refused(solid.Fillet(asked, 5, options), $"the radius is more than the tightest corner beside those edges fits ({limit})").Message;
+            Assert.Contains("TightCorners.Collapse", said, StringComparison.Ordinal);
+            Assert.Contains("FilletSection.Curvature", said, StringComparison.Ordinal);
+            Assert.Contains("use the circular section", said, StringComparison.Ordinal);
+        }
+        // Neither option is lost where only the one is asked: the circular round collapses the box's corners, and this section offers no collapse that it can't make
+        if (part == "top")
+        {
+            Assert.True(solid.Fillet(asked, 5, new FilletOptions { TightCorners = TightCorners.Collapse }).IsSuccess);
+        }
+        Result<ShapeWithHistory<Shape>> alone = solid.Fillet(asked, 5, Curved);
+        Assert.True(alone.IsFailure);
+        Assert.DoesNotContain("set to Collapse in the", alone.Error!.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>Where no corner is tighter than the radius, <see cref="TightCorners.Collapse"/> changes nothing of this round, to the last digit; nor where another reason refuses it.</summary>
+    [Theory]
+    [InlineData("box edge")]
+    [InlineData("hole rim")]
+    [InlineData("half a disc")]
+    [InlineData("two at a corner")]
+    public void Where_no_corner_is_tight_collapsing_changes_nothing(string part)
+    {
+        Shape box = Box(0, 0, 0, 40, 30, 20);
+        (Shape solid, double radius) = part switch
+        {
+            "hole rim" => (Cut(box, Upright(6, 40, 20, 15, -10)), 1.0),
+            "half a disc" => (Cut(Upright(8, 20, 0, 0, 0), Box(-20, -20, -1, 0, 20, 21)), 2.0),
+            _ => (box, 3.0),
+        };
+        Edge[] edges = part switch
+        {
+            "box edge" => [EdgeAt(box, new Point3D(20, 0, 20))],
+            "two at a corner" => [EdgeAt(box, new Point3D(20, 0, 20)), EdgeAt(box, new Point3D(40, 15, 20))],
+            _ => [solid.AllEdges().First(static e => e.ToCurve().TryGetCircle(out Circle3D c) && Math.Abs(c.Origin.Z - 20) < 1e-9)],
+        };
+        Result<ShapeWithHistory<Shape>> without = solid.Fillet(edges, radius, Curved), with = solid.Fillet(edges, radius, Curved with { TightCorners = TightCorners.Collapse });
+        Assert.Equal(part != "two at a corner", without.IsSuccess);
+        Assert.Equal(without.IsSuccess, with.IsSuccess);
+        Assert.Equal(without.Diagnostics.Select(static d => d.Message), with.Diagnostics.Select(static d => d.Message));
+        if (without.IsSuccess)
+        {
+            Assert.Equal(Written(without.Value.Shape), Written(with.Value.Shape));
         }
     }
 

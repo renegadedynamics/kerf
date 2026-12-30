@@ -1869,7 +1869,7 @@ instead, often the circular round:
 8. **An edge that ends on anything but a flat face or a cylinder**: a rib that runs into a tapered post, a ball or another round. **Or on a cylinder that a side of it meets very nearly
    tangent, but not quite**: a bar 16 wide running into a disc of radius 8, its side 3e-10 mm off, as the rounded numbers of a file can leave it. Drawn exactly tangent it is built, also from a
    constrained sketch, and so is the circular round. **Or on a cylinder that the round's own border only just touches or cuts**, no face being near tangent: a round of 2 on a bar that runs
-   into a post of radius 8, where the line 2 mm in from the edge touches the post or passes less than about 0.03 mm inside it. Drawn exactly so it is refused too; a somewhat smaller
+   into a post of radius 8, where the line 2 mm in from the edge touches the post or passes inside it by less than about 1.5% of the size (0.03 mm for a round of 2). Drawn exactly so it is refused too; a somewhat smaller
    size (1.95 there), or the circular round, may do. **Or on a cylinder whose axis runs nearly along the edge**, at less than about 12.9 degrees: a hole drilled at 12 degrees to a bar's long edge, coming out through it, or a post
    that leans as low. **Or on a flat face that runs nearly along the edge**, at less than about 2.9 degrees.
 9. **Faces that meet at less than about 4 degrees**, a knife's edge, or that are within about 0.02 degrees of flat, where the circular round isn't built either.
@@ -1883,10 +1883,12 @@ instead, often the circular round:
     past a boss.
 14. **A corner at the rim of an opening that is itself already rounded.**
 15. **Something in the space where the two rounds differ, or too near it to be sure**: a hole, a boss, a pocket's wall, another loose solid standing in an inside corner, or a thin wall that the
-    edge runs into at a slant. Something that is clear may be refused too, where that can't be proved: as measured, faces and edges trimmed by splines up to about 0.005 mm away, a ball's face trimmed to a finger 1% of its border wide or less (0.007 to 0.045 mm) at any distance tried, up to 1 mm, the void
+    edge runs into at a slant. Something that is clear may be refused too, where that can't be proved: as measured, faces and edges trimmed by splines up to about 0.01 mm away, a ball's face trimmed to a finger 1% of its border wide or less (0.007 to 0.045 mm) at any distance tried, up to 1 mm, the void
     between two very large balls at 0.04 mm, a leaning ring drawn with a spline at 0.09 mm, and a face made as the offset of a spline face, as a shelled part's inner wall may be, when the face it was made from comes nearer than the offset's own
     distance (a sheet 0.7 thick and 0.5 away was refused). So is any shape whose own tolerance is
     larger than the gap.
+16. **A corner tighter than the radius, with `TightCorners.Collapse`**: the round that uses such a corner up is made with the circular section only, and the two options asked together are refused
+    there, naming both. Where no corner is tighter, `TightCorners` changes nothing.
 
 It is never made circular without a word, and an edge you didn't ask for is never rounded (one that runs on smoothly from an edge you did ask for makes the whole call fail). It takes
 14 to 21 ms where the circular round takes 1.4 to 1.8 (a box's edge, a hole's rim), 20 to 67 against 2 to 22 beside a cylinder along the edge or with ends that aren't square to it, and
@@ -1910,6 +1912,11 @@ will change: the face's far edge will stay where it is, and today's way, where i
 A chamfer has the warning wherever a face beside its edge is too narrow for it anywhere along the edge, saying where.
 Kerf doesn't judge the room along an edge that is neither straight nor circular, on a face that isn't flat, cylindrical or conical, past a seam where a
 face carries on smoothly as another, for `ChamferMode`s other than `ByDistances`, or with `CheckResult` off: such a chamfer may be built past a face's end without a word.
+
+**A chamfer that opens a hidden space says so**, with `fillet.through-wall`: a closed cavity it breaks into or leaves no wall
+to, a slit or pocket that leans under it, or the arm of a T slot, whose walls hide it from both faces beside the edge. An upright slit,
+hole or groove it only crosses has no warning, unless the chamfer ends in its mouth, past a flat wall of it. It isn't asked of a rolling-ball chamfer, and beside an arc, or of a wall that
+isn't flat, only a closed cavity that is no longer closed is seen.
 
 **A chamfer stops where its edge ends.** Where that is at a wall, the wall's surface ends it; between two walls, the one
 the edge runs into most squarely. Beside some walls it can't be stopped yet, as one that reaches less far down beside the
@@ -2310,6 +2317,11 @@ rounded box's edges do or a fin thinner than twice the distance, passes. Where n
 no more than about 120 times the faces' tolerance) the operation succeeds with the warning `offset.unverified`, raised
 in the warnings scope, rather than as if it had been checked.
 
+An edge of the result with a tolerance larger than the distance is measured against the faces it bounds, and one that really
+lies off them fails with `kerf.invalid-result`, saying how far and where (kernel decision 89901). Two bosses on a block, their
+centres 1.5 radii apart, hollowed by 4.9 with mitred joins came back as 148,136.25 where 141,290.22 is right. A tolerance that
+large on an edge that does lie on its faces is no fault, and only warns (`kerf.tolerance-grown`).
+
 A wall ends at its openings, so its points are tried only where their way along the normal stays clear of each opening:
 of a flat opening's plane, of any other opening's box grown by the thickness. A wall around a flat opening is tried
 however near the opening (a plate 1 thick hollowed by 1 with its top open, every face within 1 of the opening); faces
@@ -2344,6 +2356,27 @@ Result<Part> past = Chamfer(body, end, 3, options: new ChamferOptions { TightCor
 Below every corner's radius the option changes nothing. `FindMaximumChamferDistance` and the kernel's `ChamferDistanceBound` take no options
 and give the default's limit, the arcs' radius; with `Collapse` the arcs set no limit, and what fits is set by the
 face's width, which they don't work out.
+
+**Fillets past tight corners** (a Kerf addition too). A fillet round a flat face can't have a radius larger than a convex
+corner round's, and is refused. With `new ModelFilletOptions { TightCorners = TightCorners.Collapse }` it's built: the
+corner's arc is used up, the rounds of the two walls beside it are carried on until they meet, and the round over the arc
+runs up to the point where they do, tangent to all of them. It's built for a box's top and for a pocket's floor, all the
+way round or along part of it with square ends, where the walls are straight or arcs and stand square to the face and
+the edges asked for meet others asked for only along the chain. A drafted wall, a tight corner beside another arc, a wall
+too short for the rounds to meet over it, and anything of the part in their way are refused, saying why. So is a corner to
+collapse with `Section` at `FilletSection.Curvature`, which is made with the circular section only:
+
+```csharp
+using Kerf.Fillets;   // TightCorners
+Part block = new Box(40, 30, 30);
+Part body = Fillet(block, block.Edges().ParallelTo(Axis3D.ZAxis), 1.7).Value;
+var end = body.Edges().GroupBy(Axis3D.ZAxis).Last();
+Result<Part> tooLarge = Fillet(body, end, 3);                        // more than the 1.7 corners
+Result<Part> round = Fillet(body, end, 3, new ModelFilletOptions { TightCorners = TightCorners.Collapse });   // 35668.013
+```
+
+`FindMaximumFilletRadius` answers for the default, as the chamfer's does. The shapes are in the kernel's
+`docs/fillet-corners.md`.
 
 **A fillet or chamfer whose edges meet** where no vertex is, or run along each other (the surfaces run through each
 other where two fillets' ends meet: OCCT #1570's part at 5.5), is a failure with the kernel's code

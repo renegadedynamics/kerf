@@ -219,6 +219,7 @@ public class ExpectedFailureFormsTests(ITestOutputHelper output)
         Line($"BooleanVolumes.Check{name}", () => BooleanVolumes.Check(BooleanKind.Cut, [box], [cylinder], cut));
         Line($"CheckToleranceGrowth{name}", () => BooleanOperations.CheckToleranceGrowth([box], [cylinder], cut));
         Line($"OffsetVolumes.Check{name}", () => OffsetVolumes.Check(box, 1, JoinKind.Arc, grown, "the offset"));
+        Line($"OffsetVolumes.CheckEdges{name}", () => OffsetVolumes.CheckEdges(box, 1, grown, "the offset"));
         Line($"OffsetVolumes.CheckFaces{name}", () => OffsetVolumes.CheckFaces(box, 1, JoinKind.Arc, grown, [], "the offset"));
     }
 
