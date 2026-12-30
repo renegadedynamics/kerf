@@ -1148,6 +1148,7 @@ Kerf.Fillets.FilletOptions.GetHashCode			member	to fill
 Kerf.Fillets.FilletOptions.InternalContinuity			member	
 Kerf.Fillets.FilletOptions.MeasureRounds			member	new in 0.14.0 (lane VRF, decision 81106)
 Kerf.Fillets.FilletOptions.SurfaceForm			member	was Kerf.Fillets.FilletOptions.Shape
+Kerf.Fillets.FilletOptions.TightCorners			member	new in 0.14.0 (lane TCF, decision 95201)
 Kerf.Fillets.FilletOptions.ToString			member	to fill
 Kerf.Fillets.FilletOptions.Tolerances			member	
 Kerf.Fillets.FilletSurfaceForm	ChFi3d_FilletShape		enum	was Kerf.Fillets.FilletShape (rename spec)
@@ -4355,6 +4356,7 @@ Kerf.Modeling.ModelFilletOptions			type	ACT (3429): Fillet's settings, its fit t
 Kerf.Modeling.ModelFilletOptions.Default			member	ACT: the defaults
 Kerf.Modeling.ModelFilletOptions.Equals			member	ACT: record member
 Kerf.Modeling.ModelFilletOptions.GetHashCode			member	ACT: record member
+Kerf.Modeling.ModelFilletOptions.TightCorners			member	new in 0.14.0 (lane TCF, decision 95201): the kernel's FilletOptions.TightCorners
 Kerf.Modeling.ModelFilletOptions.ToString			member	ACT: record member
 Kerf.Modeling.ModelFilletOptions.Tolerance			member	ACT (3429): the kernel's FilletTolerances.Approximation3D, as given
 Kerf.Modeling.ModelHistory			type	
@@ -5785,6 +5787,7 @@ Kerf.Offsets.OffsetOptions.ToString			member	to fill
 Kerf.Offsets.OffsetOptions.Tolerance			member	
 Kerf.Offsets.OffsetVolumes			type	
 Kerf.Offsets.OffsetVolumes.Check			member	
+Kerf.Offsets.OffsetVolumes.CheckEdges			member	
 Kerf.Offsets.OffsetVolumes.CheckFaces			member	
 Kerf.ParallelVolumes			type	
 Kerf.ParallelVolumes.Current			member	
