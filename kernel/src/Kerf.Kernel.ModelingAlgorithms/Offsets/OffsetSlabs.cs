@@ -4,6 +4,7 @@ using Kerf.Booleans;
 using Kerf.Construction;
 using Kerf.Engine;
 using Kerf.Engine.Booleans.Algo;
+using Kerf.Engine.Classification;
 using Kerf.Engine.Foundation;
 using Kerf.Engine.Offsets;
 using Kerf.Engine.Topology.Adaptors;
@@ -347,17 +348,24 @@ internal static class OffsetSlabs
         }
         // A corner recorded loosely says nothing of how far apart the solids are: no more than a thousandth of the thickness is taken for touching
         double least = Math.Min(Touching * input.AllVertices().Select(static v => Tool.Tolerance(v)).Append(Tolerances.Linear).Max(), Math.Max(Touching * Tolerances.Linear, Apart * -distance));
+        // By their faces, and only those whose boxes come so near: from solid to solid eight bosses on a plate took seconds
+        (Face Face, BoundingBox Near)[][] faces = [.. walls.Select(w => w.AsShape().AllFaces().Select(f => (f, f.BoundsOrThrow(optimal: false).Enlarged(least))).ToArray())];
         for (int i = 0; i < walls.Count; i++)
         {
             for (int j = i + 1; j < walls.Count; j++)
             {
-                if (!walls[i].AsShape().Distance(walls[j].AsShape()).TryGetValue(out DistanceResult? gap) || !(gap.Value > least))
+                if (faces[i].Any(a => faces[j].Any(b => a.Near.Intersects(b.Near) && !(((Shape)a.Face).Distance(b.Face).TryGetValue(out DistanceResult? gap) && gap.Value > least)))
+                    || Within(i, j) || Within(j, i))
                 {
                     return Refused("two of them touch, so it is neither one solid nor several");
                 }
             }
         }
         return null;
+
+        // Whether one solid lies in the other's material, where their faces may be far apart
+        bool Within(int inner, int outer) => walls[inner].AsShape().AllVertices().First().Point is var at && walls[outer].AsShape().BoundsOrThrow(optimal: false).Contains(at)
+            && KeptClassifiers.Decided(walls[outer], at, Tolerances.Linear) == Containment.In;
 
         Diagnostic Refused(string why) => Diagnostic.Error(OffsetDiagnostics.NotConnectedShell,
             $"{what} came out as {walls.Count} solids, and {why}. A slightly different thickness may work.").WithValue("solids", walls.Count);
@@ -400,6 +408,13 @@ internal static class OffsetSlabs
     private static EngineOutcome? Kept(Shape input, IReadOnlyList<Face> openings, double distance, OffsetOptions options, List<Face> dropped)
     {
         if (OffsetLimits.PointUnread(input, distance, openings, "") is not null || OffsetLimits.NotStraight(input, distance, options.Join, options.Tolerance, openings, "") is not null)
+        {
+            return null;
+        }
+        // Nor where a face runs on smoothly from an opening and falls away: its wall came out without what lies next to it, after seconds of making and checking it
+        Dictionary<Shape, List<Face>> beside = OffsetPlugs.Beside(input);
+        if (openings.Any(o => o.AllEdges().Any(e => !Tool.Degenerated(e) && beside[e] is { Count: 2 } two && (two[0].IsSame(o) ? two[1] : two[0]) is var next
+            && !openings.Any(x => x.IsSame(next)) && FallsSmoothly(e, o, next, OffsetPlugs.Normal(o)))))
         {
             return null;
         }
@@ -581,6 +596,11 @@ internal static class OffsetSlabs
         return Math.Abs(new Vector3D(axis.Direction).Dot(up)) <= Square && Math.Abs(new Vector3D(on, axis.Origin).Dot(up) - surface.Cylinder().Radius) <= 1e-6 * surface.Cylinder().Radius + 10 * Tolerances.Linear
             && Across(edge, opening, next, up).All(static x => x.Away.Dot(x.Into) < 0);
     }
+
+    // Whether a face runs on smoothly from an opening's edge and doesn't rise from it, as a rounded top edge's round does
+    private static bool FallsSmoothly(Edge edge, Face opening, Face next, Vector3D up) =>
+        Across(edge, opening, next, up).All(static x => !double.IsNaN(x.Into.X)) && Across(edge, opening, next, up).All(x => Math.Abs(x.Away.Dot(up)) < Level && x.Away.Dot(x.Into) < 0)
+        && !RisesFrom(edge, opening, next, up);
 
     // Whether two openings meet at an edge that stands out
     private static bool Convex(Edge edge, Face opening, Face next, Vector3D up) => Across(edge, opening, next, up).All(static x => !double.IsNaN(x.Into.X)) && Across(edge, opening, next, up).All(x => x.Away.Dot(up) < -Square);

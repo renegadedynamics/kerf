@@ -123,6 +123,28 @@ public class OffsetRoomsTests
         Assert.Contains("ThickSolid gives them all", string.Concat(one.Diagnostics.Select(static d => d.Message)), StringComparison.Ordinal);
     }
 
+    // Eight round bosses on an opened plate are eight caps beside a tray. How far apart they are is told by the faces near one another, not from solid to solid
+    [Fact]
+    public void A_plate_opened_round_eight_bosses_is_nine_solids()
+    {
+        Shape plate = Box(0, 0, 0, 200, 100, 20);
+        for (int i = 0; i < 8; i++)
+        {
+            plate = plate.Fuse(Solid.Cylinder(8, 18, new Frame3D(new Point3D(30 + 45 * (i / 2), 25 + 50 * (i % 2), 10), Direction3D.UnitZ, Direction3D.UnitX)).Value.Shape).Value.Shape;
+        }
+        Solid part = One(plate);
+        Face top = part.AsShape().AllFaces().Single(f => f.AllVertices().All(v => Math.Abs(v.Point.Z - 20) < 1e-6));
+        Result<ShapeWithHistory<Shape>> made = part.AsShape().ThickSolid([top], -3, With(JoinKind.Arc));
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Diagnostic said = Assert.Single(made.Diagnostics, static d => d.Code == OffsetDiagnostics.NotConnectedShell);
+        Assert.Equal(Severity.Warning, said.Severity);
+        Assert.True(said.TryGetValue("solids", out double count));
+        Assert.Equal(9, count);
+        Assert.Equal(9, made.Value.Shape.AllSolids().Count());
+        double tray = 200 * 100 * 20 - 194 * 94 * 17, cap = Math.PI * (64 * 8 - 25 * 5);
+        Assert.Equal(tray + 8 * cap, made.Value.Shape.IntegrateVolumeOrThrow(), 1e-3);
+    }
+
     // The cup stands 0.4 clear of a wall. How loosely the corners are recorded says nothing of that: at 0.05 the two were taken to touch, and it was refused
     [Theory]
     [InlineData(1e-7)]
