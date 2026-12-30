@@ -373,7 +373,7 @@ public static class FeatureOperations
             }
             MovedThrough.Outcome made = MovedThrough.Within(budget, () => MovedThrough.ByCells(s, turned, pull: new Vector3D(pullDirection)));
             return made is { Solid: { } solid, History: { } history }
-                ? new EngineOutcome(true, () => solid, history, Warnings: [.. OffsetDiagnostics.Said(made.Opened ?? [], f => turned.Any(t => t.Face.IsSame(f)), "A drafted face", made.Hung)])
+                ? new EngineOutcome(true, () => solid, history, Warnings: [.. OffsetDiagnostics.Said(made.Opened ?? [], f => turned.Any(t => t.Face.IsSame(f)), "A drafted face", made.Hung, made.Gone)])
                 : new EngineOutcome(false, static () => default, Failure: Diagnostic.Error(FeatureDiagnostics.DraftFaceFailed, $"{made.Why}"));
         }, Failure, checkedAs: "The draft's result", alsoCheck: result => FeatureVolumes.DraftProblem(s, result, turned));
     }

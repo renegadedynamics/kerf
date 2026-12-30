@@ -164,12 +164,23 @@ public static class OffsetDiagnostics
     public static DiagnosticCode LeftHanging { get; } = new("offset.left-hanging");
 
     /// <summary>
+    /// A warning: a face to be drafted has no part left in the result, as the faces beside it now run over the whole of it: <c>offset.face-gone</c>
+    /// (decision 88302). It names the face, and the message a place where it was. <c>OffsetFaces</c> refuses such a move and never says this.
+    /// </summary>
+    public static DiagnosticCode FaceGone { get; } = new("offset.face-gone");
+
+    /// <summary>
     /// The warnings <see cref="ThroughWall"/>, for picked faces that went through a wall, and <see cref="CutLevel"/>, for faces not picked that were
-    /// cut level, each with a place where; nothing where there are none.
+    /// cut level, each with a place where; with them <see cref="LeftHanging"/> and <see cref="FaceGone"/>; nothing where there are none.
     /// </summary>
     internal static IEnumerable<Diagnostic> Said(IReadOnlyList<(Face Face, Point3D At)> found, Func<Face, bool> picked, string what,
-                                                 IReadOnlyList<(Face Face, Point3D At)>? hung = null)
+                                                 IReadOnlyList<(Face Face, Point3D At)>? hung = null, IReadOnlyList<(Face Face, Point3D At)>? gone = null)
     {
+        // (not of a face that is said to have gone through its wall)
+        foreach ((Face face, Point3D at) in gone?.Where(g => !found.Any(f => f.Face.IsSame(g.Face))) ?? [])
+        {
+            yield return Diagnostic.Warning(FaceGone, $"{what} has no part left in the result, by {LocalFrame.Said(at, "G6")}, where it was: the faces beside it now run over the whole of it. Drafted less far, the face stays.").WithShapes(face);
+        }
         if (hung is { Count: > 0 })
         {
             yield return Diagnostic.Warning(LeftHanging, $"{what} went in past a step or pad beside it that wasn't picked, by {LocalFrame.Said(hung[0].At, "G6")}, and left it hanging out past the face. It could as well have been cut along the face: pick its faces too, or draft less far.")

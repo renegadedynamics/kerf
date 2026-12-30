@@ -5741,6 +5741,7 @@ Kerf.Offsets.OffsetDiagnostics.ComputationFailed			diagnostic	R1: new property f
 Kerf.Offsets.OffsetDiagnostics.ConeApex			diagnostic	code offset.cone-apex; was Kerf.Offsets.OffsetOperations.ConeApex
 Kerf.Offsets.OffsetDiagnostics.CrossesItself			diagnostic	code offset.crosses-itself; to fill
 Kerf.Offsets.OffsetDiagnostics.CutLevel			diagnostic	code offset.cut-level; new in 0.14.0 (decision 88309)
+Kerf.Offsets.OffsetDiagnostics.FaceGone			diagnostic	code offset.face-gone; new in 0.14.0 (decision 88302); the name is provisional
 Kerf.Offsets.OffsetDiagnostics.FaceLeftOut			diagnostic	code offset.face-left-out; was Kerf.Offsets.OffsetOperations.FaceLeftOut
 Kerf.Offsets.OffsetDiagnostics.FacesMeet			diagnostic	code offset.faces-meet; was Kerf.Offsets.OffsetOperations.FacesMeet
 Kerf.Offsets.OffsetDiagnostics.Failed			diagnostic	code offset.failed; was Kerf.Offsets.OffsetOperations.Failed

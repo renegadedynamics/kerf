@@ -24,6 +24,9 @@
   A face drafted in past a step or pad beside it that wasn't picked leaves it hanging out past the face, as before, and now says
   so: it could as well have been cut along the face. It names the face left hanging and gives a place. Pick the step's or pad's faces
   too and it leans with the face; draft less far and the face stays clear of it.
+- **New warning `offset.face-gone`** (`OffsetDiagnostics.FaceGone`; from `Draft`; decision 88302, amended; the name is provisional).
+  Where the faces beside a drafted face now run over the whole of it, the shape is given and it is said that the face has no part left,
+  naming it and a place where it was: a shaft's taper drafted straighter than a neck in it, for one. 0.13.1 refused these.
 - **A cone isn't drafted about a neutral plane beyond its apex** (decision 88302, amended): where the plane meets the cone of a face
   only on the far side of the apex from the face, there is no circle to turn it about, and `Draft` fails with
   `feature.draft-face-failed`, naming the face and saying to take a plane on the face's own side of the apex. A cone was made there

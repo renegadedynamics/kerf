@@ -2088,7 +2088,8 @@ leans, and nothing says so. (Splitting it again without `Clean()` is refused.) A
 beside a divided one, is refused today (`modeling.draft-failed`). All the pieces of a round face together (a rod's side, a tube's) are drafted as one
 face: the part is right, and the split is gone. To keep the pieces either way, draft first, and split after.
 A face drafted in past a step or pad beside it that wasn't picked leaves it hanging out past the face, with the warning
-`offset.left-hanging`: pick the step's or pad's faces too, or draft less far.
+`offset.left-hanging`: pick the step's or pad's faces too, or draft less far. Where the faces beside a drafted face now run over the whole of it, so
+that no part of it is left, the part is given with the warning `offset.face-gone`: draft less far to keep it.
 
 `ExtendSheet(sheet, edge, distance)` moves a free edge of a sheet out, its face going on along its own surface: a
 cylinder's end along its axis, its side round it. It takes the edges all of whose points can go the same length: a

@@ -53,9 +53,10 @@ internal static class MovedThrough
     /// <param name="Stopped">Whether it was given up for the work it took, and nothing is known of whether it could be made.</param>
     /// <param name="Opened">The picked faces that went right through the wall they stood on, and the faces not picked that were cut level, each with a place where (decision 88309).</param>
     /// <param name="Hung">The faces beside the picked ones in whose plane something was left hanging over a new underside, each with a place where (decision 88302).</param>
+    /// <param name="Gone">The picked faces with no part left in the result, each with a place where it was.</param>
     /// <param name="Unruly">Whether a solid was made and isn't what the rule gives (decision 88309): the reason then says what the move would do.</param>
     internal readonly record struct Outcome(Solid? Solid, History? History, string? Why, Shape Divided = default, bool Stopped = false, bool Unruly = false, List<(Face Face, Point3D At)>? Opened = null,
-                                            List<(Face Face, Point3D At)>? Hung = null)
+                                            List<(Face Face, Point3D At)>? Hung = null, List<(Face Face, Point3D At)>? Gone = null)
     {
         public static implicit operator Outcome(string why) => new(null, null, why);
     }
@@ -1317,7 +1318,9 @@ internal static class MovedThrough
                 foreach (Bound edge in known.Edges.Where(static e => e.Moves && e.Side is not null))
                 {
                     double first = edge.Curve.FirstParameter(), last = edge.Curve.LastParameter();
-                    List<(Bound Of, (double U, double V)[] Line)> ends = Ends(edge);
+                    // (only where the faces take away: one moved outwards may well go out over the corner of what is under it. The end of a rib that
+                    // stands on a block no longer than it, the rib's side drafted out past the block's own side: refused, and right in 0.13.1, review 6)
+                    List<(Bound Of, (double U, double V)[] Line)> ends = filling ? [] : Ends(edge);
                     // (from places along the edge, none of them its very end: from there every line is along the next edge)
                     foreach (double t in new[] { 0.5, 0.25, 0.75, 0.03, 0.97 }.Select(part => first + (last - first) * part).Prepend(Math.Clamp(Nearest(edge.Curve, p), first + (last - first) * 0.03, last - (last - first) * 0.03)))
                     {
@@ -1984,6 +1987,7 @@ internal static class MovedThrough
             }
         }
         var there = new List<Shape>[moved.Count];
+        var gone = new List<(Face Face, Point3D At)>();
         for (int i = 0; i < moved.Count; i++)
         {
             there[i] = [];
@@ -2042,6 +2046,10 @@ internal static class MovedThrough
                 if (images[k].Count == 0)
                 {
                     history.Remove(faces[k]);
+                    if (PointOf(faces[k]) is { } was)
+                    {
+                        gone.Add((faces[k], was));
+                    }
                     continue;
                 }
                 history.ReplaceModified(faces[k], images[k][0]);
@@ -2052,7 +2060,7 @@ internal static class MovedThrough
             }
         }
         Corners(solid, solids[0], moved.SelectMany(static m => m.Faces), history);
-        return new Outcome(solids[0], history, null, made);
+        return new Outcome(solids[0], history, null, made) { Gone = gone };
     }
 
     // Where the moved faces' corners went: to the one corner of the result where the same faces meet, told from the faces' own history. The

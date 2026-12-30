@@ -3,6 +3,7 @@
 using Kerf.Booleans;
 using Kerf.Construction;
 using Kerf.Features;
+using Kerf.Fillets;
 using Kerf.Geometry;
 using Kerf.Healing;
 using Kerf.Measurement;
@@ -126,5 +127,93 @@ public class FacesThroughReview6Tests
         Assert.True(made.IsSuccess, made.IsFailure ? made.Error!.Message : "");
         Assert.True(made.Value.Shape.Validate().IsValid);
         Assert.Equal(Volume(Part(12.284 + 5.06 * Math.Sqrt(1 + 0.145 * 0.145))), Volume(made.Value.Shape), 4);
+    }
+    private static Shape Neck(double top)
+    {
+        static Shape Round(double r0, double r1, double z0, double z1) => r0 == r1 ? Cylinder(r0, z1 - z0, new Point3D(0, 0, z0), Direction3D.UnitZ) : Cone(r0, r1, z0, z1);
+        return One(Cut(Cone(21.5, 18.5, -10, 10), Cut(Cylinder(40, 16, new Point3D(0, 0, -8), Direction3D.UnitZ), Round(19.4, top, -8, 8))));
+    }
+
+    // A shaft that tapers from 21.5 to 18.5 in radius, with a neck 19.4 in radius in it (or 19.4 to 19.1) that runs out into the taper, drafted to 1 degree
+    // about its foot: the new side is outside the neck all the way up, so the neck runs on to the top, and nothing of the upper part of the side is
+    // left (rows odd 172, 92 and 285 of the second attacker's sweep; refused by 0.13.1). The shape is right by all that the solid shows, and it
+    // is said that a face asked for is gone. Drafted to 7 degrees, nothing is
+    [Theory]
+    [InlineData(19.4, 1)]
+    [InlineData(19.4, -1)]
+    [InlineData(19.1, 1)]
+    public void A_drafted_face_that_a_neck_runs_over_is_said_to_be_gone(double top, int pull)
+    {
+        Shape part = Neck(top);
+        Face[] taper = [.. On<ConicalSurface>(part).Where(static f => f.AllVertices().Any(static v => Math.Abs(v.Point.Z) > 9.99))];
+        Assert.Equal(2, taper.Length);
+        var pulled = pull > 0 ? Direction3D.UnitZ : -Direction3D.UnitZ;
+        Result<ShapeWithHistory<Shape>> made = part.Draft(taper, pulled, Angle.FromDegrees(1), new Plane3D(new Point3D(0, 0, -10), Direction3D.UnitZ));
+        Assert.True(made.IsSuccess, made.IsFailure ? made.Error!.Message : "");
+        double low = 21.5 - pull * 2 * Math.Tan(Math.PI / 180), end = 19.4 + (top - 19.4) * 18 / 16;
+        Assert.Equal((Math.PI * 2 / 3 * (21.5 * 21.5 + 21.5 * low + low * low)) + (Math.PI * 18 / 3 * (19.4 * 19.4 + 19.4 * end + end * end)), Volume(made.Value.Shape), 4);
+        Diagnostic said = Assert.Single(made.Diagnostics);
+        Assert.Equal(OffsetDiagnostics.FaceGone, said.Code);
+        Assert.Contains("A drafted face has no part left in the result", said.Message, StringComparison.Ordinal);
+        Assert.True(Assert.Single(said.Shapes).IsSame(taper.MaxBy(static f => f.AllVertices().Max(static v => v.Point.Z))));
+        // (turned less from the 8.53 degrees it has, as the message advises)
+        made = part.Draft(taper, pulled, Angle.FromDegrees(pull * 7), new Plane3D(new Point3D(0, 0, -10), Direction3D.UnitZ));
+        Assert.True(made.IsSuccess, made.IsFailure ? made.Error!.Message : "");
+        Assert.Empty(made.Diagnostics);
+        Assert.All(taper, f => Assert.False(made.Value.History.IsRemoved(f)));
+    }
+
+    // A rounded block's side moved a long way in: nothing is gone, and nothing is said of it
+    [Theory]
+    [InlineData(-14)]
+    [InlineData(9)]
+    public void A_rounded_blocks_side_moved_a_long_way_isnt_said_to_be_gone(double by)
+    {
+        Shape box = Box(-15, -17, -6, 15, 17, 6);
+        Shape part = box.Fillet([.. box.AllEdges().Where(static e => e.AllVertices().Select(static v => (v.Point.X, v.Point.Y)).Distinct().Count() == 1)], 2).Value.Shape;
+        Face[] side = [.. part.AllFaces().Where(static f => f.AllVertices().All(static v => Math.Abs(v.Point.X - 15) < 1e-6))];
+        Assert.Single(side);
+        Result<ShapeWithHistory<Shape>> made = part.OffsetFaces(side, by);
+        Assert.True(made.IsSuccess, made.IsFailure ? made.Error!.Message : "");
+        Assert.Equal(Volume(part) + (by * 34 * 12), Volume(made.Value.Shape), 4);
+        Assert.DoesNotContain(made.Diagnostics, static d => d.Code == OffsetDiagnostics.FaceGone);
+    }
+
+    // A rib 4 wide and 20 high on a block, its ends level with the block's, its sides drafted out about its foot until they stand out past the block's own
+    // sides: 0.13.1 makes it. It was refused, the rib's end carried on only as far as the block's corner under it
+    [Theory]
+    [InlineData(10, 35)]
+    [InlineData(3, 10)]
+    [InlineData(20, 35)]
+    public void A_ribs_sides_lean_out_past_the_block_under_it(double half, double degrees)
+    {
+        Shape part = One(Box(-half, -15, -5, half, 15, 0).Fuse(Box(-2, -15, 0, 2, 15, 20)).Value.Shape);
+        Face[] sides = [.. part.AllFaces().Where(static f => f.AllVertices().All(static v => Math.Abs(Math.Abs(v.Point.X) - 2) < 1e-9) && f.AllVertices().Any(static v => v.Point.Z < 1))];
+        Assert.Equal(2, sides.Length);
+        Result<ShapeWithHistory<Shape>> made = Drafted(part, sides, -degrees, 0);
+        Assert.True(made.IsSuccess, made.IsFailure ? made.Error!.Message : "");
+        Assert.True(made.Value.Shape.Validate().IsValid);
+        Assert.Empty(made.Diagnostics);
+        Assert.Equal((2 * half * 30 * 5) + (30 * 20 * (4 + 20 * Math.Tan(degrees * Math.PI / 180))), Volume(made.Value.Shape), 5);
+    }
+
+    // The sweeps' near nb 30.0, to three figures: a drum with a post across its side and a hole down its side beside the post, so that the side is in two pieces, a
+    // sliver between the hole and the post and the rest. Drafted in 2.956 degrees the sliver is gone, and the part is right against the same part built anew. The
+    // sliver is said to be gone, once
+    [Fact]
+    public void A_piece_of_a_drafted_side_that_is_gone_is_said_to_be()
+    {
+        const double half = 6.051;
+        static Shape Part(double top) => One(Cut(Cone(14.01, top, -half, half), Cylinder(1.054, 60, new Point3D(12.571, 1.546, -1.431), Direction3D.UnitZ))
+            .Fuse(Solid.Cone(4.572 + (0.15 * 5.751), 4.572 - (0.15 * 12.859), 18.61, new Frame3D(new Point3D(12.687, -3.442, -5.751), Direction3D.UnitZ)).Value.Shape).Value.Shape);
+        Shape part = Part(14.0);
+        Face[] side = [.. On<ConicalSurface>(part).Where(static f => f.TryGetSurface(out Surface? own) && own is ConicalSurface { SemiAngle.Radians: var lean } && Math.Abs(lean) < 0.01)];
+        Assert.Equal(2, side.Length);
+        Result<ShapeWithHistory<Shape>> made = Drafted(part, side, 2.956, -half);
+        Assert.True(made.IsSuccess, made.IsFailure ? made.Error!.Message : "");
+        Assert.True(made.Value.Shape.Validate().IsValid);
+        Assert.Equal(Volume(Part(14.01 - (2 * half * Math.Tan(2.956 * Math.PI / 180)))), Volume(made.Value.Shape), 3);
+        Diagnostic said = Assert.Single(made.Diagnostics, static d => d.Code == OffsetDiagnostics.FaceGone);
+        Assert.True(Assert.Single(said.Shapes).IsSame(side.MinBy(static f => f.IntegrateArea().Value)));
     }
 }
