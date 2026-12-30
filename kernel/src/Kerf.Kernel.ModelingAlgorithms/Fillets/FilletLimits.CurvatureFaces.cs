@@ -299,7 +299,7 @@ internal static partial class FilletLimits
                 break;
             }
         }
-        throw new NotBuiltException(end.OffTangent != 0 ? NearlyTangent(end.OffTangent) : string.Create(CultureInfo.InvariantCulture, $"its end on the cylinder it runs into couldn't be fitted closely enough (it came within {off:G3})"));
+        throw new NotBuiltException(end.NearlyTangent ?? string.Create(CultureInfo.InvariantCulture, $"its end on the cylinder it runs into couldn't be fitted closely enough (it came within {off:G3})"));
     }
 
     // The poles of the B-spline of degree 5 with three equal knots at each join, evenly spaced, that has these values and first two derivatives at them

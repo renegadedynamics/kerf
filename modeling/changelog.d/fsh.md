@@ -8,12 +8,12 @@
   differs a little.
 - **Built** on single straight edges between flat faces, or a flat face and the outside of a cylinder, and on circular edges between a cylinder and a flat face (a hole's
   rim, a boss's root), inside and outside.
-- **Edges that meet at a corner, or join smoothly, aren't made with this section yet**, in one call or one after the other: round them with the circular section, or choose edges that don't meet. After such a round, an edge that meets it at a sharp corner can't be rounded at the same size by either section: round such corners with the circular section throughout. Those, varying
+- **Edges that meet at a corner, or join smoothly, aren't made with this section yet**, in one call or one after the other: round them with the circular section, or choose edges that don't meet. After such a round, this section can't be used on an edge that meets it at a sharp corner, nor is the circular one built there at the first round's size or near it (a clearly smaller one may be): round such corners with the circular section throughout. Those, varying
   radii and other faces fail, with the kernel's `fillet.section-not-built`; it is never made circular without a word.
 - **Refused: a straight edge where the ball rolls inside a cylinder**, such as a bar cut by a flat (this section would pass through the
   flat close to its contact).
 - **Refused: a straight edge between two cylinders**, such as two bars side by side (the circular round it is made from is a fitted
   surface there).
-- **Cost**: 8 to 26 ms where the circular round takes 1 to 4 (plain edges), 16 to 100 against 2 to 23 beside a cylinder or ending on one (M1 Pro,
-  medians).
+- **Cost**: 14 to 21 ms where the circular round takes 1.4 to 1.8 (a box's edge, a hole's rim), 20 to 67 against 2 to 22 beside a cylinder along the
+  edge or with ends that aren't square to it, 65 to 105 against 29 to 35 on a plate with 100 holes (M1 Pro, medians).
 - **Added: `FigureReference.Section`**: such a round's `Assurance` states its distance from its section.

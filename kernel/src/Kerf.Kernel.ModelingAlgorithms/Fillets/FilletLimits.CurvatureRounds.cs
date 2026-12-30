@@ -153,21 +153,21 @@ internal static partial class FilletLimits
         var asked = new HashSet<Shape>(specs.Select(static s => (Shape)s.Edge), ShapeHasher.Instance);
         var neighbours = new Neighbours(solid);
         IReadOnlyList<(Edge Edge, double Reach)> reaches = FilletReaches(solid, specs, options);
-        // The end of a round of this section runs on smoothly from the edges it met at a corner. There the circular round of the same size is refused too (all of 126
-        // tried, corners of 45 to 150 degrees), and how much smaller a one is built follows no rule, so none is offered and no size is given
+        // The end of a round of this section runs on smoothly from the edges it met at a corner. There the circular round of the same size is refused too, and of 0.75 to 1.1 of it (all of 126
+        // tried at each, corners of 45 to 150 degrees). Of 0.6 of it 27 were built, of 0.4 and of 0.2 about 50: no rule was found for which, so a smaller one may do and no size is given
         foreach ((Edge edge, _) in reaches)
         {
             if (!asked.Contains(edge) && neighbours.Faces(edge).Any(IsCurvatureRound))
             {
                 Edge meets = specs.Select(static s => s.Edge).FirstOrDefault(e => e.AllVertices().Any(v => edge.AllVertices().Any(w => w.IsSame(v))));
-                return NotBuilt(specs, $"{(meets.IsDefault ? "an edge asked runs on to" : Edges([meets]) + " meets")} a curvature-continuous round made before, at a sharp corner, and can't be rounded at the same size by either section; round all the edges at that corner with the circular section, starting from the part without that round, or keep curvature-continuous rounds to edges that stand alone", builds: null);
+                return NotBuilt(specs, $"{(meets.IsDefault ? "an edge asked runs on to" : Edges([meets]) + " meets")} a curvature-continuous round made before, at a sharp corner, where this section can't meet it, nor can the circular one at that round's size or near it; a clearly smaller circular one may build, or round all the edges at that corner with the circular section, starting from the part without that round, or keep curvature-continuous rounds to edges that stand alone", builds: null);
             }
         }
         foreach ((Edge edge, _) in reaches)
         {
             if (!asked.Contains(edge))
             {
-                return NotBuilt(specs, $"edges that join smoothly aren't made with FilletSection.Curvature yet, and an edge asked runs on into {Edges([edge])}; {Instead}", builds: null);
+                return NotBuilt(specs, $"edges that join smoothly, or turn by less than about 5.7 degrees, aren't made with FilletSection.Curvature yet, and an edge asked runs on into {Edges([edge])}; {Instead}", builds: null);
             }
             IReadOnlyList<Face> beside = neighbours.Faces(edge);
             if (Tool.Degenerated(edge) || beside.Count != 2)
@@ -201,7 +201,7 @@ internal static partial class FilletLimits
                 if (specs.FirstOrDefault(s => !s.Edge.IsSame(spec.Edge) && s.Edge.AllVertices().Any(v => v.IsSame(end))) is { Edge.IsDefault: false } other)
                 {
                     bool smooth = FilletReaches(solid, [spec], options).Any(r => r.Edge.IsSame(other.Edge));
-                    return NotBuilt(specs, $"edges that {(smooth ? "join smoothly" : "meet at a corner")} aren't made with FilletSection.Curvature yet, and two of those asked {(smooth ? "join" : "meet")} at {LocalFrame.Said(Tool.Pnt(end), Tidy)}; {Instead}", builds: null);
+                    return NotBuilt(specs, $"edges that {(smooth ? "join smoothly, or turn by less than about 5.7 degrees," : "meet at a corner")} aren't made with FilletSection.Curvature yet, and two of those asked {(smooth ? "join" : "meet")} at {LocalFrame.Said(Tool.Pnt(end), Tidy)}; {Instead}", builds: null);
                 }
             }
         }
@@ -241,16 +241,23 @@ internal static partial class FilletLimits
         public Func<int, Vector2D, Vector2D, Vector2D, (double At, double First, double Second)>? Touching { get; init; }
 
         /// <summary>
-        /// How far from tangent a side of the edge runs into the cylinder, outside it if positive, where that is very little but more than rounding; else 0. The place where the round ends moves by
-        /// the square root of it, so an error in the last digits of a file's numbers is enough to move that beyond the tolerance.
+        /// What to say of a cylinder that the round ends on, if the end isn't built: a side of the edge runs into it very nearly tangent, or the line where the round meets a side does, while the
+        /// side itself cuts it. The place where the round ends moves by the square root of how far off that is, so an error in the last digits of a file's numbers is enough to move it beyond
+        /// the tolerance. Null if neither.
         /// </summary>
-        public double OffTangent { get; init; }
+        public string? NearlyTangent { get; init; }
 
         public Edge Made { get; set; }
     }
 
-    private static string NearlyTangent(double off) => string.Create(CultureInfo.InvariantCulture,
+    // A side of the edge is all but tangent to the cylinder at the end. By how much is given, as drawn exactly tangent it is built
+    private static string SideNearlyTangent(double off) => string.Create(CultureInfo.InvariantCulture,
         $"a face beside the edge runs into the cylinder that the round ends on very nearly tangent, but {Math.Abs(off):G2} off; the same part drawn exactly tangent is built");
+
+    // No side is: the line where the round meets one is. Drawn exactly so it isn't built either, and it is the size that puts the line there: a smaller one puts it
+    // nearer the edge, which the cylinder cuts, so inside it
+    private const string BorderNearlyTouches =
+        "the line where the round meets a face beside the edge only just touches the cylinder that the round ends on, or runs very close to touching it; a somewhat smaller size, or the circular section, may do";
 
     // One face of the circular fillet and what takes its place. Points are in the frame of the section: X and Y in its plane, at the start of the round
     private sealed class CurvatureRound
@@ -423,9 +430,9 @@ internal static partial class FilletLimits
         if (!(Math.Abs(change - lens) <= 1e-6 * rough) && !(Math.Abs(change - lens) <= 1e-6 * rough + error()))
         {
             // Of several rounds it isn't known which one's volume is out
-            if (rounds is [(_, { Ends: var ends })] && ends.FirstOrDefault(static e => e.OffTangent != 0) is { } nearly)
+            if (rounds is [(_, { Ends: var ends })] && ends.FirstOrDefault(static e => e.NearlyTangent is not null) is { NearlyTangent: { } nearly })
             {
-                throw new NotBuiltException(NearlyTangent(nearly.OffTangent));
+                throw new NotBuiltException(nearly);
             }
             throw new NotBuiltException(string.Create(CultureInfo.InvariantCulture, $"its volume is {change - lens:G3} from what its section gives"), offRound: true);
         }
@@ -651,7 +658,7 @@ internal static partial class FilletLimits
     {
         var surface = new FaceSurfaceAdaptor(beside, false);
         CurvatureSection section = round.Section;
-        double nearly = 0;
+        string? nearly = null;
         if (surface.GetType() == SurfaceKind.Plane)
         {
             Plane3D plane = surface.Plane();
@@ -659,9 +666,9 @@ internal static partial class FilletLimits
             if (!round.Turned)
             {
                 double across = normal.Dot(round.Run);
-                if (Math.Abs(across) < 0.05)
+                if (Math.Abs(across) < 0.05) // the sine of 2.9 degrees
                 {
-                    throw new NotBuiltException("the round ends on a face that runs nearly along it");
+                    throw new NotBuiltException("the round ends on a flat face that runs nearly along it, at less than about 2.9 degrees to the edge");
                 }
                 double at = new Vector3D(round.Origin, plane.Origin).Dot(normal) / across, a = -normal.Dot(round.X) / across, b = -normal.Dot(round.Y) / across;
                 (a, b) = (Math.Abs(a) < SquareWithin ? 0 : a, Math.Abs(b) < SquareWithin ? 0 : b);
@@ -681,9 +688,9 @@ internal static partial class FilletLimits
             Vector3D axis = new(cylinder.Axis.Direction);
             Vector3D e = round.Run - axis * round.Run.Dot(axis);
             double a = e.Dot(e), radius = cylinder.Radius;
-            if (a < 0.05)
+            if (a < 0.05) // the square of the sine of 12.9 degrees
             {
-                throw new NotBuiltException("the round ends on a cylinder that runs nearly along it");
+                throw new NotBuiltException("the round ends on a cylinder that runs nearly along it, its axis at less than about 12.9 degrees to the edge");
             }
             Vector3D Square(Vector3D v) => v - axis * v.Dot(axis);
             Vector3D o = Square(new Vector3D(cylinder.Axis.Origin, round.Origin));
@@ -702,8 +709,16 @@ internal static partial class FilletLimits
                 double b = q.Dot(e);
                 return (Math.Sqrt(Math.Max(b * b - a * (q.Dot(q) - radius * radius), 0)) * which * side - b) / a;
             }
-            double off = new[] { 0, 1 }.Select(i => o + ex * section.Contact(i).X + ey * section.Contact(i).Y).Select(q => (q - e * (q.Dot(e) / a)).Magnitude - radius).MinBy(Math.Abs);
-            nearly = Math.Abs(off) > 1e-12 * Math.Max(1, radius) && Math.Abs(off) <= 1e-5 ? off : 0;
+            // A line along the edge touches the cylinder where the square from the axis to it is the radius; the side it lies on touches there too if it is square to that
+            (double Off, bool Side)[] touches = [.. new[] { 0, 1 }.Select(i =>
+            {
+                Point2D at = section.Contact(i);
+                Vector3D q = o + ex * at.X + ey * at.Y, square = q - e * (q.Dot(e) / a);
+                Vector3D normal = round.X * (at.X - section.Centre.X) + round.Y * (at.Y - section.Centre.Y);
+                return (square.Magnitude - radius, normal.Cross(square).Magnitude <= 1e-5 * normal.Magnitude * square.Magnitude);
+            })];
+            nearly = touches.Where(t => t.Side && Math.Abs(t.Off) <= 1e-5 && Math.Abs(t.Off) > 1e-12 * Math.Max(1, radius)).Select(static t => SideNearlyTangent(t.Off)).FirstOrDefault()
+                ?? (touches.Any(static t => !t.Side && Math.Abs(t.Off) <= 1e-5) ? BorderNearlyTouches : null);
             return End(false, (p, d, dd) =>
             {
                 Vector3D q = o + ex * p.X + ey * p.Y;
@@ -750,10 +765,10 @@ internal static partial class FilletLimits
                 (Point3D nearest, double tolerance) = was.MinBy(w => w.At.DistanceTo(now));
                 if (!(nearest.DistanceTo(now) <= Math.Max(Math.Max(Tolerance, 1e-9 * section.Radius), Math.Min(tolerance, 1e-5 * section.Radius))))
                 {
-                    throw new NotBuiltException(nearly != 0 ? NearlyTangent(nearly) : string.Create(CultureInfo.InvariantCulture, $"its section meets the face it ends on {nearest.DistanceTo(now):G3} from where the circular round's does"));
+                    throw new NotBuiltException(nearly ?? string.Create(CultureInfo.InvariantCulture, $"its section meets the face it ends on {nearest.DistanceTo(now):G3} from where the circular round's does"));
                 }
             }
-            return new RoundEnd { Old = edge, Beside = beside, Along = along, Flat = flat, Other = other, Touching = touching, OffTangent = nearly };
+            return new RoundEnd { Old = edge, Beside = beside, Along = along, Flat = flat, Other = other, Touching = touching, NearlyTangent = nearly };
         }
     }
 }

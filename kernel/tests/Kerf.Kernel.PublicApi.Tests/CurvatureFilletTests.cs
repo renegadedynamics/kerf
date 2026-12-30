@@ -374,7 +374,7 @@ public class CurvatureFilletTests
         Shape part = box.Fillet(uprights, 5).Value.Shape;
         Edge[] top = [.. part.AllEdges().Where(static e => e.AllVertices().All(static v => Math.Abs(v.Point.Z - 20) < 1e-9))];
         Assert.Equal(8, top.Length);
-        string said = Refused(part.Fillet(top, 2, Curved), "edges that join smoothly aren't made with FilletSection.Curvature yet").Message;
+        string said = Refused(part.Fillet(top, 2, Curved), "edges that join smoothly, or turn by less than about 5.7 degrees, aren't made with FilletSection.Curvature yet").Message;
         Assert.DoesNotContain("corner", said, StringComparison.Ordinal);
         Assert.DoesNotContain("E-", said, StringComparison.Ordinal);
         Assert.DoesNotContain("-0,", said, StringComparison.Ordinal);
@@ -394,13 +394,29 @@ public class CurvatureFilletTests
             one = Edited(one, static _ => { });
         }
         Edge next = one.AllEdges().MinBy(e => ((Shape)e).CheckedBounds().Box.Center.DistanceTo(new Point3D(x, y, z)));
-        string said = Refused(one.Fillet([next], 2, Curved), "meets a curvature-continuous round made before, at a sharp corner, and can't be rounded at the same size by either section").Message;
+        string said = Refused(one.Fillet([next], 2, Curved), "meets a curvature-continuous round made before, at a sharp corner, where this section can't meet it, nor can the circular one at that round's size or near it; a clearly smaller circular one may build").Message;
         Assert.Contains("round all the edges at that corner with the circular section, starting from the part without that round", said, StringComparison.Ordinal);
-        Assert.DoesNotContain("may do", said, StringComparison.Ordinal);
         Assert.True(one.Fillet([next], 2).IsFailure);
         // What it says to do does work
         Shape whole = box.Fillet([EdgeAt(box, new Point3D(20, 0, 20)), EdgeAt(box, new Point3D(40, 15, 20)), EdgeAt(box, new Point3D(40, 0, 10))], 2).Value.Shape;
         Assert.True(whole.Validate().IsValid);
+    }
+
+    /// <summary>After a round of this section on an upright, the top edge that meets it: a clearly smaller circular round does build, as the refusal says it may; one of the same size doesn't.</summary>
+    [Fact]
+    public void A_smaller_circular_round_may_follow_a_curvature_round()
+    {
+        Shape box = Box(0, 0, 0, 40, 30, 20);
+        Shape one = box.Fillet([EdgeAt(box, new Point3D(0, 0, 10))], 5, Curved).Value.Shape;
+        Edge next = EdgeAt(one, new Point3D(22.5, 0, 20));
+        foreach (double size in (double[])[0.2, 1, 3])
+        {
+            Refused(one.Fillet([next], size, Curved), "a clearly smaller circular one may build");
+            Shape rounded = one.Fillet([next], size).Value.Shape;
+            Assert.True(rounded.Validate().IsValid);
+            Assert.True(Volume(rounded) < Volume(one));
+        }
+        Assert.True(one.Fillet([next], 5).IsFailure);
     }
 
     [Fact]
@@ -422,7 +438,7 @@ public class CurvatureFilletTests
 
         // SolidCore's front then side: the edge runs on along the first round
         Shape rounded = box.Fillet([front], 3).Value.Shape;
-        Refused(rounded.Fillet([EdgeAt(rounded, new Point3D(40, 15, 20))], 3, Curved), "edges that join smoothly aren't made with FilletSection.Curvature yet");
+        Refused(rounded.Fillet([EdgeAt(rounded, new Point3D(40, 15, 20))], 3, Curved), "edges that join smoothly, or turn by less than about 5.7 degrees, aren't made with FilletSection.Curvature yet");
         Assert.ThrowsAny<ArgumentOutOfRangeException>(() => new FilletOptions { Section = (FilletSection)2 });
     }
 
@@ -1280,6 +1296,61 @@ public class CurvatureFilletTests
         else
         {
             Refused(result, $"very nearly tangent, but {Math.Abs(inside):G2} off");
+        }
+    }
+
+    /// <summary>
+    /// A bar into a disc that both its sides cut, where the line in which the round meets the top all but touches the disc: no face is near tangent, exact is refused too, and it says
+    /// so. A somewhat smaller size is built, and so is the circular section.
+    /// </summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1e-9)]
+    [InlineData(-1e-9)]
+    [InlineData(1e-6)]
+    public void A_border_that_all_but_touches_the_cylinder_at_the_end(double off)
+    {
+        Shape bar = Fused(Box(0, 0, 0, 40, 16, 10), Upright(8, 30, 40, -6 + off, -5));
+        Edge front = EdgeAt(bar, new Point3D(20, 0, 10));
+        string said = Refused(bar.Fillet([front], 2, Curved), "the line where the round meets a face beside the edge only just touches the cylinder that the round ends on, or runs very close to touching it").Message;
+        Assert.DoesNotContain("tangent", said, StringComparison.Ordinal);
+        Assert.True(bar.Fillet([front], 2).IsSuccess);
+        Assert.True(bar.Fillet([front], 1.95, Curved).IsSuccess);
+    }
+
+    /// <summary>
+    /// At each side of three limits: an end on a flat face at 2.9 degrees to the edge, one on a cylinder whose axis is at 12.9 degrees to it, and a bend of 5.7 degrees that the fillet runs on over.
+    /// </summary>
+    [Theory]
+    [InlineData("flat end", 2.8, "on a flat face that runs nearly along it, at less than about 2.9 degrees to the edge")]
+    [InlineData("flat end", 3, null)]
+    [InlineData("drilled hole", 12.5, "on a cylinder that runs nearly along it, its axis at less than about 12.9 degrees to the edge")]
+    [InlineData("drilled hole", 13.5, null)]
+    [InlineData("post", 12.5, "on a cylinder that runs nearly along it, its axis at less than about 12.9 degrees to the edge")]
+    [InlineData("post", 13.5, null)]
+    [InlineData("bend", 5, "edges that join smoothly, or turn by less than about 5.7 degrees")]
+    [InlineData("bend", 6, null)]
+    public void The_least_angles_at_an_end(string part, double degrees, string? says)
+    {
+        double angle = degrees * Math.PI / 180, slope = Math.Tan(angle);
+        Shape Rod() => Cylinder(3, 160, new Point3D(95 - 80 * Math.Cos(angle), 0, 10 - 80 * Math.Sin(angle)), new Direction3D(1, 0, slope), Direction3D.UnitY);
+        Shape solid = part switch
+        {
+            "flat end" => Prism(10, (-40, 0), (60, 0), (10, 50 * slope), (10, 20), (-40, 20)),
+            "drilled hole" => Cut(Box(0, 0, 0, 100, 20, 10), Rod()),
+            "post" => Fused(Box(0, 0, 0, 100, 20, 10), Rod()),
+            _ => Prism(10, (0, 0), (20, 0), (40, 20 * slope), (40, 20), (0, 20)),
+        };
+        Edge edge = EdgeAt(solid, new Point3D(10, 0, 10));
+        Result<ShapeWithHistory<Shape>> result = solid.Fillet([edge], 1, Curved);
+        if (says is null)
+        {
+            Assert.True(result.IsSuccess, result.Error?.Message);
+            Assert.True(result.Value.Shape.Validate().IsValid);
+        }
+        else
+        {
+            Refused(result, says);
         }
     }
 

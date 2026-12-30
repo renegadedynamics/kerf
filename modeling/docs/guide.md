@@ -1838,7 +1838,9 @@ once, and a polished or lit part shows the line. `FilletSection.Curvature` gives
 own curvature (G2), so reflections pass from the face onto the round without a kink:
 
 ```csharp
-Part smooth = Fillet(box, [front], 2, new ModelFilletOptions { Section = FilletSection.Curvature }).Value;
+using Kerf.Fillets;   // FilletSection
+
+Part smooth = Fillet(box, [edge], 2, new ModelFilletOptions { Section = FilletSection.Curvature }).Value;
 ```
 
 **The size isn't the section's own radius.** It is the radius of the ball whose contacts the round runs between, the same two lines
@@ -1854,10 +1856,11 @@ flat face square to it (a hole's rim, a boss's root). Inside and outside edges b
 **What it isn't built on yet.** Each of these is refused, most with `fillet.section-not-built` (the kernel's code under `modeling.fillet-failed`), and the message says why and what may do
 instead, often the circular round:
 
-1. **Edges that meet at a corner, or join smoothly**: round them with the circular section, or choose edges that don't meet. Two opposite edges of a box's top can be done, but not all four;
+1. **Edges that meet at a corner, or join smoothly, or turn by less than about 5.7 degrees** (0.1 radians between the faces they turn over, as the fillet runs on from one to the next): round them with the circular section, or choose edges that don't meet. Two opposite edges of a box's top can be done, but not all four;
    nor can one edge of the top of a box whose uprights are already rounded, as it runs on into the next.
-2. **The next edge at a corner, after a curvature round.** An edge that meets it at a sharp corner can't be rounded at the same size by either section: round such corners with
-   the circular section throughout, or keep curvature rounds to edges that stand alone.
+2. **The next edge at a corner, after a curvature round.** This section can't be used on an edge that meets it at a sharp corner. Nor is the circular round built there at the first
+   round's size or near it; a clearly smaller one may be (of 126 corners none was built at 0.75 to 1.1 of the first round's size, 27 at 0.6 and 51 at 0.4). Round such corners with the
+   circular section throughout, or keep curvature rounds to edges that stand alone.
 3. **Two edges asked so close that their rounds meet** or use up the face between them: both rims of a thin tube's end.
 4. **Edges beside a cone, a ball, a ring or a spline face**: a dome's foot on a plate.
 5. **A straight edge between two cylinders** (two bars side by side), **or with the ball inside a cylinder** (a bar cut by a flat, where this section would pass through the flat).
@@ -1865,7 +1868,10 @@ instead, often the circular round:
 7. **An arc whose ends aren't on flat faces through its axis**: the rim or the foot of a boss with a flat on it.
 8. **An edge that ends on anything but a flat face or a cylinder**: a rib that runs into a tapered post, a ball or another round. **Or on a cylinder that a side of it meets very nearly
    tangent, but not quite**: a bar 16 wide running into a disc of radius 8, its side 3e-10 mm off, as the rounded numbers of a file can leave it. Drawn exactly tangent it is built, also from a
-   constrained sketch, and so is the circular round.
+   constrained sketch, and so is the circular round. **Or on a cylinder that the round's own border only just touches or cuts**, no face being near tangent: a round of 2 on a bar that runs
+   into a post of radius 8, where the line 2 mm in from the edge touches the post or passes less than about 0.03 mm inside it. Drawn exactly so it is refused too; a somewhat smaller
+   size (1.95 there), or the circular round, may do. **Or on a cylinder whose axis runs nearly along the edge**, at less than about 12.9 degrees: a hole drilled at 12 degrees to a bar's long edge, coming out through it, or a post
+   that leans as low. **Or on a flat face that runs nearly along the edge**, at less than about 2.9 degrees.
 9. **Faces that meet at less than about 4 degrees**, a knife's edge, or that are within about 0.02 degrees of flat, where the circular round isn't built either.
 10. **An edge of a surface that isn't a solid.**
 11. **A radius that varies** along the edge.
@@ -1877,12 +1883,14 @@ instead, often the circular round:
     past a boss.
 14. **A corner at the rim of an opening that is itself already rounded.**
 15. **Something in the space where the two rounds differ, or too near it to be sure**: a hole, a boss, a pocket's wall, another loose solid standing in an inside corner, or a thin wall that the
-    edge runs into at a slant. Something that is clear may be refused too, where that can't be proved: as measured, faces and edges trimmed by splines up to about 0.005 mm away, the void
-    between two very large balls at 0.04 mm, and a leaning ring drawn with a spline at 0.09 mm. So is any shape whose own tolerance is
+    edge runs into at a slant. Something that is clear may be refused too, where that can't be proved: as measured, faces and edges trimmed by splines up to about 0.005 mm away, a ball's face trimmed to a finger 1% of its border wide or less (0.007 to 0.045 mm) at any distance tried, up to 1 mm, the void
+    between two very large balls at 0.04 mm, a leaning ring drawn with a spline at 0.09 mm, and a face made as the offset of a spline face, as a shelled part's inner wall may be, when the face it was made from comes nearer than the offset's own
+    distance (a sheet 0.7 thick and 0.5 away was refused). So is any shape whose own tolerance is
     larger than the gap.
 
 It is never made circular without a word, and an edge you didn't ask for is never rounded (one that runs on smoothly from an edge you did ask for makes the whole call fail). It takes
-8 to 26 ms where the circular round takes 1 to 4, and 16 to 100 against 2 to 23 beside a cylinder or ending on one. A fine mesh of
+14 to 21 ms where the circular round takes 1.4 to 1.8 (a box's edge, a hole's rim), 20 to 67 against 2 to 22 beside a cylinder along the edge or with ends that aren't square to it, and
+65 to 105 against 29 to 35 on a plate with 100 holes (M1 Pro, medians). A fine mesh of
 a curvature round has many more triangles than one of a circular round. Its
 `Assurance` states how far the round is from its section (`FigureReference.Section`), measured on the face as built, and the kernel's
 `fillet.round-measured` how far its curvature is from the faces' where they join.
