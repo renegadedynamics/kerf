@@ -931,4 +931,42 @@ public class FacesThroughReview6Tests
         double[] got = [.. new[] { 20.0, -20.0 }.Select(d => Drafted(part, picked, d, 10)).Where(static m => m.IsSuccess).Select(static m => Volume(m.Value.Shape))];
         Assert.Contains(got, v => Math.Abs(v - Volume(Part(tan))) < 1e-3);
     }
+
+    // A block's side with a leaning three-sided pad on it, drafted about a plane just above the pad's lowest corner: the side goes in below the plane and out
+    // above it. Below it the pad's faces are made longer with nothing added, and nothing the move adds can end them there: asked there all the same, they
+    // were taken to end at the solid's own skin, and with a round pin with a domed end beside the pad the draft was refused (right on 066ecbb4c).
+    // The pad's part by the volume of the solid its planes bound
+    [Theory]
+    [InlineData(false, 24102.206230)]
+    [InlineData(true, 24103.502444)]
+    public void A_side_drafted_about_just_above_a_pads_lowest_corner_leaves_the_pad_whole(bool pin, double volume)
+    {
+        Shape pad = Box(5, -40, -40, 40, 40, 40);
+        foreach ((Vector3D way, double at) in new (Vector3D, double)[]
+                 {
+                     (new(-0.3013079191370143, -0.24688586571063936, 0.9210108073077268), -5.679348938161484),
+                     (new(0, -0.7070338839628802, -0.7071796708958513), 9.974680115877462),
+                     (new(0.12581378299074414, 0.958276923231033, -0.25666365230087246), -3.1464452519504347),
+                     (new(0.9941631609560198, -0.10788702145269997, 0), 21.258304874340325),
+                     (new(0.988576237842302, 0, -0.15072167055058927), 20.81663497671386),
+                 })
+        {
+            pad = Cut(pad, Beyond(new Point3D(0, 0, 0) + way * at, way));
+        }
+        Shape part = Box(-20, -15, -10, 20, 15, 10).Fuse(pad).Value.Shape;
+        if (pin)
+        {
+            Point3D end = new(19.473070110770053, 7.242149167266106, 4.16763972496882);
+            Vector3D along = new(0.8667374710214127, -0.04559568333338891, 0.4966761419564737);
+            const double r = 1.384726056356321;
+            part = part.Fuse(Cylinder(r, 8, end - along * 8, new Direction3D(along))).Value.Shape.Fuse(Solid.Sphere(r, new Frame3D(end, new Direction3D(along))).Value.Shape).Value.Shape;
+        }
+        part = One(part);
+        Face[] side = [.. On<PlaneSurface>(part).Where(static f => ((Shape)f).Bounds(optimal: true).Value is var b && b.Minimum.X > 20 - 1e-6 && b.Maximum.X < 20 + 1e-6)];
+        Assert.Single(side);
+        Result<ShapeWithHistory<Shape>> made = part.Draft(side, -Direction3D.UnitZ, Angle.FromRadians(Math.Atan(0.02530246049367725)), new Plane3D(new Point3D(0, 0, -6.45592096795138), Direction3D.UnitZ));
+        Assert.True(made.IsSuccess, made.IsFailure ? made.Error!.Message : "");
+        Assert.True(made.Value.Shape.Validate().IsValid);
+        Assert.Equal(volume, Volume(made.Value.Shape), 5);
+    }
 }

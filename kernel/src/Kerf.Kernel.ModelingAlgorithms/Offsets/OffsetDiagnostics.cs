@@ -168,7 +168,8 @@ public static class OffsetDiagnostics
 
     /// <summary>
     /// A warning: a face to be drafted has no part left in the result, as the faces beside it now run over the whole of it: <c>offset.face-gone</c>
-    /// (decision 88302). It names the face, and the message a place where it was. <c>OffsetFaces</c> refuses such a move and never says this.
+    /// (decision 88302). It names the face, and the message a place where it was. <c>OffsetFaces</c> never says
+    /// this: it refuses most such moves, and one it makes may leave nothing of a face it was given with nothing said.
     /// </summary>
     public static DiagnosticCode FaceGone { get; } = new("offset.face-gone");
 
