@@ -233,8 +233,8 @@ internal class Inter<TheCurve, TheCurveTool, TheSurface, TheSurfaceTool, ThePoly
     private const int THE_NBSAMPLESONPARAB = 16;
     private const int THE_NBSAMPLESONHYPR = 32;
 
-    // Kerf: what a start point counts as where work is counted (Cancellation.Count): sorting and refining one takes about as long as five checks
-    private const int StartPointWork = 5;
+    // Kerf: what a start point counts as where work is counted (Cancellation.Count): sorting and refining one takes about as long as twenty checks
+    private const int StartPointWork = 20;
 
     // Kerf: the surface's intervals, kept for the next Perform of this intersection (unit 13R)
     private List<InterUtils.UVBounds>? _intervals;

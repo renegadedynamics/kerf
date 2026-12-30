@@ -279,7 +279,7 @@ internal static partial class ChamferMeet
     /// <summary>
     /// A trial of the most that fits (<see cref="FilletOperations"/>): what every construction of Kerf's own in it may take together. The steps don't say what one fuse takes, and
     /// an edge that lies along a face can keep it for minutes. So the work inside it is counted: one for each check for a cancellation, which the engine's long loops make, and
-    /// five for each start point of a curve against a surface. Every check comes from what is worked on, none from the time, so the total is the same
+    /// twenty for each start point of a curve against a surface. Every check comes from what is worked on, none from the time, so the total is the same
     /// on any machine and any number of threads.
     /// </summary>
     internal sealed class Trial
@@ -297,10 +297,10 @@ internal static partial class ChamferMeet
         }
     }
 
-    // What the measured parts need (see Trial): trays with thin walls 2, plates with a hole or three beside the edge 42,700 to 48,400, and their most that fits is told; a plate with
-    // a hole at each corner 118,500, a shaft with a key slot 210,600, and trays whose fuse doesn't end within a minute over 260,000 at once, and theirs is said as a bound. A check
-    // added to one of the engine's loops adds to these: ChamferNarrowTests fails where a size that is told would turn into a bound
-    internal const long MostTrialWork = 75_000;
+    // A quarter above what the dearest measured part needs whose most that fits is told, a basin with lofted walls, all four edges of its rim: 294,700 (see Trial). Trays with thin
+    // walls need 2, plates with one to four holes beside the edge 49,000 to 136,000. Trays whose fuse goes on for minutes take over a million at once, for their start points, and
+    // theirs is said as a bound. A check added to one of the engine's loops adds to these: the tests fail where a size that is told would turn into a bound
+    internal const long MostTrialWork = 370_000;
 
     /// <summary>For tests: called with the work counted in a trial started from this flow, on the thread that does it.</summary>
     internal static readonly AsyncLocal<Action<int>?> TrialWorkForTests = new();

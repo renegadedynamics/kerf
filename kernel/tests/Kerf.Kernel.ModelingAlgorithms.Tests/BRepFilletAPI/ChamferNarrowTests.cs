@@ -882,6 +882,7 @@ public class ChamferNarrowTests
             Diagnostic refused = shaft.Chamfer([rim], 6).Error!;
             Assert.Equal(FilletDiagnostics.TooLarge, refused.Code);
             Assert.False(refused.TryGetValue(DiagnosticValue.Limit, out _), refused.Message);
+            Assert.Contains("runs out all the way round", refused.Message, StringComparison.Ordinal);
             Assert.InRange(work, 0, ChamferMeet.MostTrialWork + 100_000);
         }
         finally
@@ -1167,13 +1168,9 @@ public class ChamferNarrowTests
         Result<ShapeWithHistory<Shape>> refused = part.Chamfer(chamfers(asked));
         Assert.Equal(FilletDiagnostics.TooLarge, refused.Error?.Code);
         Assert.Single(refused.Diagnostics); // nothing said of the trial's own build
-        // The plate with holes takes more work than a refusal's trial has: a bound, and said as one
-        bool known = refused.Error!.TryGetValue(DiagnosticValue.Limit, out double said), bound = refused.Error.TryGetValue(DiagnosticValue.Bound, out double atMost);
-        Assert.Equal(which == "holes", bound);
-        Assert.Equal(!bound, known);
-        Assert.Equal(bound, refused.Error.Message.Contains("no more than", StringComparison.OrdinalIgnoreCase));
-        Assert.Equal(most, bound ? atMost : said, which == "six sides by an angle" ? 5e-5 : 1e-6);
-        Assert.True(bound || part.Chamfer(chamfers(said * (1 - 1e-5))).IsSuccess);
+        Assert.True(refused.Error!.TryGetValue(DiagnosticValue.Limit, out double said), refused.Error.Message);
+        Assert.Equal(most, said, which == "six sides by an angle" ? 5e-5 : 1e-6);
+        Assert.True(part.Chamfer(chamfers(said * (1 - 1e-5))).IsSuccess);
     }
 
     // Two bores of radius 50 with a web of 6 between them: their rims' contacts meet at 3, at one place of each

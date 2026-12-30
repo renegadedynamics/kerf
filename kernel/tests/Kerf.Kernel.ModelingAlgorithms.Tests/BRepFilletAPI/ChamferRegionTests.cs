@@ -124,6 +124,25 @@ public class ChamferRegionTests
         }
     }
 
+    // The dearest most that fits that is told, by the work its trial takes: at least a sixth of the limit is left, for what later changes to the engine add
+    [Fact]
+    public void The_dearest_size_told_leaves_room_in_a_trials_work()
+    {
+        Shape basin = Basin(1, 30, 11, 70, 40, lofted: true);
+        long work = 0;
+        ChamferMeet.TrialWorkForTests.Value = w => Interlocked.Add(ref work, w);
+        try
+        {
+            Assert.True(basin.Chamfer(Rim(basin, 1, "frbl"), 2).Error!.TryGetValue(DiagnosticValue.Limit, out double most));
+            Assert.Equal(1, most, 1e-7);
+            Assert.InRange(work, 1000, ChamferMeet.MostTrialWork * 5 / 6);
+        }
+        finally
+        {
+            ChamferMeet.TrialWorkForTests.Value = null;
+        }
+    }
+
     // Told to go on past the rim, each chamfer is its own plane, cut where the slab is, and at a corner both: volumes by inclusion and exclusion of convex cells,
     // apart from Kerf. The first two are SolidCore's 1080 past the rim and its 5835 with two edges (decision 89624)
     [Theory]
