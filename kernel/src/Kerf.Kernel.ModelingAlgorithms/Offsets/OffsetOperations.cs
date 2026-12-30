@@ -284,11 +284,6 @@ public static partial class OffsetOperations
         where T : struct, IShape<T>
     {
         Result<ShapeWithHistory<T>> made = CheckedMade(input, distance, options, what, openings, isWall, reversed, build, progress, cancellationToken);
-        // Decision 89308: whichever way it was made
-        if (options.CheckResult && made.IsSuccess && isWall && distance < 0 && options.Join == JoinKind.Arc && Unsettled() is { } unsettled)
-        {
-            return Result<ShapeWithHistory<T>>.Failure([unsettled]);
-        }
         // Decision 89901: whichever way it was made, and whichever check it passed. A plain failure, as Kerf.Modeling would repair an invalid result, and the
         // repair leaves the gap
         if (options.CheckResult && made.TryGetValue(out ShapeWithHistory<T>? whole) && OffsetSeams.Parted(input, whole.Shape.AsShape(), distance, what, cancellationToken) is { } parted)
@@ -305,21 +300,6 @@ public static partial class OffsetOperations
         return made.TryGetValue(out ShapeWithHistory<T>? built) && ToleranceGrown(input, built.Shape.AsShape(), options.Tolerance, what) is { } grown
             ? Result<ShapeWithHistory<T>>.Success(built, [.. made.Diagnostics, grown])
             : made;
-
-        Diagnostic? Unsettled()
-        {
-            cancellationToken = Cancellation.Effective(cancellationToken);
-            using Cancellation.Scope cancellation = Cancellation.Enter(cancellationToken);
-            try
-            {
-                return OffsetRooms.Unsettled(input, openings, distance, what, cancellationToken);
-            }
-            catch (Exception e) when (Refusal.IsFailure(e) || ExpectedFailures.Is(e) || e is Kerf.Engine.Foundation.UndecidedPointException)
-            {
-                Cancellation.ThrowIfRequested(cancellationToken);
-                return OperationDiagnostics.FromException(e)[0];
-            }
-        }
     }
 
     /// <summary>A solid's whole offset, checked, on the way to another operation's result: not made again on a scaled copy where it

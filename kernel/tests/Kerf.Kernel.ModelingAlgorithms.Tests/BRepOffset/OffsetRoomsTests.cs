@@ -138,39 +138,151 @@ public class OffsetRoomsTests
         }
     }
 
-    // Round joins, a slot 4 wide opened at one side. The far side's wall, 5 all about it, would come 1 back behind the opening and shut it, or
-    // it wouldn't: two solids, so neither is given (decision 89308). A wall thinner than the slot is wide has no such question
+    // Round joins, a slot 4 wide opened at one side, and so open: the far side's wall ends at the opening's plane, also where the wall is wider than the
+    // slot (decision 89308, the owner's ruling)
     [Theory]
-    [InlineData(3, true)]
-    [InlineData(5, false)]
-    public void A_slot_narrower_than_the_wall_open_at_one_side_is_refused_and_says_why(double t, bool makes)
+    [InlineData(3)]
+    [InlineData(5)]
+    public void A_slot_narrower_than_the_wall_is_opened_at_one_side(double t)
     {
-        Shape part = Box(0, 0, 0, 40, 30, 20).Cut(Box(18, -1, 8, 22, 31, 21)).Value.Shape;
+        Shape part = Slotted();
         Result<ShapeWithHistory<Shape>> made = One(part).AsShape().ThickSolid([At(part, 22, 15, 14)], -t, With(JoinKind.Arc));
-        if (makes)
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Empty(made.Diagnostics);
+        // Under the slot the wall is rounded about the floor's edge kept, and ends at the opening's plane at the other
+        double under = Sum(h => 40 - 2 * t - 4 - Math.Sqrt(t * t - h * h), 0, Math.Min(t, 8 - t)) + Math.Max(0, 8 - 2 * t) * (40 - 2 * t);
+        double rooms = (30 - 2 * t) * (under + (12 - t) * (40 - 2 * t - 4 - t));
+        Assert.Equal(22560 - rooms, made.Value.Shape.IntegrateVolumeOrThrow(), 1e-3);
+    }
+
+    private static Shape Slotted() => One(Box(0, 0, 0, 40, 30, 20).Cut(Box(18, -1, 8, 22, 31, 21)).Value.Shape).AsShape();
+
+    // A round pocket in a block, wider than the hole above it, its floor opened, and its roof nearer the floor than the wall is thick. The roof's wall doesn't
+    // come back through the floor. By each part: its sizes; the pocket's radius, floor and roof; the hole's radius; the wall; and the volume, as 0.13.1 has it
+    [Theory]
+    [InlineData(34, 33.5, 18.5, 6.5, 13, 15, 2.5, 5, 16151.0509)]
+    [InlineData(43.5, 42, 26, 7, 16, 22, 3.5, 6.6, 37230.2762)]
+    [InlineData(67.5, 60.5, 29, 7, 20, 25, 3.5, 6.4, 76702.9151)]
+    [InlineData(53, 46, 24.5, 8, 16, 20.5, 5, 5, 37924.3141)]
+    [InlineData(50, 64.5, 27.5, 7.5, 19, 23, 4.5, 4.8, 49751.4588)]
+    [InlineData(38, 49, 23, 5.5, 15, 18.5, 3, 3.7, 23650.0235)]
+    [InlineData(59, 43.5, 25.5, 5.5, 18.5, 21, 3, 3.2, 28705.2785)]
+    public void The_floor_of_a_pocket_wider_than_its_mouth_stays_open(double x, double y, double z, double wide, double floor, double roof, double mouth, double t, double right)
+    {
+        Shape part = Pocketed(x, y, z, wide, floor, roof, mouth);
+        Result<ShapeWithHistory<Shape>> made = part.ThickSolid([At(part, x / 2, y / 2, floor)], -t, With(JoinKind.Arc));
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Empty(made.Diagnostics);
+        Assert.Equal(right, made.Value.Shape.IntegrateVolumeOrThrow(), 1e-3);
+        if (t == 5 && x == 34)
         {
-            // Under the slot the wall is rounded about the floor's edge kept, and ends at the opening's plane at the other
-            double under = Sum(h => 40 - 2 * t - 4 - Math.Sqrt(t * t - h * h), 0, Math.Min(t, 8 - t)) + Math.Max(0, 8 - 2 * t) * (40 - 2 * t);
-            double rooms = (30 - 2 * t) * (under + (12 - t) * (40 - 2 * t - 4 - t));
-            Assert.Equal(22560 - rooms, made.Value.Shape.IntegrateVolumeOrThrow(), 1e-3);
-            return;
+            // Worked out by hand: under the floor's plane the box alone, over it the pocket's side has its wall
+            double whole = 34 * 33.5 * 18.5 - Math.PI * (6.5 * 6.5 * 2 + 2.5 * 2.5 * 3.5), room = 24 * 23.5 * 8.5 - Math.PI * 11.5 * 11.5 * 0.5;
+            Assert.Equal(whole - room, right, 1e-3);
         }
-        Assert.Equal(OffsetDiagnostics.Unverified, made.Error!.Code);
-        Assert.Contains("lies 4 across the opening, nearer than the wall's thickness of 5", made.Error.Message, StringComparison.Ordinal);
+    }
+
+    private static Shape Pocketed(double x, double y, double z, double wide, double floor, double roof, double mouth) =>
+        One(Box(0, 0, 0, x, y, z).Cut(Upright(wide, x / 2, y / 2, floor, roof)).Value.Shape.Cut(Upright(mouth, x / 2, y / 2, floor, z + 1)).Value.Shape).AsShape();
+
+    // What the wall of the face across would add if it came back through the opening, planted whole or in part in the right wall of two parts: every one of
+    // them is told, by the check of rooms or by that of depths, and so is a wall too thin. Straight behind the opening, 0 (in the round part with what holds it); beside it, 1 to 6
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_wall_that_comes_back_through_an_opening_is_told(bool round)
+    {
+        Shape part = round ? Pocketed(34, 33.5, 18.5, 6.5, 13, 15, 2.5) : Slotted();
+        Face open = round ? At(part, 17, 16.75, 13) : At(part, 22, 15, 14);
+        Shape right = part.ThickSolid([open], -5, With(JoinKind.Arc)).Value.Shape;
+        Assert.Null(Told(right));
+
+        Shape? about = round ? Solid.Torus(6.5, 5, new Frame3D(new Point3D(17, 16.75, 15), Direction3D.UnitZ, Direction3D.UnitX)).Value.Shape : null;
+        // Beside the opening, from its plane down or across by so much, and along it from one place to another
+        Shape Beside(double from, double to, double y0, double y1) => round
+            ? Upright(12, 17, 16.75, 13 - to, 13 - from).Cut(Upright(6.5, 17, 16.75, 0, 18)).Value.Shape.Intersect(about!).Value.Shape.Intersect(Box(0, y0, 0, 34, y1, 18)).Value.Shape
+            : Box(22, y0, 5 + from, 26, y1, 5 + to).Intersect(Solid.Cylinder(5, 30, new Frame3D(new Point3D(18, 0, 8), Direction3D.UnitY, Direction3D.UnitX)).Value.Shape).Value.Shape;
+        (double y, double end) = round ? (5, 28.5) : (5, 25);
+        Shape[] fills =
+        [
+            round ? Upright(6.5, 17, 16.75, 10, 13).Cut(Upright(2.5, 17, 16.75, 9, 14)).Value.Shape.Fuse(Beside(0, 3, y, end)).Value.Shape : Box(22, 5, 8, 23, 25, 15),
+            Beside(0, 3, y, end),
+            Beside(0, 2, y, end),
+            Beside(0, 2.9, y, end),
+            Beside(0, 3, y + 4, end - 6),
+            round ? Upright(7.1, 17, 16.75, 10, 13).Cut(Upright(6.5, 17, 16.75, 9, 14)).Value.Shape : Box(22, 5, 5, 22.6, 25, 8),
+            round ? Upright(7.1, 17, 16.75, 11, 13).Cut(Upright(6.5, 17, 16.75, 9, 14)).Value.Shape : Box(22, 5, 5, 22.6, 25, 7),
+        ];
+        for (int i = 0; i < fills.Length; i++)
+        {
+            Shape planted = right.Fuse(fills[i]).Value.Shape;
+            Assert.True(planted.IntegrateVolumeOrThrow() > right.IntegrateVolumeOrThrow() + 1, $"fill {i} adds nothing");
+            Assert.True(Told(planted) is not null, $"fill {i} of {fills[i].IntegrateVolumeOrThrow():F3} wasn't told");
+        }
+        Assert.NotNull(Told(right.Cut(round ? Box(4, 5, 5, 6, 28.5, 12) : Box(34, 5, 5, 36, 25, 15)).Value.Shape));
+
+        Diagnostic? Told(Shape wall) => OffsetRooms.Lost(part, [open], -5, JoinKind.Arc, [], wall, true, "The wall", CancellationToken.None)
+            ?? OffsetDepths.Check(part, [open], -5, JoinKind.Arc, wall, "The wall");
+    }
+
+    // A block with a pocket whose floor slopes to a drain hole, and the floor and a side opened: the walls of the other sides end at the floor's own plane, run
+    // on, which isn't square to them. A sliver beneath a side's foot, a few hundredths thick, then has no wall, and that is right (decision 89306)
+    [Theory]
+    [InlineData(3)]
+    [InlineData(4.5)]
+    public void The_walls_of_a_pocket_end_at_the_plane_of_its_sloping_floor(double t)
+    {
+        double slope = Math.Tan(Math.PI / 90), floor = 29 - 31.75 * slope;
+        Shape pocket = Box(-31.75, -17, 20, 31.75, 17, 40).Cut(Under(new Point3D(31.75, 0, 29), 2)).Value.Shape;
+        Shape part = Box(-45.75, -31, 0, 45.75, 31, 39.5).Cut(pocket).Value.Shape.Cut(Solid.Cylinder(3, 50, new Frame3D(new Point3D(0, 0, -5), Direction3D.UnitZ, Direction3D.UnitX)).Value.Shape).Value.Shape;
+        // The floor under the middle, and the side y = 17
+        Face[] openings = [.. part.AllFaces().Where(f => f.BoundsOrThrow(optimal: true) is var b && b.Maximum.X < 32 && b.Minimum.X < -31 && (b.Maximum.Z < 29.01 && b.Minimum.Z > 20 || b.Minimum.Y > 16.99))];
+        Assert.Equal(2, openings.Length);
+        double whole = 91.5 * 62 * 39.5 - 63.5 * 34 * (39.5 - floor) - Math.PI * 9 * floor;
+        double room = (91.5 - 2 * t) * (62 - 2 * t) * (39.5 - 2 * t) - (63.5 + 2 * t) * (34 + t) * (39.5 - t - floor) - Math.PI * (3 + t) * (3 + t) * (floor - t);
+        Result<ShapeWithHistory<Shape>> made = One(part).AsShape().ThickSolid(openings, -t, With(JoinKind.Intersection));
+        Assert.True(made.IsSuccess, made.IsSuccess ? "" : made.Error!.ToString());
+        Assert.Equal(whole - room, made.Value.Shape.IntegrateVolumeOrThrow(), 1e-3);
+    }
+
+    // The same with a floor that falls from both ends to the middle and no hole, one end of the pocket opened: beyond that end's plane the floor has no wall
+    [Fact]
+    public void The_wall_beneath_a_pocket_ends_at_the_plane_of_its_opened_end()
+    {
+        const double t = 4.5;
+        double slope = Math.Tan(Math.PI / 36), lowest = 27.5 - 43.5 * slope, down = t / Math.Cos(Math.PI / 36);
+        Shape pocket = Box(-43.5, -13.5, 20, 43.5, 13.5, 40).Cut(Under(new Point3D(43.5, 0, 27.5), 5)).Value.Shape.Cut(Under(new Point3D(-43.5, 0, 27.5), -5)).Value.Shape;
+        Shape part = Box(-56, -26, 0, 56, 26, 36.5).Cut(pocket).Value.Shape;
+        Face end = part.AllFaces().Single(f => f.BoundsOrThrow(optimal: true) is var b && Math.Abs(b.Minimum.X + 43.5) < 1e-3 && Math.Abs(b.Maximum.X + 43.5) < 1e-3);
+        // The heights of the floor, summed from the middle
+        double Floor(double x) => lowest * x + slope * x * x / 2;
+        double whole = 112 * 52 * 36.5 - 27 * (36.5 * 87 - 2 * Floor(43.5));
+        double room = 103 * 43 * 27.5 - 36 * ((32 + down) * 91.5 - Floor(43.5) - Floor(48));
+        Result<ShapeWithHistory<Shape>> made = One(part).AsShape().ThickSolid([end], -t, With(JoinKind.Intersection));
+        Assert.True(made.IsSuccess, made.IsSuccess ? "" : made.Error!.ToString());
+        Assert.Equal(whole - room, made.Value.Shape.IntegrateVolumeOrThrow(), 1e-3);
+    }
+
+    // All beneath a plane through a point, that rises by so many degrees along x
+    private static Shape Under(Point3D at, double degrees)
+    {
+        double a = degrees * Math.PI / 180;
+        Vector3D x = new(Math.Cos(a), 0, Math.Sin(a)), up = new(-Math.Sin(a), 0, Math.Cos(a));
+        return Solid.Box(400, 400, 50, new Frame3D(at - x * 200 - new Vector3D(0, 200, 0) - up * 50, new Direction3D(up.X, up.Y, up.Z), new Direction3D(x.X, x.Y, x.Z))).Value.Shape;
     }
 
     // A slot or pocket with a lip, its floor opened, 7 beneath the lip. What lies across the opening is several faces: a T-slot's two strips, the four
-    // corners of a cross, the ring about a round hole and about a square one. No one of them alone holds the points behind the opening
+    // corners of a cross, the ring about a round hole and about a square one. The floor stays open (decision 89308)
     [Theory]
-    [InlineData(0, 6)]
-    [InlineData(0, 9)]
-    [InlineData(1, 6)]
-    [InlineData(1, 9)]
-    [InlineData(2, 6)]
-    [InlineData(2, 9)]
-    [InlineData(3, 6)]
-    [InlineData(3, 9)]
-    public void A_floor_beneath_a_lip_is_not_opened_where_the_lip_is_nearer_than_the_wall(int lip, double t)
+    [InlineData(0, 6, double.NaN)]
+    [InlineData(0, 9, 45434.4556)]
+    [InlineData(1, 6, double.NaN)]
+    [InlineData(1, 9, double.NaN)]
+    [InlineData(2, 6, double.NaN)]
+    [InlineData(2, 9, 46030.5398)]
+    [InlineData(3, 6, double.NaN)]
+    [InlineData(3, 9, 46003.5)]
+    public void A_floor_beneath_a_lip_stays_open_where_the_lip_is_nearer_than_the_wall(int lip, double t, double right)
     {
         Shape part = Box(0, 0, 0, 40, 50.5, 25.5);
         part = lip switch
@@ -182,13 +294,10 @@ public class OffsetRoomsTests
             _ => part.Cut(Box(17, 22, 21, 23, 28, 26)).Value.Shape.Cut(Box(14, 19, 15, 26, 31, 22)).Value.Shape,
         };
         Result<ShapeWithHistory<Shape>> made = One(part).AsShape().ThickSolid([At(part, 20, lip == 0 ? 25.25 : 25, 15)], -t, With(JoinKind.Arc));
-        if (t > 7)
+        Assert.True(made.IsSuccess || made.Error!.Code != OffsetDiagnostics.Unverified, made.Error?.Message);
+        if (made.IsSuccess && double.IsFinite(right))
         {
-            Assert.False(made.IsSuccess, $"{(made.IsSuccess ? made.Value.Shape.IntegrateVolumeOrThrow() : 0):F5}");
-        }
-        else
-        {
-            Assert.True(made.IsSuccess || made.Error!.Code != OffsetDiagnostics.Unverified, made.Error?.Message);
+            Assert.Equal(right, made.Value.Shape.IntegrateVolumeOrThrow(), 0.01);
         }
     }
 

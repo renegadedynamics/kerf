@@ -2341,10 +2341,11 @@ place and the depth. Look at that place in a section before you rely on the part
 
 So where a part has several small rooms, or such an opening, compare the volume with the one you expect, or cut a section.
 
-**An opening at one side of a narrow slot.** With round joins, a slot or hole narrower than the thickness can't be opened at one
-of its sides: the face across it is nearer the opening than the thickness, and by the rule of a round wall (everything within the thickness of a face
-kept) its wall would come back through the opening. It fails with `offset.unverified`, which says how wide the slot is. Open the
-face across as well, or take a thinner wall.
+**An opening with a face across from it.** A face you open stays open, even where a face kept lies across from it nearer than the
+thickness, as the other side of a narrow slot does, or the roof over an undercut pocket's floor. Behind the opening's plane that face has no wall, and
+the room comes up to the opening. A block 34 × 33.5 × 18.5 has a round hole 5 across that widens to 13 at its foot, 2 high. Hollowed by 5 with
+round joins and the hole's floor open, its wall is 16,151.05. If the roof of the wide part had a wall behind the floor as well,
+the opening would be shut and the wall would be 17,064.91.
 
 **A hollow in several solids.** Open the face round a blind pocket and nothing joins the pocket's lining to the walls: a block 60 × 40 × 30
 with a pocket 24 × 16, 16 deep, hollowed by 3 with its top open, is its walls (22,428) and a cup (6,396) hanging clear of them. Both are in the

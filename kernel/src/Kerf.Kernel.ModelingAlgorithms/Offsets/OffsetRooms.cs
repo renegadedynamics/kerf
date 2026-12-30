@@ -51,8 +51,8 @@ internal static class OffsetRooms
     // A looser fit isn't known by anything the face holds. So beside a freeform face a shallower room is said, and no proof
     private const double Fitted = 1e-3;
 
-    // The most of a recorded tolerance that is taken for how near a point is to a face, in thicknesses; and how many of them are
-    private const double Banded = 1e-3, Tolerant = 10;
+    // The most of a recorded tolerance that is taken for how near a point is to a face, in thicknesses
+    private const double Banded = 1e-3;
 
     // How far off a face its points are carried, in those margins: a shallow room is found by the first, and a room behind a mitre,
     // whose faces lie further off than the thickness, by the others
@@ -621,100 +621,6 @@ internal static class OffsetRooms
                 : isWall ? $"it has material at {at}, though that is further than its thickness of {number} from every face kept, so a room there is filled in"
                 : $"it has material at {at}, though that is further than the {number} it was moved outwards from every face of the input, so a gap there is filled in";
             return Diagnostic.Error(OffsetDiagnostics.FaceLeftOut, $"{what} is wrong: {why}.").WithValue("x", p.X).WithValue("y", p.Y).WithValue("z", p.Z);
-        }
-    }
-
-    /// <summary>
-    /// The error where the wall of a face kept, nearer than the thickness across a flat opening, would or wouldn't come back behind the opening's plane
-    /// with round joins, and the two give different solids (decision 89308); or null.
-    /// </summary>
-    internal static Diagnostic? Unsettled(Shape input, IReadOnlyCollection<Face> openings, double distance, string what, CancellationToken cancellationToken)
-    {
-        double asked = -distance, tolerance = Math.Min(Banded * asked, FaceTolerance(input)), fine = Tolerant * tolerance, margin = Past * asked;
-        Walls? all = null;
-        long work = 0;
-        foreach (Face opening in openings)
-        {
-            if (new FaceSurfaceAdaptor(opening, false) is var plane && plane.GetType() != SurfaceKind.Plane)
-            {
-                continue;
-            }
-            Vector3D up = OffsetPlugs.Normal(opening);
-            Point3D on = opening.AllVertices().First().Point;
-            double Above(Point3D p) => new Vector3D(on, p).Dot(up);
-            BoundingBox near = opening.BoundsOrThrow(optimal: false).Enlarged(asked);
-            // All of those across the opening together: a lip of two strips, or a ring of many, is held by no one of them alone
-            var beyond = new List<(Face Of, double Gap)>();
-            foreach (Face face in input.AllFaces())
-            {
-                if (!openings.Any(o => o.IsSame(face)) && near.Intersects(face.BoundsOrThrow(optimal: false)) && Rim(face).Any(p => Above(p) > 10 * tolerance)
-                    && !face.AllEdges().Any(e => opening.AllEdges().Any(o => o.IsSame(e))) && ((Shape)opening).Distance(face).TryGetValue(out DistanceResult? gap) && gap.Value < asked - fine)
-                {
-                    beyond.Add((face, gap.Value));
-                }
-            }
-            foreach ((Face across, double gap) in beyond)
-            {
-                all ??= new Walls([.. input.AllFaces().Where(f => !openings.Any(o => o.IsSame(f))).Select(static f => new Bound(f))], input, openings, distance, JoinKind.Arc);
-                // Behind the opening's plane the faces that rise from its edge hold nothing (decision 89306)
-                Walls others = all.But([.. beyond.Select(static b => b.Of), .. all.Whole.Ending.Where(e => e.Lid.IsSame(opening)).Select(static e => e.Side).Where(f => Rim(f).All(p => Above(p) > -10 * tolerance))]);
-                var bound = new Bound(opening);
-                // Whether a face nearer a point than the thickness is seen from it across the opening; null where it isn't so near
-                bool? IsAcross(Face face, Point3D p, double depth)
-                {
-                    if (!face.Distance(ShapeFactory.VertexAt(p)).TryGetValue(out DistanceResult? found) || found.Solutions.IsDefaultOrEmpty)
-                    {
-                        return false;
-                    }
-                    Point3D from = found.Solutions[0].PointOnA;
-                    double there = Above(from);
-                    return found.Value >= asked ? null : there > tolerance && bound.Holds(p + (from - p) * (depth / (depth + there)), 10 * tolerance, ref work);
-                }
-                BrepTools.UVBounds(opening, out double u0, out double u1, out double v0, out double v1);
-                if (!Clipped(plane, across.BoundsOrThrow(optimal: false).Enlarged(asked), ref u0, ref u1, ref v0, ref v1))
-                {
-                    continue;
-                }
-                plane.D1(u0, v0, out _, out Vector3D du, out Vector3D dv);
-                int us = Count(du.Magnitude * (u1 - u0)), vs = Count(dv.Magnitude * (v1 - v0));
-                for (int i = 0; i < us * vs; i++)
-                {
-                    Cancellation.ThrowIfRequested(cancellationToken);
-                    Point3D at = plane.Value(u0 + (u1 - u0) * (i % us + 0.5) / us, v0 + (v1 - v0) * (i / us + 0.5) / vs);
-                    if (!bound.Holds(at, 10 * tolerance, ref work))
-                    {
-                        continue;
-                    }
-                    foreach (double depth in (ReadOnlySpan<double>)[Math.Min(2 * margin, (asked - gap) / 2), asked / 4, asked / 2])
-                    {
-                        Point3D p = at - up * depth;
-                        // Not across the opening, it is held by that face whichever way it is, and so it is by any other
-                        if (!others.Nearer(p, asked + margin, ref work) && IsAcross(across, p, depth) == true && !beyond.Exists(b => IsAcross(b.Of, p, depth) == false)
-                            && Decided(p) && others.Exact.AllPast(p, asked + margin))
-                        {
-                            string far = gap.ToString("G6", CultureInfo.InvariantCulture);
-                            return Diagnostic.Error(OffsetDiagnostics.Unverified, string.Create(CultureInfo.InvariantCulture,
-                                $"{what} isn't made with round joins: {OffsetReach.Describe(across)} is kept, and lies {far} across the opening, nearer than the wall's thickness of {asked:G6}. Whether its wall, rounded about its edge, comes back behind the opening isn't settled, and the two give different solids. Open that face too, or give a wall thinner than {far}."))
-                                .WithShapes([across, opening]).WithValue("gap", gap).WithValue("thickness", asked).WithValue("x", p.X).WithValue("y", p.Y).WithValue("z", p.Z);
-                        }
-                    }
-                }
-            }
-        }
-        return null;
-
-        int Count(double length) => (int)Math.Clamp(Math.Ceiling(length / (asked / 8)), Fewest, 2 * Most);
-
-        bool Decided(Point3D p)
-        {
-            try
-            {
-                return KeptClassifiers.Decided(input, p, tolerance) == Containment.In;
-            }
-            catch (UndecidedPointException)
-            {
-                return false;
-            }
         }
     }
 
