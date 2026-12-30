@@ -12,3 +12,5 @@
   no warning** (decision 87804). It now ends at the boss's end where the boss is flush with the bar's, and warns
   (`fillet.past-edge-end`) where it can't be ended there. The same edge in a pocket of that shape, cut past its end
   at every size, warns too. The same check, and so the same warning, holds for fillets.
+- **Fixed: a chamfer or fillet at the foot of a boss that stands on a floor and hangs over its end could run on past the
+  foot's end over a step, with no warning**, where the boss's underside is level with the floor (decision 87806). It warns now.

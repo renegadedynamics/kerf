@@ -326,7 +326,7 @@ internal static partial class FilletLimits
                 {
                     if (!wedges.Any(w => !w.Edge.IsSame(wedge.Edge) && w.Edge.AllVertices().Any(v => v.IsSame(end))))
                     {
-                        Face[] at = [.. shape.AllFaces().Where(f => !wedge.Sides.Any(s => s.Face.IsSame(f)) && f.AllVertices().Any(v => v.IsSame(end)))];
+                        Face[] at = [.. shape.AllFaces().Where(f => !wedge.Sides.Any(s => s.Face.IsSame(f)) && f.AllVertices().Any(v => v.IsSame(end)) && !wedge.Sides.Any(s => Level(s.Face, f)))];
                         if (at.Length > 0)
                         {
                             yield return (wedge, end, [.. at.Select(SurfaceOf)]);
@@ -335,6 +335,11 @@ internal static partial class FilletLimits
                 }
             }
         }
+
+        // Whether a face at an end lies in the plane of one beside the edge, whichever way it looks, as the underside of a boss that stands on the floor and hangs over its end:
+        // what goes on along that plane never passes it, and it isn't what the edge ends at
+        bool Level(Face side, Face face) => neighbours.Normal(side) is { } n && neighbours.Normal(face) is { } m && new Vector3D(n).Cross(new Vector3D(m)).Magnitude <= 1e-9
+            && Math.Abs(new Vector3D(Tool.Pnt(side.AllVertices()[0]), Tool.Pnt(face.AllVertices()[0])).Dot(new Vector3D(n))) <= 10 * Tolerance;
 
         // A fill in a concave edge changes only the faces beside it, where what it goes on over past the edge's end is of one of them, as a lug
         // flush with the floor, and a cut along a convex one takes from them there: so its own borders are asked whether they pass every face the edge ends at (81124)
@@ -869,14 +874,25 @@ internal static partial class FilletLimits
     private static double SideOf(FaceSurfaceAdaptor surface, in Point3D at) =>
         Foot(surface, at, out _, out Point3D on, out Vector3D up) ? (at - on).Dot(up) : 0;
 
-    // The side of a surface an edge blended is on: its point nearest, or its middle where that is on the surface
+    // The side of a surface an edge blended is on: its point nearest, or where that is on the surface, as at the end the surface is at, the first off it going on along
+    // the edge from there, ever further. Not its middle: that of an arc of more than half a circle may be past the wall it ends at (decision 87805)
     private static double EdgeSide(Wedge wedge, FaceSurfaceAdaptor surface, in Point3D at, double near)
     {
         Tool.Range(wedge.Edge, out double first, out double last);
         var curve = new EdgeCurveAdaptor(wedge.Edge);
         Point3D from = at;
-        double t = Enumerable.Range(0, 17).Select(i => first + (last - first) * i / 16).MinBy(t => (curve.Value(t) - from).Magnitude);
-        return SideOf(surface, curve.Value(t)) is var side && Math.Abs(side) > near ? side : SideOf(surface, curve.Value((first + last) / 2));
+        double t = Enumerable.Range(0, 17).Select(i => first + (last - first) * i / 16).MinBy(t => (curve.Value(t) - from).Magnitude), side = SideOf(surface, curve.Value(t));
+        for (double step = (last - first) / 1024; Math.Abs(side) <= near && step <= (last - first) / 2; step *= 2)
+        {
+            foreach (double there in new[] { t - step, t + step }.Where(p => p >= first && p <= last))
+            {
+                if (SideOf(surface, curve.Value(there)) is var its && Math.Abs(its) > Math.Abs(side))
+                {
+                    side = its;
+                }
+            }
+        }
+        return side;
     }
 
     // Whether only the faces beside the edges blended and those at their ends changed, those still there, and no face beside an edge goes on past its

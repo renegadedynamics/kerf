@@ -382,6 +382,82 @@ public class ChamferEndTests
     }
 
     /// <summary>
+    /// A boss with one keyway: its foot is most of a circle, and its middle is on the far side of the wall it ends at. The fill ends at the keyway's
+    /// two walls, and isn't said to go on past them (decision 87805).
+    /// </summary>
+    [Theory]
+    [InlineData(5, 0.3, 2, 0.15, true)]
+    [InlineData(5, 0.3, 1, 0.15, false)]
+    [InlineData(10, 1, 4, 0.15, false)]
+    [InlineData(20, 1, 4, 0.4, true)]
+    public void The_foot_of_a_boss_with_one_keyway_ends_at_its_walls_without_a_warning(double radius, double deep, double wide, double size, bool rounded)
+    {
+        double seam = 40 * Math.PI / 180;
+        Shape boss = Less(Solid.Cylinder(radius, 12, new Frame3D(Point3D.Origin, Direction3D.UnitZ, new Direction3D(Math.Cos(seam), Math.Sin(seam), 0))).Value.Shape,
+                          Solid.Box(new Point3D(radius - deep, -wide / 2, -1), new Point3D(radius + 5, wide / 2, 14)).Value.Shape);
+        Shape body = Fused(boss, Solid.Box(new Point3D(-40, -40, -8), new Point3D(40, 40, 0)).Value.Shape);
+        Edge foot = body.AllEdges().Single(e => new EdgeCurveAdaptor(e) is var c && c.GetType() == CurveKind.Circle && Math.Abs(c.Circle().Origin.Z) < 1e-6);
+        double expected = 0;
+        const int N = 2000;
+        for (int i = 0; i < N; i++)
+        {
+            double s = (i + 0.5) / N, off = size * s * s, r = radius + off;
+            double high = rounded ? size - Math.Sqrt(size * size - ((size - off) * (size - off))) : size - off;
+            expected += high * r * 2 * (Math.PI - Math.Asin(wide / 2 / r)) * 2 * size * s / N;
+        }
+        Result<ShapeWithHistory<Shape>> made = rounded ? body.Fillet([foot], size) : body.Chamfer([foot], size);
+        Assert.Equal(expected, Changed(body, made), 1e-3 * expected);
+        Assert.DoesNotContain(made.Diagnostics, static d => d.Code == FilletDiagnostics.PastEdgeEnd);
+    }
+
+    /// <summary>
+    /// The foot of a post, 299 degrees round, that ends at the flat of another post cut off beside it: the chamfer goes 2.6 degrees further round to meet the
+    /// flat, which isn't past the foot's end (decision 87805).
+    /// </summary>
+    [Fact]
+    public void A_foot_most_of_the_way_round_a_post_runs_on_to_the_flat_it_ends_at_without_a_warning()
+    {
+        Shape Rod(double x, double y, double radius, double high) =>
+            Solid.Cylinder(radius, high, new Frame3D(new Point3D(x, y, 8), Direction3D.UnitZ, new Direction3D(1, -2, 0))).Value.Shape;
+        Shape slab = Solid.Box(new Point3D(-20, -20, 0), new Point3D(40, 40, 8)).Value.Shape;
+        Shape cut = Shared(Rod(8, 8, 4, 3), Solid.Box(new Point3D(-20, -20, 0), new Point3D(10, 40, 20)).Value.Shape);
+        Shape body = Fused(Fused(slab, Rod(6, 10, 5, 5)), cut);
+        Edge foot = body.AllEdges().Single(e => e.AllVertices().All(v => Math.Abs(v.Point.Z - 8) < 1e-6) && new EdgeCurveAdaptor(e) is var c && c.GetType() == CurveKind.Circle
+                                                && Math.Abs(c.Circle().Radius - 5) < 1e-9 && Math.Abs(c.Circle().Origin.Z - 8) < 1e-6);
+        Result<ShapeWithHistory<Shape>> made = body.Chamfer([foot], 0.6);
+        // By an integral over the ring from radius 5 to 5.6, less what is inside the second post
+        Assert.Equal(4.98441, Changed(body, made), 5e-3);
+        Assert.DoesNotContain(made.Diagnostics, static d => d.Code == FilletDiagnostics.PastEdgeEnd);
+    }
+
+    /// <summary>
+    /// A boss that stands on the floor and hangs over the bar's end, its underside level with the floor: its foot goes on over a step that begins where it
+    /// ends, 11 % too much at 1 by 1, and the level underside, which nothing on the floor is ever past, kept that from being said (decision 87806).
+    /// </summary>
+    [Theory]
+    [InlineData(0, 0.03, false, false)]
+    [InlineData(0, 1, false, false)]
+    [InlineData(90, 0.4, false, true)]
+    [InlineData(270, 1, false, true)]
+    [InlineData(0, 2, true, false)]
+    public void A_foot_under_a_boss_whose_underside_is_level_with_the_floor_says_it_runs_on(double seam, double size, bool rounded, bool otherSide)
+    {
+        const double R = 6;
+        double turn = seam * Math.PI / 180;
+        Shape bar = Fused(Solid.Box(new Point3D(0, 0, -10), new Point3D(26, 2 * R, 0)).Value.Shape, Solid.Box(new Point3D(0, 2 * R, -10), new Point3D(86, (2 * R) + 14, 0)).Value.Shape);
+        Shape body = Fused(bar, Solid.Cylinder(R, 6, new Frame3D(new Point3D(26, R, 0), Direction3D.UnitZ, new Direction3D(Math.Cos(turn), Math.Sin(turn), 0))).Value.Shape);
+        if (otherSide)
+        {
+            body = body.Transformed(Transform3D.Mirror(new Frame3D(Point3D.Origin, Direction3D.UnitY))).Value.Shape;
+        }
+        Edge foot = body.AllEdges().Single(e => e.AllVertices() is { Length: 2 } ends && ends.All(v => Math.Abs(v.Point.Z) < 1e-6) && new EdgeCurveAdaptor(e) is var c
+                                                && c.GetType() == CurveKind.Circle && Math.Abs(c.Circle().Origin.Z) < 1e-6 && c.Value((c.FirstParameter() + c.LastParameter()) / 2).X < 26);
+        Result<ShapeWithHistory<Shape>> made = rounded ? body.Fillet([foot], size) : body.Chamfer([foot], size);
+        Assert.True(Changed(body, made) > 0);
+        Assert.Single(made.Diagnostics, static d => d.Code == FilletDiagnostics.PastEdgeEnd);
+    }
+
+    /// <summary>
     /// A foot that starts at the corner of a bar's side and its rounded end, flush with both: the end's whole cylinder is met by the
     /// chamfer's line on the floor further along, where there is no wall, and doesn't stop it there. A rib right across the bar, and a boss.
     /// </summary>
