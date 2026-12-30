@@ -50,4 +50,4 @@ Each pair past the first 1,024 of one search is now worth 16 steps, looked at ev
 
 **A limit spent near the origin doesn't stop the second try where the part is** (95856): it says how the coordinates fell, not what the part is. Where neither try works the failure is the first's, the limit's if that was spent.
 
-Not every slow chamfer is this one. Others spend minutes in further steps of the same fuse, before many edges have been met: walking along where two faces meet, and placing vertices on the curves found. Those aren't counted yet, and take as long as they did.
+Not every slow chamfer is this one. Others spend minutes in further steps of the same fuse, before many edges have been met: walking along where two faces meet, and placing vertices on the curves found. Those aren't counted yet, and take as long as they did. And a limit spent by a search, as any spent limit, skips the later ways of making the chamfer (the section's cut, the cut past a face's end, the part's region alone): none of the slow lofts tried was built by one, but a chamfer that would be is refused.
