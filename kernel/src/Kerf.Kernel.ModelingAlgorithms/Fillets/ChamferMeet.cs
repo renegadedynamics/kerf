@@ -242,13 +242,7 @@ internal static partial class ChamferMeet
         Budget? outer = BudgetInForce.Value;
         Action<int>? counted = EdgeEdge.Counted.Value;
         BudgetInForce.Value = budget;
-        EdgeEdge.Counted.Value = pairs =>
-        {
-            if ((pairs - 1_024L) * StepsAPair > budget.Limit)
-            {
-                budget.Spend();
-            }
-        };
+        EdgeEdge.Counted.Value = pairs => budget.Searched((pairs - 1_024L) * StepsAPair);
         try
         {
             using (Cancellation.UseJoined(joined.Token))
@@ -381,6 +375,22 @@ internal static partial class ChamferMeet
         {
             if (Interlocked.Increment(ref _steps) > limit)
             {
+                Spend();
+            }
+        }
+
+        // What the search for where two edges meet that spent it was worth by then, in steps
+        private long _search;
+
+        /// <summary>The steps taken, or what one search was worth where that spent it.</summary>
+        public long Reported => Math.Max(Steps, Interlocked.Read(ref _search));
+
+        /// <summary>One search for where two edges meet is worth <paramref name="steps"/> so far; more than the limit spends it.</summary>
+        public void Searched(long steps)
+        {
+            if (steps > limit)
+            {
+                Interlocked.CompareExchange(ref _search, steps, 0);
                 Spend();
             }
         }

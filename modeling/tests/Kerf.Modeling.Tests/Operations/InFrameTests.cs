@@ -809,11 +809,11 @@ public class InFrameTests
     {
         // A limit no other test has, as the trace hears them all
         const int limit = 1_013;
-        var budgets = new System.Collections.Concurrent.ConcurrentQueue<bool>();
+        var budgets = new System.Collections.Concurrent.ConcurrentQueue<(bool Spent, long Steps, long Reported)>();
         void Heard(ChamferMeet.Budget budget)
         {
             if (budget.Limit == limit)
-                budgets.Enqueue(budget.Spent);
+                budgets.Enqueue((budget.Spent, budget.Steps, budget.Reported));
         }
         var part = At(170e3, 170e3, 170e3) * Loft([new Rectangle(30, 20), At(0, 0, 25) * (Sketch)new Circle(8)]).Value.Part;
         Result<Part> made;
@@ -826,7 +826,8 @@ public class InFrameTests
         {
             ChamferMeet.s_budgetTrace -= Heard;
         }
-        Assert.True(budgets.TryPeek(out bool spent) && spent, $"{budgets.Count} constructions");
+        // Spent by one search, whose worth is what the failure says
+        Assert.True(budgets.TryPeek(out var first) && first.Spent && first.Steps < limit && first.Reported > limit, $"{budgets.Count} constructions, {first}");
         Assert.True(made.IsSuccess, made.Error?.ToString());
         Assert.Equal([ModelingDiagnostics.ToleranceApplied], made.Diagnostics.Select(d => d.Code));
         Assert.True(made.Value.IsValid);

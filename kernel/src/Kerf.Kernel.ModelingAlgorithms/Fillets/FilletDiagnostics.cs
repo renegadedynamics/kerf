@@ -156,7 +156,8 @@ public static class FilletDiagnostics
     /// <summary>
     /// ChFi3d couldn't build the chamfer, and Kerf's own construction, which carries the chamfer faces on until they meet
     /// (or builds a rolling-ball chamfer from its fillet), spent its work budget before it finished (decision 3697):
-    /// <c>fillet.work-limit-reached</c>, its values <c>steps</c> (taken) and <c>work-limit</c> (the budget, in steps). The
+    /// <c>fillet.work-limit-reached</c>, its values <c>steps</c> (taken, or what one long search for where two
+    /// edges meet was worth, decision 95857) and <c>work-limit</c> (the budget, in steps). The
     /// message names the budget and <see cref="ChamferOptions.WorkLimitScale"/>, which raises it. ChFi3d's own failure follows
     /// it among the diagnostics. It replaces <c>fillet.timed-out</c>: there is no time limit (decision 3695).
     /// </summary>
