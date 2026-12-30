@@ -1065,11 +1065,11 @@ public class ChamferNarrowTests
     }
 
     // The foot of a half round post of radius 6, flush with the bar's end, and a slot in the land round it, 1 to 3 from the post and open through that end, over this much of the half
-    // turn. What the chamfer of 2 adds for each radian is (2 - t)(6 + t) over t from 0 to 2, 40/3, and where the slot is from 0 to 1, 29/3
+    // turn: refused over no more than half of it too, as an opening at an arc's end isn't told from a face that ends there. What the chamfer of 2 adds for each radian is (2 - t)(6 + t) over t from 0 to 2, 40/3, and where the slot is from 0 to 1, 29/3
     [Theory]
-    [InlineData(60, null)]
-    [InlineData(120, 1.0)]
-    public void The_foot_of_a_post_whose_land_is_opened_by_a_slot(double turn, double? most)
+    [InlineData(60)]
+    [InlineData(120)]
+    public void The_foot_of_a_post_whose_land_is_opened_by_a_slot(double turn)
     {
         double at = turn * Math.PI / 180;
         Shape ring = Solid.Cylinder(9, 30, new Frame3D(new Point3D(40, 15, 3), new Direction3D(0, 0, 1))).Value.Shape
@@ -1081,7 +1081,7 @@ public class ChamferNarrowTests
         Edge[] foot = [.. part.AllEdges().Where(static e => new EdgeCurveAdaptor(e) is var curve && curve.GetType() == CurveKind.Circle && Math.Abs(curve.Circle().Radius - 6) < 1e-9
             && e.AllVertices().All(static v => Math.Abs(v.Point.Z - 10) < 1e-9))];
         Assert.NotEmpty(foot);
-        Judged(o => part.Chamfer(foot, 2, o), most, part.IntegrateVolume().Value + (at * 29 / 3) + ((Math.PI - at) * 40 / 3), 1e-4);
+        Judged(o => part.Chamfer(foot, 2, o), 1, part.IntegrateVolume().Value + (at * 29 / 3) + ((Math.PI - at) * 40 / 3), 1e-4);
     }
 
     // On the land beside a straight inside edge 60 long, 1 to 3 from it: a slot over 40 of it, which is over more than half, and a lug that stands there flush with the end, over 10. A lug
@@ -1093,7 +1093,7 @@ public class ChamferNarrowTests
     {
         Shape step = Block(0, 0, 0, 60, 30, 6).Fuse(Block(0, 8, 0, 60, 30, 14)).Value.Shape;
         Shape part = slot ? step.Cut(Block(20, 5, -1, 61, 7, 30)).Value.Shape : step.Fuse(Block(50, 5, 0, 60, 7, 11)).Value.Shape;
-        Judged(o => part.Chamfer([Near(part, 10, 8, 6)], 2, o), 1, part.IntegrateVolume().Value + added, 1e-4);
+        Judged(o => part.Chamfer([Near(part, 30, 8, 6)], 2, o), 1, part.IntegrateVolume().Value + added, 1e-4);
     }
 
     // The contact past a slot at the edge's end: where some of the slot is left it has been opened to the chamfer, which is said; where all of it goes nothing is left to say
