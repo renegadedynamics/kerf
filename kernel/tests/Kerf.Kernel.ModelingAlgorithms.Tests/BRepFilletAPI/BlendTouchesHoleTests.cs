@@ -290,6 +290,18 @@ public class BlendTouchesHoleTests
         Assert.Equal(6, most, 1e-9);
     }
 
+    // 134.08413: 2.43 across the top and 2.77 down, given from the side, touches a boss with a hole in its foot. The length given first isn't the one on the
+    // boss's face, and is longer: by it the boss would be in the way
+    [Fact]
+    public void The_length_on_the_bosss_own_face_says_how_near_a_chamfer_comes()
+    {
+        const double across = 2.43, down = 2.77, middle = 3.0184082684197966, radius = 1.3859038203798086;
+        Shape part = Less(Fused(Box(0, 0, 0, 40, 30, 10), Rod(25.817474927668215, 4.275581101647383, 1.845581101647383, 9, 16)), Rod(24.466295416961923, middle, radius, -1, 10.5));
+        double taken = 40 * across * down / 2 - OverHole(across, middle, radius) * down / across;
+        Assert.Equal(134.0841318, taken, 1e-6);
+        Right(taken, part, part.Chamfer([EdgeChamfer.Distances(Rims(part, false)[0], down, across, FaceAt(part, 9, 0, 5))]));
+    }
+
     // 60: a block's edge 40 long, 3 on top and 1 down, that touches a boss a hole beside it cuts into, however it is given
     [Theory]
     [InlineData(false, false)]
