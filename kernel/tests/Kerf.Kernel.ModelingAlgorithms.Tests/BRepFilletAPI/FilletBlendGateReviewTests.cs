@@ -71,6 +71,32 @@ public class FilletBlendGateReviewTests
         NothingLostInSilence(body, gusset, Blended(part, how, size, new Point3D(40, 0, 40)));
     }
 
+    /// <summary>A gusset on an end wall that leans 75° from square, 3.5 along it from the edge's own end. A blend of 1 meets the wall further off than it reaches along the edge's faces, and with
+    /// the wall's own edges chamfered beyond the gusset that wall meets neither of those faces: only what the gusset hides leads to it (decision 95108).</summary>
+    [Theory]
+    [InlineData("chamfer", 0.763447)]
+    [InlineData("fillet", 0.219800)]
+    public void A_gusset_on_a_wall_that_leans_isnt_cut_in_silence(string how, double lost)
+    {
+        (double wx, double wy) = Math.SinCos(-75 * Math.PI / 180);
+        (double sin, double cos) = Math.SinCos(0.3 * 165 * Math.PI / 180);
+        const double deep = 3.5;
+        double middle = ((deep * wy) + 14) / 2;
+        Shape body = Prism(20, Corners((-60, 0), (30, 0), (30 + (14 * wx / wy), 14), (-60, 14)));
+        Shape gusset = Prism(9, [.. Corners((30, 0), (30 + (4 * cos), 4 * sin), (30 + (deep * wx), deep * wy), (30 + (deep * wx / 2) - (0.3 * wy), (deep * wy / 2) + (0.3 * wx)))
+            .Select(static p => new Point3D(p.X, p.Y, 11))]);
+        Shape part = body.Fuse(gusset).Value.Shape.Simplify().Value.Shape;
+        foreach (Point3D at in new Point3D[] { new(30 + (middle * wx / wy), middle, 20), new(30, 0, 5.5) })
+        {
+            part = Blended(part, "chamfer", 0.3, at).Value.Shape;
+        }
+        Result<ShapeWithHistory<Shape>> made = Blended(part, how, 1, new Point3D(-15, 0, 20));
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Shape stands = gusset.Cut(body).Value.Shape;
+        Assert.Equal(lost, Volume(stands) - Volume(stands.Intersect(made.Value.Shape).Value.Shape), 1e-4);
+        Assert.Contains(made.Diagnostics, static d => d.Code == FilletDiagnostics.PastEdgeEnd);
+    }
+
     /// <summary>A plain chamfer of a block's edge, whole between square ends, with nothing past them: said to go on past its own end, at the end itself. A boss
     /// tangent to a side sends the chamfer another way, which makes every face anew, so that a rib flush with the far end counts as changed and its side as one of the end's faces.</summary>
     [Theory]

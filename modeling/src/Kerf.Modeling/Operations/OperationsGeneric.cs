@@ -865,8 +865,70 @@ public static partial class Operations
         // Phase 5: in builder mode the target is the builder's object, and the result replaces it
         if (objects is null)
             throw new LayerArgumentException("No objects provided");
-        return InFrame.Run(ChamferNear, WarningLog.OpenIn, target, (IReadOnlyList<Shape>)[.. objects], length, distance2, byAngle, reference, options).Object();
+        IReadOnlyList<Shape> chosen = [.. objects];
+        Made Near() => InFrame.Run(ChamferNear, WarningLog.OpenIn, target, chosen, length, distance2, byAngle, reference, options);
+        bool moved = target.Dim == 3 && Kerf.Construction.LocalFrame.For([target, .. chosen, .. reference is { } r ? (Shape[])[r] : []]) is not null;
+        return (moved ? OrInPlace(Near, () => ChamferNear(target, chosen, length, distance2, byAngle, reference, options)) : Near()).Object();
     }
+
+    /// <summary>
+    /// A 3D chamfer made near the origin (<see cref="InFrame"/>), or, where it can't be built there, <paramref name="here"/>, where the part
+    /// is (decision 95856). Where neither can be, the failure and the warnings are the first's; else those of the one made, alone.
+    /// </summary>
+    internal static Made OrInPlace(Func<Made> near, Func<Made> here)
+    {
+        ModelingException failed;
+        IReadOnlyList<Diagnostic> warned;
+        using (var first = WarningLog.TryingAll())
+        {
+            try
+            {
+                var made = near();
+                first.Stands();
+                return made;
+            }
+            catch (ModelingException e) when (MayBuildInPlace(e))
+            {
+                (failed, warned) = (e, first.Raised);
+            }
+            catch
+            {
+                first.Stands();
+                throw;
+            }
+        }
+
+        using (var second = WarningLog.TryingAll())
+        {
+            try
+            {
+                var made = here();
+                second.Stands();
+                return made;
+            }
+            catch (ModelingException)
+            {
+                // Said below as the first's
+            }
+        }
+        foreach (var warning in warned)
+            WarningLog.Raise(warning);
+        throw failed;
+    }
+
+    // Only where every error is that it wasn't built, or came out broken: what can turn on the last digits of the coordinates, as the
+    // kernel's own frame for fillets has it (LocalFrame.AccuracyFailure). A refusal of what was asked, or of what was built for a reason a
+    // check found (it reaches a feature, crosses itself, is off its distance), is the answer: the same check far off, where coordinates have
+    // fewer digits, could miss it
+    private static bool MayBuildInPlace(ModelingException failure) => failure.Diagnostics.All(d => !d.IsError || NotBuilt.Contains(d.Code));
+
+    private static readonly HashSet<DiagnosticCode> NotBuilt =
+    [
+        ModelingDiagnostics.ChamferFailed, DiagnosticCode.InvalidResult, DiagnosticCode.NotConverged, DiagnosticCode.EngineFault,
+        Kerf.Fillets.FilletDiagnostics.Failed, Kerf.Fillets.FilletDiagnostics.InterruptedByFault, Kerf.Fillets.FilletDiagnostics.WalkingFailed,
+        Kerf.Fillets.FilletDiagnostics.NoStartingSolution, Kerf.Fillets.FilletDiagnostics.ConnectionError, Kerf.Fillets.FilletDiagnostics.TangencyError,
+        Kerf.Fillets.FilletDiagnostics.TwistedSurface, Kerf.Fillets.FilletDiagnostics.NoFace,
+    ];
 
     [NearOrigin]
     private static Made ChamferNear(Shape target, IReadOnlyList<Shape> objects, double length, double distance2, Angle? byAngle, Shape? reference,
@@ -1062,7 +1124,9 @@ public static partial class Operations
             {
                 if (!objectList.All(o => o.IsEdge()))
                     throw new LayerArgumentException("3D fillet operation takes only Edges");
-                var newPart = TopoUtil.As3D(target).FilletedOrThrow(radius, objectList.Select(o => (Edge)o), (options ?? ModelFilletOptions.Default).KernelFor(target, radius));
+                var newPart = TopoUtil.As3D(target).FilletedOrThrow(radius, objectList.Select(o => (Edge)o), (options ?? ModelFilletOptions.Default).KernelFor(target, radius),
+                                                                      // A round that isn't the ball's arc has its figures stated, as those of a law are
+                                                                      options is { Section: not Kerf.Fillets.FilletSection.Circular } ? Assured.Rounds : null);
                 return new Made([newPart], static s => new Part(s), ModelHistory.Of([newPart]), CreditRule.Carry, "Fillet") { Trust = TagTrust.Pieces };
             }
             case 2:

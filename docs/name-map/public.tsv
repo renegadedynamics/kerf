@@ -1119,6 +1119,7 @@ Kerf.Fillets.FilletDiagnostics.ReachesFeature			diagnostic	code fillet.reaches-f
 Kerf.Fillets.FilletDiagnostics.RestsOnRim			diagnostic	code fillet.rests-on-rim; new in 0.14.0 (decision 95007)
 Kerf.Fillets.FilletDiagnostics.RoundMeasured			diagnostic	code fillet.round-measured; new in 0.14.0 (decision 81106)
 Kerf.Fillets.FilletDiagnostics.RunsOn			diagnostic	code fillet.runs-on; new in 0.14.0 (decision 95006)
+Kerf.Fillets.FilletDiagnostics.SectionNotBuilt			diagnostic	code fillet.section-not-built; new in 0.14.0 (decision 95405)
 Kerf.Fillets.FilletDiagnostics.SelfIntersecting			diagnostic	code fillet.self-intersecting; was Kerf.Fillets.FilletOperations.SelfIntersecting
 Kerf.Fillets.FilletDiagnostics.SizeNotComputed			diagnostic	code fillet.size-not-computed; to fill
 Kerf.Fillets.FilletDiagnostics.TangencyError	ChFi2d_TangencyError		diagnostic	code fillet.tangency-error; R1: new property for the 2D status's code, built from its name before
@@ -1146,9 +1147,14 @@ Kerf.Fillets.FilletOptions.Equals			member	to fill
 Kerf.Fillets.FilletOptions.GetHashCode			member	to fill
 Kerf.Fillets.FilletOptions.InternalContinuity			member	
 Kerf.Fillets.FilletOptions.MeasureRounds			member	new in 0.14.0 (lane VRF, decision 81106)
+Kerf.Fillets.FilletOptions.Section			member	new in 0.14.0 (lane FSH, decision 95401)
 Kerf.Fillets.FilletOptions.SurfaceForm			member	was Kerf.Fillets.FilletOptions.Shape
+Kerf.Fillets.FilletOptions.TightCorners			member	new in 0.14.0 (lane TCF, decision 95201)
 Kerf.Fillets.FilletOptions.ToString			member	to fill
 Kerf.Fillets.FilletOptions.Tolerances			member	
+Kerf.Fillets.FilletSection			enum	new in 0.14.0 (lane FSH, decision 95401)
+Kerf.Fillets.FilletSection.Circular			enum-member	new in 0.14.0 (lane FSH, decision 95401)
+Kerf.Fillets.FilletSection.Curvature			enum-member	new in 0.14.0 (lane FSH, decision 95401)
 Kerf.Fillets.FilletSurfaceForm	ChFi3d_FilletShape		enum	was Kerf.Fillets.FilletShape (rename spec)
 Kerf.Fillets.FilletSurfaceForm.Polynomial			enum-member	was Kerf.Fillets.FilletShape.Polynomial
 Kerf.Fillets.FilletSurfaceForm.QuasiAngular			enum-member	was Kerf.Fillets.FilletShape.QuasiAngular
@@ -3982,6 +3988,7 @@ Kerf.Modeling.FigureReference			enum	new in 0.13.0 (decision 3430)
 Kerf.Modeling.FigureReference.Boundary			enum-member	new in 0.13.0 (decision 3430)
 Kerf.Modeling.FigureReference.Curves			enum-member	new in 0.13.0 (decision 3430)
 Kerf.Modeling.FigureReference.RollingBall			enum-member	new in 0.14.0 (decision 81106)
+Kerf.Modeling.FigureReference.Section			enum-member	new in 0.14.0 (decision 95406)
 Kerf.Modeling.FilletPolyline			type	
 Kerf.Modeling.FilletPolyline.Make		FilletPolyline	member	decision 3037: the object's own Make; was Operations.MakeFilletPolyline
 Kerf.Modeling.FilletShorthands			type	OPS-A: the objects' fillet and chamfer shorthands (decision 3105)
@@ -4354,6 +4361,8 @@ Kerf.Modeling.ModelFilletOptions			type	ACT (3429): Fillet's settings, its fit t
 Kerf.Modeling.ModelFilletOptions.Default			member	ACT: the defaults
 Kerf.Modeling.ModelFilletOptions.Equals			member	ACT: record member
 Kerf.Modeling.ModelFilletOptions.GetHashCode			member	ACT: record member
+Kerf.Modeling.ModelFilletOptions.Section			member	new in 0.14.0 (lane FSH, decision 95401)
+Kerf.Modeling.ModelFilletOptions.TightCorners			member	new in 0.14.0 (lane TCF, decision 95201): the kernel's FilletOptions.TightCorners
 Kerf.Modeling.ModelFilletOptions.ToString			member	ACT: record member
 Kerf.Modeling.ModelFilletOptions.Tolerance			member	ACT (3429): the kernel's FilletTolerances.Approximation3D, as given
 Kerf.Modeling.ModelHistory			type	

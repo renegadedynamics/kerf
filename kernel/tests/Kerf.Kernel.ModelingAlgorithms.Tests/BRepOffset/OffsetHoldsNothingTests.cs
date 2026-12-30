@@ -66,4 +66,33 @@ public class OffsetHoldsNothingTests
     [InlineData(JoinKind.Intersection)]
     public void A_very_thin_disc_is_passed(JoinKind join) =>
         Assert.Null(OffsetVolumes.Check(Disc(21, 0, 2), -1 + 2e-7, join, Disc(20 + 2e-7, 1 - 2e-7, 1 + 2e-7), "The offset"));
+
+    // The volumes that HoldsNothing measured are used by the Check that comes next, of the same input and result alone: whatever was asked before it,
+    // of another shape or of the same one turned or placed otherwise, what it says is what it says with nothing remembered (decision 89303)
+    [Theory]
+    [InlineData(JoinKind.Arc)]
+    [InlineData(JoinKind.Intersection)]
+    public void What_was_measured_before_changes_no_answer(JoinKind join)
+    {
+        Shape input = Disc(21, 0, 2), made = Disc(20 + 2e-7, 1 - 2e-7, 1 + 2e-7), away = made.Moved(new Placement(new Transform3D().WithTranslation(new Vector3D(0, 0, 50))));
+        Shape other = Disc(30, 0, 9), inner = Disc(28, 2, 7);
+        (Shape Input, Shape Made)[] pairs = [(input, made), (input, made.Reversed()), (input, away), (input, TwoDiscs()), (input, input), (input, other), (input.Reversed(), made), (other, inner), (other, made)];
+        string?[] fresh = [.. pairs.Select(p => Said(p))];
+        Assert.Null(fresh[0]);
+        Assert.All(new[] { 1, 2, 3, 5 }, i => Assert.NotNull(fresh[i]));
+        foreach ((Shape Input, Shape Made) before in pairs)
+        {
+            for (int i = 0; i < pairs.Length; i++)
+            {
+                OffsetVolumes.HoldsNothing(before.Input, before.Made, "The offset");
+                Assert.Equal(fresh[i], Said(pairs[i]));
+                // As an offset inside another leaves it: the outer's remembered, then the inner's, and the outer's asked
+                OffsetVolumes.HoldsNothing(pairs[i].Input, pairs[i].Made, "The offset");
+                OffsetVolumes.HoldsNothing(before.Input, before.Made, "The offset");
+                Assert.Equal(fresh[i], Said(pairs[i]));
+            }
+        }
+
+        string? Said((Shape Input, Shape Made) p) => OffsetVolumes.Check(p.Input, -1 + 2e-7, join, p.Made, "The offset", isWall: false, openings: null)?.Message;
+    }
 }

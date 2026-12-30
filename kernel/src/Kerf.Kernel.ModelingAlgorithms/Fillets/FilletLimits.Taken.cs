@@ -119,6 +119,7 @@ internal static partial class FilletLimits
             return elsewhere;
         }
         HashSet<Shape>? gone = null;
+        NotchEnds? notches = null;
         // Two radii build what they did before the laws, and say where something that stood on the part is gone whole
         if (blend.By == Judged.TwoRadii)
         {
@@ -220,7 +221,7 @@ internal static partial class FilletLimits
         }
 
         // Taken from the notch that an arc asked for ends at, which isn't past its end (95009)
-        bool Notched(Face face, in Spot spot, int way) => way <= 0 && InANotch(shape, result.History, neighbours, wedges, face, spot.At);
+        bool Notched(Face face, in Spot spot, int way) => way <= 0 && (blend.Hollowed?.Contains(face) == true || InANotch(notches ??= new NotchEnds(shape, result.History, neighbours, wedges), neighbours, face, spot.At));
 
         HashSet<Shape> Gone() => gone ??= new HashSet<Shape>(changed.Where(f => !beside.Contains(f) && !made.Left(f).Any()).Select(static f => (Shape)f), ShapeHasher.Instance);
 
@@ -393,7 +394,7 @@ internal static partial class FilletLimits
         {
             if (!stops.TryGetValue(wedge, out Stop[]? own))
             {
-                stops[wedge] = own = Stops(neighbours, wedge, wedges, changed);
+                stops[wedge] = own = Stops(neighbours, wedge, wedges, changed, blend.Reaches.Where(r => r.Edge.IsSame(wedge.Edge)).Select(static r => r.Reach).DefaultIfEmpty(blend.Largest).Max());
             }
             foreach (Stop stop in own)
             {
@@ -459,6 +460,7 @@ internal static partial class FilletLimits
             Taken best = Taken.No;
             Point3D? under = null;
             bool looked = false;
+            bool? beyond = null; // of the face and the point, and so the same for each of its wedges
             foreach (Wedge wedge in closer.Wedges)
             {
                 if (wedge.Off(at) > closer.Reach(wedge) + near || !Between(closer, wedge, spot.Face, at, near, way))
@@ -479,7 +481,7 @@ internal static partial class FilletLimits
                         (under, within) = (foot, closer.Inside.Value.Perform(uv) != Containment.Out);
                     }
                 }
-                Taken here = !within && !Beyond(closer, spot.Face, at, under ?? at, near, way) ? Taken.No : Past(wedge, at, near) ? Taken.Over : Taken.Yes;
+                Taken here = !within && !(beyond ??= Beyond(closer, spot.Face, at, under ?? at, near, way)) ? Taken.No : Past(wedge, at, near) ? Taken.Over : Taken.Yes;
                 best = here > best ? here : best;
                 if (best == Taken.Yes)
                 {
@@ -692,7 +694,7 @@ internal static partial class FilletLimits
         }
     }
 
-    private static Stop[] Stops(Neighbours neighbours, Wedge wedge, Wedge[] wedges, Face[] changed)
+    private static Stop[] Stops(Neighbours neighbours, Wedge wedge, Wedge[] wedges, Face[] changed, double reach)
     {
         Kerf.Topology.Vertex[] vertices = [.. wedge.Edge.AllVertices()];
         if (vertices.Length < 2 || vertices[0].IsSame(vertices[1]))
@@ -729,8 +731,11 @@ internal static partial class FilletLimits
                     foreach (Face other in neighbours.Faces(edge).Where(f => !found.Contains(f)))
                     {
                         bool on = Turn(neighbours, edge) != 1 && among.Contains(other);
-                        // A gusset that starts at the edge's own end hides the end it stands on, which is the face behind it that the edge would end at without it
-                        if (on || Looks(other, out Point3D foot) && (foot - end).Magnitude <= 10 * Tolerance + Tool.Tolerance(vertex) + Tool.Tolerance(other))
+                        // A gusset that starts at the edge's own end hides the end it stands on, which is the face behind it that the edge would end at without it. It
+                        // comes by the end as near as the blend reaches along it, further where it leans: one further off, as a pocket's sloping floor, is only level with the end by chance
+                        // (decision 95108)
+                        if (on || Looks(other, out Point3D foot) && (foot - end).Magnitude <= 10 * Tolerance + Tool.Tolerance(vertex) + Tool.Tolerance(other)
+                            && Distance(end, other) <= (reach / Way(other, out _)) + 10 * Tolerance + Tool.Tolerance(other))
                         {
                             found.Add(other);
                             faces.Add((other, false, false));

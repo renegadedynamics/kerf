@@ -240,13 +240,23 @@ internal static partial class FilletLimits
                 if (!concave[i] && strips[i] is { } one)
                 {
                     Corners(i);
-                    if (RunsOver(neighbours, one, asked, one.Faces.SelectMany(f => GoingOn(neighbours, one, f, 2 * one.Most, OverlapRolls, boxes)).Distinct(ShapeHasher.Instance).Select(static f => ShapeCasts.Face(f)), boxes, touching(one.Most)))
+                    if (RunsOver(neighbours, one, asked, one.Faces.SelectMany(f => GoingOn(neighbours, one, f, 2 * one.Most, OverlapRolls, boxes)).Distinct(ShapeHasher.Instance).Select(static f => ShapeCasts.Face(f)), boxes, touching(one.Most), f => Rounded(i, f)))
                     {
                         return true;
                     }
                 }
             }
             return false;
+        }
+
+        // How far inside what's left of a convex edge's strip a point of a face is at the corners where the upright is rounded too: the round follows the
+        // arc there, so it reaches less far behind the corner than the mitre two sharp walls would make (decision 88719)
+        Func<Point3D, double>? Rounded(int i, Face face)
+        {
+            BlendedEdge one = strips[i]!;
+            int[] met = [.. Enumerable.Range(0, chain.Length).Where(k => k != i && strips[k] is { } other && !other.Box.IsOut(one.Box) && other.Vertices.Any(v => one.Vertices.Any(w => w.IsSame(v))))];
+            Func<Point3D, double>[] cuts = [.. met.Where(k => !concave[k]).SelectMany(_ => met.Where(u => concave[u]), (k, u) => one.RoundTo(strips[k]!, strips[u]!, face)).OfType<Func<Point3D, double>>()];
+            return cuts.Length == 0 ? null : p => cuts.Min(cut => cut(p));
         }
 
         // How far the strips of an edge go on past its ends to meet the next of the same kind, round the outside of a corner
@@ -269,9 +279,10 @@ internal static partial class FilletLimits
     }
 
     // Whether an edge's blend runs over an edge of the part that isn't blended and doesn't end where it does, on the faces beside it or those that go
-    // on from them: a hole's rim, or a part of one where the face is split or bends across the hole
-    private static bool RunsOver(Neighbours neighbours, BlendedEdge blend, HashSet<Shape> chain, IEnumerable<Face> faces, Dictionary<Shape, Box> boxes, double touching)
+    // on from them: a hole's rim, or a part of one where the face is split or bends across the hole. A strip may be cut back on a face
+    private static bool RunsOver(Neighbours neighbours, BlendedEdge blend, HashSet<Shape> chain, IEnumerable<Face> faces, Dictionary<Shape, Box> boxes, double touching, Func<Face, Func<Point3D, double>?> cut)
     {
+        Func<Point3D, double>?[] cuts = [.. blend.Faces.Select(cut)];
         Box near = blend.Box.Enlarged(2 * blend.Most);
         foreach (Face face in faces)
         {
@@ -286,7 +297,7 @@ internal static partial class FilletLimits
                     continue;
                 }
                 var rim = new BlendedEdge(neighbours, edge, static (_, _, _) => 0.0);
-                if (!rim.Smooth && blend.Faces.Any(f => rim.On(face).Under(blend.On(f), touching, 1.0, 0.0)))
+                if (!rim.Smooth && Enumerable.Range(0, cuts.Length).Any(side => rim.On(face).Under(blend.On(blend.Faces[side]), touching, 1.0, 0.0, cuts[side])))
                 {
                     return true;
                 }
@@ -634,6 +645,35 @@ internal static partial class FilletLimits
             }
         }
 
+        /// <summary>How far inside the round of this edge and the next a point is where they go round a concave upright rounded in the same call:
+        /// between the arc's ends the contact is an arc about the upright round's axis, and elsewhere nothing is cut. What is within
+        /// the reach of the corner itself counts too, as the edges built one after another go round that. Null where they don't meet at a
+        /// corner of straight edges square to the upright, or not all three have one radius.</summary>
+        public Func<Point3D, double>? RoundTo(BlendedEdge next, BlendedEdge upright, Face face)
+        {
+            if (upright._between is not { } turn || turn < 0.02 || upright._curve.GetType() != CurveKind.Line || !next.Faces.Any(f => f.IsSame(face)) || !IsLike(next, face)
+                || Vertices.FirstOrDefault(v => next.Vertices.Any(w => w.IsSame(v)) && upright.Vertices.Any(w => w.IsSame(v))) is not { IsDefault: false } at)
+            {
+                return null;
+            }
+            Vector3D up = upright.Out(false), along = Out(At(at) == _b).Reversed(), its = next.Out(next.At(at) == next._b).Reversed(), out1 = Unit(along + its);
+            if (Math.Abs(along.Dot(up)) > 1e-9 || Math.Abs(its.Dot(up)) > 1e-9)
+            {
+                return null;
+            }
+            double arc = upright.Most / Math.Tan(turn / 2), most = On(face).Most;
+            if (Math.Abs(arc - _reach(face, _a, Between(_a))) > Tolerance)
+            {
+                return null;
+            }
+            Point3D corner = Tool.Pnt(at), centre = corner + arc / Math.Cos(turn / 2) * out1;
+            return p =>
+            {
+                Vector3D to = new(centre, p);
+                return to.Dot(along) < 0 && to.Dot(its) < 0 ? Math.Max(arc + most - (to - to.Dot(up) * up).Magnitude, most - p.DistanceTo(corner)) : double.PositiveInfinity;
+            };
+        }
+
         /// <summary>How far a point is from the edge.</summary>
         public double Off(Point3D point) => Nearest(point, double.PositiveInfinity).Distance;
 
@@ -799,8 +839,8 @@ internal static partial class FilletLimits
 
             private (double T, Point3D Point, double Distance) Nearest(Point3D to) => edge.Nearest(to, 0.0);
 
-            /// <summary>Whether a point across this strip, square to its edge, is in another by more than a touch.</summary>
-            public bool Under(Strip other, double touching, double wider, double loose)
+            /// <summary>Whether a point across this strip, square to its edge, is in another, and in what a cut leaves of that, by more than a touch.</summary>
+            public bool Under(Strip other, double touching, double wider, double loose, Func<Point3D, double>? cut = null)
             {
                 (double T, Point3D Point)[] points = edge.Points;
                 double[] depth = [.. points.Select(p => Depth(p.T))];
@@ -818,7 +858,7 @@ internal static partial class FilletLimits
                     {
                         Vector3D along = edge.Out(end), into = Into(t);
                         double reach = Reach(t);
-                        if (Enumerable.Range(1, 8).Any(i => other.Holds(points[end ? ^1 : 0].Point + i / 8.0 * on * along + reach * into, wider, loose) > touching))
+                        if (Enumerable.Range(1, 8).Any(i => Within(points[end ? ^1 : 0].Point + i / 8.0 * on * along + reach * into) > touching))
                         {
                             return true;
                         }
@@ -853,11 +893,13 @@ internal static partial class FilletLimits
                     {
                         if (s >= 0 && s <= reach)
                         {
-                            most = Math.Max(most, other.Holds(from + s * into, wider, loose));
+                            most = Math.Max(most, Within(from + s * into));
                         }
                     }
                     return most;
                 }
+
+                double Within(Point3D p) => other.Holds(p, wider, loose) is var deep && cut is not null ? Math.Min(deep, cut(p)) : deep;
             }
 
             // How deep in the strip a point of the face is, less than nothing where it is past the contact; -infinity where no foot of the edge is

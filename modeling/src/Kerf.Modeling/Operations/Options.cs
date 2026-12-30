@@ -224,10 +224,33 @@ public sealed record ModelFilletOptions : IHoldsNoPlace
             : throw new LayerArgumentOutOfRangeException(nameof(value), value, "A fillet's tolerance must be finite and more than zero.");
     }
 
+    /// <summary>
+    /// The round's section: the rolling ball's arc (<see cref="Kerf.Fillets.FilletSection.Circular"/>, the default), or one that leaves each
+    /// face with that face's own curvature (<see cref="Kerf.Fillets.FilletSection.Curvature"/>, G2). The radius means the same for both,
+    /// the ball whose contacts the round runs between, so it isn't the radius of a curvature-continuous section, which is tightest in
+    /// two bands, one near each face (about 0.60 of it between square flat faces), and flatter between them. Where the kernel doesn't build such a round the fillet fails,
+    /// saying which edge and why; it is never made circular instead. So it does at a corner that could be collapsed, tighter than the radius, with <see cref="TightCorners"/> set to collapse.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">Set to a value that is neither.</exception>
+    public Kerf.Fillets.FilletSection Section
+    {
+        get;
+        init => field = value is Kerf.Fillets.FilletSection.Circular or Kerf.Fillets.FilletSection.Curvature
+            ? value
+            : throw new LayerArgumentOutOfRangeException(nameof(value), value, "A fillet's section is circular or curvature continuous.");
+    }
+
+    /// <summary>What to do where the edges run round a convex arc of a planar face, its wall square to it, whose radius is less than the
+    /// fillet's, as round a box's top whose upright edges are rounded by less: refuse (the default), saying the most that fits, or collapse
+    /// the corner, using the arc up and carrying the rounds beside it on until they meet. Where it can't be built, the refusal says why.
+    /// <see cref="Shape3DExtensions.FindMaximumFilletRadius"/> answers for the default. Collapsing is made with the circular <see cref="Section"/>
+    /// only: with a curvature-continuous one a corner that could be collapsed is refused, naming both options.</summary>
+    public Kerf.Fillets.TightCorners TightCorners { get; init; } = Kerf.Fillets.TightCorners.Refuse;
+
     // The kernel's options for these, the tolerance the one given or the rule's for this radius on this part (decision 3704),
     // a default stated, but not by a search's tries, which build with the same (decision 86108)
     internal Kerf.Fillets.FilletOptions KernelFor(Shape part, double radius, bool state = true) =>
-        Shape3DExtensions.FilletOptionsFor(part, radius, Tolerance, state);
+        Shape3DExtensions.FilletOptionsFor(part, radius, Tolerance, state) with { Section = Section, TightCorners = TightCorners };
 }
 
 /// <summary>How <see cref="Operations.Revolve(IShape, Axis3D, Angle?, ModelRevolveOptions?)"/> revolves.</summary>

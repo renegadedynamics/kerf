@@ -1,0 +1,4 @@
+too large: False error modeling.fillet-failed: The fillet with a radius of 3 is too large for these 8 edges: the most that fits is 1.7, where its contact on a face beside them closes to the center of a convex arc of radius 1.7. With TightCorners set to Collapse in the fillet's options it may be built: the corner is used up, and the rounds beside it are carried on until they meet. It failed on 4 of 8 edges (too large: [4] at (-19.5021, -14.5021, 15), [5] at (-19.5021, 14.5021, 15), [6] at (19.5021, -14.5021, 15), [7] at (19.5021, 14.5021, 15)).
+round: True 35668.013 valid True
+max fillet 1.7
+exit 0

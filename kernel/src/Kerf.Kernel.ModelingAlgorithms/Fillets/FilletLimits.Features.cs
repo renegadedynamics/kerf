@@ -51,6 +51,12 @@ internal static partial class FilletLimits
         // Whether it was made one kind of edge after the other (decision 88712), each of them asked what it took from the shape it was made on
         public bool InTurn { get; init; }
 
+        // Whether the region of its arcs was looked for first, and isn't the answer (ArcsFirst)
+        public bool ArcsTried { get; init; }
+
+        // The faces of hollows that are as if made after the blend, whatever it takes of them past an end (HollowsBeside)
+        public HashSet<Shape>? Hollowed { get; init; }
+
         // Worked out where first wanted, inside WithFeatures' own checks: it measures, and can fail
         public IReadOnlyList<(Edge Edge, double Reach)> Reaches => _reaches ??= ReachesOf.Reaches();
     }
@@ -350,8 +356,13 @@ internal static partial class FilletLimits
 
             // This only says: a part that has passed stands if it can't be worked out
             passed = given;
-            return given.Diagnostics.Any(static d => d.Code == FilletDiagnostics.PastArcEnd) || PastArcEnd(shape, given.Value, blend) is not { } leaves
-                ? given : Result<ShapeWithHistory<Shape>>.Success(given.Value, [.. given.Diagnostics, leaves]);
+            if (given.Diagnostics.Any(static d => d.Code == FilletDiagnostics.PastArcEnd) || PastArcEnd(shape, given.Value, blend) is not { } leaves)
+            {
+                return given;
+            }
+
+            // The rim's own region cut in its place, where cuts alone end the arc (decision 95502)
+            return (blend.ArcsTried ? null : InItsPlace(shape, given.Value, blend)) ?? Result<ShapeWithHistory<Shape>>.Success(given.Value, [.. given.Diagnostics, leaves]);
         }
         catch (Exception e) when (ExpectedFailures.Is(e) || Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e))
         {

@@ -15,15 +15,16 @@ using EngineCut = Kerf.Engine.Booleans.Api.Cut;
 
 namespace Kerf.Fillets;
 
-/// <summary>What a chamfer does at a convex arc of its face's outline whose radius is no more than the chamfer's length on that face,
-/// where the outline can't be stepped in by the length (docs/chamfer-corners.md).</summary>
+/// <summary>What a chamfer or a fillet does at a convex arc of its face's outline whose radius is no more than the chamfer's length on that
+/// face, or the fillet's radius, where the outline can't be stepped in by as much (docs/chamfer-corners.md, docs/fillet-corners.md).</summary>
 public enum TightCorners
 {
     /// <summary>Refuse, saying what fits: as OCCT, which has nothing else.</summary>
     Refuse,
 
     /// <summary>Let the corner collapse to a point: the straight insets beside it meet, and the chamfer over the arc is the cone from that
-    /// point to the arc's contact on the other face. A Kerf addition.</summary>
+    /// point to the arc's contact on the other face; a fillet's face there is the arc shrunk to that point up the ball's section. A Kerf
+    /// addition.</summary>
     Collapse,
 }
 

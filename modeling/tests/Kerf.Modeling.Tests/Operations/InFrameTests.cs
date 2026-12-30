@@ -187,7 +187,7 @@ public class InFrameTests
             "ModelOffsetOptions: Closed, Join, MinEdgeLength, Openings (ImmutableArray of Face), Side, Tolerance",
             "ModelRevolveOptions: BothDirections, Clean, SecondAngle",
             "ModelRibOptions: BothDirections, Depth, ExtendEnds",
-            "ModelFilletOptions: Tolerance",
+            "ModelFilletOptions: Section, TightCorners, Tolerance",
             "ChamferOptions: CheckResult, Mode, TightCorners, Tolerance, WorkLimitScale",
             "BooleanOptions: ApproximateSection, CheckInsideOutInputs, CheckResult, CoincidentFaces, FuzzyTolerance, Parallel, ParallelVolumes, SectionCurvesOnFaces, Simplify, UseOrientedBoxes",
         ], [Of(typeof(ModelExtrudeOptions)), Of(typeof(ThinWall)), Of(typeof(ModelOffsetOptions)), Of(typeof(ModelRevolveOptions)), Of(typeof(ModelRibOptions)),
@@ -780,6 +780,92 @@ public class InFrameTests
                 n++;
             return n;
         }
+    }
+
+    // ---- a chamfer that can't be built near the origin (decision 95856) ----
+
+    // Lofts whose top edge can be chamfered where they are and not near the origin. The volume is the loft's less what
+    // the chamfer takes, integrated from the loft's walls: at each angle, the corner cut by the straight line between its two edges
+    [Theory]
+    [InlineData(30, 20, 25, 8, 3, 150e3, 9441.44533)]
+    [InlineData(24, 24, 30, 7, 2, 50e3, 10245.05122)]
+    public void A_chamfer_that_fails_near_the_origin_is_made_where_the_part_is(double length, double width, double height, double radius, double size, double far, double volume)
+    {
+        var part = At(far, 0, 0) * Loft([new Rectangle(length, width), At(0, 0, height) * (Sketch)new Circle(radius)]).Value.Part;
+        Assert.NotNull(LocalFrame.For([part.Shape]));
+        var made = Chamfer(part, TopEdges(part, height), size);
+        Assert.True(made.IsSuccess, made.Error?.ToString());
+        // Said of the chamfer made, once: not of the first try as well
+        Assert.Equal([ModelingDiagnostics.ToleranceApplied], made.Diagnostics.Select(d => d.Code));
+        Assert.True(made.Value.IsValid);
+        Assert.Equal(volume, made.Value.Volume, 1e-3);
+        Assert.Equal(12, made.Value.Faces().Count);
+    }
+
+    [Fact]
+    public void A_chamfer_that_fails_in_both_places_is_refused_as_near_the_origin()
+    {
+        var part = At(170e3, 170e3, 170e3) * Loft([new Rectangle(20, 14), At(0, 0, 18) * (Sketch)new Circle(12)]).Value.Part;
+        Assert.NotNull(LocalFrame.For([part.Shape]));
+        var made = Chamfer(part, TopEdges(part, 170e3 + 18), 1);
+        Assert.True(made.IsFailure);
+        Assert.Equal(ModelingDiagnostics.ChamferFailed, made.Error!.Code);
+        Assert.Single(made.Diagnostics, d => d.Code == ModelingDiagnostics.ChamferFailed);
+    }
+
+    private static Edge[] TopEdges(Part part, double z) => [.. part.Edges().Where(e => new[] { 0, 0.37, 0.5, 0.81, 1 }.All(u => Math.Abs(e.PositionAt(u).Z - z) < 1e-5))];
+
+    private static readonly DiagnosticCode Near = new("test.near"), Here = new("test.here");
+
+    // What OrInPlace gives, each try raising a warning first, and how often the second was made
+    private static (Result<Part> Made, int Again) Tried(Func<Exception>? near, Func<Exception>? here)
+    {
+        int again = 0;
+        Made Try(DiagnosticCode code, Func<Exception>? fails)
+        {
+            WarningLog.Raise(code, code.Value);
+            return fails is null ? new Made([new Box(1, 2, 3).Shape], static s => new Part(s), null, CreditRule.Carry, "Chamfer") : throw fails();
+        }
+        var made = Failures.Try(() => (Part)Kerf.Modeling.Operations.OrInPlace(() => Try(Near, near), () => { again++; return Try(Here, here); }).Object());
+        return (made, again);
+    }
+
+    [Fact]
+    public void Only_what_was_said_of_the_chamfer_given_is_kept()
+    {
+        static Func<Exception> Fails(string message) => () => Failures.Expected(ModelingDiagnostics.ChamferFailed, message);
+        var (made, again) = Tried(null, null);
+        Assert.Equal((0, true), (again, made.IsSuccess));
+        Assert.Equal([Near], made.Diagnostics.Select(d => d.Code));
+
+        (made, again) = Tried(Fails("near"), null);
+        Assert.Equal((1, true), (again, made.IsSuccess));
+        Assert.Equal([Here], made.Diagnostics.Select(d => d.Code));
+        Assert.Equal([Here], made.Value.Warnings.Select(d => d.Code));
+
+        (made, again) = Tried(Fails("near"), Fails("here"));
+        Assert.Equal((1, true), (again, made.IsFailure));
+        Assert.Equal([Near, ModelingDiagnostics.ChamferFailed], made.Diagnostics.Select(d => d.Code));
+        Assert.Equal("near", made.Error!.Message);
+    }
+
+    [Fact]
+    public void A_chamfer_no_place_would_change_is_not_tried_twice()
+    {
+        foreach (var code in new[] { FilletDiagnostics.TooLarge, FilletDiagnostics.WorkLimitReached, FilletDiagnostics.ReachesFeature, FilletDiagnostics.TangentEnd,
+                                     FilletDiagnostics.SelfIntersecting, FilletDiagnostics.OffDistance, FilletDiagnostics.OffRound, FilletDiagnostics.NotRounded })
+        {
+            var (made, again) = Tried(() => Failures.Expected(ModelingDiagnostics.ChamferFailed, "near", [Diagnostic.Error(code, "why")]), null);
+            Assert.Equal((0, true), (again, made.IsFailure));
+            Assert.Equal([Near, ModelingDiagnostics.ChamferFailed, code], made.Diagnostics.Select(d => d.Code));
+        }
+        foreach (var code in new[] { ModelingDiagnostics.ForeignSelection, ModelingDiagnostics.NoSolution })
+            Assert.Equal(0, Tried(() => Failures.Expected(code, "near"), null).Again);
+        foreach (var code in new[] { FilletDiagnostics.Failed, DiagnosticCode.InvalidResult })
+            Assert.Equal(1, Tried(() => Failures.Expected(ModelingDiagnostics.ChamferFailed, "near", [Diagnostic.Error(code, "why")]), null).Again);
+        Assert.Throws<OperationCanceledException>(() => Tried(() => new OperationCanceledException(), null));
+        Assert.Throws<ArgumentException>(() => Tried(() => new ArgumentException("near"), null));
+        Assert.Throws<OperationCanceledException>(() => Tried(() => Failures.Expected(ModelingDiagnostics.ChamferFailed, "near"), () => new OperationCanceledException()));
     }
 
     // ---- what it says ----
