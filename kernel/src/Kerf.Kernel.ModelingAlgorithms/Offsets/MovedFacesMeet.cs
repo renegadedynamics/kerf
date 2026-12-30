@@ -53,8 +53,10 @@ internal static class MovedFacesMeet
     /// <param name="cancellationToken">Stops the check.</param>
     /// <param name="limits">Whether an error is to carry how far the faces can go, by the distances between them: true but for
     /// features that open, close or slide past each other on the way, which the caller tries.</param>
+    /// <param name="quick">For a draft: two faces with no corner in common that no cheap proof parts are asked of the Booleans' check alone, not their
+    /// distance, which can take tens of seconds; and two that met before and still do are nothing to tell.</param>
     public static Diagnostic? Problem(Shape input, Solid moving, Face[] moved, double distance, Shape result, ShapeHistory history,
-                                      CancellationToken cancellationToken, bool limits = true)
+                                      CancellationToken cancellationToken, bool limits = true, bool quick = false)
     {
         // Each face of the result, with the face of the solid it was
         Face[] before = [.. moving.AllFaces()], after = [.. result.AllFaces()];
@@ -100,12 +102,12 @@ internal static class MovedFacesMeet
                 {
                     continue;
                 }
-                Meeting now = i == j ? Itself(after[i]) : Between(after[i], after[j]);
+                Meeting now = i == j ? Itself(after[i]) : Between(after[i], after[j], quick);
                 if (now == Meeting.Apart)
                 {
                     continue;
                 }
-                Meeting then = Was(after[i]) is { } a && Was(after[j]) is { } b ? a.IsSame(b) ? Itself(a) : Between(a, b) : Meeting.Apart;
+                Meeting then = Was(after[i]) is { } a && Was(after[j]) is { } b ? a.IsSame(b) ? Itself(a) : Between(a, b, quick) : Meeting.Apart;
                 if (then == Meeting.Apart && i != j && Was(after[i]) is { } one && Was(after[j]) is { } two && !one.IsSame(two)
                     && SharesVertex(one, two) && !SharesVertex(after[i], after[j]))
                 {
@@ -116,7 +118,7 @@ internal static class MovedFacesMeet
                 {
                     found.Add(changed[i] && !changed[j] || IsMoved(after[i]) && !IsMoved(after[j]) ? (after[i], after[j]) : (after[j], after[i]));
                 }
-                else
+                else if (!quick || now == Meeting.Unknown || then == Meeting.Unknown)
                 {
                     unsure ??= Unsure(then == now && now != Meeting.Unknown
                                           ? "two of its faces met before they were moved, and still do"
@@ -258,10 +260,10 @@ internal static class MovedFacesMeet
         return a.AllVertices().Any(v => vertices.Any(w => w.IsSame(v)));
     }
 
-    private static BoundingBox BoxOf(Face face) => OffsetReach.Crossings.BoxOf(face, new FaceSurfaceAdaptor(face), Math.Max(Tolerances.Linear, Tool.Tolerance(face)));
+    internal static BoundingBox BoxOf(Face face) => OffsetReach.Crossings.BoxOf(face, new FaceSurfaceAdaptor(face), Math.Max(Tolerances.Linear, Tool.Tolerance(face)));
 
     /// <summary>How two faces lie beyond what they share.</summary>
-    internal static Meeting Between(Face a, Face b)
+    internal static Meeting Between(Face a, Face b, bool quick = false)
     {
         if (SharesVertex(a, b))
         {
@@ -273,6 +275,10 @@ internal static class MovedFacesMeet
             if (Apart(a, b, reach) || FacesApart.Proved(a, b, reach))
             {
                 return Meeting.Apart;
+            }
+            if (quick)
+            {
+                return Interfering([a, b]);
             }
             Result<DistanceResult> between = MeasureOperations.DistanceBetween(a, b);
             if (!between.TryGetValue(out DistanceResult? d))

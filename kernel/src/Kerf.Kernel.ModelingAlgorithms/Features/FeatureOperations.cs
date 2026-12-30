@@ -6,8 +6,12 @@ using Kerf.Engine.Features;
 using Kerf.Engine.Features.Api;
 using Kerf.Engine.Features.Draft;
 using Kerf.Engine.Foundation;
+using Kerf.Engine.Topology;
+using Kerf.Engine.Topology.Brep;
 using Kerf.Geometry;
+using Kerf.Offsets;
 using Kerf.Topology;
+using Meeting = Kerf.Offsets.MovedFacesMeet.Meeting;
 
 namespace Kerf.Features;
 
@@ -112,6 +116,269 @@ public static class FeatureOperations
         return (made, done);
     }
 
+    // The steps the check of one draft for whether it passes through itself may take (decision 88307): OCCT's way takes hundredths of a second
+    // and may not be made to take many times as long; what the other way made has taken longer already
+    private const long MostCheck = 50000, MostCheckThrough = 100000;
+
+    // What was drafted, unless a face of it now crosses one it isn't beside: a side drafted in past a hole was given with the hole's wall
+    // standing out of it, valid to the check of each face by itself (decision 88302). Each solid of a compound by itself. Faces of no solid
+    // aren't checked, and are given with a warning if they come near enough to need it; as is what the check can't settle, or not in its work
+    private static Result<ShapeWithHistory<Shape>> CrossingNothing(Shape s, (Face Face, double Angle)[] list, Result<ShapeWithHistory<Shape>> made, long most, DraftAngle? by = null, Vector3D? pull = null)
+    {
+        if (!made.TryGetValue(out ShapeWithHistory<Shape>? done))
+        {
+            return made;
+        }
+        return new WorkBudget(most).Within(() =>
+        {
+            using InexactFits.Scope fits = InexactFits.Watch();
+            try
+            {
+                return Checked(s, list, made, done, by?.DraftedSurfaces() ?? [], pull);
+            }
+            catch (Exception e) when (ExpectedFailures.Is(e) || Refusal.IsFailure(e))
+            {
+                return Unsettled(made, "the check failed", []);
+            }
+        }, why => Unsettled(made, why, []));
+    }
+
+    private static Result<ShapeWithHistory<Shape>> Checked(Shape s, (Face Face, double Angle)[] list, Result<ShapeWithHistory<Shape>> made, ShapeWithHistory<Shape> done,
+                                                             List<(Face Face, Surface Surface)> turned, Vector3D? pull)
+    {
+        // First whether a face drafted, or beside one, comes near any it shares no corner with: most drafts end here, for next to nothing
+        Solid[] solids = [.. s.AllSolids()], after = [.. done.Shape.AllSolids()];
+        // (judged as the other way's is: decision 88309)
+        var opened = new List<(Face Face, Point3D At)>();
+        var hung = new List<(Face Face, Point3D At)>();
+        var unread = new List<(Face Face, Point3D At)>();
+        for (int i = 0; solids.Length == after.Length && i < after.Length; i++)
+        {
+            (Face, Surface)[] own = [.. turned.Where(t => solids[i].AllFaces().Any(f => f.IsSame(t.Face)))];
+            if (own.Length > 0 && MovedThrough.Judged(solids[i], after[i], own, pull, opened, hung: hung, unread: unread) is { } ledge)
+            {
+                return Result<ShapeWithHistory<Shape>>.Failure([Diagnostic.Error(FeatureDiagnostics.DraftFaceFailed, $"The draft couldn't be built: {ledge}.").WithShapes(own.Select(static t => (Shape)t.Item1))]);
+            }
+        }
+        // (a drafted face that went right through its wall: given, and said)
+        made = opened.Count + hung.Count + unread.Count == 0 ? made : Result<ShapeWithHistory<Shape>>.Success(made.Value, [.. made.Diagnostics, .. OffsetDiagnostics.Said(opened, f => turned.Any(t => t.Face.IsSame(f)), "A drafted face", hung, unread: unread)]);
+        for (int i = 0; i < after.Length; i++)
+        {
+            Face[] now = [.. after[i].AllFaces()];
+            if (Near(list, done, now) is not { } two)
+            {
+                continue;
+            }
+            if (solids.Length != after.Length)
+            {
+                return Unchecked(two);
+            }
+            // Two that cross and didn't are enough. Any other pair, and how the rest of the faces lie, is told by the whole check
+            Face[] own = [.. solids[i].AllFaces()], drafted = [.. list.Select(static p => p.Face).Where(f => own.Any(o => o.IsSame(f)))];
+            Face? Was(Face face) => own.FirstOrDefault(o => o.IsSame(face) || done.History.Modified(o).Any(m => m.IsSame(face))) is { IsDefault: false } was ? was : null;
+            if (two.Meeting == Meeting.Crossing && Was(two.One) is { } one && Was(two.Two) is { } other && MovedFacesMeet.Between(one, other, quick: true) is Meeting.Apart or Meeting.Touching)
+            {
+                return Crossed([one, other]);
+            }
+            switch (MovedFacesMeet.Problem(solids[i], solids[i], drafted, 1, after[i], done.History, Cancellation.Effective(default), limits: false, quick: true))
+            {
+                case { IsError: true } met:
+                    return Crossed(met.Shapes);
+                case { } unsure:
+                    return Unsettled(made, "two of its faces come too near to tell", unsure.Shapes);
+            }
+        }
+        Face[] loose = [.. done.Shape.AllFaces().Where(f => !after.Any(o => o.AllFaces().Any(g => g.IsSame(f))))];
+        return Near(list, done, loose) is { } pair ? Unchecked(pair) : made;
+
+        static Result<ShapeWithHistory<Shape>> Crossed(IEnumerable<Shape> faces) => Result<ShapeWithHistory<Shape>>.Failure([Diagnostic.Error(FeatureDiagnostics.DraftFaceFailed,
+            "The draft couldn't be built: at this angle two of the solid's faces, one of them drafted or beside a drafted one, would meet where they didn't.").WithShapes(faces)]);
+
+        Result<ShapeWithHistory<Shape>> Unchecked((Face One, Face Two, Meeting Meeting) pair) => Warned(made,
+            "The draft may pass through itself: two of its faces, one of them drafted or beside a drafted one, come together where they share no corner, and only a solid's draft is checked for that.",
+            [pair.One, pair.Two]);
+    }
+
+    private static Result<ShapeWithHistory<Shape>> Unsettled(Result<ShapeWithHistory<Shape>> made, string why, IEnumerable<Shape> faces) =>
+        Warned(made, $"Whether the draft passes through itself couldn't be settled: {why}.", faces);
+
+    private static Result<ShapeWithHistory<Shape>> Warned(Result<ShapeWithHistory<Shape>> made, string what, IEnumerable<Shape> faces) =>
+        Result<ShapeWithHistory<Shape>>.Success(made.Value, [.. made.Diagnostics, Diagnostic.Warning(FeatureDiagnostics.Unverified, what).WithShapes(faces)]);
+
+    // Two faces that may meet, with no corner in common, one of them drafted or beside a drafted one: two that cross, if any do
+    private static (Face One, Face Two, Meeting Meeting)? Near((Face Face, double Angle)[] list, ShapeWithHistory<Shape> done, Face[] after)
+    {
+        var corners = new HashSet<Shape>(list.SelectMany(p => done.History.Modified(p.Face).Concat(done.History.Generated(p.Face)).Append(p.Face)).SelectMany(static f => f.AllVertices()).Select(static v => (Shape)v),
+                                         ShapeComparer<Shape>.Same);
+        bool[] changed = [.. after.Select(f => f.AllVertices().Any(v => corners.Contains(v)))];
+        BoundingBox[] boxes = [.. after.Select(MovedFacesMeet.BoxOf)];
+        (Face, Face, Meeting)? found = null;
+        for (int i = 0; i < after.Length; i++)
+        {
+            for (int j = 0; changed[i] && j < after.Length; j++)
+            {
+                if (j == i || changed[j] && j < i || !boxes[i].Intersects(boxes[j]) || MovedFacesMeet.SharesVertex(after[i], after[j]))
+                {
+                    continue;
+                }
+                switch (MovedFacesMeet.Between(after[i], after[j], quick: true))
+                {
+                    case Meeting.Apart:
+                        break;
+                    case Meeting.Crossing:
+                        return (after[i], after[j], Meeting.Crossing);
+                    case var meeting:
+                        found ??= (after[i], after[j], meeting);
+                        break;
+                }
+            }
+        }
+        return found;
+    }
+
+    // A face on a cone whose surface the neutral plane meets only on the other side of the apex: the plane crosses the cone's axis beyond the apex,
+    // as seen from the face. The circle a draft turns the face about is then on the cone's other half, and two cones go through it at the angle
+    // asked, one that widens straight from the circle and one that comes to a point of its own between: a pit whose floor is above its cone's apex,
+    // drafted about a plane 4 below the apex, came with its floor 4.6 in radius for 1.33 the other way, with nothing said. Refused, having no one
+    // answer. A plane through the apex itself, or along the axis, is left to the draft
+    private static Face? BeyondApex(IEnumerable<Face> faces, in Plane3D neutral)
+    {
+        foreach (Face face in faces)
+        {
+            if (ConeOf(face) is not { } cone)
+            {
+                continue;
+            }
+            Point3D apex = cone.Apex;
+            var axis = new Vector3D(cone.Axis.Direction);
+            // (the face's side of the apex: by its corner furthest from the apex along the axis)
+            double side = 0;
+            foreach (Vertex corner in face.AllVertices())
+            {
+                if (new Vector3D(apex, Tool.Pnt(corner)).Dot(axis) is var along && Math.Abs(along) > Math.Abs(side))
+                {
+                    side = along;
+                }
+            }
+            double across = axis.Dot(new Vector3D(neutral.Axis.Direction)) * Math.Sign(side), from = neutral.SignedDistanceTo(apex);
+            if (side != 0 && Math.Abs(across) > 1e-9 && Math.Abs(from) > Tolerances.Linear && -from / across < 0)
+            {
+                return face;
+            }
+        }
+        return null;
+    }
+
+    // What was drafted, unless a drafted round face runs past the point it comes to, on its cone's other half from the circle it was turned about: two
+    // solids that touch at the point, given as one (a pin 2 in radius and 20 high drafted 20 degrees about its foot, 446 of volume for the 23
+    // of its point), or, where the point lies short of the face's near end, a boss that widens the wrong way; valid and with nothing said (review 6,
+    // and in 0.13.1)
+    private static Result<ShapeWithHistory<Shape>> ShortOfPoint(Shape s, (Face Face, double Angle)[] list, in Plane3D neutral, Result<ShapeWithHistory<Shape>> made)
+    {
+        if (!made.TryGetValue(out ShapeWithHistory<Shape>? done))
+        {
+            return made;
+        }
+        ConicalSurface[] had = [.. s.AllFaces().Select(ConeOf).OfType<ConicalSurface>()];
+        foreach (Face face in done.Shape.AllFaces())
+        {
+            if (ConeOf(face) is not { } cone)
+            {
+                continue;
+            }
+            var axis = new Vector3D(cone.Axis.Direction);
+            // (a cone the solid had, or its other half's: not a drafted face)
+            if (had.Any(h => h.Apex.DistanceTo(cone.Apex) <= Tolerances.Linear && new Vector3D(h.Axis.Direction).Cross(axis).Magnitude < 1e-9
+                             && Math.Abs(Math.Abs(h.SemiAngle.Radians) - Math.Abs(cone.SemiAngle.Radians)) < 1e-9))
+            {
+                continue;
+            }
+            double across = axis.Dot(new Vector3D(neutral.Axis.Direction)), from = neutral.SignedDistanceTo(cone.Apex);
+            if (Math.Abs(across) < 1e-9 || Math.Abs(from) <= 10 * Tolerances.Linear)
+            {
+                continue;
+            }
+            double circle = Math.Sign(-from / across);
+            if (face.AllVertices().Any(v => new Vector3D(cone.Apex, Tool.Pnt(v)).Dot(axis) * circle < -10 * Tolerances.Linear))
+            {
+                return Result<ShapeWithHistory<Shape>>.Failure([Diagnostic.Error(FeatureDiagnostics.DraftFaceFailed,
+                    "The draft couldn't be built: at this angle a round face comes to a point before its end. A smaller angle, or a neutral plane nearer that end, may build.")
+                    .WithShapes(list.Select(static p => (Shape)p.Face))]);
+            }
+        }
+        return made;
+    }
+
+    // The cone a face lies on, if it does
+    private static ConicalSurface? ConeOf(Face face)
+    {
+        Surface? surface = Tool.Surface(face);
+        while (surface is TrimmedSurface trimmed)
+        {
+            surface = trimmed.BasisSurface;
+        }
+        return surface as ConicalSurface;
+    }
+
+    // The one solid a shape is, itself or in a compound with nothing else
+    private static Solid? OnlySolid(Shape s) => s.AllSolids() is [var solid] && s.AllVertices().Length == solid.AllVertices().Length && s.AllEdges().Length == solid.AllEdges().Length
+                                                && s.AllFaces().Length == solid.AllFaces().Length ? solid : null;
+
+    // The draft of a shape's only solid made the other way, or why neither could be
+    private static Result<ShapeWithHistory<Shape>> Through(Shape s, Solid solid, (Face Face, double Angle)[] list, Direction3D pullDirection, Plane3D plane, Result<ShapeWithHistory<Shape>> refused)
+    {
+        var budget = new WorkBudget(MovedThrough.MostWork);
+        Result<ShapeWithHistory<Shape>> through = ShortOfPoint(solid, list, plane, DraftedThrough(solid, list, pullDirection, plane, budget));
+        string? why = through.Error?.Message;
+        through = CrossingNothing(solid, list, through, MostCheckThrough);
+        if (!through.TryGetValue(out ShapeWithHistory<Shape>? done))
+        {
+            Diagnostic error = refused.Error!;
+            // (the share of the work allowed, for a caller that tries other angles)
+            error = (why is null or "" ? error : error with { Message = $"{error.Message} What the faces turn through couldn't be added or taken away either: {why.TrimEnd('.')}." }).WithValue("work", budget.Share);
+            return Result<ShapeWithHistory<Shape>>.Failure([.. refused.Diagnostics.Select(d => d == refused.Error ? error : d)]);
+        }
+        if (s.Type == ShapeKind.Solid)
+        {
+            return through;
+        }
+        var builder = new BrepBuilder();
+        var compound = new Compound();
+        builder.MakeCompound(ref compound);
+        builder.Add(compound, done.Shape);
+        Shape together = compound;
+        History history = done.History.ToEngine();
+        System.Collections.Immutable.ImmutableArray<Diagnostic> warned = [.. through.Diagnostics.Where(static d => !d.IsError)];
+        return EngineOperation.Run<Shape>(_ => new EngineOutcome(true, () => together, history, Valid: true, Warnings: warned), Failure);
+    }
+
+    // The draft made by what its faces turn through, added or taken away: for one whose solid gains or loses faces, edges or corners (decision 88302)
+    private static Result<ShapeWithHistory<Shape>> DraftedThrough(Shape s, (Face Face, double Angle)[] list, Direction3D pullDirection, Plane3D plane, WorkBudget budget)
+    {
+        List<(Face Face, Surface Surface)> turned = [];
+        return EngineOperation.Run<Shape>(_ =>
+        {
+            var draft = new DraftAngle(s);
+            foreach ((Face face, double angle) in list)
+            {
+                draft.Add(face, pullDirection, angle, plane);
+                if (!draft.AddDone())
+                {
+                    return new EngineOutcome(false, static () => default);
+                }
+            }
+            turned = draft.Turned();
+            if (DraftSides.LeavesTangent(s, turned.Select(static t => t.Face)))
+            {
+                return new EngineOutcome(false, static () => default);
+            }
+            MovedThrough.Outcome made = MovedThrough.Within(budget, () => MovedThrough.ByCells(s, turned, pull: new Vector3D(pullDirection)));
+            return made is { Solid: { } solid, History: { } history }
+                ? new EngineOutcome(true, () => solid, history, Warnings: [.. OffsetDiagnostics.Said(made.Opened ?? [], f => turned.Any(t => t.Face.IsSame(f)), "A drafted face", made.Hung, made.Gone, made.Unread)])
+                : new EngineOutcome(false, static () => default, Failure: Diagnostic.Error(FeatureDiagnostics.DraftFaceFailed, $"{made.Why}"));
+        }, Failure, checkedAs: "The draft's result", alsoCheck: result => FeatureVolumes.DraftProblem(s, result, turned));
+    }
+
     extension<TShape>(TShape shape) where TShape : struct, IShape<TShape>
     {
         /// <summary>The shape with <paramref name="faces"/> tilted by <paramref name="angle"/> from
@@ -151,9 +418,21 @@ public static class FeatureOperations
             MakerOutcome.Valid(pullDirection, nameof(pullDirection));
             (Face Face, double Angle)[] list = [.. faces];
             Own(s, list.Select(p => p.Face), nameof(faces));
+            if (BeyondApex(list.Select(static p => p.Face), neutralPlane) is { } cone)
+            {
+                return Result<ShapeWithHistory<Shape>>.Failure([Diagnostic.Error(FeatureDiagnostics.DraftFaceFailed,
+                    "The draft couldn't be built: the neutral plane meets the cone of a face to be drafted beyond the cone's apex, on the far side from the face, "
+                    + "so there is no one circle to turn the face about. Take a neutral plane that crosses the cone on the face's own side of the apex.").WithShapes([(Shape)cone])]);
+            }
             // The joints of sides in bands stay in their planes; where that doesn't build, OCCT's way with them (decision 86407)
             (Result<ShapeWithHistory<Shape>> made, DraftAngle? done) = Drafted(s, list, pullDirection, neutralPlane, keepsJoints: true);
-            return made.IsSuccess || done?.HasJoints != true ? made : Drafted(s, list, pullDirection, neutralPlane, keepsJoints: false).Made;
+            if (made.IsFailure && done?.HasJoints == true)
+            {
+                (made, done) = Drafted(s, list, pullDirection, neutralPlane, keepsJoints: false);
+            }
+            // Where the solid's faces, edges or corners change, or it would pass through itself, by what the faces turn through (decision 88302)
+            made = CrossingNothing(s, list, ShortOfPoint(s, list, neutralPlane, made), MostCheck, done, new Vector3D(pullDirection));
+            return made.IsSuccess || OnlySolid(s) is not { } solid ? made : Through(s, solid, list, pullDirection, neutralPlane, made);
         }
 
         /// <summary>The shape with <paramref name="profile"/>, a face on <paramref name="sketchFace"/> (a face of the

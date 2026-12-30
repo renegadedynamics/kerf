@@ -360,6 +360,17 @@ public class ArgumentLimitTests
         }));
     }
 
+    // By the work the refusals say they took, not by a clock: the same words on any machine (kernel decision 88307)
+    [Fact]
+    public void The_search_for_the_most_a_draft_allows_ends_by_its_work_and_says_so()
+    {
+        Assert.Contains("is about 12.34°.", Reasons.MostDraft(60, a => (a <= 12.345, 0)), StringComparison.Ordinal);
+        Assert.Contains("is about -12.34°.", Reasons.MostDraft(-60, a => (a >= -12.345, 0)), StringComparison.Ordinal);
+        // (tried: 0.01, 30, 15, and no more)
+        Assert.Contains("to 0.01°, and not to 15°: the most between wasn't looked for to the end, for the work", Reasons.MostDraft(60, a => (a <= 12.345, a > 1 ? 0.03 : 0)), StringComparison.Ordinal);
+        Assert.Empty(Reasons.MostDraft(60, a => (false, 0)));
+    }
+
     // ---- found by the sweep ----
 
     [Fact]

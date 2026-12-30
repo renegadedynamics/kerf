@@ -40,6 +40,10 @@ internal static class FacesApart
         var open = new Stack<(double U0, double U1, double V0, double V1)>([(cut.U0, cut.U1, cut.V0, cut.V1)]);
         for (int left = Cells; open.TryPop(out (double U0, double U1, double V0, double V1) c); left--)
         {
+            if (left % 64 == 0)
+            {
+                Cancellation.ThrowIfRequested();
+            }
             (Point3D middle, double wide, double high) = cut.Cell(c.U0, c.U1, c.V0, c.V1);
             double ball = Math.Sqrt(wide * wide + high * high);
             if (still.Away(middle) > ball + gap || cut.IsOff(middle, ball) || still.HasNoneBy(middle, ball + gap))
@@ -256,6 +260,9 @@ internal static class FacesApart
                     CurveKind.Circle => curve.Circle().Radius,
                     CurveKind.Ellipse => curve.Ellipse().MajorRadius,
                     CurveKind.BSplineCurve => Fastest(curve.BSpline()),
+                    // (fastest at the end further from their tops)
+                    CurveKind.Hyperbola => Hyperbolic(curve.Hyperbola(), Math.Max(Math.Abs(first), Math.Abs(last))),
+                    CurveKind.Parabola => Math.Sqrt(1 + Math.Pow(Math.Max(Math.Abs(first), Math.Abs(last)) / (2 * curve.Parabola().FocalLength), 2)),
                     _ => null,
                 };
                 if (fastest is not { } speed || !double.IsFinite(speed * (last - first)))
@@ -270,6 +277,12 @@ internal static class FacesApart
                 }
             }
             return [.. points];
+        }
+
+        private static double Hyperbolic(Hyperbola3D curve, double at)
+        {
+            double a = curve.MajorRadius * Math.Sinh(at), b = curve.MinorRadius * Math.Cosh(at);
+            return Math.Sqrt(a * a + b * b);
         }
 
         private double Size()

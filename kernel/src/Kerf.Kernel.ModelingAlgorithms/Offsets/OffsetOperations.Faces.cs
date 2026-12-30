@@ -118,7 +118,7 @@ public static partial class OffsetOperations
 
     // What was made, unless it now meets itself or another solid of the shape (decision 3737): then why not
     private static Result<ShapeWithHistory<Shape>> MeetingNothing(Shape input, Solid moving, Face[] moved, double distance, Result<ShapeWithHistory<Shape>> made,
-                                                                  CancellationToken cancellationToken)
+                                                                  WorkBudget budget, CancellationToken cancellationToken)
     {
         if (!made.TryGetValue(out ShapeWithHistory<Shape>? done))
         {
@@ -153,7 +153,7 @@ public static partial class OffsetOperations
         bool Moves(double size)
         {
             double by = Math.CopySign(size, distance);
-            return FacesOffset(moving, moved, by, anew: false, [], null, cancellationToken).TryGetValue(out ShapeWithHistory<Shape>? tried)
+            return FacesOffset(moving, moved, by, anew: false, [], budget, null, cancellationToken).TryGetValue(out ShapeWithHistory<Shape>? tried)
                    && MovedFacesMeet.Problem(input, moving, moved, by, tried.Shape, tried.History, cancellationToken, limits: false) is not { IsError: true };
         }
     }
@@ -164,8 +164,9 @@ public static partial class OffsetOperations
                                                              CancellationToken cancellationToken)
     {
         var taken = new List<MoveWay>();
+        var budget = new WorkBudget(MovedThrough.MostWork);
         Result<ShapeWithHistory<Shape>> first = Try(anew: false, taken);
-        if (first.IsSuccess || taken.Count == 0 || taken[0] == MoveWay.Anew)
+        if (first.IsSuccess || taken.Count == 0 || taken[0] is MoveWay.Anew or MoveWay.Through)
         {
             return first;
         }
@@ -173,11 +174,11 @@ public static partial class OffsetOperations
         return second.IsSuccess ? second : first;
 
         Result<ShapeWithHistory<Shape>> Try(bool anew, List<MoveWay> ways) =>
-            MeetingNothing(input, moving, moved, distance, FacesOffset(moving, moved, distance, anew, ways, progress, cancellationToken), cancellationToken);
+            MeetingNothing(input, moving, moved, distance, FacesOffset(moving, moved, distance, anew, ways, budget, progress, cancellationToken), budget, cancellationToken);
     }
 
     // The faces of a solid moved, its rounds taken off and put back; how, into taken
-    private static Result<ShapeWithHistory<Shape>> FacesOffset(Shape solid, Face[] faces, double distance, bool anew, List<MoveWay> taken, IProgress<double>? progress,
+    private static Result<ShapeWithHistory<Shape>> FacesOffset(Shape solid, Face[] faces, double distance, bool anew, List<MoveWay> taken, WorkBudget budget, IProgress<double>? progress,
                                                               CancellationToken cancellationToken)
     {
         Result<ShapeWithHistory<Shape>> Refused(string why, IEnumerable<Shape> shapes) =>
@@ -193,7 +194,7 @@ public static partial class OffsetOperations
             {
                 return new EngineOutcome(false, static () => default, Failure: FacesRefused(distance, tangent.Why, [tangent.Face, tangent.Other]));
             }
-            return MovedSharp(solid, faces, rounds, distance, anew, taken, unsure, range);
+            return MovedSharp(solid, faces, rounds, distance, anew, taken, unsure, budget, range);
         }, FacesRefused(distance, "the offset failed", faces.Select(static f => (Shape)f)), progress, cancellationToken, FacesWhat);
         if (!sharp.TryGetValue(out ShapeWithHistory<Shape>? movedSharp) || rounds.Count == 0)
         {
@@ -317,7 +318,9 @@ public static partial class OffsetOperations
             {
                 foreach (Face other in neighbours.Faces(edge))
                 {
-                    if (other.IsSame(face) || faces.Any(f => f.IsSame(other)) || rounds.Any(r => r.Face.IsSame(other)) || !TangentAlong(edge, face, other))
+                    // (a face in the plane of a flat one is a piece of it that stays, a step up or down once it moves: decision 88301)
+                    if (other.IsSame(face) || faces.Any(f => f.IsSame(other)) || rounds.Any(r => r.Face.IsSame(other)) || !TangentAlong(edge, face, other)
+                        || InPlaneOf(face, other))
                     {
                         continue;
                     }
@@ -337,7 +340,7 @@ public static partial class OffsetOperations
     }
 
     // The solid with its rounds taken off and the faces moved, sharp; checked against the distance and the moved faces' areas
-    private static EngineOutcome MovedSharp(Shape solid, Face[] faces, List<FaceRound> rounds, double distance, bool anew, List<MoveWay> taken, List<Face> unsure,
+    private static EngineOutcome MovedSharp(Shape solid, Face[] faces, List<FaceRound> rounds, double distance, bool anew, List<MoveWay> taken, List<Face> unsure, WorkBudget budget,
                                             ProgressRange range)
     {
         EngineOutcome Refused(string why, IEnumerable<Shape> shapes) =>
@@ -380,40 +383,51 @@ public static partial class OffsetOperations
             {
                 return Refused("a moved face was split or lost when the rounds beside it were taken off", [face]);
             }
-            images.Add(ShapeCasts.Face(image[0]));
+            // (as it is in the solid: a history gives a face without the way it faces there, and which side is out was then taken from its surface)
+            Face there = sharp.AllFaces().FirstOrDefault(f => f.IsSame(image[0]));
+            images.Add(there.IsDefault ? ShapeCasts.Face(image[0]) : there);
         }
 
         // Each way of moving them in turn, until one's solid passes every check. What stopped the last is what's said, with what stopped
         // the one before it that kept the solid's faces and edges
-        (string Why, IEnumerable<Shape> Shapes)? stopped = null;
+        (string Why, IEnumerable<Shape> Shapes)? stopped = null, judged = null;
         string? inPlace = null;
-        foreach ((MoveWay way, SharpMove? made, string? why, int of) in Ways(sharp, images, distance, anew, range))
+        foreach ((MoveWay way, SharpMove? made, string? why, int of) in Ways(sharp, images, distance, anew, budget, range))
         {
             var doubted = new List<Face>();
             (string Why, IEnumerable<Shape> Shapes)? problem = made is null
                 ? (why!, of < 0 ? faces.Select(static f => (Shape)f) : [faces[of]])
-                : Unswept(sharp, faces, images, made, distance, doubted, range);
+                : Unswept(sharp, faces, images, made, way, distance, doubted, budget, range);
             if (problem is null)
             {
                 unsure.AddRange(doubted);
                 taken.Add(way);
                 history.Merge(made!.History, keepsMakers: true);
                 Shape built = made.Solid;
-                return new EngineOutcome(true, () => built, history, Valid: true, Warnings: unsure.Count == 0 ? [] :
-                    [Diagnostic.Warning(OffsetDiagnostics.Unverified, "The faces' offset couldn't be checked for whether the moved faces sweep over the whole of the faces gone from it.")
+                // (the faces as the caller gave them: the judge has their images in the solid with its rounds off)
+                IEnumerable<Diagnostic> through = OffsetDiagnostics.Said([.. made.Opened.Select(o => (images.FindIndex(i => i.IsSame(o.Face)) is >= 0 and var at ? faces[at] : o.Face, o.At))],
+                                                                         f => faces.Any(g => g.IsSame(f)), "A moved face",
+                                                                         unread: [.. made.Unread.Select(o => (images.FindIndex(i => i.IsSame(o.Face)) is >= 0 and var at ? faces[at] : o.Face, o.At))]);
+                return new EngineOutcome(true, () => built, history, Valid: true, Warnings: unsure.Count == 0 ? [.. through] :
+                    [.. through, Diagnostic.Warning(OffsetDiagnostics.Unverified, "The faces' offset couldn't be checked for whether the moved faces sweep over the whole of the faces gone from it.")
                                .WithShapes(unsure.Select(static f => (Shape)f))]);
             }
-            stopped = problem;
+            // Why it couldn't be made as what the faces pass through says least of what is wrong with the move
+            stopped = way == MoveWay.Through && stopped is not null ? stopped : problem;
             inPlace = way == MoveWay.InPlace ? problem.Value.Why : inPlace;
+            // (a solid that was made and isn't what the rule gives says most: what the move would do, not how a way of making it failed)
+            judged = made is null && of == Unruly ? problem : judged;
         }
         (string last, IEnumerable<Shape> shapes) = stopped!.Value;
-        return Refused(inPlace is null || inPlace == last ? last : $"{last}; with the faces and edges it has, {inPlace}", shapes);
+        string all = judged is { } verdict ? verdict.Why : inPlace is null || inPlace == last ? last : $"{last}; with the faces and edges it has, {inPlace}";
+        // (stopped, not shown wrong: said, so that the shape isn't blamed for it)
+        return Refused(budget.RanOut is { } ran ? $"{all}; and whether it can be made by adding or taking away what the faces pass through isn't known: {ran}" : all, shapes);
     }
 
     // Why a solid with its faces moved isn't what they sweep, or null: the volume what the moved faces' areas between give. The solid swept
     // by faces moved along their normals has a volume of their area at each distance on the way, added up. That lies between the areas
     // before and after, times the distance, but where the area grows and then shrinks (decision 3738)
-    private static (string Why, IEnumerable<Shape> Shapes)? Unswept(Shape sharp, Face[] faces, List<Face> images, SharpMove made, double distance, List<Face> unsure,
+    private static (string Why, IEnumerable<Shape> Shapes)? Unswept(Shape sharp, Face[] faces, List<Face> images, SharpMove made, MoveWay way, double distance, List<Face> unsure, WorkBudget budget,
                                                                     ProgressRange range)
     {
         double before = AreaOf(images), after = made.Area;
@@ -421,8 +435,11 @@ public static partial class OffsetOperations
         double change = MeasureOperations.IntegrateVolumeOrThrow(made.Solid, FacesPrecise) - volumeBefore, size = Math.Abs(distance);
         double low = Math.Min(before, after), high = Math.Max(before, after), slack = 1e-6 * high * size + 1e-9 * volumeBefore;
         bool between = change * Math.Sign(distance) >= low * size - slack && change * Math.Sign(distance) <= high * size + slack;
-        (Face Face, bool? Swept)[] gone = [.. made.Gone.Select(f => (f, SweptOver(f, sharp, images, made, distance))).Where(static g => g.Item2 != true)];
-        if ((!between || gone.Length > 0) && !SweptByAreasBetween(sharp, images, distance, before, after, change, slack, range))
+        (Face Face, bool? Swept)[] gone = [.. made.Gone.Select(f => (f, StillCrossed(f) ? false : SweptOver(f, sharp, images, made, distance))).Where(static g => g.Item2 != true)];
+        // (the areas on the way are exact among flat faces, and an estimate elsewhere: too loose to overrule a point shown not to be swept, as
+        // where a round side moved in to 0.065 short of a notch's floor lost the notch)
+        if ((!between || gone.Length > 0) && (gone.Any(static g => g.Swept == false) && !AmongFlat(sharp, images)
+                                              || !SweptByAreasBetween(sharp, images, way, distance, before, after, change, slack, budget, range)))
         {
             if (gone.Any(static g => g.Swept == false))
             {
@@ -437,6 +454,9 @@ public static partial class OffsetOperations
             unsure.AddRange(gone.Select(static g => g.Face));
         }
         return null;
+
+        // (points alone miss a nick between them: a face that crosses a moved one where it now is hasn't been swept over whole)
+        bool StillCrossed(Face face) => made.Moved.Any(m => MovedFacesMeet.Between(m, face) == MovedFacesMeet.Meeting.Crossing);
     }
 
     // The faces' area, each to AreaPrecise's error, a tenth of what the slack allows for: by a fixed number of points, as
@@ -447,16 +467,18 @@ public static partial class OffsetOperations
     // faces have corners that move evenly, so an area that is a quadratic in the distance, whose sum Simpson's rule gives exactly from
     // the area halfway. Any other's isn't, so its quarters are taken too, and the sum held to within what they changed it by, many
     // times what they leave. The faces are moved that far to measure them: work done only for a solid otherwise refused
-    private static bool SweptByAreasBetween(Shape sharp, List<Face> images, double distance, double before, double after, double change, double slack, ProgressRange range)
+    private static bool SweptByAreasBetween(Shape sharp, List<Face> images, MoveWay way, double distance, double before, double after, double change, double slack, WorkBudget budget, ProgressRange range)
     {
-        double? Area(double part) => Ways(sharp, images, distance * part, anew: false, range).FirstOrDefault(static w => w.Made is not null).Made?.Area;
+        // (part of the way by what they pass through says nothing of a solid made otherwise: past a pin, whose area comes in at once, the sum is
+        // loose enough to pass one that lost the pin)
+        double? Area(double part) =>
+            Ways(sharp, images, distance * part, anew: false, budget, range, throughFirst: way == MoveWay.Through).FirstOrDefault(w => w.Made is not null && (way == MoveWay.Through || w.Way != MoveWay.Through)).Made?.Area;
         if (Area(0.5) is not { } half)
         {
             return false;
         }
         double sum = distance * (before + 4 * half + after) / 6;
-        var neighbours = new FilletLimits.Neighbours(sharp);
-        if (images.SelectMany(neighbours.Edges).SelectMany(neighbours.Faces).All(static f => new FaceSurfaceAdaptor(f).GetType() == SurfaceKind.Plane))
+        if (AmongFlat(sharp, images))
         {
             return Math.Abs(change - sum) <= slack;
         }
@@ -466,6 +488,13 @@ public static partial class OffsetOperations
         }
         double finer = distance * (before + 4 * quarter + 2 * half + 4 * last + after) / 12;
         return Math.Abs(change - finer) <= Math.Abs(finer - sum) + slack;
+    }
+
+    // Whether faces, and those beside them, are all flat
+    private static bool AmongFlat(Shape solid, List<Face> faces)
+    {
+        var neighbours = new FilletLimits.Neighbours(solid);
+        return faces.SelectMany(neighbours.Edges).SelectMany(neighbours.Faces).All(static f => new FaceSurfaceAdaptor(f).GetType() == SurfaceKind.Plane);
     }
 
     // Whether the moved faces sweep over the whole of a face, by points of it. Swept: each lies on the way of one of them, from where it was to
@@ -546,16 +575,22 @@ public static partial class OffsetOperations
 
     // The sharp solid with the faces moved: the solid, its history from the sharp one, the moved faces in it and their area, and the
     // sharp solid's faces that it has none of
-    private sealed record SharpMove(Solid Solid, History History, Face[] Moved, double Area, Face[] Gone);
+    private sealed record SharpMove(Solid Solid, History History, Face[] Moved, double Area, Face[] Gone, List<(Face Face, Point3D At)> Opened, List<(Face Face, Point3D At)> Unread);
 
-    // How the faces were moved: made one with a flat face they come level with; kept with their edges and corners; or every face made again
-    private enum MoveWay { Level, InPlace, Anew }
+    // How the faces were moved: made one with a flat face they come level with; kept with their edges and corners; every face made again; or
+    // by what they pass through, added or taken away
+    private enum MoveWay { Level, InPlace, Anew, Through }
 
     // The faces moved on the sharp solid, each once and at the distance from where it was, by each way in turn that is asked for: or why
     // not, and which face's fault it is (-1 for all of them)
-    private static IEnumerable<(MoveWay Way, SharpMove? Made, string? Why, int Of)> Ways(Shape sharp, List<Face> images, double distance, bool anew, ProgressRange range)
+    private static IEnumerable<(MoveWay Way, SharpMove? Made, string? Why, int Of)> Ways(Shape sharp, List<Face> images, double distance, bool anew, WorkBudget budget, ProgressRange range,
+                                                                                        bool throughFirst = false)
     {
-        if (!anew)
+        // One piece of a flat face moved, with a piece in its plane that stays: only a wall between them makes it (decision 88301)
+        var beside = new FilletLimits.Neighbours(sharp);
+        bool pieces = images.Any(i => MovedFacesMeet.FlatNormal(i) is not null
+                                      && beside.Edges(i).SelectMany(beside.Faces).Any(f => !images.Any(o => o.IsSame(f)) && InPlaneOf(i, f)));
+        if (!anew && !pieces)
         {
             // Where a flat face comes level with another it touches, the two are made one (decision 86602)
             if (MovedLevel.Make(sharp, images, distance) is { } level && Moved(level.Solid, level.History, sharp, images, distance) is { Made: { } flush })
@@ -567,16 +602,71 @@ public static partial class OffsetOperations
             (SharpMove? there, string? why, int of) = inPlace.Solid is { } solid ? Checked(solid, inPlace, sharp, images, distance) : (null, inPlace.Why, -1);
             yield return (MoveWay.InPlace, there, why, of);
         }
-        (SharpMove? Made, string? Why, int Of) again;
-        try
+        // (part of the way for a solid made by what the faces pass through: making every face again can take a hundred times as long)
+        if (throughFirst)
         {
-            again = MovedAnew(sharp, images, distance, range);
+            foreach (var one in Through())
+            {
+                yield return one;
+            }
         }
-        catch (Exception e) when (Refusal.IsFailure(e))
+        if (!pieces)
         {
-            again = (null, "OCCT's offset failed: something it looked for in a surface, a curve or the solid isn't there", -1);
+            (SharpMove? Made, string? Why, int Of) again;
+            try
+            {
+                again = MovedAnew(sharp, images, distance, range);
+            }
+            catch (Exception e) when (Refusal.IsFailure(e))
+            {
+                again = (null, "OCCT's offset failed: something it looked for in a surface, a curve or the solid isn't there", -1);
+            }
+            yield return (MoveWay.Anew, again.Made, again.Why, again.Of);
         }
-        yield return (MoveWay.Anew, again.Made, again.Why, again.Of);
+
+        if (!throughFirst)
+        {
+            foreach (var one in Through())
+            {
+                yield return one;
+            }
+        }
+
+        // Where the solid's faces, edges or corners change on the way (decision 88301)
+        IEnumerable<(MoveWay Way, SharpMove? Made, string? Why, int Of)> Through()
+        {
+            foreach (MovedThrough.Outcome through in PassedThrough(sharp, images, distance, budget))
+            {
+                (SharpMove? made, string? why, int of) = through is { Solid: { } solid, History: { } history }
+                    ? Validity.Problem(solid, FacesWhat) is { } invalid ? (null, $"the result isn't valid: {invalid.Message.TrimEnd('.')}", -1)
+                        : Moved(solid, history, sharp, images, distance)
+                    : (null, through.Why, through.Unruly ? Unruly : -1);
+                yield return (MoveWay.Through, made, why, of);
+            }
+        }
+    }
+
+    // The faces moved by the prisms they sweep, or by the pieces of the layers they go through
+    private static IEnumerable<MovedThrough.Outcome> PassedThrough(Shape sharp, List<Face> images, double distance, WorkBudget budget)
+    {
+        // An extruded side is carried on by its own surface in the second way, and stays one face; a prism's side beside it stays another
+        var beside = new FilletLimits.Neighbours(sharp);
+        bool extruded = images.SelectMany(beside.Edges).SelectMany(beside.Faces).Any(static f => new FaceSurfaceAdaptor(f).GetType() == SurfaceKind.SurfaceOfExtrusion);
+        Func<MovedThrough.Outcome> prism = () => MovedThrough.ByPrism(sharp, images, distance), cells = () =>
+        {
+            var to = new List<(Face, Surface)>();
+            foreach (Face image in images)
+            {
+                if (MovedInPlace.SurfaceAt(image, distance) is not { } surface)
+                {
+                    return "a moved face's surface closes up";
+                }
+                to.Add((image, surface));
+            }
+            return MovedThrough.ByCells(sharp, to, pull: null);
+        };
+        yield return MovedThrough.Within(budget, extruded ? cells : prism);
+        yield return MovedThrough.Within(budget, extruded ? prism : cells);
     }
 
     // The faces moved by making every face of the solid again, as OCCT's offset does. The loops join corners only within their
@@ -700,6 +790,9 @@ public static partial class OffsetOperations
         return null;
     }
 
+    // In place of a face's number, for a solid that was made and isn't what the rule of decision 88309 gives: all the faces' fault
+    private const int Unruly = -2;
+
     private static (SharpMove? Made, string? Why, int Of) Moved(Solid moved, History offsetting, Shape sharp, List<Face> images, double distance)
     {
         var movedFaces = new List<Face>();
@@ -717,9 +810,15 @@ public static partial class OffsetOperations
             }
             movedFaces.Add(inResult[0]);
         }
+        var opened = new List<(Face Face, Point3D At)>();
+        var unread = new List<(Face Face, Point3D At)>();
+        if (MovedThrough.Judged(sharp, moved, [.. images.Select(i => (Face: i, To: MovedInPlace.SurfaceAt(i, distance))).Where(static i => i.To is not null).Select(static i => (i.Face, i.To!))], pull: null, opened, unread: unread) is { } ledge)
+        {
+            return (null, ledge, Unruly);
+        }
         Face[] kept = [.. moved.AllFaces()];
         return (new SharpMove(moved, offsetting, [.. movedFaces], AreaOf(movedFaces),
-                              [.. sharp.AllFaces().Where(f => !Images(offsetting, f).Any(m => kept.Any(k => k.IsSame(m))))]), null, -1);
+                              [.. sharp.AllFaces().Where(f => !Images(offsetting, f).Any(m => kept.Any(k => k.IsSame(m))))], opened, unread), null, -1);
     }
 
     // BRepOffset_MakeOffset's history with each face's offset, which it says it generated, said to be the face modified: here a
@@ -829,6 +928,11 @@ public static partial class OffsetOperations
         }
         return true;
     }
+
+    // Whether two faces are flat and lie in one plane, looking the same way
+    private static bool InPlaneOf(Face one, Face two) =>
+        MovedFacesMeet.FlatNormal(one) is { } a && MovedFacesMeet.FlatNormal(two) is { } b && a.Dot(b) > 1 - 1e-12
+        && Math.Abs(new Vector3D(new FaceSurfaceAdaptor(one).Plane().Origin, new FaceSurfaceAdaptor(two).Plane().Origin).Dot(a)) <= Tolerances.Linear;
 
     private static bool IsRoundSurface(Face face) =>
         new FaceSurfaceAdaptor(face).GetType() is SurfaceKind.Cylinder or SurfaceKind.Torus or SurfaceKind.Sphere;

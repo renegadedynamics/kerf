@@ -2,6 +2,7 @@
 
 using Kerf.Booleans;
 using Kerf.Construction;
+using Kerf.Engine.Topology.Adaptors;
 using Kerf.Geometry;
 using Kerf.Offsets;
 using Kerf.Topology;
@@ -49,6 +50,27 @@ public class FacesApartTests(ITestOutputHelper output)
         }
         Assert.True(FacesApart.Proved(top, clear.AllFaces()[0], Reach));
         Assert.False(FacesApart.Proved(top, ring.AllFaces()[0], Reach));
+    }
+
+    // Faces that end on a hyperbola or a parabola, a cone's side cut by a plane along its axis or along its side: no edge of either had a bound,
+    // and the distance was asked for, at 2.5 s a pair and more
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_cone_s_side_cut_to_a_hyperbola_or_a_parabola_is_told_apart(bool along)
+    {
+        Shape cone = Solid.Cone(10, 0, 20, new Frame3D(new Point3D(0, 0, 0), Direction3D.D.Z)).Value.Shape;
+        // (the side falls 2 for each 1 out)
+        var frame = along ? new Frame3D(new Point3D(3, 0, 0), new Direction3D(2, 0, 1)) : new Frame3D(new Point3D(3, 0, 0), Direction3D.D.X);
+        Shape cut = cone.Cut(Solid.Cylinder(40, 40, frame).Value.Shape).Value.Shape;
+        Face side = cut.AllFaces().Single(static f => new FaceSurfaceAdaptor(f).GetType() == SurfaceKind.Cone);
+        CurveKind ends = along ? CurveKind.Parabola : CurveKind.Hyperbola;
+        Assert.Contains(side.AllEdges(), e => new EdgeCurveAdaptor(e).GetType() == ends);
+        Face near = Box(-20, -20, -2, 20, 20, -0.1).AllFaces().Single(static f => f.AllVertices().All(static v => v.Point.Z > -1));
+        Face across = Box(-20, -20, -2, 20, 20, 5).AllFaces().Single(static f => f.AllVertices().All(static v => v.Point.Z > 4));
+        Assert.True(FacesApart.Proved(side, near, Reach));
+        Assert.True(FacesApart.Proved(near, side, Reach));
+        Assert.False(FacesApart.Proved(side, across, Reach));
     }
 
     // Every pair of faces of random solids, near each other: none proved apart that points of the two come within a hundredth of the truth of

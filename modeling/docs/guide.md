@@ -2199,7 +2199,8 @@ Faces and edges that the move doesn't reach are the part's own, not remade.
 A face can't be moved through, or onto, any other it isn't beside: a pocket's floor through the bottom doesn't make a hole, it is
 refused with `offset.faces-meet`, naming the face reached and, where Kerf can prove it, how far the face can go (the value
 `limit`). Cut the hole instead. It can be moved right past a smaller feature on a face beside it: a boss's wall grown over a
-pin lower than the boss takes the pin in. Where Kerf can't tell whether two faces meet (they lie within about their
+pin lower than the boss takes the pin in. A moved or drafted face carries on what the solid shows, so a cut that ended in the
+air goes on through the new material, and a tool that never touched the part isn't known. Where Kerf can't tell whether two faces meet (they lie within about their
 tolerances, 2e-7 on most parts, of each other), or whether a feature that is gone was passed over whole, the part carries an
 `offset.unverified` warning naming the faces.
 
@@ -2219,8 +2220,12 @@ not bounds. Where such a cut matters, split by that body alone: that is refused 
 A face fitted closely to many points can take long and then be refused: a post through a sheet of 25 x 25 points took 22 to 28 s, and a sheet of 130 spans
 20 to 110 s. Fit such a face more loosely, or split it by curves drawn on it.
 To draft one side of a parting line, split the face there and draft that piece alone. For a part read back from STEP, `Clean()` it and split its face again first: without that every piece
-leans, and nothing says so. (Splitting it again without `Clean()` is refused.) A draft of all the pieces of a face together, or of whole faces
-beside a divided one, is refused today (`modeling.draft-failed`): draft first, and split after.
+leans, and nothing says so. (Splitting it again without `Clean()` is refused.) A draft of all the pieces of a flat face together, or of whole faces
+beside a divided one, is refused today (`modeling.draft-failed`). All the pieces of a round face together (a rod's side, a tube's) are drafted as one
+face: the part is right, and the split is gone. To keep the pieces either way, draft first, and split after.
+A face drafted in past a step or pad beside it that wasn't picked leaves it hanging out past the face, with the warning
+`offset.left-hanging`: pick the step's or pad's faces too, or draft less far. Where the faces beside a drafted face now run over the whole of it, so
+that no part of it is left, the part is given with the warning `offset.face-gone`: draft less far to keep it.
 
 `ExtendSheet(sheet, edge, distance)` moves a free edge of a sheet out, its face going on along its own surface: a
 cylinder's end along its axis, its side round it. It takes the edges all of whose points can go the same length: a

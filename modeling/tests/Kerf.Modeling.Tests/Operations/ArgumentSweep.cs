@@ -563,11 +563,11 @@ internal static class ArgumentSweep
 
         var side = box.Faces().MaxBy(f => f.Center().X);
         var foot = Frame3D.At(new Point3D(0, 0, -5), zDirection: new Vector3D(0, 0, 1));
-        foreach (var (angle, exists) in new[] { (5.0, true), (-5, true), (44, true), (45, false), (46, false), (90, false), (100, false), (180, false), (185, false), (365, false), (NaN, false) })
+        foreach (var (angle, exists) in new[] { (5.0, true), (-5, true), (44, true), (45, true), (46, true), (90, false), (100, false), (180, false), (185, false), (365, false), (NaN, false) })
         {
             // One side leans in: the section is a trapezium, or a triangle once it reaches the far side
             var lean = Math.Tan(angle * Pi / 180) * 10;
-            Add($"Draft a box's side by {angle}°", () => V(Draft(box, side, foot, Deg(angle))), exists ? lean <= 10 ? 1000 - 50 * lean : 5000 / lean * 10 : null);
+            Add($"Draft a box's side by {angle}°", () => V(Draft(box, side, foot, Deg(angle))), exists ? lean <= 10 ? 1000 - 50 * lean : 5000 / lean : null);
         }
 
         var edge = box.Edges()[0];

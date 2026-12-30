@@ -1025,6 +1025,7 @@ Kerf.Features.FeatureDiagnostics.FaceNotSplit			diagnostic	code feature.face-not
 Kerf.Features.FeatureDiagnostics.Failed			diagnostic	code feature.failed; was Kerf.Features.FeatureOperations.Failed
 Kerf.Features.FeatureDiagnostics.HistoryIncomplete			diagnostic	code feature.history-incomplete; to fill
 Kerf.Features.FeatureDiagnostics.NotSplit			diagnostic	code feature.not-split; decision 89501
+Kerf.Features.FeatureDiagnostics.Unverified			diagnostic	code feature.unverified
 Kerf.Features.FeatureOperations			type	
 Kerf.Features.FeatureOperations.Draft			member	
 Kerf.Features.FeatureOperations.ExtrudeUntil			member	
@@ -5753,6 +5754,8 @@ Kerf.Offsets.OffsetDiagnostics.CannotTrimEdges			diagnostic	R1: new property for
 Kerf.Offsets.OffsetDiagnostics.ComputationFailed			diagnostic	R1: new property for the inline code offset.computation-failed
 Kerf.Offsets.OffsetDiagnostics.ConeApex			diagnostic	code offset.cone-apex; was Kerf.Offsets.OffsetOperations.ConeApex
 Kerf.Offsets.OffsetDiagnostics.CrossesItself			diagnostic	code offset.crosses-itself; to fill
+Kerf.Offsets.OffsetDiagnostics.CutLevel			diagnostic	code offset.cut-level; new in 0.14.0 (decision 88309)
+Kerf.Offsets.OffsetDiagnostics.FaceGone			diagnostic	code offset.face-gone; new in 0.14.0 (decision 88302); the name is provisional
 Kerf.Offsets.OffsetDiagnostics.FaceLeftOut			diagnostic	code offset.face-left-out; was Kerf.Offsets.OffsetOperations.FaceLeftOut
 Kerf.Offsets.OffsetDiagnostics.FacesMeet			diagnostic	code offset.faces-meet; was Kerf.Offsets.OffsetOperations.FacesMeet
 Kerf.Offsets.OffsetDiagnostics.Failed			diagnostic	code offset.failed; was Kerf.Offsets.OffsetOperations.Failed
@@ -5760,6 +5763,7 @@ Kerf.Offsets.OffsetDiagnostics.Incomplete			diagnostic	code offset.incomplete; n
 Kerf.Offsets.OffsetDiagnostics.InvalidShellCount			diagnostic	R1: new property for the inline code offset.invalid-shell-count
 Kerf.Offsets.OffsetDiagnostics.JoinChanged			diagnostic	code offset.join-changed; was Kerf.Offsets.OffsetOperations.JoinChanged
 Kerf.Offsets.OffsetDiagnostics.JoinRefused			diagnostic	code offset.join-refused; was Kerf.Offsets.OffsetOperations.JoinRefused
+Kerf.Offsets.OffsetDiagnostics.LeftHanging			diagnostic	code offset.left-hanging; new in 0.14.0 (decision 88302); the name is provisional
 Kerf.Offsets.OffsetDiagnostics.MiterNotStraight			diagnostic	code offset.miter-not-straight; was Kerf.Offsets.OffsetOperations.MitreNotStraight
 Kerf.Offsets.OffsetDiagnostics.MixedConnectivity			diagnostic	R1: new property for the inline code offset.mixed-connectivity
 Kerf.Offsets.OffsetDiagnostics.NonClosedShell			diagnostic	R1: new property for the inline code offset.non-closed-shell
@@ -5770,6 +5774,7 @@ Kerf.Offsets.OffsetDiagnostics.NullInput			diagnostic	R1: new property for the i
 Kerf.Offsets.OffsetDiagnostics.NullOffset			diagnostic	R1: new property for the inline code offset.null-offset
 Kerf.Offsets.OffsetDiagnostics.Scaled			diagnostic	code offset.scaled; new in 0.13.0 (decision 3631: a small part's offset retried on a copy scaled by 2^k)
 Kerf.Offsets.OffsetDiagnostics.ShellOpen			diagnostic	code offset.shell-open; was Kerf.Offsets.OffsetOperations.ShellOpen
+Kerf.Offsets.OffsetDiagnostics.ThroughWall			diagnostic	code offset.through-wall; new in 0.14.0 (decision 88309)
 Kerf.Offsets.OffsetDiagnostics.ToleranceGrown			diagnostic	code offset.tolerance-grown; new in 0.12.0
 Kerf.Offsets.OffsetDiagnostics.TooLarge			diagnostic	code offset.too-large; was Kerf.Offsets.OffsetOperations.TooLarge
 Kerf.Offsets.OffsetDiagnostics.Unverified			diagnostic	code offset.unverified; was Kerf.Offsets.OffsetOperations.Unverified

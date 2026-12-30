@@ -26,6 +26,10 @@ public static class FeatureDiagnostics
     /// </summary>
     public static DiagnosticCode HistoryIncomplete { get; } = new("feature.history-incomplete");
 
+    /// <summary>A warning: a draft whose faces may now pass through each other: a shell's, two of them named, as that is looked for only in a solid
+    /// (decision 88305), or a solid's where it couldn't be settled, the reason given (decision 88302): <c>feature.unverified</c>.</summary>
+    public static DiagnosticCode Unverified { get; } = new("feature.unverified");
+
     /// <summary>The feature failed without saying why: <c>feature.failed</c>.</summary>
     public static DiagnosticCode Failed { get; } = new("feature.failed");
 }

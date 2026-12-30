@@ -148,17 +148,11 @@ public class OffsetFacesInPlaceTests(ITestOutputHelper output)
     {
         Shape Part(double r) => Cut(Box(-30, -20, 0, 30, 20, 12), Level(0, 5, -50, 50, 2), Upright(4, -3, 5, 20, r));
         Shape part = Part(3.5);
+        // (from 1.5 on by what the wall passes through: decision 88301)
         Result<ShapeWithHistory<Shape>> made = part.OffsetFaces([Wall(part, 3.5, 4, -3)], -by);
         output.WriteLine(made.IsSuccess ? $"{Volume(made.Value.Shape):R} for {Volume(Part(3.5 + by)):R}" : made.Error!.Message);
-        if (made.IsSuccess)
-        {
-            Assert.Equal(Volume(Part(3.5 + by)), Volume(made.Value.Shape), 1e-4);
-        }
-        else
-        {
-            Assert.Contains("a cylindrical face of radius", made.Error!.Message, StringComparison.Ordinal);
-        }
-        Assert.Equal(by < 1.5, made.IsSuccess);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Equal(Volume(Part(3.5 + by)), Volume(made.Value.Shape), 1e-4);
     }
 
     // Parts of which no face could be moved: an edge of the block broken by a boss or a notch (issue 198), a shut cavity (194), a flat side

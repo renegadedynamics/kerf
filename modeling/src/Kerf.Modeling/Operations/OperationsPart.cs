@@ -15,13 +15,14 @@ public static partial class Operations
     /// one alone.
     /// </summary>
     /// <param name="target">The solid.</param>
-    /// <param name="faces">The faces to draft: planes, cylinders or cones.</param>
+    /// <param name="faces">The faces to draft: planes, cylinders or cones, or every side of an outline extruded along the neutral
+    /// plane's normal, whatever its curves.</param>
     /// <param name="neutralPlane">Where the faces keep their size.</param>
     /// <param name="angle">The angle, between -90° and 90°.</param>
     /// <exception cref="ArgumentException">The target isn't a single solid.</exception>
     /// <returns>
     /// The drafted part, or the failure (<see cref="ModelingDiagnostics.DraftFailed"/>) if the draft can't be made, a face
-    /// isn't a plane, cylinder or cone (those faces are its shapes), or <see cref="ModelingDiagnostics.ForeignSelection"/> if a
+    /// isn't a plane, cylinder or cone, nor the faces an extruded outline's every side (those faces are its shapes), or <see cref="ModelingDiagnostics.ForeignSelection"/> if a
     /// face isn't the target's own.
     /// </returns>
     public static Result<Part> Draft(IShape target, IEnumerable<Face> faces, Frame3D neutralPlane, Angle angle) =>
@@ -39,12 +40,18 @@ public static partial class Operations
 
         GeometryKind[] validGeomTypes = [GeometryKind.Plane, GeometryKind.Cylinder, GeometryKind.Cone];
         var unsupported = faceList.Where(f => !validGeomTypes.Contains(f.GeometryKind)).ToList();
+        // An extruded outline's whole side is drafted as the outline, whatever its curves (decision 88303)
+        string? why = null;
+        if (unsupported.Count > 0 && Math.Abs(angle) < 90 && target.Solids() is [var only]
+            && OutlineDraft.Make(only, faceList, neutralPlane, angle, out why) is { } outlined)
+            return (Part)new Part([outlined]).MadeBy(ModelHistory.Of([outlined]), CreditRule.Carry, "Draft", trust: TagTrust.Replaces);
         // A face of another kind is the selection's failure, as one the kernel can't draft is, naming the faces (Swarf's request 14)
         if (unsupported.Count > 0)
         {
             var kinds = string.Join(", ", unsupported.Select(f => f.GeometryKind.ToString()).Distinct());
             throw Failures.Expected(ModelingDiagnostics.DraftFailed,
-                                    faceList.Count == 1 ? $"The face to draft is a {kinds}: a draft takes planes, cylinders and cones only."
+                                    why is not null ? $"The faces to draft are the sides of an extruded outline, but {why}."
+                                    : faceList.Count == 1 ? $"The face to draft is a {kinds}: a draft takes planes, cylinders and cones only."
                                     : $"{unsupported.Count} of the {faceList.Count} faces to draft {(unsupported.Count == 1 ? "is" : "are")} of a kind a draft doesn't take ({kinds}): it takes planes, cylinders and cones only.",
                                     shapes: [.. unsupported.Select(f => (Shape)f)]);
         }

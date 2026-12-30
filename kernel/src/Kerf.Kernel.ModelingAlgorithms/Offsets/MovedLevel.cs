@@ -230,21 +230,31 @@ internal static class MovedLevel
     }
 
     // A point inside a face, clear of its edges where one is found
-    private static Point3D? PointOf(Face face)
+    internal static Point3D? PointOf(Face face)
     {
         BrepTools.UVBounds(face, out double u0, out double u1, out double v0, out double v1);
         Surface surface = Tool.Surface(face)!;
+        Point3D? any = null;
         foreach (int parts in new[] { 5, 24 })
         {
             for (int i = 0; i < parts * parts; i++)
             {
-                Point3D p = surface.Value(u0 + (u1 - u0) * (i % parts + 0.47) / parts, v0 + (v1 - v0) * (i / parts + 0.53) / parts);
-                if (LooseFaces.IsOn(face, p, Tolerances.Linear) == true)
+                double u = u0 + (u1 - u0) * (i % parts + 0.47) / parts, v = v0 + (v1 - v0) * (i / parts + 0.53) / parts;
+                Point3D p = surface.Value(u, v);
+                if (!On(p))
+                {
+                    continue;
+                }
+                double du = (u1 - u0) * 1e-3, dv = (v1 - v0) * 1e-3;
+                if (On(surface.Value(u - du, v)) && On(surface.Value(u + du, v)) && On(surface.Value(u, v - dv)) && On(surface.Value(u, v + dv)))
                 {
                     return p;
                 }
+                any ??= p;
             }
         }
-        return null;
+        return any;
+
+        bool On(Point3D p) => LooseFaces.IsOn(face, p, Tolerances.Linear) == true;
     }
 }
