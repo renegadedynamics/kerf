@@ -944,6 +944,54 @@ public class SewingPaceTests
         Assert.True(Closed(Bays(2, along, x0, 20, 15, (1.5, 1), second)).IsSuccess);
     }
 
+    // The same boxes with a floor folded over itself in its own plane. No section and no search for crossings looks for a fold, so only the
+    // proof of the whole part refuses it: the same floor without the fold is built (decision 95358).
+    // Far from the edge of either answer: moved by 12 in place of 20 the floor is refused as well, and by 3, too little to fold it, built
+    [Theory]
+    [InlineData(1, 620, true)]
+    [InlineData(2, 620, true)]
+    [InlineData(2, 600, false)]
+    public void A_part_whose_section_worked_only_turned_round_is_refused_for_a_folded_face(int along, double x0, bool second)
+    {
+        Result<Part> With(double much)
+        {
+            var faces = Bays(2, along, x0, 20, 15, (1.5, 1), second);
+            faces[4] = Flat((i, j) => j is 3 or 4 && i is 3 or 4 ? new Vector3D(i == 3 ? much : -much, 0, 0) : default, p => P(x0 + p.X * along / 2, p.Y, p.Z));
+            return Closed(faces);
+        }
+        Assert.Null(With(0).Error);
+        Assert.Equal(ModelingDiagnostics.EncloseInvalid, With(20).Error?.Code);
+    }
+
+    // A right wedge whose lid lies a little low, as from a file: the edges it shares with the walls state that gap, and the walls reach past the lid by no more than
+    // it. The search counts only what lies past what the edges state, so nothing is said (decision 95359). They state a twentieth more than the gap, far above the
+    // last digits. The lid comes down to 0.002 mm over the floor, less the gap, in a crease 0.3 mm from the side they share, and doesn't reach it. The walls'
+    // edges are splines with the lid's own knots: with plain lines there, the search finds nothing to leave out
+    [Theory]
+    [InlineData(1e-3)]
+    [InlineData(1e-4)]
+    public void Faces_that_overlap_only_within_what_their_shared_edge_states_are_built_without_a_word(double low)
+    {
+        double[] across = [0, 0.01, 1], along = [0, 0.2, 0.4, 0.6, 0.8, 1];
+        double[] x = [0, 0.2 / 3, 0.2, 0.4, 0.6, 0.8, 2.8 / 3, 1], y = [0, 0.01 / 3, 0.02 / 3, 0.01, 1.02 / 3, 2.01 / 3, 1];
+        static Edge Side(Point3D a, Point3D b) => new Line(a, b).Edges()[0];
+        Edge Paced(Point3D a, Point3D b, bool byX) => ShapeFactory.FromCurve(byX ? new BSplineCurve3D([.. x.Select(t => a + (b - a) * t)], along, [4, 1, 1, 1, 1, 4], 3)
+            : new BSplineCurve3D([.. y.Select(t => a + (b - a) * t)], across, [4, 3, 4], 3)).Value;
+        Face End(double at) => FillOutline([Paced(P(at, 0, 0), P(at, 30, 0), false), Paced(P(at, 0, 0), P(at, 30, 6), false), Side(P(at, 30, 0), P(at, 30, 6))]).Value.Faces()[0];
+        var back = FillOutline([Paced(P(0, 30, 0), P(40, 30, 0), true), Paced(P(0, 30, 6), P(40, 30, 6), true), Side(P(0, 30, 0), P(0, 30, 6)), Side(P(40, 30, 0), P(40, 30, 6))]).Value.Faces()[0];
+        Face Over(Func<int, int, double> z) => ShapeFactory.FromSurface(new BSplineSurface(new Grid<Point3D>(Enumerable.Range(0, 56).Select(k => P(40 * x[k / 7], 30 * y[k % 7], z(k / 7, k % 7))).ToArray(), 8, 7),
+            along, across, [4, 1, 1, 1, 1, 4], [4, 3, 4], 3, 3), (new Interval(0, 1), new Interval(0, 1)), checkResult: true).Value;
+        var lid = Over((i, j) => (i is < 2 or > 5 || j is 0 or > 3 ? 6 * y[j] : j == 3 ? 0.002 : 0.1) - low);
+        var s = Spline(lid);
+        Assert.True(Enumerable.Range(0, 1001).Min(k => On(s, k / 1000.0, 0.01).Z) > 0.0009);
+        Face[] faces = [Over((_, _) => 0), lid, End(0), End(40), back];
+        var sewn = HealingOperations.Sew(faces.Select(f => (Shape)f), new SewOptions { Tolerance = 1.5 * low, CheckResult = false }).Value.Shape;
+        Assert.InRange(sewn.SubShapes<Edge>().Max(e => e.Tolerance), 1.04 * low, 1.06 * low);
+        var made = Closed(sewn.SubShapes<Face>());
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.DoesNotContain(made.Diagnostics, d => d.Code == DiagnosticCode.FacesCross);
+    }
+
     // Each of the three limits refuses when it is used up, and the part's grows with its faces: eight bays need more in all than any one limit for two faces
     [Fact]
     public void Each_limit_of_the_proof_refuses_when_it_is_used_up()
