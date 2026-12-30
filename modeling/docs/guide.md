@@ -1890,9 +1890,9 @@ instead, often the circular round:
 16. **A corner tighter than the radius, with `TightCorners.Collapse`**: the round that uses such a corner up is made with the circular section only, and where that may be built the two options asked
     together are refused, naming both. Elsewhere `TightCorners` changes nothing: the rim of a disc or a boss, which has no corner to collapse, is refused as without it, saying the most that fits.
 
-It is never made circular without a word, and an edge you didn't ask for is never rounded (one that runs on smoothly from an edge you did ask for makes the whole call fail). It takes
-14 to 21 ms where the circular round takes 1.4 to 1.8 (a box's edge, a hole's rim), 20 to 67 against 2 to 22 beside a cylinder along the edge or with ends that aren't square to it, and
-65 to 105 against 29 to 35 on a plate with 100 holes (M1 Pro, medians). A fine mesh of
+It is never made circular without a word, and an edge you didn't ask for is never rounded (one that runs on smoothly from an edge you did ask for makes the whole call fail). Once warmed up, it takes
+6 to 17 ms where the circular round takes 0.9 to 1.8 (a box's edge, a hole's rim), 17 to 93 against 1.7 to 44 beside a cylinder along the edge or with ends that aren't square to it, and
+44 to 97 against 23 to 33 on a plate with 100 holes. The first fillet a program makes takes longer: 0.33 to 0.68 s, against 0.18 to 0.39 s for a circular one (M1 Pro, three cores). A fine mesh of
 a curvature round has many more triangles than one of a circular round. Its
 `Assurance` states how far the round is from its section (`FigureReference.Section`), measured on the face as built, and the kernel's
 `fillet.round-measured` how far its curvature is from the faces' where they join.

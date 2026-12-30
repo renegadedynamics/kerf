@@ -19,5 +19,6 @@
   surface there).
 - **Stated on every result** (`fillet.round-measured`): the round's distance from its section, and `curvature-deviation`, how far
   its curvature is from the faces' at the joins, both measured on the face as built.
-- **Cost**: 14 to 21 ms where the circular round takes 1.4 to 1.8 (a box's edge, a hole's rim), 20 to 67 against 2 to 22 beside a cylinder along the
-  edge or with ends that aren't square to it, 65 to 105 against 29 to 35 on a plate with 100 holes (M1 Pro, medians).
+- **Cost**: once warmed up, 6 to 17 ms where the circular round takes 0.9 to 1.8 (a box's edge, a hole's rim), 17 to 93 against 1.7 to 44
+  beside a cylinder along the edge or with ends that aren't square to it, and 44 to 97 against 23 to 33 on a plate with 100 holes. The
+  first fillet a program makes takes longer: 0.33 to 0.68 s, against 0.18 to 0.39 s for a circular one (M1 Pro, three cores).
