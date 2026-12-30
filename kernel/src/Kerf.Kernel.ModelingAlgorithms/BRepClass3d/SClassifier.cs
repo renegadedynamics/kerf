@@ -374,6 +374,7 @@ internal class SClassifier
         int indFace = 0;
         double parmin = 0.0;
         int saidIn = 0, saidOut = 0; // Kerf (decision 78002): the answers of lines that nothing proves
+        List<Direction3D>? voted = null; // and where those lines run
         LooseLines byLoose = default; // Kerf (decision 78003)
         int chosenLines = 0;
         bool others = false; // Kerf (decision 78005)
@@ -667,11 +668,17 @@ internal class SClassifier
                 // its way decides alone
                 if (!isFaultyLine && _uncovered && _state is 0 or 3 or 4 && s_testLine is null)
                 {
-                    int said = _state == 3 ? ++saidIn : ++saidOut;
+                    // Kerf (decision 98102): a line over one already asked, either way, crosses the same faces and misses the
+                    // same crossing: it is no second opinion. The next is one in the fixed directions
+                    Direction3D along = l.Direction;
+                    bool again = voted is not null && voted.Exists(d => 1 - Math.Abs(d.Dot(along)) < SameLine);
+                    (voted ??= []).Add(along);
+                    int said = again ? 0 : _state == 3 ? ++saidIn : ++saidOut;
                     if (said < 2)
                     {
                         s_second++;
                         isFaultyLine = true;
+                        others |= again;
                     }
                 }
             }
@@ -1004,6 +1011,9 @@ internal class SClassifier
             return agreed;
         }
     }
+
+    // Two lines within about 8 degrees of each other, by one less the cosine, are one (decision 98102)
+    private const double SameLine = 0.01;
 
     // An edge or a vertex of no more than this is as tight as a crossing is found (decision 78003)
     private const double LooseFrom = 10 * 1e-7;
