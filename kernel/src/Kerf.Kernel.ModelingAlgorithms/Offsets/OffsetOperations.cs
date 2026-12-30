@@ -437,7 +437,7 @@ public static partial class OffsetOperations
                 : Result<ShapeWithHistory<T>>.Failure([.. refused.Diagnostics, unlaid!]));
 
         // A refusal with the strip said first, where a wall had one, or would have had one where none came so far. Only the words change: callers go by the
-        // first error's code, and by whether it carries what was made, so both stay
+        // first error's code and values, and by whether what was made is carried, so all stay
         Result<ShapeWithHistory<T>> StripFirst(Result<ShapeWithHistory<T>> refused)
         {
             strip ??= isWall && distance < 0 && options.Join == JoinKind.Arc ? OffsetDepths.Strip(input, openings, -distance, options.Join, null, what) : null;
@@ -445,7 +445,7 @@ public static partial class OffsetOperations
             {
                 return refused;
             }
-            ImmutableArray<Diagnostic> all = [strip with { Code = refused.Error!.Code }, .. refused.Diagnostics.Where(d => d.Message != strip.Message)];
+            ImmutableArray<Diagnostic> all = [refused.Error! with { Message = strip.Message }, .. refused.Diagnostics.Where(d => d.Message != strip.Message)];
             return refused.TryGetInvalid(out ShapeWithHistory<T>? invalid) ? Result<ShapeWithHistory<T>>.Invalid(invalid, all) : Result<ShapeWithHistory<T>>.Failure(all);
         }
 

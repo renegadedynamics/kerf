@@ -295,6 +295,19 @@ internal static class OffsetDepths
         return places;
     }
 
+    // At least how far a box is from every point between two
+    private static double Apart(in BoundingBox box, Point3D a, Point3D b)
+    {
+        if (box.IsEmpty)
+        {
+            return 0;
+        }
+        double x = Gap(box.Minimum.X, box.Maximum.X, a.X, b.X), y = Gap(box.Minimum.Y, box.Maximum.Y, a.Y, b.Y), z = Gap(box.Minimum.Z, box.Maximum.Z, a.Z, b.Z);
+        return Math.Sqrt(x * x + y * y + z * z);
+
+        static double Gap(double least, double most, double a, double b) => Math.Max(0, Math.Max(least - Math.Max(a, b), Math.Min(a, b) - most));
+    }
+
     // The error where wall is left just beneath a flat opening that only faces across the opening are near enough to have there (decision 89308): the round
     // end of the wall under a step or boss lower than the thickness goes on past its side. Asked about the foot of each edge above the opening, and
     // about the opening's own edges, where anything rises from it
@@ -302,6 +315,7 @@ internal static class OffsetDepths
     internal static Diagnostic? Strip(Shape input, IReadOnlyCollection<Face> openings, double asked, JoinKind join, Shape? result, string what)
     {
         double close = 10 * Tolerances.Linear, depth = Math.Max(Beneath * asked, 2 * close), off = Off * asked;
+        var plains = new Dictionary<Shape, PlainFace>(ShapeComparer.Same);
         Face[]? kept = null;
         (Face Face, BoundingBox Within)[]? boxed = null;
         OffsetWalls? walls = null;
@@ -382,6 +396,9 @@ internal static class OffsetDepths
             {
                 continue;
             }
+            (Face Face, BoundingBox Box)[] risers = [.. Kept().Select(static f => (f, f.BoundsOrThrow(optimal: false))).Where(r => Highest(r.Item2) > close)];
+            var sound = new HashSet<Point3D>();
+            var nobodys = new Dictionary<Point3D, bool>();
             BoundingBox[] rising = [.. Kept().Select(static f => f.BoundsOrThrow(optimal: false)).Where(b => Highest(b) > close).Select(b => b.Enlarged(2 * asked))];
             if (rising.Length == 0)
             {
@@ -404,6 +421,10 @@ internal static class OffsetDepths
                     across *= asked / across.Magnitude;
                     foreach (Vector3D inwards in (ReadOnlySpan<Vector3D>)[across, across * -1])
                     {
+                        if (!MayCome(from, from + inwards * Outwards[^1]))
+                        {
+                            continue;
+                        }
                         // At each distance where there is such wall, and just short of where it ends: there what goes down by way of the solid may have ended before it
                         double held = double.NaN;
                         foreach (double share in Outwards)
@@ -455,7 +476,7 @@ internal static class OffsetDepths
                     {
                         foreach (Point3D at in (ReadOnlySpan<Point3D>)[from + across * share, from - across * share])
                         {
-                            if (Under(at) && Stray(at) is { } said)
+                            if (MayCome(at, at) && Under(at) && Stray(at) is { } said)
                             {
                                 return said;
                             }
@@ -475,6 +496,11 @@ internal static class OffsetDepths
             Diagnostic? Stray(Point3D at)
             {
                 Point3D top = at - up * (Reach * asked);
+                // The edges of two faces run together: what a point was found to be once, it is again. Where no face above is near enough it is none of theirs, and down along a face that is near enough all the way it is that face's
+                if (!sound.Add(at) || !MayCome(at, at) || IsAlong(top, at - up * asked))
+                {
+                    return null;
+                }
                 Point3D? end = Bottom(at);
                 bool stray = end is { } last && Nobodys(last)
                     || Nobodys(top) && !(end is { } low && !Nobodys(at + new Vector3D(at, low) * Wedge) && KeptClassifiers.Decided(input, low - up * (3 * close), Tolerances.Linear) == Containment.In
@@ -483,7 +509,38 @@ internal static class OffsetDepths
             }
 
             // Whether a point of the wall is nearer than the thickness only to faces across the opening
-            bool Nobodys(Point3D p) => Walls().From(p) < asked && !Close(p).Any(f => Owns(f, p)) && !Walls().IsCarried(p, close, ending);
+            bool Nobodys(Point3D p)
+            {
+                if (!nobodys.TryGetValue(p, out bool known))
+                {
+                    known = Walls().From(p) < asked && !IsPlainly(p) && !Close(p).Any(f => MayReach(f, p) && Owns(f, p)) && !Walls().IsCarried(p, close, ending);
+                    nobodys.Add(p, known);
+                }
+                return known;
+            }
+
+            // Whether a point is some face's by that face's plane or cylinder alone, straight beneath the opening's plane, before any distance from a face's edges is measured
+            bool IsPlainly(Point3D p) => Close(p).Any(f => Plain(f).Nearest(p) is { } foot && foot.DistanceTo(p) < asked && Above(foot) < -2 * close);
+
+            // Whether a face can be near enough to a point by its surface, run on without end
+            bool MayReach(Face face, Point3D p) => !(Plain(face).AtLeast(p) > asked * (1 + Beneath) + 2 * close);
+
+            // Whether a face that comes above the opening can be within the thickness of any point between two on the opening. Of wall beneath a point that is no face's
+            // the nearest face is above, so no further from the point itself
+            bool MayCome(Point3D a, Point3D b) => Array.Exists(risers, r => Apart(r.Box, a, b) < asked + 2 * close && Plain(r.Face).AtLeast(a, b) < asked + 2 * close);
+
+            // Whether straight down from one point to another it is all one flat face's, that runs beside it: one with no corner that turns in, so that what is beside
+            // both ends is beside all between
+            bool IsAlong(Point3D top, Point3D deep) => Close(top).Any(f => Plain(f).IsBeside(top, deep, asked, close));
+
+            PlainFace Plain(Face face)
+            {
+                if (!plains.TryGetValue(face, out PlainFace? plain))
+                {
+                    plains.Add(face, plain = new PlainFace(face));
+                }
+                return plain;
+            }
 
             // The kept faces that can be within the thickness of a point, by their boxes
             IEnumerable<Face> Close(Point3D p) => (boxed ??= [.. Kept().Select(f => (f, f.BoundsOrThrow(optimal: false).Enlarged(asked * (1 + 2 * Beneath) + 2 * close)))])
@@ -576,6 +633,107 @@ internal static class OffsetDepths
             }
         }
         return null;
+    }
+}
+
+/// <summary>What a flat or a cylindrical face says of points without its edges: quick answers for many points, each the same as the face's distance gives (decision 89308).</summary>
+internal sealed class PlainFace
+{
+    private readonly Face _face;
+    private readonly Surface? _surface;
+    private readonly bool _flat;
+    private readonly double _radius = double.NaN;
+    private readonly Vector3D _out;
+    private readonly Point3D _on;
+
+    // The sides of a flat face with straight edges and no corner that turns in: a point of each and the way in from it
+    private readonly (Point3D On, Vector3D In)[]? _sides;
+    private FClass2d? _within;
+
+    public PlainFace(Face face)
+    {
+        _face = face;
+        FaceSurfaceAdaptor surface = new(face, false);
+        _flat = surface.GetType() == SurfaceKind.Plane;
+        if (surface.GetType() == SurfaceKind.Cylinder)
+        {
+            _radius = surface.Cylinder().Radius;
+        }
+        if (!_flat && double.IsNaN(_radius))
+        {
+            return;
+        }
+        _surface = Tool.Surface(face);
+        if (_flat)
+        {
+            Vector3D normal = new(surface.Plane().Axis.Direction);
+            _out = normal * (1 / normal.Magnitude);
+            _on = surface.Plane().Axis.Origin;
+            _sides = Sides(face, _out);
+        }
+    }
+
+    /// <summary>At least how far the face is from a point, by its surface; 0 where that isn't known.</summary>
+    public double AtLeast(Point3D p) => _surface is not null && _surface.TryProjectNearest(p, out var foot) ? foot.Point.DistanceTo(p) : 0;
+
+    /// <summary>At least how far the face is from every point between two, by its surface; 0 where that isn't known.</summary>
+    public double AtLeast(Point3D a, Point3D b)
+    {
+        if (!_flat || a == b)
+        {
+            return a == b ? AtLeast(a) : 0;
+        }
+        double from = new Vector3D(_on, a).Dot(_out), to = new Vector3D(_on, b).Dot(_out);
+        return from * to > 0 ? Math.Min(Math.Abs(from), Math.Abs(to)) : 0;
+    }
+
+    /// <summary>The point of the face nearest to a point, where that is well inside the face and the only one, or null.</summary>
+    public Point3D? Nearest(Point3D p)
+    {
+        if (_surface is null || !_surface.TryProjectNearest(p, out var foot) || Math.Abs(foot.Point.DistanceTo(p) - _radius) < 0.01 * _radius)
+        {
+            return null;
+        }
+        return (_within ??= new FClass2d(_face, Tolerances.Linear)).Perform(new Point2D(foot.U, foot.V)) == Containment.In ? foot.Point : null;
+    }
+
+    /// <summary>Whether two points are nearer than <paramref name="most"/> to a flat face that runs along from one to the other, each straight out from
+    /// inside it by more than <paramref name="close"/>.</summary>
+    public bool IsBeside(Point3D a, Point3D b, double most, double close)
+    {
+        if (_sides is null || !(Math.Abs(new Vector3D(a, b).Dot(_out)) < Tolerances.Linear) || !(Math.Abs(new Vector3D(_sides[0].On, a).Dot(_out)) < most - close))
+        {
+            return false;
+        }
+        return Array.TrueForAll(_sides, s => new Vector3D(s.On, a).Dot(s.In) > close && new Vector3D(s.On, b).Dot(s.In) > close);
+    }
+
+    private static (Point3D On, Vector3D In)[]? Sides(Face face, Vector3D normal)
+    {
+        Point3D[] corners = [.. face.AllVertices().Select(static v => v.Point)];
+        var sides = new List<(Point3D, Vector3D)>();
+        foreach (Edge edge in face.AllEdges())
+        {
+            if (edge.IsDegenerate || Tool.Curve(edge, out double first, out double last) is not { } curve)
+            {
+                return null;
+            }
+            Point3D from = curve.Value(first);
+            Vector3D along = new(from, curve.Value(last));
+            if (!(along.Magnitude > Tolerances.Linear) || new EdgeCurveAdaptor((Edge)edge.AsShape().Oriented(Orientation.Forward)).GetType() != CurveKind.Line)
+            {
+                return null;
+            }
+            Vector3D way = normal.Cross(along);
+            way *= 1 / way.Magnitude;
+            double[] across = [.. corners.Select(c => new Vector3D(from, c).Dot(way))];
+            if (across.Min() < -Tolerances.Linear && across.Max() > Tolerances.Linear)
+            {
+                return null;
+            }
+            sides.Add((from, across.Max() > Tolerances.Linear ? way : way * -1));
+        }
+        return sides.Count > 2 ? [.. sides] : null;
     }
 }
 
