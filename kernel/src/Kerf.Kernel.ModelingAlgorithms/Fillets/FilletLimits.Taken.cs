@@ -353,7 +353,7 @@ internal static partial class FilletLimits
                         {
                             Point3D at = curve.Value(first + (last - first) * part);
                             if (faces.All(f => SideOf(f, at) is var side && Math.Abs(side) > slack && side * EdgeSide(wedge, f, at, slack) < 0)
-                                && (at - Tool.Pnt(end)).Magnitude <= Distance(at, wedge.Edge) + slack)
+                                && (at - Tool.Pnt(end)).Magnitude <= Distance(at, wedge.Edge) + slack && (wedge.Turn > 0 || StandsPastIt(wedge, end)))
                             {
                                 return RunsOver(wedge.Sides.MinBy(s => Math.Abs(SideOf(s.Surface, at))).Face, at, wedge.Turn > 0, GoesOnAt(wedge, end));
                             }
@@ -362,6 +362,30 @@ internal static partial class FilletLimits
                 }
             }
             return null;
+        }
+
+        // Whether the part itself goes on just past the end of an outside edge, inside the edge's own corner. Where it doesn't, as at a flat or a keyway cut
+        // into a rim, a blend that goes on takes nothing there, and may go on round to where the rim does
+        bool StandsPastIt(Wedge wedge, Kerf.Topology.Vertex end)
+        {
+            Point3D at = Tool.Pnt(end);
+            double by = Math.Max(PastBy * blend.Largest, 100 * (Tolerance + Tool.Tolerance(end)));
+            Vector3D into = default;
+            foreach ((Face face, FaceSurfaceAdaptor surface) in wedge.Sides)
+            {
+                if (Foot(surface, at, out _, out _, out Vector3D up))
+                {
+                    into += (face.Orientation == Orientation.Reversed ? 1 : -1) * up;
+                }
+            }
+            Point3D past = at + by * WayOut(wedge.Edge, end) + 0.1 * by * into;
+            solids ??= [.. shape.AllSolids()];
+            return solids.Any(s =>
+            {
+                var classifier = new Kerf.Engine.Classification.SolidClassifier(s);
+                classifier.Perform(past, Tolerance);
+                return classifier.State() is Containment.In;
+            });
         }
 
         // The best any wedge says, and whether that was over the blend's own face
@@ -433,19 +457,19 @@ internal static partial class FilletLimits
         // Whether a face beside the edge goes on past its end from the end itself: the face's next edge there leads out
         bool GoesOnAt(Wedge wedge, Kerf.Topology.Vertex end)
         {
-            Vector3D along = Out(wedge.Edge);
-            return wedge.Sides.Any(s => neighbours.Edges(s.Face).Any(e => !e.IsSame(wedge.Edge) && !Tool.Degenerated(e) && e.AllVertices().Any(v => v.IsSame(end)) && Out(e).Dot(along) < -Stop.Leaves));
+            Vector3D along = WayOut(wedge.Edge, end);
+            return wedge.Sides.Any(s => neighbours.Edges(s.Face).Any(e => !e.IsSame(wedge.Edge) && !Tool.Degenerated(e) && e.AllVertices().Any(v => v.IsSame(end)) && WayOut(e, end).Dot(along) < -Stop.Leaves));
+        }
 
-            // An edge's way at the end, out of the edge
-            Vector3D Out(Edge edge)
-            {
-                Tool.Range(edge, out double first, out double last);
-                var curve = new EdgeCurveAdaptor(edge);
-                Point3D at = Tool.Pnt(end);
-                bool early = (curve.Value(first) - at).Magnitude < (curve.Value(last) - at).Magnitude;
-                curve.D1(early ? first : last, out _, out Vector3D way);
-                return (early ? -1 : 1) / Math.Max(way.Magnitude, 1e-300) * way;
-            }
+        // An edge's way at its end, out of the edge
+        static Vector3D WayOut(Edge edge, Kerf.Topology.Vertex end)
+        {
+            Tool.Range(edge, out double first, out double last);
+            var curve = new EdgeCurveAdaptor(edge);
+            Point3D at = Tool.Pnt(end);
+            bool early = (curve.Value(first) - at).Magnitude < (curve.Value(last) - at).Magnitude;
+            curve.D1(early ? first : last, out _, out Vector3D way);
+            return (early ? -1 : 1) / Math.Max(way.Magnitude, 1e-300) * way;
         }
 
         Diagnostic Said(Face face, in Point3D at, bool buried) =>
@@ -929,6 +953,9 @@ internal static partial class FilletLimits
 
     // How many sizes from an edge's end something is by it: a blend of an edge as sharp as 20° takes to under six
     private const double ByEnd = 6;
+
+    // How far past an outside edge's end the part is looked for, in sizes
+    private const double PastBy = 0.01;
 
     private static bool ByAnEnd(Face face, Asked blend) =>
         blend.Reaches.Any(r => r.Edge.AllVertices().Any(v => Distance(Tool.Pnt(v), face) <= ByEnd * blend.Largest));
