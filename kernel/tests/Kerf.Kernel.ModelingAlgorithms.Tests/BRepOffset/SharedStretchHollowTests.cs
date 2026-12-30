@@ -115,10 +115,21 @@ public class SharedStretchHollowTests
         }
         var longOnes = pairs.Where(p => p.Points >= 20).ToList();
         string read = string.Join("; ", longOnes.Select(p => $"{p.Points} points, turns {string.Join(",", p.Made.Select(m => m.Turn))}"));
-        // On the Mac no pair reaches 20 points (the longest have 15, 11 and 10), and the wall is refused as invalid. 0.13.1 does the same there; for 0.15.0.
-        // Only a refusal will do: no volume has been worked out apart from Kerf to hold a wall to, so one that is made fails
+        // On the Mac no pair reaches 20 points (the longest have 15, 11 and 10), and the wall is refused as invalid; 0.13.1 refuses it so there too. For
+        // 0.15.0. The two of 15 and 11 keep five crossings each where Windows' keep three: one net either way. The one of 10 only touches (two points,
+        // neither with a turn), so 11 is where this Mac's pairs part, not a limit with a reason of its own.
+        // Only a refusal will do: the letter's sides are slanted splines, so there is no volume apart from Kerf's to hold a wall to
         if (OperatingSystem.IsMacOS() && longOnes.Count == 0)
         {
+            var crossing = pairs.Where(p => p.Points >= 11).ToList();
+            string all = string.Join("; ", pairs.Where(p => p.Points >= 10).Select(p => $"{p.Points} points, turns {string.Join(",", p.Made.Select(m => m.Turn))}"));
+            Assert.True(crossing.Count > 0, "no pair of 11 points or more: " + all);
+            Assert.All(crossing, p =>
+            {
+                int[] turns = [.. p.Made.Select(m => m.Turn)];
+                Assert.True(turns.Length >= 3 && turns.Length % 2 == 1 && turns.All(t => t != 0), all);
+                Assert.True(turns.Zip(turns.Skip(1)).All(t => t.First == -t.Second), all);
+            });
             Assert.False(wall.IsSuccess, "made, and there is no volume to hold it to");
             Assert.Equal(DiagnosticCode.InvalidResult, wall.Error!.Code);
             return;
