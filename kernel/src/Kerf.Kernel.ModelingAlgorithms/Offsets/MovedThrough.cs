@@ -1451,6 +1451,11 @@ internal static class MovedThrough
         // that the face ends there
         bool Open(Face face, Point3D p, Vector3D side)
         {
+            // (nothing is added where the faces take away)
+            if (!filling)
+            {
+                return true;
+            }
             const int parts = 24;
             bool added = false;
             foreach (Edge edge in neighbours.Edges(face).Where(e => !e.IsDegenerate && neighbours.Faces(e).Any(f => picked.Contains(f))))
@@ -1468,7 +1473,7 @@ internal static class MovedThrough
                         if (KeptClassifiers.Decided(made, q, Tolerances.Linear) == Containment.In)
                         {
                             clear = false;
-                            added = added || KeptClassifiers.Decided(solid, q, Tolerances.Linear) != Containment.In;
+                            added = added || KeptClassifiers.Decided(solid, q, Tolerances.Linear) == Containment.Out;
                         }
                     }
                     if (clear)
