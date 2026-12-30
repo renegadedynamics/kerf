@@ -8,6 +8,7 @@ using Kerf.Engine.Healing.Checks;
 using Kerf.Engine.Measurement.Distance;
 using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Brep;
+using Kerf.Engine.Topology.Tools;
 using Kerf.Geometry;
 using Kerf.Topology;
 using static Kerf.Engine.Fillets.Builder_0;
@@ -57,6 +58,7 @@ internal partial class FilletBuilderBase
                                      && _badstripes.IsEmpty() && _badvertices.Extent() == _patchesOff.Count(static p => p.Refused);
 
     private readonly List<PatchedCorner> _patchesOff = [];
+    private bool _patchesMended; // whether a mitre was mended before the patches were judged
 
     // Corners where two rounds meet round an edge that turns the other way and the mitre OCCT wants there wasn't found (decision 87311)
     private readonly List<Vertex> _patchedPivots = [];
@@ -132,10 +134,11 @@ internal partial class FilletBuilderBase
     // was mended, without which the fillet wasn't built, it is refused (decision 86508)
     private void RefusePatchesOffTheBall()
     {
-        bool mended = _miterMended;
+        bool mended = _patchesMended = _miterMended;
         _miterMended = false;
         _patchesOff.Clear();
         List<Vertex> kept = [];
+        var distances = new FaceDistances();
         for (int j = 1; j <= _vDataMap.Extent(); j++)
         {
             Vertex corner = _vDataMap.FindKey(j);
@@ -193,9 +196,9 @@ internal partial class FilletBuilderBase
                     asked = true;
                     // The feet found by stepping from the corner, which costs next to nothing; the kernel's own distance has the last word
                     Face patch = ShapeCasts.Face(made);
-                    if (missed || OffTheBall(patch, corner, around, radii, false) > PatchOffBall)
+                    if (missed || OffTheBall(patch, corner, around, radii, null) > PatchOffBall)
                     {
-                        worst = Math.Max(worst, OffTheBall(patch, corner, around, radii, true, missed ? double.PositiveInfinity : 0.0));
+                        worst = Math.Max(worst, OffTheBall(patch, corner, around, radii, distances, missed ? double.PositiveInfinity : 0.0));
                     }
                 }
             }
@@ -226,7 +229,6 @@ internal partial class FilletBuilderBase
 
         // Built with such a patch the fillet leaves none unsaid, nor a figure from normals, which say more than the patch is off mostly and now and
         // then less: each is measured where it lies, those too that the normals pass or that aren't asked above (decision 95903)
-        var distances = new FaceDistances();
         for (int j = 1; KeepsNearPatches && _done && j <= _vDataMap.Extent(); j++)
         {
             Vertex corner = _vDataMap.FindKey(j);
@@ -255,6 +257,23 @@ internal partial class FilletBuilderBase
             {
                 NoteManyEdgePatch(corner, _vDataMap[j], edges.Count);
             }
+        }
+    }
+
+    /// <summary>
+    /// After a <see cref="Compute"/> refused for near patches alone (<see cref="OnlyNearPatches"/>), what one with <see cref="KeepsNearPatches"/> does: the
+    /// patches were judged last of all, once the part was put together, so they are judged again and the rest stands (decision 95903).
+    /// </summary>
+    internal void KeepNearPatches()
+    {
+        WorkingOverlay? overlay = EnterOverlay(out WorkingOverlay.Scope scope); // the one it was computed in, as nothing was finished
+        using (scope)
+        {
+            KeepsNearPatches = _done = true;
+            _badvertices.Clear();
+            _miterMended = _patchesMended;
+            RefusePatchesOffTheBall();
+            FinishIn(overlay);
         }
     }
 
@@ -719,13 +738,13 @@ internal partial class FilletBuilderBase
         }
     }
 
-    // Each step takes the faces as planes at the feet of the last centre. The feet are followed from one centre to the next, which costs little, and the
-    // exact distances have the last word: where one of them is another at the end, the search is made again with those alone
+    // Each step takes the faces as planes at the feet of the last centre. The feet are followed from one centre to the next, which costs little, and
+    // proved at the end to be the nearest there are: where one isn't, the search is made again with exact distances alone
     private static Vector3D? ToBallFrom(Point3D p, Vector3D towards, List<Face> faces, double radius, FaceDistances distances)
     {
         return ToBallFrom(p, towards, faces, radius, distances, true) is { } found && faces.TrueForAll(Same) ? found : ToBallFrom(p, towards, faces, radius, distances, false);
 
-        bool Same(Face face) => distances.From(p + found, face, true) is var (near, _) && distances.From(p + found, face) is var (exact, _) && Math.Abs(near - exact) < 1e-6 * radius;
+        bool Same(Face face) => distances.Stands(p + found, face, 1e-6 * radius);
     }
 
     private static Vector3D? ToBallFrom(Point3D p, Vector3D towards, List<Face> faces, double radius, FaceDistances distances, bool followed)
@@ -817,7 +836,7 @@ internal partial class FilletBuilderBase
 
     // How far the balls that touch the patch at its middle, and half way from there to the middle of each edge, are from resting on
     // two of the faces: the most, as a share of the radius; unknown where the patch has no edge or no normal to measure by
-    private static double OffTheBall(Face patch, Vertex corner, List<Face> around, List<double> radii, bool exact, double unknown = 0.0)
+    private static double OffTheBall(Face patch, Vertex corner, List<Face> around, List<double> radii, FaceDistances? exact, double unknown = 0.0)
     {
         List<Point2D> edge = [];
         for (Explorer edges = new(patch, ShapeKind.Edge); edges.More(); edges.Next())
@@ -873,7 +892,7 @@ internal partial class FilletBuilderBase
             double nearest = double.PositiveInfinity, second = double.PositiveInfinity;
             foreach (Face face in around)
             {
-                double off = Math.Abs((exact ? Distance(centre, face) : DistanceNear(centre, face, corner)) - radius) / radius;
+                double off = Math.Abs((exact is not null ? exact.From(centre, face)?.Value ?? double.PositiveInfinity : DistanceNear(centre, face, corner)) - radius) / radius;
                 (nearest, second) = off < nearest ? (off, nearest) : (nearest, Math.Min(second, off));
             }
             return second;

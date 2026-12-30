@@ -308,21 +308,7 @@ internal abstract partial class FilletBuilderBase
                 _walked.Clear();
             }
 
-            // Kerf (decisions 1119, 1136; unit 10H5): the result (or the partial result) holds new TShapes for the
-            // caller's sub-shapes the computation changed, the caller's own for the rest
-            if (overlay is not null)
-            {
-                if (_done && !_shapeResult.IsDefault)
-                {
-                    _shapeResult = overlay.Finish(_shapeResult);
-                    _finished = overlay;
-                }
-                else if (_hasresult && !_badShape.IsDefault)
-                {
-                    _badShape = overlay.Finish(_badShape);
-                    _finished = overlay;
-                }
-            }
+            FinishIn(overlay);
         }
 
         void Core()
@@ -342,6 +328,25 @@ internal abstract partial class FilletBuilderBase
                 {
                     throw;
                 }
+            }
+        }
+    }
+
+    // Kerf (decisions 1119, 1136; unit 10H5): the result (or the partial result) holds new TShapes for the
+    // caller's sub-shapes the computation changed, the caller's own for the rest
+    private void FinishIn(WorkingOverlay? overlay)
+    {
+        if (overlay is not null)
+        {
+            if (_done && !_shapeResult.IsDefault)
+            {
+                _shapeResult = overlay.Finish(_shapeResult);
+                _finished = overlay;
+            }
+            else if (_hasresult && !_badShape.IsDefault)
+            {
+                _badShape = overlay.Finish(_badShape);
+                _finished = overlay;
             }
         }
     }

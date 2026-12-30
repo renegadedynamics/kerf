@@ -476,10 +476,6 @@ public static class FilletOperations
                 $"The chamfer couldn't be built: {what} spent the whole of its work budget, {budget.Limit} steps ({ChamferMeet.MostSteps:N0} times ChamferOptions.WorkLimitScale, {options.WorkLimitScale:G6}), before it finished. Raise WorkLimitScale to let it go on, or try another length."))
             .WithValue("steps", budget.Steps).WithValue("work-limit", budget.Limit);
 
-    // What a fillet made again with patches up to 0.1 of the radius off is made with (decision 95903)
-    // Patches: Whether corners of both kinds are left to ChFi3d's patch as well, as in the try that was refused
-    private sealed record KeptPatches(bool Patches);
-
     extension<TShape>(TShape shape) where TShape : struct, IShape<TShape>
     {
         /// <summary>The shape with <paramref name="edges"/> rounded to <paramref name="radius"/>.</summary>
@@ -589,23 +585,21 @@ public static class FilletOperations
                 }
 
                 // Built in turn for a corner of both kinds and then refused as a whole: left as ChFi3d makes it, with its warning (decision 95102)
-                Result<ShapeWithHistory<Shape>> made = Held(solid, given, asking, keepsNear is { } kept ? kept.Patches : options.KeepsMixedPatches, arcs, keepsNear is not null, out bool inTurn, out bool near);
-                bool patches = options.KeepsMixedPatches;
+                Result<ShapeWithHistory<Shape>> made = Held(solid, given, asking, keepsNear?.Patches ?? options.KeepsMixedPatches, arcs, keepsNear, out bool inTurn, out KeptPatches? near);
                 if (keepsNear is null && inTurn && made.IsFailure)
                 {
-                    patches = true;
-                    made = Held(solid, given, asking, true, arcs, false, out _, out near);
+                    made = Held(solid, given, asking, true, arcs, null, out _, out near);
                 }
                 using Cancellation.Scope heeded = Cancellation.Enter(Cancellation.Effective(cancellationToken));
                 made = made.IsSuccess || arcs || region is null ? made : FilletLimits.OrArcsCut(solid, region, made);
                 if (!asking && keepsNear is null)
                 {
-                    nearPatches = near && made.IsFailure ? new KeptPatches(patches) : null;
+                    nearPatches = made.IsFailure ? near : null;
                 }
                 return made;
             }
 
-            Result<ShapeWithHistory<Shape>> Held(Shape solid, EdgeFillet[] given, bool asking, bool patches, bool arcsTried, bool keepsNear, out bool inTurn, out bool near)
+            Result<ShapeWithHistory<Shape>> Held(Shape solid, EdgeFillet[] given, bool asking, bool patches, bool arcsTried, KeptPatches? keepsNear, out bool inTurn, out KeptPatches? near)
             {
                 bool cut = false;
                 var laws = new FilletLimits.Settled();
@@ -670,7 +664,7 @@ public static class FilletOperations
 
             // cut: whether the result is the round's own region cut from the shape (FilletLimits.RoundCut and PastFaceEnd), proved and right
             // whatever is beside the edge
-            Result<ShapeWithHistory<Shape>> OnShape(Shape solid, EdgeFillet[] given, FilletLimits.Settled laws, ref bool cut, double? volume = null, bool asking = false, bool patches = false, bool keepsNear = false)
+            Result<ShapeWithHistory<Shape>> OnShape(Shape solid, EdgeFillet[] given, FilletLimits.Settled laws, ref bool cut, double? volume = null, bool asking = false, bool patches = false, KeptPatches? keepsNear = null)
             {
                 bool regionCut = false;
                 Result<ShapeWithHistory<Shape>> onShape = Rounded(solid, given, laws, asking, () => regionCut = true, volume, patches, keepsNear);
@@ -693,7 +687,7 @@ public static class FilletOperations
             }
 
             // The fillet by ChFi3d and Kerf's constructions beside it. volume: the shape's, where it's known
-            Result<ShapeWithHistory<Shape>> Rounded(Shape solid, EdgeFillet[] given, FilletLimits.Settled laws, bool asking, Action regionCut, double? volume, bool patches, bool keepsNear)
+            Result<ShapeWithHistory<Shape>> Rounded(Shape solid, EdgeFillet[] given, FilletLimits.Settled laws, bool asking, Action regionCut, double? volume, bool patches, KeptPatches? keepsNear)
             {
 
                 // What the geometry already settles (decision 1898): within tolerance of the limit is the limit, past it nothing fits
@@ -844,7 +838,16 @@ public static class FilletOperations
                     {
                         return mitres;
                     }
-                    EngineOutcome outcome = own ?? MakerOutcome.Of(fillet, range, [solid]);
+                    EngineOutcome outcome;
+                    if (own is null && keepsNear is { } refusedFor && refusedFor.Take(solid, specs) is { } again)
+                    {
+                        fillet = laws.Built = again;
+                        outcome = MakerOutcome.Done(fillet, [solid]);
+                    }
+                    else
+                    {
+                        outcome = own ?? MakerOutcome.Of(fillet, range, [solid]);
+                    }
 
                     // A corner built as the ball leaves it that doesn't hold together: OCCT's patch as before, with the warning (decision 87309)
                     if (own is null && fillet.InternalBuilder().BallCornersMade > 0
@@ -1152,7 +1155,7 @@ public static class FilletOperations
                     {
                         faulty = [overlap, .. faulty];
                     }
-                    laws.NearPatches = faulty.Length > 0 && !wrongCorners.IsEmpty && faulty[0] == wrongCorners[0] && fillet.InternalBuilder().OnlyNearPatches;
+                    laws.NearPatches = faulty.Length > 0 && !wrongCorners.IsEmpty && faulty[0] == wrongCorners[0] && fillet.InternalBuilder().OnlyNearPatches ? new KeptPatches(solid, specs, fillet, patches) : null;
 
                     // The reason, where it's known: an edge that ends on a seam (OCCT #26655), which couldn't be moved or the result proved (unit 15T4)
                     if (wrongCorners.IsEmpty && faulty[0].Code == FilletDiagnostics.Failed
@@ -1213,7 +1216,7 @@ public static class FilletOperations
                     fillet.SetParams(t.Angular.Radians, t.EdgeChain, t.Parametric, t.Approximation3D, t.Approximation2D, t.Deflection);
                     fillet.SetContinuity(options.InternalContinuity, options.AngularTolerance.Radians);
                     fillet.InternalBuilder().BallCorners = ballCorners;
-                    fillet.InternalBuilder().KeepsNearPatches = keepsNear;
+                    fillet.InternalBuilder().KeepsNearPatches = keepsNear is not null;
                     foreach (EdgeFillet spec in varies ? InOrder(radii) : radii)
                     {
                         Cancellation.ThrowIfRequested(); // Kerf: finding a contour takes time on a large shape

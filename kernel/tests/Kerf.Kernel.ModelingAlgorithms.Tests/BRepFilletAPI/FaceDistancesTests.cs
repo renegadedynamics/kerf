@@ -5,6 +5,7 @@ using Kerf.Construction;
 using Kerf.Engine.Construction.Api;
 using Kerf.Engine.Fillets;
 using Kerf.Engine.Measurement.Distance;
+using Kerf.Engine.Topology.Adaptors;
 using Kerf.Geometry;
 using Kerf.Topology;
 
@@ -79,10 +80,24 @@ public class FaceDistancesTests
                     (double followed, Point3D there) = distances.From(p, face, followed: true)!.Value;
                     Assert.InRange(followed, value - 1e-9, double.PositiveInfinity);
                     Assert.Equal(followed, p.DistanceTo(there), 2e-7);
+                    // and it is said to stand where it is, and not where the face is nearer somewhere else
+                    Assert.Equal(followed - value < 1e-6, distances.Stands(p, face, 1e-6));
                     inside += Math.Abs(followed - value) < 1e-9 ? 1 : 0;
                 }
             }
         }
         Assert.True(inside > 0);
+    }
+    // Over one hole and then over the next: the foot followed stays on the first one's edge, and doesn't stand
+    [Fact]
+    public void A_foot_followed_away_from_the_nearest_does_not_stand()
+    {
+        Face top = Body("plate").AllFaces().Single(static f => f.AllEdges().All(static e => new EdgeCurveAdaptor(e) is var curve && curve.Value(curve.FirstParameter()).Z > 0.9));
+        var distances = new FaceDistances();
+        Point3D first = new(-4.9, -5, 1.5), next = new(0.1, -5, 1.5);
+        Assert.True(distances.From(first, top) is not null && distances.Stands(first, top, 1e-6));
+        Assert.Equal(double.Hypot(3.6, 0.5), distances.From(next, top, followed: true)!.Value.Value, 1e-9);
+        Assert.False(distances.Stands(next, top, 1e-6));
+        Assert.Equal(double.Hypot(1.4, 0.5), distances.From(next, top)!.Value.Value, 1e-9);
     }
 }
