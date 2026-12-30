@@ -330,6 +330,7 @@ internal partial class EdgeEdge
         _pairs = 0;
         bool bSplit2;
         FindSolutions(ranges1, ranges2, out bSplit2);
+        Rejoin(ranges1, ranges2);
         //
         // 4. Merge solutions and save common parts
         MergeSolutions(ranges1, ranges2, bSplit2);

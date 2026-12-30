@@ -58,6 +58,49 @@ public class EdgeEdgeApartTests
         Assert.Contains(Enumerable.Range(1, met.CommonParts().Length()), i => met.CommonParts().Value(i).Type() == ShapeKind.Edge);
     }
 
+    // A disc's rim in a hole's, off its centre, so that their distance passes through the tolerance along the way. It is the tolerance to its last digits
+    // there for micrometres, and the part they have in common broke into as many as 21, which a Boolean then took minutes over
+    [Theory]
+    [InlineData(16.7, 0.97, 1, 0, false)]
+    [InlineData(16.7, 0.995, 0.5, 0, false)]
+    [InlineData(60, 0.97, 1, 0, false)]
+    [InlineData(60, 0.995, 0.5, 0, false)]
+    [InlineData(60, 1.003, 1, 0, false)]
+    [InlineData(60, 1.3, 1, 0, false)]
+    [InlineData(60, 1.003, 1, 0.7, false)]
+    [InlineData(60, 1.003, 1, 0.7, true)]
+    [InlineData(16.7, 0.97, 1, 2.5, false)]
+    [InlineData(16.7, 0.995, 0.5, -0.2, true)]
+    [InlineData(60, 1, 1e-3, 1, false)]
+    public void A_part_that_ends_where_the_distance_is_the_tolerance_is_one_part(double radius, double gap, double off, double turn, bool other)
+    {
+        const double tolerance = 3e-7;
+        Direction3D x = Slanted.XDirection, y = Slanted.YDirection, z = Slanted.ZDirection;
+        Point3D centre = Slanted.Origin.Translated(new Vector3D(x) * (off * gap * tolerance));
+        var start = new Direction3D(new Vector3D(x) * Math.Cos(turn) + new Vector3D(y) * Math.Sin(turn));
+        Edge disc = new MakeEdge(new Circle3D(new Frame3D(centre, other ? z.Reversed() : z, start), radius)).Edge();
+        EdgeEdge met = Met(disc, Circle(radius + gap * tolerance));
+        Assert.True(met.PairsForTests < 1_000_000, $"{met.PairsForTests} pairs of ranges");
+        (double From, double To)[] parts = [.. Enumerable.Range(1, met.CommonParts().Length()).Select(i => met.CommonParts().Value(i)).Select(p =>
+        {
+            Assert.Equal(ShapeKind.Vertex, p.Type());
+            return (p.Range1().First(), p.Range1().Last());
+        })];
+        // Either side of the seams there may be one more
+        Assert.InRange(parts.Length, 1, 4);
+        for (int i = 0; i < 720; i++)
+        {
+            // How far apart they are a way round the disc, from the way it's moved
+            double at = i * Math.PI / 360, way = other ? turn - at : turn + at, apart = gap * (1 - off * Math.Cos(way));
+            bool inside = parts.Any(p => at >= p.From - 1e-6 && at <= p.To + 1e-6);
+            // The search by boxes alone counts a piece as within the tolerance by points along it, but not at its ends: up to a tenth past it
+            if (apart < 0.998 || apart > (met.PairsForTests > 1_024 ? 1.002 : 1.1))
+            {
+                Assert.True(inside == apart < 1, $"{at}: {apart} of the tolerance apart, {met.PairsForTests} pairs, {(inside ? "in" : "outside")} a part");
+            }
+        }
+    }
+
     [Fact]
     public void Two_circles_that_cross_at_a_small_angle_still_cross()
     {
