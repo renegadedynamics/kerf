@@ -240,7 +240,9 @@ internal static partial class ChamferMeet
         using var budget = new Budget(Limit(options));
         using var joined = CancellationTokenSource.CreateLinkedTokenSource(caller, budget.Token);
         Budget? outer = BudgetInForce.Value;
+        Action<int>? counted = EdgeEdge.Counted.Value;
         BudgetInForce.Value = budget;
+        EdgeEdge.Counted.Value = pairs => budget.Searched((pairs - 1_024L) * StepsAPair);
         try
         {
             using (Cancellation.UseJoined(joined.Token))
@@ -260,6 +262,7 @@ internal static partial class ChamferMeet
         }
         finally
         {
+            EdgeEdge.Counted.Value = counted;
             BudgetInForce.Value = outer;
             s_budgetTrace?.Invoke(budget);
         }
@@ -270,9 +273,16 @@ internal static partial class ChamferMeet
     /// stripe, a corner, a face of the fuse, a line of the volume's integral) and each of the fuse's progress reports is
     /// one. Counted, not timed, so a chamfer builds or is refused alike on every machine, however busy. The suites' 120
     /// constructions take at most 6,027 (about 10 s), so this is some sixteen times that. It bounds the construction's own
-    /// loops; one engine call inside a step (a fuse, ChFi3d's stripes) isn't divided by it, and only a cancellation stops it.
+    /// loops; one engine call inside a step (a fuse, ChFi3d's stripes) isn't divided by it, and only a cancellation stops it, but
+    /// for the fuse's search for where two edges meet (<see cref="StepsAPair"/>).
     /// </summary>
     internal const long MostSteps = 100_000;
+
+    // The steps that a pair of pieces of two edges is worth, past the first 1,024 the fuse looks at of those edges (decision 95857): two edges
+    // side by side at their tolerance were cut into pieces for minutes in one step. One search worth more than the whole limit, at 7,424 pairs,
+    // spends the budget; the most met in 519 chamfers that were built and in the suites' chamfers is 2,148. The searches aren't added up, as a
+    // part with the same corner many times has each of its searches as many times
+    internal const int StepsAPair = 16;
 
     // The steps a construction under these options may take: the budget times the options' scale
     internal static long Limit(ChamferOptions options) => (long)Math.Min(long.MaxValue / 2.0, Math.Ceiling(MostSteps * options.WorkLimitScale));
@@ -357,19 +367,44 @@ internal static partial class ChamferMeet
 
         public CancellationToken Token => _source.Token;
 
-        /// <summary>Whether it was spent: more steps taken than its limit.</summary>
+        /// <summary>Whether it was spent: more steps taken than its limit, or one search worth more.</summary>
         public bool Spent => _source.IsCancellationRequested;
 
         /// <summary>One more step; past the limit, the token is cancelled.</summary>
         public void Step()
         {
-            if (Interlocked.Increment(ref _steps) > limit && !_source.IsCancellationRequested)
+            if (Interlocked.Increment(ref _steps) > limit)
+            {
+                Spend();
+            }
+        }
+
+        /// <summary>Spent, whatever its steps.</summary>
+        public void Spend()
+        {
+            if (!_source.IsCancellationRequested)
             {
                 _source.Cancel();
             }
         }
 
         public void Dispose() => _source.Dispose();
+
+        // What the search for where two edges meet that spent it was worth by then, in steps
+        private long _search;
+
+        /// <summary>The steps taken, or what one search was worth where that spent it.</summary>
+        public long Reported => Math.Max(Steps, Interlocked.Read(ref _search));
+
+        /// <summary>One search for where two edges meet is worth <paramref name="steps"/> so far; more than the limit spends it.</summary>
+        public void Searched(long steps)
+        {
+            if (steps > limit)
+            {
+                Interlocked.CompareExchange(ref _search, steps, 0);
+                Spend();
+            }
+        }
     }
 
     // The progress given to a step that reports as it goes (the fuse): each report is a step of the budget, so the step's

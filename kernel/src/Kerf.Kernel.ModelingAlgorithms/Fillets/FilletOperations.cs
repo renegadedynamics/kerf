@@ -470,7 +470,7 @@ public static class FilletOperations
     internal static Diagnostic SpentFailure(ChamferMeet.Budget budget, ChamferOptions options, string what) =>
         Diagnostic.Error(FilletDiagnostics.WorkLimitReached, string.Create(CultureInfo.InvariantCulture,
                 $"The chamfer couldn't be built: {what} spent the whole of its work budget, {budget.Limit} steps ({ChamferMeet.MostSteps:N0} times ChamferOptions.WorkLimitScale, {options.WorkLimitScale:G6}), before it finished. Raise WorkLimitScale to let it go on, or try another length."))
-            .WithValue("steps", budget.Steps).WithValue("work-limit", budget.Limit);
+            .WithValue("steps", budget.Reported).WithValue("work-limit", budget.Limit);
 
     extension<TShape>(TShape shape) where TShape : struct, IShape<TShape>
     {

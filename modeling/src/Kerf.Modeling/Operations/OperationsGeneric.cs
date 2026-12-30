@@ -967,7 +967,7 @@ public static partial class Operations
     // Only where every error is that it wasn't built, or came out broken: what can turn on the last digits of the coordinates, as the
     // kernel's own frame for fillets has it (LocalFrame.AccuracyFailure). A refusal of what was asked, or of what was built for a reason a
     // check found (it reaches a feature, crosses itself, is off its distance), is the answer: the same check far off, where coordinates have
-    // fewer digits, could miss it
+    // fewer digits, could miss it. A work limit spent says how the coordinates fell, not what the part is (decision 95857)
     private static bool MayBuildInPlace(ModelingException failure) => failure.Diagnostics.All(d => !d.IsError || NotBuilt.Contains(d.Code));
 
     private static readonly HashSet<DiagnosticCode> NotBuilt =
@@ -975,7 +975,7 @@ public static partial class Operations
         ModelingDiagnostics.ChamferFailed, DiagnosticCode.InvalidResult, DiagnosticCode.NotConverged, DiagnosticCode.EngineFault,
         Kerf.Fillets.FilletDiagnostics.Failed, Kerf.Fillets.FilletDiagnostics.InterruptedByFault, Kerf.Fillets.FilletDiagnostics.WalkingFailed,
         Kerf.Fillets.FilletDiagnostics.NoStartingSolution, Kerf.Fillets.FilletDiagnostics.ConnectionError, Kerf.Fillets.FilletDiagnostics.TangencyError,
-        Kerf.Fillets.FilletDiagnostics.TwistedSurface, Kerf.Fillets.FilletDiagnostics.NoFace,
+        Kerf.Fillets.FilletDiagnostics.TwistedSurface, Kerf.Fillets.FilletDiagnostics.NoFace, Kerf.Fillets.FilletDiagnostics.WorkLimitReached,
     ];
 
     [NearOrigin]
