@@ -863,7 +863,9 @@ public static partial class OffsetOperations
         return Lost(s, openings, distance, options.Join, engine?.DroppedFaces ?? [], reversed ? shape.Reversed() : shape, isWall, what, cancellationToken, remade: engine is null) switch
         {
             null => built,
-            { IsError: true } lost => Result<ShapeWithHistory<T>>.Failure([lost, .. built.Diagnostics]),
+            // Refused either way: that nothing is left says more than that a room is lost
+            { IsError: true } lost => Result<ShapeWithHistory<T>>.Failure(
+                distance < 0 && !isWall && OffsetVolumes.HoldsNothing(s, shape, what) is { } nothing ? [nothing, lost, .. built.Diagnostics] : [lost, .. built.Diagnostics]),
             var untold => Result<ShapeWithHistory<T>>.Success(made, [.. built.Diagnostics, untold]),
         };
     }

@@ -2262,6 +2262,10 @@ room so small or narrow that none of the search's points leads to it can still b
 with rounded edges, between the opening and the wall's thickness below it. So where a part has several small rooms, or such an opening, compare the volume
 with the one you expect, or cut a section.
 
+What gets lost is often a small room of its own, cut off from the rest where a hole's wall all but reaches a corner. With `JoinKind.Intersection`
+the same hollow with `JoinKind.Arc` may keep it. Where a corner's round is exactly as large as the wall is thick, `Arc` can be refused too; there a
+slightly different wall or round may help.
+
 A wall ends at its openings, so its points are tried only where their way along the normal stays clear of each opening:
 of a flat opening's plane, of any other opening's box grown by the thickness. A wall around a flat opening is tried
 however near the opening (a plate 1 thick hollowed by 1 with its top open, every face within 1 of the opening); faces

@@ -184,6 +184,21 @@ public static class OffsetVolumes
         }
     }
 
+    /// <summary>The error that a solid moved inwards came to nothing, or one of those it fell into (decision 89310), or null. For a result already found wrong,
+    /// where it says more than what else is wrong with it; <c>Check</c> asks it of the others.</summary>
+    internal static Diagnostic? HoldsNothing(Shape input, Shape result, string what)
+    {
+        try
+        {
+            return HoldsNothing(result, result.IntegrateVolumeOrThrow(Measured), MarginOfVolume * input.IntegrateVolumeOrThrow(Measured)) is { } nothing ? Wrong(what, nothing) : null;
+        }
+        catch (Exception e) when (Refusal.IsFailure(e) || ExpectedFailures.Is(e))
+        {
+            // It is refused all the same
+            return null;
+        }
+    }
+
     // That a solid moved inwards, or one of the several it fell into, holds no more than its own area by the length within which two points are one; null
     // where none does. Each is asked by itself, as the volume of another beside it hides it in the sum
     private static string? HoldsNothing(Shape result, double all, double margin)
