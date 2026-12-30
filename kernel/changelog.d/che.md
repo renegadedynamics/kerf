@@ -18,7 +18,8 @@
 - **Fixed: a chamfer at a post with sides narrower than the chamfer is wide was cut short at the first side's plane, with
   nothing said** (decision 87808): a hexagonal post flush with a slab's front, radius 4, chamfer 3: 56.18 for 61.60. The chamfer
   goes on to the post's next side, as in 0.13.1, and at a hollow of that shape no longer has a false `fillet.past-edge-end`.
-  Two lengths or an angle there, which 0.13.1 refuses and which came out short, are refused again.
+  Two lengths or an angle there, which 0.13.1 refuses and which came out short, are refused again. So does one at a post over
+  the slab's end, on to that end: 117.00 for 120.84.
 - **`fillet.past-edge-end` is also given where the chamfer is wider than the whole post**: it stops in the plane of the post's
   first side, carried on past the post, unless that side is square to the edge, or ends the chamfer on one of its two faces (decision 87808). It was silent.
 - **Fillets are not changed**, nor `Kerf.Engine`'s own chamfer builder, which stays as OCCT's.
