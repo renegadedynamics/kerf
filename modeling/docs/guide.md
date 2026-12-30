@@ -1022,9 +1022,10 @@ Result<Patch> dome = Patch.Make([rim2], new PatchOptions { TangentTo = [side] })
     shows nothing, as both count the crossing alike.
   - `Validate` passes these parts, and `Intersect` and `BooleanOperations.Section` of the two faces find no crossing.
 - **Faces that had to be sewn a second time,** with edges fitted closer, are the exception: `Enclose` and `Sew` then give a result only
-  where every two faces are proved not to go through one another. Faces that share an edge or a corner can still overlap right beside
-  it, by up to twice the sewing tolerance. Where there is no proof, the failure is the first sewing's, `modeling.sew-inconsistent`.
-  Parts with faces that share a curved edge lying in no plane, or with offset surfaces, always keep that refusal.
+  where every two faces are proved not to go through one another, and no face to fold or go through itself. Faces that share an edge or
+  a corner can still overlap by up to twice the sewing tolerance. Where there is no proof, the failure is the first sewing's, `modeling.sew-inconsistent`.
+  Parts with faces that share a curved edge lying in no plane, with offset surfaces, or with a surface turned round an axis from a
+  spline, always keep that refusal.
 
 ### Sewing: openings, gaps and quilts
 

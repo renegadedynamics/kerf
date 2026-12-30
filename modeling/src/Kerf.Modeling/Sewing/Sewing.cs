@@ -85,9 +85,9 @@ internal static class Sewing
                     && ResultChecks.CheckResult(shape, [.. faces.Select(f => (Shape)f)], cancellationToken: Cancellation.Current).Any(c => c.Diagnostic is { IsError: true }))
                     return false;
                 // What was refused before isn't built now with faces that go through one another where none of those checks looks: it is
-                // built only where they are proved not to (kernel decision 95356)
+                // built only where they are proved not to, and no face to fold or go through itself (kernel decision 95356)
                 Shape? whole = made switch { ModelShape model => model.Shape, Shell shell => shell, _ => null };
-                if (whole is { } all && !FacesApart.AreProved(all, tolerance, out _, out _))
+                if (whole is { } all && !(FacesApart.AreProved(all, tolerance, out _, out _) && FacesApart.AreUnfolded(all, tolerance)))
                     return false;
             }
             catch (ModelingException)

@@ -1,4 +1,4 @@
-using Kerf.Healing;
+using Kerf.Construction;
 
 namespace Kerf.Modeling;
 
@@ -9,23 +9,23 @@ namespace Kerf.Modeling;
 /// </summary>
 /// <remarks>
 /// <para>
-/// A spline surface whose weights are above zero lies in the convex hull of its poles, and so does each piece of it in that of its own.
-/// Cylinders, cones, spheres and tori are asked as the splines they exactly are. A flat face lies in the hull of its edges' poles. A
-/// surface with no exact spline isn't proved.
+/// A spline surface, one that lies in a plane too, whose weights are above zero lies in the convex hull of its poles, and so does each piece of it in that of its own.
+/// Cylinders, cones, spheres and tori are asked as the splines they exactly are. A plane's face lies in the hull of its edges' poles. A
+/// surface with no exact spline isn't proved, nor is one turned round an axis that is none of those.
 /// </para>
 /// <para>
 /// Two faces are cut into pieces until each piece of the one is told from each piece of the other in one of two ways. <b>Strictly
 /// apart:</b> some plane between their hulls leaves more room than all the tolerances of the two faces and the one they were sewn within.
 /// <b>Each on its own side of the one plane</b> chosen for the two faces, no pole further past it than the tolerance they were sewn
 /// within, and one of the two pieces wholly within a strip along the edges and round the corners that the faces share, a 64th of their size wide.
-/// So the faces may touch only in the strip and at that one plane, where neither gets past the other by more than twice the
-/// tolerance. The plane is the same for all the pieces, as two faces that cross along a cut would touch there, piece by piece, each pair at a plane
+/// So wherever the faces meet, neither gets past the other by more than twice the tolerance. That is in the strip as a rule, but the hull of a
+/// piece whose poles all lie by a bent edge can reach further from it. The plane is the same for all the pieces, as two faces that cross along a cut would touch there, piece by piece, each pair at a plane
 /// of its own, and seem clear.
 /// </para>
 /// <para>
 /// Faces that share a curved edge that lies in no plane are so never proved, nor are ones that lie on one side of the plane of the edge
-/// they share. Two flat faces aren't asked: they meet along a line, which can only end at an edge of one of them, and the section finds
-/// that. Whether a face goes through itself isn't asked. The pairs of pieces are counted, not timed: past the budget, nothing is proved.
+/// they share. Two planes' faces aren't asked: they meet along a line, which can only end at an edge of one of them, and the section finds
+/// that. Whether a face folds or goes through itself is the kernel's own proof's to say (<see cref="AreUnfolded"/>). The pairs of pieces are counted, not timed: past the budget, nothing is proved.
 /// </para>
 /// </remarks>
 internal static class FacesApart
@@ -72,6 +72,15 @@ internal static class FacesApart
         return true;
     }
 
+    /// <summary>
+    /// Whether every face of <paramref name="solid"/>, sewn within <paramref name="tolerance"/>, is proved neither to fold nor to go through itself
+    /// (kernel decision 3624), a swept one by its exact spline.
+    /// </summary>
+    internal static bool AreUnfolded(Shape solid, double tolerance) =>
+        solid.SubShapes<Face>().All(face => Hull.Of(face, tolerance) is { } hull
+            && (hull.Flat is not null
+                || (hull.Whole is SplinePiece { Surface: var spline } ? Surfaces.Folds(spline) : Surfaces.Folds(face)).TryGetValue(out var proof) && proof.Outcome == SurfaceFoldOutcome.Proved));
+
     private static bool Clear(Hull a, Hull b, double tolerance, int most, ref int used)
     {
         double gap = a.Loosest + b.Loosest;
@@ -101,6 +110,8 @@ internal static class FacesApart
         {
             if (++used > most)
                 return false;
+            if (used % 1000 == 0)
+                Cancellation.ThrowIfRequested();
             var (p, q) = pairs.Pop();
             if (Between(p, q, plane, gap))
                 continue;
@@ -318,6 +329,8 @@ internal static class FacesApart
 
     private sealed class SplinePiece(BSplineSurface s) : Piece([.. s.ControlPoints.Values.ToArray()])
     {
+        internal BSplineSurface Surface => s;
+
         protected override (Piece, Piece) Cut()
         {
             double u0 = s.UKnots[0], u1 = s.UKnots[^1], v0 = s.VKnots[0], v1 = s.VKnots[^1];
@@ -389,7 +402,8 @@ internal static class FacesApart
         internal static Hull? Of(Face face, double tolerance)
         {
             double loosest = face.SubShapes<Edge>().Select(e => e.Tolerance).Concat(face.SubShapes<Vertex>().Select(v => v.Tolerance)).Append(tolerance).Max();
-            if (face.TryGetPlane(out var plane))
+            // A plane itself, not a spline that lies in one: that can fold out past its edges, and its poles say how far
+            if (face.TryGetSurface(out var under) && Untrimmed(under) is PlaneSurface && face.TryGetPlane(out var plane))
             {
                 var poles = new List<Point3D>();
                 var n = plane.Axis.Direction;
@@ -412,30 +426,32 @@ internal static class FacesApart
             {
                 SurfaceKind.Cylinder or SurfaceKind.Cone => new RoundPiece(on, false, u.Minimum, u.Maximum, v.Minimum, v.Maximum),
                 SurfaceKind.Sphere or SurfaceKind.Torus => new RoundPiece(on, true, u.Minimum, u.Maximum, v.Minimum, v.Maximum),
-                _ => Spline(face, on, u, v),
+                _ => Spline(face, on, u, v, tolerance),
             };
             return whole is null ? null : new Hull { Face = face, Whole = whole, Loosest = loosest };
         }
 
-        // The part of the surface that the face lies on as an exact spline, or null: an offset has none, nor a sweep of a curve that has none
-        private static SplinePiece? Spline(Face face, FaceSurface on, Interval u, Interval v)
+        private static Surface Untrimmed(Surface surface)
+        {
+            while (surface is TrimmedSurface trimmed)
+                surface = trimmed.BasisSurface;
+            return surface;
+        }
+
+        // The part of the surface that the face lies on as an exact spline, or null: an offset has none, nor a sweep of a curve that has none. One
+        // turned round an axis is left out: the kernel's conversion fits it, and says nothing where that is within its tolerance
+        private static SplinePiece? Spline(Face face, FaceSurface on, Interval u, Interval v, double tolerance)
         {
             if (!face.TryGetSurface(out var surface))
                 return null;
-            while (surface is TrimmedSurface trimmed)
-                surface = trimmed.BasisSurface;
+            surface = Untrimmed(surface);
+            if (!StaysWithin(face, surface, tolerance))
+                return null;
             if (surface is BezierSurface bezier)
                 surface = new BSplineSurface(bezier.ControlPoints, [0, 1], [0, 1], [bezier.UDegree + 1, bezier.UDegree + 1], [bezier.VDegree + 1, bezier.VDegree + 1],
                                              bezier.UDegree, bezier.VDegree, weights: bezier.IsURational || bezier.IsVRational ? bezier.Weights : default);
-            else if (on.Kind is SurfaceKind.SurfaceOfExtrusion or SurfaceKind.SurfaceOfRevolution)
-            {
-                // One fitted and not exact is said so
-                var made = face.ConvertToBSpline(new BSplineConversionOptions { CheckResult = false });
-                if (!made.TryGetValue(out var converted) || !made.Diagnostics.IsEmpty || converted.Shape.SubShapes<Face>().ToList() is not [var same] || !same.TryGetSurface(out surface))
-                    return null;
-                while (surface is TrimmedSurface trimmed)
-                    surface = trimmed.BasisSurface;
-            }
+            else if (surface is ExtrusionSurface swept)
+                surface = Swept(swept, u, v);
             if (surface is not BSplineSurface spline)
                 return null;
             if (spline.IsUPeriodic)
@@ -464,14 +480,77 @@ internal static class FacesApart
             return new SplinePiece(spline);
         }
 
-        // The poles of an edge's curve, over the edge; null where it has no exact spline with weights above zero
+        // Whether the face's edges, by their curves on it, stay on the spline's own range, but for what the surface past it is within the tolerance
+        // of its end: past its knots the surface goes on (kernel decision 2683), where its poles say nothing, and the face's bounds don't tell
+        private static bool StaysWithin(Face face, Surface surface, double tolerance)
+        {
+            var all = new Interval(double.NegativeInfinity, double.PositiveInfinity);
+            var (us, vs) = surface.Bounds;
+            (us, vs) = (surface.IsUPeriodic ? all : us, surface.IsVPeriodic ? all : vs);
+            foreach (var edge in face.SubShapes<Edge>())
+            {
+                if (!edge.CurveOnFace(face).TryGetValue(out var found) || found is not { } own)
+                    return false;
+                var curve = own.Curve.ToCurve3D(new Plane3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)));
+                // The hull of a sixteenth of it at a time lies close to it
+                for (int i = 0; i < 16; i++)
+                {
+                    double from = own.Range.Minimum + own.Range.Length * i / 16, to = i == 15 ? own.Range.Maximum : own.Range.Minimum + own.Range.Length * (i + 1) / 16;
+                    if (PolesOf(curve, new Interval(from, to)) is not { } poles)
+                        return false;
+                    foreach (var p in poles)
+                    {
+                        double u = Math.Clamp(p.X, us.Minimum, us.Maximum), v = Math.Clamp(p.Y, vs.Minimum, vs.Maximum);
+                        if ((u != p.X || v != p.Y) && !(surface.Evaluate(p.X, p.Y).DistanceTo(surface.Evaluate(u, v)) <= tolerance))
+                            return false;
+                    }
+                }
+            }
+            return true;
+        }
+
+        // An extrusion over the face, by its curve's own exact spline
+        private static BSplineSurface? Swept(ExtrusionSurface swept, Interval u, Interval v)
+        {
+            var range = swept.BasisCurve.Range;
+            double near = 1e-7 * u.Length, from = Math.Max(u.Minimum, range.Minimum), to = Math.Min(u.Maximum, range.Maximum);
+            if (from > u.Minimum + near || to < u.Maximum - near || !IsExact(swept.BasisCurve)
+                || new TrimmedCurve3D(swept.BasisCurve, from, to).ToBSpline() is not { IsSuccess: true } made || !made.Diagnostics.IsEmpty || made.Value is not { IsPeriodic: false } row)
+                return null;
+            var way = swept.Direction;
+            var up = new Vector3D(way.X, way.Y, way.Z);
+            var poles = row.ControlPoints.SelectMany(p => new[] { p + up * v.Minimum, p + up * v.Maximum }).ToArray();
+            var weights = row.IsRational ? new Grid<double>(row.Weights.SelectMany(w => new[] { w, w }).ToArray(), poles.Length / 2, 2) : default;
+            return new BSplineSurface(new Grid<Point3D>(poles, poles.Length / 2, 2), [.. row.Knots], [v.Minimum, v.Maximum], [.. row.Multiplicities], [2, 2], row.Degree, 1, weights: weights);
+        }
+
+        // Whether the kernel converts a curve exactly: others it fits, and says nothing where that is within its tolerance
+        private static bool IsExact(Curve3D curve)
+        {
+            while (curve is TrimmedCurve3D trimmed)
+                curve = trimmed.BasisCurve;
+            return curve is LineCurve3D or ConicCurve3D or BezierCurve3D or BSplineCurve3D;
+        }
+
+        // The poles of an edge's curve, null where it has no exact spline with weights above zero
         internal static List<Point3D>? PolesOf(Edge edge)
         {
             if (!edge.TryGetCurve(out var curve, out var range) || curve is null)
                 return null;
-            if (edge.GeometryKind == GeometryKind.Line)
-                return [curve.Evaluate(range.Minimum), curve.Evaluate(range.Maximum)];
-            if (curve is OffsetCurve3D || new TrimmedCurve3D(curve, range.Minimum, range.Maximum).ToBSpline() is not { IsSuccess: true } made || !made.Diagnostics.IsEmpty)
+            return edge.GeometryKind == GeometryKind.Line ? [curve.Evaluate(range.Minimum), curve.Evaluate(range.Maximum)] : PolesOf(curve, range);
+        }
+
+        private static List<Point3D>? PolesOf(Curve3D curve, Interval range)
+        {
+            double from = range.Minimum, to = range.Maximum;
+            if (!curve.IsPeriodic)
+            {
+                double near = 1e-9 * Math.Max(1, range.Length);
+                (from, to) = (Math.Max(from, curve.Range.Minimum), Math.Min(to, curve.Range.Maximum));
+                if (from > range.Minimum + near || to < range.Maximum - near)
+                    return null;
+            }
+            if (!IsExact(curve) || !(to > from) || new TrimmedCurve3D(curve, from, to).ToBSpline() is not { IsSuccess: true } made || !made.Diagnostics.IsEmpty)
                 return null;
             var spline = made.Value;
             return spline.IsPeriodic || spline.IsRational && spline.Weights.Any(w => !(w > 0)) ? null : [.. spline.ControlPoints];

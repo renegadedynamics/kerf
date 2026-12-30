@@ -438,6 +438,120 @@ public class SewingPaceTests
         Assert.Equal(apart, FacesApart.AreProved(sewn, 1e-6, out _, out _));
     }
 
+    // Beside a flat face well clear of it, a swept face is proved clear only by its exact spline: an extrusion of a curve that has one, never one of
+    // an offset curve, nor a surface turned from a spline, which the kernel's conversion fits and says nothing of within its tolerance
+    [Theory]
+    [InlineData("extruded", true)]
+    [InlineData("extruded offset", false)]
+    [InlineData("turned", false)]
+    public void Only_a_sweep_with_an_exact_spline_is_proved_apart(string which, bool apart)
+    {
+        var curve = new BSplineCurve3D([P(5, 0, 0), P(8, 0, 4), P(6, 0, 8), P(9, 0, 12)], [0, 1], [4, 4], 3);
+        var up = new Direction3D(0, 1, 0);
+        Surface surface = which switch
+        {
+            "extruded" => new ExtrusionSurface(curve, up),
+            "extruded offset" => new ExtrusionSurface(new OffsetCurve3D(curve, 0.5, up), up),
+            _ => new RevolutionSurface(curve, new Axis3D(P(0, 0, 0), new Direction3D(0, 0, 1))),
+        };
+        var side = ShapeFactory.FromSurface(surface, (new Interval(0, 1), new Interval(0, 1)), checkResult: true).Value;
+        var floor = FillOutline(new Polyline([P(0, 0, -50), P(40, 0, -50), P(40, 30, -50), P(0, 30, -50)], close: true)).Value.Faces()[0];
+        var both = HealingOperations.Sew([(Shape)side, (Shape)floor], new SewOptions { Tolerance = 1e-6, CheckResult = false }).Value.Shape;
+        Assert.Equal(2, both.SubShapes<Face>().Count());
+        Assert.Equal(apart, FacesApart.AreProved(both, 1e-6, out _, out _));
+    }
+
+    // A spline in the plane z = 0 over the outline of a floor, its poles in the middle moved
+    private static Face Flat(Func<int, int, Vector3D> moved, Func<Point3D, Point3D> place)
+    {
+        const int n = 8;
+        var poles = Enumerable.Range(0, n * n).Select(k => place(P(40 * (k / n) / (n - 1.0), 30 * (k % n) / (n - 1.0), 0) + moved(k / n, k % n))).ToArray();
+        double[] knots = [0, 0.2, 0.4, 0.6, 0.8, 1];
+        int[] times = [4, 1, 1, 1, 1, 4];
+        return ShapeFactory.FromSurface(new BSplineSurface(new Grid<Point3D>(poles, n, n), knots, knots, times, times, 3, 3), (new Interval(0, 1), new Interval(0, 1)), checkResult: true).Value;
+    }
+
+    // A spline that lies in a plane can fold out past its own edges, where the hull of its edges doesn't reach: a face through that part isn't clear
+    // of it, though both are flat
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(60, false)]
+    public void A_flat_spline_is_judged_by_its_poles_and_not_by_its_edges(double much, bool apart)
+    {
+        var floor = Flat((i, j) => i is 3 or 4 && j is 2 or 3 ? new Vector3D(0, -much, 0) : default, p => p);
+        Assert.Equal(much > 0, Enumerable.Range(0, 101).Any(k => floor.ToSurface().Value.Evaluate(0.5, k / 100.0).Y < -4));
+        var wall = FillOutline(new Polyline([P(5, -3, -5), P(35, -3, -5), P(35, -3, 5), P(5, -3, 5)], close: true)).Value.Faces()[0];
+        var both = HealingOperations.Sew([(Shape)floor, (Shape)wall], new SewOptions { Tolerance = 1e-6, CheckResult = false }).Value.Shape;
+        Assert.Equal(apart, FacesApart.AreProved(both, 1e-6, out _, out _));
+    }
+
+    // The floor folded over itself in its own plane, inside its outline: nothing crosses it, and no other check looks
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(20, false)]
+    public void A_second_try_with_a_folded_face_gives_the_first_refusal(double much, bool built) => AtSizes((scale, turned) =>
+    {
+        var place = Placed(scale, turned);
+        var (walls, patch) = Roofed([2, 2, 0, 0], place);
+        return [.. walls.Take(4), Flat((i, j) => j is 3 or 4 && i is 3 or 4 ? new Vector3D(i == 3 ? much : -much, 0, 0) : default, place), patch];
+    }, built);
+
+    // A box whose floor is extruded from a spline, dipping below its sides: the second try builds it, the floor proved by its exact
+    // spline. Turned only: with the walls along the axes the kernel's section of a wall and such a floor fails, at the first try too
+    [Fact]
+    public void A_floor_extruded_from_a_spline_is_built_at_the_second_try()
+    {
+        int seconds = 0;
+        foreach (double scale in new[] { 0.5, 1, 1.5, 2, 3 })
+        {
+            var place = Placed(scale, turned: true);
+            var (walls, patch) = Roofed([2, 2, 0, 0], place);
+            BSplineCurve3D Dip(double y) => new([place(P(0, y, 0)), place(P(20, y, -6)), place(P(40, y, 0))], [0, 1], [3, 3], 2);
+            Face OnTheDip(Face wall, double y) =>
+                FillOutline(wall.Edges().Select(e => e.Center().DistanceTo(place(P(20, y, 0))) < 1e-6 ? ShapeFactory.FromCurve(Dip(y)).Value : e).ToArray()).Value.Faces()[0];
+            var way = place(P(0, 1, 0)) - place(P(0, 0, 0));
+            var floor = ShapeFactory.FromSurface(new ExtrusionSurface(Dip(0), new Direction3D(way)), (new Interval(0, 1), new Interval(0, 30 * scale)), checkResult: true).Value;
+            Assert.Equal(SurfaceKind.SurfaceOfExtrusion, floor.ToSurface().Value.Kind);
+            List<Face> faces = [OnTheDip(walls[0], 0), walls[1], OnTheDip(walls[2], 30), walls[3], floor, patch];
+            if (Refusal(faces) is null)
+                continue;
+            seconds++;
+            Assert.Null(Closed(faces).Error);
+        }
+        Assert.True(seconds > 0);
+    }
+
+    // A face that reaches past its spline's knots lies on the surface continued, where the poles say nothing: it isn't proved clear of a wall there
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(-0.2, false)]
+    public void A_face_past_its_splines_knots_is_not_proved_apart(double from, bool apart)
+    {
+        var whole = Flat((_, _) => default, p => p);
+        Assert.True(whole.TryGetSurface(out var surface));
+        var floor = ShapeFactory.FromSurface(surface, (new Interval(from, 1), new Interval(0, 1)), checkResult: false);
+        Assert.True(floor.TryGetValue(out var face) || floor.TryGetInvalid(out face));
+        Assert.Equal(from < 0, face.SubShapes<Vertex>().Any(v => v.Point.X < -4));
+        var wall = FillOutline(new Polyline([P(-3, 5, -5), P(-3, 25, -5), P(-3, 25, 5), P(-3, 5, 5)], close: true)).Value.Faces()[0];
+        var both = HealingOperations.Sew([(Shape)face, (Shape)wall], new SewOptions { Tolerance = 1e-6, CheckResult = false }).Value.Shape;
+        Assert.Equal(apart, FacesApart.AreProved(both, 1e-6, out _, out _));
+    }
+
+    // Two bent sheets close to each other all over take many pairs of pieces: a cancel is heard among them, not only between two faces
+    [Fact]
+    public void A_cancel_is_heard_inside_the_proof_of_two_faces()
+    {
+        static Face Sheet(double up) => ShapeFactory.FromSurface(new BSplineSurface(new Grid<Point3D>(Enumerable.Range(0, 16).Select(k => P(40 * (k / 4) / 3.0, 40 * (k % 4) / 3.0, up + (k / 4 is 1 or 2 && k % 4 is 1 or 2 ? 30 : 0))).ToArray(), 4, 4),
+            [0, 1], [0, 1], [4, 4], [4, 4], 3, 3), (new Interval(0, 1), new Interval(0, 1)), checkResult: true).Value;
+        var both = HealingOperations.Sew([(Shape)Sheet(0), (Shape)Sheet(0.004)], new SewOptions { Tolerance = 1e-6, CheckResult = false }).Value.Shape;
+        Assert.False(FacesApart.AreProved(both, 1e-6, out _, out int used));
+        Assert.True(used > FacesApart.Most, $"{used}");
+        using var source = new CancellationTokenSource();
+        using var inUse = Cancellation.Use(source.Token);
+        source.CancelAfter(20);
+        Assert.ThrowsAny<OperationCanceledException>(() => FacesApart.AreProved(both, 1e-6, out _, out _));
+    }
+
     [Fact]
     public void A_proof_that_runs_out_of_its_budget_leaves_the_first_refusal()
     {
