@@ -11,7 +11,8 @@
   and `asked`) (decision 95355).
 - Such a refusal can take longer than before, as the faces are sewn twice before it is given: about 1.1 to 1.7 times as long at the
   median of two sets of parts, and up to 5 times (0.5 s at most) on the small parts measured whose faces do cross. Where
-  the proof can't be settled it can take up to about 3 s more.
+  the proof can't be settled for two faces it took up to about 3 s more, and it can take longer on a part of many faces.
 - **Fixed: some boxes under many patches were refused with "the faces couldn't be checked for crossing one another"**, though their
   faces only share a straight side. The kernel's section of two faces can fail in one order and work in the other. `Enclose` now
-  tries both, and takes "no crossing" from the second only where the two faces are proved clear of each other (decision 95358).
+  tries both, and takes "no crossing" from the second only where every two faces of the solid are proved clear of each other, and
+  none to fold or go through itself (decision 95358).

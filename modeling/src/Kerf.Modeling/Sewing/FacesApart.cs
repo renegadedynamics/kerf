@@ -334,7 +334,9 @@ internal static class FacesApart
     // Some of a face's surface, by its poles
     private abstract class Piece
     {
-        private (Piece, Piece)? _halves;
+        // One object, published by one reference write, so that no reader could see one half of it written
+        private sealed record Halved(Piece One, Piece Other);
+        private Halved? _halves;
 
         internal Point3D[] Poles { get; }
         internal Point3D Low { get; }
@@ -353,7 +355,16 @@ internal static class FacesApart
         }
 
         // Cut across its longer way
-        internal (Piece, Piece) Halves() => _halves ??= Cut();
+        internal (Piece, Piece) Halves()
+        {
+            var halves = _halves;
+            if (halves is null)
+            {
+                var (one, other) = Cut();
+                _halves = halves = new Halved(one, other);
+            }
+            return (halves.One, halves.Other);
+        }
 
         internal void Forget() => _halves = null;
 

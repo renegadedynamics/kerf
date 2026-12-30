@@ -583,20 +583,22 @@ public class SewingPaceTests
         }
         static Face Fill(IEnumerable<Edge> edges) => FillOutline(edges.ToArray()).Value.Faces()[0];
         Point3D At(int i, int j) => P(x0 + i * w, j * d, h);
-        Edge X(int i, int j) => Side(At(i, j), At(i + 1, j), j % 2 == 0 ? risen.X : 0);
-        Edge Y(int i, int j) => Side(At(i, j), At(i, j + 1), (i % 2 == 1) == second ? risen.Y : 0);
-        static Face Wall(IEnumerable<Edge> top, Point3D a, Point3D b) => Fill([.. top, .. new Polyline(b, P(b.X, b.Y, 0), P(a.X, a.Y, 0), a).Edges()]);
+        // Each face's sides one after another round it: given another way round, the patch is another, and the kernel's section of it may not fail
+        double X(int j) => j % 2 == 0 ? risen.X : 0;
+        double Y(int i) => (i % 2 == 1) == second ? risen.Y : 0;
+        static Point3D Down(Point3D p) => P(p.X, p.Y, 0);
+        static Face Wall(IEnumerable<Edge> top, Point3D a, Point3D b) => Fill([.. top, Side(b, Down(b), 0), Side(Down(b), Down(a), 0), Side(Down(a), a, 0)]);
         List<Face> faces =
         [
-            Wall(Enumerable.Range(0, along).Select(i => X(i, 0)), At(0, 0), At(along, 0)),
-            Wall(Enumerable.Range(0, along).Select(i => X(i, rows)), At(0, rows), At(along, rows)),
-            Wall(Enumerable.Range(0, rows).Select(j => Y(0, j)), At(0, 0), At(0, rows)),
-            Wall(Enumerable.Range(0, rows).Select(j => Y(along, j)), At(along, 0), At(along, rows)),
-            Fill(new Polyline([P(x0, 0, 0), P(far, 0, 0), P(far, deep, 0), P(x0, deep, 0)], close: true).Edges()),
+            Wall(Enumerable.Range(0, along).Select(i => Side(At(i, 0), At(i + 1, 0), X(0))), At(0, 0), At(along, 0)),
+            Wall(Enumerable.Range(0, along).Select(i => Side(At(i, rows), At(i + 1, rows), X(rows))), At(0, rows), At(along, rows)),
+            Wall(Enumerable.Range(0, rows).Select(j => Side(At(0, j), At(0, j + 1), Y(0))), At(0, 0), At(0, rows)),
+            Wall(Enumerable.Range(0, rows).Select(j => Side(At(along, j), At(along, j + 1), Y(along))), At(along, 0), At(along, rows)),
+            Fill([Side(P(x0, 0, 0), P(far, 0, 0), 0), Side(P(far, 0, 0), P(far, deep, 0), 0), Side(P(far, deep, 0), P(x0, deep, 0), 0), Side(P(x0, deep, 0), P(x0, 0, 0), 0)]),
         ];
         for (int i = 0; i < along; i++)
             for (int j = 0; j < rows; j++)
-                faces.Add(Patch.Make((IShape[])[X(i, j), Y(i + 1, j), X(i, j + 1), Y(i, j)]).Value.Faces()[0]);
+                faces.Add(Patch.Make((IShape[])[Side(At(i, j), At(i + 1, j), X(j)), Side(At(i + 1, j), At(i + 1, j + 1), Y(i + 1)), Side(At(i + 1, j + 1), At(i, j + 1), X(j + 1)), Side(At(i, j + 1), At(i, j), Y(i))]).Value.Faces()[0]);
         return faces;
     }
 
@@ -615,11 +617,12 @@ public class SewingPaceTests
 
     // Two patches that share the straight side y = 15 of the bay from x0 on, made to cross. The rows of poles of the one beside that side are put 1.8, 3 and 1.5 over
     // the other, at its height there: 0.2 up at one end of the side and 0.2 down at the other (tilted), or the nearest row up and the next two down; and then all raised
-    private static (List<Face> Faces, Face Still, Face Pushed) Crossed(int along, double x0, bool second, bool nearer, bool tilted, double raised)
+    private static (List<Face> Faces, Face Still, Face Pushed) Crossed(int along, double x0, bool second, bool nearer, bool tilted, double raised, int bay = 0)
     {
         var faces = Bays(2, along, x0, 20, 15, (1.5, 1), second);
-        int which = 5 + (nearer ? 0 : 1);
-        var still = faces[nearer ? 6 : 5];
+        int which = 5 + 2 * bay + (nearer ? 0 : 1);
+        var still = faces[5 + 2 * bay + (nearer ? 1 : 0)];
+        x0 += 20 * bay;
         var s = Spline(faces[which]);
         var poles = s.ControlPoints;
         int m = poles.RowCount, n = poles.ColumnCount, way = nearer ? 1 : -1;
@@ -712,6 +715,19 @@ public class SewingPaceTests
         Assert.False(FacesApart.AreProved(still, pushed, 1e-6));
         Assert.False(FacesApart.AreProved(pushed, still, 1e-6));
         Assert.Equal("modeling." + code, Closed(faces).Error!.Code.Value);
+    }
+
+    // Of four patches, two have a section that fails as given and works the other way round, and the other two cross where the section finds only the side they share.
+    // A part refused before isn't built with that crossing unseen: the whole of it must be proved clear (decision 95358)
+    [Theory]
+    [InlineData(2, 620, true, 1, true, -0.02, 0.0022)]
+    [InlineData(2, 600, false, 0, true, -0.006642268045, 1e-4)]
+    public void A_part_whose_section_worked_only_turned_round_is_refused_for_any_two_faces_not_proved_clear(int along, double x0, bool second, int bay, bool tilted, double raised, double deep)
+    {
+        var (faces, still, pushed) = Crossed(along, x0, second, false, tilted, raised, bay);
+        Assert.InRange(Depth(still, pushed), 0.9 * deep, 1.2 * deep);
+        Assert.Equal("modeling.enclose-invalid", Closed(faces).Error!.Code.Value);
+        Assert.True(Closed(Bays(2, along, x0, 20, 15, (1.5, 1), second)).IsSuccess);
     }
 
     // Each of the three limits refuses when it is used up, and the part's grows with its faces: eight bays need more in all than any one limit for two faces

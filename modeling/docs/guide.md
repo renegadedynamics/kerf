@@ -1002,7 +1002,7 @@ Result<Patch> dome = Patch.Make([rim2], new PatchOptions { TangentTo = [side] })
   cross one another, `modeling.enclose-self-intersects`, the two faces its shapes; a solid with no volume,
   `modeling.enclose-no-volume`; a face given twice, and anything else that doesn't make one valid solid,
   `modeling.enclose-invalid`, with the reason. A closed surface of one face, a sphere or a torus, encloses its solid too.
-- **Faces that cross slightly can go unsaid** by `Enclose` and `Sew`, where the crossing lies wholly inside two faces and touches no
+- **Faces that cross can go unsaid** by `Enclose` and `Sew`, where the crossing lies wholly inside two faces and touches no
   edge of either: two arched patches whose middles go past each other, or a bump in a floor that goes out through a wall. The depth
   missed grows with the part. Measured at the default tolerance:
 
@@ -1010,9 +1010,10 @@ Result<Patch> dome = Patch.Make([rim2], new PatchOptions { TangentTo = [side] })
   |---|---|---|
   | 40 × 30, 9 high, between two arched patches | 0.010 mm | 0.011 mm³ of 3566.67 |
   | 400 × 300 × 100, its floor through a wall | 0.307 mm | 1.9 mm³ of 12,960,204 |
+  | 60 × 45 × 15, a floor of one patch run on past its spline's knots, through a wall | 2 mm | not measured |
 
-  Neither says that it crosses. There may be `modeling.sew-tolerance-raised`, which speaks of the edges and not of a crossing: 0.13.1
-  gave it on every such part we tried, and 0.14.0 gives no warning at all on some, the first of these two among them. To look for it:
+  None says that it crosses. There may be `modeling.sew-tolerance-raised`, which speaks of the edges and not of a crossing: 0.13.1
+  gave it on every such part we tried, and 0.14.0 gives no warning at all on some, the first of these among them. To look for it:
   - **First, `Section` of the part by a plane through the place where the faces come nearest.** On these parts it gave two faces where
     the part is in one piece there, and one face on the same parts held a little clear. A plane beside the crossing shows nothing.
   - **The distance between the two faces** (`a.Distance(b)`), if they share no edge or corner: 0, but for rounding, where they touch or
