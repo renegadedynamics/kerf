@@ -138,6 +138,33 @@ public sealed record SewOptions
 
     /// <summary>Allow edges shared by more than two faces.</summary>
     public bool NonManifold { get; init; }
+
+    /// <summary>
+    /// Fit an edge again, closer, where the sewing's own fit left it further from its faces than <see cref="Tolerance"/>:
+    /// false by default, as in OCCT.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Of two edges sewn into one, the sewing keeps one's curve and fits the other's curve on its face to it within 1e-5,
+    /// whatever <see cref="Tolerance"/> is. That fit is exact where the two run alike. Where they run along one curve at
+    /// different paces, as an arc and a rational B-spline of the same arc do, the edge can state up to 1e-5 though the edges
+    /// given meet exactly. With this on, such an edge is fitted closer, on either of the two edges' curves.
+    /// </para>
+    /// <para>
+    /// It helps where a sewn edge's tolerance came out above <see cref="Tolerance"/> and the edges sewn into it lie within
+    /// that of each other. It can't bring edges together that truly lie apart: they come out as without it. The closer curve
+    /// has more spans, and sewing can take several times as long, so sew without it first.
+    /// </para>
+    /// <para>
+    /// Only the edge is brought within <see cref="Tolerance"/>. The vertices at its ends keep the tolerance the first fit gave
+    /// them, which can be past it, up to 1.1e-5, with no diagnostic: so can a vertex sewn without this.
+    /// </para>
+    /// <para>
+    /// Sewing looks for no crossings between faces, with this or without it. Faces it now sews may still cross, and a crossing
+    /// that lies wholly inside two faces, touching no edge of either, can be missed by the checks that look for them too.
+    /// </para>
+    /// </remarks>
+    public bool RefitEdges { get; init; }
 }
 
 /// <summary>How faces and edges on the same surface or curve are merged (OCCT's <c>ShapeUpgrade_UnifySameDomain</c>).</summary>

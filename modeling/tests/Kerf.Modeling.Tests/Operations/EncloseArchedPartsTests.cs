@@ -11,7 +11,7 @@ namespace Kerf.Modeling.Tests.Operations;
 public class EncloseArchedPartsTests
 {
     // A housing 40 x 60 x 19 whose walls next to the origin are arched 2 and 3, hollowed from below 1.5 from its walls and its top corners
-    [Fact(Skip = "Open: modeling.sew-inconsistent where a patch's arc sides meet; lane patch-seam")]
+    [Fact]
     public void An_arched_housing_encloses_with_its_patched_lid()
     {
         const double w = 40, d = 60, h = 19, t = 1.5;
@@ -33,7 +33,7 @@ public class EncloseArchedPartsTests
     }
 
     // A sixty-degree sector of a ring 7 thick and 28 high, its outside of radius 34 bowed out by 1.4: the outside taken off and patched
-    [Fact(Skip = "Open: modeling.sew-inconsistent where a patch's arc sides meet; lane patch-seam")]
+    [Fact]
     public void A_bowed_rings_sector_encloses_with_its_outside_patched()
     {
         const double R = 34, h = 28, bow = 1.4, t = 7;

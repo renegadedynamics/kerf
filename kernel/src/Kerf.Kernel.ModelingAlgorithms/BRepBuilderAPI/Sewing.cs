@@ -83,6 +83,21 @@ internal class Sewing : Transient
     private double _maxTolerance;
     private readonly HashSet<Shape> _mergedEdges = new(ShapeHasher.Instance);
 
+    // Kerf (decision 95351): whether an edge past the tolerance asked only by the fit is fitted again, closer (CloserFit).
+    // Off unless a caller asks (SewOptions.RefitEdges), as Kerf.Modeling does to sew a second time
+    internal bool RefitEdges { get; init; }
+
+    // The tolerance the next edge's curves on its faces are fitted to: BRepLib's own 1e-5, as in OCCT, but for the closer fit
+    private double _fitTolerance = CoarseFit;
+    private const double CoarseFit = 1.0e-5;
+
+    // The margin Kerf.Modeling's sewing states an edge's distance with (decision 3713): past the tolerance over this, an
+    // edge the kernel takes would be refused there
+    private const double StatedMargin = 1.1;
+
+    // The tolerance asked, or the least an edge states (Precision.Confusion) where less is asked
+    private double Asked => Max(_tolerance, global::Kerf.Engine.Foundation.Precision.Confusion());
+
     // Kerf: the working overlay of the last Perform (unit 10H4; decision 583), finished; null when sewing ran in place
     // (inside another operation's overlay) or before Perform. The answers map what sewing worked with through it.
     private WorkingOverlay? _overlay;
@@ -436,7 +451,7 @@ internal class Sewing : Transient
     {
         try
         {
-            BrepLibrary.SameParameter(edge);
+            BrepLibrary.SameParameter(edge, _fitTolerance);
         }
         catch (Exception caught) when (Refusal.IsFailure(caught))
         {
@@ -1251,12 +1266,204 @@ internal class Sewing : Transient
             }
         }
 
+        if (RefitEdges && firstCall && !edge.IsDefault && !(tolReached <= Max(_tolerance / StatedMargin, global::Kerf.Engine.Foundation.Precision.Confusion())))
+        {
+            Edge closer = CloserFit(edge, edgeFirst, edgeLast, listFacesFirst, listFacesLast, secForward, ref whichSec);
+            if (!closer.IsDefault)
+            {
+                // Its ends keep the reach that the looser fit's distance gave them, with the margin above: a section of the two
+                // faces runs that far from them where its own curve is a fit, and can't raise the vertices of faces given to it
+                if (Tool.SameParameter(edge))
+                {
+                    double reach = StatedMargin * Min(Tool.Tolerance(edge), CoarseFit);
+                    for (var end = new global::Kerf.Engine.Topology.Iterator(closer); end.More(); end.Next())
+                    {
+                        if (end.Value().TShape() is BrepTVertex)
+                        {
+                            builder.UpdateVertex(ShapeCasts.Vertex(end.Value()), reach);
+                        }
+                    }
+                }
+                edge = closer;
+            }
+        }
+
         double tolEdge1 = Tool.Tolerance(edge);
         if (tolEdge1 > MaxTolerance())
         {
             edge.Nullify();
         }
         return edge;
+    }
+
+    //=================================================================================================
+
+    /// <summary>
+    /// Kerf (decision 95351): the two sections merged again, on one and then on the other, with the curve on the other's face
+    /// fitted within a tenth of the tolerance asked (1e-9 to 1e-7), or a hundredth, and not OCCT's 1e-5: for an edge that lies
+    /// further from its faces than the tolerance asked allows only because of that fit. A null edge where the two sections
+    /// themselves are further apart than that tolerance, or where no fit comes within it with the curve still on the edge it
+    /// was given for: the edge is then left as it was.
+    /// </summary>
+    private Edge CloserFit(in Edge made,
+                           in Edge edgeFirst,
+                           in Edge edgeLast,
+                           NCollection_List<Shape> listFacesFirst,
+                           NCollection_List<Shape> listFacesLast,
+                           bool secForward,
+                           ref int whichSec)
+    {
+        if (LieApart(edgeFirst, edgeLast, secForward))
+        {
+            return new Edge();
+        }
+        Edge best = new();
+        int bestSec = whichSec;
+        double closest = Tool.SameParameter(made) ? Min(Asked, Tool.Tolerance(made)) : Asked, nearest = double.PositiveInfinity;
+        double enough = Max(_tolerance / StatedMargin, global::Kerf.Engine.Foundation.Precision.Confusion());
+        double close = Math.Clamp(0.1 * _tolerance, 1.0e-9, 1.0e-7);
+        // The vertices stay as the looser fits left them: a fit not kept must raise nothing, and lowering them further could
+        // leave ends bare where the edges sewn don't quite meet at a corner
+        var had = new List<(BrepTVertex Vertex, double Tolerance)>();
+        foreach (Edge one in (Edge[])[made, edgeFirst, edgeLast])
+        {
+            for (var inside = new global::Kerf.Engine.Topology.Iterator(one); inside.More(); inside.Next())
+            {
+                if (inside.Value().TShape() is BrepTVertex vertex)
+                {
+                    had.Add((vertex, vertex.Tolerance()));
+                }
+            }
+        }
+        try
+        {
+            // On each section, then on each ten times closer: what an edge states is measured on the edge made, on every knot
+            // span (decision 3633), and a fit can end above what it was asked. The first within the tolerance over the margin
+            // will do; and where neither came within a fit's own distance of the tolerance, a closer one wouldn't either
+            for (int attempt = 0; attempt < 4 && !(closest <= enough && !best.IsDefault); attempt++)
+            {
+                if (attempt == 2 && nearest > Asked + close)
+                {
+                    break;
+                }
+                _fitTolerance = attempt < 2 ? close : Max(0.1 * close, 1.0e-9);
+                // The call takes the section that it isn't told
+                int which = attempt % 2 == 0 ? 3 - whichSec : whichSec;
+                Edge fitted = SameParameterEdge(edgeFirst, edgeLast, listFacesFirst, listFacesLast, secForward, ref which, false);
+                if (!fitted.IsDefault && Tool.SameParameter(fitted))
+                {
+                    nearest = Min(nearest, Tool.Tolerance(fitted));
+                }
+                if (!fitted.IsDefault && Tool.SameParameter(fitted) && Tool.Tolerance(fitted) is var states
+                    && (best.IsDefault ? states <= closest : states < closest)
+                    && KeepsBoundary(fitted, which == 1 ? edgeLast : edgeFirst, which == 1 ? listFacesLast : listFacesFirst, secForward))
+                {
+                    (best, bestSec, closest) = (fitted, which, states);
+                }
+            }
+        }
+        finally
+        {
+            _fitTolerance = CoarseFit;
+            foreach (var (vertex, tolerance) in had)
+            {
+                if (vertex.Tolerance() > tolerance)
+                {
+                    vertex.Tolerance(tolerance);
+                }
+            }
+        }
+        whichSec = bestSec;
+        return best;
+    }
+
+    // Kerf (decision 95351): whether the two sections themselves lie further apart than the tolerance, whatever pace either
+    // runs at. Then no pace makes them fit. The fitted curves can't be asked: a loose fit moves the curve sideways too
+    private bool LieApart(in Edge edgeFirst, in Edge edgeLast, bool secForward)
+    {
+        try
+        {
+            Curve3D? one = Tool.Curve(edgeFirst, out double first1, out double last1);
+            Curve3D? other = Tool.Curve(edgeLast, out double first2, out double last2);
+            return one is null || other is null
+                   || !LiesAlong(new CurveAdaptor(one, first1, last1), first1, last1, new CurveAdaptor(other, first2, last2), first2, last2, secForward, Asked, 22);
+        }
+        catch (Exception caught) when (Refusal.IsFailure(caught))
+        {
+            return true;
+        }
+    }
+
+    // Kerf (decision 95351): whether the fitted edge's curve on each face of the section fitted to the other still runs along
+    // the curve that section had there. Where the sections lie a little apart, a fit can come nearer the edge kept by leaving
+    // the face's own boundary, and what the edge states would then hide part of the gap
+    private static bool KeepsBoundary(in Edge fitted, in Edge given, NCollection_List<Shape> faces, bool secForward)
+    {
+        try
+        {
+            Tool.Range(fitted, out double first, out double last);
+            for (var each = new NCollection_List<Shape>.Iterator(faces); each.More(); each.Next())
+            {
+                Face face = ShapeCasts.Face(each.Value());
+                Curve2D? curve = Tool.CurveOnSurface(fitted, face, out _, out _);
+                if (curve is null || Tool.CurveOnSurface(given, face, out double from, out double to) is null)
+                {
+                    continue;
+                }
+                int samples = Math.Clamp(4 * (curve is BSplineCurve2D spline ? spline.KnotCount : 1), 22, 400);
+                if (!LiesAlong(new global::Kerf.Engine.Topology.Adaptors.EdgeCurveAdaptor(fitted, face), first, last, new global::Kerf.Engine.Topology.Adaptors.EdgeCurveAdaptor(given, face), from, to, secForward,
+                               global::Kerf.Engine.Foundation.Precision.Confusion(), samples))
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+        catch (Exception caught) when (Refusal.IsFailure(caught))
+        {
+            return false;
+        }
+    }
+
+    // Kerf (decision 95351): whether even points of one curve all lie within a distance of another, run the same way or against it
+    private static bool LiesAlong(CurveAdaptorBase one,
+                                  double first1,
+                                  double last1,
+                                  CurveAdaptorBase other,
+                                  double first2,
+                                  double last2,
+                                  bool sameWay,
+                                  double within,
+                                  int samples)
+    {
+        if (!(last1 > first1) || !(last2 > first2))
+        {
+            return false;
+        }
+        var projector = new LocateExtPC();
+        projector.Initialize(other, first2, last2, global::Kerf.Engine.Foundation.Precision.PConfusion());
+        for (int i = 1; i < samples; i++)
+        {
+            double part = (double)i / samples;
+            Point3D point = one.Value(first1 + part * (last1 - first1));
+            projector.Perform(point, first2 + (sameWay ? part : 1.0 - part) * (last2 - first2));
+            if (projector.IsDone && projector.SquareDistance() <= within * within)
+            {
+                continue;
+            }
+            // The search near the same part of the way may have missed the nearest point: the whole curve, then
+            var everywhere = new CurvePointExtrema(point, other, first2, last2, global::Kerf.Engine.Foundation.Precision.PConfusion());
+            double least = Min(point.DistanceSquaredTo(other.Value(first2)), point.DistanceSquaredTo(other.Value(last2)));
+            for (int k = 1; everywhere.IsDone && k <= everywhere.ExtCount; k++)
+            {
+                least = Min(least, point.DistanceSquaredTo(everywhere.Point(k).Value()));
+            }
+            if (!(least <= within * within))
+            {
+                return false;
+            }
+        }
+        return true;
     }
 
     //=================================================================================================

@@ -111,6 +111,33 @@ public class HealingTests
         Assert.Equal(6000, Math.Abs(solid.Value.Shape.IntegrateVolume().Value), 1e-6);
     }
 
+    // Two flat faces side by side along one quarter circle, a rational B-spline on each, run at another pace on one of them
+    [Theory]
+    [InlineData(1.5)]
+    [InlineData(3)]
+    public void An_edge_sewn_from_two_run_at_other_paces_is_fitted_closer_where_asked(double pace)
+    {
+        static Edge Arc(double c) => ShapeFactory.FromCurve(new BSplineCurve3D([new(10, 0, 0), new(10, 10, 0), new(0, 10, 0)], [0, 1], [3, 3], 2, false,
+                                                                               [1, Math.Sqrt(0.5) * c, c * c])).Value;
+        static Edge Line(double x0, double y0, double x1, double y1) => ShapeFactory.Line(new Point3D(x0, y0, 0), new Point3D(x1, y1, 0)).Value;
+        Face inside = Face.FromWire(Wire.FromEdges([Arc(1), Line(0, 10, 0, 0), Line(0, 0, 10, 0)]).Value).Value;
+        Face outside = Face.FromWire(Wire.FromEdges([Arc(pace), Line(0, 10, 0, 20), Line(0, 20, 20, 20), Line(20, 20, 20, 0), Line(20, 0, 10, 0)]).Value).Value;
+        (double Edge, double Vertex, double Area) Sewn(SewOptions options)
+        {
+            Shape sewn = HealingOperations.Sew([inside, outside], options).Value.Shape;
+            Assert.Equal(7, sewn.AllEdges().Length);
+            return (sewn.AllEdges().Max(e => e.Tolerance), sewn.AllVertices().Max(v => v.Tolerance), sewn.IntegrateArea().Value);
+        }
+        var options = new SewOptions { Tolerance = 1e-6 };
+        Assert.False(options.RefitEdges);
+        var loose = Sewn(options);
+        var close = Sewn(options with { RefitEdges = true });
+        Assert.InRange(loose.Edge, 1.01e-6, 1.01e-5);
+        Assert.InRange(close.Edge, 0, 1e-6);
+        Assert.InRange(close.Vertex, 0, 1.2e-5);
+        Assert.Equal(400, close.Area, 1e-4);
+    }
+
     [Fact]
     public void An_open_shell_makes_no_solid()
     {
