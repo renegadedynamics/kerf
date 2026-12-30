@@ -45,7 +45,7 @@ namespace Kerf.Engine.Classification;
 /// </para>
 /// <para>A working object, made once for a face by its classifier's explorer and kept with it; it only reads the face.</para>
 /// </remarks>
-internal sealed class SweptProof
+internal sealed class SweptProof : ILineProof
 {
     // A Bézier arc of the swept curve, its poles (x·w, y·w, z·w, w for each) in the sweep's frame (revolution: the axis along
     // z; extrusion: the direction along z), over [From, To] of the curve's parameter. Each pole's coordinates are within Error

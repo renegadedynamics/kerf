@@ -861,7 +861,7 @@ internal class SClassifier
         }
 
         // Kerf (decision 78002): then the faces on swept surfaces, along their curves, and those nothing proves
-        foreach ((Face face, SweptProof? proof) in solidExplorer.OtherFaces())
+        foreach ((Face face, ILineProof? proof) in solidExplorer.OtherFaces())
         {
             if (!solidExplorer.MayReachBetween(face, l, from, reach))
             {
