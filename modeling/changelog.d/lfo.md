@@ -18,8 +18,8 @@
 - **`OffsetFaces` and `Draft` warn where the result is what was asked for and may not be what was meant** (kernel decision 88309):
   `offset.through-wall` where a face goes right through its own wall and opens the pocket behind it, `offset.cut-level` where the
   faces go past the top of a rib or step that wasn't picked and cut it level. `Draft` also warns with `offset.left-hanging` where a
-  face goes in under a step or pad that wasn't picked and leaves it hanging over a new underside (kernel decision 88302); pick its
-  faces too, or draft less far.
+  face goes in past a step or pad that wasn't picked and leaves it hanging out past the face (kernel decision 88302); pick its
+  faces too, or draft less far. And with `offset.face-gone` where the faces beside a drafted one now run over the whole of it.
 - **A cone's `Draft` about a neutral plane beyond the cone's apex is refused** (`modeling.draft-failed`; kernel decision 88302): take a
   plane that crosses the cone on the face's own side of the apex.
 - **`Draft` of a round side past its point is refused** (`modeling.draft-failed`; kernel decision 88302): a slim pin drafted so far that it

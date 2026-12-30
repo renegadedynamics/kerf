@@ -53,9 +53,10 @@ internal static class MovedThrough
     /// <param name="Stopped">Whether it was given up for the work it took, and nothing is known of whether it could be made.</param>
     /// <param name="Opened">The picked faces that went right through the wall they stood on, and the faces not picked that were cut level, each with a place where (decision 88309).</param>
     /// <param name="Hung">The faces beside the picked ones in whose plane something was left hanging over a new underside, each with a place where (decision 88302).</param>
+    /// <param name="Gone">The picked faces with no part left in the result, each with a place where it was.</param>
     /// <param name="Unruly">Whether a solid was made and isn't what the rule gives (decision 88309): the reason then says what the move would do.</param>
     internal readonly record struct Outcome(Solid? Solid, History? History, string? Why, Shape Divided = default, bool Stopped = false, bool Unruly = false, List<(Face Face, Point3D At)>? Opened = null,
-                                            List<(Face Face, Point3D At)>? Hung = null)
+                                            List<(Face Face, Point3D At)>? Hung = null, List<(Face Face, Point3D At)>? Gone = null)
     {
         public static implicit operator Outcome(string why) => new(null, null, why);
     }
@@ -1173,7 +1174,21 @@ internal static class MovedThrough
                         same ??= [.. before.Where(b => !picked.Contains(b.Face) && Basis(Tool.Surface(b.Face)) is { } its && its.GetType() == own.GetType() && SameSurface(own, its)).Select(static b => b.Face)];
                         // (only a face that goes on out past the old surface is the side of something that stays)
                         longer ??= [.. same.Where(n => n.AllEdges().Where(static e => !e.IsDegenerate).SelectMany(Spaced).Concat(spots.PointsOf(n)).Concat(Beside(n, faces)).Any(q => Off(q) < -2 * Tolerances.Linear))];
-                        if (longer.Any(n => Outward(n, p) is { } its && its.Dot(side) > 0.5 && Longer(n, p) && (!Torn(n) || Open(n, p, side))) || Straight(p))
+                        // (of the pieces apart from the solid's own face, whether they are come to: what costs most last)
+                        List<Face> apart = [];
+                        if (longer.Any(n =>
+                            {
+                                if (!(Outward(n, p) is { } its && its.Dot(side) > 0.5 && Longer(n, p)))
+                                {
+                                    return false;
+                                }
+                                if (Torn(n))
+                                {
+                                    apart.Add(n);
+                                    return false;
+                                }
+                                return true;
+                            }) || Straight(p) || apart.Exists(n => Open(n, p, side)))
                         {
                             continue;
                         }
@@ -1190,11 +1205,11 @@ internal static class MovedThrough
                         // (a piece of the result's face with none of the solid's own in it)
                         bool Torn(Face n)
                         {
-                            if (!torn.TryGetValue(n, out bool apart))
+                            if (!torn.TryGetValue(n, out bool loose))
                             {
-                                torn.Add(n, apart = own is PlaneSurface && !spots.PointsOf(n).Any(q => LooseFaces.IsOn(face, q, on) == true));
+                                torn.Add(n, loose = own is PlaneSurface && !spots.PointsOf(n).Any(q => LooseFaces.IsOn(face, q, on) == true));
                             }
-                            return apart;
+                            return loose;
                         }
                         return hangs ? $"what stands beside the moved faces by {LocalFrame.Said(p, "G6")} could be cut off with them as well as left hanging over them"
                             : $"the moved faces would leave {(adds ? "a hollow" : "something standing")} by {LocalFrame.Said(p, "G6")} whose side carries on no face of the solid";
@@ -1303,7 +1318,9 @@ internal static class MovedThrough
                 foreach (Bound edge in known.Edges.Where(static e => e.Moves && e.Side is not null))
                 {
                     double first = edge.Curve.FirstParameter(), last = edge.Curve.LastParameter();
-                    List<(Bound Of, (double U, double V)[] Line)> ends = Ends(edge);
+                    // (only where the faces take away: one moved outwards may well go out over the corner of what is under it. The end of a rib that
+                    // stands on a block no longer than it, the rib's side drafted out past the block's own side: refused, and right in 0.13.1, review 6)
+                    List<(Bound Of, (double U, double V)[] Line)> ends = filling ? [] : Ends(edge);
                     // (from places along the edge, none of them its very end: from there every line is along the next edge)
                     foreach (double t in new[] { 0.5, 0.25, 0.75, 0.03, 0.97 }.Select(part => first + (last - first) * part).Prepend(Math.Clamp(Nearest(edge.Curve, p), first + (last - first) * 0.03, last - (last - first) * 0.03)))
                     {
@@ -1421,10 +1438,13 @@ internal static class MovedThrough
         // Whether a place on a flat face made longer, in a piece of it apart from the face the solid had, is come to from an edge the face has with
         // a picked face with nothing of the result in the way, just off the face. A pocket's ceiling that comes to a round side short of the
         // pocket's own wall has no corner with that wall, so nothing told that it ends there: carried on past it, it cut the top of a hole
-        // beside the pocket off flat, 0.042 of 12734, valid and with nothing said (review 6)
+        // beside the pocket off flat, 0.042 of 12734, valid and with nothing said (review 6). Where all that's in the way stood there before (a post
+        // in a slot whose wall is made longer past it, `near nb` 403.1 and `near` 91.8) the face does go on behind it; what the move added tells
+        // that the face ends there
         bool Open(Face face, Point3D p, Vector3D side)
         {
             const int parts = 24;
+            bool added = false;
             foreach (Edge edge in neighbours.Edges(face).Where(e => !e.IsDegenerate && neighbours.Faces(e).Any(f => picked.Contains(f))))
             {
                 var curve = new EdgeCurveAdaptor(edge);
@@ -1432,13 +1452,24 @@ internal static class MovedThrough
                 foreach (double t in new[] { 0.5, 0.25, 0.75, 0.03, 0.97 }.Select(part => first + (last - first) * part).Prepend(Math.Clamp(Nearest(curve, p), first + (last - first) * 0.03, last - (last - first) * 0.03)))
                 {
                     Vector3D way = new(p, curve.Value(t));
-                    if (Enumerable.Range(1, parts - 1).All(k => KeptClassifiers.Decided(made, p + way * ((double)k / parts) + side * (2 * off), Tolerances.Linear) != Containment.In))
+                    bool clear = true;
+                    // (no further along a line than it takes to tell: a draft's check has little work to spend)
+                    for (int k = 1; k < parts && (clear || !added); k++)
+                    {
+                        Point3D q = p + way * ((double)k / parts) + side * (2 * off);
+                        if (KeptClassifiers.Decided(made, q, Tolerances.Linear) == Containment.In)
+                        {
+                            clear = false;
+                            added = added || KeptClassifiers.Decided(solid, q, Tolerances.Linear) != Containment.In;
+                        }
+                    }
+                    if (clear)
                     {
                         return true;
                     }
                 }
             }
-            return false;
+            return !added;
         }
 
         // Whether the straight line between two places on a flat face crosses an edge of it, in short straight pieces
@@ -1956,6 +1987,7 @@ internal static class MovedThrough
             }
         }
         var there = new List<Shape>[moved.Count];
+        var gone = new List<(Face Face, Point3D At)>();
         for (int i = 0; i < moved.Count; i++)
         {
             there[i] = [];
@@ -2014,6 +2046,10 @@ internal static class MovedThrough
                 if (images[k].Count == 0)
                 {
                     history.Remove(faces[k]);
+                    if (PointOf(faces[k]) is { } was)
+                    {
+                        gone.Add((faces[k], was));
+                    }
                     continue;
                 }
                 history.ReplaceModified(faces[k], images[k][0]);
@@ -2024,7 +2060,7 @@ internal static class MovedThrough
             }
         }
         Corners(solid, solids[0], moved.SelectMany(static m => m.Faces), history);
-        return new Outcome(solids[0], history, null, made);
+        return new Outcome(solids[0], history, null, made) { Gone = gone };
     }
 
     // Where the moved faces' corners went: to the one corner of the result where the same faces meet, told from the faces' own history. The

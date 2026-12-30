@@ -77,7 +77,7 @@ public class FacesThroughReferenceRowsTests
         Assert.Equal(30 * (40 * 18 - 162 * tan) + 38 * 2 * 30, Volume(made.Value.Shape), 6);
         Diagnostic said = Assert.Single(made.Diagnostics);
         Assert.Equal(OffsetDiagnostics.LeftHanging, said.Code);
-        Assert.Contains("left it hanging over a new underside", said.Message, StringComparison.Ordinal);
+        Assert.Contains("left it hanging out past the face", said.Message, StringComparison.Ordinal);
         // (both pieces of the advice work here, in the two tests below, and on `ends` 108 and 374: with the riser picked too 22479.699 and
         // 23438.650, with 6.23 and 3.31 degrees 23301.158 and 23588.372, each the volume built anew, valid, and nothing said)
         Assert.Contains("pick its faces too, or draft less far", said.Message, StringComparison.Ordinal);
@@ -152,5 +152,45 @@ public class FacesThroughReferenceRowsTests
         Assert.True(made.Value.Shape.Validate().IsValid);
         double whole = Volume(Pinned(chamfered: false)), end = Chamfer - Height + By * Math.Sqrt(2);
         Assert.Equal(whole + Math.PI * Pin * Pin * (end - End), Volume(made.Value.Shape), 5);
+    }
+
+    // All that lies on the side of the plane through a point that its normal points to, as a slab 300 by 300 and 200 thick
+    private static Shape Beyond(Point3D on, Vector3D normal)
+    {
+        Frame3D frame = new(on, new Direction3D(normal.Normalized()));
+        Point3D corner = frame.Origin - new Vector3D(frame.XDirection) * 150 - new Vector3D(frame.YDirection) * 150;
+        return Solid.Box(300, 300, 200, new Frame3D(corner, frame.ZDirection, frame.XDirection)).Value.Shape;
+    }
+
+    // A notch in the top of the side at x = 20, at its corner with y = -15: all that lies above the plane -x + y + z = -25.5 and above
+    // -y + z = 21.5, as far back as x = 18. On the side it is a V with its foot at y = -13.5, z = 8, one arm reaching y = -15 at z = 9.5 and the
+    // other the top at y = -11.5. The first plane rises going outward, one for one, and passes the top's level 0.5 outside the side
+    private static Shape Notch() =>
+        BooleanOperations.Intersect([BooleanOperations.Intersect([Beyond(new Point3D(20, -15, 9.5), new Vector3D(-1, 1, 1))], [Beyond(new Point3D(20, -13.5, 8), new Vector3D(0, -1, 1))]).Value.Shape],
+            [Box(18, -40, -40, 80, 40, 40)]).Value.Shape;
+
+    // The notched side drafted outward 20 degrees about z = 0, so that its top comes to x = 20 + 10 tan 20 = 23.64. The notch's rising face is
+    // carried on with it past the level of the block's top, and the result keeps a fin under that face and above z = 10, up to z = 14.94, though the
+    // top is itself a face beside the drafted one and is carried on everywhere else. The solid needs nothing it doesn't show to be right here: the
+    // block built anew with the leaning side, less the same notch, is 23984.609; Kerf gives 23992.719, valid, with nothing said, and so does 0.13.1.
+    // (Row edge 244 of the first attacker's sweep: 23896.028 for 23892.844, standing 2.37 above the top; 0.13.1 the same to six places.)
+    // The cure is probably to end the notch's face at the top's plane; failing that, to refuse a new piece that lies beyond the plane of a flat face
+    // of the solid beside the drafted one.
+    [Fact(Skip = "Known fault, the same in 0.13.1, for 0.15.0: a notch's face carried on past the plane of the top leaves a fin above it (edge 244: 23896.028 for 23892.844)")]
+    public void A_notch_whose_face_rises_past_the_top_as_the_side_is_drafted_out_leaves_nothing_above_the_top()
+    {
+        Shape part = One(Box(-20, -15, -10, 20, 15, 10).Cut(Notch()).Value.Shape);
+        Face[] side = [.. At(part, static p => p.X - 20)];
+        Assert.Single(side);
+        Result<ShapeWithHistory<Shape>> made = part.Draft(side, Direction3D.UnitZ, Angle.FromDegrees(-20), new Plane3D(new Point3D(0, 0, 0), Direction3D.UnitZ));
+        Assert.True(made.IsSuccess, made.IsFailure ? made.Error!.Message : "");
+        Assert.True(made.Value.Shape.Validate().IsValid);
+        double tan = Math.Tan(20 * Math.PI / 180);
+        Shape leaning = Face.FromWire(Wire.Polygon([new Point3D(-20, -15, -10), new Point3D(20 - 10 * tan, -15, -10), new Point3D(20 + 10 * tan, -15, 10), new Point3D(-20, -15, 10)], closed: true).Value).Value
+            .Extrude(new Vector3D(0, 30, 0)).Value.Shape;
+        double anew = Volume(leaning.Cut(Notch()).Value.Shape);
+        Assert.Equal(23984.609, anew, 3);
+        Assert.True(made.Value.Shape.Bounds(optimal: true).Value.Maximum.Z < 10 + 1e-6, "the result stands above the block's top");
+        Assert.Equal(anew, Volume(made.Value.Shape), 6);
     }
 }

@@ -3196,6 +3196,7 @@ public static class Kerf.Offsets.OffsetDiagnostics
   public static DiagnosticCode ConeApex { get; }
   public static DiagnosticCode CrossesItself { get; }
   public static DiagnosticCode CutLevel { get; }
+  public static DiagnosticCode FaceGone { get; }
   public static DiagnosticCode FaceLeftOut { get; }
   public static DiagnosticCode FacesMeet { get; }
   public static DiagnosticCode Failed { get; }

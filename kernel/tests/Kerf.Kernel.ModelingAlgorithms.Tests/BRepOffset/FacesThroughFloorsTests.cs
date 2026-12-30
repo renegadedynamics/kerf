@@ -253,6 +253,7 @@ public class FacesThroughFloorsTests
         Result<ShapeWithHistory<Shape>> made = part.Draft(lands, -Direction3D.UnitZ, Angle.FromDegrees(-1), new Plane3D(Point3D.Origin, Direction3D.UnitZ));
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.Equal(Frustum(21.5, 21.5 - 0.2 * Math.Tan(Math.PI / 180), 0.2) + Frustum(16.888, 19.66, 19.8), Volume(made.Value.Shape), 0.001);
+        Assert.Equal(OffsetDiagnostics.FaceGone, Assert.Single(made.Diagnostics).Code);
         Assert.Equal([false, true], lands.OrderBy(static f => f.AllVertices().Max(static v => v.Point.Z)).Select(f => made.Value.History.IsRemoved(f)));
     }
 
