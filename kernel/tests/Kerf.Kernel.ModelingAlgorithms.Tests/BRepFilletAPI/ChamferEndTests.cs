@@ -521,6 +521,98 @@ public class ChamferEndTests
     }
 
     /// <summary>
+    /// A boss flush with a bar's end and its leaning side, whose foot comes to that side at a tangent: the end is closed there with a fitted patch many times
+    /// too large, that cuts into the bar below the floor, and says so (decision 87807). With the side upright, or leaning out, there is no patch and it's right.
+    /// </summary>
+    [Theory]
+    [InlineData(8, 0.3, 0.2, 20, 1, false, 11.8903)]
+    [InlineData(8, 0.3, 0.2, 20, 2, false, 47.5905)]
+    [InlineData(8, 0, 0.2, 3, 0.5, false, 2.9893)]
+    [InlineData(8, 0, 0.2, 0, 1.5, false, 26.5501)]
+    [InlineData(3, 0.3, 0.2, 3, 0.5, false, 1.1133)]
+    [InlineData(8, 0, 0.05, 0, 0.5, false, 3.0080)]
+    [InlineData(8, 0, 0.2, 3, 0.5, true, 2.9893)]
+    [InlineData(8, 0, 0, 3, 1, false, 11.9905)]
+    [InlineData(8, 0, 0, 0, 2, true, 48.0555)]
+    public void A_foot_tangent_to_a_leaning_side_says_its_end_cuts_into_the_part(double radius, double endLeans, double sideLeans, double step, double length, bool mirrored, double right)
+    {
+        Shape Prism(Vector3D along, params Point3D[] outline) => Face.FromWire(Wire.Polygon(outline, closed: true).Value, planarOnly: true).Value.Extrude(along).Value.Shape;
+        double End(double z) => 40 + (endLeans * (z - 10));
+        double Side(double z) => sideLeans * (z - 10);
+        Shape Outline(double top) => Shared(
+            Prism(new Vector3D(0, 110, 0), new Point3D(-20, -40, 0), new Point3D(End(0), -40, 0), new Point3D(End(top), -40, top), new Point3D(-20, -40, top)),
+            Prism(new Vector3D(120, 0, 0), new Point3D(-21, Side(0), 0), new Point3D(-21, 70, 0), new Point3D(-21, 70, top), new Point3D(-21, Side(top), top)));
+        double far = 2 * radius;
+        Shape bar = Shared(Outline(10), Solid.Box(new Point3D(-20, -9, 0), new Point3D(90, step > 0 ? far : far + 9, 10)).Value.Shape);
+        if (step > 0)
+        {
+            bar = Fused(bar, Solid.Box(new Point3D(-20, far, 0), new Point3D(40 + step, far + 12, 10)).Value.Shape);
+        }
+        Shape body = Fused(bar, Shared(Solid.Cylinder(radius, 16, new Frame3D(new Point3D(40, radius, 0), Direction3D.UnitZ, Direction3D.UnitY)).Value.Shape, Outline(16)));
+        if (mirrored)
+        {
+            body = body.Transformed(Transform3D.Mirror(new Frame3D(new Point3D(0, 3, 0), Direction3D.UnitY, Direction3D.UnitX))).Value.Shape;
+        }
+        Edge foot = body.AllEdges().Single(e => e.AllVertices() is { Length: 2 } ends && ends.All(v => Math.Abs(v.Point.Z - 10) < 1e-6) && new EdgeCurveAdaptor(e) is var c
+                                                && c.GetType() == CurveKind.Circle && Math.Abs(c.Circle().Origin.Z - 10) < 1e-6);
+        Result<ShapeWithHistory<Shape>> made = body.Chamfer([foot], length);
+        double added = Changed(body, made);
+        if (sideLeans > 0)
+        {
+            Assert.True(Math.Abs(added - right) > 1e-3 * right);
+            Diagnostic said = Assert.Single(made.Diagnostics, static d => d.Code == FilletDiagnostics.PastEdgeEnd);
+            Assert.Contains("cuts into the part", said.Message);
+        }
+        else
+        {
+            Assert.Equal(right, added, 1e-4 * right);
+            Assert.DoesNotContain(made.Diagnostics, static d => d.Code == FilletDiagnostics.PastEdgeEnd);
+        }
+    }
+
+    /// <summary>
+    /// An edge at a slant to a bar's side, that ends at the corner of it and the bar's cone-shaped or ball-shaped end. In the pocket of that shape the end is closed with
+    /// a patch many times too large that lies in the side, where it does no harm: the chamfer is right, and nothing is said (decision 87807). The ball's leaves the
+    /// side, and takes too little.
+    /// </summary>
+    [Theory]
+    [InlineData(false, 2.0, 3.0, 212.958142)]
+    [InlineData(false, 2.0, 2.0, 141.972095)]
+    [InlineData(false, 0.7, 1.1, 27.329628)]
+    [InlineData(true, 2.0, 3.0, 206.335166)]
+    public void A_large_patch_that_lies_in_the_side_does_no_harm(bool ball, double on, double up, double right)
+    {
+        double turn = 25 * Math.PI / 180, c = Math.Cos(turn), q = Math.Sin(turn), side = ball ? -300 : 300;
+        double Radius(double z) => ball ? Math.Sqrt(256 - ((z - 5) * (z - 5))) : 8 + (0.05 * (z - 10) * 8 / 12);
+        double from = 40 - Radius(10);
+        Shape round = ball ? Solid.Sphere(16, new Frame3D(new Point3D(from, 0, 5), Direction3D.UnitZ, new Direction3D(1, 1, 0))).Value.Shape
+            : Solid.Cone(Radius(-1), Radius(17), 18, new Frame3D(new Point3D(from, 0, -1), Direction3D.UnitZ, new Direction3D(-1, 0, 0))).Value.Shape;
+        Shape bar = Fused(Solid.Box(new Point3D(-60, 0, 0), new Point3D(from, 30, 16)).Value.Shape, Shared(round, Solid.Box(new Point3D(from - 1, 0, 0), new Point3D(90, 30, 16)).Value.Shape));
+        Shape wall = Along(new Vector3D(0, 0, 20), new Point3D(40 + (80 * c), -80 * q, 10), new(40 - (150 * c), 150 * q, 10),
+            new(40 - (150 * c) + (side * q), (150 * q) + (side * c), 10), new(40 + (80 * c) + (side * q), (-80 * q) + (side * c), 10));
+        Shape body = Fused(Shared(bar, Solid.Box(new Point3D(-60, 0, 0), new Point3D(90, 30, 10)).Value.Shape), Shared(bar, wall));
+        if (!ball)
+        {
+            body = Less(Solid.Box(new Point3D(-70, -10, -5), new Point3D(120, 40, 30)).Value.Shape, body);
+        }
+        Edge foot = body.AllEdges().Single(e => e.AllVertices() is { Length: 2 } ends && ends.Any(v => v.Point.DistanceTo(new Point3D(40, 0, 10)) < 1e-4)
+            && ends.All(v => Math.Abs(v.Point.Z - 10) < 1e-5 && Math.Abs(((v.Point.X - 40) * q) + (v.Point.Y * c)) < 1e-4));
+        Face floor = body.AllFaces().First(f => f.AllEdges().Any(e => e.IsSame(foot)) && f.AllVertices().All(v => Math.Abs(v.Point.Z - 10) < 1e-5));
+        Result<ShapeWithHistory<Shape>> made = body.Chamfer([EdgeChamfer.Distances(foot, on, up, floor)]);
+        double changed = Math.Abs(Changed(body, made));
+        if (ball)
+        {
+            Assert.True(Math.Abs(changed - right) > 5e-4 * right);
+            Assert.Single(made.Diagnostics, static d => d.Code == FilletDiagnostics.PastEdgeEnd);
+        }
+        else
+        {
+            Assert.Equal(right, changed, 1e-6 * right);
+            Assert.DoesNotContain(made.Diagnostics, static d => d.Code == FilletDiagnostics.PastEdgeEnd);
+        }
+    }
+
+    /// <summary>
     /// A foot that starts at the corner of a bar's side and its rounded end, flush with both: the end's whole cylinder is met by the
     /// chamfer's line on the floor further along, where there is no wall, and doesn't stop it there. A rib right across the bar, and a boss.
     /// </summary>
