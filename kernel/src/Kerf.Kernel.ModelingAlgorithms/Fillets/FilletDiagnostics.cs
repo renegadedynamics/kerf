@@ -67,6 +67,13 @@ public static class FilletDiagnostics
     public static DiagnosticCode OffRound { get; } = new("fillet.off-round");
 
     /// <summary>
+    /// An error: the section asked (<see cref="FilletSection.Curvature"/>) isn't built on these edges, as where two of them meet at a corner, an edge runs on
+    /// tangentially into another, a radius varies, a face beside an edge is neither flat nor a cylinder, or something else of the part stands
+    /// in the round's way: <c>fillet.section-not-built</c>. The message says which, and whether the circular round was made on the way.
+    /// </summary>
+    public static DiagnosticCode SectionNotBuilt { get; } = new("fillet.section-not-built");
+
+    /// <summary>
     /// An error: a chamfer's faces came out off the lengths asked from their edges by more than its tolerance (a share of the
     /// length, and the edge's tolerance), and built again along guides kept to the edges they were off too, or that build
     /// failed: <c>fillet.off-distance</c>. ChFi3d keeps a chamfer's length from a guide it makes smooth by moving it off the
@@ -124,9 +131,10 @@ public static class FilletDiagnostics
     /// <summary>
     /// A warning: the fillet or chamfer of an arc runs on straight past the arc's end, along its tangent, where it should go on round the arc's axis to
     /// the face the arc ends at, so its shape there is off, nearly always by leaving material (decision 95501): <c>fillet.past-arc-end</c>. It comes up
-    /// where the size reaches the depth of the cut the arc ends at, as a shaft's flat or a bore's keyway, and where the arc meets a wall at a slant. The
-    /// message gives the end; the shape is the arc. A size below that depth, or blending the edge before making the cut or adding the wall, gives the right
-    /// shape. Not asked where another edge blended meets the arc's end, nor of radii that vary along an edge, and it can miss a chamfer of a ball's or a
+    /// where the arc meets a wall at a slant. Where the size reaches the depth of a cut the arc ends at, as a shaft's flat or a bore's keyway, the blend is
+    /// built right instead (decision 95502), and this comes up only where that can't be done, as for a round of another surface form, or beside a rib on the cut. The material left can be
+    /// most of what the blend should take. The message gives the end; the shape is the arc. A size below that depth, or blending the edge before making the cut
+    /// or adding the wall, gives the right shape. Not asked where another edge blended meets the arc's end, nor of radii that vary along an edge, and it can miss a chamfer of a ball's or a
     /// ring's rim.
     /// </summary>
     public static DiagnosticCode PastArcEnd { get; } = new("fillet.past-arc-end");
@@ -210,6 +218,8 @@ public static class FilletDiagnostics
     /// solved apart from its construction: <c>fillet.round-measured</c>. Its shapes are the round's faces, and its value
     /// <c>deviation</c> the largest distance found (<see cref="Kerf.FigureBasis.Measured"/>); for a round sized by its width
     /// (<see cref="RadiusLaw.ChordWidth"/>) <c>width-deviation</c> is how far that is from the width asked, at most.
+    /// For a curvature-continuous round (<see cref="FilletSection.Curvature"/>), always stated, the distance is from its section swept along
+    /// the edge, and <c>curvature-deviation</c> the largest difference between its curvature and the faces' across its two joins, in 1/mm.
     /// </summary>
     public static DiagnosticCode RoundMeasured { get; } = new("fillet.round-measured");
 

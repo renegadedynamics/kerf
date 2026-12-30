@@ -1833,6 +1833,70 @@ spherical face there, as the ball sweeps it. These results state how far each ro
 edges are measured; edges all given the one constant radius are the fillet `Fillet(part, edges, radius)` makes, stated as that
 is, whichever way they were given.
 
+**A round without a kink in its reflections.** A circular round is tangent to the faces beside it, but its curvature starts at
+once, and a polished or lit part shows the line. `FilletSection.Curvature` gives a round that leaves each face with that face's
+own curvature (G2), so reflections pass from the face onto the round without a kink:
+
+```csharp
+using Kerf.Fillets;   // FilletSection
+
+Part smooth = Fillet(box, [edge], 2, new ModelFilletOptions { Section = FilletSection.Curvature }).Value;
+```
+
+**The size isn't the section's own radius.** It is the radius of the ball whose contacts the round runs between, the same two lines
+the circular round of that radius ends on; between them it isn't one even swell: it is tightest in two bands, one near each face
+(at a square edge about 0.60 of that radius), with a flatter strip between them (1.39 of it in the middle). Between flat faces it takes off (or, on an inside edge, adds) the same area as the circular round, so the volume is the same
+at a straight edge; beside a curved face the area differs a little (2.368 against 2.250 mm² for a radius of 2 between a plate and a
+pipe of radius 10 sunk 4 into it). So the size sets where the round
+meets the faces, as a circular round's does, and isn't a constant radius.
+
+**What it is built on:** straight edges between flat faces, or a flat face and the outside of a cylinder along the edge, and circular edges between a cylinder and a
+flat face square to it (a hole's rim, a boss's root). Inside and outside edges both, as many as you like that don't meet, each ending on flat faces or cylinders.
+
+**What it isn't built on yet.** Each of these is refused, most with `fillet.section-not-built` (the kernel's code under `modeling.fillet-failed`), and the message says why and what may do
+instead, often the circular round:
+
+1. **Edges that meet at a corner, or join smoothly, or turn by less than about 5.7 degrees** (0.1 radians between the faces they turn over, as the fillet runs on from one to the next): round them with the circular section, or choose edges that don't meet. Two opposite edges of a box's top can be done, but not all four;
+   nor can one edge of the top of a box whose uprights are already rounded, as it runs on into the next.
+2. **The next edge at a corner, after a curvature round.** This section can't be used on an edge that meets it at a sharp corner. Nor is the circular round built there at the first
+   round's size or near it; a clearly smaller one may be (of 126 corners none was built at 0.75 to 1.1 of the first round's size, 27 at 0.6 and 51 at 0.4). Round such corners with the
+   circular section throughout, or keep curvature rounds to edges that stand alone.
+3. **Two edges asked so close that their rounds meet** or use up the face between them: both rims of a thin tube's end.
+4. **Edges beside a cone, a ball, a ring or a spline face**: a dome's foot on a plate.
+5. **A straight edge between two cylinders** (two bars side by side), **or with the ball inside a cylinder** (a bar cut by a flat, where this section would pass through the flat).
+6. **An edge that is neither straight nor round**: the rim of a bar cut off at a slant, the line where two pipes cross, the top of a front drawn with a spline.
+7. **An arc whose ends aren't on flat faces through its axis**: the rim or the foot of a boss with a flat on it.
+8. **An edge that ends on anything but a flat face or a cylinder**: a rib that runs into a tapered post, a ball or another round. **Or on a cylinder that a side of it meets very nearly
+   tangent, but not quite**: a bar 16 wide running into a disc of radius 8, its side 3e-10 mm off, as the rounded numbers of a file can leave it. Drawn exactly tangent it is built, also from a
+   constrained sketch, and so is the circular round. **Or on a cylinder that the round's own border only just touches or cuts**, no face being near tangent: a round of 2 on a bar that runs
+   into a post of radius 8, where the line 2 mm in from the edge touches the post or passes inside it by less than about 1.5% of the size (0.03 mm for a round of 2). Drawn exactly so it is refused too; a somewhat smaller
+   size (1.95 there), or the circular round, may do. **Or on a cylinder whose axis runs nearly along the edge**, at less than about 12.9 degrees: a hole drilled at 12 degrees to a bar's long edge, coming out through it, or a post
+   that leans as low. **Or on a flat face that runs nearly along the edge**, at less than about 2.9 degrees.
+9. **Faces that meet at less than about 4 degrees**, a knife's edge, or that are within about 0.02 degrees of flat, where the circular round isn't built either.
+10. **An edge of a surface that isn't a solid.**
+11. **A radius that varies** along the edge.
+12. **A size whose circular round is refused, comes with a warning, or uses a face up exactly.** `FindMaximumFilletRadius` gives the circular round's largest: 20 for a long edge of a 40 by
+    30 by 20 box, which is refused here, where 19.99998 builds. With a hole of radius 2 through the top, 6 mm from that edge, it still says 20, and this round isn't built there however
+    little less is asked: try a size that stops short of the hole. A bar drawn as one outline with a half-circle end, and a disc of the same radius joined on top, is another: the circular round
+    of its top edge comes with a warning there. Draw the bar as a rectangle up to the disc's centre, and both are built.
+13. **A round that comes out in more than one piece, ends on more than one face, or has its border cut into**: a hole through the line where it would meet the top face, a rib's foot that goes on
+    past a boss.
+14. **A corner at the rim of an opening that is itself already rounded.**
+15. **Something in the space where the two rounds differ, or too near it to be sure**: a hole, a boss, a pocket's wall, another loose solid standing in an inside corner, or a thin wall that the
+    edge runs into at a slant. Something that is clear may be refused too, where that can't be proved: as measured, faces and edges trimmed by splines up to about 0.01 mm away, a ball's face trimmed to a finger 1% of its border wide or less (0.007 to 0.045 mm) at any distance tried, up to 1 mm, the void
+    between two very large balls at 0.04 mm, a leaning ring drawn with a spline at 0.09 mm, and a face made as the offset of a spline face, as a shelled part's inner wall may be, when the face it was made from comes nearer than the offset's own
+    distance (a sheet 0.7 thick and 0.5 away was refused). So is any shape whose own tolerance is
+    larger than the gap.
+16. **A corner tighter than the radius, with `TightCorners.Collapse`**: the round that uses such a corner up is made with the circular section only, and where that may be built the two options asked
+    together are refused, naming both. Elsewhere `TightCorners` changes nothing: the rim of a disc or a boss, which has no corner to collapse, is refused as without it, saying the most that fits.
+
+It is never made circular without a word, and an edge you didn't ask for is never rounded (one that runs on smoothly from an edge you did ask for makes the whole call fail). Once warmed up, it takes
+6 to 17 ms where the circular round takes 0.9 to 1.8 (a box's edge, a hole's rim), 17 to 93 against 1.7 to 44 beside a cylinder along the edge or with ends that aren't square to it, and
+44 to 97 against 23 to 33 on a plate with 100 holes. The first fillet a program makes takes longer: 0.33 to 0.68 s, against 0.18 to 0.39 s for a circular one (M1 Pro, three cores). A fine mesh of
+a curvature round has many more triangles than one of a circular round. Its
+`Assurance` states how far the round is from its section (`FigureReference.Section`), measured on the face as built, and the kernel's
+`fillet.round-measured` how far its curvature is from the faces' where they join.
+
 **A fillet or chamfer wider than a face beside its edge** runs past that face's end: on a straight edge between flat
 faces, where the face ends at an edge that turns away, it's the edge's round as if the face went on, cut where the part
 is, with the warning `fillet.past-face-end` (its `limit` the width that keeps the face). Past the ends of both faces at
@@ -1867,11 +1931,12 @@ warning.
 radians (5.7 degrees). Where it goes over a join of 0.01 radians (0.57 degrees) or more into an edge that wasn't asked for, the
 warning `fillet.runs-on` names the edge and the join's angle. Ask for that edge too and nothing is said.
 
-**A round edge that ends at a flat or a keyway** is an arc. Blended by a size below the depth of that cut, the blend goes on round
-to the cut's face, as if the edge had been blended first and cut afterwards. From that depth on it leaves the arc in a straight
-line and leaves material there, with the warning `fillet.past-arc-end`: on a shaft of radius 10 with a flat 1 deep, a chamfer of
-1.5 takes 1.4% too little, and on one with six such flats 55%. Blend the edge before making the cut. An arc that meets a wall at a
-slant gives the same warning. An arc whose end meets another edge blended with it isn't judged for this, nor are radii that vary
+**A round edge that ends at a flat or a keyway** is an arc. The blend goes on round to the cut's face, as if the edge had been
+blended first and cut afterwards, whatever the cut's depth. Ask for every arc of the circle at once. A rib or a key left standing on
+the cut, flush with the end face, keeps its corner: a blend that would take it gives a warning or fails. An arc that meets a wall at a
+slant is another matter: from some size on, the blend leaves the arc in a straight line and leaves material there, with the
+warning `fillet.past-arc-end`. So does one arc blended alone where a flat splits the circle in two. Use a smaller size, or blend
+the edge before adding the wall. An arc whose end meets another edge blended with it isn't judged for this, nor are radii that vary
 along an edge, and a chamfer of a ball's or a ring's rim can be up to
 1.7% off there without it. `FindMaximumFilletRadius` and `FindMaximumChamferDistance` stop below that size.
 
@@ -2305,7 +2370,8 @@ corner's arc is used up, the rounds of the two walls beside it are carried on un
 runs up to the point where they do, tangent to all of them. It's built for a box's top and for a pocket's floor, all the
 way round or along part of it with square ends, where the walls are straight or arcs and stand square to the face and
 the edges asked for meet others asked for only along the chain. A drafted wall, a tight corner beside another arc, a wall
-too short for the rounds to meet over it, and anything of the part in their way are refused, saying why:
+too short for the rounds to meet over it, and anything of the part in their way are refused, saying why. So is a corner to
+collapse with `Section` at `FilletSection.Curvature`, which is made with the circular section only:
 
 ```csharp
 using Kerf.Fillets;   // TightCorners

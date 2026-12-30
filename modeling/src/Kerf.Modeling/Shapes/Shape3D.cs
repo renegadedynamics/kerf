@@ -212,8 +212,13 @@ public static partial class Shape3DExtensions
         /// <see cref="ModelingDiagnostics.FilletFailed"/> and the kernel's diagnostics, or <see cref="ModelingDiagnostics.ForeignSelection"/>
         /// when an edge isn't this shape's own.
         /// </exception>
-        internal Shape FilletedOrThrow(double radius, IEnumerable<Edge> edges, Kerf.Fillets.FilletOptions? options = null) =>
-            self.FilletedWithOrThrow([.. edges], $"a radius of {Formatting.Number(radius)}", items => self.AsShape().Fillet(items, radius, options));
+        /// <param name="radius">The radius.</param>
+        /// <param name="edges">The edges.</param>
+        /// <param name="options">The kernel's options.</param>
+        /// <param name="stated">States the rounds' figures where the kernel measured them, as <see cref="FilletedByOrThrow"/>'s does; none by default.</param>
+        internal Shape FilletedOrThrow(double radius, IEnumerable<Edge> edges, Kerf.Fillets.FilletOptions? options = null,
+                                       Action<Shape, ShapeWithHistory<Shape>, ImmutableArray<Diagnostic>>? stated = null) =>
+            self.FilletedWithOrThrow([.. edges], $"a radius of {Formatting.Number(radius)}", items => self.AsShape().Fillet(items, radius, options), stated);
 
         /// <summary>As <see cref="FilletedOrThrow"/>, each edge as its spec says; the rounds' figures the kernel measured are handed on to be stated.</summary>
         /// <param name="specs">Each edge with its radius or law.</param>
@@ -245,7 +250,9 @@ public static partial class Shape3DExtensions
                     }
                     // What doesn't fit says so, and with several edgeItems, which of them the algorithm failed on
                     // A feature on a face beside the edges in its way comes first, named, with the radius that keeps clear of it (decision 86101)
-                    string message = filleted.Diagnostics.FirstOrDefault(d => d.Code == FilletDiagnostics.ReachesFeature)?.Message is { } reaches ? reaches
+                    // A curvature-continuous round the kernel doesn't build is said before all: a smaller radius mayn't help, a circular round may
+                    string message = filleted.Diagnostics.FirstOrDefault(d => d.IsError && d.Code == FilletDiagnostics.SectionNotBuilt)?.Message is { } section ? section
+                        : filleted.Diagnostics.FirstOrDefault(d => d.Code == FilletDiagnostics.ReachesFeature)?.Message is { } reaches ? reaches
                         : Shape3DExtensions.TooLargeMessage(filleted.Diagnostics) is { } tooLarge
                         ? edgeItems.Count > 1 && details.Length > 0 ? $"{tooLarge} It failed{details}." : tooLarge
                         // An edge it would leave sharp, named (decision 2972)
@@ -287,7 +294,8 @@ public static partial class Shape3DExtensions
         /// them, or leaving an arc in a straight line past its end (which build, with a warning): for straight edgeItems between planes and circles between planes, cylinders and cones, what the geometry gives, if that can be
         /// built, or else that less what the shape's tolerance there needs, if that can; otherwise found by a binary search to within
         /// <paramref name="tolerance"/>, which doesn't try what the geometry says can't fit. It can be more than the size that keeps clear
-        /// of a boss beside the edges, where the round can rest against the boss's foot. It's for the default options:
+        /// of a boss beside the edges, where the round can rest against the boss's foot. It's for the default options: a curvature-continuous round
+        /// (<see cref="ModelFilletOptions.Section"/>) can be refused there, as where it uses a face up exactly or reaches a hole, and
         /// <see cref="ModelFilletOptions.TightCorners"/> builds past a corner's radius.
         /// </summary>
         /// <returns>

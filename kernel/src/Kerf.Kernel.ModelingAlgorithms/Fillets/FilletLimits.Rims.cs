@@ -84,6 +84,8 @@ internal static partial class FilletLimits
         var neighbours = new Neighbours(shape);
         EdgeFillet[] rims = [.. specs.Where(s => ReadRim(neighbours, s.Edge) is not null)];
         EdgeFillet[] others = [.. specs.Where(s => !rims.Contains(s) && !IsSeam(neighbours, s.Edge))]; // a seam ChFi3d passes over
+        // Rounds that leave a strip between them too narrow to keep are the limit, one at a time as together: the second would run beside the first (decision 95854)
+        rims = others.Length == 0 ? ToLimit(neighbours, rims) : rims;
         if (others.Length == 0 && SmallestRim(neighbours, rims) is { } smallest)
         {
             others = [.. rims.Where(r => !r.Edge.IsSame(smallest.Edge))];
@@ -114,6 +116,22 @@ internal static partial class FilletLimits
             return both;
         }
         return BuildRims(shape, rims) is { IsDone: true } first ? ThenTheRest(first, others, rest, whole: smaller) : null;
+    }
+
+    // The rims' radii as BuildRims takes them together; as they are where it doesn't
+    private static EdgeFillet[] ToLimit(Neighbours neighbours, EdgeFillet[] rims)
+    {
+        var cuts = new Cutter[rims.Length];
+        for (int i = 0; i < rims.Length; i++)
+        {
+            if (ReadRim(neighbours, rims[i].Edge) is not { } corner)
+            {
+                return rims;
+            }
+            double on = rims[i].Radius * corner.ContactPerRadius;
+            cuts[i] = new Cutter(corner, on, on, rims[i].Radius);
+        }
+        return RimsToLimit(cuts) ? [.. rims.Select((r, i) => r with { Radius = cuts[i].Radius!.Value })] : rims;
     }
 
     // What a first step built, then the rest of the edges on it, as it left them, by the whole public fillet with its own checks: null if

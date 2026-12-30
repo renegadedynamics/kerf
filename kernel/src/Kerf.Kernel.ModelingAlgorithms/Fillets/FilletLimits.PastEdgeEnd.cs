@@ -106,27 +106,19 @@ internal static partial class FilletLimits
     /// there is past an end where both arcs were asked for, nor as far as the middle where one was: whether the other arc lost any of itself is asked by
     /// <see cref="TakesTheRest"/>. An arc's end that was closed by a patch is one the blend's own face doesn't come to, and its result may be wrong there: it's still said.
     /// </summary>
-    private static bool InANotch(Shape shape, ShapeHistory history, Neighbours neighbours, Wedge[] wedges, Shape on, in Point3D at)
+    private static bool InANotch(NotchEnds ends, Neighbours neighbours, Shape on, in Point3D at)
     {
-        RimEnd[] asked = [.. wedges.Where(static w => w.Turn < 0).SelectMany(static w => RimEnds(w.Edge))];
-        if (asked.Length == 0)
-        {
-            return false;
-        }
-        var blended = new HashSet<Shape>(wedges.Select(static w => (Shape)w.Edge), ShapeHasher.Instance);
-        RimEnd[] others = [.. asked, .. shape.AllEdges().Where(e => !blended.Contains(e)).SelectMany(RimEnds)];
-        foreach (RimEnd end in asked)
+        foreach (RimEnd end in ends.Asked)
         {
             // The next arc's end round from this one, which may be the same arc's other
-            RimEnd? next = others.Where(o => end.Faces(o) && (o.Edge.IsSame(end.Edge) || SameGrounds(o.Edge, end.Edge))).MinBy(o => end.To(o.At));
-            if (next is null || end.At.DistanceTo(next.At) <= 100 * Tolerance || Patched(end) || Patched(next))
+            if (ends.Next(end) is not { } next)
             {
                 continue;
             }
             // How far over the notch, from 0 at this end to 1 at the other. Its walls may lean back under the rim, so half as much again is let by at both
             var over = new Vector3D(end.At, next.At);
             double along = new Vector3D(end.At, at).Dot(over) / over.Dot(over);
-            if (along < -0.5 || along > (blended.Contains(next.Edge) ? 1.5 : 0.5) || Walls(end) is not { } one || Walls(next) is not { } two)
+            if (along < -0.5 || along > (ends.Blended.Contains(next.Edge) ? 1.5 : 0.5) || ends.Walls(end) is not { } one || ends.Walls(next) is not { } two)
             {
                 continue;
             }
@@ -138,27 +130,76 @@ internal static partial class FilletLimits
         }
         return false;
 
-        bool Patched(RimEnd end) => history.Generated(end.Vertex).Any(static g => g.Type == ShapeKind.Face);
-
-        bool SameGrounds(Edge a, Edge b) => neighbours.Faces(a) is [var a0, var a1] && neighbours.Faces(b) is [var b0, var b1]
-            && ((OneGround(neighbours, a0, b0) && OneGround(neighbours, a1, b1)) || (OneGround(neighbours, a0, b1) && OneGround(neighbours, a1, b0)));
-
-        // The walls an arc ends at and what is smooth from them, if they all look out of its end; one that looks back at the arc is of something in its way
-        HashSet<Shape>? Walls(RimEnd end)
-        {
-            Face[] walls = [.. neighbours.Faces(end.Vertex).Where(f => !neighbours.Faces(end.Edge).Any(s => s.IsSame(f)))];
-            return walls.Length > 0 && walls.All(f => Foot(SurfaceOf(f), end.At, out _, out _, out Vector3D up) && Outward(f, up).Dot(end.Out) > Stop.Leaves)
-                ? new HashSet<Shape>(walls.SelectMany(f => SmoothFrom(neighbours, f)), ShapeHasher.Instance) : null;
-        }
-
         // Whether walls stand on the point's face, or on another piece of it, as something in the notch may break its floor in two
         bool Meets(HashSet<Shape> walls)
         {
             Face floor = ShapeCasts.Face(on);
-            return walls.SelectMany(w => neighbours.Edges(ShapeCasts.Face(w))).SelectMany(e => neighbours.Faces(e)).Any(f => !walls.Contains(f) && OneGround(neighbours, f, floor));
+            return ends.Beside(walls).Any(f => OneGround(neighbours, f, floor));
+        }
+    }
+
+    // The ends of the arcs, asked for and not, that InANotch looks at for each of many points: the same for them all, so found once
+    private sealed class NotchEnds
+    {
+        private readonly ShapeHistory _history;
+        private readonly Neighbours _neighbours;
+        private readonly RimEnd[] _others;
+        private readonly Dictionary<RimEnd, RimEnd?> _next = new(ReferenceEqualityComparer.Instance);
+        private readonly Dictionary<RimEnd, HashSet<Shape>?> _walls = new(ReferenceEqualityComparer.Instance);
+        private readonly Dictionary<HashSet<Shape>, Face[]> _beside = new(ReferenceEqualityComparer.Instance);
+
+        public NotchEnds(Shape shape, ShapeHistory history, Neighbours neighbours, Wedge[] wedges)
+        {
+            _history = history;
+            _neighbours = neighbours;
+            Asked = [.. wedges.Where(static w => w.Turn < 0).SelectMany(static w => RimEnds(w.Edge))];
+            Blended = new HashSet<Shape>(wedges.Select(static w => (Shape)w.Edge), ShapeHasher.Instance);
+            _others = Asked.Length == 0 ? [] : [.. Asked, .. shape.AllEdges().Where(e => !Blended.Contains(e)).SelectMany(RimEnds)];
         }
 
-        static IEnumerable<RimEnd> RimEnds(Edge edge)
+        public RimEnd[] Asked { get; }
+
+        public HashSet<Shape> Blended { get; }
+
+        /// <summary>The next arc's end round from one; null where there is none apart from it, or either was closed by a patch.</summary>
+        public RimEnd? Next(RimEnd end)
+        {
+            if (!_next.TryGetValue(end, out RimEnd? next))
+            {
+                next = _others.Where(o => end.Faces(o) && (o.Edge.IsSame(end.Edge) || SameGrounds(o.Edge, end.Edge))).MinBy(o => end.To(o.At));
+                _next[end] = next = next is null || end.At.DistanceTo(next.At) <= 100 * Tolerance || Patched(end) || Patched(next) ? null : next;
+            }
+            return next;
+        }
+
+        /// <summary>The walls an arc ends at and what is smooth from them, if they all look out of its end; one that looks back at the arc is of something in its way.</summary>
+        public HashSet<Shape>? Walls(RimEnd end)
+        {
+            if (!_walls.TryGetValue(end, out HashSet<Shape>? found))
+            {
+                Face[] walls = [.. _neighbours.Faces(end.Vertex).Where(f => !_neighbours.Faces(end.Edge).Any(s => s.IsSame(f)))];
+                _walls[end] = found = walls.Length > 0 && walls.All(f => Foot(SurfaceOf(f), end.At, out _, out _, out Vector3D up) && Outward(f, up).Dot(end.Out) > Stop.Leaves)
+                    ? new HashSet<Shape>(walls.SelectMany(f => SmoothFrom(_neighbours, f)), ShapeHasher.Instance) : null;
+            }
+            return found;
+        }
+
+        /// <summary>The faces that share an edge with some walls.</summary>
+        public Face[] Beside(HashSet<Shape> walls)
+        {
+            if (!_beside.TryGetValue(walls, out Face[]? beside))
+            {
+                _beside[walls] = beside = [.. walls.SelectMany(w => _neighbours.Edges(ShapeCasts.Face(w))).SelectMany(e => _neighbours.Faces(e)).Where(f => !walls.Contains(f))];
+            }
+            return beside;
+        }
+
+        private bool Patched(RimEnd end) => _history.Generated(end.Vertex).Any(static g => g.Type == ShapeKind.Face);
+
+        private bool SameGrounds(Edge a, Edge b) => _neighbours.Faces(a) is [var a0, var a1] && _neighbours.Faces(b) is [var b0, var b1]
+            && ((OneGround(_neighbours, a0, b0) && OneGround(_neighbours, a1, b1)) || (OneGround(_neighbours, a0, b1) && OneGround(_neighbours, a1, b0)));
+
+        private static IEnumerable<RimEnd> RimEnds(Edge edge)
         {
             if (Tool.Degenerated(edge) || edge.AllVertices().ToArray() is not [var a, var b] || a.IsSame(b) || new EdgeCurveAdaptor(edge) is var curve && curve.GetType() != CurveKind.Circle)
             {
