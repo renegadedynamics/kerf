@@ -865,8 +865,63 @@ public static partial class Operations
         // Phase 5: in builder mode the target is the builder's object, and the result replaces it
         if (objects is null)
             throw new LayerArgumentException("No objects provided");
-        return InFrame.Run(ChamferNear, WarningLog.OpenIn, target, (IReadOnlyList<Shape>)[.. objects], length, distance2, byAngle, reference, options).Object();
+        IReadOnlyList<Shape> chosen = [.. objects];
+        Made Near() => InFrame.Run(ChamferNear, WarningLog.OpenIn, target, chosen, length, distance2, byAngle, reference, options);
+        bool moved = target.Dim == 3 && Kerf.Construction.LocalFrame.For([target, .. chosen, .. reference is { } r ? (Shape[])[r] : []]) is not null;
+        return (moved ? OrInPlace(Near, () => ChamferNear(target, chosen, length, distance2, byAngle, reference, options)) : Near()).Object();
     }
+
+    /// <summary>
+    /// A 3D chamfer made near the origin (<see cref="InFrame"/>), or, where it can't be built there, <paramref name="here"/>, where the part
+    /// is (decision 95856). Where neither can be, the failure and the warnings are the first's; else those of the one made, alone.
+    /// </summary>
+    internal static Made OrInPlace(Func<Made> near, Func<Made> here)
+    {
+        ModelingException failed;
+        IReadOnlyList<Diagnostic> warned;
+        using (var first = WarningLog.TryingAll())
+        {
+            try
+            {
+                var made = near();
+                first.Stands();
+                return made;
+            }
+            catch (ModelingException e) when (MayBuildInPlace(e))
+            {
+                (failed, warned) = (e, first.Raised);
+            }
+            catch
+            {
+                first.Stands();
+                throw;
+            }
+        }
+
+        using (var second = WarningLog.TryingAll())
+        {
+            try
+            {
+                var made = here();
+                second.Stands();
+                return made;
+            }
+            catch (ModelingException)
+            {
+                // Said below as the first's
+            }
+        }
+        foreach (var warning in warned)
+            WarningLog.Raise(warning);
+        throw failed;
+    }
+
+    // Not where the answer is the same in any place: an edge of another part, an angle that never meets the other face, a length too
+    // large for a face; nor where the work limit is spent
+    private static bool MayBuildInPlace(ModelingException failure) =>
+        !failure.Diagnostics.Any(d => d.Code == ModelingDiagnostics.ForeignSelection || d.Code == ModelingDiagnostics.NoSolution
+                                      || d.Code == Kerf.Fillets.FilletDiagnostics.TooLarge
+                                      || d.Code == Kerf.Fillets.FilletDiagnostics.WorkLimitReached);
 
     [NearOrigin]
     private static Made ChamferNear(Shape target, IReadOnlyList<Shape> objects, double length, double distance2, Angle? byAngle, Shape? reference,
