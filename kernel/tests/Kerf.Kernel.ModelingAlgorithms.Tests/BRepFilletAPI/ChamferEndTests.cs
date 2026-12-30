@@ -324,6 +324,48 @@ public class ChamferEndTests
         }
     }
 
+    /// <summary>
+    /// A foot that starts at the corner of a bar's side and its rounded end, flush with both: the end's whole cylinder is met by the
+    /// chamfer's line on the floor further along, where there is no wall, and doesn't stop it there. A rib right across the bar, and a boss.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_rounded_end_met_again_further_along_doesnt_stop_the_chamfer(bool boss)
+    {
+        const double Round = 12, R = 8, Flat = 10;
+        double turn = 25 * Math.PI / 180, c = Math.Cos(turn), q = Math.Sin(turn);
+        Shape Bar(double height) => Fused(Solid.Box(new Point3D(-60, 0, 0), new Point3D(40 - Round, 30, height)).Value.Shape,
+            Shared(Solid.Cylinder(Round, height, new Frame3D(new Point3D(40 - Round, 0, 0), Direction3D.UnitZ, new Direction3D(-1, 0, 0))).Value.Shape,
+                   Solid.Box(new Point3D(-60, 0, 0), new Point3D(60, 30, height)).Value.Shape));
+        Shape upright = boss ? Solid.Cylinder(R, 20, new Frame3D(new Point3D(40, R, Flat), Direction3D.UnitZ)).Value.Shape
+            : Along(new Vector3D(0, 0, 20), new Point3D(40, 0, Flat), new(40 - (150 * c), 150 * q, Flat), new(40 - (150 * c) + (300 * q), (150 * q) + (300 * c), Flat), new(40 + (300 * q), 300 * c, Flat));
+        Shape body = Fused(Bar(Flat), Shared(Bar(16), upright));
+        Edge foot = body.AllEdges().Single(e => e.AllVertices() is { Length: 2 } ends && ends.Any(v => v.Point.DistanceTo(new Point3D(40, 0, Flat)) < 1e-6) && ends.All(v => Math.Abs(v.Point.Z - Flat) < 1e-6
+            && Math.Abs(boss ? v.Point.DistanceTo(new Point3D(40, R, Flat)) - R : ((v.Point.X - 40) * q) + (v.Point.Y * c)) < 1e-6));
+        Face floor = body.AllFaces().Single(f => f.AllEdges().Any(e => e.IsSame(foot)) && f.AllVertices().All(v => Math.Abs(v.Point.Z - Flat) < 1e-6));
+        foreach ((double on, double up) in new[] { (2.0, 3.0), (3, 2), (0.7, 1.1) })
+        {
+            double expected = on * up / 2 * 30 / q; // the rib's: every line of the strip goes from side to side
+            if (boss)
+            {
+                expected = 0;
+                const int N = 2000;
+                for (int i = 0; i < N; i++)
+                {
+                    double s = (i + 0.5) / N, r = R + (on * s * s), within = 0, past = 1.2;
+                    for (int j = 0; j < 50; j++) // where the ring leaves the rounded end
+                    {
+                        double at = (within + past) / 2, x = Round - (r * Math.Cos(at)), y = R + (r * Math.Sin(at));
+                        (within, past) = (x * x) + (y * y) < Round * Round ? (at, past) : (within, at);
+                    }
+                    expected += up * (1 - (s * s)) * r * (Math.Asin(R / r) + within) * 2 * on * s / N;
+                }
+            }
+            Assert.Equal(expected, Changed(body, body.Chamfer([EdgeChamfer.Distances(foot, on, up, floor)])), 1e-3);
+        }
+    }
+
     [Fact]
     public void What_the_chamfer_was_made_of_is_in_its_history()
     {
