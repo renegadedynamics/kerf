@@ -129,7 +129,7 @@ internal static class MovedThrough
             }
             swept.Add(new Swept([prism.Shape], distance > 0));
         }
-        return Made(solid, swept, [.. flats.Select(f => ((IReadOnlyList<Face>)[f.Face], (Surface)f.Plane, (Surface)f.Plane.Translated(f.Normal * distance)))], (at, outward) =>
+        return Made(solid, swept, [.. flats.Select(f => ((IReadOnlyList<Face>)[f.Face], (Surface)f.Plane, (Surface)f.Plane.Translated(f.Normal * distance)))], pull: null, (at, outward) =>
         {
             foreach ((_, Vector3D normal, PlaneSurface plane, var around) in flats)
             {
@@ -344,7 +344,7 @@ internal static class MovedThrough
             Cancellation.ThrowIfRequested();
             return BooleanOperations.CheckSplit(d.Of, d.By, d.Split) is null;
         });
-        Outcome made = Made(solid, swept, [.. groups.Select(static g => ((IReadOnlyList<Face>)g.Faces, g.From, g.To))], (at, outward) =>
+        Outcome made = Made(solid, swept, [.. groups.Select(static g => ((IReadOnlyList<Face>)g.Faces, g.From, g.To))], pull, (at, outward) =>
                 beside.Any(b => Distance(b.Surface, at) <= Near && Outward(b.Face, at) is { } own && groups.Exists(g => Faces(g.From, b.Face, at))
                                 && (own.Dot(outward) > 0.5 || stands.Any(t => t.Face.IsSame(b.Face)) && swept.TrueForAll(static s => !s.Adds))));
         // (with the picked faces that went right through the wall they stood on, for the caller to say)
@@ -1066,7 +1066,10 @@ internal static class MovedThrough
                         }
                         // (still there: what the solid had just under its skin, the result has too. Not asked of the result's faces, whose edges may
                         // be loose where the new face meets one nearly level with it)
-                        bool kept = whole || (filled is not null ? !filled(p + side * off) : KeptClassifiers.Decided(made, p + side * (adds ? off : -off), Tolerances.Linear) == through);
+                        // (of the deepest places, which come right to the face's own edges, a place just off the skin may lie on a face of the result and is no less
+                        // empty for that: the side of a rib that hangs over a notch in its plate, moved out, comes level with the notch's edge,
+                        // and right moves, 164 of 321, were refused as filling the notch, review 7)
+                        bool kept = whole || (filled is not null ? !filled(p + side * off) : KeptClassifiers.Decided(made, p + side * (adds ? off : -off), Tolerances.Linear) is var state && (state == through || state == Containment.On && thin.Contains(p)));
                         if (filled is not null && kept)
                         {
                             continue;
@@ -1215,6 +1218,12 @@ internal static class MovedThrough
                             : $"the moved faces would leave {(adds ? "a hollow" : "something standing")} by {LocalFrame.Said(p, "G6")} whose side carries on no face of the solid";
                     }
                 }
+            }
+
+            if (filled is null && (outward ? 1 : -1) is var way && !(aside * way < 4 * off)
+                && Filled(from, to, faces, aside is not null, way, p => Height(from, p) * way, p => Height(to, p) * (turned ? way : -way)) is { } unlike)
+            {
+                return unlike;
             }
 
             // A wall straight along the move from an edge a picked face shares with one left in its surface (decision 88301)
@@ -1485,6 +1494,420 @@ internal static class MovedThrough
             return !added;
         }
 
+        // Whether each piece of the layer the faces add in is full or empty as the faces beside them say, however the result was made. Where the old surface
+        // is empty past an edge of the picked faces, a hollow comes to it, and goes on in the layer between the walls it had there, carried on: what
+        // no hollow has is the faces' own. The other checks ask whether each new face carries on an old one, and so may a face in the wrong place: of two grooves
+        // that cross in the layer, one's wall came again past the other and cut a wedge in the new side; a bar the two cut loose was left out, 32 of
+        // 19104; and where one way had refused, the next hung the side 10 below the part's own bottom, each valid and with nothing said (review 7).
+        // Of flat faces, and of round ones in planes through their axis; only where every edge can be read; what lies past an edge with something that stands out in front isn't told.
+        // Asked just beside each line where two of the walls cross, at some heights of the layer: every piece between them has such a corner
+        string? Filled(Surface from, Surface to, List<Face> faces, bool level, double sign, Func<Point3D, double> above, Func<Point3D, double> below)
+        {
+            var walls = new List<Wall>();
+            var sides = new HashSet<Shape>(ShapeHasher.Instance);
+            foreach (Edge edge in faces.SelectMany(neighbours.Edges).Where(static e => !e.IsDegenerate).DistinctBy(static e => (Shape)e, ShapeHasher.Instance))
+            {
+                Face[] two = [.. neighbours.Faces(edge)];
+                if (two.All(t => faces.Exists(f => f.IsSame(t))))
+                {
+                    continue;
+                }
+                if (two.Length != 2 || !two.Any(t => faces.Exists(f => f.IsSame(t))))
+                {
+                    return null;
+                }
+                (Face own, Face other) = faces.Exists(f => f.IsSame(two[0])) ? (two[0], two[1]) : (two[1], two[0]);
+                if (Wall.At(edge, own, other, from, picked.Contains(other) ? moved.First(m => m.Face.IsSame(other)).To : null) is not { } wall)
+                {
+                    return null;
+                }
+                walls.Add(wall);
+                sides.Add(other);
+            }
+            // (where the faces move level and every wall beside them runs straight along the move, no two walls cross in the layer: it's the faces' own outline
+            // all the way, and has no piece to be wrong about)
+            if (level && !sides.Overlaps(picked) && walls.TrueForAll(w => from is PlaneSurface ? Math.Abs(Along(w.Old).Dot(Along(from))) is var along && (w.Old is PlaneSurface ? along < 1e-12 : w.Old is CylindricalSurface && along > 1 - 1e-12)
+                                                                                : w.Old is PlaneSurface && Math.Abs(Along(w.Old).Dot(Along(from))) > 1 - 1e-12))
+            {
+                return null;
+            }
+            // The faces next to those, that the picked ones are all behind: a face that goes out past the end of the one beside it may stop at the next (a wall beside
+            // a wedge that runs out to the part's end, moved past where the wedge ends, is level with the end; 0.13.1 refuses it)
+            var next = new List<(Surface Surface, double Out)>();
+            foreach (Face face in sides.SelectMany(s => neighbours.Edges(ShapeCasts.Face(s))).SelectMany(neighbours.Faces).Where(f => !sides.Contains(f) && !picked.Contains(f)).DistinctBy(static f => (Shape)f, ShapeHasher.Instance))
+            {
+                if (Basis(Tool.Surface(face)) is (PlaneSurface or CylindricalSurface or ConicalSurface) and { } its && PointOf(face) is { } on1 && Outward(face, on1) is { } away && Facing(its, face) is var round
+                    && Math.Sign(Height(round, on1 + away * 1e-3) - Height(round, on1 - away * 1e-3)) is var side && walls.TrueForAll(w => Array.TrueForAll(w.Line, p => Height(round, p) * side < 4 * off)))
+                {
+                    next.Add((round, side));
+                }
+            }
+            const double by = 40 * off;
+            Rays? rays = null;
+            if (Turned() is { } broken)
+            {
+                return broken;
+            }
+            if (from is not PlaneSurface || to is not PlaneSurface)
+            {
+                return null;
+            }
+            (Vector3D x, Vector3D y) = (new(((PlaneSurface)from).CoordinateSystem.XDirection), new(((PlaneSurface)from).CoordinateSystem.YDirection));
+            (double, double) Flat(Point3D p) => new Vector3D(((PlaneSurface)from).Origin, p) is var d ? (d.Dot(x), d.Dot(y)) : default;
+            (double U, double V)[][] lines = [.. walls.Select(w => w.Line.Select(Flat).ToArray())];
+            // (the corners, a few of a round edge's)
+            (double U, double V)[] corners = [.. lines.SelectMany(static l => l.Where((_, k) => k % 4 == 0 || k == l.Length - 1)).Distinct()];
+            // What lies past each edge: between the walls that are seen from there in the old surface
+            var hollows = new List<Wall[]>();
+            var unknown = new List<Wall[]>();
+            foreach (Wall wall in walls)
+            {
+                foreach (Point3D p in walls.Count <= 60 ? wall.Past : [wall.Past[0], wall.Past[2], wall.Past[4]])
+                {
+                    Cancellation.ThrowIfRequested();
+                    // (from inside a round hole nothing else is seen)
+                    bool hole = wall.Old is not PlaneSurface && wall.Was < 0 && wall.Line[0].DistanceTo(wall.Line[^1]) < off;
+                    HashSet<int> seen = hole ? [] : Seen(Flat(p));
+                    List<Wall> round = [.. walls.Where((w, i) => ReferenceEquals(w, wall) || seen.Contains(i) && w.Before(p) > 0)];
+                    // (as many more, the nearest first, as leave none of the picked faces past them)
+                    while (walls.Select(w => Inner(w, round)).FirstOrDefault(static q => q is not null) is { } inside)
+                    {
+                        if (walls.Where(w => w.Before(p) > 0 && w.Before(inside) < 4 * off && !round.Contains(w)).MinBy(w => w.Before(p)) is not { } more)
+                        {
+                            unknown.Add([wall]);
+                            round.Clear();
+                            break;
+                        }
+                        round.Add(more);
+                    }
+                    if (round.Count > 0)
+                    {
+                        // (a wall that runs back from the old surface has a hollow, or the open, past it; one that runs forward has what stands there)
+                        (wall.Ahead * sign < 0 ? hollows : unknown).Add([.. round]);
+                    }
+                }
+            }
+            // The walls whose edges are the first come to from a place, straight along the old surface: looking just to either side of each corner
+            HashSet<int> Seen((double U, double V) p)
+            {
+                var seen = new HashSet<int>();
+                // (of a great many, the nearest: what is missed is added where the picked faces show it's needed)
+                foreach ((double u, double v) in corners.Length <= 200 ? corners : corners.OrderBy(c => (c.U - p.U) * (c.U - p.U) + (c.V - p.V) * (c.V - p.V)).Take(48))
+                {
+                    double angle = Math.Atan2(v - p.V, u - p.U);
+                    foreach (double turn in new[] { -1e-5, 1e-5 })
+                    {
+                        (double sin, double cos) = Math.SinCos(angle + turn);
+                        (double Far, int Of) first = (double.PositiveInfinity, -1);
+                        for (int i = 0; i < lines.Length; i++)
+                        {
+                            for (int k = 1; k < lines[i].Length; k++)
+                            {
+                                (double au, double av, double bu, double bv) = (lines[i][k - 1].U - p.U, lines[i][k - 1].V - p.V, lines[i][k].U - p.U, lines[i][k].V - p.V);
+                                double a = cos * av - sin * au, b = cos * bv - sin * bu;
+                                if (a * b <= 0 && a != b && (au * cos + av * sin) + a / (a - b) * ((bu - au) * cos + (bv - av) * sin) is > 0 and var far && far < first.Far)
+                                {
+                                    first = (far, i);
+                                }
+                            }
+                        }
+                        if (first.Of >= 0)
+                        {
+                            seen.Add(first.Of);
+                        }
+                    }
+                }
+                return seen;
+            }
+
+            // A place of a wall's edge past all of some walls, if there is one: the flat ones cut the edge's straight pieces exactly
+            static Point3D? Inner(Wall edge, List<Wall> round)
+            {
+                for (int k = 1; k < edge.Line.Length; k++)
+                {
+                    (Point3D a, Point3D b) = (edge.Line[k - 1], edge.Line[k]);
+                    (double low, double high) = (0, 1);
+                    foreach (Wall w in round.Where(static w => w.Old is PlaneSurface))
+                    {
+                        (double at, double to) = (w.Before(a) - 4 * off, w.Before(b) - 4 * off);
+                        (low, high) = at <= 0 && to <= 0 ? (1, 0) : at < 0 ? (Math.Max(low, at / (at - to)), high) : to < 0 ? (low, Math.Min(high, at / (at - to))) : (low, high);
+                    }
+                    if (high - low > 1e-9)
+                    {
+                        foreach (double part in new[] { 0.5, 0.02, 0.25, 0.75, 0.98 })
+                        {
+                            Point3D q = a + new Vector3D(a, b) * (low + (high - low) * part);
+                            if (round.TrueForAll(w => w.Before(q) > (w.Old is PlaneSurface ? 0 : 4 * off)))
+                            {
+                                return q;
+                            }
+                        }
+                    }
+                }
+                return null;
+            }
+
+            static Wall[][] Once(List<Wall[]> all) => [.. all.DistinctBy(static r => string.Join(',', r.Select(static w => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(w)).Order()))];
+            Wall[][] empty = Once(hollows), untold = Once(unknown);
+            // The walls' planes, each once, with their edges, and the heights
+            var planes = new List<(Vector3D Normal, double At, List<Point3D[]> Edges)>();
+            foreach (Wall w in walls.Where(static w => w.Now is PlaneSurface))
+            {
+                (Vector3D n, double d) = PlaneOf(w.Now);
+                int same = planes.FindIndex(q => Math.Abs(q.Normal.Dot(n)) > 1 - 1e-14 && Math.Abs(q.At - d * Math.Sign(q.Normal.Dot(n))) < off);
+                if (same < 0)
+                {
+                    same = planes.Count;
+                    planes.Add((n, d, []));
+                }
+                planes[same].Edges.Add(w.Line);
+            }
+            // (beside a great many walls only where the two can come: their crossing no further from an edge of each than three times the layer is deep there)
+            bool many = planes.Count > 24;
+            bool Comes(Point3D p, List<Point3D[]> edges)
+            {
+                double least = 3 * (Math.Abs(above(p)) + Math.Abs(below(p))) + 1e-2;
+                return edges.Exists(e =>
+                {
+                    var way = new Vector3D(e[0], e[^1]);
+                    double t = way.Magnitude > 0 ? Math.Clamp(new Vector3D(e[0], p).Dot(way) / way.Dot(way), 0, 1) : 0;
+                    return (e[0] + way * t).DistanceTo(p) < least;
+                });
+            }
+            (Vector3D fromNormal, double fromAt) = PlaneOf(from);
+            (Vector3D toNormal, double toAt) = PlaneOf(to);
+            (double fromSign, double toSign) = (above(Point3D.Origin + fromNormal * (fromAt + 1)) > above(Point3D.Origin + fromNormal * fromAt) ? 1 : -1, below(Point3D.Origin + toNormal * (toAt + 1)) > below(Point3D.Origin + toNormal * toAt) ? 1 : -1);
+            // (where no third wall comes across a corner on its way through the layer, the pieces round it are the same all the way: asked at the new surface
+            // only, and of a great many such corners a hundred)
+            var plain = new List<(int I, int J)>();
+            var others = new List<(int I, int J)>();
+            for (int i = 0; i < planes.Count; i++)
+            {
+                Cancellation.ThrowIfRequested();
+                for (int j = i + 1; j < planes.Count; j++)
+                {
+                    if (Corner(i, j, 0) is { } low && Corner(i, j, 1) is { } high)
+                    {
+                        (planes.Where((_, k) => k != i && k != j).Any(c => Across(c.Normal, c.At, low) * Across(c.Normal, c.At, high) <= 0) ? others : plain).Add((i, j));
+                    }
+                    else
+                    {
+                        others.Add((i, j));
+                    }
+                }
+            }
+            static double Across(Vector3D normal, double at, Point3D p) => new Vector3D(Point3D.Origin, p).Dot(normal) - at;
+            int each = Math.Max(1, plain.Count / 100);
+            foreach (double part in new[] { 1, 0.75, 0.5, 0.25 })
+            {
+                foreach ((int i, int j) in part == 1 ? others.Concat(plain.Where((_, k) => k % each == 0)) : others)
+                {
+                    if (Corner(i, j, part) is not { } corner || !(corner.DistanceTo(all.Center) < reach + 1) || many && !(Comes(corner, planes[i].Edges) && Comes(corner, planes[j].Edges)))
+                    {
+                        continue;
+                    }
+                    Vector3D normal = Level(part).Normal, alongA = normal.Cross(planes[i].Normal).Normalized(), alongB = normal.Cross(planes[j].Normal).Normalized();
+                    double far = by / Math.Max(alongA.Cross(alongB).Magnitude, 0.05);
+                    for (int k = 0; k < 4; k++)
+                    {
+                        if (Wrong(corner + alongA * ((k & 1) == 0 ? far : -far) + alongB * ((k & 2) == 0 ? far : -far), empty, untold) is { } why)
+                        {
+                            return why;
+                        }
+                    }
+                }
+            }
+            return null;
+
+            // Where a place is that part of the way from the one surface to the other: a plane; last just under the new one
+            (Vector3D Normal, double At) Level(double part) =>
+                (fromNormal * (fromSign * (1 - part)) - toNormal * (toSign * part), fromAt * fromSign * (1 - part) - toAt * toSign * part - (part == 1 ? by : 0));
+
+            Point3D? Corner(int i, int j, double part)
+            {
+                (Vector3D normal, double height) = Level(part);
+                (Vector3D a, Vector3D b) = (planes[i].Normal, planes[j].Normal);
+                double volume = normal.Dot(a.Cross(b));
+                return Math.Abs(volume) < 1e-6 ? null : Point3D.Origin + (a.Cross(b) * height + b.Cross(normal) * planes[i].At + normal.Cross(a) * planes[j].At) * (1 / volume);
+            }
+
+            // The same in a half plane through an axis the picked faces or the walls beside them are turned about, at a few angles: the old surface, the new
+            // one and each wall is a line there, the picked faces what lies between places of the old one, and what lies past each of those a hollow, up to the
+            // next. A bar with two ring grooves that cross in the layer, its side moved out past where they do, lost a loose ring, 30.4 of 5585.8, valid and
+            // with nothing said (review 7)
+            string? Turned()
+            {
+                var axes = new List<(Point3D Origin, Vector3D Along)>();
+                if (from is not PlaneSurface)
+                {
+                    axes.Add((((ElementarySurface)from).Origin, Along(from)));
+                }
+                else
+                {
+                    // (a round wall that runs straight never comes to another: a cone does)
+                    foreach (ConicalSurface round in walls.Select(static w => w.Old).OfType<ConicalSurface>())
+                    {
+                        Vector3D axis = Along(round);
+                        if (axis.Cross(Along(from)).Magnitude < 1e-9 && axes.Count < 4 && !axes.Exists(a => new Vector3D(a.Origin, round.Origin).Cross(axis).Magnitude < off))
+                        {
+                            axes.Add((round.Origin, axis));
+                        }
+                    }
+                }
+                int asked = 0;
+                foreach ((Point3D origin, Vector3D axis) in axes)
+                {
+                    Vector3D x = axis.Cross(Math.Abs(axis.X) < 0.7 ? new Vector3D(1, 0, 0) : new Vector3D(0, 1, 0)).Normalized(), y = axis.Cross(x);
+                    bool Ring(Surface s) => s is ElementarySurface own && Along(own).Cross(axis).Magnitude < 1e-9 && (own is PlaneSurface || new Vector3D(origin, own.Origin).Cross(axis).Magnitude < off);
+                    double Angle(Point3D p) => new Vector3D(origin, p) is var d ? Math.Atan2(d.Dot(y), d.Dot(x)) : 0;
+                    // (between the angles at which a wall that isn't turned about the axis, or the end of one that is, lies)
+                    double[] marks = [.. walls.SelectMany(w => Ring(w.Old) ? w.Line[0].DistanceTo(w.Line[^1]) < off ? [] : new[] { w.Line[0], w.Line[^1] } : w.Line).Select(Angle).Order()];
+                    double[] turns = marks.Length == 0 ? [0.3]
+                        : [.. marks.Select((a, i) => (At: a, Wide: (i + 1 < marks.Length ? marks[i + 1] : marks[0] + 2 * Math.PI) - a)).OrderByDescending(static g => g.Wide).Take(6).Where(static g => g.Wide > 1e-4).Select(static g => g.At + 0.47 * g.Wide)];
+                    foreach (double turn in turns)
+                    {
+                        Cancellation.ThrowIfRequested();
+                        if (At(turn) is { } why)
+                        {
+                            return why;
+                        }
+                    }
+
+                    string? At(double turn)
+                    {
+                        Vector3D away = x * Math.Cos(turn) + y * Math.Sin(turn), across = axis.Cross(away);
+                        double Across(Point3D p) => new Vector3D(origin, p).Dot(across);
+                        // (where the edges cross the half plane, along the old surface)
+                        var met = new List<(double At, Wall Wall, bool Up, Point3D Place)>();
+                        foreach (Wall w in walls)
+                        {
+                            for (int k = 1; k < w.Line.Length; k++)
+                            {
+                                if (Across(w.Line[k - 1]) * Across(w.Line[k]) >= 0)
+                                {
+                                    continue;
+                                }
+                                double first = w.Curve.FirstParameter(), all = w.Curve.LastParameter() - first, low = first + all * (k - 1) / (w.Line.Length - 1), high = first + all * k / (w.Line.Length - 1);
+                                for (int step = 0; step < 40; step++)
+                                {
+                                    double middle = (low + high) / 2;
+                                    (low, high) = Across(w.Curve.Value(middle)) * Across(w.Curve.Value(low)) > 0 ? (middle, high) : (low, middle);
+                                }
+                                Point3D p = w.Curve.Value(low);
+                                if (new Vector3D(origin, p).Dot(away) <= 0)
+                                {
+                                    continue;
+                                }
+                                Vector3D step1 = from is PlaneSurface ? away : axis;
+                                double rise = w.Before(p + step1 * 1e-4) - w.Before(p - step1 * 1e-4);
+                                if (rise == 0)
+                                {
+                                    return null;
+                                }
+                                met.Add((new Vector3D(origin, p).Dot(step1), w, rise > 0, p));
+                            }
+                        }
+                        // (nor anything where the picked faces aren't met at all)
+                        if (met.Count == 0)
+                        {
+                            return null;
+                        }
+                        met.Sort(static (a, b) => a.At.CompareTo(b.At));
+                        var hollow = new List<Wall[]>();
+                        var other = new List<Wall[]>();
+                        for (int i = 0; i < met.Count; i++)
+                        {
+                            Wall[] gap = met[i].Up && i + 1 < met.Count ? [met[i].Wall, met[i + 1].Wall] : [met[i].Wall];
+                            // (nor a hollow that isn't all between the two walls it ends at: a groove that opens into a hole across it)
+                            if (met[i].Up && i + 1 < met.Count && (met[i + 1].Up || met[i].Wall.Before(met[i + 1].Place) < -off || met[i + 1].Wall.Before(met[i].Place) < -off) || !met[i].Up && i > 0 && !met[i - 1].Up)
+                            {
+                                return null;
+                            }
+                            if (met[i].Up || i == 0)
+                            {
+                                (gap.All(w => w.Ahead * sign < 0) ? hollow : other).Add(gap);
+                            }
+                        }
+                        // (each surface as a line, a r + b z = c)
+                        (double A, double B, double C)? Line(Surface s) => s is PlaneSurface plane ? Along(plane) is var n ? (n.Dot(away), n.Dot(axis), new Vector3D(origin, plane.Origin).Dot(n)) : null
+                            : !Ring(s) ? null
+                            : s is CylindricalSurface cylinder ? (1, 0, cylinder.Radius)
+                            : s is ConicalSurface cone && Math.Tan(cone.SemiAngle.Radians) * Math.Sign(Along(cone).Dot(axis)) is var tan ? (1, -tan, cone.ReferenceRadius - tan * new Vector3D(origin, cone.Origin).Dot(axis)) : null;
+                        (double A, double B, double C)[] lines = [.. met.Select(static m => m.Wall.Now).Distinct().Prepend(to).Prepend(from).Select(Line).Where(static l => l is { } v && Math.Abs(v.A) + Math.Abs(v.B) > 1e-9).Select(static l => l!.Value)];
+                        for (int i = 0; i < lines.Length; i++)
+                        {
+                            for (int j = i + 1; j < lines.Length; j++)
+                            {
+                                (double A, double B, double C) a = lines[i], b = lines[j];
+                                double turned = a.A * b.B - a.B * b.A, la = Math.Sqrt(a.A * a.A + a.B * a.B), lb = Math.Sqrt(b.A * b.A + b.B * b.B);
+                                if (Math.Abs(turned) < 1e-6 * la * lb)
+                                {
+                                    continue;
+                                }
+                                (double r, double z) = ((a.C * b.B - a.B * b.C) / turned, (a.A * b.C - a.C * b.A) / turned);
+                                if (++asked > 2000)
+                                {
+                                    return null;
+                                }
+                                double far = by / Math.Max(Math.Abs(turned) / (la * lb), 0.05);
+                                for (int k = 0; k < 4; k++)
+                                {
+                                    (double s, double t) = ((k & 1) == 0 ? far / la : -far / la, (k & 2) == 0 ? far / lb : -far / lb);
+                                    (double rr, double zz) = (r - s * a.B - t * b.B, z + s * a.A + t * b.A);
+                                    Point3D q = origin + away * rr + axis * zz;
+                                    // (not where a wall that isn't met here is passed on the way, from the old surface or from the nearest edge: the side of a pocket whose floor
+                                    // breaks a bore, or of a slot whose end leans)
+                                    if (rr > far && q.DistanceTo(all.Center) < reach + 1 && Foot(from, q) is { } foot && met.MinBy(m => m.Place.DistanceTo(q)).Place is var edge
+                                        && !walls.Exists(w => !met.Exists(m => ReferenceEquals(m.Wall, w)) && (w.Before(foot) * w.Beyond(q) <= 0 || w.Before(edge) * w.Beyond(q) <= 0))
+                                        && Wrong(q, hollow, other) is { } why)
+                                    {
+                                        return why;
+                                    }
+                                }
+                            }
+                        }
+                        return null;
+                    }
+                }
+                return null;
+            }
+
+            string? Wrong(Point3D q, IReadOnlyList<Wall[]> empty, IReadOnlyList<Wall[]> untold)
+            {
+                if (above(q) <= 2 * off || below(q) <= 2 * off || untold.Any(u => u.All(w => w.Beyond(q) > -2 * off))
+                    || groups.Exists(g => !ReferenceEquals(g.Faces, faces) && Layered(g.From, g.To, q)))
+                {
+                    return null;
+                }
+                bool hollow = false, near = false;
+                foreach (Wall[] h in empty)
+                {
+                    double least = h.Min(w => w.Beyond(q));
+                    hollow |= least > 2 * off;
+                    near |= least > -2 * off;
+                }
+                if (!hollow && near || hollow && !after.Any(a => a.Box.Contains(q)) && !made.BoundsOrThrow(optimal: false).Contains(q))
+                {
+                    return null;
+                }
+                Containment now = KeptClassifiers.Decided(made, q, Tolerances.Linear);
+                if (now == Containment.On || now == Containment.In != hollow || KeptClassifiers.Decided(solid, q, Tolerances.Linear) != Containment.Out)
+                {
+                    return null;
+                }
+                if (hollow)
+                {
+                    return $"the moved faces would fill part of a hollow that goes on past them, by {LocalFrame.Said(q, "G6")}";
+                }
+
+                // (what is behind something else of the solid isn't the faces' to fill)
+                return next.Exists(n => Height(n.Surface, q) * n.Out > 0) || Foot(from, q) is { } foot && (rays ??= new Rays(solid, Containment.Out)).Leaves(q, foot, 0) is { } first && !picked.Contains(first) ? null
+                    : $"the moved faces would leave out part of what they add, by {LocalFrame.Said(q, "G6")}";
+            }
+
+            static (Vector3D Normal, double At) PlaneOf(Surface plane) => new Vector3D(((PlaneSurface)plane).Axis.Direction) is var n ? (n, new Vector3D(Point3D.Origin, ((PlaneSurface)plane).Origin).Dot(n)) : default;
+        }
+
         // Whether the straight line between two places on a flat face crosses an edge of it, in short straight pieces
         static bool Crosses((double U, double V) a, (double U, double V) b, (double U, double V)[] line)
         {
@@ -1547,6 +1970,57 @@ internal static class MovedThrough
 
         static bool IsRound(Surface surface) => surface is CylindricalSurface or ConicalSurface;
         static Vector3D Along(Surface surface) => new(((ElementarySurface)surface).Axis.Direction);
+    }
+
+    // A wall beside a picked face, at an edge: its surface as it was and as it will be, the side of each that lies past the edge, how far in front
+    // of the picked face it is a little way along, and the edge with some places just past it
+    private sealed record Wall(EdgeCurveAdaptor Curve, Surface Old, Surface Now, double Was, double Will, double Ahead, Point3D[] Line, Point3D[] Past)
+    {
+        /// <summary>The wall another face makes beside one on the surface <paramref name="from"/>, itself going to <paramref name="onto"/> where it is picked too; null where it can't be read or runs level with the surface.</summary>
+        public static Wall? At(Edge edge, Face own, Face other, Surface from, Surface? onto)
+        {
+            if (Tool.Surface(other) is not { } its || Basis(its) is not (PlaneSurface or CylindricalSurface or ConicalSurface) || SameSurface(Basis(its)!, from) || Tool.Surface(own) is not { } flat)
+            {
+                return null;
+            }
+            Surface old = Facing(Basis(its)!, other), now = old;
+            if (onto is not null)
+            {
+                if (Basis(onto) is not { } goes || goes.GetType() != old.GetType())
+                {
+                    return null;
+                }
+                now = Facing(goes, other);
+            }
+            var curve = new EdgeCurveAdaptor(edge);
+            double first = curve.FirstParameter(), last = curve.LastParameter(), middle = (first + last) / 2;
+            Point3D at = curve.Value(middle);
+            if (Inside(own, flat, curve, middle, at, 0.1) is not { } inner || Inside(other, its, curve, middle, at, 0.1) is not { } along || Math.Abs(Height(from, along)) < 1e-3 * at.DistanceTo(along))
+            {
+                return null;
+            }
+            int pieces = curve.GetType() == CurveKind.Line ? 1 : 32;
+            Point3D[] line = [.. Enumerable.Range(0, pieces + 1).Select(k => curve.Value(first + (last - first) * k / pieces))];
+            double length = line.Zip(line.Skip(1), static (a, b) => a.DistanceTo(b)).Sum(), nudge = pieces == 1 ? Math.Min(1e-3 * length, 1e-4) : 3e-3 * length;
+            if (Outward(own, at) is not { } normal)
+            {
+                return null;
+            }
+            double way = Math.Sign(new Vector3D(at, inner).Dot(normal.Cross(Tangent(curve, middle)))) * -1;
+            double beyond = Math.Sign(Height(old, at + normal.Cross(Tangent(curve, middle)) * (way * 1e-4)) - Height(old, at));
+            // (of a flat face only)
+            Point3D[] past = from is not PlaneSurface ? [] : [.. new[] { 0.03, 0.25, 0.5, 0.75, 0.97 }.Select(part => first + (last - first) * part).Select(t => curve.Value(t) + normal.Cross(Tangent(curve, t)) * (way * nudge))];
+            if (way == 0 || beyond == 0)
+            {
+                return null;
+            }
+            double turns = now is PlaneSurface went && old is PlaneSurface was && new Vector3D(was.Axis.Direction).Dot(new Vector3D(went.Axis.Direction)) < 0 ? -beyond : beyond;
+            return new Wall(curve, old, now, beyond, turns, Height(from, along), line, past);
+        }
+
+        public double Before(Point3D p) => Height(Old, p) * Was;
+
+        public double Beyond(Point3D p) => Height(Now, p) * Will;
     }
 
     // An edge of a face that may be made longer: whether a picked face is beside it there; how far a place is on the face's own side of it, where it ends
@@ -1934,8 +2408,20 @@ internal static class MovedThrough
         return away.Magnitude > Near ? round.Origin + axis * z + away * (Math.Abs(radius) / away.Magnitude) : null;
     }
 
+    // The place of a surface at the height of another, across the pull of a draft; straight out from the surface where there is none
+    private static Point3D? Level(Surface surface, Point3D at, Vector3D? pull)
+    {
+        if (pull is not { } up || surface is not PlaneSurface plane || !(up.Magnitude > 0))
+        {
+            return Foot(surface, at);
+        }
+        Vector3D normal = new(plane.Axis.Direction), level = normal - up * (normal.Dot(up) / up.Dot(up));
+        double lean = level.Dot(normal);
+        return lean < 1e-9 ? Foot(surface, at) : at + level * (new Vector3D(at, plane.Origin).Dot(normal) / lean);
+    }
+
     // The solid with what the faces swept added or taken away, and merged with the faces it carries on; checked
-    private static Outcome Made(Shape solid, List<Swept> swept, List<(IReadOnlyList<Face> Faces, Surface From, Surface To)> moved, Expects expected)
+    private static Outcome Made(Shape solid, List<Swept> swept, List<(IReadOnlyList<Face> Faces, Surface From, Surface To)> moved, Vector3D? pull, Expects expected)
     {
         Shape made = solid;
         var history = new History();
@@ -2003,6 +2489,7 @@ internal static class MovedThrough
             }
         }
         var there = new List<Shape>[moved.Count];
+        FilletLimits.Neighbours? neighbours = null;
         var gone = new List<(Face Face, Point3D At)>();
         for (int i = 0; i < moved.Count; i++)
         {
@@ -2037,20 +2524,33 @@ internal static class MovedThrough
             {
                 return "a moved face closes up, or comes level with another";
             }
-            // Of several faces moved as one, each is where points of what was made come straight from it: what comes from none is no one's. One with no part in
+            // Of several faces moved as one, each is where points of what was made come straight from it, a draft's at their own height (straight out from
+            // a side that leans, a narrow piece came in front of the groove beside it, and was said to be gone): what comes from none is no one's. One with no part in
             // any closes up between its neighbours carried on (a land between two slots that widen outwards), and the history has it gone
             (IReadOnlyList<Face> faces, Surface from, Surface to) = moved[i];
             List<Shape>[] images = [.. faces.Select(_ => faces.Count == 1 ? there[i] : [])];
             if (faces.Count > 1)
             {
+                var round = new Wall[faces.Count][];
                 // (and the other way, where one of the two is far the wider)
-                Point3D[][] over = [.. faces.Select(f => PointsOf(f).Select(p => Place(to, p) is { } q ? to.Value(q.U, q.V) : (Point3D?)null).OfType<Point3D>().ToArray())];
+                Point3D[][] over = [.. faces.Select(f => PointsOf(f).Select(p => pull is not null && to is PlaneSurface ? Level(to, p, pull) : Place(to, p) is { } q ? to.Value(q.U, q.V) : null).OfType<Point3D>().ToArray())];
                 foreach (Shape image in there[i])
                 {
-                    Point3D[] feet = [.. PointsOf(ShapeCasts.Face(image)).Select(p => Foot(from, p)).OfType<Point3D>()];
+                    Point3D[] feet = [.. PointsOf(ShapeCasts.Face(image)).Select(p => Level(from, p, pull)).OfType<Point3D>()];
                     for (int k = 0; k < faces.Count; k++)
                     {
-                        if (feet.Any(foot => LooseFaces.IsOn(faces[k], foot, Tolerances.Linear) == true) || over[k].Any(p => LooseFaces.IsOn(ShapeCasts.Face(image), p, Tolerances.Linear) == true))
+                        // (and by the face's own walls, where it lies on one side of each: a piece that is all past one of them is another face's, and one
+                        // with a place between them all is this one's. A land that a groove falls past the end of was taken to be there
+                        // still, the land above having come down to its height)
+                        bool its = feet.Any(foot => LooseFaces.IsOn(faces[k], foot, Tolerances.Linear) == true) || over[k].Any(p => LooseFaces.IsOn(ShapeCasts.Face(image), p, Tolerances.Linear) == true);
+                        // (a draft's: OffsetFaces refuses a face that is gone, and what it makes is right though a face's history here be another's)
+                        if (pull is not null && from is PlaneSurface && to is PlaneSurface && (round[k] ??= Walls(faces[k], from)) is { Length: > 0 } between)
+                        {
+                            Point3D[] places = [.. PointsOf(ShapeCasts.Face(image)), .. image.AllEdges().Where(static e => !e.IsDegenerate).SelectMany(static e => new EdgeCurveAdaptor(e) is var c ? new[] { c.Value(c.FirstParameter()), c.Value((c.FirstParameter() + c.LastParameter()) / 2), c.Value(c.LastParameter()) } : [])];
+                            its = its && !Array.Exists(between, w => Array.TrueForAll(places, p => w.Beyond(p) > -5 * Near))
+                                  || !its && Array.Exists(places, p => Array.TrueForAll(between, w => w.Beyond(p) < -5 * Near));
+                        }
+                        if (its)
                         {
                             images[k].Add(image);
                         }
@@ -2077,6 +2577,24 @@ internal static class MovedThrough
         }
         Corners(solid, solids[0], moved.SelectMany(static m => m.Faces), history);
         return new Outcome(solids[0], history, null, made) { Gone = gone };
+
+        // The walls round a flat face, where all can be read and the face is on one side of each; else none
+        Wall[] Walls(Face face, Surface from)
+        {
+            neighbours ??= new FilletLimits.Neighbours(solid);
+            var walls = new List<Wall>();
+            foreach (Edge edge in neighbours.Edges(face).Where(static e => !e.IsDegenerate))
+            {
+                Face[] others = [.. neighbours.Faces(edge).Where(f => !f.IsSame(face))];
+                int of = others.Length == 1 ? moved.FindIndex(m => m.Faces.Any(f => f.IsSame(others[0]))) : -1;
+                if (others.Length != 1 || Wall.At(edge, face, others[0], from, of >= 0 ? moved[of].To : null) is not { } wall)
+                {
+                    return [];
+                }
+                walls.Add(wall);
+            }
+            return walls.TrueForAll(w => walls.TrueForAll(o => Array.TrueForAll(o.Line, p => w.Before(p) < 5 * Near))) ? [.. walls] : [];
+        }
     }
 
     // Where the moved faces' corners went: to the one corner of the result where the same faces meet, told from the faces' own history. The
