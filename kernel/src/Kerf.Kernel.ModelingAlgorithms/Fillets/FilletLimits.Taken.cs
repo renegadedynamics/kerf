@@ -88,6 +88,14 @@ internal static partial class FilletLimits
     // The samples along a border the blend cut in a face
     private const int BorderSamples = 5;
 
+    // As many along a border, and then ever nearer both its ends: what goes on past an edge's end is the last of the border, and less of it the smaller the size.
+    // On a boss's foot of radius 12 it's under a tenth of the arc below 0.6, where no even sample fell (decision 87804)
+    private static readonly double[] AlongAndByEnds =
+    [
+        .. Enumerable.Range(0, BorderSamples).Select(static i => (i + 0.5) / BorderSamples),
+        .. Enumerable.Range(4, 8).SelectMany(static k => new[] { Math.Pow(2, -k), 1 - Math.Pow(2, -k) }),
+    ];
+
     /// <summary>
     /// A failure where the result lost something that isn't a blend's to take, whole or in part (decision 81116): a point of a face of the part that
     /// isn't on the result any more, or a point inside such a face where the result's own piece of it now ends, that is in none of the wedges between
@@ -341,9 +349,9 @@ internal static partial class FilletLimits
                         Tool.Range(border, out double first, out double last);
                         var curve = new EdgeCurveAdaptor(border);
                         double slack = Tolerance + 2 * (closer.Tolerance + Tool.Tolerance(border));
-                        for (int i = 0; i < BorderSamples; i++)
+                        foreach (double part in AlongAndByEnds)
                         {
-                            Point3D at = curve.Value(first + (last - first) * (i + 0.5) / BorderSamples);
+                            Point3D at = curve.Value(first + (last - first) * part);
                             if (faces.All(f => SideOf(f, at) is var side && Math.Abs(side) > slack && side * EdgeSide(wedge, f, at, slack) < 0)
                                 && (at - Tool.Pnt(end)).Magnitude <= Distance(at, wedge.Edge) + slack)
                             {
