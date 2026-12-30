@@ -17,7 +17,7 @@ internal static partial class FilletLimits
     /// <summary>
     /// The warnings on a chamfer that runs on past an end of its edge, past every wall the edge ends at there (decision 87802): a
     /// corner of the chamfer's face, or of the patch filled in at that end, is behind them all, or for a concave edge in front of them all. Not where it goes on to the next side of what
-    /// stands there and ends at it (decision 87808). Looks only at ends at walls, which the builder noted, so other chamfers pay nothing.
+    /// stands there, or to the face's own end beyond them, and ends at it (decision 87808). Looks only at ends at walls, which the builder noted, so other chamfers pay nothing.
     /// </summary>
     public static IEnumerable<Diagnostic> PastEdgeEnds(Shape shape, MakeChamfer chamfer)
     {
@@ -262,16 +262,84 @@ internal static partial class FilletLimits
         return round;
     }
 
+    // The face's own end, beyond the feet of what stands at the edge's end, where they lead to it: as at a post that stands over the end of a slab. Steady where
+    // the feet and then the face's end go further and further in from the edge, so that each line of a chamfer meets just one of them. Where the feet come back
+    // towards the edge, what is behind them could be the chamfer's or not. Not where one runs beside the edge. For a straight edge of a plane
+    private static (List<(Edge Foot, Face Wall)> Sides, bool Steady) FaceEndFrom(Neighbours neighbours, Edge edge, Vertex end, Face floor, List<(Edge Foot, Face Wall)> round)
+    {
+        const int places = 32;
+        const double least = 1e-6;
+        bool steady = true;
+        var further = new List<(Edge Foot, Face Wall)>();
+        var line = new EdgeCurveAdaptor(edge);
+        if (round.Count == 0 || neighbours.Normal(floor) is null || line.GetType() != CurveKind.Line)
+        {
+            return (further, false);
+        }
+        Point3D from = Tool.Pnt(end);
+        Vector3D along = new(line.Line().Direction);
+        Vertex at = end;
+        foreach ((Edge foot, _) in round)
+        {
+            if (Beyond(foot, true) is not { } far)
+            {
+                return (further, false);
+            }
+            at = far;
+        }
+        Edge last = round[^1].Foot;
+        int turned = neighbours.Turn(edge);
+        while (neighbours.Edges(floor).Where(e => !e.IsSame(last) && !Tool.Degenerated(e) && e.AllVertices().Any(v => v.IsSame(at))).ToArray() is [var next]
+            && neighbours.Turn(next) == turned && !further.Any(r => r.Foot.IsSame(next)) && neighbours.Faces(next).Where(f => !f.IsSame(floor)).ToArray() is [var wall]
+            && Beyond(next, false) is { } far)
+        {
+            further.Add((next, wall));
+            (last, at) = (next, far);
+        }
+        return (further, steady);
+
+        // The other end of an edge of the face, if it goes further in from the chamfered edge all the way there, or where that may be, comes back
+        Vertex? Beyond(Edge foot, bool back)
+        {
+            Vertex[] others = [.. foot.AllVertices().Where(v => !v.IsSame(at))];
+            var curve = new EdgeCurveAdaptor(foot);
+            double first = curve.FirstParameter(), length = curve.LastParameter() - first;
+            bool forward = curve.Value(first).DistanceTo(Tool.Pnt(at)) <= curve.Value(first + length).DistanceTo(Tool.Pnt(at));
+            double before = double.NegativeInfinity;
+            Point3D last = default;
+            for (int i = 0; i <= places; i++)
+            {
+                Point3D here = curve.Value(first + (length * (forward ? i : places - i) / places));
+                double depth = new Vector3D(from, here).Cross(along).Magnitude;
+                if (i > 0 && depth - before <= least * here.DistanceTo(last))
+                {
+                    if (!back || depth - before >= -least * here.DistanceTo(last))
+                    {
+                        return null;
+                    }
+                    steady = false;
+                }
+                (before, last) = (depth, here);
+            }
+            return others.Length == 1 ? others[0] : default(Vertex?);
+        }
+    }
+
     // Whether a chamfer with corners past the wall its edge ends at ends there at the next sides of what the wall belongs to, a wall narrower than the
-    // chamfer is wide: its contact runs over the face the wall stands on all the way, not under what stands there, and every corner is on one of those sides
+    // chamfer is wide, or at the face's own end beyond them: its contact runs over the face the wall stands on all the way, not under what stands there, and
+    // every corner is on one of those
     private static bool EndsAtNextSide(MakeChamfer chamfer, Neighbours neighbours, FilletBuilderBase.WalledEnd end, Point3D[] past, Func<Point3D, bool> here)
     {
         const int even = 32, closing = 12;
         foreach (Face floor in neighbours.Faces(end.Edge))
         {
             List<(Edge Foot, Face Wall)> round = RoundFrom(neighbours, end.Edge, end.End, floor);
-            if (round.Count < 2 || !end.Walls.Any(w => w.IsSame(round[0].Wall))
-                || !past.All(p => round.Skip(1).Any(r => Math.Abs(Behind(r.Wall, p)) <= PastWallBy)))
+            if (round.Count == 0 || !end.Walls.Any(w => w.IsSame(round[0].Wall)))
+            {
+                continue;
+            }
+            (Edge Foot, Face Wall)[] later = [.. round.Skip(1), .. FaceEndFrom(neighbours, end.Edge, end.End, floor, round) is (var own, true) ? own : []];
+            if (!past.All(p => later.Any(r => Math.Abs(Behind(r.Wall, p)) <= PastWallBy)))
             {
                 continue;
             }
@@ -296,23 +364,35 @@ internal static partial class FilletLimits
     }
 
     // Whether a chamfer's contact, given by how far beyond it a point is, ends at the wall its edge ends at (0), at a later side of what stands there (its
-    // number), or passes them all (null), by how much (Short). Where nothing there has a foot on the face, -1
-    private static (int? Side, double Short) SideReached(Neighbours neighbours, Edge edge, Vertex end, Face floor, Func<Point3D, double> beyond, double tolerance)
+    // number), or at the face's own end beyond them (numbered on), or passes them all (null), by how much (Short). Where nothing there has a foot on the face, -1.
+    // A wall square to the edge ends it where it might or might not go on behind what stands there
+    private static (int? Side, double Short) SideReached(Neighbours neighbours, Edge edge, Vertex end, Face floor, Func<Point3D, double> beyond, double tolerance, bool square)
     {
         double furthest = double.NegativeInfinity;
         const int places = 32;
         List<(Edge Foot, Face Wall)> round = RoundFrom(neighbours, edge, end, floor);
         for (int k = 0; k < round.Count; k++)
         {
-            var curve = new EdgeCurveAdaptor(round[k].Foot);
-            double first = curve.FirstParameter(), length = curve.LastParameter() - first;
-            furthest = Math.Max(furthest, Enumerable.Range(0, places + 1).Max(i => beyond(curve.Value(first + (length * i / places)))));
+            furthest = Math.Max(furthest, Furthest(round[k].Foot));
             if (furthest >= -tolerance)
             {
                 return (k, 0);
             }
         }
-        return round.Count == 0 ? (-1, 0) : (null, -furthest);
+        if (round.Count == 0)
+        {
+            return (-1, 0);
+        }
+        (List<(Edge Foot, Face Wall)> sides, bool steady) = FaceEndFrom(neighbours, edge, end, floor, round);
+        int own = steady || !square ? sides.FindIndex(r => Furthest(r.Foot) >= -tolerance) : -1;
+        return own >= 0 ? (round.Count + own, 0) : (null, -furthest);
+
+        double Furthest(Edge foot)
+        {
+            var curve = new EdgeCurveAdaptor(foot);
+            double first = curve.FirstParameter(), length = curve.LastParameter() - first;
+            return Enumerable.Range(0, places + 1).Max(i => beyond(curve.Value(first + (length * i / places))));
+        }
     }
 
     // A corner on the wall is as near it as the chamfer's own tolerance; past it by less isn't said

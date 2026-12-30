@@ -144,4 +144,54 @@ public class ChamferRoundPostTests
         double expected = Taken(outline, "left", depth - 0.01, depth - 0.01);
         Assert.Equal(expected, Changed(body, less.Value.Shape), 1e-3 * expected);
     }
+
+    // A slab 30 by 14 by 10 with a column over its front that goes down to the slab's underside; the pieces of the top front edge, the left one first
+    private static (Shape Body, Edge[] Edges) Column(Point3D[] outline)
+    {
+        Shape column = Face.FromWire(Wire.Polygon(outline, closed: true).Value, planarOnly: true).Value.Extrude(new Vector3D(0, 0, 17)).Value.Shape;
+        Shape body = BooleanOperations.Fuse([Box(0, 0, 0, 30, 14, 10)], [column], Merged).Value.Shape;
+        return (body, [.. body.AllEdges().Where(static e => e.AllVertices() is { Length: 2 } ends && ends.All(static v => Math.Abs(v.Point.Z - 10) < 1e-6 && Math.Abs(v.Point.Y) < 1e-6))
+            .OrderBy(static e => e.AllVertices().Min(static v => v.Point.X))]);
+    }
+
+    /// <summary>A post over the slab's end: its sides and then the slab's end lead further and further in from the edge, and each line of the chamfer ends at one of them.</summary>
+    [Theory]
+    [InlineData(3, 26, 1, 28, -4, 33, -2, 31, 3)]
+    [InlineData(2, 26, 1, 28, -4, 33, -2, 31, 3)]
+    [InlineData(4.5, 30.96469818, 4.738794196, 25.17392207, 2.277414453, 27.6353018, -3.513361654, 33.42607793, -1.051981911)]
+    public void A_chamfer_goes_on_past_a_post_over_the_slabs_end_to_the_end(double size, double x1, double y1, double x2, double y2, double x3, double y3, double x4, double y4)
+    {
+        Point3D[] outline = [new(x1, y1, 0), new(x2, y2, 0), new(x3, y3, 0), new(x4, y4, 0)];
+        (Shape body, Edge[] edges) = Column(outline);
+        Result<ShapeWithHistory<Shape>> made = body.Chamfer([edges[0]], size);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        const int N = 20000;
+        double expected = Enumerable.Range(0, N).Select(i => size * (i + 0.5) / N).Sum(y => (size - y) * size / N * Math.Min(30, Meets(outline, y).Left is var left && double.IsInfinity(left) ? 30 : left));
+        Assert.Equal(expected, Changed(body, made.Value.Shape), 1e-4 * expected);
+    }
+
+    /// <summary>A post whose far side comes back towards the edge before the slab's end: what is behind it could be the chamfer's or not. It isn't cut short at the first side's plane.</summary>
+    [Fact]
+    public void A_chamfer_past_a_post_that_comes_back_before_the_slabs_end_isnt_cut_short()
+    {
+        Point3D[] outline = [new(28.813597811690396, -4.392784333839551, 0), new(32.1953924531011, -3.001953155986995, 0), new(32.681794641410704, 0.6221825027830401, 0),
+            new(29.786402188309605, 2.855486983700521, 0), new(26.4046075468989, 1.4646558058479677, 0), new(25.918205358589297, -2.159479852922076, 0)];
+        (Shape body, Edge[] edges) = Column(outline);
+        Result<ShapeWithHistory<Shape>> made = body.Chamfer([edges[0]], 3);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Equal(119.9258, Changed(body, made.Value.Shape), 0.01); // the first side's plane gives 118.540
+    }
+
+    /// <summary>A column at the middle that ends the chamfer's line on the front, but on the top is narrower than the chamfer: it says that it stops in the side's plane.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_wall_passed_on_one_face_is_said_though_it_ends_the_chamfer_on_the_other(bool both)
+    {
+        (Shape body, Edge[] edges) = Column([new(12, 1, 0), new(14, -4, 0), new(19, -2, 0), new(17, 2, 0)]);
+        Assert.Equal(2, edges.Length);
+        Result<ShapeWithHistory<Shape>> made = body.Chamfer(both ? edges : [edges[0]], 3);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Equal(both ? 2 : 1, made.Diagnostics.Count(static d => d.Code == FilletDiagnostics.PastEdgeEnd));
+    }
 }
