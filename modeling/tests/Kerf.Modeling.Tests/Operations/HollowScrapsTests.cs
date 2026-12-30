@@ -123,4 +123,49 @@ public class HollowScrapsTests
         Assert.Equal(11419.0535, block.Volume, 1e-3);
         Hollowed(block, 2.2, 11419.0535026 - 6028.62885, 1e-3);
     }
+
+    // A block with a low boss and a blind hole on its top, hollowed by more than the boss's radius, so that the round join along the boss's foot is moved
+    // past its own middle. The part of the join that passes over itself closed a scrap of 4.23 beside the room of 619.99, within the block's side, where
+    // no point is deeper than about 6.21. What this guards: 0.13.1 makes this hollow, in seconds, and it should hold 22,086.1446. 0.13.1's kernel made both
+    // solids, with nothing said, and its Hollow was right only because it took the first shell alone; since each shell is kept (kernel decision 87903) this
+    // was refused as folded on Windows, and on a Mac hadn't ended after 90 s, until the scraps were dropped (96152). The room is integrated over the plan
+    // from the depth its roof is at: under the block's top, the boss's foot (a ring) and the hole's floor and side, whichever is lowest (here always the hole's floor)
+    [Fact]
+    public void A_block_with_a_boss_and_a_blind_hole_keeps_one_room()
+    {
+        const double x = 26.95, y = 28.4, z = 29.5, boss = 4.15, hole = 2.1, deep = 7.4, t = 8.6;
+        Part block = Placement.Translation(x / 2, y / 2, z / 2) * new Box(x, y, z);
+        block += Placement.Translation(20.2, 17.15, z + 1.625) * new Cylinder(boss, 5.25);
+        block -= Placement.Translation(13.65, 11.2, z - deep + 20) * new Cylinder(hole, 40);
+        double volume = x * y * z + Math.PI * (boss * boss * 4.25 - hole * hole * deep);
+        Assert.Equal(volume, block.Volume, 1e-6);
+        const int n = 2000;
+        double room = 0, dx = (x - 2 * t) / n, dy = (y - 2 * t) / n;
+        for (int i = 0; i < n; i++)
+        {
+            for (int j = 0; j < n; j++)
+            {
+                double px = t + (i + 0.5) * dx, py = t + (j + 0.5) * dy;
+                double inBoss = boss - Math.Sqrt((px - 20.2) * (px - 20.2) + (py - 17.15) * (py - 17.15));
+                double offHole = Math.Max(0, Math.Sqrt((px - 13.65) * (px - 13.65) + (py - 11.2) * (py - 11.2)) - hole);
+                double roof = z - (inBoss > 0 ? Math.Sqrt(t * t - inBoss * inBoss) : t);
+                if (offHole < t)
+                    roof = Math.Min(roof, z - deep - Math.Sqrt(t * t - offHole * offHole));
+                room += Math.Max(0, roof - t) * dx * dy;
+            }
+        }
+        Assert.Equal(22086.1446, volume - room, 1e-3);
+        Result<Part> made = Hollow(block, -t, new ModelOffsetOptions { Join = JoinKind.Arc });
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.True(made.Value.IsValid);
+        Assert.Equal(volume - room, made.Value.Volume, 1e-3);
+        Assert.Single(made.Value.Solids());
+        Assert.Equal(2, made.Value.Shells().Count);
+        Assert.DoesNotContain(made.Diagnostics, d => d.Severity >= Severity.Warning && d.Code != Kerf.Measurement.MeasurementDiagnostics.BoxMeasured);
+        // 0.13.1 gave the scrap with the room here, 624.219, with nothing said
+        Result<Part> left = Offset(block, -t, new ModelOffsetOptions { Join = JoinKind.Arc });
+        Assert.True(left.IsSuccess, left.Error?.Message);
+        Assert.Equal(room, left.Value.Volume, 1e-3);
+        Assert.Single(left.Value.Solids());
+    }
 }
