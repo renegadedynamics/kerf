@@ -128,9 +128,12 @@ internal static partial class FilletLimits
             return curve.Value(t).DistanceTo(at) <= near ? t : null;
         }
     }
+
     /// <summary>The same of a whole result, whatever made it: the failure to give, or null.</summary>
     internal static Diagnostic? LeftSharpProblem(Shape before, Shape made, IEnumerable<Edge> blended, string what, string done)
     {
+        // What a side's curve is fitted within is this check's own, not the result's to warn of
+        using InexactFits.Scope fits = InexactFits.WatchIsolated();
         if (LeftSharp(before, made, blended) is not { } left)
         {
             return null;

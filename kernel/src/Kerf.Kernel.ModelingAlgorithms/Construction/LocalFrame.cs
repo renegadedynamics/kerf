@@ -51,24 +51,30 @@ public sealed partial class LocalFrame
         {
             return here();
         }
-        Retrying.Value = true;
-        try
+        // Watched, as what was fitted loosely is this result's to warn of, and has no scope round it here (decision 2797)
+        return InexactFits.Watched(() => Tried(shift));
+
+        Result<ShapeWithHistory<Shape>> Tried(Vector3D shift)
         {
-            (Result<ShapeWithHistory<Shape>> made, Fits? fits) = Isolated(here);
-            if (!made.IsSuccess && !made.Diagnostics.Any(d => d.Code == final))
+            Retrying.Value = true;
+            try
             {
-                (Result<ShapeWithHistory<Shape>> there, Fits? its) = Isolated(() => near(shift));
-                if (there.IsSuccess)
+                (Result<ShapeWithHistory<Shape>> made, Fits? fits) = Isolated(here);
+                if (!made.IsSuccess && !made.Diagnostics.Any(d => d.Code == final))
                 {
-                    (made, fits) = (there, its);
+                    (Result<ShapeWithHistory<Shape>> there, Fits? its) = Isolated(() => near(shift));
+                    if (there.IsSuccess)
+                    {
+                        (made, fits) = (there, its);
+                    }
                 }
+                fits?.Report();
+                return made;
             }
-            fits?.Report();
-            return made;
-        }
-        finally
-        {
-            Retrying.Value = false;
+            finally
+            {
+                Retrying.Value = false;
+            }
         }
     }
 
