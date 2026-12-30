@@ -168,6 +168,43 @@ public class ArcCutTests
         IsRight(ribbed, chamfer ? ribbed.Chamfer(shallow, 3.5) : ribbed.Fillet(shallow, 3.5), kept, 1e-5);
     }
 
+    // Three holes through a flat leave pieces of it standing between them, with no arc's end on them. They are the flat's own and no ribs, and the blend goes over them
+    [Theory]
+    [InlineData(true, 0.5, 1.5)]
+    [InlineData(false, 0.5, 7)]
+    [InlineData(true, 1, 1.5)]
+    [InlineData(false, 1, 1.5)]
+    [InlineData(true, 2, 5)]
+    [InlineData(false, 4, 5)]
+    public void What_holes_leave_of_a_flat_is_no_rib(bool chamfer, double deep, double size)
+    {
+        Shape rod = Rod(0, 0, -20, 10, 20);
+        Shape[] cuts = [Block(10 - deep, -30, -60, 70, 30, 60), .. new[] { -2.0, 0, 2 }.Select(y => Rod(10 - deep, y, -30, 0.5, 40))];
+        Shape Blended(Shape shape) => (chamfer ? shape.Chamfer(Rim(shape, 10, 0), size) : shape.Fillet(Rim(shape, 10, 0), size)).Value.Shape;
+        Shape part = Less(rod, cuts);
+        IsRight(part, chamfer ? part.Chamfer(Rim(part, 10, 0), size) : part.Fillet(Rim(part, 10, 0), size), Volume(part) - Volume(Less(Blended(rod), cuts)), 1e-4);
+    }
+
+    // A flange with the same flat and nine holes in its rim has ten arcs, past the most that is asked of: it is refused or warned of, and never short without a word
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void What_holes_leave_of_a_flat_among_many_arcs_is_right_or_said(bool chamfer)
+    {
+        Shape rod = Rod(0, 0, -12, 34, 12);
+        Shape[] cuts = [Block(32, -50, -60, 90, 50, 60), .. new[] { -4.0, 0, 4 }.Select(y => Rod(32, y, -30, 1, 40)),
+            .. Enumerable.Range(1, 9).Select(k => Rod(34 * Math.Cos(k * Math.PI / 5), 34 * Math.Sin(k * Math.PI / 5), -30, 2.5, 40))];
+        Shape part = Less(rod, cuts);
+        Assert.Equal(10, Rim(part, 34, 0).Length);
+        foreach (double size in new[] { 3.5, 6 })
+        {
+            Shape whole = (chamfer ? rod.Chamfer(Rim(rod, 34, 0), size) : rod.Fillet(Rim(rod, 34, 0), size)).Value.Shape;
+            double right = Volume(part) - Volume(Less(whole, cuts));
+            Result<ShapeWithHistory<Shape>> made = chamfer ? part.Chamfer(Rim(part, 34, 0), size) : part.Fillet(Rim(part, 34, 0), size);
+            Assert.True(made.IsFailure || made.Diagnostics.Any(static d => d.Code == FilletDiagnostics.PastArcEnd) || Math.Abs(Volume(part) - Volume(made.Value.Shape) - right) <= 1e-3 * right, $"{size}");
+        }
+    }
+
     // A flat 3 deep that is only 3 long: the blend takes from its floor too, as if the flat had been made after. A rib on that floor, flush with the end face, isn't its to take
     [Theory]
     [InlineData(true)]
