@@ -348,6 +348,52 @@ public class OffsetRoomsTests
         Assert.False(part.ThickSolid([part.AllFaces()[at]], -t, options).IsSuccess);
     }
 
+    // A step whose top has a channel across it that falls from the side at 45 degrees, narrow beside the length of the step: the strip is no longer than the channel is wide.
+    // And one whose whole top falls so, over a round hole along it: the hole's own wall is right under the strip, which goes straight down into that and not into the room
+    [Theory]
+    [InlineData(300, 3, 3.5, 0, false)]
+    [InlineData(300, 1, 3.5, 0, false)]
+    [InlineData(300, 3, 3.9, 0, false)]
+    [InlineData(300, 2, 2.9, 0, false)]
+    [InlineData(300, 3, 4.5, 0, true)]
+    [InlineData(30, 32, 3.5, 21.726, false)]
+    [InlineData(30, 32, 3.5, 22.073, false)]
+    [InlineData(30, 32, 3, 22.717, false)]
+    [InlineData(30, 32, 4.5, 22.073, true)]
+    public void A_strip_is_found_however_short_and_over_the_wall_of_a_hole(double length, double wide, double rise, double hole, bool made)
+    {
+        Shape above = Box(-40, (length - wide) / 2, 20 + rise, 60, (length + wide) / 2, 80)
+            .Moved(Transform3D.Rotation(new Axis3D(new Point3D(18, 0, 20 + rise), new Direction3D(0, -1, 0)), Angle.FromDegrees(45))).Intersect(Box(12, -2, 0, 19, length + 2, 45)).Value.Shape;
+        Shape part = Box(0, 0, 0, 40, length, 20).Fuse(Box(0, 0, 0, 18, length, 31)).Value.Shape.Cut(above).Value.Shape;
+        if (hole > 0)
+        {
+            part = part.Cut(Solid.Cylinder(3, length + 10, new Frame3D(new Point3D(hole, -5, 15), Direction3D.UnitY, Direction3D.UnitX)).Value.Shape).Value.Shape;
+        }
+        part = One(part).AsShape();
+        int at = Array.FindIndex([.. part.AllFaces()], f => f.IsSame(Floor(part, 20)));
+        foreach (Shape placed in (Shape[])[part, part.Moved(Turn)])
+        {
+            Assert.Equal(made, placed.ThickSolid([placed.AllFaces()[at]], -3, With(JoinKind.Arc)).IsSuccess);
+        }
+    }
+
+    // A bar whose two tops fall away from a slot along it, narrower than the two strips together are wide: they met, and the whole of the slot's floor came out shut
+    [Theory]
+    [InlineData(0.4, 3.5)]
+    [InlineData(0.7, 3.5)]
+    [InlineData(1.2, 3)]
+    public void Strips_that_meet_over_the_whole_opening_are_found(double wide, double rise)
+    {
+        Shape bar = Box(-30, 0, -20, 30, 30, 20 + rise);
+        foreach (int side in (int[])[1, -1])
+        {
+            bar = bar.Cut(Box(-40, -2, 0, 40, 32, 60).Moved(Transform3D.Rotation(new Axis3D(Point3D.Origin, new Direction3D(0, side, 0)), Angle.FromDegrees(45)))
+                .Moved(Transform3D.Translation(new Vector3D(side * wide / 2, 0, 20 + rise)))).Value.Shape;
+        }
+        Shape part = One(bar.Cut(Box(-wide / 2, -1, 20, wide / 2, 31, 60)).Value.Shape).AsShape();
+        Assert.False(part.ThickSolid([Floor(part, 20)], -3, With(JoinKind.Arc)).IsSuccess);
+    }
+
     // From those depths on nothing is left, and the volumes are the part less its room, worked out by hand
     [Theory]
     [InlineData("key", 12, 6, 3, 3.52, 9091.0419)]
