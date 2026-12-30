@@ -212,8 +212,13 @@ public static partial class Shape3DExtensions
         /// <see cref="ModelingDiagnostics.FilletFailed"/> and the kernel's diagnostics, or <see cref="ModelingDiagnostics.ForeignSelection"/>
         /// when an edge isn't this shape's own.
         /// </exception>
-        internal Shape FilletedOrThrow(double radius, IEnumerable<Edge> edges, Kerf.Fillets.FilletOptions? options = null) =>
-            self.FilletedWithOrThrow([.. edges], $"a radius of {Formatting.Number(radius)}", items => self.AsShape().Fillet(items, radius, options));
+        /// <param name="radius">The radius.</param>
+        /// <param name="edges">The edges.</param>
+        /// <param name="options">The kernel's options.</param>
+        /// <param name="stated">States the rounds' figures where the kernel measured them, as <see cref="FilletedByOrThrow"/>'s does; none by default.</param>
+        internal Shape FilletedOrThrow(double radius, IEnumerable<Edge> edges, Kerf.Fillets.FilletOptions? options = null,
+                                       Action<Shape, ShapeWithHistory<Shape>, ImmutableArray<Diagnostic>>? stated = null) =>
+            self.FilletedWithOrThrow([.. edges], $"a radius of {Formatting.Number(radius)}", items => self.AsShape().Fillet(items, radius, options), stated);
 
         /// <summary>As <see cref="FilletedOrThrow"/>, each edge as its spec says; the rounds' figures the kernel measured are handed on to be stated.</summary>
         /// <param name="specs">Each edge with its radius or law.</param>
@@ -245,7 +250,9 @@ public static partial class Shape3DExtensions
                     }
                     // What doesn't fit says so, and with several edgeItems, which of them the algorithm failed on
                     // A feature on a face beside the edges in its way comes first, named, with the radius that keeps clear of it (decision 86101)
-                    string message = filleted.Diagnostics.FirstOrDefault(d => d.Code == FilletDiagnostics.ReachesFeature)?.Message is { } reaches ? reaches
+                    // A curvature-continuous round the kernel doesn't build is said before all: a smaller radius mayn't help, a circular round may
+                    string message = filleted.Diagnostics.FirstOrDefault(d => d.IsError && d.Code == FilletDiagnostics.SectionNotBuilt)?.Message is { } section ? section
+                        : filleted.Diagnostics.FirstOrDefault(d => d.Code == FilletDiagnostics.ReachesFeature)?.Message is { } reaches ? reaches
                         : Shape3DExtensions.TooLargeMessage(filleted.Diagnostics) is { } tooLarge
                         ? edgeItems.Count > 1 && details.Length > 0 ? $"{tooLarge} It failed{details}." : tooLarge
                         // An edge it would leave sharp, named (decision 2972)
@@ -285,7 +292,8 @@ public static partial class Shape3DExtensions
         /// them, or leaving an arc in a straight line past its end (which build, with a warning): for straight edgeItems between planes and circles between planes, cylinders and cones, what the geometry gives, if that can be
         /// built, or else that less what the shape's tolerance there needs, if that can; otherwise found by a binary search to within
         /// <paramref name="tolerance"/>, which doesn't try what the geometry says can't fit. It can be more than the size that keeps clear
-        /// of a boss beside the edges, where the round can rest against the boss's foot. It's for the default options:
+        /// of a boss beside the edges, where the round can rest against the boss's foot. It's for the default options: a curvature-continuous round
+        /// (<see cref="ModelFilletOptions.Section"/>) can be refused there, as where it uses a face up exactly or reaches a hole, and
         /// <see cref="ModelFilletOptions.TightCorners"/> builds past a corner's radius.
         /// </summary>
         /// <returns>
@@ -401,6 +409,8 @@ public static partial class Shape3DExtensions
                 if (TaperHollow.Shell((Solid)target, faceList, thickness, join) is { } exact)
                     return exact;
                 var made = ThickSolid(target, faceList, thickness, options, "The hollow solid", out var bend);
+                if (OffAFace(made, OtherJoin(target, faceList.Count > 0, join, "An alternative kind may resolve this error.")) is { } off)
+                    throw off;
                 if (made.TryGetInvalid(out _))
                     throw Failures.Expected(ModelingDiagnostics.OffsetFailed, PassedACentre(made) ? "" : Bent(bend) ?? OtherJoin(target, faceList.Count > 0, join, "An alternative kind may resolve this error."), made);
                 if (made.IsFailure && PassedACentre(made))
@@ -426,7 +436,8 @@ public static partial class Shape3DExtensions
                 var solid = Failures.Get(Solid.FromShells(thickness > 0 ? [.. made1, .. own] : [.. own, .. made1], checkResult: false), () => "solid");
                 // The kernel's repair can leave the two shells apart, not one solid: where a rounding's radius is the thickness itself, its
                 // offset is a face of no width
-                if (!(solid.IsValid ? (Shape)solid : Failures.Uncarried(() => TopoUtil.Fix(solid))).TryAs(out Solid whole))
+                var isSound = solid.IsValid;
+                if (!(isSound ? (Shape)solid : Failures.Uncarried(() => TopoUtil.Fix(solid))).TryAs(out Solid whole))
                     throw Failures.Expected(ModelingDiagnostics.OffsetFailed,
                         $"The hollow solid couldn't be built: its inner and outer sides don't bound one solid. Where the thickness is the radius of a rounding, one a little more or less than {Formatting.Number(Math.Abs(thickness))} may work.");
                 // An offset whose sides miss one another can be closed inside out, and pass every other check: outwards the wall's volume
@@ -436,6 +447,10 @@ public static partial class Shape3DExtensions
                     throw Failures.Expected(ModelingDiagnostics.OffsetFailed,
                         $"The hollow solid is wrong: it came out inside out, with a volume of {Formatting.Number(volume)}. " + OtherJoin(target, faceList.Count > 0, join, "An alternative kind may resolve this error."),
                         shapes: [whole]);
+                // The repair can cut an edge short of the faces it bounds and give it a tolerance that hides it (kernel decision 89901). Nothing
+                // else is asked: the rules of size are for walls with openings, and a closed one's room may be as small as it likes
+                if (!isSound && OffsetVolumes.CheckEdges(target, thickness, whole, "The hollow solid") is { IsError: true } wrong)
+                    throw Failures.Failed([wrong, .. made.Diagnostics]);
                 return Refereed(target, Failures.Valid(whole, "The hollow solid", OtherJoin(target, faceList.Count > 0, join, "An alternative kind may resolve this error.")), thickness, join, faceList, check, bend);
             });
 
@@ -489,6 +504,8 @@ public static partial class Shape3DExtensions
                         $"The offset by {Formatting.Number(thickness)} leaves nothing: the solid is {Formatting.Number(across)} across at its narrowest, so inwards it must be less than half that.",
                         made.IsFailure ? made.Diagnostics : default);
             }
+            if (OffAFace(made, OtherJoin(self.AsShape(), faceList.Count > 0, join, "Another kind of join may work.")) is { } off)
+                throw off;
             // The kernel's account of faces that met, or of a face past its centre, is the failure as it stands
             if (!made.TryKeep(out var thick))
                 throw PassedACentre(made) && !made.TryGetInvalid(out _)
@@ -667,6 +684,17 @@ public static partial class Shape3DExtensions
 
     // The kernel's reason where its glued shell came out open (kernel decision 2969), which says where, else nothing
     private static string ShellOpenWhy<T>(Result<T> made) => made.Error is { } error && error.Code == OffsetDiagnostics.ShellOpen ? error.Message + " " : "";
+
+    // The failure where an edge lies off a face (kernel decision 89901): the kernel's account first, as it says where, then the advice, but not at a sharp corner
+    // at a face's seam, where the account says what to do and another join fails as well
+    private static ModelingException? OffAFace<T>(Result<T> made, string advice)
+    {
+        if (made.Error is not { } error || error.Code != DiagnosticCode.InvalidResult || !error.TryGetValue("gap", out _))
+            return null;
+        var said = error.Message.Contains("draw the curve as two edges", StringComparison.Ordinal) ? "" : advice;
+        return made.TryGetInvalid(out _) ? Failures.Expected(ModelingDiagnostics.OffsetFailed, said, made)
+            : Failures.Failed(made.Diagnostics.Replace(error, said.Length == 0 ? error : error with { Message = $"{error.Message} {said}" }));
+    }
 
     private static bool PassedACentre<T>(Result<T> made) => made.Error?.Code is { } code && (code == OffsetDiagnostics.TooLarge || code == OffsetDiagnostics.FacesMeet || code == OffsetDiagnostics.FaceLeftOut);
 

@@ -11,8 +11,9 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepFilletAPI;
 
 /// <summary>
-/// A blend of an arc that runs on straight past the arc's end, where it should go on round, says so (decision 95501) and changes nothing. What is
-/// right is worked out by blending the whole rim first, and making the cuts and adding the walls afterwards.
+/// A blend of an arc that runs on straight past the arc's end, where it should go on round, says so (decision 95501), and where cuts alone end the arc it's
+/// built right instead (decision 95502, <see cref="ArcCutTests"/>). What is right is worked out by blending the whole rim first, and making the cuts and
+/// adding the walls afterwards.
 /// </summary>
 public class PastArcEndTests
 {
@@ -64,7 +65,42 @@ public class PastArcEndTests
             Volume(part) - Volume(then(Blend(blank, radius, size, chamfer).Value.Shape)));
     }
 
-    // From the size that is the cut's depth, or a little more on a bore, whose own walls lean in: up to 60 % short on six flats
+    [Theory]
+    [InlineData("wall", 1.3, true)]
+    [InlineData("wall", 1.3, false)]
+    [InlineData("leaning wall", 2.2, false)]
+    public void A_blend_that_leaves_an_arc_in_a_straight_line_says_so(string part, double size, bool chamfer)
+    {
+        (Diagnostic[] said, double took, double right) = Made(part, size, chamfer);
+        Assert.True(took < right * 0.9995, $"took {took:F4} of {right:F4}");
+        Diagnostic one = Assert.Single(said);
+        Assert.Equal(Severity.Warning, one.Severity);
+        Assert.Contains("runs on straight past the end of an arc, at (", one.Message);
+        Assert.Contains("before adding the wall", one.Message);
+        Assert.Equal(ShapeKind.Edge, Assert.Single(one.Shapes).Type);
+    }
+
+    // A round of a polynomial form isn't the circle's own, and is left as ChFi3d makes it
+    [Fact]
+    public void A_round_of_another_surface_form_at_a_flat_says_so()
+    {
+        Shape part = Part("flat 1").Then(Part("flat 1").Blank);
+        Result<ShapeWithHistory<Shape>> made = part.Fillet(Rim(part, 10), 1.5, new FilletOptions { SurfaceForm = FilletSurfaceForm.Polynomial });
+        Assert.True(made.IsSuccess);
+        Assert.Contains("before the cut", Assert.Single(made.Diagnostics, static d => d.Code == FilletDiagnostics.PastArcEnd).Message);
+    }
+
+    // One arc of the six, whose circle's tool would take the others too
+    [Fact]
+    public void One_arc_of_six_blended_alone_says_so()
+    {
+        Shape part = Part("six flats").Then(Part("six flats").Blank);
+        Result<ShapeWithHistory<Shape>> made = part.Chamfer([Rim(part, 10)[0]], 2.1);
+        Assert.True(made.IsSuccess);
+        Assert.Contains(made.Diagnostics, static d => d.Code == FilletDiagnostics.PastArcEnd);
+    }
+
+    // From the size that is the cut's depth, or a little more on a bore, whose own walls lean in: up to 60 % short on six flats before decision 95502
     [Theory]
     [InlineData("flat 1", 1, true)]
     [InlineData("flat 1", 1.5, true)]
@@ -76,18 +112,11 @@ public class PastArcEndTests
     [InlineData("six flats", 2.1, false)]
     [InlineData("keyed bore", 3, true)]
     [InlineData("keyed bore", 3, false)]
-    [InlineData("wall", 1.3, true)]
-    [InlineData("wall", 1.3, false)]
-    [InlineData("leaning wall", 2.2, false)]
-    public void A_blend_that_leaves_an_arc_in_a_straight_line_says_so(string part, double size, bool chamfer)
+    public void One_that_would_leave_an_arc_at_a_cut_goes_on_round(string part, double size, bool chamfer)
     {
         (Diagnostic[] said, double took, double right) = Made(part, size, chamfer);
-        Assert.True(took < right * 0.9995, $"took {took:F4} of {right:F4}");
-        Diagnostic one = Assert.Single(said);
-        Assert.Equal(Severity.Warning, one.Severity);
-        Assert.Contains("runs on straight past the end of an arc, at (", one.Message);
-        Assert.Contains(part.EndsWith("wall", StringComparison.Ordinal) ? "before adding the wall" : "before the cut", one.Message);
-        Assert.Equal(ShapeKind.Edge, Assert.Single(one.Shapes).Type);
+        Assert.Equal(right, took, right * 5e-5);
+        Assert.Empty(said);
     }
 
     // Below the cut's depth, which is what the message advises, and at cuts the arc meets steeply, the blend goes on round
