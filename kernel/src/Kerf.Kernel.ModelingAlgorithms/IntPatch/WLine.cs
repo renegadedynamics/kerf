@@ -500,6 +500,7 @@ internal class WLine : PointLine, IWLine<WLine>
             encoreunefois = false;
             for (i = 1; i <= nbvtx && !encoreunefois; i++)
             {
+                Cancellation.ThrowIfRequested(); // Kerf: thousands of vertices are looked at in pairs, a pair against all of them
                 for (j = 1; j <= nbvtx && !encoreunefois; j++)
                 {
                     if (i != j)
@@ -537,6 +538,7 @@ internal class WLine : PointLine, IWLine<WLine>
                                     PatchPoint vtx = _svtx[j];
                                     vtx.SetArc(true, _svtx[i].ArcOnS1(), _svtx[i].ParameterOnArc1(),
                                                _svtx[i].TransitionLineArc1(), _svtx[i].TransitionOnS1());
+                                    Cancellation.ThrowIfRequested(); // Kerf: each such pair looks along all the vertices
                                     for (k = 1; !encoreunefois && k <= nbvtx; k++)
                                     {
                                         if (SameVtxRst(_svtx[k], vtx))
@@ -582,6 +584,7 @@ internal class WLine : PointLine, IWLine<WLine>
                                     PatchPoint vtx = _svtx[j];
                                     vtx.SetArc(false, _svtx[i].ArcOnS2(), _svtx[i].ParameterOnArc2(),
                                                _svtx[i].TransitionLineArc2(), _svtx[i].TransitionOnS2());
+                                    Cancellation.ThrowIfRequested(); // Kerf: each such pair looks along all the vertices
                                     for (k = 1; !encoreunefois && k <= nbvtx; k++)
                                     {
                                         if (SameVtxRst(_svtx[k], vtx))
@@ -613,6 +616,7 @@ internal class WLine : PointLine, IWLine<WLine>
 
         do
         {
+            Cancellation.ThrowIfRequested(); // Kerf: a pass for each vertex removed
             aPointDeleted = false;
             for (i = 1; (i <= nbvtx) && (!aPointDeleted); i++)
             {
@@ -662,6 +666,7 @@ internal class WLine : PointLine, IWLine<WLine>
 
         do
         {
+            Cancellation.ThrowIfRequested(); // Kerf: a pass for each vertex removed
             aPointDeleted = false;
             for (i = 1; (i <= nbvtx) && (!aPointDeleted); i++)
             {
@@ -713,6 +718,7 @@ internal class WLine : PointLine, IWLine<WLine>
         bool sortIsOK;
         do
         {
+            Cancellation.ThrowIfRequested(); // Kerf: up to a pass for each vertex
             sortIsOK = true;
             for (i = 2; i <= nbvtx; i++)
             {
@@ -947,6 +953,7 @@ internal class WLine : PointLine, IWLine<WLine>
 
         do
         {
+            Cancellation.ThrowIfRequested(); // Kerf: a pass for each vertex removed
             aPointDeleted = false;
             for (i = 1; i <= nbvtx && (!aPointDeleted); i++)
             {
@@ -1163,6 +1170,7 @@ internal class WLine : PointLine, IWLine<WLine>
         nbvtx = VertexCount;
         do
         {
+            Cancellation.ThrowIfRequested(); // Kerf: a pass for each vertex removed
             aPointDeleted = false;
             for (i = 1; (i <= nbvtx) && (!aPointDeleted); i++)
             {
@@ -1220,6 +1228,7 @@ internal class WLine : PointLine, IWLine<WLine>
         nbvtx = VertexCount;
         do
         {
+            Cancellation.ThrowIfRequested(); // Kerf: a pass for each vertex removed
             aPointDeleted = false;
             for (i = 1; (i <= nbvtx) && (!aPointDeleted); i++)
             {

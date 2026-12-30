@@ -7,3 +7,4 @@
   part's size away is tried once more near the origin. Such a failure takes two to four times as long.
 - **Fixed: a fillet or a Boolean could run for minutes or longer where two curved edges lie side by side just past the tolerance**, about 3e-7 apart, and
   couldn't be cancelled (decision 95853), as where a round leaves 3e-7 of a tube's wall. 0.13.1 did too.
+- **Fixed: a fillet or a Boolean of two faces that all but lie on one another could take most of a minute to hear a cancellation** (decision 95855).
