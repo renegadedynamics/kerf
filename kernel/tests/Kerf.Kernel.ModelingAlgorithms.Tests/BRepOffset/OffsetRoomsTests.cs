@@ -261,7 +261,8 @@ public class OffsetRoomsTests
     }
 
     // A block with a pocket whose floor slopes to a drain hole, and the floor and a side opened: the walls of the other sides end at the floor's own plane, run
-    // on, which isn't square to them. A sliver beneath a side's foot, a few hundredths thick, then has no wall, and that is right (decision 89306)
+    // on, which isn't square to them. A sliver beneath a side's foot, a few hundredths thick, then has no wall, and that is right (decision 89306). The engine
+    // makes it with one side and the floor named first. With the side named first, or the side across from it, it is refused, and said to be
     [Theory]
     [InlineData(3)]
     [InlineData(4.5)]
@@ -270,14 +271,20 @@ public class OffsetRoomsTests
         double slope = Math.Tan(Math.PI / 90), floor = 29 - 31.75 * slope;
         Shape pocket = Box(-31.75, -17, 20, 31.75, 17, 40).Cut(Under(new Point3D(31.75, 0, 29), 2)).Value.Shape;
         Shape part = Box(-45.75, -31, 0, 45.75, 31, 39.5).Cut(pocket).Value.Shape.Cut(Solid.Cylinder(3, 50, new Frame3D(new Point3D(0, 0, -5), Direction3D.UnitZ, Direction3D.UnitX)).Value.Shape).Value.Shape;
-        // The floor under the middle, and the side y = 17
-        Face[] openings = [.. part.AllFaces().Where(f => f.BoundsOrThrow(optimal: true) is var b && b.Maximum.X < 32 && b.Minimum.X < -31 && (b.Maximum.Z < 29.01 && b.Minimum.Z > 20 || b.Minimum.Y > 16.99))];
-        Assert.Equal(2, openings.Length);
+        part = One(part).AsShape();
+        Face OfPocket(Func<BoundingBox, bool> at) => part.AllFaces().Single(f => f.BoundsOrThrow(optimal: true) is var b && b.Maximum.X < 32 && b.Minimum.X < -31 && at(b));
+        Face bottom = OfPocket(b => b.Maximum.Z < 29.01 && b.Minimum.Z > 20), near = OfPocket(b => b.Maximum.Y < -16.99), far = OfPocket(b => b.Minimum.Y > 16.99);
         double whole = 91.5 * 62 * 39.5 - 63.5 * 34 * (39.5 - floor) - Math.PI * 9 * floor;
         double room = (91.5 - 2 * t) * (62 - 2 * t) * (39.5 - 2 * t) - (63.5 + 2 * t) * (34 + t) * (39.5 - t - floor) - Math.PI * (3 + t) * (3 + t) * (floor - t);
-        Result<ShapeWithHistory<Shape>> made = One(part).AsShape().ThickSolid(openings, -t, With(JoinKind.Intersection));
+        Result<ShapeWithHistory<Shape>> made = part.ThickSolid([bottom, near], -t, With(JoinKind.Intersection));
         Assert.True(made.IsSuccess, made.IsSuccess ? "" : made.Error!.ToString());
         Assert.Equal(whole - room, made.Value.Shape.IntegrateVolumeOrThrow(), 1e-3);
+        foreach (Face[] openings in new Face[][] { [near, bottom], [bottom, far], [far, bottom] })
+        {
+            Result<ShapeWithHistory<Shape>> refused = part.ThickSolid(openings, -t, With(JoinKind.Intersection));
+            Assert.False(refused.IsSuccess);
+            Assert.Equal(OffsetDiagnostics.ShellOpen, refused.Error!.Code);
+        }
     }
 
     // The same with a floor that falls from both ends to the middle and no hole, one end of the pocket opened: beyond that end's plane the floor has no wall

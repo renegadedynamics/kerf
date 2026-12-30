@@ -40,8 +40,16 @@ public static class OffsetVolumes
     {
         KernelArgumentNullException.ThrowIfNull(openings);
         KernelArgumentNullException.ThrowIfNull(points);
-        var walls = new OffsetWalls(input, [.. input.AllFaces().Where(f => !openings.Any(o => o.IsSame(f)))], openings, distance, JoinKind.Intersection);
-        return [.. points.Select(p => walls.InMitre(p, tolerance))];
+        try
+        {
+            var walls = new OffsetWalls(input, [.. input.AllFaces().Where(f => !openings.Any(o => o.IsSame(f)))], openings, distance, JoinKind.Intersection);
+            return [.. points.Select(p => walls.InMitre(p, tolerance))];
+        }
+        catch (Exception e) when (Refusal.IsFailure(e) || ExpectedFailures.Is(e))
+        {
+            // None is shown to be, so each is held to the thickness, and a wall that has one is refused
+            return new bool[points.Count];
+        }
     }
 
     // As BooleanVolumes measures, for the same reason (decision 1802)
