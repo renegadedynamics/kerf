@@ -839,6 +839,7 @@ public static class FilletOperations
                         return mitres;
                     }
                     EngineOutcome outcome;
+                    bool reported = false; // whether anything was reported while it was built, which one taken up from there wouldn't report again
                     if (own is null && keepsNear is { } refusedFor && refusedFor.Take(solid, specs) is { } again)
                     {
                         fillet = laws.Built = again;
@@ -846,7 +847,11 @@ public static class FilletOperations
                     }
                     else
                     {
+                        using InexactFits.Scope fits = InexactFits.Watch();
+                        using BoxFallbacks.Scope boxes = BoxFallbacks.Watch();
+                        using WalkBounds.Scope walks = WalkBounds.Watch();
                         outcome = own ?? MakerOutcome.Of(fillet, range, [solid]);
+                        reported = fits.Recorded.Count > 0 || boxes.Recorded.Count > 0 || walks.Recorded.Warning() is not null;
                     }
 
                     // A corner built as the ball leaves it that doesn't hold together: OCCT's patch as before, with the warning (decision 87309)
@@ -1155,7 +1160,7 @@ public static class FilletOperations
                     {
                         faulty = [overlap, .. faulty];
                     }
-                    laws.NearPatches = faulty.Length > 0 && !wrongCorners.IsEmpty && faulty[0] == wrongCorners[0] && fillet.InternalBuilder().OnlyNearPatches ? new KeptPatches(solid, specs, fillet, patches) : null;
+                    laws.NearPatches = faulty.Length > 0 && !wrongCorners.IsEmpty && faulty[0] == wrongCorners[0] && fillet.InternalBuilder().OnlyNearPatches ? new KeptPatches(solid, specs, reported ? null : fillet, patches) : null;
 
                     // The reason, where it's known: an edge that ends on a seam (OCCT #26655), which couldn't be moved or the result proved (unit 15T4)
                     if (wrongCorners.IsEmpty && faulty[0].Code == FilletDiagnostics.Failed

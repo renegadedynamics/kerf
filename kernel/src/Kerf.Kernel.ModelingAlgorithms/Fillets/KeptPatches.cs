@@ -1,6 +1,7 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using Kerf.Engine.Fillets.Api;
+using Kerf.Engine.Foundation;
 using Kerf.Topology;
 
 namespace Kerf.Fillets;
@@ -8,9 +9,10 @@ namespace Kerf.Fillets;
 /// <summary>A fillet refused for nothing but patches near enough to be kept where nothing else builds it, to be made again with them (decision 95903).</summary>
 /// <param name="solid">What it is of.</param>
 /// <param name="specs">Its edges and radii, as settled.</param>
-/// <param name="refused">What ChFi3d built and refused.</param>
+/// <param name="refused">What ChFi3d built and refused; null where it reported something as it was built (<see cref="InexactFits"/>, <see cref="BoxFallbacks"/>,
+/// <see cref="WalkBounds"/>), so that it is built again and the result warns of it.</param>
 /// <param name="patches">Whether corners of both kinds were left to ChFi3d's patch.</param>
-internal sealed class KeptPatches(Shape solid, EdgeFillet[] specs, MakeFillet refused, bool patches)
+internal sealed class KeptPatches(Shape solid, EdgeFillet[] specs, MakeFillet? refused, bool patches)
 {
     private MakeFillet? _refused = refused;
 
