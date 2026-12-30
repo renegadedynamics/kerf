@@ -1246,7 +1246,7 @@ internal static class MovedThrough
                     Func<Point3D, double, double>? side = null;
                     Func<Point3D, double>? across = null;
                     bool moves = neighbours.Faces(edge).Any(f => picked.Contains(f));
-                    bool apart = false;
+                    bool apart = false, falls = false;
                     foreach (Face other in neighbours.Faces(edge))
                     {
                         if (other.IsSame(face) || surface is null || Tool.Surface(other) is not { } its || Outward(face, at) is not { } normal || Outward(other, at) is not { } facing)
@@ -1269,6 +1269,7 @@ internal static class MovedThrough
                         {
                             break;
                         }
+                        falls = Inside(other, its, curve, middle, at, 0.1) is { } down && new Vector3D(at, down).Dot(normal) < -1e-4 * at.DistanceTo(down);
                         apart = !other.AllEdges().SelectMany(neighbours.Faces).Any(f => picked.Contains(f));
                         // (a flat face ends at any corner it has with a face that isn't picked: past one where the solid turns in, it would be a wall
                         // through what the solid has under the face beside it. Where that face runs on level with it, nothing ends)
@@ -1306,6 +1307,7 @@ internal static class MovedThrough
                     {
                         // (the face beside it there has no edge with a picked face: it isn't itself carried on with them)
                         Apart = apart,
+                        Falls = falls,
                     });
                 }
             }
@@ -1318,9 +1320,7 @@ internal static class MovedThrough
                 foreach (Bound edge in known.Edges.Where(static e => e.Moves && e.Side is not null))
                 {
                     double first = edge.Curve.FirstParameter(), last = edge.Curve.LastParameter();
-                    // (only where the faces take away: one moved outwards may well go out over the corner of what is under it. The end of a rib that
-                    // stands on a block no longer than it, the rib's side drafted out past the block's own side: refused, and right in 0.13.1, review 6)
-                    List<(Bound Of, (double U, double V)[] Line)> ends = filling ? [] : Ends(edge);
+                    List<(Bound Of, (double U, double V)[] Line)> ends = Ends(edge);
                     // (from places along the edge, none of them its very end: from there every line is along the next edge)
                     foreach (double t in new[] { 0.5, 0.25, 0.75, 0.03, 0.97 }.Select(part => first + (last - first) * part).Prepend(Math.Clamp(Nearest(edge.Curve, p), first + (last - first) * 0.03, last - (last - first) * 0.03)))
                     {
@@ -1378,7 +1378,7 @@ internal static class MovedThrough
                 foreach (bool first in new[] { true, false })
                 {
                     Bound now = edge;
-                    bool start = first;
+                    bool start = first, over = false;
                     for (int step = 0; step < 4; step++)
                     {
                         double low = now.Curve.FirstParameter(), high = now.Curve.LastParameter();
@@ -1412,6 +1412,14 @@ internal static class MovedThrough
                         double from = to.Edge.Curve.FirstParameter(), until = to.Edge.Curve.LastParameter(), t = to.First ? from : until, turn = to.Edge.Side(inner, t);
                         if (turn > 10 * on)
                         {
+                            // (a face moved outwards goes out over the top of what stands beside it, and past the far edge of that top: the end of a rib on
+                            // a block no longer than it, its sides drafted out past the block's own, was refused, and is right in 0.13.1. Not past an edge
+                            // it comes to without going over a corner first, a chamfer beside the face, nor past a wall that stands up out of
+                            // the face, a pocket's: both were given, 36 and 4.5 of volume wrong, with nothing said, review 6)
+                            if (filling && over && to.Edge.Falls)
+                            {
+                                break;
+                            }
                             // (a straight edge only: where a round boss or bore meets the face, its edge carried on straight bounds nothing, and
                             // the edge itself already stops a line across it. A cone that bulges out of a boss's side at its foot shut off the
                             // whole of the side's new part, and the move, which the base makes, was refused)
@@ -1428,7 +1436,7 @@ internal static class MovedThrough
                             }
                             break;
                         }
-                        (now, start) = (to.Edge, !to.First);
+                        (now, start, over) = (to.Edge, !to.First, true);
                     }
                 }
                 return lines;
@@ -1541,6 +1549,9 @@ internal static class MovedThrough
     private sealed record Bound(EdgeCurveAdaptor Curve, bool Moves, Func<Point3D, double, double>? Side, (double U, double V)[]? Line, Func<Point3D, double>? Across = null)
     {
         public bool Apart { get; init; }
+
+        // Whether the face beside it there falls away behind the face, the solid's own outer edge
+        public bool Falls { get; init; }
     }
 
     // The faces the picked ones reach: those beside them, and from each the next over any edge that has a part in the layer
