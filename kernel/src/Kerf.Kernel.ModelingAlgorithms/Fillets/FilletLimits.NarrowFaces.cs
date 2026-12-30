@@ -68,8 +68,9 @@ internal static partial class FilletLimits
     /// <param name="Narrow">The first chamfer a face is too narrow for, with the most that fits; null where all have room.</param>
     /// <param name="Walls">The edges whose chamfer passes through a flat wall between the face beside it and an opening in the other.</param>
     /// <param name="Length">The longest length asked.</param>
-    /// <param name="Openings">Where all have room, but one reaches an opening through the side at an end of its edge: the walls of those openings beside the face; else null.</param>
-    internal sealed record FaceRoom(Narrow? Narrow, Edge[] Walls, double Length, Face[]? Openings = null);
+    /// <param name="Openings">Where all have room, but one reaches an opening through the side at an end of its edge: the walls it reaches, and whether what is left of one
+    /// says the opening was opened, as a flat one does and a round hole's doesn't (decision 3178), nor one beside a chamfer that adds; else null.</param>
+    internal sealed record FaceRoom(Narrow? Narrow, Edge[] Walls, double Length, (Face Wall, bool Tells)[]? Openings = null);
 
     /// <summary>Whether the faces beside the chamfers' edges have room; null where they have, or where this can't tell: an edge that is
     /// neither straight nor a circle, or a face that is no plane, cylinder or cone beside it.</summary>
@@ -86,7 +87,7 @@ internal static partial class FilletLimits
             Edge[] walls = [.. strips.Where(static s => s.ThroughWall()).SelectMany(static s => s.Chart.Edges)];
             if (strips.Count == 0 || FirstOut(strips, static s => s.Asked, slack: true) is not { } found)
             {
-                Face[] openings = [.. strips.SelectMany(static s => s.Openings())];
+                (Face Wall, bool Tells)[] openings = [.. strips.SelectMany(static s => s.Openings())];
                 return walls.Length + openings.Length == 0 ? null : new FaceRoom(null, walls, strips.Max(static s => s.Asked), openings.Length == 0 ? null : openings);
             }
             FaceStrip strip = found.Strip;
@@ -1272,12 +1273,11 @@ internal static partial class FilletLimits
             }
         }
 
-        /// <summary>The walls beside the face of the openings through the side at an end of the edge, where the chamfer reaches one, its contact over it or past it; else none.</summary>
-        public IEnumerable<Face> Openings()
-        {
-            int[] open = [.. Enumerable.Range(0, _bounds.Count).Where(b => _open[b])];
-            return open.Any(b => Path(b).Min(static p => p.Depth) < Chart.DepthOf(Asked - Tolerance)) ? open.SelectMany(b => _bounds[b].Beyond()) : [];
-        }
+        /// <summary>The walls of the openings through the side at an end of the edge that the chamfer reaches, its contact over the opening or past it, and whether each is a flat one
+        /// that the chamfer cuts.</summary>
+        public IEnumerable<(Face Wall, bool Tells)> Openings() =>
+            Enumerable.Range(0, _bounds.Count).Where(b => _open[b] && Path(b).Min(static p => p.Depth) < Chart.DepthOf(Asked - Tolerance))
+                .SelectMany(b => _bounds[b].Beyond()).Select(f => (f, !_concave && new FaceSurfaceAdaptor(f).GetType() == SurfaceKind.Plane));
 
         /// <summary>The lengths at which a corner of the face is where the contact would be.</summary>
         public IEnumerable<double> Depths() =>

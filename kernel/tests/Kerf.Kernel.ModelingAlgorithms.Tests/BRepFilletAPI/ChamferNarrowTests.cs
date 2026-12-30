@@ -1032,6 +1032,8 @@ public class ChamferNarrowTests
     // The contact past a slot at the edge's end: where some of the slot is left it has been opened to the chamfer, which is said; where all of it goes nothing is left to say
     [Theory]
     [InlineData(75, 16, 58, 0.5, 4, 13, 1180, true)]
+    [InlineData(60, 12, 50, 1.5, 3, 6, 1023.75, true)]
+    [InlineData(60, 12, 50, 1.5, 3, -1, 1023.75, true)]
     [InlineData(85, 10, 81.5, 1, 3, 7, 1509, false)]
     [InlineData(60, 10, 57, 2.5, 4.5, 9, 1074, false)]
     public void A_slot_at_the_edges_end_nearer_than_the_contact(double length, double height, double x, double y0, double y1, double floor, double taken, bool said)

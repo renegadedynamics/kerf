@@ -1505,9 +1505,12 @@ public static class FilletOperations
                 options.CheckResult ? FilletLimits.SaysRunsOn(solid, [.. given.Select(static s => s.Edge)], made, "chamfer") : made;
 
             // The region doesn't say whether it broke through a wall into a space behind it: asked of the same chamfer cut, as where the region isn't built. An opening at the
-            // edge's end that the chamfer takes whole isn't opened: nothing of it is left
+            // edge's end is opened where a flat wall of it is left, and isn't where the chamfer takes it whole
             Result<ShapeWithHistory<Shape>> OpensWall(Result<ShapeWithHistory<Shape>> made) =>
-                made.IsFailure || (room?.Openings is { } openings && openings.All(f => made.Value.History.IsRemoved(f))) || made.Diagnostics.Any(static d => d.Code == FilletDiagnostics.ThroughWall) || !FilletLimits.ChamferOpensWall(solid, given, faces, options) ? made
+                made.IsFailure || made.Diagnostics.Any(static d => d.Code == FilletDiagnostics.ThroughWall)
+                || !(room?.Openings is { } openings && openings.Where(o => !made.Value.History.IsRemoved(o.Wall)).ToArray() is var left
+                    ? left.Any(static o => o.Tells) || (left.Length > 0 && FilletLimits.ChamferOpensWall(solid, given, faces, options))
+                    : FilletLimits.ChamferOpensWall(solid, given, faces, options)) ? made
                     : Result<ShapeWithHistory<Shape>>.Success(made.Value, [.. made.Diagnostics,
                         FilletLimits.ThroughWallWarning([.. given.Select(static s => s.Edge)], given.Max(static s => Math.Max(s.Distance, s.SecondDistance ?? 0.0)), "chamfer", "length")]);
 
