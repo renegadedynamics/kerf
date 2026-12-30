@@ -636,6 +636,56 @@ public class FacesThroughReview6Tests
         Assert.Equal(warned, made.Diagnostics.Any(static d => d.Code == OffsetDiagnostics.Unverified));
     }
 
+    // Two keyways that lean, a bar's side drafted: they cross only towards the wide end, and cut a piece loose there that comes to a point half way along. It was
+    // left out, 18.7 of 7304, valid and with nothing said; 0.13.1 refuses it. Drafted a little, they don't cross and it's right
+    [Theory]
+    [InlineData(25.0, false)]
+    [InlineData(20.0, false)]
+    [InlineData(1.0, true)]
+    public void Keyways_that_cross_towards_the_wide_end_of_a_drafted_bar_are_refused(double degrees, bool right)
+    {
+        double tan = Math.Tan(degrees * Math.PI / 180);
+        static Shape Keyway(double turn, double lean)
+        {
+            (double sin, double cos) = Math.SinCos(turn * Math.PI / 180);
+            return Face.FromWire(Wire.Polygon([.. new (double U, double V)[] { (5, -0.8 - lean), (46, -0.8 + 40 * lean), (46, 0.8 + 40 * lean), (5, 0.8 - lean) }.Select(c => new Point3D(c.U * cos - c.V * sin, c.U * sin + c.V * cos, -1))], closed: true).Value).Value
+                .Extrude(new Vector3D(0, 0, 60)).Value.Shape;
+        }
+        Shape Part(Shape bar) => Cut(Cut(bar, Keyway(0, 1.1)), Keyway(25, -0.3));
+        Shape part = One(Part(Cylinder(6, 20, Point3D.Origin, Direction3D.UnitZ)));
+        Result<ShapeWithHistory<Shape>> made = Drafted(part, On<CylindricalSurface>(part), -degrees, 0);
+        if (!right)
+        {
+            Assert.True(made.IsFailure, made.IsFailure ? "" : $"made {Volume(made.Value.Shape)}");
+            return;
+        }
+        Assert.True(made.IsSuccess, made.IsFailure ? made.Error!.Message : "");
+        Assert.Equal(Volume(Part(Cone(6, 6 + 20 * tan, 0, 20))), Volume(made.Value.Shape), 4);
+    }
+
+    // A block's side with a straight slot and one beside it that bends down, between two arcs: moved out past where the bent one comes into the straight one, it goes
+    // on below it. It ended in the straight slot, 166.6 of 26029 too much, valid and with nothing said; 0.13.1 refuses it. Moved a little, it's right
+    [Theory]
+    [InlineData(8.0, false)]
+    [InlineData(0.5, true)]
+    public void A_slot_that_bends_doesnt_end_in_the_straight_slot_it_comes_to(double by, bool right)
+    {
+        Shape Round(double r) => Cylinder(r, 60, new Point3D(16, -30, -9), Direction3D.UnitY);
+        Shape bent = Cut(Cut(Cut(Round(10), Round(8.4)), Box(-30, -40, -40, 18.5, 40, 40)), Box(0, -40, -40, 60, 40, -9));
+        Shape Part(double side) => Cut(Cut(Box(-20, -14, -10, side, 14, 10), Box(17.5, -20, -4.5, 60, 20, -2.9)), bent);
+        Shape part = One(Part(20));
+        Face[] picked = [.. part.AllFaces().Where(static f => ((Shape)f).Bounds(optimal: true).Value.Minimum.X > 20 - 1e-6)];
+        Assert.Equal(3, picked.Length);
+        Result<ShapeWithHistory<Shape>> made = part.OffsetFaces(picked, by);
+        if (!right)
+        {
+            Assert.True(made.IsFailure, made.IsFailure ? "" : $"made {Volume(made.Value.Shape)} for {Volume(Part(20 + by))}");
+            return;
+        }
+        Assert.True(made.IsSuccess, made.IsFailure ? made.Error!.Message : "");
+        Assert.Equal(Volume(Part(20 + by)), Volume(made.Value.Shape), 4);
+    }
+
     // A slot in a block, closed at one end and wider below a step, its upper side drafted steeply about half its height: the slot's end is carried on with it. It was
     // refused, since the lower part's side, carried on up, shut off what lies past it; 0.13.1 makes it. By hand: as much is added below as is taken away above
     [Theory]

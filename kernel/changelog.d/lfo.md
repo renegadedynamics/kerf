@@ -60,3 +60,5 @@
   of the face lies beside it (decision 88309): whether a piece of what the face adds was cut off couldn't be told there.
 - **Known: a groove round a bar that narrows outwards closes to a void inside the part** when the side is moved out past where its walls
   meet (decision 88309). The volume is right, and nothing is said.
+- **`OffsetFaces` and `Draft` refuse a side moved or drafted out past where a slot with round walls comes into the slot beside it** (decision 88309),
+  as past keyways that cross only towards the wide end of a drafted bar.

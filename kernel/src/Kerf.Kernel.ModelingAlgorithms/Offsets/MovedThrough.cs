@@ -1073,6 +1073,21 @@ internal static class MovedThrough
                     }
                 }
             }
+            // A round side in pieces that all stand on one level, a flat face square to the axis beside one of them, goes no lower: a piece that ended higher, on a
+            // flat cut into the boss, ran on down that flat through the disc the boss stands on, 0.52 of 801, with a warning of something else (review 7)
+            if (faces.Count > 1 && from is CylindricalSurface or ConicalSurface)
+            {
+                Point3D[] skin = [.. after.Where(a => Basis(Tool.Surface(a.Face)) is { } its && its.GetType() == to.GetType() && SameSurface(its, to)).SelectMany(a => a.Face.AllEdges().Where(static e => !e.IsDegenerate).SelectMany(Spaced))];
+                foreach (Face stand in beside.Select(static s => ShapeCasts.Face(s)))
+                {
+                    if (Basis(Tool.Surface(stand)) is PlaneSurface level1 && PointOf(stand) is { } at && Outward(stand, at) is { } up && Math.Abs(up.Dot(Along(from))) > 1 - 1e-9
+                        && faces.TrueForAll(f => f.AllEdges().Where(static e => !e.IsDegenerate).SelectMany(Spaced).All(p => new Vector3D(level1.Origin, p).Dot(up) > -2 * off))
+                        && skin.Where(p => new Vector3D(level1.Origin, p).Dot(up) < -40 * off && KeptClassifiers.Decided(solid, p, Tolerances.Linear) != Containment.Out).Select(static p => (Point3D?)p).FirstOrDefault() is { } low)
+                    {
+                        return $"the moved faces would cut below the level they stand on, by {LocalFrame.Said(low, "G6")}";
+                    }
+                }
+            }
             foreach (bool adds in filled is not null ? [true] : new[] { false, true })
             {
                 Cancellation.ThrowIfRequested();
@@ -1832,6 +1847,70 @@ internal static class MovedThrough
                     }
                 }
             }
+            // (and where a round wall that rises from a straight edge crosses another: a slot that bends came down into the straight one beside it in the layer and
+            // ended there, where it should have come out on that one's other side, 166.6 of 26,029 too much, valid and with nothing said, review 7)
+            Wall[] arcs = [.. walls.Where(static w => w.Rising is not null)];
+            // (at four levels, and at one between each two at which an arc meets another wall or turns back: the piece past a narrow slot may lie between two of the four)
+            var levels = new SortedSet<double> { 0, 1, 0.75, 0.5, 0.25 };
+            foreach (Wall arc in arcs)
+            {
+                var met = new SortedSet<double>();
+                Point3D[] line = [.. arc.Rising!.Line(new Vector3D(arc.Rising.Centre, all.Center).Dot(arc.Rising.Axis)).Where(p => above(p) > 0 && below(p) > 0)];
+                foreach (Point3D p in line.Where((_, k) => k == 0 || k == line.Length - 1 || walls.Exists(w => !ReferenceEquals(w, arc) && w.Beyond(line[k - 1]) * w.Beyond(line[k]) <= 0)))
+                {
+                    met.Add(above(p) / (above(p) + below(p)));
+                }
+                levels.UnionWith(met.Zip(met.Skip(1), static (a, b) => (a + b) / 2).Take(20));
+            }
+            levels.Remove(0);
+            foreach (double part in arcs.Length > 0 ? levels.Reverse() : [])
+            {
+                (Vector3D normal, double height) = Level(part);
+                (normal, height) = (normal / normal.Magnitude, height / normal.Magnitude);
+                foreach (Wall arc in arcs)
+                {
+                    Cancellation.ThrowIfRequested();
+                    Arc own = arc.Rising!;
+                    double middle = new Vector3D(own.Centre, all.Center).Dot(own.Axis);
+                    // (along the arc's line in the level, from one end of the part to the other)
+                    const int steps = 32;
+                    Point3D[][] run = [.. Enumerable.Range(0, steps + 1).Select(k => own.At(middle + (reach + 1) * (2.0 * k / steps - 1), normal, height).ToArray())];
+                    foreach (Wall other in walls.Where(w => !ReferenceEquals(w, arc) && (w.Now is PlaneSurface || w.Rising is not null)))
+                    {
+                        Point3D[] before = [];
+                        foreach (Point3D[] here in run)
+                        {
+                            foreach ((Point3D a, Point3D b) in here.Length == before.Length ? before.Zip(here) : [])
+                            {
+                                (double first, double last) = (other.Beyond(a), other.Beyond(b));
+                                if (!(first * last <= 0) || first == last || Math.Abs(first) > 1e5 || Math.Abs(last) > 1e5)
+                                {
+                                    continue;
+                                }
+                                Point3D corner = a + new Vector3D(a, b) * (first / (first - last));
+                                Vector3D way = new Vector3D(a, b).Normalized(), side = normal.Cross(way);
+                                double steep = Math.Abs(other.Beyond(corner + way * 1e-3) - other.Beyond(corner - way * 1e-3)) / 2e-3, drift = (other.Beyond(corner + side * 1e-3) - other.Beyond(corner - side * 1e-3)) / 2e-3;
+                                if (steep < 0.02)
+                                {
+                                    continue;
+                                }
+                                // (beside the two lines: along the other wall's own, and along the arc's)
+                                Vector3D its = (side - way * (drift / steep * Math.Sign(last - first))).Normalized();
+                                for (int n = 0; n < 4; n++)
+                                {
+                                    Point3D q = corner + way * ((n & 1) == 0 ? by * Math.Max(1, 1 / steep) : -by * Math.Max(1, 1 / steep)) + its * ((n & 2) == 0 ? by : -by);
+                                    if (q.DistanceTo(all.Center) < reach + 1 && Wrong(q, empty, untold) is { } why)
+                                    {
+                                        return why;
+                                    }
+                                }
+                            }
+                            before = here;
+                        }
+                    }
+                }
+            }
+
             static double Across(Vector3D normal, double at, Point3D p) => new Vector3D(Point3D.Origin, p).Dot(normal) - at;
             int each = Math.Max(1, plain.Count / 100);
             foreach (double part in new[] { 1, 0.75, 0.5, 0.25 })
@@ -2023,7 +2102,12 @@ internal static class MovedThrough
                 double Radius(Surface s, double z) => s is CylindricalSurface c ? c.Radius : s is ConicalSurface k ? k.ReferenceRadius + Math.Tan(k.SemiAngle.Radians) * new Vector3D(k.Origin, origin + axis * z).Dot(Along(k)) : 0;
                 double[] marks = [.. walls.SelectMany(static w => w.Line).Select(Up).Order()];
                 int asked = 0;
-                foreach (double z in marks.Zip(marks.Skip(1), static (a, b) => (At: a, Wide: b - a)).OrderByDescending(static g => g.Wide).Take(6).Where(static g => g.Wide > 1e-3).Select(static g => g.At + 0.47 * g.Wide).ToArray())
+                // (of a drafted side also just short of the end of each stretch where it has gone furthest: two keyways that lean may cross there only, and cut a piece
+                // loose that comes to a point half way along: 18.7 of 7303.99 left out, valid and with nothing said, review 7)
+                double Gone(double z) => Math.Abs(Radius(to, z) - Radius(from, z));
+                (double At, double Wide)[] stretches = [.. marks.Zip(marks.Skip(1), static (a, b) => (At: a, Wide: b - a)).OrderByDescending(static g => g.Wide).Take(6).Where(static g => g.Wide > 1e-3)];
+                foreach (double z in stretches.Where(g => Math.Abs(Gone(g.At) - Gone(g.At + g.Wide)) > off).Select(g => g.At + g.Wide * (Gone(g.At) > Gone(g.At + g.Wide) ? 0.003 : 0.997))
+                                              .Concat(stretches.Select(static g => g.At + 0.47 * g.Wide)).ToArray())
                 {
                     Cancellation.ThrowIfRequested();
                     if (Radius(to, z) is > 0 and var goal && Radius(from, z) is > 0 and var was && At(z, was, goal) is { } why)
@@ -2264,6 +2348,9 @@ internal static class MovedThrough
     // of the picked face it is a little way along, and the edge with some places just past it
     private sealed record Wall(EdgeCurveAdaptor Curve, Surface Old, Surface Now, double Was, double Will, double Ahead, Point3D[] Line, Point3D[] Past)
     {
+        /// <summary>The wall as an arc that rises from a straight edge in a flat face, where it is one and stays as it is.</summary>
+        public Arc? Rising { get; private init; }
+
         /// <summary>The wall another face makes beside one on the surface <paramref name="from"/>, itself going to <paramref name="onto"/> where it is picked too; null where it can't be read or runs level with the surface.</summary>
         public static Wall? At(Edge edge, Face own, Face other, Surface from, Surface? onto)
         {
@@ -2304,14 +2391,69 @@ internal static class MovedThrough
                 return null;
             }
             double turns = now is PlaneSurface went && old is PlaneSurface was && new Vector3D(was.Axis.Direction).Dot(new Vector3D(went.Axis.Direction)) < 0 ? -beyond : beyond;
-            return new Wall(curve, old, now, beyond, turns, Height(from, along), line, past);
+            return new Wall(curve, old, now, beyond, turns, Height(from, along), line, past)
+            {
+                Rising = onto is null && pieces == 1 && from is PlaneSurface plane && old is CylindricalSurface round ? Arc.Of(plane, round, at, past[2]) : null,
+            };
         }
 
         private static bool IsRoundWall(Surface surface) => surface is CylindricalSurface or ConicalSurface;
 
-        public double Before(Point3D p) => Height(Old, p) * Was;
+        public double Before(Point3D p) => Rising?.Past(p) ?? Height(Old, p) * Was;
 
-        public double Beyond(Point3D p) => Height(Now, p) * Will;
+        public double Beyond(Point3D p) => Rising?.Past(p) ?? Height(Now, p) * Will;
+    }
+
+    // A slot's round wall that comes to a flat face along a straight edge, carried on from there: only the quarter of its circle it is on, up to where it turns
+    // back, one place for each height. The rest of the circle bounds nothing: read all round, the wall of one slot took a bite out of the part's top
+    // edge far above it, 7.85 of 22045, valid and with nothing said (review 7). Past where it turns back over the hollow, that is closed
+    private sealed record Arc(Point3D Centre, Vector3D Axis, Vector3D Across, Vector3D Up, double Radius, double Branch, double Side)
+    {
+        public static Arc? Of(PlaneSurface from, CylindricalSurface round, Point3D at, Point3D past)
+        {
+            (Vector3D axis, Vector3D up) = (new(round.Axis.Direction), new(from.Axis.Direction));
+            if (Math.Abs(axis.Dot(up)) > 1e-9)
+            {
+                return null;
+            }
+            Vector3D across = up.Cross(axis);
+            double branch = Math.Sign(new Vector3D(round.Axis.Origin, at).Dot(across)), side = Math.Sign(new Vector3D(at, past).Dot(across));
+            return branch == 0 || side == 0 ? null : new Arc(round.Axis.Origin, axis, across, up, round.Radius, branch, side);
+        }
+
+        public double Past(Point3D p)
+        {
+            var d = new Vector3D(Centre, p);
+            double high = d.Dot(Up), wide = Radius * Radius - high * high;
+            return wide <= 0 ? -Side * Branch * 1e6 : (d.Dot(Across) - Branch * Math.Sqrt(wide)) * Side;
+        }
+
+        private Point3D On(double along, double angle) => Centre + Axis * along + Across * (Branch * Radius * Math.Cos(angle)) + Up * (Radius * Math.Sin(angle));
+
+        // The wall from end to end at that distance along the axis
+        public IEnumerable<Point3D> Line(double along) => Enumerable.Range(0, 193).Select(k => On(along, (k / 192.0 - 0.5) * Math.PI));
+
+        // The place at that distance along the axis where the wall crosses a plane: of the places it does, one for each stretch of the wall that comes to it
+        public IEnumerable<Point3D> At(double along, Vector3D normal, double height)
+        {
+            const int parts = 48;
+            double Off(double angle) => new Vector3D(Point3D.Origin, On(along, angle)).Dot(normal) - height;
+            for (int k = 0; k < parts; k++)
+            {
+                (double a, double b) = ((k - parts / 2.0) * Math.PI / parts, (k + 1 - parts / 2.0) * Math.PI / parts);
+                double low = Off(a);
+                if (low * Off(b) > 0)
+                {
+                    continue;
+                }
+                for (int i = 0; i < 40; i++)
+                {
+                    double middle = (a + b) / 2;
+                    (a, b) = Off(middle) * low > 0 ? (middle, b) : (a, middle);
+                }
+                yield return On(along, (a + b) / 2);
+            }
+        }
     }
 
     // An edge of a face that may be made longer: whether a picked face is beside it there; how far a place is on the face's own side of it, where it ends
