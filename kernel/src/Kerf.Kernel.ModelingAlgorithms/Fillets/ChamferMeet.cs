@@ -379,6 +379,17 @@ internal static partial class ChamferMeet
             }
         }
 
+        /// <summary>Spent, whatever its steps.</summary>
+        public void Spend()
+        {
+            if (!_source.IsCancellationRequested)
+            {
+                _source.Cancel();
+            }
+        }
+
+        public void Dispose() => _source.Dispose();
+
         // What the search for where two edges meet that spent it was worth by then, in steps
         private long _search;
 
@@ -394,17 +405,6 @@ internal static partial class ChamferMeet
                 Spend();
             }
         }
-
-        /// <summary>Spent, whatever its steps.</summary>
-        public void Spend()
-        {
-            if (!_source.IsCancellationRequested)
-            {
-                _source.Cancel();
-            }
-        }
-
-        public void Dispose() => _source.Dispose();
     }
 
     // The progress given to a step that reports as it goes (the fuse): each report is a step of the budget, so the step's
