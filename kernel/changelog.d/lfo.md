@@ -21,7 +21,7 @@
   stay, the call fails and the error says both readings: a post in a pocket that the move does away with, or a bar on the top that
   would be left hanging over a wall moved in. `Draft` still leaves a pad on the top hanging over a wall drafted in under it (decision 88302).
 - **New warning `offset.left-hanging`** (`OffsetDiagnostics.LeftHanging`; from `Draft`; decision 88302, amended; the name is provisional).
-  A face drafted in under a step or pad beside it that wasn't picked leaves it hanging over a new underside, as before, and now says
+  A face drafted in past a step or pad beside it that wasn't picked leaves it hanging out past the face, as before, and now says
   so: it could as well have been cut along the face. It names the face left hanging and gives a place. Pick the step's or pad's faces
   too and it leans with the face; draft less far and the face stays clear of it.
 - **A cone isn't drafted about a neutral plane beyond its apex** (decision 88302, amended): where the plane meets the cone of a face

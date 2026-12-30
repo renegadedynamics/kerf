@@ -156,9 +156,9 @@ public static class OffsetDiagnostics
     public static DiagnosticCode CutLevel { get; } = new("offset.cut-level");
 
     /// <summary>
-    /// A warning: a drafted face went in under a step or pad beside it that wasn't picked, and left it hanging over a new underside:
+    /// A warning: a drafted face went in past a step or pad beside it that wasn't picked, and left it hanging out past the face:
     /// <c>offset.left-hanging</c> (decision 88302). It could as well have been cut along the face. It names the faces left hanging (those in
-    /// whose surface the new underside lies), and the message a place. With the step's or pad's own faces picked too it leans with the face;
+    /// whose surface the overhang's own face lies), and the message a place. With the step's or pad's own faces picked too it leans with the face;
     /// with a smaller angle the face stays clear of it.
     /// </summary>
     public static DiagnosticCode LeftHanging { get; } = new("offset.left-hanging");
@@ -172,7 +172,7 @@ public static class OffsetDiagnostics
     {
         if (hung is { Count: > 0 })
         {
-            yield return Diagnostic.Warning(LeftHanging, $"{what} went in under a step or pad beside it that wasn't picked, by {LocalFrame.Said(hung[0].At, "G6")}, and left it hanging over a new underside. It could as well have been cut along the face: pick its faces too, or draft less far.")
+            yield return Diagnostic.Warning(LeftHanging, $"{what} went in past a step or pad beside it that wasn't picked, by {LocalFrame.Said(hung[0].At, "G6")}, and left it hanging out past the face. It could as well have been cut along the face: pick its faces too, or draft less far.")
                                    .WithShapes(hung.Select(static o => (Shape)o.Face));
         }
         (Face Face, Point3D At)[] through = [.. found.Where(f => picked(f.Face))], level = [.. found.Where(f => !picked(f.Face))];

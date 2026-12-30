@@ -1421,10 +1421,13 @@ internal static class MovedThrough
         // Whether a place on a flat face made longer, in a piece of it apart from the face the solid had, is come to from an edge the face has with
         // a picked face with nothing of the result in the way, just off the face. A pocket's ceiling that comes to a round side short of the
         // pocket's own wall has no corner with that wall, so nothing told that it ends there: carried on past it, it cut the top of a hole
-        // beside the pocket off flat, 0.042 of 12734, valid and with nothing said (review 6)
+        // beside the pocket off flat, 0.042 of 12734, valid and with nothing said (review 6). Where all that's in the way stood there before (a post
+        // in a slot whose wall is made longer past it, `near nb` 403.1 and `near` 91.8) the face does go on behind it; what the move added tells
+        // that the face ends there
         bool Open(Face face, Point3D p, Vector3D side)
         {
             const int parts = 24;
+            bool added = false;
             foreach (Edge edge in neighbours.Edges(face).Where(e => !e.IsDegenerate && neighbours.Faces(e).Any(f => picked.Contains(f))))
             {
                 var curve = new EdgeCurveAdaptor(edge);
@@ -1432,13 +1435,15 @@ internal static class MovedThrough
                 foreach (double t in new[] { 0.5, 0.25, 0.75, 0.03, 0.97 }.Select(part => first + (last - first) * part).Prepend(Math.Clamp(Nearest(curve, p), first + (last - first) * 0.03, last - (last - first) * 0.03)))
                 {
                     Vector3D way = new(p, curve.Value(t));
-                    if (Enumerable.Range(1, parts - 1).All(k => KeptClassifiers.Decided(made, p + way * ((double)k / parts) + side * (2 * off), Tolerances.Linear) != Containment.In))
+                    Point3D[] met = [.. Enumerable.Range(1, parts - 1).Select(k => p + way * ((double)k / parts) + side * (2 * off)).Where(q => KeptClassifiers.Decided(made, q, Tolerances.Linear) == Containment.In)];
+                    if (met.Length == 0)
                     {
                         return true;
                     }
+                    added |= met.Any(q => KeptClassifiers.Decided(solid, q, Tolerances.Linear) != Containment.In);
                 }
             }
-            return false;
+            return !added;
         }
 
         // Whether the straight line between two places on a flat face crosses an edge of it, in short straight pieces

@@ -6,6 +6,7 @@ using Kerf.Features;
 using Kerf.Geometry;
 using Kerf.Healing;
 using Kerf.Measurement;
+using Kerf.Offsets;
 using Kerf.Topology;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepOffset;
@@ -104,5 +105,26 @@ public class FacesThroughReview6Tests
         Assert.True(made.IsFailure || !made.Value.Shape.AllFaces().Any(static f => f.TryGetSurface(out Surface? own) && own is PlaneSurface
                                                                                 && f.AllVertices().All(static v => Math.Abs(v.Point.Z - ceiling) < 1e-6 && v.Point.Y > 5.6)),
                     "the hole's top is cut off flat in the plane of the pocket's ceiling");
+    }
+    // The sweeps' near nb 403.1, to three figures: a tapered drum cut off aslant by a plane at 45 degrees, x + z = 17.738, with a tapered post near its
+    // edge that stands across the slant and out past the drum's side. The side moved 5.06 out: the slant goes on out behind the post, in a
+    // piece apart from the rest of it. What is in the way between the two stood there before, so the piece is right. 0.13.1 refuses it; against
+    // the same part built anew
+    [Fact]
+    public void A_slant_goes_on_out_behind_a_post_that_stands_across_it()
+    {
+        static Shape Part(double r)
+        {
+            Shape drum = Cone(r + 0.145 * 9.185, r - 0.145 * 9.185, -9.185, 9.185);
+            Shape half = Cylinder(200, 200, new Point3D(17.738 / 2, 0, 17.738 / 2), new Direction3D(1, 0, 1));
+            Shape post = Solid.Cone(4.570 + 0.150 * 8.885, 4.570 - 0.150 * 15.6, 24.485, new Frame3D(new Point3D(11.516, -0.355, -8.885), Direction3D.UnitZ)).Value.Shape;
+            return One(Cut(drum, half).Fuse(post).Value.Shape);
+        }
+        Shape part = Part(12.284);
+        Face side = On<ConicalSurface>(part).MaxBy(static f => f.AllVertices().Max(static v => -v.Point.X))!;
+        Result<ShapeWithHistory<Shape>> made = part.OffsetFaces([side], 5.06);
+        Assert.True(made.IsSuccess, made.IsFailure ? made.Error!.Message : "");
+        Assert.True(made.Value.Shape.Validate().IsValid);
+        Assert.Equal(Volume(Part(12.284 + 5.06 * Math.Sqrt(1 + 0.145 * 0.145))), Volume(made.Value.Shape), 4);
     }
 }

@@ -77,7 +77,7 @@ public class FacesThroughReferenceRowsTests
         Assert.Equal(30 * (40 * 18 - 162 * tan) + 38 * 2 * 30, Volume(made.Value.Shape), 6);
         Diagnostic said = Assert.Single(made.Diagnostics);
         Assert.Equal(OffsetDiagnostics.LeftHanging, said.Code);
-        Assert.Contains("left it hanging over a new underside", said.Message, StringComparison.Ordinal);
+        Assert.Contains("left it hanging out past the face", said.Message, StringComparison.Ordinal);
         // (both pieces of the advice work here, in the two tests below, and on `ends` 108 and 374: with the riser picked too 22479.699 and
         // 23438.650, with 6.23 and 3.31 degrees 23301.158 and 23588.372, each the volume built anew, valid, and nothing said)
         Assert.Contains("pick its faces too, or draft less far", said.Message, StringComparison.Ordinal);
