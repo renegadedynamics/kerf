@@ -59,7 +59,9 @@ internal static partial class FilletLimits
     /// <param name="OnReference">Whether the length is the chamfer's first, on its reference face.</param>
     /// <param name="Both">Whether the face on the edge's other side runs out too, at the same place along it.</param>
     /// <param name="Tolerance">The face's and the edge's.</param>
-    internal sealed record Narrow(Edge Edge, Face Face, int Spec, double Length, double Limit, Point3D From, Point3D To, Edge? Opposite, string What, bool Walled, double PerDistance, bool OnReference, bool Both, double Tolerance);
+    /// <param name="AllRound">Whether it runs out all the way round a closed edge.</param>
+    /// <param name="PocketDepth">Whether the most that fits is the depth of the pocket whose rim the edge is on.</param>
+    internal sealed record Narrow(Edge Edge, Face Face, int Spec, double Length, double Limit, Point3D From, Point3D To, Edge? Opposite, string What, bool Walled, double PerDistance, bool OnReference, bool Both, double Tolerance, bool AllRound, bool PocketDepth);
 
     /// <summary>What the faces beside a chamfer's edges have room for.</summary>
     /// <param name="Narrow">The first chamfer a face is too narrow for, with the most that fits; null where all have room.</param>
@@ -98,13 +100,28 @@ internal static partial class FilletLimits
             // Given by an angle, what the caller sets is the distance on the reference face
             limit = strip.PerDistance != 0 ? limit / strip.PerDistance : limit;
             var narrow = new Narrow(strip.Chart.EdgeAt((found.From + found.To) / 2), strip.Face, strip.Spec, asked, limit, strip.Chart.OnEdge(found.From), strip.Chart.OnEdge(found.To),
-                                    found.Opposite?.Chart.Edge, FaceSaid(neighbours, strip.Face), found.Walled, strip.PerDistance, strip.OnReference, found.Opposite is null && strips.Any(s => RunsOutBeside(s, found)), strip.Tolerance);
+                                    found.Opposite?.Chart.Edge, FaceSaid(neighbours, strip.Face), found.Walled, strip.PerDistance, strip.OnReference, found.Opposite is null && strips.Any(s => RunsOutBeside(s, found)), strip.Tolerance,
+                                    strip.Chart.Closed && found.To - found.From >= strip.Chart.Length - strip.Tolerance, found.Walled && strip.PerDistance == 0 && IsPocketDepth(neighbours, strip, limit));
             return new FaceRoom(narrow, walls, strips.Max(static s => s.Asked));
         }
         catch (Exception e) when (ExpectedFailures.Is(e) || Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e))
         {
             return null; // nothing is known of the faces then, and the chamfer goes on as it did
         }
+    }
+
+    // Whether the size is how deep a pocket's flat floor lies under the flat face its rim is in: the edge is in the rim, inside that face, and the wall beside it stands on the floor
+    private static bool IsPocketDepth(Neighbours neighbours, FaceStrip wall, double size)
+    {
+        Edge edge = wall.Chart.Edge;
+        if (neighbours.Faces(edge).FirstOrDefault(f => !f.IsSame(wall.Face)) is not { IsDefault: false } top || neighbours.Normal(top) is not { } up || BrepTools.OuterWire(top).AllEdges().Any(e => e.IsSame(edge)))
+        {
+            return false;
+        }
+        Vector3D normal = new(up);
+        Point3D on = Tool.Pnt(edge.AllVertices()[0]);
+        return neighbours.Edges(wall.Face).SelectMany(neighbours.Faces).Any(f => !f.IsSame(top) && neighbours.Normal(f) is { } floor && new Vector3D(floor).Dot(normal) >= 1 - 1e-9
+            && Math.Abs(new Vector3D(Tool.Pnt(f.AllVertices()[0]), on).Dot(normal) - size) <= Tolerance);
     }
 
     // Whether the face on the edge's other side has run out as well somewhere along the stretch where this one has
@@ -207,6 +224,7 @@ internal static partial class FilletLimits
             $"The chamfer with a length of {value:G6} is too large for {Edges([narrow.Edge])}: "
             + said switch
             {
+                MostSaid.OfFace when narrow.PocketDepth => $"the most that fits is a little under {most:G12} (the pocket's depth), where it uses up a face beside the edge.",
                 MostSaid.OfFace => $"the most that fits is {most:G12}, where it uses up a face beside the edge.",
                 MostSaid.OfOther => $"a face beside the edge is too narrow for it. The most that fits is {most:G12}, for another reason.",
                 MostSaid.Bound => $"no more than {most:G12} fits, where it uses up a face beside the edge, and that may not build.",
@@ -227,6 +245,7 @@ internal static partial class FilletLimits
     /// <summary>What a warning or a refusal says of where a face runs out.</summary>
     internal static string Where(Narrow narrow) => narrow.Opposite is { } other
         ? $"On {narrow.What}, it meets the chamfer of {Edges([other])} from {LocalFrame.Said(narrow.From, Tidy)} to {LocalFrame.Said(narrow.To, Tidy)} along {Edges([narrow.Edge])}."
+        : narrow.AllRound ? $"Along {Edges([narrow.Edge])}, {narrow.What} runs out all the way round{(narrow.Walled ? ", against what stands there" : "")}."
         : $"Along {Edges([narrow.Edge])}, {narrow.What} runs out from {LocalFrame.Said(narrow.From, Tidy)} to {LocalFrame.Said(narrow.To, Tidy)}{(narrow.Walled ? ", against what stands there" : "")}.";
 
 

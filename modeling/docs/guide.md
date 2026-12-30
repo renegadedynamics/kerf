@@ -1834,7 +1834,8 @@ edges are measured; edges all given the one constant radius are the fillet `Fill
 is, whichever way they were given.
 
 **A chamfer needs room on both faces beside its edge, all along the edge.** Where a face is too narrow for it anywhere, `Chamfer` refuses it
-(`fillet.too-large`), saying which face, from where to where along the edge it runs out, and the most that fits, as `limit`, where a length just under it builds. A top 8 wide
+(`fillet.too-large`), saying which face, from where to where along the edge it runs out, and the most that fits, as `limit`, where a length just under it builds.
+Where that is the depth of the pocket the edge goes round, the message says "a little under 4 (the pocket's depth)": at the depth itself the pocket's wall is used up to a line. A top 8 wide
 at one end and 2 at the other takes a chamfer of 2. The face is judged along the edge itself, so a corner cut off at the edge's end makes no
 difference. An acute corner has room up to its point, and one that is broken has it too where the side beyond the break turns away from the edge by 45° or
 more, while a sharper corner, broken, has run out. Where the chamfer's line leaves the face and comes back, as at a hole, the lengths

@@ -845,6 +845,29 @@ public class ChamferNarrowTests
         Assert.DoesNotContain(made.Diagnostics, static d => d.Code == FilletDiagnostics.ThroughWall);
     }
 
+    // A pocket's own depth, asked exactly, uses its wall up to a line: the message says a little under it, and the size carried is the depth. A boss's height isn't that
+    [Fact]
+    public void A_pockets_depth_is_said_as_that()
+    {
+        Shape part = Block(0, 0, 0, 60, 50, 20).Cut(Upright(Block(18, 17, 16, 42, 33, 21), 5)).Value.Shape;
+        Diagnostic refused = part.Chamfer([Near(part, 30, 17, 20)], 5).Error!;
+        Assert.Contains("is a little under 4 (the pocket's depth)", refused.Message, StringComparison.Ordinal);
+        Assert.True(refused.TryGetValue(DiagnosticValue.Limit, out double most));
+        Assert.Equal(4, most, 1e-6);
+        Shape boss = Block(0, 0, 0, 60, 50, 16).Fuse(Block(18, 17, 16, 42, 33, 20)).Value.Shape;
+        Assert.DoesNotContain("pocket", boss.Chamfer([Near(boss, 30, 17, 20)], 5).Error!.Message, StringComparison.Ordinal);
+    }
+
+    // A whole circle runs out all the way round, not from a point to the same point
+    [Fact]
+    public void A_rim_runs_out_all_the_way_round()
+    {
+        Shape pin = Solid.Cylinder(6, 10).Value.Shape;
+        string said = pin.Chamfer([.. pin.AllEdges().Where(static e => e.AllVertices().All(static v => v.Point.Z > 9))], 7).Error!.Message;
+        Assert.Contains("runs out all the way round.", said, StringComparison.Ordinal);
+        Assert.DoesNotContain("runs out from", said, StringComparison.Ordinal);
+    }
+
     // A shaft with a slot for a key, its rim chamfered past its radius: at a hair under 5.5 the chamfer fails, after a time
     [Fact]
     public void A_refusal_doesnt_wait_for_a_long_failure()
