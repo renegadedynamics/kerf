@@ -274,14 +274,21 @@ public class BlendTouchesHoleTests
         Right(across * down / 2 * Tau * (18 - across / 3), part, Across(part, under ? 0 : 5, across, down, fromSide));
     }
 
-    // Past the foot by more than the tolerance, and well past it
+    // Past the foot by more than the tolerance, and well past it. The most that fits is 6: where it's refused for the hub first, as fillet.reaches-feature, that is
+    // still said beside it, so the first diagnostic isn't named here
     [Theory]
     [InlineData(6.0000005, false)]
     [InlineData(6.0000005, true)]
     [InlineData(6.1, false)]
     [InlineData(6.1, true)]
-    public void A_chamfer_of_two_lengths_may_not_reach_under_a_bored_hub(double across, bool fromSide) =>
-        Assert.Contains("standing on it", Refused(Across(Bored(false), 5, across, 1.5, fromSide)).Message, StringComparison.Ordinal);
+    public void A_chamfer_of_two_lengths_may_not_reach_under_a_bored_hub(double across, bool fromSide)
+    {
+        Result<ShapeWithHistory<Shape>> made = Across(Bored(false), 5, across, 1.5, fromSide);
+        Assert.False(made.IsSuccess);
+        Diagnostic said = Assert.Single(made.Diagnostics, static d => d.Code == FilletDiagnostics.TooLarge);
+        Assert.True(said.TryGetValue(DiagnosticValue.Limit, out double most));
+        Assert.Equal(6, most, 1e-9);
+    }
 
     // 60: a block's edge 40 long, 3 on top and 1 down, that touches a boss a hole beside it cuts into, however it is given
     [Theory]
