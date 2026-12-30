@@ -260,6 +260,62 @@ public class OffsetRoomsTests
             ?? OffsetDepths.Check(part, [open], -5, JoinKind.Arc, wall, "The wall");
     }
 
+    // A kept face that lies above an opened one by less than the wall, on one side or all round: the round end of its wall would go on past the side between
+    // them and leave a strip beneath the opening, 1.2 to 59 mm³ more than is right in the first five (decision 89308). It is refused, and says where the strip is
+    [Theory]
+    [InlineData("step", 2.9, 3)]
+    [InlineData("step", 4.8, 5)]
+    [InlineData("step", 1.9, 2)]
+    [InlineData("boss", 2.2, 3)]
+    [InlineData("boss", 4.5, 5)]
+    [InlineData("round boss", 2.9, 3)]
+    [InlineData("pocket", 2.9, 3)]
+    [InlineData("slot", 2.9, 3)]
+    [InlineData("step", 2.999, 3)]
+    [InlineData("pocket", 2.999, 3)]
+    [InlineData("slot", 2.999, 3)]
+    [InlineData("collar", 2.2, 3)]
+    [InlineData("collar", 2.9, 3)]
+    [InlineData("collar", 2.999, 3)]
+    [InlineData("spigot", 1.8, 2)]
+    [InlineData("cover", 1.8, 2)]
+    [InlineData("cover", 1.2, 1.5)]
+    [InlineData("key", 1.8, 2)]
+    public void A_strip_of_wall_beneath_an_opening_beside_a_low_step_is_refused(string shape, double rise, double t)
+    {
+        Shape block = Box(0, 0, 0, 40, shape is "boss" or "round boss" ? 40 : 30, 20);
+        Shape part = One((shape switch
+        {
+            "step" => block.Fuse(Box(0, 0, 19, 18, 30, 20 + rise)),
+            "boss" => block.Fuse(Box(14, 14, 19, 26, 26, 20 + rise)),
+            "round boss" => block.Fuse(Rod(6, 19, 20 + rise)),
+            "pocket" => block.Cut(Box(14, 9, 20 - rise, 26, 21, 30)),
+            "slot" => block.Cut(Box(14, -1, 20 - rise, 26, 31, 30)),
+            "spigot" => Rod(15, 0, 20).Fuse(Rod(8, 19, 20 + rise)),
+            "cover" => Box(0, 0, 0, 80, 50, 20).Fuse(Box(10, 10, 19, 70, 40, 20 + rise)),
+            "key" => Box(0, 0, 0, 60, 40, 20).Fuse(Box(20, 18, 19, 40, 22, 20 + rise)),
+            _ => block.Fuse(Box(-rise, 0, -rise, 40 + rise, 4, 20 + rise)),
+        }).Value.Shape).AsShape();
+        double level = shape is "pocket" or "slot" ? 20 - rise : 20;
+        Face open = part.AllFaces().Single(f => f.BoundsOrThrow(optimal: true) is var b && b.Minimum.Z > level - 0.01 && b.Maximum.Z < level + 0.01);
+        Result<ShapeWithHistory<Shape>> made = part.ThickSolid([open], -t, With(JoinKind.Arc));
+        Assert.False(made.IsSuccess);
+        Assert.Contains(made.Diagnostics, static d => d.Message.Contains("beneath an opening", StringComparison.Ordinal));
+
+        static Shape Rod(double r, double from, double to) => Solid.Cylinder(r, to - from, new Frame3D(new Point3D(20, 20, from), Direction3D.UnitZ, Direction3D.UnitX)).Value.Shape;
+    }
+
+    // As high or as deep as the wall there is no strip, and the pocket's floor is hollowed open: 40 x 30 x 20 less the pocket, less a room 34 x 24 x 14
+    [Fact]
+    public void A_pocket_as_deep_as_the_wall_is_hollowed_with_its_floor_open()
+    {
+        Shape part = One(Box(0, 0, 0, 40, 30, 20).Cut(Box(14, 9, 17, 26, 21, 30)).Value.Shape).AsShape();
+        Face open = part.AllFaces().Single(f => f.BoundsOrThrow(optimal: true) is var b && b.Minimum.Z > 16.99 && b.Maximum.Z < 17.01);
+        Result<ShapeWithHistory<Shape>> made = part.ThickSolid([open], -3, With(JoinKind.Arc));
+        Assert.True(made.IsSuccess, made.IsSuccess ? "" : made.Error!.ToString());
+        Assert.Equal(12144, made.Value.Shape.IntegrateVolumeOrThrow(), 1e-3);
+    }
+
     // A block with a pocket whose floor slopes to a drain hole, and the floor and a side opened: the walls of the other sides end at the floor's own plane, run
     // on, which isn't square to them. A sliver beneath a side's foot, a few hundredths thick, then has no wall, and that is right (decision 89306). The engine
     // makes it with one side and the floor named first. With the side named first, or the side across from it, it is refused, and said to be
