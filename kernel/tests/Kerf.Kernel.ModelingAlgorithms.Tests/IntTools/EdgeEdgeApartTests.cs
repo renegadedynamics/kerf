@@ -1,10 +1,13 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
+using Kerf.Booleans;
+using Kerf.Construction;
 using Kerf.Engine.Construction.Api;
 using Kerf.Engine.Intersection.Tools;
 using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Brep;
 using Kerf.Geometry;
+using Kerf.Measurement;
 using Kerf.Topology;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.IntTools;
@@ -99,6 +102,55 @@ public class EdgeEdgeApartTests
                 Assert.True(inside == apart < 1, $"{at}: {apart} of the tolerance apart, {met.PairsForTests} pairs, {(inside ? "in" : "outside")} a part");
             }
         }
+    }
+
+    // An ellipse round a circle, within the tolerance beside its ends and past it by a little at its sides, or the other way about: two parts, however small the
+    // rise between them. What is joined again is only what the rounding of the coordinates broke: a rise of 7e-11 at 56 m, 0.0002 of the tolerance
+    [Theory]
+    [InlineData(4, 0.004, 0)]
+    [InlineData(4, 0.004, 1)]
+    [InlineData(4, 0.05, 1)]
+    [InlineData(4, 0.3, 1)]
+    [InlineData(60, 0.004, 0)]
+    [InlineData(60, 0.004, 1)]
+    [InlineData(60, 0.05, 1)]
+    [InlineData(60, 0.3, 1)]
+    [InlineData(60, 0.004, 3)]
+    [InlineData(60, 0.02, 3)]
+    [InlineData(4, 0.02, 3)]
+    public void Two_parts_with_a_rise_just_past_the_tolerance_between_them_stay_two(double radius, double rise, double away)
+    {
+        const double tolerance = 3e-7;
+        var frame = new Frame3D(new Point3D(50_000 * away, -25_000 * away, 10_000 * away), Slanted.ZDirection, Slanted.XDirection);
+        Edge circle = new MakeEdge(new Circle3D(frame, radius)).Edge();
+        Edge round = new MakeEdge(new Ellipse3D(frame, radius + tolerance * (1 + rise), radius + tolerance * (1 - rise))).Edge();
+        EdgeEdge met = Met(circle, round);
+        Assert.True(met.PairsForTests < 1_000_000, $"{met.PairsForTests} pairs of ranges");
+        (double From, double To)[] parts = [.. Enumerable.Range(1, met.CommonParts().Length()).Select(i => met.CommonParts().Value(i).Range1()).Select(r => (r.First(), r.Last()))];
+        Assert.Contains(parts, p => p.From < Math.PI / 2 && p.To > Math.PI / 2);
+        Assert.Contains(parts, p => p.From < 1.5 * Math.PI && p.To > 1.5 * Math.PI);
+        Assert.DoesNotContain(parts, p => (p.From < Math.PI && p.To > Math.PI) || p.To - p.From > 2.5);
+    }
+
+    [Theory]
+    [InlineData(16.7, 0.97, 1)]
+    [InlineData(16.7, 0.995, 0.5)]
+    [InlineData(60, 1.003, 1)]
+    public void A_disc_off_centre_in_a_ring_is_fused_and_cut_right(double radius, double gap, double off)
+    {
+        const double tolerance = 3e-7, height = 10;
+        double wide = gap * tolerance, slack = 4 * Math.PI * (radius + 5) * height * tolerance;
+        Shape disc = Rod(radius, height, 0, off * wide), ring = Rod(radius + 5, height, 0, 0).Cut(Rod(radius + wide, height + 2, -1, 0)).Value.Shape;
+        double round = Math.PI * height, whole = round * (radius + 5) * (radius + 5), hole = round * radius * radius;
+        // A tenth of a second each. Stopped long before the minutes it took, and not by a figure a busy machine would miss
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        using Cancellation.Scope scope = Cancellation.Use(stop.Token);
+        Assert.Equal(whole, ring.Fuse(disc).Value.Shape.IntegrateVolume().Value, slack);
+        Assert.Equal(whole - hole, ring.Cut(disc).Value.Shape.IntegrateVolume().Value, slack);
+        Assert.Empty(ring.Intersect(disc).Value.Shape.AllSolids());
+
+        static Shape Rod(double radius, double height, double up, double across) => Solid.Cylinder(radius, height, new Frame3D(
+            Slanted.Origin.Translated(new Vector3D(Slanted.ZDirection) * up + new Vector3D(Slanted.XDirection) * across), Slanted.ZDirection, Slanted.XDirection)).Value.Shape;
     }
 
     [Fact]
