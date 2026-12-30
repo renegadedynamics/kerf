@@ -290,7 +290,7 @@ public class OffsetFaceLeftOutTests
     [Fact]
     public void What_cant_be_checked_says_so()
     {
-        // A distance no more than about 120 times the faces' tolerance leaves no segment to try; a face has no inside
+        // A distance no more than about 120 times the faces' tolerance leaves no segment to try, nor a room to look for (decision 89303); a face has no inside
         Solid box = Solid.Box(40, 30, 20).Value.Shape;
         Diagnostic? tiny = OffsetVolumes.CheckFaces(box, -1e-6, JoinKind.Arc, box, [], "The offset");
         Assert.NotNull(tiny);
@@ -298,7 +298,8 @@ public class OffsetFaceLeftOutTests
         Assert.Equal(OffsetDiagnostics.Unverified, tiny.Code);
         Assert.Equal("offset.unverified", OffsetDiagnostics.Unverified.Value);
         Assert.Equal("The offset wasn't checked for a face whose offset was left out: the distance of 1E-06 is too small beside the "
-                     + "faces' tolerance of 1E-07.", tiny.Message);
+                     + "faces' tolerance of 1E-07. The offset couldn't be checked for a small piece left out: 1E-06 is too small a distance "
+                     + "for the check to measure.", tiny.Message);
         Face top = box.AllFaces().MaxBy(f => f.CenterOfArea().Value.Z);
         Diagnostic? face = OffsetVolumes.CheckFaces(top, -1, JoinKind.Arc, box, [], "The offset");
         Assert.Equal(OffsetDiagnostics.Unverified, face!.Code);
