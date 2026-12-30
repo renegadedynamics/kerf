@@ -25,18 +25,26 @@ namespace Kerf.Modeling;
 /// <para>
 /// Faces that share a curved edge that lies in no plane are so never proved, nor are ones that lie on one side of the plane of the edge
 /// they share. Two planes' faces aren't asked: they meet along a line, which can only end at an edge of one of them, and the section finds
-/// that. Whether a face folds or goes through itself is the kernel's own proof's to say (<see cref="AreUnfolded"/>). The pairs of pieces are counted, not timed: past the budget, nothing is proved.
+/// that. Whether a face folds or goes through itself is the kernel's own proof's to say (<see cref="AreUnfolded"/>). The pairs of pieces are counted, not timed: past any of <see cref="Limits"/>, nothing is proved.
 /// </para>
 /// </remarks>
 internal static class FacesApart
 {
-    /// <summary>The most pairs of pieces compared, over all the pairs of faces.</summary>
-    internal const int Most = 200_000;
+    /// <summary>
+    /// The most pairs of pieces compared, a pair of many poles counting for more (<see cref="Cost"/>). The pairs grow with the faces that lie near
+    /// each other, so the limits do too, and a right part of many faces isn't refused for their number; the last holds the work whatever the part.
+    /// </summary>
+    /// <param name="EachTwo">For any two faces, over all the planes tried: clear faces that share a straight edge have needed up to 199,540, though those of most right parts need under 2,500.</param>
+    /// <param name="EachNear">For the part, for every two faces whose hulls aren't told apart whole, and one <paramref name="EachTwo"/> more: more than any two faces of the many-patch boxes measured have needed.</param>
+    /// <param name="InAll">For any part.</param>
+    internal readonly record struct Limits(int EachTwo, int EachNear, int InAll);
 
-    private static readonly AsyncLocal<int?> Given = new();
+    internal static readonly Limits Most = new(200_000, 2_500, 2_000_000);
 
-    /// <summary>Another budget in place of <see cref="Most"/>, until null is set: for the tests.</summary>
-    internal static int? Budget
+    private static readonly AsyncLocal<Limits?> Given = new();
+
+    /// <summary>Other limits in place of <see cref="Most"/>, until null is set: for the tests.</summary>
+    internal static Limits? Budget
     {
         set => Given.Value = value;
     }
@@ -48,7 +56,7 @@ internal static class FacesApart
     internal static bool AreProved(Shape solid, double tolerance, out (Face A, Face B)? left, out int used)
     {
         left = null;
-        int most = Given.Value ?? Most;
+        var most = Given.Value ?? Most;
         used = 0;
         var hulls = new List<Hull>();
         foreach (var face in solid.SubShapes<Face>())
@@ -60,16 +68,46 @@ internal static class FacesApart
             }
             hulls.Add(hull);
         }
+        // First every two whole, which tells most apart and counts those near each other
+        var near = new List<(int A, int B)>();
         for (int i = 0; i < hulls.Count; i++)
+        {
+            Cancellation.ThrowIfRequested();
             for (int j = i + 1; j < hulls.Count; j++)
             {
-                Cancellation.ThrowIfRequested();
-                if (hulls[i].Flat is not null && hulls[j].Flat is not null || Clear(hulls[i], hulls[j], tolerance, most, ref used))
+                if (hulls[i].Flat is not null && hulls[j].Flat is not null)
                     continue;
-                left = (hulls[i].Face, hulls[j].Face);
-                return false;
+                used += Cost(hulls[i].Whole, hulls[j].Whole);
+                if (used > most.InAll)
+                {
+                    left = (hulls[i].Face, hulls[j].Face);
+                    return false;
+                }
+                if (!Between(hulls[i].Whole, hulls[j].Whole, null, hulls[i].Loosest + hulls[j].Loosest))
+                    near.Add((i, j));
             }
+        }
+        int inAll = (int)Math.Min(most.InAll, used + most.EachTwo + (long)most.EachNear * near.Count), done = 0;
+        foreach (var (i, j) in near)
+        {
+            Cancellation.ThrowIfRequested();
+            // The faces before this one are done with, and so are the pieces they were cut into
+            for (; done < i; done++)
+                hulls[done].Whole.Forget();
+            if (Clear(hulls[i], hulls[j], tolerance, Math.Min(inAll, used + most.EachTwo), ref used))
+                continue;
+            left = (hulls[i].Face, hulls[j].Face);
+            return false;
+        }
         return true;
+    }
+
+    /// <summary>Whether these two faces, sewn within <paramref name="tolerance"/>, are proved clear of each other. Two planes' faces aren't asked, and so aren't proved.</summary>
+    internal static bool AreProved(Face a, Face b, double tolerance)
+    {
+        int used = 0;
+        return Hull.Of(a, tolerance) is { } one && Hull.Of(b, tolerance) is { } two && (one.Flat is null || two.Flat is null)
+            && Clear(one, two, tolerance, (Given.Value ?? Most).EachTwo, ref used);
     }
 
     /// <summary>
@@ -81,12 +119,12 @@ internal static class FacesApart
             && (hull.Flat is not null
                 || (hull.Whole is SplinePiece { Surface: var spline } ? Surfaces.Folds(spline) : Surfaces.Folds(face)).TryGetValue(out var proof) && proof.Outcome == SurfaceFoldOutcome.Proved));
 
+    // What a pair counts for: one, and one more for every 256 poles, as the work of comparing two pieces grows with those
+    private static int Cost(Piece a, Piece b) => 1 + (a.Poles.Length + b.Poles.Length) / 256;
+
     private static bool Clear(Hull a, Hull b, double tolerance, int most, ref int used)
     {
         double gap = a.Loosest + b.Loosest;
-        used++;
-        if (Between(a.Whole, b.Whole, null, gap))
-            return true;
         var shared = new Strip(a.Face, b.Face, Math.Max(Math.Max(a.Whole.Size, b.Whole.Size) / 64, 8 * gap));
         if (shared.IsNone)
             return InPieces(a, b, null, shared, tolerance, gap, most, ref used);
@@ -108,11 +146,13 @@ internal static class FacesApart
         double least = Math.Max(a.Whole.Size, b.Whole.Size) / 2048;
         while (pairs.Count > 0)
         {
-            if (++used > most)
-                return false;
-            if (used % 1000 == 0)
-                Cancellation.ThrowIfRequested();
             var (p, q) = pairs.Pop();
+            int before = used;
+            used += Cost(p, q);
+            if (used > most)
+                return false;
+            if (used / 1000 > before / 1000)
+                Cancellation.ThrowIfRequested();
             if (Between(p, q, plane, gap))
                 continue;
             if (shared.Holds(p) || shared.Holds(q))
@@ -314,6 +354,8 @@ internal static class FacesApart
 
         // Cut across its longer way
         internal (Piece, Piece) Halves() => _halves ??= Cut();
+
+        internal void Forget() => _halves = null;
 
         protected abstract (Piece, Piece) Cut();
 

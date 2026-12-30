@@ -545,7 +545,7 @@ public class SewingPaceTests
             [0, 1], [0, 1], [4, 4], [4, 4], 3, 3), (new Interval(0, 1), new Interval(0, 1)), checkResult: true).Value;
         var both = HealingOperations.Sew([(Shape)Sheet(0), (Shape)Sheet(0.004)], new SewOptions { Tolerance = 1e-6, CheckResult = false }).Value.Shape;
         Assert.False(FacesApart.AreProved(both, 1e-6, out _, out int used));
-        Assert.True(used > FacesApart.Most, $"{used}");
+        Assert.True(used > FacesApart.Most.EachTwo, $"{used}");
         using var source = new CancellationTokenSource();
         using var inUse = Cancellation.Use(source.Token);
         source.CancelAfter(20);
@@ -558,7 +558,7 @@ public class SewingPaceTests
         var (walls, patch) = Roofed([2, 2, 0, 0], p => p);
         List<Face> faces = [.. walls, patch];
         Assert.True(Closed(faces).IsSuccess);
-        FacesApart.Budget = 20;
+        FacesApart.Budget = FacesApart.Most with { EachTwo = 20 };
         try
         {
             Assert.Equal(ModelingDiagnostics.SewInconsistent, Closed(faces).Error?.Code);
@@ -568,6 +568,192 @@ public class SewingPaceTests
             FacesApart.Budget = null;
         }
         Assert.True(Closed(faces).IsSuccess);
+    }
+
+    // A box 10 high under rows of patches from x0 on, every two sharing a straight side or an arch: sides along x rise by risen[0] in every other row, and
+    // those along y by risen[1] at every other place, from the first or the second on
+    private static List<Face> Bays(int rows, int along, double x0, double w, double d, (double X, double Y) risen, bool second)
+    {
+        const double h = 10;
+        double far = x0 + along * w, deep = rows * d;
+        static Edge Side(Point3D a, Point3D b, double rise)
+        {
+            ModelShape side = rise == 0 ? new Line(a, b) : new ThreePointArc(a, a + (b - a) * 0.5 + new Vector3D(0, 0, rise), b);
+            return side.Edges()[0];
+        }
+        static Face Fill(IEnumerable<Edge> edges) => FillOutline(edges.ToArray()).Value.Faces()[0];
+        Point3D At(int i, int j) => P(x0 + i * w, j * d, h);
+        Edge X(int i, int j) => Side(At(i, j), At(i + 1, j), j % 2 == 0 ? risen.X : 0);
+        Edge Y(int i, int j) => Side(At(i, j), At(i, j + 1), (i % 2 == 1) == second ? risen.Y : 0);
+        static Face Wall(IEnumerable<Edge> top, Point3D a, Point3D b) => Fill([.. top, .. new Polyline(b, P(b.X, b.Y, 0), P(a.X, a.Y, 0), a).Edges()]);
+        List<Face> faces =
+        [
+            Wall(Enumerable.Range(0, along).Select(i => X(i, 0)), At(0, 0), At(along, 0)),
+            Wall(Enumerable.Range(0, along).Select(i => X(i, rows)), At(0, rows), At(along, rows)),
+            Wall(Enumerable.Range(0, rows).Select(j => Y(0, j)), At(0, 0), At(0, rows)),
+            Wall(Enumerable.Range(0, rows).Select(j => Y(along, j)), At(along, 0), At(along, rows)),
+            Fill(new Polyline([P(x0, 0, 0), P(far, 0, 0), P(far, deep, 0), P(x0, deep, 0)], close: true).Edges()),
+        ];
+        for (int i = 0; i < along; i++)
+            for (int j = 0; j < rows; j++)
+                faces.Add(Patch.Make((IShape[])[X(i, j), Y(i + 1, j), X(i, j + 1), Y(i, j)]).Value.Faces()[0]);
+        return faces;
+    }
+
+    // Right boxes whose two patches the kernel's section can't cut in the order given, and can the other way round (decision 95358)
+    [Theory]
+    [InlineData(1, 620, true)]
+    [InlineData(2, 620, true)]
+    [InlineData(2, 600, false)]
+    public void Faces_whose_section_fails_in_one_order_are_cut_in_the_other(int along, double x0, bool second)
+    {
+        var made = Closed(Bays(2, along, x0, 20, 15, (1.5, 1), second));
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.True(FacesApart.AreProved(made.Value.Shape, 1e-6, out _, out _));
+        Assert.True(FacesApart.AreUnfolded(made.Value.Shape, 1e-6));
+    }
+
+    // Two patches that share the straight side y = 15 of the bay from x0 on, made to cross. The rows of poles of the one beside that side are put 1.8, 3 and 1.5 over
+    // the other, at its height there: 0.2 up at one end of the side and 0.2 down at the other (tilted), or the nearest row up and the next two down; and then all raised
+    private static (List<Face> Faces, Face Still, Face Pushed) Crossed(int along, double x0, bool second, bool nearer, bool tilted, double raised)
+    {
+        var faces = Bays(2, along, x0, 20, 15, (1.5, 1), second);
+        int which = 5 + (nearer ? 0 : 1);
+        var still = faces[nearer ? 6 : 5];
+        var s = Spline(faces[which]);
+        var poles = s.ControlPoints;
+        int m = poles.RowCount, n = poles.ColumnCount, way = nearer ? 1 : -1;
+        bool byU = Math.Abs(poles[0, 0].Y - poles[0, n - 1].Y) < 1e-6, starts = Math.Abs(poles[0, 0].Y - 15) < 1e-6;
+        var moved = new List<Point3D>();
+        for (int i = 0; i < m; i++)
+            for (int j = 0; j < n; j++)
+            {
+                var pole = poles[i, j];
+                int k = byU ? i : j, row = starts ? k : (byU ? m : n) - 1 - k;
+                if (i > 0 && i < m - 1 && j > 0 && j < n - 1 && row <= 3)
+                {
+                    double y = 15 + way * (row == 1 ? 1.8 : row == 2 ? 3 : 1.5), up = tilted ? 0.2 * (1 - 2 * (pole.X - x0) / 20) : row == 1 ? 0.2 : -0.2;
+                    pole = P(pole.X, y, HeightOver(still, pole.X, y) + up + raised);
+                }
+                moved.Add(pole);
+            }
+        var pushed = new BSplineSurface(new Grid<Point3D>(moved.ToArray(), m, n), [.. s.UKnots], [.. s.VKnots], [.. s.UMultiplicities], [.. s.VMultiplicities], s.UDegree, s.VDegree, weights: s.IsURational || s.IsVRational ? s.Weights : default);
+        faces[which] = ShapeFactory.FromSurface(pushed, (new Interval(s.UKnots[0], s.UKnots[^1]), new Interval(s.VKnots[0], s.VKnots[^1])), checkResult: true).Value;
+        return (faces, still, faces[which]);
+    }
+
+    private static BSplineSurface Spline(Face face)
+    {
+        Assert.True(face.TryGetSurface(out var surface));
+        while (surface is TrimmedSurface trimmed)
+            surface = trimmed.BasisSurface;
+        return Assert.IsType<BSplineSurface>(surface);
+    }
+
+    // The place on a patch at u and v from 0 to 1
+    private static Point3D On(BSplineSurface s, double u, double v) => s.Evaluate(s.UKnots[0] + (s.UKnots[^1] - s.UKnots[0]) * u, s.VKnots[0] + (s.VKnots[^1] - s.VKnots[0]) * v);
+
+    // A patch's height at a place in plan, each patch here being over an oblong and nearly even in plan
+    private static double HeightOver(Face patch, double x, double y)
+    {
+        var s = Spline(patch);
+        Point3D o = On(s, 0, 0), du = On(s, 1, 0), dv = On(s, 0, 1);
+        double u = 0.5, v = 0.5;
+        for (int k = 0; k < 60; k++)
+        {
+            var at = On(s, u, v);
+            double ex = x - at.X, ey = y - at.Y, det = (du.X - o.X) * (dv.Y - o.Y) - (dv.X - o.X) * (du.Y - o.Y);
+            if (Math.Abs(ex) + Math.Abs(ey) < 1e-11)
+                return at.Z;
+            u = Math.Clamp(u + (ex * (dv.Y - o.Y) - ey * (dv.X - o.X)) / det, 0, 1);
+            v = Math.Clamp(v + (ey * (du.X - o.X) - ex * (du.Y - o.Y)) / det, 0, 1);
+        }
+        throw new InvalidOperationException($"no height at {x}, {y}");
+    }
+
+    // How far the pushed patch goes past the other on both sides of it where it lies over it, the smaller of the two, straight up: from the surfaces alone, looked at
+    // more closely by the side they share
+    private static double Depth(Face still, Face pushed)
+    {
+        var s = Spline(pushed);
+        var under = Spline(still);
+        Point3D from = On(s, 0, 0), o = On(under, 0, 0), far = On(under, 1, 1);
+        bool byU = Math.Abs(from.Y - On(s, 0, 1).Y) < 1e-6, starts = Math.Abs(from.Y - 15) < 1e-6;
+        double above = 0, below = 0;
+        for (int i = 1; i <= 110; i++)
+            for (int j = 0; j <= 110; j++)
+            {
+                double t = 0.9 * (i / 110.0) * (i / 110.0), w = j / 110.0;
+                t = starts ? t : 1 - t;
+                var at = byU ? On(s, t, w) : On(s, w, t);
+                if (at.X <= Math.Min(o.X, far.X) || at.X >= Math.Max(o.X, far.X) || at.Y <= Math.Min(o.Y, far.Y) + 1e-9 || at.Y >= Math.Max(o.Y, far.Y) - 1e-9)
+                    continue;
+                double up = at.Z - HeightOver(still, at.X, at.Y);
+                above = Math.Max(above, up);
+                below = Math.Max(below, -up);
+            }
+        return Math.Min(above, below);
+    }
+
+    // Patches that truly cross, by the depth given, starting at the straight side they share or beside it. The section of the first ones fails as given and finds only
+    // that side the other way round: the proof alone keeps those from being built (decision 95358)
+    [Theory]
+    [InlineData(1, 620, true, true, false, -0.131036049700, 5e-5, "enclose-invalid")]
+    [InlineData(1, 620, true, true, false, -0.131189767711, 1.4e-4, "enclose-invalid")]
+    [InlineData(1, 620, true, true, false, -0.132726947821, 1e-3, "enclose-invalid")]
+    [InlineData(2, 600, false, false, true, -0.014049394860, 1e-3, "enclose-invalid")]
+    [InlineData(1, 620, true, false, true, -0.026809235017, 1e-3, "enclose-self-intersects")]
+    [InlineData(1, 620, true, true, false, -0.148098748921, 1e-2, "enclose-self-intersects")]
+    [InlineData(2, 600, false, false, true, -0.233088440909, 0.1, "enclose-self-intersects")]
+    public void Faces_that_cross_by_the_straight_side_they_share_are_refused(int along, double x0, bool second, bool nearer, bool tilted, double raised, double deep, string code)
+    {
+        var (faces, still, pushed) = Crossed(along, x0, second, nearer, tilted, raised);
+        Assert.InRange(Depth(still, pushed), 0.9 * deep, 1.25 * deep);
+        Assert.False(FacesApart.AreProved(still, pushed, 1e-6));
+        Assert.False(FacesApart.AreProved(pushed, still, 1e-6));
+        Assert.Equal("modeling." + code, Closed(faces).Error!.Code.Value);
+    }
+
+    // Each of the three limits refuses when it is used up, and the part's grows with its faces: eight bays need more in all than any one limit for two faces
+    [Fact]
+    public void Each_limit_of_the_proof_refuses_when_it_is_used_up()
+    {
+        var made = Closed(Bays(1, 8, 0, 40, 30, (2, 2), second: true)).Value.Shape;
+        bool Proved(FacesApart.Limits limits, out int used)
+        {
+            FacesApart.Budget = limits;
+            try
+            {
+                return FacesApart.AreProved(made, 1e-6, out _, out used);
+            }
+            finally
+            {
+                FacesApart.Budget = null;
+            }
+        }
+        Assert.True(Proved(new(1_500, 500, 100_000), out int all));
+        Assert.True(all > 3 * 1_500, $"{all}");
+        Assert.False(Proved(new(100, 500, 100_000), out _));
+        Assert.False(Proved(new(1_500, 0, 100_000), out _));
+        Assert.False(Proved(new(1_500, 500, all - 1), out _));
+        Assert.True(Proved(new(1_500, 500, all), out _));
+    }
+
+    // A pair of pieces counts for more the more poles it has
+    [Fact]
+    public void A_pair_of_many_poles_counts_for_more()
+    {
+        static Face Sheet(int n, double up) => ShapeFactory.FromSurface(new BSplineSurface(new Grid<Point3D>(Enumerable.Range(0, n * n).Select(k => P(40.0 * (k / n) / (n - 1), 40.0 * (k % n) / (n - 1), up + Math.Sin(k / n) + Math.Cos(k % n))).ToArray(), n, n),
+            [.. Enumerable.Range(0, n - 2).Select(i => (double)i)], [.. Enumerable.Range(0, n - 2).Select(i => (double)i)], [4, .. Enumerable.Repeat(1, n - 4), 4], [4, .. Enumerable.Repeat(1, n - 4), 4], 3, 3),
+            (new Interval(0, n - 3), new Interval(0, n - 3)), checkResult: false).Value;
+        int Used(int n)
+        {
+            var both = HealingOperations.Sew([(Shape)Sheet(n, 0), (Shape)Sheet(n, 50)], new SewOptions { Tolerance = 1e-6, CheckResult = false }).Value.Shape;
+            Assert.True(FacesApart.AreProved(both, 1e-6, out _, out int used));
+            return used;
+        }
+        Assert.Equal(1, Used(6));
+        Assert.Equal(1 + 2 * 40 * 40 / 256, Used(40));
     }
 
     [Fact]

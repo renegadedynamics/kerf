@@ -743,7 +743,7 @@ public static partial class Operations
         if (!report.IsValid)
             throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.EncloseInvalid, "The solid the faces enclose isn't valid; the kernel's check follows.")
                 .WithShapes([solid]), report.ToDiagnostic("The solid the faces enclose")]);
-        var boxes = CheckCrossings(solid);
+        var boxes = CheckCrossings(solid, tolerance);
         var volume = Failures.Get(solid.IntegrateVolume(), () => "enclose");
         if (volume < 0)
         {
@@ -778,8 +778,9 @@ public static partial class Operations
     // The solid's faces checked for crossing one another (decision 3317): the kernel's validity check doesn't look, and a
     // solid whose faces cross has the wrong volume. Each pair of faces whose boxes meet is sectioned; what the section finds
     // away from the edges and vertices the two share is a crossing. The faces' boxes are returned
-    private static List<(BoundingBox? Box, bool Known)> CheckCrossings(Solid solid)
+    private static List<(BoundingBox? Box, bool Known)> CheckCrossings(Solid solid, double tolerance)
     {
+        Exception? unproved = null;
         var faces = solid.SubShapes<Face>().ToList();
         var boxes = faces.Select(f => (Box: f.Bounds().TryGetValue(out var b) ? b : (BoundingBox?)null, Known: f.CheckedBounds().IsKnown)).ToList();
         for (int i = 0; i < faces.Count; i++)
@@ -808,10 +809,18 @@ public static partial class Operations
                     if (again.IsSuccess)
                         section = again;
                 }
+                // The kernel's section can fail with the faces in one order and not in the other: asked the other way round, a crossing it
+                // finds counts as any, but that it finds none counts only with the proof that there is none, for these two faces here and for
+                // the whole solid below (decision 95358)
+                bool turned = !section.IsSuccess;
+                var failed = section;
+                if (turned)
+                    section = Kerf.Booleans.BooleanOperations.Section([faces[j]], [faces[i]]);
                 if (!section.TryGetValue(out var cut))
-                    throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.EncloseInvalid, string.Create(CultureInfo.InvariantCulture,
+                    throw Unchecked();
+                Exception Unchecked() => Failures.Failed([Diagnostic.Error(ModelingDiagnostics.EncloseInvalid, string.Create(CultureInfo.InvariantCulture,
                         $"The faces couldn't be checked for crossing one another: the kernel's section of faces {i + 1} and {j + 1} of the solid failed, its diagnostics following."))
-                        .WithShapes([faces[i], faces[j]]), .. section.Diagnostics]);
+                        .WithShapes([faces[i], faces[j]]), .. failed.Diagnostics]);
                 Point3D? crossing = null;
                 foreach (var edge in cut.Shape.SubShapes<Edge>())
                 {
@@ -840,7 +849,15 @@ public static partial class Operations
                     throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.EncloseSelfIntersects, string.Create(CultureInfo.InvariantCulture,
                         $"The faces cross one another: two of them meet at {Formatting.Point(at)}, away from the edges they share, so the solid would pass through itself (the validity check passes it, but its volume is wrong). Patch or trim the faces so that they meet only at their edges."))
                         .WithShapes([faces[i], faces[j]])]);
+                if (turned && !FacesApart.AreProved(faces[i], faces[j], tolerance))
+                    throw Unchecked();
+                if (turned)
+                    unproved ??= Unchecked();
             }
+        // Built only because of a section turned round, it is held to what a part of the sewing's second try is: every two faces proved clear
+        // of each other, and none to fold or go through itself. The sections of the others could have missed a crossing
+        if (unproved is not null && !(FacesApart.AreProved(solid, tolerance, out _, out _) && FacesApart.AreUnfolded(solid, tolerance)))
+            throw unproved;
         return boxes;
     }
 
