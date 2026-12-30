@@ -618,9 +618,14 @@ internal static class OffsetRooms
             string at = LocalFrame.Said(p, static c => c.ToString("G6", CultureInfo.InvariantCulture)), number = asked.ToString("G6", CultureInfo.CurrentCulture);
             string why = wrong == Containment.Out
                 ? $"it lacks material at {at}, though that is further than the {number} it was moved inwards from every face of the input, so a piece of the offset there was left out"
+                : isWall && Beneath(p) ? $"its wall reaches beneath an opening at {at}, further than its thickness of {number} from every face kept that has a wall there; it may be too thick to leave the opening open"
                 : isWall ? $"it has material at {at}, though that is further than its thickness of {number} from every face kept, so a room there is filled in"
                 : $"it has material at {at}, though that is further than the {number} it was moved outwards from every face of the input, so a gap there is filled in";
             return Diagnostic.Error(OffsetDiagnostics.FaceLeftOut, $"{what} is wrong: {why}.").WithValue("x", p.X).WithValue("y", p.Y).WithValue("z", p.Z);
+
+            // Whether a point is straight beneath a flat opening, no deeper than the wall is thick
+            bool Beneath(Point3D p) => openings.Any(o => new FaceSurfaceAdaptor(o, false).GetType() == SurfaceKind.Plane && OffsetPlugs.Normal(o) is var up
+                && new Vector3D(p, o.AllVertices().First().Point).Dot(up) is var deep && deep > 0 && deep < asked && OffsetDepths.Held(o, Tolerances.Linear)(p + up * deep));
         }
     }
 

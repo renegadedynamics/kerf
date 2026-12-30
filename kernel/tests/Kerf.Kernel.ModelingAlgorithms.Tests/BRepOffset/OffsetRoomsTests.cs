@@ -1,5 +1,6 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
+using System.Globalization;
 using Kerf.Booleans;
 using Kerf.Construction;
 using Kerf.Fillets;
@@ -328,7 +329,10 @@ public class OffsetRoomsTests
         Face open = part.AllFaces().Single(f => f.BoundsOrThrow(optimal: true) is var b && b.Minimum.Z > level - 0.01 && b.Maximum.Z < level + 0.01);
         Result<ShapeWithHistory<Shape>> made = part.ThickSolid([open], -t, With(JoinKind.Arc));
         Assert.False(made.IsSuccess);
-        Assert.Contains(made.Diagnostics, static d => d.Message.Contains("beneath an opening", StringComparison.Ordinal));
+        // That comes before the reasons of the ways tried first, with the place, and at the step's foot what to do
+        Assert.StartsWith("The thick solid isn't right: wall is left beneath the opened face at (", made.Error!.Message, StringComparison.Ordinal);
+        Assert.EndsWith(shape == "step over a hole" ? "). The wall is too thick to leave it open there."
+            : string.Create(CultureInfo.InvariantCulture, $"beside a rise of {rise:G4}, lower than the wall of {t:G4}. A wall thinner than the rise may work."), made.Error.Message, StringComparison.Ordinal);
 
         // Nor turned in space
         int at = Array.FindIndex([.. part.AllFaces()], f => f.IsSame(open));

@@ -447,4 +447,27 @@ public class HollowOpeningTests
             Assert.True(made.Error!.Code.Value is "kerf.invalid-result" || made.Error.Code.Value.StartsWith("offset.", StringComparison.Ordinal), made.Error.Message);
         }
     }
+
+    // Four parts whose mitred walls an old fault in the engine stops. They are refused as before, and the fault isn't given as the reason
+    [Fact]
+    public void A_fault_inside_the_engine_is_not_given_as_the_reason()
+    {
+        Part notched = Block(0, 0, 0, 59.25, 27.25, 25.75) - Block(40, 19, 22, 63, 24, 65.75);
+        Part mouthed = Block(0, 0, 0, 40, 50.5, 25.5) - Block(17, 22, 21, 23, 28, 26) - Block(14, 19, 15, 26, 31, 22);
+        Part pocketed = Block(0, 0, 0, 40.25, 49.25, 21) - Block(19.25, 20, 9, 27, 39.5, 61);
+        Part tunnelled = Block(0, 0, 0, 47, 29, 23) + Block(36.5, 4, 22, 47, 14.25, 32.25) - Block(20, -1, 4, 24.5, 30, 9.5);
+        foreach ((Part part, double t, Face[] openings) in new[]
+        {
+            (notched, 5.25, new[] { Flat(notched, 'y', 24, -1) }),
+            (mouthed, 6, [Flat(mouthed, 'z', 15, 1)]),
+            (pocketed, 7.5, [Flat(pocketed, 'z', 9, 1), Flat(pocketed, 'x', 19.25, 1)]),
+            (tunnelled, 6.25, [Flat(tunnelled, 'x', 20, 1)]),
+        })
+        {
+            var made = Hollow(part, -t, new ModelOffsetOptions { Openings = [.. openings], Join = JoinKind.Intersection });
+            Assert.False(made.IsSuccess);
+            Assert.Equal(ModelingDiagnostics.OffsetFailed, made.Error!.Code);
+            Assert.DoesNotContain("internal fault", made.Error.Message, StringComparison.Ordinal);
+        }
+    }
 }
