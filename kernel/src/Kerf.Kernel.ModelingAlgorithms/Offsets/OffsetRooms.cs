@@ -24,6 +24,9 @@ namespace Kerf.Offsets;
 /// rule of where a wall can be (<see cref="OffsetWalls.Beyond"/>), on the side the offset is made on, must be empty in a wall and
 /// kept in a solid moved inwards. Where the result has it the other way a room is lost: a proof. A pass isn't: a room narrower than the
 /// points are apart can be missed.</para>
+/// <para><b>What it doesn't see:</b> of a solid moved inwards and opened at a flat face with a round beside it, the space from that opening down to the
+/// thickness, with either join: a room filled in there passes, with nothing said, but for some of those a wall much wider than the round has with round
+/// joins. With mitred joins the space just beneath can be missed too. Beside sharp edges it is seen.</para>
 /// <para><b>How far past the walls</b> a point must be is told from what is measured here, distances to the solid's own surfaces, and never from a
 /// tolerance recorded on a face, an edge or a corner: that says how far off a thing may be, not that it is. A hundred-thousandth of
 /// the thickness will do (<see cref="Sight"/>): on a wide plate a room that shallow still counts. Such a point is asked
@@ -79,7 +82,7 @@ internal static class OffsetRooms
     internal static readonly AsyncLocal<long?> Allowed = new();
 
     /// <summary>
-    /// The error where <paramref name="result"/>, the right way out, has lost a room; the warning <c>offset.unverified</c> where that couldn't be
+    /// The error where <paramref name="result"/>, the right way out, is found to have lost a room; the warning <c>offset.unverified</c> where that couldn't be
     /// told, for the work it takes or for what lies beside a point past the walls; or null.
     /// </summary>
     internal static Diagnostic? Lost(Shape input, IReadOnlyCollection<Face> openings, double distance, JoinKind join, IReadOnlyList<Face> dropped, Shape result,
@@ -115,6 +118,8 @@ internal static class OffsetRooms
         // at its plane (decision 89306)
         var all = new Walls([.. kept.Select(static f => new Bound(f))], input, openings, distance, join);
         Lid[] lids = distance < 0 && openings.Count > 0 ? Lid.Of(openings, all, new FaceTolerances(tolerance, margin)) : [];
+        // Between two openings with a round between them the wall stays, however far from every face kept (decision 89314)
+        OffsetCorners? corners = isWall && distance < 0 ? OffsetCorners.Of(openings, kept, asked) : null;
         long work = 0, budget = Allowed.Value ?? Budget + BudgetPerFace * kept.Length;
         Sides given = new(input, tolerance), got = new(result, tolerance);
         int touching = 0;
@@ -396,6 +401,10 @@ internal static class OffsetRooms
                     {
                         return false;
                     }
+                }
+                if (corners?.Holds(p, by) is true)
+                {
+                    return false;
                 }
                 work += Walled;
                 return walls.Whole.Beyond(p, by, inFront: true) is not null;

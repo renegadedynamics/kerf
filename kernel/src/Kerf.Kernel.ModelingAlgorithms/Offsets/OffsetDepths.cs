@@ -555,7 +555,7 @@ internal sealed class OffsetWalls(Shape input, Face[] kept, IReadOnlyCollection<
     }
 
     // A face's normal, out of the solid, one long
-    private static Vector3D? Normal(Face face, Point3D at)
+    internal static Vector3D? Normal(Face face, Point3D at)
     {
         if (!Tool.Surface(face)!.TryProjectNearest(at, out var foot))
         {
