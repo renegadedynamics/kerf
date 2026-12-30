@@ -514,14 +514,14 @@ public static class FilletOperations
             {
                 // An arc whose round is past the cut it ends at, by the region the whole circle's takes (decision 95502)
                 bool arcs = false;
-                FilletLimits.Asked? region = asking || !options.CheckResult || options.IsStep || given.Any(static s => s.Varies) || FilletLimits.Judge(solid, given) is { Above: true } ? null : new FilletLimits.Asked(
+                FilletLimits.Asked? region = asking || !options.CheckResult || options.IsStep || given.Any(static s => s.Varies) ? null : new FilletLimits.Asked(
                     [.. given.Select(static s => s.Edge)], new FilletLimits.RoundKind(solid, given, options), null, given.Max(static s => s.Largest), "fillet", FilletLimits.Judged.Constant,
                     (_, _, _) => Result<ShapeWithHistory<Shape>>.Failure(Failure),
                     outcome => EngineOperation.Run<Shape>(_ => outcome, Failure, progress, cancellationToken, "The fillet's result", shape => FilletChecks(solid, given, [], shape)));
                 if (region is not null && !options.MeasureRounds)
                 {
                     using Cancellation.Scope first = Cancellation.Enter(Cancellation.Effective(cancellationToken));
-                    if (FilletLimits.ArcsFirst(solid, region, out arcs) is { } cut)
+                    if (FilletLimits.ArcsFirst(solid, region, () => FilletLimits.Judge(solid, given) is { Above: true }, out arcs) is { } cut)
                     {
                         return cut;
                     }
@@ -1447,10 +1447,10 @@ public static class FilletOperations
             (Result<ShapeWithHistory<Shape>> Held, Result<ShapeWithHistory<Shape>>? Otherwise) Made()
             {
                 // An arc whose chamfer is past the cut it ends at, by the region the whole circle's takes (decision 95502)
-                if (options.CheckResult && !options.IsStep && !arcs && FilletLimits.Judge(solid, given, options) is not { Above: true })
+                if (options.CheckResult && !options.IsStep && !arcs)
                 {
                     using Cancellation.Scope first = Cancellation.Enter(Cancellation.Effective(cancellationToken));
-                    if (FilletLimits.ArcsFirst(solid, AskedOf(given), out arcs) is { } region)
+                    if (FilletLimits.ArcsFirst(solid, AskedOf(given), () => FilletLimits.Judge(solid, given, options) is { Above: true }, out arcs) is { } region)
                     {
                         return (region, null);
                     }

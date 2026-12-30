@@ -20,8 +20,9 @@ internal static partial class FilletLimits
     /// at all, and leaves material. Null where an arc ends at anything but cuts, where part of its circle isn't blended, or where the cut doesn't check out:
     /// it takes something outside the corner, as from a part that isn't round there, or opens a wall.
     /// </summary>
-    // made: what ChFi3d built, whose blended edges have to be these arcs; null where it built nothing. notPast: given where it is only for a contact that doesn't come to a cut's own edge, and told of one that does
-    private static EngineOutcome? ArcsCut(Shape shape, ShapeWithHistory<Shape>? made, Asked blend, Action? notPast = null) => Safely(() =>
+    // made: what ChFi3d built, whose blended edges have to be these arcs; null where it built nothing. notPast: given where it is only for a contact that doesn't come to a cut's own edge, and told of one that does.
+    // tooLarge: whether the size is over the most that fits
+    private static EngineOutcome? ArcsCut(Shape shape, ShapeWithHistory<Shape>? made, Asked blend, Action? notPast = null, Func<bool>? tooLarge = null) => Safely(() =>
     {
         if (shape.AllSolids().Length != 1 || shape.Type is not (ShapeKind.Solid or ShapeKind.Compound))
         {
@@ -61,6 +62,10 @@ internal static partial class FilletLimits
         if (notPast is not null && !blended.Any(a => PastACut(a, cuts.Find(c => SameCircle(c.Rim!.Value, new EdgeCurveAdaptor(a).Circle())))))
         {
             notPast();
+            return null;
+        }
+        if (tooLarge?.Invoke() == true)
+        {
             return null;
         }
 
@@ -148,8 +153,8 @@ internal static partial class FilletLimits
     }
 
     /// <summary>The same before ChFi3d is asked, where a contact is past a cut's own edge at an arc's end: ChFi3d leaves such an arc in a straight line or fails, and can take
-    /// seconds over it. Null where the region isn't the answer; <paramref name="tried"/> says it was looked for, and needn't be again.</summary>
-    public static Result<ShapeWithHistory<Shape>>? ArcsFirst(Shape shape, Asked blend, out bool tried)
+    /// seconds over it. Null where the region isn't the answer, or <paramref name="tooLarge"/> says no such size fits, asked only of an arc past its cut; <paramref name="tried"/> says it was looked for, and needn't be again.</summary>
+    public static Result<ShapeWithHistory<Shape>>? ArcsFirst(Shape shape, Asked blend, Func<bool> tooLarge, out bool tried)
     {
         tried = false;
         if (!AreArcs(blend.Edges))
@@ -158,18 +163,18 @@ internal static partial class FilletLimits
         }
         using InexactFits.Scope fits = InexactFits.WatchIsolated();
         bool looked = true;
-        Result<ShapeWithHistory<Shape>>? region = InItsPlace(shape, null, blend, () => looked = false);
+        Result<ShapeWithHistory<Shape>>? region = InItsPlace(shape, null, blend, () => looked = false, tooLarge);
         tried = looked;
         return region;
     }
 
     // Passed by every check a blend of these edges is, what it may take past an arc's end among them: a rib or a key that stands on a cut, flush with a face beside the
     // arc, has a corner of its own there, which wasn't asked for
-    private static Result<ShapeWithHistory<Shape>>? InItsPlace(Shape shape, ShapeWithHistory<Shape>? made, Asked blend, Action? notPast = null)
+    private static Result<ShapeWithHistory<Shape>>? InItsPlace(Shape shape, ShapeWithHistory<Shape>? made, Asked blend, Action? notPast = null, Func<bool>? tooLarge = null)
     {
         try
         {
-            return ArcsCut(shape, made, blend, notPast) is { } region && blend.Finish(region) is { IsSuccess: true } right && PastArcEnd(shape, right.Value, blend) is null
+            return ArcsCut(shape, made, blend, notPast, tooLarge) is { } region && blend.Finish(region) is { IsSuccess: true } right && PastArcEnd(shape, right.Value, blend) is null
                 && Wrong(shape, right.Value, blend with { Hollowed = HollowsBeside(shape, blend.Edges) }, region: true, rebuilt: false, new HashSet<Shape>(ShapeHasher.Instance), out Diagnostic? over) is null && over is null
                 ? right : default(Result<ShapeWithHistory<Shape>>?);
         }
