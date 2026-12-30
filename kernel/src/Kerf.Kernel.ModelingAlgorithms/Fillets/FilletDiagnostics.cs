@@ -65,6 +65,13 @@ public static class FilletDiagnostics
     public static DiagnosticCode OffRound { get; } = new("fillet.off-round");
 
     /// <summary>
+    /// An error: the section asked (<see cref="FilletSection.Curvature"/>) isn't built on these edges, as where two of them meet at a corner, an edge runs on
+    /// tangentially into another, a radius varies, a face beside an edge is neither flat nor a cylinder, or something else of the part stands
+    /// in the round's way: <c>fillet.section-not-built</c>. The message says which, and whether the circular round was made on the way.
+    /// </summary>
+    public static DiagnosticCode SectionNotBuilt { get; } = new("fillet.section-not-built");
+
+    /// <summary>
     /// An error: a chamfer's faces came out off the lengths asked from their edges by more than its tolerance (a share of the
     /// length, and the edge's tolerance), and built again along guides kept to the edges they were off too, or that build
     /// failed: <c>fillet.off-distance</c>. ChFi3d keeps a chamfer's length from a guide it makes smooth by moving it off the
@@ -208,6 +215,8 @@ public static class FilletDiagnostics
     /// solved apart from its construction: <c>fillet.round-measured</c>. Its shapes are the round's faces, and its value
     /// <c>deviation</c> the largest distance found (<see cref="Kerf.FigureBasis.Measured"/>); for a round sized by its width
     /// (<see cref="RadiusLaw.ChordWidth"/>) <c>width-deviation</c> is how far that is from the width asked, at most.
+    /// For a curvature-continuous round (<see cref="FilletSection.Curvature"/>), always stated, the distance is from its section swept along
+    /// the edge, and <c>curvature-deviation</c> the largest difference between its curvature and the faces' across its two joins, in 1/mm.
     /// </summary>
     public static DiagnosticCode RoundMeasured { get; } = new("fillet.round-measured");
 
