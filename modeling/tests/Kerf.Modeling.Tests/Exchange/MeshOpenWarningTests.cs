@@ -279,7 +279,8 @@ public class MeshOpenWarningTests
         }
         else
         {
-            Assert.Contains(Meshed(hopeless.Shape).Diagnostics, d => d.Code.Value == Code);
+            // Open is said, or why: on Windows, at 0.05, that the ring between the two couldn't be meshed at all
+            Assert.Contains(Meshed(hopeless.Shape).Diagnostics, d => d.Code.Value is Code or "mesh.faces-not-meshed");
         }
         Assert.Equal(alone, Open(KS.Builder.MakeCompound(hopeless.Shape, beside.Shape)));
 
