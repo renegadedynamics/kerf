@@ -286,6 +286,39 @@ public class OffsetRoomsTests
         Assert.InRange(OffsetRooms.s_work, asked ? 1_000 : 0, asked ? 20_000 * (1 + pads) : 2_000);
     }
 
+    // A boss over the brim of a pocket in a plate, all of it moved inwards. The rooms of the two are joined by a flat passage, twice the wall high, where the
+    // boss stands on the plate: every side of it is a wall run on past its face. It was lost and nothing said (decision 89303)
+    [Theory]
+    [InlineData(6, 1)]
+    [InlineData(6, 0.6)]
+    [InlineData(4, 1.5)]
+    [InlineData(9, 2)]
+    [InlineData(12, 1)]
+    public void The_passage_beneath_a_boss_over_a_pockets_brim_is_there_or_it_is_refused(double apart, double t)
+    {
+        Shape plate = Box(-50, -50, 0, 50, 50, 50).Fuse(Boss(0, 0)).Value.Shape;
+        Shape part = One(plate.Cut(Upright(10, apart, 0, 30, 50)).Value.Shape).AsShape();
+        double side = 100 - 2 * t, boss = Math.PI * (10 - t) * (10 - t), pocket = Math.PI * (10 + t) * (10 + t);
+        double right = side * side * (50 - 2 * t) - pocket * 20 + 2 * t * (boss - Common(10 - t, 10 + t, apart)) + (20 - 2 * t) * boss;
+        foreach (Result<ShapeWithHistory<Shape>> made in new[] { part.Offset(-t, With(JoinKind.Intersection)), part.ThickSolid([], -t, With(JoinKind.Intersection)) })
+        {
+            if (made.IsSuccess)
+            {
+                Assert.Equal(right, made.Value.Shape.IntegrateVolumeOrThrow(), 0.01);
+            }
+        }
+    }
+
+    // What two circles have in common, their middles that far apart
+    private static double Common(double r, double q, double d) =>
+        r * r * Math.Acos((d * d + r * r - q * q) / (2 * d * r)) + q * q * Math.Acos((d * d + q * q - r * r) / (2 * d * q))
+            - 0.5 * Math.Sqrt((r + q - d) * (d + r - q) * (d - r + q) * (d + r + q));
+
+    private static Shape Upright(double radius, double x, double y, double z0, double z1) =>
+        Solid.Cylinder(radius, z1 - z0, new Frame3D(new Point3D(x, y, z0), Direction3D.UnitZ, Direction3D.UnitX)).Value.Shape;
+
+    private static Shape Boss(double x, double y) => Upright(10, x, y, 50, 70);
+
     // Where the work runs out the hollow is given with a warning that says so
     [Fact]
     public void A_check_that_runs_out_of_work_says_so()

@@ -392,6 +392,27 @@ internal sealed class OffsetWalls(Shape input, Face[] kept, IReadOnlyCollection<
         }
     }
 
+    /// <summary>The points where the walls of a sharp edge's two faces meet, away from any opening, each with the way that leads out of the one wall as far as
+    /// into the other.</summary>
+    public IEnumerable<(Point3D At, Vector3D Apart)> Tips()
+    {
+        foreach (Shape of in Sides.Keys)
+        {
+            if (join == JoinKind.Arc || of.Type != ShapeKind.Edge || Open.Contains(of) || !Mitred(of) || Sides[of] is not [var one, var other] || Tool.Curve((Edge)of, out double first, out double last) is not { } curve)
+            {
+                continue;
+            }
+            for (int i = 0; i < MitrePoints; i++)
+            {
+                Point3D from = curve.Value(first + (last - first) * (i + 0.5) / MitrePoints);
+                if (Normal(one, from) is { } a && Normal(other, from) is { } b && 1 + a.Dot(b) > Sliver && 1 - a.Dot(b) > Sliver)
+                {
+                    yield return (from + (a + b) * (distance / (1 + a.Dot(b))), (a - b) / (1 - a.Dot(b)));
+                }
+            }
+        }
+    }
+
     // Whether a point is in the walls of an edge's faces, carried on past it, or of its corner's, no further off than they can meet
     private bool Holds(Shape of, Point3D p, double allowed, bool inFront)
     {
@@ -560,7 +581,7 @@ internal sealed class OffsetWalls(Shape input, Face[] kept, IReadOnlyCollection<
     }
 
     // A face's normal, out of the solid, one long
-    private static Vector3D? Normal(Face face, Point3D at)
+    internal static Vector3D? Normal(Face face, Point3D at)
     {
         if (!Tool.Surface(face)!.TryProjectNearest(at, out var foot))
         {
