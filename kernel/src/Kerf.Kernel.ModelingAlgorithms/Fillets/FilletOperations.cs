@@ -303,6 +303,16 @@ public enum ChamferMode
     RollingBall,
 }
 
+/// <summary>What a chamfer does where a face beside its edge is too narrow for it (decision 89624).</summary>
+public enum NarrowFaceChamfer
+{
+    /// <summary>Refuse it, with <c>fillet.too-large</c> and the most that fits.</summary>
+    Refuse,
+
+    /// <summary>Build it as if the face went on, cut where the part is, with the warning <c>fillet.past-face-end</c>.</summary>
+    Continue,
+}
+
 /// <summary>How a 3D chamfer is built (OCCT's <c>BRepFilletAPI_MakeChamfer</c>).</summary>
 public sealed record ChamferOptions
 {
@@ -319,6 +329,15 @@ public sealed record ChamferOptions
 
     /// <summary>How the distances are measured.</summary>
     public ChamferMode Mode { get; init; } = ChamferMode.ByDistances;
+
+    /// <summary>
+    /// What to do where a face beside an edge is too narrow for the chamfer anywhere along the edge: refuse (the default) with <c>fillet.too-large</c>,
+    /// saying the most that fits, or build the chamfer's own plane as if the face went on, cut where the part is, with the warning
+    /// <c>fillet.past-face-end</c>. The face is judged along the edge itself; what the chamfer meets past the edge's ends doesn't count. Past a face that ends
+    /// at a concave edge, as a pocket's wall at its floor, a chamfer is refused whatever is asked. Asked of chamfers by distances, with
+    /// <see cref="CheckResult"/> on (decisions 89621 and 89624; docs/api/fillets.md).
+    /// </summary>
+    public NarrowFaceChamfer NarrowFaces { get; init; } = NarrowFaceChamfer.Refuse;
 
     /// <summary>What to do at a convex arc whose radius is no more than the length on its face: refuse (the default), or collapse
     /// the corner to a point (docs/chamfer-corners.md).</summary>
@@ -1446,8 +1465,21 @@ public static class FilletOperations
             // Whether a face beside an edge is too narrow for its chamfer, asked before anything is built (lane CRN2, decision 89621). Of the edges
             // asked for, on the caller's shape: not of a step's, whose shape is the call's own (decision 95105)
             FilletLimits.FaceRoom? room = options.CheckResult && !options.IsStep ? FilletLimits.NarrowFaces(solid, given, faces, options) : null;
+            if (room?.Narrow is { } narrow && (narrow.Walled || options.NarrowFaces == NarrowFaceChamfer.Refuse))
+            {
+                // Past a concave edge, against what stands there, it's refused whatever is asked
+                return TooNarrow(narrow, narrow.Walled ? FilletLimits.PastFace.MeetsWhatStands : FilletLimits.PastFace.IsAnOption);
+            }
             using Kerf.Engine.Construction.Surfaces.ConstrainedFilling.Remembering corners = Kerf.Engine.Construction.Surfaces.ConstrainedFilling.Remember();
             bool patches = options.KeepsMixedPatches, inTurn = false, arcs = false;
+
+            // Past a face's end as asked: the region the chamfers take, whatever their corners and ends (decision 89624), and otherwise as before
+            if (room is { Narrow: not null } && FilletLimits.ChamferByRegion(solid, given, faces, options, goesOn: true) is { IsDone: true } on
+                && FilletLimits.ChamferRemovesEnd(solid, given, faces, on.Shape()) is null && Region(given, on) is { IsSuccess: true } onward)
+            {
+                using Cancellation.Scope walked = Cancellation.Enter(Cancellation.Effective(cancellationToken));
+                return RunsOn(Opened(OpensWall(Past(onward, room))));
+            }
             (Result<ShapeWithHistory<Shape>> held, Result<ShapeWithHistory<Shape>>? otherwise) = Made();
             if (inTurn && (otherwise ?? held).IsFailure)
             {
@@ -1459,9 +1491,92 @@ public static class FilletOperations
             // In a step, only where it was built and runs on past its edge's end: the region stops it at the wall there (decisions 89606 and 95105)
             Result<ShapeWithHistory<Shape>> result = otherwise is not { } asked ? held : !options.IsStep ? ByRegion(asked)
                 : asked.IsSuccess && Region(given) is { IsSuccess: true } stopped ? stopped : asked;
-            result = room is null ? result : FilletLimits.Warned(result, room, inTurn);
-            result = options.CheckResult && !options.IsStep ? FilletLimits.SayingOpened(solid, given, options.Mode, result) : result;
-            return options.CheckResult ? FilletLimits.SaysRunsOn(solid, [.. given.Select(static s => s.Edge)], result, "chamfer") : result;
+            return RunsOn(Opened(room is null ? Narrowed(result) : Past(result, room)));
+
+            Result<ShapeWithHistory<Shape>> Opened(Result<ShapeWithHistory<Shape>> made) =>
+                options.CheckResult && !options.IsStep ? FilletLimits.SayingOpened(solid, given, options.Mode, made) : made;
+
+            Result<ShapeWithHistory<Shape>> RunsOn(Result<ShapeWithHistory<Shape>> made) =>
+                options.CheckResult ? FilletLimits.SaysRunsOn(solid, [.. given.Select(static s => s.Edge)], made, "chamfer") : made;
+
+            // The region doesn't say whether it broke through a wall into a space behind it: asked of the same chamfer cut, as where the region isn't built
+            Result<ShapeWithHistory<Shape>> OpensWall(Result<ShapeWithHistory<Shape>> made) =>
+                made.IsFailure || made.Diagnostics.Any(static d => d.Code == FilletDiagnostics.ThroughWall) || !FilletLimits.ChamferOpensWall(solid, given, faces, options) ? made
+                    : Result<ShapeWithHistory<Shape>>.Success(made.Value, [.. made.Diagnostics,
+                        FilletLimits.ThroughWallWarning([.. given.Select(static s => s.Edge)], given.Max(static s => Math.Max(s.Distance, s.SecondDistance ?? 0.0)), "chamfer", "length")]);
+
+            // A size an error gives is one the faces have room for as well: past a notch the face can be wide enough for the length asked, and not for a smaller one
+            Result<ShapeWithHistory<Shape>> Narrowed(Result<ShapeWithHistory<Shape>> made)
+            {
+                if (made.IsSuccess || !options.CheckResult || options.IsStep || options.NarrowFaces != NarrowFaceChamfer.Refuse || !made.Error!.TryGetValue(DiagnosticValue.Limit, out double limit) || !(limit > 0)
+                    || FilletLimits.NarrowestBelow(solid, given, faces, options, limit) is not { } fits)
+                {
+                    return made;
+                }
+                Diagnostic said = made.Error.WithValue(DiagnosticValue.Limit, fits);
+                said = said with { Message = $"{said.Message} At that size a face beside the edge is too narrow: the most it takes is {fits:G12}." };
+                ImmutableArray<Diagnostic> all = [.. made.Diagnostics.Select(d => ReferenceEquals(d, made.Error) ? said : d)];
+                return made.TryGetInvalid(out ShapeWithHistory<Shape>? broken) ? Result<ShapeWithHistory<Shape>>.Invalid(broken, all) : Result<ShapeWithHistory<Shape>>.Failure(all);
+            }
+
+            // Built past a face's end as asked, but never into a closed space
+            Result<ShapeWithHistory<Shape>> Past(Result<ShapeWithHistory<Shape>> made, FilletLimits.FaceRoom room) =>
+                room.Narrow is not { } past || made.IsFailure ? FilletLimits.Warned(made, room, inTurn)
+                    : FilletLimits.OpensSpace(solid, made.Value.Shape) ? TooNarrow(past, FilletLimits.PastFace.OpensSpace)
+                    : FilletLimits.Warned(made, room, inTurn);
+
+            // Refused as too large for a face, with the most that fits where that builds
+            Result<ShapeWithHistory<Shape>> TooNarrow(FilletLimits.Narrow narrow, FilletLimits.PastFace past)
+            {
+                (FilletLimits.MostSaid said, double most) = MostThatBuilds(narrow);
+                return Result<ShapeWithHistory<Shape>>.Failure([FilletLimits.FaceTooNarrow(narrow, said, most, past)]);
+            }
+
+            // Whether the most a face takes builds, tried a hair under it: at the very size, where a face or a floor is used up to a line, it may fail or go on for minutes.
+            // Where something else stops that one with a size of its own, that is tried too, once. Both share a small part
+            // of the work a chamfer may take, counted and not timed, so what is said doesn't depend on the machine: past it the size is said as no more than a bound. In a trial
+            // itself nothing is tried
+            (FilletLimits.MostSaid Said, double Most) MostThatBuilds(FilletLimits.Narrow narrow)
+            {
+                // The radius of an arc beside the edges is known without a trial
+                double most = Math.Min(narrow.Limit, FilletLimits.TightestArc(solid, given, faces, options) ?? double.PositiveInfinity);
+                (FilletLimits.MostSaid, double) Said(bool builds) => (most == narrow.Limit ? builds ? FilletLimits.MostSaid.OfFace : FilletLimits.MostSaid.Bound
+                    : builds ? FilletLimits.MostSaid.OfOther : FilletLimits.MostSaid.BoundOfOther, most);
+                if (ChamferMeet.TrialInForce.Value is not null)
+                {
+                    return Said(false);
+                }
+                ChamferMeet.TrialInForce.Value = new ChamferMeet.Trial();
+                try
+                {
+                    for (int trial = 0; trial < 2; trial++)
+                    {
+                        if (FilletLimits.AtLimit(given, narrow with { Limit = most - Math.Max(FilletLimits.TrialHair * most, 10 * narrow.Tolerance) }) is not { } less)
+                        {
+                            return (FilletLimits.MostSaid.None, 0);
+                        }
+                        Result<ShapeWithHistory<Shape>> made = shape.Chamfer(less, options, null, cancellationToken);
+                        if (made.IsSuccess || made.Diagnostics.Any(static d => d.Code == FilletDiagnostics.WorkLimitReached))
+                        {
+                            return Said(made.IsSuccess);
+                        }
+                        if (!(made.Error!.TryGetValue(DiagnosticValue.Limit, out double lesser) || made.Error.TryGetValue(DiagnosticValue.Bound, out lesser)))
+                        {
+                            return (FilletLimits.MostSaid.None, 0);
+                        }
+                        if (!FilletLimits.AllOneLength(given) || !(lesser < most) || !(lesser > 0))
+                        {
+                            break; // another edge's size, say
+                        }
+                        most = lesser;
+                    }
+                    return Said(false);
+                }
+                finally
+                {
+                    ChamferMeet.TrialInForce.Value = null;
+                }
+            }
 
             // Built and held to what is beside the edges; and what it comes to where its region is asked for, null where it isn't
             (Result<ShapeWithHistory<Shape>> Held, Result<ShapeWithHistory<Shape>>? Otherwise) Made()
@@ -1642,7 +1757,7 @@ public static class FilletOperations
                     judged = width;
 
                     // Past a bend and past a face's width, what's said to fit is the less of the two (decision 2524)
-                    if (options.CheckResult && FilletLimits.TooTight(bends, specs, width) is { } refused)
+                    if (options.CheckResult && FilletLimits.TooTight(bends, specs, width, options) is { } refused)
                     {
                         return new EngineOutcome(false, static () => default, Failure: refused, MoreFailures: [refused]);
                     }

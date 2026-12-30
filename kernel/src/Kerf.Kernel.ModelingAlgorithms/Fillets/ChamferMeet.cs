@@ -233,7 +233,6 @@ internal static partial class ChamferMeet
         {
             return null;
         }
-
         // The budget is a cancellation joined to the token in force, so that the engine's checks deep inside a step stop
         // there once it is spent, and a caller's own cancellation still stops it, as itself
         CancellationToken caller = Cancellation.Current;
@@ -243,7 +242,7 @@ internal static partial class ChamferMeet
         BudgetInForce.Value = budget;
         try
         {
-            using (Cancellation.UseJoined(joined.Token))
+            using (Cancellation.UseJoined(joined.Token, TrialInForce.Value is { } trial ? work => trial.Took(work, budget) : null))
             {
                 EngineOutcome? built = Attempts(shape, chamfer, specs, referenceFaces, share, ref unproved, options.Tolerance);
                 if (built is not null)
@@ -276,6 +275,38 @@ internal static partial class ChamferMeet
 
     // The steps a construction under these options may take: the budget times the options' scale
     internal static long Limit(ChamferOptions options) => (long)Math.Min(long.MaxValue / 2.0, Math.Ceiling(MostSteps * options.WorkLimitScale));
+
+    /// <summary>
+    /// A trial of the most that fits (<see cref="FilletOperations"/>): what every construction of Kerf's own in it may take together. The steps don't say what one fuse takes, and
+    /// an edge that lies along a face can keep it for minutes. So the work inside it is counted: one for each check for a cancellation, which the engine's long loops make, and
+    /// twenty for each start point of a curve against a surface. Every check comes from what is worked on, none from the time, so the total is the same
+    /// on any machine and any number of threads.
+    /// </summary>
+    internal sealed class Trial
+    {
+        private long _work;
+
+        /// <summary>Work done, on any thread; past <see cref="MostTrialWork"/> the construction's budget is spent.</summary>
+        public void Took(int work, Budget budget)
+        {
+            TrialWorkForTests.Value?.Invoke(work);
+            if (Interlocked.Add(ref _work, work) > MostTrialWork)
+            {
+                budget.Spend();
+            }
+        }
+    }
+
+    // A quarter above what the dearest measured part needs whose most that fits is told, a basin with lofted walls, all four edges of its rim: 294,700 (see Trial). Trays with thin
+    // walls need 2, plates with one to four holes beside the edge 49,000 to 136,000. Trays whose fuse goes on for minutes take over a million at once, for their start points, and
+    // theirs is said as a bound. A check added to one of the engine's loops adds to these: the tests fail where a size that is told would turn into a bound
+    internal const long MostTrialWork = 370_000;
+
+    /// <summary>For tests: called with the work counted in a trial started from this flow, on the thread that does it.</summary>
+    internal static readonly AsyncLocal<Action<int>?> TrialWorkForTests = new();
+
+    /// <summary>The trial this flow is in; null outside one.</summary>
+    internal static readonly AsyncLocal<Trial?> TrialInForce = new();
 
     // The budget of the construction running on this flow, which its looks count (Look)
     private static readonly AsyncLocal<Budget?> BudgetInForce = new();
@@ -363,7 +394,16 @@ internal static partial class ChamferMeet
         /// <summary>One more step; past the limit, the token is cancelled.</summary>
         public void Step()
         {
-            if (Interlocked.Increment(ref _steps) > limit && !_source.IsCancellationRequested)
+            if (Interlocked.Increment(ref _steps) > limit)
+            {
+                Spend();
+            }
+        }
+
+        /// <summary>Spent, whatever its steps.</summary>
+        public void Spend()
+        {
+            if (!_source.IsCancellationRequested)
             {
                 _source.Cancel();
             }

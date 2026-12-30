@@ -50,7 +50,7 @@ public class ChamferLimitTests
             Assert.False(refused.TryGetInvalid(out _));
             Assert.Equal(ModelingDiagnostics.ChamferFailed, refused.Error!.Code);
             Assert.Equal($"The chamfer with a length of {length} is too large for these 8 edges: the most that fits is 1.7, the radius of the "
-                         + "tightest convex arc in a face beside them, where its edge on that face closes to a point.", refused.Error.Message);
+                         + "tightest convex arc in a face beside them, where its edge on that face closes to a point. ChamferOptions.TightCorners = Collapse goes past it, where the whole outline of a flat face is chamfered.", refused.Error.Message);
         }
     }
 
@@ -207,7 +207,8 @@ public class ChamferLimitTests
         }
         Assert.Equal(Math.PI * 100 - 2 * 2 * Math.PI * 2 * 13 / 3, Chamfer(low, rims, 2).Value.Volume, 1e-6);
         // Past it the cone runs out through the bottom, as if the side went on, saying what fits (kernel decision 3183)
-        Result<Part> past = Chamfer(low, [top], 4 + 1e-6);
+        Assert.Contains(Chamfer(low, [top], 4 + 1e-6).Diagnostics, static d => d.IsError && d.Code == FilletDiagnostics.TooLarge); // but where it's asked to go on (kernel decision 89624)
+        Result<Part> past = Chamfer(low, [top], 4 + 1e-6, options: new Kerf.Fillets.ChamferOptions { NarrowFaces = Kerf.Fillets.NarrowFaceChamfer.Continue });
         Assert.True(past.IsSuccess, past.Error?.Message);
         Assert.True(Assert.Single(past.Diagnostics, d => d.Code == FilletDiagnostics.PastFaceEnd).TryGetValue(DiagnosticValue.Limit, out double most));
         Assert.Equal(4, most, 1e-9);

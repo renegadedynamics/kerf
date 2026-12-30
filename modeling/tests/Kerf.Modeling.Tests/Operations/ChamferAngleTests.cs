@@ -140,7 +140,8 @@ public class ChamferAngleTests
         // Its other side, 1 sin 59° / sin 1° = 49.114, runs past the 10 wide face's end onto the next, which turns away: built as if
         // the face went on (Kerf decision 3183), the hexagon less the side of the chamfer's line by the edge, 1258.79924825 by a
         // polygon clipped apart from Kerf
-        var made = Chamfer(hexagon, [upright], 1, Angle.FromDegrees(59));
+        Assert.Contains(Chamfer(hexagon, [upright], 1, Angle.FromDegrees(59)).Diagnostics, static d => d.IsError && d.Code == Kerf.Fillets.FilletDiagnostics.TooLarge); // but where it's asked to go on (89624)
+        var made = Chamfer(hexagon, [upright], 1, Angle.FromDegrees(59), options: new Kerf.Fillets.ChamferOptions { NarrowFaces = Kerf.Fillets.NarrowFaceChamfer.Continue });
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.Contains(made.Diagnostics, d => d.Code == Kerf.Fillets.FilletDiagnostics.PastFaceEnd);
         Assert.Equal(1258.7992482520244, made.Value.Volume, 1e-6);
