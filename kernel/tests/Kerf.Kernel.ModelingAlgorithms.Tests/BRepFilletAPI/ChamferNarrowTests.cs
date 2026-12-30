@@ -817,6 +817,34 @@ public class ChamferNarrowTests
         Assert.Equal(most, said, 1e-6);
     }
 
+    // Built past a face's end as asked, and through what lies behind it: both are said. Grooves in the side, 1 deep and under it 3 deep; and a hole with a counterbore, 8 being the
+    // plate's thickness. Volumes: by integral over the drawing
+    [Theory]
+    [InlineData("grooves", 5, 2.5, 787.5)]
+    [InlineData("grooves", 6, 2.5, 1115.625)]
+    [InlineData("counterbore", 10, 8, 3331.788)]
+    public void Going_on_past_a_face_through_a_wall_says_both(string which, double length, double most, double taken)
+    {
+        Shape part = which == "grooves" ? Block(0, 0, 0, 75, 50, 10).Cut(Block(-1, -1, 5.5, 76, 1, 7.5)).Value.Shape.Cut(Block(-1, -1, 2.5, 76, 3, 5.5)).Value.Shape
+            : Block(0, 0, 0, 70, 50, 8).Cut(Bore(34.5, 5.5, 1)).Value.Shape.Cut(Solid.Cylinder(1.8, 5, new Frame3D(new Point3D(34.5, 5.5, 6), new Direction3D(0, 0, 1))).Value.Shape).Value.Shape;
+        Result<ShapeWithHistory<Shape>> made = part.Chamfer([Near(part, which == "grooves" ? 37.5 : 35, 0, which == "grooves" ? 10 : 8)], length, GoOn);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Equal(taken, part.IntegrateVolume().Value - made.Value.Shape.IntegrateVolume().Value, 1e-3);
+        Assert.Single(made.Diagnostics, static d => d.Code == FilletDiagnostics.ThroughWall);
+        Assert.True(Assert.Single(made.Diagnostics, static d => d.Code == FilletDiagnostics.PastFaceEnd).TryGetValue(DiagnosticValue.Limit, out double said));
+        Assert.Equal(most, said, 1e-6);
+    }
+
+    // Past the end of the side of a plain block there is no wall to go through
+    [Fact]
+    public void Going_on_past_a_plain_side_says_no_wall()
+    {
+        Shape part = Block(0, 0, 0, 30, 20, 4);
+        Result<ShapeWithHistory<Shape>> made = part.Chamfer([Near(part, 15, 0, 4)], 6, GoOn);
+        Assert.Single(made.Diagnostics, static d => d.Code == FilletDiagnostics.PastFaceEnd);
+        Assert.DoesNotContain(made.Diagnostics, static d => d.Code == FilletDiagnostics.ThroughWall);
+    }
+
     // A shaft with a slot for a key, its rim chamfered past its radius: at a hair under 5.5 the chamfer fails, after a time
     [Fact]
     public void A_refusal_doesnt_wait_for_a_long_failure()
@@ -901,6 +929,37 @@ public class ChamferNarrowTests
         {
             ChamferMeet.TrialWorkForTests.Value = null;
         }
+    }
+
+    // A caller's time limit that runs out in a trial stops the call as that: not a size, nor a bound
+    [Fact]
+    public void A_time_limit_that_runs_out_in_a_trial_is_said_as_that()
+    {
+        Shape part = CutPlate(26, 9, 8, 5);
+        Edge edge = Near(part, 13, 0, 12);
+        var clock = new LateClock();
+        long work = 0;
+        ChamferMeet.TrialWorkForTests.Value = w => clock.Past |= Interlocked.Add(ref work, w) > 500;
+        try
+        {
+            using Cancellation.Scope limit = Cancellation.WithinOn(TimeSpan.FromHours(1), clock);
+            Assert.Throws<TimeLimitExceededException>(() => part.Chamfer([edge], 5.2));
+            Assert.InRange(work, 501, 5000);
+        }
+        finally
+        {
+            ChamferMeet.TrialWorkForTests.Value = null;
+        }
+    }
+
+    // A clock that stands still until its time is said to be past
+    private sealed class LateClock : TimeProvider
+    {
+        public volatile bool Past;
+
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+        public override long GetTimestamp() => Past ? TimeSpan.FromHours(2).Ticks : 0;
     }
 
     // Outside a trial nothing is counted

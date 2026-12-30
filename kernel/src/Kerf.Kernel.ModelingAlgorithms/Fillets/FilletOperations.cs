@@ -1441,7 +1441,7 @@ public static class FilletOperations
                 && FilletLimits.ChamferRemovesEnd(solid, given, faces, on.Shape()) is null && Region(given, on) is { IsSuccess: true } onward)
             {
                 using Cancellation.Scope walked = Cancellation.Enter(Cancellation.Effective(cancellationToken));
-                return RunsOn(Opened(Past(onward, room)));
+                return RunsOn(Opened(OpensWall(Past(onward, room))));
             }
             (Result<ShapeWithHistory<Shape>> held, Result<ShapeWithHistory<Shape>>? otherwise) = Made();
             if (inTurn && (otherwise ?? held).IsFailure)
@@ -1461,6 +1461,12 @@ public static class FilletOperations
 
             Result<ShapeWithHistory<Shape>> RunsOn(Result<ShapeWithHistory<Shape>> made) =>
                 options.CheckResult ? FilletLimits.SaysRunsOn(solid, [.. given.Select(static s => s.Edge)], made, "chamfer") : made;
+
+            // The region doesn't say whether it broke through a wall into a space behind it: asked of the same chamfer cut, as where the region isn't built
+            Result<ShapeWithHistory<Shape>> OpensWall(Result<ShapeWithHistory<Shape>> made) =>
+                made.IsFailure || made.Diagnostics.Any(static d => d.Code == FilletDiagnostics.ThroughWall) || !FilletLimits.ChamferOpensWall(solid, given, faces, options) ? made
+                    : Result<ShapeWithHistory<Shape>>.Success(made.Value, [.. made.Diagnostics,
+                        FilletLimits.ThroughWallWarning([.. given.Select(static s => s.Edge)], given.Max(static s => Math.Max(s.Distance, s.SecondDistance ?? 0.0)), "chamfer", "length")]);
 
             // A size an error gives is one the faces have room for as well: past a notch the face can be wide enough for the length asked, and not for a smaller one
             Result<ShapeWithHistory<Shape>> Narrowed(Result<ShapeWithHistory<Shape>> made)
