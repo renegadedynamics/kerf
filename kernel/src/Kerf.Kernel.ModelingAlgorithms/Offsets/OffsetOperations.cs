@@ -859,13 +859,22 @@ public static partial class OffsetOperations
             return built;
         }
         Shape shape = made.Shape.AsShape();
+        // Decision 96152: closed scraps of moved faces beside what is left, all of them nearer the surface than the distance
+        IReadOnlyList<Face> dropped = engine?.DroppedFaces ?? [];
+        if (!isWall && OffsetScraps.Cleared(s, distance, made, cancellationToken) is { } cleared)
+        {
+            dropped = [.. dropped, .. cleared.Scraps.SelectMany(static x => x.AllFaces())];
+            made = cleared.Made;
+            shape = made.Shape.AsShape();
+            built = Result<ShapeWithHistory<T>>.Success(made, built.Diagnostics);
+        }
         // Nothing left to have lost a room (decision 89310): refused with what was made, as the checks to come would
         if (distance < 0 && !isWall && OffsetVolumes.HoldsNothing(s, shape, what) is { } nothing)
         {
             return Result<ShapeWithHistory<T>>.Invalid(made, nothing, built.Diagnostics);
         }
         // Made without the engine, about plugs (decision 75003), it's asked everything, as a repaired one is
-        return Lost(s, openings, distance, options.Join, engine?.DroppedFaces ?? [], reversed ? shape.Reversed() : shape, isWall, what, cancellationToken, remade: engine is null) switch
+        return Lost(s, openings, distance, options.Join, dropped, reversed ? shape.Reversed() : shape, isWall, what, cancellationToken, remade: engine is null) switch
         {
             null => built,
             { IsError: true } lost => Result<ShapeWithHistory<T>>.Failure([lost, .. built.Diagnostics]),
