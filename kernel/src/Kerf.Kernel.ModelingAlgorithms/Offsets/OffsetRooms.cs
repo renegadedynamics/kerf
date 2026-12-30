@@ -157,6 +157,19 @@ internal static class OffsetRooms
         {
             held.AddRange(all.Whole.Mitres(3 * margin).Where(m => Before(m.At) is null && Holds(within, m.At)));
         }
+        // A passage may be bounded only by walls run on past their faces, as where a boss stands over the brim of a pocket, and then no face's offset lies in
+        // it: it starts where two walls meet. In a result that has it two of its faces meet there
+        if (!apart && join != JoinKind.Arc && (distance < 0 || openings.Count == 0))
+        {
+            int tip = 0;
+            foreach ((Point3D at, Vector3D apartFrom) in all.Whole.Tips())
+            {
+                if (Holds(within, at) && !Met(at))
+                {
+                    seeds[tip++ % Rounds].Add((at, apartFrom));
+                }
+            }
+        }
         foreach ((Point3D from, Point3D at, Face of) in held)
         {
             if (work > budget)
@@ -501,6 +514,25 @@ internal static class OffsetRooms
                 {
                     touching = i;
                     return true;
+                }
+            }
+            return false;
+        }
+
+        // Whether two of the result's elementary faces meet at a point, and not smoothly
+        bool Met(Point3D p)
+        {
+            Vector3D? first = null;
+            for (int k = 0; k < made.Length; k++)
+            {
+                work += k % 16 == 0 ? Bounded : 0;
+                if (made[k].Holds(p, margin / 10, ref work) && OffsetWalls.Normal(made[k].Face, p) is { } normal)
+                {
+                    if (first is { } other && other.Cross(normal).Magnitude > 0.01)
+                    {
+                        return true;
+                    }
+                    first ??= normal;
                 }
             }
             return false;

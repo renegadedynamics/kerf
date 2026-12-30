@@ -259,7 +259,7 @@ A status that says the work was done gives no diagnostic; each other value is an
 | `offset.bad-normals` | `BRepOffset_Error::BRepOffset_BadNormalsOnGeometry` | A face's normal is undefined somewhere. |
 | `offset.c0-geometry` | `BRepOffset_Error::BRepOffset_C0Geometry` | A face's surface is only C0 continuous, so it can't be offset. |
 | `offset.null-offset` | `BRepOffset_Error::BRepOffset_NullOffset` | The offset distance is zero. |
-| `offset.not-connected-shell` | `BRepOffset_Error::BRepOffset_NotConnectedShell` | The shell's faces aren't connected. |
+| `offset.not-connected-shell` | `BRepOffset_Error::BRepOffset_NotConnectedShell` | The faces a hollow keeps fall into groups that share no edge with each other. **A warning** of `ThickSolid` where the wall is made as several solids, with their number as its value `solids`; an error where it couldn't be made so (it is outwards, two of them touch, a piece is no wall, one is missing), and always from `Hollow`, which gives one solid (Kerf's; decision 89307). |
 | `offset.cannot-trim-edges` | `BRepOffset_Error::BRepOffset_CannotTrimEdges` | The offset's edges couldn't be trimmed. |
 | `offset.cannot-fuse-vertices` | `BRepOffset_Error::BRepOffset_CannotFuseVertices` | The offset's vertices couldn't be fused. |
 | `offset.cannot-extend-edge` | `BRepOffset_Error::BRepOffset_CannotExtentEdge` | An offset edge couldn't be extended. |
