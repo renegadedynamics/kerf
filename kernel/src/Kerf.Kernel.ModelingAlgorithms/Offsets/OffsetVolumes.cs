@@ -184,19 +184,37 @@ public static class OffsetVolumes
         }
     }
 
-    /// <summary>The error that a solid moved inwards came to nothing, or one of those it fell into (decision 89310), or null. For a result already found wrong,
-    /// where it says more than what else is wrong with it; <c>Check</c> asks it of the others.</summary>
+    // The volumes of the last input and result this thread found to hold something, for Check, which comes next and needs them too. Held weakly: where
+    // they are gone they are measured again
+    private sealed record Volumes(Shape Input, Shape Result, double Before, double After);
+
+    [ThreadStatic]
+    private static WeakReference<Volumes>? s_holding;
+
+    /// <summary>The error that a solid moved inwards came to nothing, or one of those it fell into (decision 89310), or null. Asked before a search for lost
+    /// rooms: of faces laid on each other the side of a point takes a second to tell. <c>Check</c> asks it of what comes without that search, and doesn't
+    /// measure again what is asked here.</summary>
     internal static Diagnostic? HoldsNothing(Shape input, Shape result, string what)
     {
+        s_holding = null;
+        if (input.AllSolids().Length == 0 || result.AllSolids().Length == 0)
+        {
+            return null;
+        }
         try
         {
-            return HoldsNothing(result, result.IntegrateVolumeOrThrow(Measured), MarginOfVolume * input.IntegrateVolumeOrThrow(Measured)) is { } nothing ? Wrong(what, nothing) : null;
+            double before = input.IntegrateVolumeOrThrow(Measured), after = result.IntegrateVolumeOrThrow(Measured);
+            if (HoldsNothing(result, after, MarginOfVolume * before) is { } nothing)
+            {
+                return Wrong(what, nothing);
+            }
+            s_holding = new(new Volumes(input, result, before, after));
         }
         catch (Exception e) when (Refusal.IsFailure(e) || ExpectedFailures.Is(e))
         {
-            // It is refused all the same
-            return null;
+            // Check says it
         }
+        return null;
     }
 
     // That a solid moved inwards, or one of the several it fell into, holds no more than its own area by the length within which two points are one; null
@@ -242,7 +260,9 @@ public static class OffsetVolumes
             return null;
         }
 
-        double before = input.IntegrateVolumeOrThrow(Measured), after = result.IntegrateVolumeOrThrow(Measured);
+        Volumes? known = s_holding is { } holding && holding.TryGetTarget(out Volumes? last) && last.Input.Equals(input) && last.Result.Equals(result) ? last : null;
+        s_holding = null;
+        double before = known?.Before ?? input.IntegrateVolumeOrThrow(Measured), after = known?.After ?? result.IntegrateVolumeOrThrow(Measured);
         if (!double.IsFinite(before) || before <= 0)
         {
             return null;
@@ -255,7 +275,7 @@ public static class OffsetVolumes
         }
 
         // Nothing is left of it, or of one of its solids, and what was made is faces laid on each other (decision 89310)
-        if (distance < 0 && !isWall && HoldsNothing(result, after, margin) is { } nothing)
+        if (distance < 0 && !isWall && known is null && HoldsNothing(result, after, margin) is { } nothing)
         {
             return Wrong(what, nothing);
         }

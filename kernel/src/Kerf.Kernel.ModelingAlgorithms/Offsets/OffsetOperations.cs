@@ -859,13 +859,16 @@ public static partial class OffsetOperations
             return built;
         }
         Shape shape = made.Shape.AsShape();
+        // Nothing left to have lost a room (decision 89310): refused with what was made, as the checks to come would
+        if (distance < 0 && !isWall && OffsetVolumes.HoldsNothing(s, shape, what) is { } nothing)
+        {
+            return Result<ShapeWithHistory<T>>.Invalid(made, nothing, built.Diagnostics);
+        }
         // Made without the engine, about plugs (decision 75003), it's asked everything, as a repaired one is
         return Lost(s, openings, distance, options.Join, engine?.DroppedFaces ?? [], reversed ? shape.Reversed() : shape, isWall, what, cancellationToken, remade: engine is null) switch
         {
             null => built,
-            // Refused either way: that nothing is left says more than that a room is lost
-            { IsError: true } lost => Result<ShapeWithHistory<T>>.Failure(
-                distance < 0 && !isWall && OffsetVolumes.HoldsNothing(s, shape, what) is { } nothing ? [nothing, lost, .. built.Diagnostics] : [lost, .. built.Diagnostics]),
+            { IsError: true } lost => Result<ShapeWithHistory<T>>.Failure([lost, .. built.Diagnostics]),
             var untold => Result<ShapeWithHistory<T>>.Success(made, [.. built.Diagnostics, untold]),
         };
     }
