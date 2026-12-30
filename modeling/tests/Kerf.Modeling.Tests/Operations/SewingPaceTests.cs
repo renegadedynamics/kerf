@@ -402,16 +402,204 @@ public class SewingPaceTests
         return faces;
     }
 
-    // Known limits (decision 95357): these sew at the first try, so the proof is never asked, and Enclose misses that they cross
-    [Theory(Skip = "Known limit, for 0.15.0 (decision 95357): built, with 12960203.68 mm3 and a warning of the edges alone, though the floor of this 400 x 300 x 100 part is through its wall by 0.058 (asked 0.05) or 0.307 (asked 0.3). 0.13.1 builds both too. Right is a refusal.")]
+    // These sew at the first try, so the proof is never asked, and the section finds no crossing as it touches no edge: only the search on the
+    // faces themselves does (decision 95359)
+    [Theory]
     [InlineData(0.05, false)]
     [InlineData(0.3, true)]
-    public void Ten_times_the_size_a_floor_through_the_wall_is_refused(double past, bool turned) => Assert.True(Closed(FloorThrough(past, 10, turned)).IsFailure);
+    public void Ten_times_the_size_a_floor_through_the_wall_is_refused(double past, bool turned) => IsRefusedForCrossing(FloorThrough(past, 10, turned), past);
 
-    [Theory(Skip = "Known limit, for 0.15.0 (decision 95357): built, though the two patches cross by 0.010: 40 x 30, 9 high, 3566.6715 mm3 and no warning; 60 x 25, 6 high, 2979.8276 mm3 and a warning of the edges alone. 0.13.1 refuses both, as its own patches cross by 0.090 and 0.036, and builds both from these patches. Right is a refusal.")]
+    [Theory]
     [InlineData(40, 30, 9)]
     [InlineData(60, 25, 6)]
-    public void Patches_a_little_into_each_other_are_refused_at_the_first_try_too(double w, double d, double h) => Assert.True(Closed(Facing(0.01, 1, false, w, d, h)).IsFailure);
+    public void Patches_a_little_into_each_other_are_refused_at_the_first_try_too(double w, double d, double h) => IsRefusedForCrossing(Facing(0.01, 1, false, w, d, h), 0.01);
+
+    // Refused at the first try, with the depth, about the one given, and the two faces
+    private static void IsRefusedForCrossing(List<Face> faces, double deep)
+    {
+        Assert.Null(Refusal(faces));
+        var made = Closed(faces);
+        Assert.Equal(ModelingDiagnostics.EncloseSelfIntersects, made.Error?.Code);
+        var said = made.Diagnostics.Single(d => d.Code == ModelingDiagnostics.EncloseSelfIntersects);
+        Assert.True(said.TryGetValue("depth", out double depth) && depth >= 0.5 * deep && depth <= 1.25 * deep, $"{depth} for {deep}");
+        Assert.Equal(2, said.Shapes.Length);
+    }
+
+    // Boxes with straight sides whose lid bulges out through the wall y = 0, or stays inside: the wall flat, the lid's edges where they were (decision 95359)
+    [Theory]
+    [InlineData(1, false, 0.05)]
+    [InlineData(3, true, 1)]
+    [InlineData(10, true, 0.3)]
+    [InlineData(10, false, 0.003)]
+    [InlineData(1, false, -1)]
+    [InlineData(10, true, -1)]
+    public void A_lid_that_bulges_out_through_a_wall_is_refused(double scale, bool turned, double past)
+    {
+        var place = Placed(scale, turned);
+        BSplineSurface Lid(double much, Func<Point3D, Point3D> at)
+        {
+            var poles = Enumerable.Range(0, 64).Select(k => (I: k / 8, J: k % 8)).Select(k => (k.I, k.J, Pushed: k.I is 3 or 4 && k.J is 3 or 4))
+                .Select(k => at(P(40 * k.I / 7.0, 30 * k.J / 7.0 - (k.Pushed ? much : 0), k.Pushed ? 5 : 10))).ToArray();
+            double[] knots = [0, 0.2, 0.4, 0.6, 0.8, 1];
+            int[] times = [4, 1, 1, 1, 1, 4];
+            return new BSplineSurface(new Grid<Point3D>(poles, 8, 8), knots, knots, times, times, 3, 3);
+        }
+        double low = 0, high = past > 0 ? 400 : 5;
+        for (int i = 0; i < 45 && past > 0; i++)
+        {
+            var lid = Lid((low + high) / 2, p => p);
+            double most = Enumerable.Range(0, 401).Max(v => -lid.Evaluate(0.5, v / 400.0).Y);
+            (low, high) = most > past / scale ? (low, (low + high) / 2) : ((low + high) / 2, high);
+        }
+        var made = ShapeFactory.FromSurface(Lid(high, place), (new Interval(0, 1), new Interval(0, 1)), checkResult: true).Value;
+        Face Oblong(Point3D a, Point3D b, Point3D c, Point3D d) => FillOutline(new Polyline([place(a), place(b), place(c), place(d)], close: true)).Value.Faces()[0];
+        List<Face> faces =
+        [
+            Oblong(P(0, 0, 0), P(40, 0, 0), P(40, 0, 10), P(0, 0, 10)), Oblong(P(40, 0, 0), P(40, 30, 0), P(40, 30, 10), P(40, 0, 10)),
+            Oblong(P(40, 30, 0), P(0, 30, 0), P(0, 30, 10), P(40, 30, 10)), Oblong(P(0, 30, 0), P(0, 0, 0), P(0, 0, 10), P(0, 30, 10)),
+            Oblong(P(0, 0, 0), P(40, 0, 0), P(40, 30, 0), P(0, 30, 0)), made,
+        ];
+        if (past > 0)
+            IsRefusedForCrossing(faces, past);
+        else
+            Assert.Null(Closed(faces).Error);
+    }
+
+    // The review's floors: one patch whose middle goes out through the wall y = 0, by past, or stays inside; its spline whole, or kept only from a part of
+    // the way on, the face going past its first knot by the surface continued (decision 95359)
+    [Theory]
+    [InlineData(1.5, false, 0, 0.01)]
+    [InlineData(2, true, 0, 0.3)]
+    [InlineData(1.5, true, 0.3, 2)]
+    [InlineData(2, false, 0.6, 0.01)]
+    [InlineData(1.5, false, 0, -1)]
+    [InlineData(2, true, 0, -1)]
+    [InlineData(1.5, true, 0.3, -1)]
+    [InlineData(2, false, 0.6, -1)]
+    public void A_floor_of_one_patch_through_the_wall_is_refused(double scale, bool turned, double from, double past)
+    {
+        var place = Placed(scale, turned);
+        BSplineSurface Floor(double much, Func<Point3D, Point3D> at)
+        {
+            var poles = Enumerable.Range(0, 64).Select(k => (I: k / 8, J: k % 8)).Select(k => (k.I, k.J, Pushed: k.I is >= 2 and <= 5 && k.J is 1 or 2))
+                .Select(k => at(P(40 * k.I / 7.0, 30 * k.J / 7.0 - (k.Pushed ? much : 0), k.Pushed ? 6 : 0))).ToArray();
+            return new BSplineSurface(new Grid<Point3D>(poles, 8, 8), [0, 1], [0, 1], [8, 8], [8, 8], 7, 7);
+        }
+        double low = 0, high = past > 0 ? 400 : 0;
+        for (int i = 0; i < 45 && past > 0; i++)
+        {
+            var floor = Floor((low + high) / 2, p => p);
+            double most = Enumerable.Range(1, 119).SelectMany(u => Enumerable.Range(1, 119).Select(v => floor.Evaluate(u / 120.0, v / 120.0))).Where(p => p.Z >= 0.01).Max(p => -p.Y);
+            (low, high) = most > past / scale ? (low, (low + high) / 2) : ((low + high) / 2, high);
+        }
+        var whole = Floor(high, place);
+        Face made;
+        if (from == 0)
+            made = ShapeFactory.FromSurface(whole, (new Interval(0, 1), new Interval(0, 1)), checkResult: true).Value;
+        else
+        {
+            var kept = whole.Segmented(0, 1, from, 1);
+            Point3D[] c = [place(P(0, 0, 0)), place(P(40, 0, 0)), place(P(40, 30, 0)), place(P(0, 30, 0))];
+            var corners = c.Select(p => ShapeFactory.VertexAt(p)).ToArray();
+            Edge Side(int a, int b, Point2D start, Direction2D way) => ShapeFactory.FromCurves(new BSplineCurve3D([c[a], c[b]], [0, 1], [2, 2], 1), new Interval(0, 1),
+                corners[a], corners[b], [((Curve2D)new LineCurve2D(start, way), (Surface)kept)]).Value;
+            var wire = Wire.FromEdges([Side(0, 1, new(0, 0), new(1, 0)), Side(1, 2, new(1, 0), new(0, 1)), (Edge)Side(3, 2, new(0, 1), new(1, 0)).Reversed(), (Edge)Side(0, 3, new(0, 0), new(0, 1)).Reversed()]).Value;
+            made = ShapeFactory.FromSurface(kept, null, wire, checkResult: false).Value;
+        }
+        var (walls, patch) = Roofed([2, 2, 0, 0], place);
+        List<Face> faces = [.. walls.Take(4), made, patch];
+        if (past > 0)
+            IsRefusedForCrossing(faces, past);
+        else
+            Assert.Null(Closed(faces).Error);
+    }
+
+    // Two patches side by side that cross beside the straight side they share, sewn at the first try, which the kernel's section takes for the side alone. The first of
+    // the poles' rows by that side put over the other patch: 2 or 0.5 a row, 0.02 to 4 up at one end and down at the other, or up all along with the next row down
+    [Theory]
+    [InlineData(1, true, "from", 2, 0.04, 0.0259)]
+    [InlineData(1, false, "from", 2, 0.04, 0.0259)]
+    [InlineData(1, true, "from", 2, 4, 0.158)]
+    [InlineData(1, true, "off", 0.5, 0.01, 0.00545)]
+    [InlineData(1, true, "off", 0.5, 1, 0.0162)]
+    [InlineData(1, false, "over", 2, 0.04, 0.0213)]
+    [InlineData(2, true, "from", 2, 0.04, 0.0259)]
+    [InlineData(2, false, "over", 2, 0.04, 0.0213)]
+    public void Patches_that_cross_beside_the_side_they_share_are_refused(int along, bool nearer, string how, double back, double up, double deep)
+    {
+        var faces = Bays(2, along, 620, 20, 15, (1.5, 1), second: true);
+        Repoled(faces, 5 + (nearer ? 0 : 1), (pole, row) => row > (how == "off" ? 2 : 1) ? pole
+            : P(pole.X, 15 + (nearer ? 1 : -1) * back * row, 10 + (how == "from" ? up * (1 - 2 * (pole.X - 620) / 20) : how == "over" || row == 1 ? up : -4 * up)));
+        IsRefusedForCrossing(faces, deep);
+    }
+
+    // The same with the poles over the other patch's own height: less deep. As given, refused; with corners that state more than the depth, built with a warning of it
+    [Fact]
+    public void A_crossing_within_what_the_faces_state_is_built_with_a_warning()
+    {
+        var (faces, still, pushed) = Crossed(1, 620, true, false, true, -0.019210186120);
+        double deep = Depth(still, pushed);
+        Assert.InRange(deep, 5e-5, 1.5e-4);
+        IsRefusedForCrossing(faces, deep);
+        const double loose = 1e-4;
+        List<Face> given = [.. faces.Select(f => (Face)HealingOperations.RaiseTolerances(f, f.SubShapes<Vertex>().Select(v => ((Shape)v, loose))).Value.Shape)];
+        var made = Closed(given);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        var said = made.Diagnostics.Single(d => d.Code == DiagnosticCode.FacesCross);
+        Assert.Equal(Severity.Warning, said.Severity);
+        Assert.True(said.TryGetValue("depth", out double depth) && depth > 1e-6 && depth <= 1.25 * deep, $"{depth} for {deep}");
+        Assert.Equal(2, said.Shapes.Length);
+        Assert.All(said.Shapes, f => Assert.Contains(((Face)f).SubShapes<Vertex>(), v => v.Tolerance >= loose));
+        // Clear of each other, as loose, nothing is said
+        List<Face> clear = [.. Bays(2, 1, 620, 20, 15, (1.5, 1), true).Select(f => (Face)HealingOperations.RaiseTolerances(f, f.SubShapes<Vertex>().Select(v => ((Shape)v, loose))).Value.Shape)];
+        Assert.DoesNotContain(Closed(clear).Diagnostics, d => d.Code == DiagnosticCode.FacesCross);
+    }
+
+    // A cup that shares the lower circle of a cylinder's wall and goes out through it, or stays inside: where the wall's seam is, or half a turn from it
+    [Theory]
+    [InlineData(true, 0.01, true)]
+    [InlineData(true, 0.5, true)]
+    [InlineData(false, 0.01, true)]
+    [InlineData(true, -0.5, false)]
+    [InlineData(false, -0.5, false)]
+    public void A_cylinders_wall_is_looked_at_across_its_seam(bool bySeam, double past, bool crosses)
+    {
+        BSplineSurface Cup(double much)
+        {
+            double[] radii = [10, 9, 6, 3, 0], heights = [0, 5, 6, 6, 6];
+            double half = Math.Sqrt(0.5);
+            var poles = new Point3D[45];
+            var weights = new double[45];
+            for (int k = 0; k < 9; k++)
+                for (int j = 0; j < 5; j++)
+                {
+                    bool pushed = j is 1 or 2 && (bySeam ? k is 0 or 1 or 7 or 8 : k is 3 or 4 or 5);
+                    double r = (radii[j] + (pushed ? much : 0)) / (k % 2 == 0 ? 1 : half);
+                    poles[k * 5 + j] = P(r * Math.Cos(k * Math.PI / 4), r * Math.Sin(k * Math.PI / 4), heights[j]);
+                    weights[k * 5 + j] = k % 2 == 0 ? 1 : half;
+                }
+            return new BSplineSurface(new Grid<Point3D>(poles, 9, 5), [0, 0.25, 0.5, 0.75, 1], [0, 1], [3, 2, 2, 2, 3], [5, 5], 2, 4, weights: new Grid<double>(weights, 9, 5));
+        }
+        double Past(double much)
+        {
+            var cup = Cup(much);
+            return Enumerable.Range(0, 97).SelectMany(u => Enumerable.Range(2, 97).Select(v => cup.Evaluate(u / 96.0, v / 100.0))).Max(p => Math.Sqrt(p.X * p.X + p.Y * p.Y) - 10);
+        }
+        double low = past > 0 ? 0 : -5, high = past > 0 ? 40 : 0;
+        for (int i = 0; i < 45 && past > 0; i++)
+            (low, high) = Past((low + high) / 2) > past ? (low, (low + high) / 2) : ((low + high) / 2, high);
+        var wall = ShapeFactory.FromSurface(new CylindricalSurface(new Cylinder3D(new CoordinateSystem(P(0, 0, 0), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0)), 10)), (new Interval(0, 2 * Math.PI), new Interval(0, 20)), checkResult: true).Value;
+        var within = ShapeFactory.FromSurface(Cup(past > 0 ? high : 0), (new Interval(0, 1), new Interval(0, 1)), checkResult: true).Value;
+        Assert.Contains(wall.SubShapes<Edge>(), e => e.IsSeam(wall));
+        var (one, other) = (FacesCross.Sampled.Of(wall), FacesCross.Sampled.Of(within));
+        Assert.NotNull(one);
+        Assert.NotNull(other);
+        var found = FacesCross.Deepest(one, other, 1e-6);
+        Assert.Equal(crosses, found is not null);
+        if (found is { } crossing)
+            Assert.InRange(crossing.Depth, 0.5 * past, 1.25 * past);
+        Assert.Equal(found, FacesCross.Deepest(other, one, 1e-6));
+    }
 
     // The patches sew at the first try there too, and Enclose's own check finds that they cross
     [Fact]
@@ -483,6 +671,15 @@ public class SewingPaceTests
         var wall = FillOutline(new Polyline([P(5, -3, -5), P(35, -3, -5), P(35, -3, 5), P(5, -3, 5)], close: true)).Value.Faces()[0];
         var both = HealingOperations.Sew([(Shape)floor, (Shape)wall], new SewOptions { Tolerance = 1e-6, CheckResult = false }).Value.Shape;
         Assert.Equal(apart, FacesApart.AreProved(both, 1e-6, out _, out _));
+    }
+
+    // Two flat faces are never proved clear by themselves, however far apart: they are the section's to judge, and the proof of a whole solid leaves
+    // them out, so that a section of them that works only turned round is refused as before (decision 95358)
+    [Fact]
+    public void Two_flat_faces_are_not_proved_apart_by_themselves()
+    {
+        static Face At(double z) => FillOutline(new Polyline([P(0, 0, z), P(40, 0, z), P(40, 30, z), P(0, 30, z)], close: true)).Value.Faces()[0];
+        Assert.False(FacesApart.AreProved(At(0), At(20), 1e-6));
     }
 
     // The floor folded over itself in its own plane, inside its outline: nothing crosses it, and no other check looks
@@ -615,34 +812,40 @@ public class SewingPaceTests
         Assert.True(FacesApart.AreUnfolded(made.Value.Shape, 1e-6));
     }
 
-    // Two patches that share the straight side y = 15 of the bay from x0 on, made to cross. The rows of poles of the one beside that side are put 1.8, 3 and 1.5 over
+    // Two patches that share the straight side y = 15 of the bay from x0 on, made to cross. The rows of poles of the one beside that side are put 0.6, 1 and 0.5 times back over
     // the other, at its height there: 0.2 up at one end of the side and 0.2 down at the other (tilted), or the nearest row up and the next two down; and then all raised
-    private static (List<Face> Faces, Face Still, Face Pushed) Crossed(int along, double x0, bool second, bool nearer, bool tilted, double raised, int bay = 0)
+    private static (List<Face> Faces, Face Still, Face Pushed) Crossed(int along, double x0, bool second, bool nearer, bool tilted, double raised, int bay = 0, double back = 3)
     {
         var faces = Bays(2, along, x0, 20, 15, (1.5, 1), second);
         int which = 5 + 2 * bay + (nearer ? 0 : 1);
         var still = faces[5 + 2 * bay + (nearer ? 1 : 0)];
         x0 += 20 * bay;
+        Repoled(faces, which, (pole, row) =>
+        {
+            if (row > 3)
+                return pole;
+            double y = 15 + (nearer ? 1 : -1) * back * (row == 1 ? 0.6 : row == 2 ? 1 : 0.5), up = tilted ? 0.2 * (1 - 2 * (pole.X - x0) / 20) : row == 1 ? 0.2 : -0.2;
+            return P(pole.X, y, HeightOver(still, pole.X, y) + up + raised);
+        });
+        return (faces, still, faces[which]);
+    }
+
+    // A patch that has the straight side y = 15 made again with its inner poles moved, each by its row from that side
+    private static void Repoled(List<Face> faces, int which, Func<Point3D, int, Point3D> moved)
+    {
         var s = Spline(faces[which]);
         var poles = s.ControlPoints;
-        int m = poles.RowCount, n = poles.ColumnCount, way = nearer ? 1 : -1;
+        int m = poles.RowCount, n = poles.ColumnCount;
         bool byU = Math.Abs(poles[0, 0].Y - poles[0, n - 1].Y) < 1e-6, starts = Math.Abs(poles[0, 0].Y - 15) < 1e-6;
-        var moved = new List<Point3D>();
+        var made = new List<Point3D>();
         for (int i = 0; i < m; i++)
             for (int j = 0; j < n; j++)
             {
-                var pole = poles[i, j];
                 int k = byU ? i : j, row = starts ? k : (byU ? m : n) - 1 - k;
-                if (i > 0 && i < m - 1 && j > 0 && j < n - 1 && row <= 3)
-                {
-                    double y = 15 + way * (row == 1 ? 1.8 : row == 2 ? 3 : 1.5), up = tilted ? 0.2 * (1 - 2 * (pole.X - x0) / 20) : row == 1 ? 0.2 : -0.2;
-                    pole = P(pole.X, y, HeightOver(still, pole.X, y) + up + raised);
-                }
-                moved.Add(pole);
+                made.Add(i > 0 && i < m - 1 && j > 0 && j < n - 1 ? moved(poles[i, j], row) : poles[i, j]);
             }
-        var pushed = new BSplineSurface(new Grid<Point3D>(moved.ToArray(), m, n), [.. s.UKnots], [.. s.VKnots], [.. s.UMultiplicities], [.. s.VMultiplicities], s.UDegree, s.VDegree, weights: s.IsURational || s.IsVRational ? s.Weights : default);
-        faces[which] = ShapeFactory.FromSurface(pushed, (new Interval(s.UKnots[0], s.UKnots[^1]), new Interval(s.VKnots[0], s.VKnots[^1])), checkResult: true).Value;
-        return (faces, still, faces[which]);
+        var surface = new BSplineSurface(new Grid<Point3D>(made.ToArray(), m, n), [.. s.UKnots], [.. s.VKnots], [.. s.UMultiplicities], [.. s.VMultiplicities], s.UDegree, s.VDegree, weights: s.IsURational || s.IsVRational ? s.Weights : default);
+        faces[which] = ShapeFactory.FromSurface(surface, (new Interval(s.UKnots[0], s.UKnots[^1]), new Interval(s.VKnots[0], s.VKnots[^1])), checkResult: true).Value;
     }
 
     private static BSplineSurface Spline(Face face)
@@ -714,7 +917,8 @@ public class SewingPaceTests
         Assert.InRange(Depth(still, pushed), 0.9 * deep, 1.25 * deep);
         Assert.False(FacesApart.AreProved(still, pushed, 1e-6));
         Assert.False(FacesApart.AreProved(pushed, still, 1e-6));
-        Assert.Equal("modeling." + code, Closed(faces).Error!.Code.Value);
+        var refused = Closed(faces).Error!.Code;
+        Assert.True(refused.Value == "modeling." + code || code == "enclose-invalid" && refused == ModelingDiagnostics.EncloseSelfIntersects, refused.Value);
     }
 
     // Of four patches, two have a section that fails as given and works the other way round, and the other two cross where the section finds only the side they share.
@@ -722,11 +926,13 @@ public class SewingPaceTests
     [Theory]
     [InlineData(2, 620, true, 1, true, -0.02, 0.0022)]
     [InlineData(2, 600, false, 0, true, -0.006642268045, 1e-4)]
-    public void A_part_whose_section_worked_only_turned_round_is_refused_for_any_two_faces_not_proved_clear(int along, double x0, bool second, int bay, bool tilted, double raised, double deep)
+    [InlineData(2, 600, false, 0, true, 0.098948420941, 1.25e-5, 6)]
+    public void A_part_whose_section_worked_only_turned_round_is_refused_for_any_two_faces_not_proved_clear(int along, double x0, bool second, int bay, bool tilted, double raised, double deep, double back = 3)
     {
-        var (faces, still, pushed) = Crossed(along, x0, second, false, tilted, raised, bay);
+        var (faces, still, pushed) = Crossed(along, x0, second, false, tilted, raised, bay, back);
         Assert.InRange(Depth(still, pushed), 0.9 * deep, 1.2 * deep);
-        Assert.Equal("modeling.enclose-invalid", Closed(faces).Error!.Code.Value);
+        var refused = Closed(faces).Error!.Code;
+        Assert.True(refused == ModelingDiagnostics.EncloseInvalid || refused == ModelingDiagnostics.EncloseSelfIntersects, refused.Value);
         Assert.True(Closed(Bays(2, along, x0, 20, 15, (1.5, 1), second)).IsSuccess);
     }
 

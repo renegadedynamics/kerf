@@ -1002,31 +1002,28 @@ Result<Patch> dome = Patch.Make([rim2], new PatchOptions { TangentTo = [side] })
   cross one another, `modeling.enclose-self-intersects`, the two faces its shapes; a solid with no volume,
   `modeling.enclose-no-volume`; a face given twice, and anything else that doesn't make one valid solid,
   `modeling.enclose-invalid`, with the reason. A closed surface of one face, a sphere or a torus, encloses its solid too.
-- **Faces that cross can go unsaid** by `Enclose` and `Sew`, where the crossing lies wholly inside two faces and touches no
-  edge of either: two arched patches whose middles go past each other, or a bump in a floor that goes out through a wall. The depth
-  missed grows with the part. Measured at the default tolerance:
-
-  | Part | Depth of the crossing | Volume past the other face |
-  |---|---|---|
-  | 40 × 30, 9 high, between two arched patches | 0.010 mm | 0.011 mm³ of 3566.67 |
-  | 400 × 300 × 100, its floor through a wall | 0.307 mm | 1.9 mm³ of 12,960,204 |
-  | 60 × 45 × 15, a floor of one patch run on past its spline's knots, through a wall | 2 mm | not measured |
-
-  None says that it crosses. There may be `modeling.sew-tolerance-raised`, which speaks of the edges and not of a crossing: 0.13.1
-  gave it on every such part we tried, and 0.14.0 gives no warning at all on some, the first of these among them. To look for it:
-  - **First, `Section` of the part by a plane through the place where the faces come nearest.** On these parts it gave two faces where
-    the part is in one piece there, and one face on the same parts held a little clear. A plane beside the crossing shows nothing.
+- **Faces that go through one another** are refused by `Enclose`, `modeling.enclose-self-intersects`, also where the crossing
+  touches no edge of either: two arched patches whose middles go past each other, or a bump in a floor that goes out through a wall.
+  The value `depth` says how far, where the search on the faces found it; a crossing found by their section has none. If the depth
+  is more than the tolerance asked but no more than the two faces' loosest edges and corners state together, the part is built with
+  the warning `kerf.faces-cross`, the depth and the two faces in it.
+- **A narrow crossing can still go unsaid, however deep it is:** one that lies within about 0.1% of the face's width of a side the
+  two faces share (0.3 mm on a face 300 wide), or one narrower than about a thirtieth of the face's length. `Enclose` doesn't tell
+  of a face that goes through itself, or of two that lie on each other, either; and `Sew` looks for no crossing at all. To look for
+  one yourself:
+  - **First, `Section` of the part by a plane through the place where the faces come nearest.** It gives two faces where the part is in
+    one piece there, and one face where they are held a little clear. A plane beside the crossing shows nothing.
   - **The distance between the two faces** (`a.Distance(b)`), if they share no edge or corner: 0, but for rounding, where they touch or
     cross, and the gap where they are clear.
-  - **The volume,** beside one worked out for the shape you meant, by a formula or another program, wherever faces nearly touch or
-    cross. It shows a deep crossing only: at these depths it is off by less than one part in 100,000. `Volume` beside the mesh's volume
+  - **The volume,** beside one worked out for the shape you meant, by a formula or another program. It shows a deep crossing only: a
+    floor 0.3 mm through the wall of a 400 × 300 × 100 part is off by less than one part in a million. `Volume` beside the mesh's volume
     shows nothing, as both count the crossing alike.
   - `Validate` passes these parts, and `Intersect` and `BooleanOperations.Section` of the two faces find no crossing.
 - **Faces that had to be sewn a second time,** with edges fitted closer, are the exception: `Enclose` and `Sew` then give a result only
   where every two faces are proved not to go through one another, and no face to fold or go through itself. Faces that share an edge or
   a corner can still overlap by up to twice the sewing tolerance. Where there is no proof, the failure is the first sewing's, `modeling.sew-inconsistent`.
-  Parts with faces that share a curved edge lying in no plane, with offset surfaces, or with a surface turned round an axis from a
-  spline, always keep that refusal.
+  Parts with faces that share a curved edge lying in no plane, with offset surfaces, with a surface turned round an axis from a
+  spline, or with a face that runs on past the end of its spline's knots, always keep that refusal. 0.13.1 closed some of the last kind.
 
 ### Sewing: openings, gaps and quilts
 

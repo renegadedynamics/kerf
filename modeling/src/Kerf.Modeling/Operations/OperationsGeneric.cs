@@ -665,9 +665,9 @@ public static partial class Operations
     /// faces; <see cref="Openings"/> finds what keeps faces from closing.
     /// </summary>
     /// <remarks>
-    /// Faces that cross one another are refused where a crossing is found. One that lies wholly inside both faces, touching no
-    /// edge of either, can be missed: a thin pit in one face that goes out through another, say. Faces that had to be sewn a
-    /// second time, with edges fitted closer, are enclosed only where they are proved not to cross.
+    /// Faces that cross one another are refused where a crossing is found, also one that lies wholly inside both faces. A narrow
+    /// one can be missed (decision 95359), and one no deeper than the faces' own edges and corners state is warned of. Faces
+    /// that had to be sewn a second time, with edges fitted closer, are enclosed only where they are proved not to cross.
     /// </remarks>
     /// <param name="surfaces">The faces, or shapes holding them.</param>
     /// <param name="options">The sewing tolerance; <see cref="EncloseOptions.Default"/> if null.</param>
@@ -678,7 +678,8 @@ public static partial class Operations
     /// one <see cref="ModelingDiagnostics.EncloseOpening"/> for each opening, its loop and largest gap;
     /// <see cref="ModelingDiagnostics.EncloseNotManifold"/> where an edge is on more than two faces;
     /// <see cref="ModelingDiagnostics.EncloseInvalid"/> where sewing left a face out, made more than one shell, or the solid
-    /// isn't valid; <see cref="ModelingDiagnostics.EncloseSelfIntersects"/> where faces cross away from their shared edges;
+    /// isn't valid; <see cref="ModelingDiagnostics.EncloseSelfIntersects"/> where faces cross away from their shared edges (within what
+    /// those state, the warning <see cref="DiagnosticCode.FacesCross"/> instead);
     /// <see cref="ModelingDiagnostics.EncloseNoVolume"/> where they enclose none;
     /// <see cref="ModelingDiagnostics.NoFaces"/> where no faces were given.
     /// </returns>
@@ -782,6 +783,10 @@ public static partial class Operations
     {
         Exception? unproved = null;
         var faces = solid.SubShapes<Face>().ToList();
+        // Made ready once each, as they are wanted; none where a face can't be followed
+        var sampled = new Dictionary<int, FacesCross.Sampled?>();
+        FacesCross.Sampled? Sampled(int k) => sampled.TryGetValue(k, out var had) ? had : sampled[k] = FacesCross.Sampled.Of(faces[k]);
+        var overlaps = new List<Diagnostic>();
         var boxes = faces.Select(f => (Box: f.Bounds().TryGetValue(out var b) ? b : (BoundingBox?)null, Known: f.CheckedBounds().IsKnown)).ToList();
         for (int i = 0; i < faces.Count; i++)
             for (int j = i + 1; j < faces.Count; j++)
@@ -849,6 +854,20 @@ public static partial class Operations
                     throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.EncloseSelfIntersects, string.Create(CultureInfo.InvariantCulture,
                         $"The faces cross one another: two of them meet at {Formatting.Point(at)}, away from the edges they share, so the solid would pass through itself (the validity check passes it, but its volume is wrong). Patch or trim the faces so that they meet only at their edges."))
                         .WithShapes([faces[i], faces[j]])]);
+                // The section can miss a crossing and still say that it succeeded, so it is looked for on the faces themselves: one past what
+                // the two faces state is refused, one past the tolerance asked and within that is said (decision 95359). Two planes meet in a line
+                if (!(faces[i].GeometryKind == GeometryKind.Plane && faces[j].GeometryKind == GeometryKind.Plane)
+                    && Sampled(i) is { } one && Sampled(j) is { } two && FacesCross.Deepest(one, two, tolerance) is { } found)
+                {
+                    double stated = Math.Max(one.Loosest, tolerance) + Math.Max(two.Loosest, tolerance);
+                    if (found.Depth > stated)
+                        throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.EncloseSelfIntersects, string.Create(CultureInfo.InvariantCulture,
+                            $"The faces cross one another: two of them meet at {Formatting.Point(found.At)}, away from the edges they share, and go {found.Depth:G3} mm past each other, so the solid would pass through itself (the validity check passes it, but its volume is wrong). Patch or trim the faces so that they meet only at their edges."))
+                            .WithShapes([faces[i], faces[j]]).WithValue("depth", found.Depth)]);
+                    overlaps.Add(Diagnostic.Warning(DiagnosticCode.FacesCross, string.Create(CultureInfo.InvariantCulture,
+                        $"Two faces pass through each other near {Formatting.Point(found.At)}, by {found.Depth:G3} mm: more than the tolerance of {tolerance:G3} mm asked, but no more than the {stated:G3} mm that their edges and corners state, so the solid is built."))
+                        .WithShapes([faces[i], faces[j]]).WithValue("depth", found.Depth));
+                }
                 if (turned && !FacesApart.AreProved(faces[i], faces[j], tolerance))
                     throw Unchecked();
                 if (turned)
@@ -858,6 +877,8 @@ public static partial class Operations
         // of each other, and none to fold or go through itself. The sections of the others could have missed a crossing
         if (unproved is not null && !(FacesApart.AreProved(solid, tolerance, out _, out _) && FacesApart.AreUnfolded(solid, tolerance)))
             throw unproved;
+        foreach (var overlap in overlaps)
+            WarningLog.Raise(overlap);
         return boxes;
     }
 
