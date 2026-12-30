@@ -81,6 +81,8 @@ internal static partial class FilletLimits
         return new EngineOutcome(false, static () => default, Failure: refused, MoreFailures: [refused]);
     }
 
+    private const string WithCollapse = "With TightCorners set to Collapse";
+
     /// <summary>A refusal at a convex arc (<paramref name="bent"/>), saying that <see cref="TightCorners.Collapse"/> may build it, where the
     /// walls, the corners and the room for the rounds are what it needs. Nothing is built to say so: a search for the largest radius asks
     /// often.</summary>
@@ -89,7 +91,7 @@ internal static partial class FilletLimits
         try
         {
             return Chains(shape, specs, fillet, out _, out _, out _) is null ? bent
-                : bent with { Message = $"{bent.Message} With TightCorners set to Collapse in the fillet's options it may be built: the corner is used up, and the rounds beside it are carried on until they meet." };
+                : bent with { Message = $"{bent.Message} {WithCollapse} in the fillet's options it may be built: the corner is used up, and the rounds beside it are carried on until they meet." };
         }
         catch (Exception e) when (Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e))
         {

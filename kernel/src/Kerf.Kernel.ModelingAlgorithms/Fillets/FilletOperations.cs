@@ -223,6 +223,19 @@ public sealed record FilletOptions
     /// <summary>The kind of fillet surface.</summary>
     public FilletSurfaceForm SurfaceForm { get; init; } = FilletSurfaceForm.Rational;
 
+    /// <summary>The curve of the round's section: the ball's arc (the default), or one that leaves each face with that face's own curvature
+    /// (<see cref="FilletSection.Curvature"/>), on the edges it is built on. The radius is the rolling ball's with either: it sets the lines where the round
+    /// meets the faces, not the curvature section's own radius. With <see cref="TightCorners"/> set to collapse, a corner tighter than the radius that could be collapsed is refused for a
+    /// curvature-continuous section, naming both; elsewhere that option changes nothing, nor what a refusal says.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">Set to a value that is neither.</exception>
+    public FilletSection Section
+    {
+        get;
+        init => field = value is FilletSection.Circular or FilletSection.Curvature
+            ? value
+            : throw new KernelArgumentOutOfRangeException(nameof(value), value, "A fillet's section is circular or curvature continuous.");
+    }
+
     /// <summary>The continuity of the fillet surfaces between themselves.</summary>
     public Continuity InternalContinuity { get; init; } = Continuity.C1;
 
@@ -242,7 +255,8 @@ public sealed record FilletOptions
     /// <summary>What to do where the edges run round a convex arc of a planar face, its wall square to it, whose radius is less than the
     /// fillet's: refuse (the default), saying the most that fits, or collapse the corner: the arc is used up, and the rounds of the walls
     /// beside it are carried on until they meet (docs/fillet-corners.md). Where no corner is tight it changes nothing. As with a chamfer's,
-    /// collapsing is applied whatever <see cref="CheckResult"/> says.</summary>
+    /// collapsing is applied whatever <see cref="CheckResult"/> says. It is made with the circular <see cref="Section"/> only: with
+    /// <see cref="FilletSection.Curvature"/> a corner that could be collapsed is refused, naming both.</summary>
     public TightCorners TightCorners { get; init; } = TightCorners.Refuse;
 
     // Whether a corner of a convex and a concave edge with another left sharp is left to ChFi3d's patch: a step of one built in turn (decision 95102)
@@ -484,6 +498,12 @@ public static class FilletOperations
             }
             // An edge given twice is given once: its result and what is said of it are the same
             given = Alike([.. given.Where((s, i) => s.Varies || !given.Take(i).Any(o => !o.Varies && o.Edge.IsSame(s.Edge) && o == s with { Edge = o.Edge }))]);
+            // Another section than the ball's arc is made from the circular round (lane FSH, decision 95401), which says what that says
+            if (options.Section != FilletSection.Circular)
+            {
+                return FilletLimits.CurvatureFillet(solid, given, options, (part, specs, how) => part.Fillet(specs, how, null, cancellationToken), progress, cancellationToken);
+            }
+
             Result<ShapeWithHistory<Shape>> made = Framed();
             using Cancellation.Scope walked = Cancellation.Enter(Cancellation.Effective(cancellationToken));
             return options.CheckResult ? FilletLimits.SaysRunsOn(solid, [.. given.Select(static s => s.Edge)], made, "fillet") : made;
@@ -1054,6 +1074,11 @@ public static class FilletOperations
                     {
                         faulty = [pivot, .. faulty];
                     }
+                    // What failed at a corner says where (decision 95902)
+                    if (wrongCorners.IsEmpty && PatchedCorners.Unbuilt(fillet.InternalBuilder(), [.. specs.Select(static s => (s.Edge, s.Largest))], "fillet", "radius") is { IsEmpty: false } unbuilt)
+                    {
+                        faulty = faulty is [{ Shapes.Length: 0 }] ? unbuilt : [.. unbuilt, .. faulty];
+                    }
                     faulty = wrongCorners.IsEmpty ? faulty : faulty is [{ Shapes.Length: 0 }] ? wrongCorners : [.. wrongCorners, .. faulty];
                     if (fit is { } known && FilletLimits.TooLarge(known, specs) is { } tooLarge)
                     {
@@ -1066,7 +1091,8 @@ public static class FilletOperations
                     }
 
                     // The reason, where it's known: an edge that ends on a seam (OCCT #26655), which couldn't be moved or the result proved (unit 15T4)
-                    if (wrongCorners.IsEmpty && faulty[0].Code == FilletDiagnostics.Failed && FilletLimits.EndsOnSeam(solid, [.. specs.Select(static s => s.Edge)]))
+                    if (wrongCorners.IsEmpty && faulty[0].Code == FilletDiagnostics.Failed
+                        && FilletLimits.EndsOnSeam(solid, [.. specs.Select(static s => s.Edge)], faulty[0].Shapes.Length > 0 && faulty[0].Shapes[0].Type == ShapeKind.Vertex ? [.. faulty.Select(static d => d.Shapes.FirstOrDefault())] : null))
                     {
                         faulty = [Diagnostic.Error(FilletDiagnostics.Failed, OnSeam), .. faulty];
                     }
@@ -2911,7 +2937,7 @@ public static class FilletOperations
         }
         var history = made.History is { } from ? new History(from) : new History();
         history.Merge(split.History, keepsMakers: true);
-        Result<ShapeWithHistory<Shape>> repaired = EngineOperation.Run<Shape>(_ => new EngineOutcome(true, () => split.Shape, history), Failure,
+        Result<ShapeWithHistory<Shape>> repaired = EngineOperation.Run<Shape>(_ => new EngineOutcome(true, () => split.Shape, history, Warnings: made.Warnings), Failure,
                                                                    progress, cancellationToken, "The fillet's result", check);
         if (!repaired.IsSuccess)
         {
@@ -3035,6 +3061,11 @@ public static class FilletOperations
     // Which edges a chamfer failed on, as a fillet says, and why, where it knows (#1632); otherwise all it was given
     private static Diagnostic ChamferFailure(MakeChamfer chamfer, EdgeChamfer[] specs)
     {
+        if (chamfer.FaultyContourCount == 0
+            && PatchedCorners.Unbuilt(chamfer.InternalBuilder(), [.. specs.Select(static s => (s.Edge, Math.Max(s.Distance, s.SecondDistance ?? 0.0)))], "chamfer", "length") is [var corner, ..])
+        {
+            return corner; // where it is, as a fillet says (decision 95902)
+        }
         Diagnostic failure = Faulty(chamfer, chamfer.FaultyContourCount, chamfer.FaultyContour, chamfer.StripeStatus, specs.Length, "chamfer")[0];
         return failure.Shapes.IsDefaultOrEmpty ? failure.WithShapes(specs.Select(static s => (Shape)s.Edge)) : failure;
     }
@@ -3071,7 +3102,7 @@ public static class FilletOperations
         }
         if (first is null)
         {
-            return [Diagnostic.Error(FilletDiagnostics.Failed, $"The {what} couldn't be built on {edgeCount} edge(s).")];
+            return [Diagnostic.Error(FilletDiagnostics.Failed, $"The {what} couldn't be built on {edgeCount} edge(s): it was made along them and at their ends, but the part's faces couldn't be cut and joined to it.")];
         }
         return [(first with { Message = $"{first.Message} It failed on {edges.Count} edge(s)." }).WithShapes(edges), .. contours];
     }

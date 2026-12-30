@@ -2,6 +2,7 @@
 // Open CASCADE Technology V8_0_1 (b8f597c6). Copyright (c) 2025 OPEN CASCADE SAS.
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
+using System.Runtime.InteropServices;
 using Kerf.Engine.Extrema;
 using Kerf.Engine.Geometry.Adaptors;
 using Kerf.Engine.Geometry.Bounds;
@@ -1263,21 +1264,132 @@ internal static class InterUtils
         }
     }
 
-    /// <summary>Sorts the start points by W, then U, then V (bubble sorts, merging near-equal values).</summary>
+    /// <summary>How many start points are sorted in turns, as OCCT sorts them: for so few it takes no longer than <see cref="SortStable"/>.</summary>
+    internal const int FewStartPoints = 32;
+
+    /// <summary>
+    /// Sorts the start points by W, then U, then V, near-equal values made one. Kerf: OCCT's bubble sorts take the square of the points, and an edge along a face can give
+    /// a quarter of a million; past <see cref="FewStartPoints"/> stable sorts give the same order.
+    /// </summary>
+    /// <exception cref="OperationCanceledException">The token in force was cancelled.</exception>
     public static void SortStartPoints(SortedStartPoints points)
     {
-        int nbStartPoints = points.Size();
-        if (nbStartPoints == 0)
+        double ptol = 10 * global::Kerf.Engine.Foundation.Precision.PConfusion();
+        if (points.Size() > FewStartPoints && AllFinite(points.TabU) && AllFinite(points.TabV) && AllFinite(points.TabW))
+        {
+            SortStable(points, ptol);
+        }
+        else if (points.Size() > 1)
+        {
+            SortInTurns(points, ptol);
+        }
+    }
+
+    private static bool AllFinite(List<double> values)
+    {
+        foreach (double value in CollectionsMarshal.AsSpan(values))
+        {
+            if (!double.IsFinite(value))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // As SortInTurns, for finite values. Its sweeps swap only neighbours strictly out of order, so each leaves equal ones as they were: a stable sort. Its first sweep of U makes one
+    // the W within the tolerance of the first of their run, and moves no W: the runs are the same whatever it swaps, and later sweeps change none. So with U in the sweep of V
+    private static void SortStable(SortedStartPoints points, double ptol)
+    {
+        Span<double> u = CollectionsMarshal.AsSpan(points.TabU), v = CollectionsMarshal.AsSpan(points.TabV), w = CollectionsMarshal.AsSpan(points.TabW);
+        var order = new (double Key, int At)[w.Length];
+        var spare = new double[w.Length];
+
+        Cancellation.ThrowIfRequested();
+        SortRun(w, u, v, order, spare);
+
+        Cancellation.ThrowIfRequested();
+        int from = 0;
+        for (int i = 1; i <= w.Length; i++)
+        {
+            if (i < w.Length && w[i] - w[i - 1] < ptol)
+            {
+                w[i] = w[i - 1];
+                continue;
+            }
+            SortRun(u[from..i], v[from..i], default, order, spare);
+            from = i;
+        }
+
+        Cancellation.ThrowIfRequested();
+        from = 0;
+        for (int i = 1; i <= w.Length; i++)
+        {
+            if (i < w.Length && w[i] - w[i - 1] < ptol && u[i] - u[i - 1] < ptol)
+            {
+                u[i] = u[i - 1];
+                continue;
+            }
+            SortRun(v[from..i], default, default, order, spare);
+            from = i;
+        }
+    }
+
+    // Sorts the keys, equal ones left in their order, and moves the others, where given, with them
+    private static void SortRun(Span<double> keys, Span<double> one, Span<double> two, (double Key, int At)[] order, double[] spare)
+    {
+        int sorted = 1;
+        while (sorted < keys.Length && !(keys[sorted] < keys[sorted - 1]))
+        {
+            sorted++;
+        }
+        if (sorted >= keys.Length)
         {
             return;
         }
+        Span<(double Key, int At)> run = order.AsSpan(0, keys.Length);
+        for (int i = 0; i < keys.Length; i++)
+        {
+            run[i] = (keys[i], i);
+        }
+        run.Sort(static (a, b) => a.Key < b.Key ? -1 : a.Key > b.Key ? 1 : a.At.CompareTo(b.At));
+        Move(keys, run, spare);
+        Move(one, run, spare);
+        Move(two, run, spare);
 
-        double ptol = 10 * global::Kerf.Engine.Foundation.Precision.PConfusion();
+        static void Move(Span<double> values, Span<(double Key, int At)> run, double[] spare)
+        {
+            if (values.IsEmpty)
+            {
+                return;
+            }
+            values.CopyTo(spare);
+            for (int i = 0; i < values.Length; i++)
+            {
+                values[i] = spare[run[i].At];
+            }
+        }
+    }
+
+    // For few points a look at the token takes longer than a sweep of them
+    private static void LookIfMany(int points)
+    {
+        if (points > FewStartPoints)
+        {
+            Cancellation.ThrowIfRequested();
+        }
+    }
+
+    /// <summary>OCCT's bubble sorts, merging near-equal values.</summary>
+    private static void SortInTurns(SortedStartPoints points, double ptol)
+    {
+        int nbStartPoints = points.Size();
 
         // Sort by W
         bool triok;
         do
         {
+            LookIfMany(nbStartPoints);
             triok = true;
             for (int i = 1; i < nbStartPoints; i++)
             {
@@ -1295,6 +1407,7 @@ internal static class InterUtils
         // Sort by U for same W
         do
         {
+            LookIfMany(nbStartPoints);
             triok = true;
             for (int i = 1; i < nbStartPoints; i++)
             {
@@ -1315,6 +1428,7 @@ internal static class InterUtils
         // Sort by V for same W and U
         do
         {
+            LookIfMany(nbStartPoints);
             triok = true;
             for (int i = 1; i < nbStartPoints; i++)
             {

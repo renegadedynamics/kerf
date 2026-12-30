@@ -38,6 +38,10 @@ public enum FigureReference
     /// <summary>The surface a ball sweeps rolling along the filleted edges on the faces beside them (a fillet's round): the
     /// distance from the round to the boundary of the balls' union, the balls solved apart from the round's construction.</summary>
     RollingBall = 3,
+
+    /// <summary>A curvature-continuous fillet's section (<see cref="Kerf.Fillets.FilletSection.Curvature"/>) swept along the edge: the
+    /// distance from the round to it, the section solved from its definition apart from the round's construction.</summary>
+    Section = 4,
 }
 
 /// <summary>
@@ -751,13 +755,16 @@ internal static class Assured
             if (round.TryGetValue("deviation", out double deviation))
                 foreach (var face in round.Shapes)
                     if (rounds.Add(face))
-                        Face(new FaceFigure((Face)face, Kerf.Figure.Measured(deviation, extent), FigureReference.RollingBall));
+                        Face(new FaceFigure((Face)face, Kerf.Figure.Measured(deviation, extent),
+                                            round.TryGetValue("curvature-deviation", out _) ? FigureReference.Section : FigureReference.RollingBall));
         var fitted = given.Edges().Select(e => (Shape)e).Concat(given.Vertices().Select(v => (Shape)v)).SelectMany(s => made.History.Generated(s))
                           .FirstOrDefault(f => f.IsFace() && !rounds.Contains(f)
                                                && !(((Face)f).ToSurface().TryGetValue(out var surface) && surface.Kind is SurfaceKind.Plane or SurfaceKind.Cylinder
                                                    or SurfaceKind.Cone or SurfaceKind.Sphere or SurfaceKind.Torus));
         WarningLog.State(s => s.State(fitted.IsDefault ? AssuranceClass.Measured : AssuranceClass.Unverified,
-                                      fitted.IsDefault ? "a fillet: its rounds against the surface their ball sweeps, its new edges' distances from their faces as built; Verify proves them"
+                                      fitted.IsDefault ? measured[0].TryGetValue("curvature-deviation", out _)
+                                                           ? "a curvature-continuous fillet: its rounds against their section swept along the edge, its new edges' distances from their faces as built; Verify proves them"
+                                                       : "a fillet: its rounds against the surface their ball sweeps, its new edges' distances from their faces as built; Verify proves them"
                                                        : "a fillet: a round or a corner's filling that wasn't measured against its ball", settledByEdges: fitted.IsDefault));
         Check(Kerf.Fillets.FilletDiagnostics.OffRound, CheckBasis.Measured);
     }

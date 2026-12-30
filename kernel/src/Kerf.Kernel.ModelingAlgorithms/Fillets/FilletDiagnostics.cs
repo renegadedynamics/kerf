@@ -40,7 +40,8 @@ public static class FilletDiagnostics
     /// patch that isn't held to the radius (decision 87301): <c>fillet.corner-patched</c>, one for each such corner whose patch is more than a hundredth
     /// of the radius off what the rolling ball leaves, or stands where a mitre should (decision 87309). The message names the corner and says how far
     /// off it is; the values <c>off</c> and <c>radius</c> hold the figures, and the diagnostic's shapes are the corner's vertex, then the edges asked
-    /// that meet there. Also where two edges held as splines, as a loft's, meet round a re-entrant corner and are mitred, though the ball
+    /// that meet there. Also at a corner of three edges where the mitre of two rounds wasn't found (decision 95901).
+    /// Also where two edges held as splines, as a loft's, meet round a re-entrant corner and are mitred, though the ball
     /// would turn on the corner (decision 87311): that one has no <c>off</c>. And at a corner of any number of edges where rounds meet of which one
     /// or more changes its radius, and the patch's edges are more than a hundredth of the radius off the faces beside them (decision 81123).
     /// And, for a fillet or a chamfer, at a corner where convex and concave edges of those asked end together, another sharp edge isn't among
@@ -63,6 +64,13 @@ public static class FilletDiagnostics
     /// removed a feature beside the edge that the round doesn't wholly take, such as a hole or a bore (decision 3189). The message says which, and names the edge.
     /// </summary>
     public static DiagnosticCode OffRound { get; } = new("fillet.off-round");
+
+    /// <summary>
+    /// An error: the section asked (<see cref="FilletSection.Curvature"/>) isn't built on these edges, as where two of them meet at a corner, an edge runs on
+    /// tangentially into another, a radius varies, a face beside an edge is neither flat nor a cylinder, or something else of the part stands
+    /// in the round's way: <c>fillet.section-not-built</c>. The message says which, and whether the circular round was made on the way.
+    /// </summary>
+    public static DiagnosticCode SectionNotBuilt { get; } = new("fillet.section-not-built");
 
     /// <summary>
     /// An error: a chamfer's faces came out off the lengths asked from their edges by more than its tolerance (a share of the
@@ -208,6 +216,8 @@ public static class FilletDiagnostics
     /// solved apart from its construction: <c>fillet.round-measured</c>. Its shapes are the round's faces, and its value
     /// <c>deviation</c> the largest distance found (<see cref="Kerf.FigureBasis.Measured"/>); for a round sized by its width
     /// (<see cref="RadiusLaw.ChordWidth"/>) <c>width-deviation</c> is how far that is from the width asked, at most.
+    /// For a curvature-continuous round (<see cref="FilletSection.Curvature"/>), always stated, the distance is from its section swept along
+    /// the edge, and <c>curvature-deviation</c> the largest difference between its curvature and the faces' across its two joins, in 1/mm.
     /// </summary>
     public static DiagnosticCode RoundMeasured { get; } = new("fillet.round-measured");
 
