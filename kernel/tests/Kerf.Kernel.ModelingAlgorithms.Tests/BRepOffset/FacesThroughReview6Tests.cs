@@ -700,4 +700,33 @@ public class FacesThroughReview6Tests
         Assert.True(made.Value.Shape.Validate().IsValid);
         Assert.Equal(Volume(part), Volume(made.Value.Shape), 5);
     }
+
+    // A hole along a block's side breaks it in two, and the side is drafted with the two beside it past where the hole's wall turns back: past there the hole is
+    // closed and bounds nothing. It was read as open, all the way to the block's corner, and the draft refused; 0.13.1 makes it
+    [Theory]
+    [InlineData(-12.0, 8.0, -20.0)]
+    [InlineData(-25.0, 25.0, 12.0)]
+    [InlineData(7.0, 9.0, -13.0)]
+    public void A_hole_along_a_drafted_side_is_closed_where_its_wall_turns_back(double side, double back, double front)
+    {
+        Shape Part(double x, double y1, double y0)
+        {
+            Shape block = Box(-20, -60, -10, 60, 60, 10);
+            foreach ((Point3D at, Vector3D way) in new[] { (new Point3D(20, 0, 0), new Vector3D(1, 0, x)), (new Point3D(0, 14, 0), new Vector3D(0, 1, y1)), (new Point3D(0, -14, 0), new Vector3D(0, -1, y0)) })
+            {
+                block = Cut(block, Beyond(at, way));
+            }
+            return Cut(block, Cylinder(1.2, 120, new Point3D(19.6, -60, 1.2), Direction3D.UnitY));
+        }
+        Shape part = One(Part(0, 0, 0));
+        (Face, Angle)[] picked = [.. On<PlaneSurface>(part).Select(static f => (Face: f, At: f.AllVertices().Select(static v => v.Point).ToArray()))
+            .Select(f => (f.Face, Lean: f.At.All(static p => Math.Abs(p.X - 20) < 1e-6) ? side : f.At.All(static p => Math.Abs(p.Y - 14) < 1e-6) ? back : f.At.All(static p => Math.Abs(p.Y + 14) < 1e-6) ? front : 0))
+            .Where(static f => f.Lean != 0).Select(static f => (f.Face, Angle.FromDegrees(f.Lean)))];
+        Assert.Equal(4, picked.Length);
+        Result<ShapeWithHistory<Shape>> made = part.Draft(picked, Direction3D.UnitZ, new Plane3D(Point3D.Origin, Direction3D.UnitZ));
+        Assert.True(made.IsSuccess, made.IsFailure ? made.Error!.Message : "");
+        Assert.True(made.Value.Shape.Validate().IsValid);
+        double Tan(double degrees) => Math.Tan(degrees * Math.PI / 180);
+        Assert.Equal(Volume(Part(Tan(side), Tan(back), Tan(front))), Volume(made.Value.Shape), 4);
+    }
 }

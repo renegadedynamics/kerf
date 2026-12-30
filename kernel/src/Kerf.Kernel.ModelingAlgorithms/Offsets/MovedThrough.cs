@@ -2251,6 +2251,12 @@ internal static class MovedThrough
                 {
                     return null;
                 }
+                // (a round wall that has turned back closes a hollow between two such; of a pocket that opens into a hole along the side, only the hole is closed
+                // there and the pocket goes on: not told)
+                if (empty.Any(h => h.Count(static w => w.Rising is not null) == 1 && h.All(w => w.Beyond(q) > -2 * off || w.Rising is not null && w.Beyond(q) < -1e5) && h.Any(w => w.Beyond(q) < -1e5)))
+                {
+                    return null;
+                }
                 bool hollow = false, near = false;
                 foreach (Wall[] h in empty)
                 {
@@ -2425,7 +2431,7 @@ internal static class MovedThrough
         {
             var d = new Vector3D(Centre, p);
             double high = d.Dot(Up), wide = Radius * Radius - high * high;
-            return wide <= 0 ? -Side * Branch * 1e6 : (d.Dot(Across) - Branch * Math.Sqrt(wide)) * Side;
+            return wide <= 0 ? Side * Branch * 1e6 : (d.Dot(Across) - Branch * Math.Sqrt(wide)) * Side;
         }
 
         private Point3D On(double along, double angle) => Centre + Axis * along + Across * (Branch * Radius * Math.Cos(angle)) + Up * (Radius * Math.Sin(angle));
