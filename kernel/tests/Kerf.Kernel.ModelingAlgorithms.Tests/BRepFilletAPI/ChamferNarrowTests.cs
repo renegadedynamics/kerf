@@ -621,7 +621,7 @@ public class ChamferNarrowTests
         string said = part.Chamfer([foot], 2).Error!.Message;
         Assert.Contains(string.Create(CultureInfo.InvariantCulture, $"the most that fits is {land:G12}, "), said, StringComparison.Ordinal);
         Assert.Contains(string.Create(CultureInfo.InvariantCulture, $"runs out from (40, {half + 8:G12}, 10) to "), said, StringComparison.Ordinal);
-        Assert.Contains("ChamferOptions.NarrowFaces = Continue builds it", said, StringComparison.Ordinal);
+        Assert.Contains("This holds for an inside edge too. ChamferOptions.NarrowFaces = Continue builds it", said, StringComparison.Ordinal);
     }
 
     // A post at the end of a pocket 30 long and 10 deep, or of a channel, cut flush with the end: its foot, on the floor, is an inside edge, and beside it the floor is narrower than the
@@ -652,6 +652,10 @@ public class ChamferNarrowTests
             && e.AllVertices().All(static v => Math.Abs(v.Point.Z - 5) < 1e-9))];
         Assert.NotEmpty(foot);
         Judged(o => part.Chamfer(foot, d, o), most, part.IntegrateVolume().Value + taken, 1e-4);
+        if (most is not null)
+        {
+            Assert.Contains("This holds for an inside edge too. ChamferOptions.NarrowFaces = Continue builds it", part.Chamfer(foot, d).Error!.Message, StringComparison.Ordinal);
+        }
     }
 
     // An inside edge that is straight does fail there, so it has run out as an outer one: a wall along a triangle's side, its foot in pieces

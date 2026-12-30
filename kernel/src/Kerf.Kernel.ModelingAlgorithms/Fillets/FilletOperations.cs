@@ -334,7 +334,8 @@ public sealed record ChamferOptions
     /// What to do where a face beside an edge is too narrow for the chamfer anywhere along the edge: refuse (the default) with <c>fillet.too-large</c>,
     /// saying the most that fits, or build the chamfer's own plane as if the face went on, cut where the part is, with the warning
     /// <c>fillet.past-face-end</c>. The face is judged along the edge itself; what the chamfer meets past the edge's ends doesn't count. Past a face that ends
-    /// at a concave edge, as a pocket's wall at its floor, an outside edge's chamfer is refused whatever is asked. Asked of chamfers by distances, with
+    /// at a concave edge, as a pocket's wall at its floor, an outside edge's chamfer is refused whatever is asked. An inside edge's, as
+    /// at the foot of a boss, is refused by default too, and built by <see cref="NarrowFaceChamfer.Continue"/> there as well. Asked of chamfers by distances, with
     /// <see cref="CheckResult"/> on (decisions 89621 and 89624; docs/api/fillets.md).
     /// </summary>
     public NarrowFaceChamfer NarrowFaces { get; init; } = NarrowFaceChamfer.Refuse;
