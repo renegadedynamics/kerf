@@ -301,10 +301,10 @@ internal abstract partial class FilletBuilderBase
         _finished = null;
         using (scope)
         {
-            ComputeCore();
+            Core();
             if (WalksInstead())
             {
-                ComputeCore();
+                Core();
                 _walked.Clear();
             }
 
@@ -322,6 +322,18 @@ internal abstract partial class FilletBuilderBase
                     _badShape = overlay.Finish(_badShape);
                     _finished = overlay;
                 }
+            }
+        }
+
+        void Core()
+        {
+            try
+            {
+                ComputeCore();
+            }
+            catch (Exception exception) when (_missedMitres.Count > 0 && Refusal.IsFailure(exception))
+            {
+                RefuseMissedMitres(); // Kerf (decision 95901)
             }
         }
     }

@@ -79,4 +79,15 @@ public class FilletLoftRootTests
         Result<Part> made = Fillet(part, Root(part, host, blade), 0.5);
         Assert.Contains("is wrong where two of them meet at a corner, at (15, 4.52874, 4.16027): the two rounds' meeting wasn't found", made.Error!.Message);
     }
+
+    // The part can't be put together round this patch, where the engine throws: the message was "the operation failed"
+    [Fact]
+    public void A_corner_whose_patch_the_part_cant_be_joined_to_says_where()
+    {
+        Part host = (Part)new Cylinder(14, 30), blade = Lofted([9, 25, 45, 64], 150, 60, 4, 4, 2.5), part = (Part)(host + blade);
+        Result<Part> made = Fillet(part, Root(part, host, blade), 0.2);
+        Assert.Contains("is wrong where two of them meet at a corner, at (", made.Error!.Message);
+        Assert.Contains("the two rounds' meeting wasn't found", made.Error.Message);
+        Assert.DoesNotContain(made.Diagnostics, static d => d.Message.Contains("the operation failed", StringComparison.Ordinal));
+    }
 }

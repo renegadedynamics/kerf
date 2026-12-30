@@ -165,7 +165,7 @@ internal partial class FilletBuilderBase
                 continue;
             }
             List<Face> around = Distinct<Face>(_vfMap[corner], s => ShapeCasts.Face(s));
-            if (_vDataMap[j].Extent() == 1 && !around.TrueForAll(static f => Tool.Surface(f) is ElementarySurface))
+            if (!missed && _vDataMap[j].Extent() == 1 && !around.TrueForAll(static f => Tool.Surface(f) is ElementarySurface))
             {
                 continue; // one round runs on past the faces' ends, where a free-form face says nothing of where the ball would rest
             }
@@ -178,9 +178,9 @@ internal partial class FilletBuilderBase
                     asked = true;
                     // The feet found by stepping from the corner, which costs next to nothing; the kernel's own distance has the last word
                     Face patch = ShapeCasts.Face(made);
-                    if (OffTheBall(patch, corner, around, radii, false) > (missed ? PatchForMitre : PatchOffBall))
+                    if (missed || OffTheBall(patch, corner, around, radii, false) > PatchOffBall)
                     {
-                        worst = Math.Max(worst, OffTheBall(patch, corner, around, radii, true));
+                        worst = Math.Max(worst, OffTheBall(patch, corner, around, radii, true, missed ? double.PositiveInfinity : 0.0));
                     }
                 }
             }
@@ -194,7 +194,7 @@ internal partial class FilletBuilderBase
             {
                 Refuse(corner, sharp, _vDataMap[j].Extent(), worst * radii.Min(), radii.Min());
             }
-            else if (missed && worst > PatchForMitre && !_patchedPivots.Exists(p => p.IsSame(corner)))
+            else if (missed && !_patchedPivots.Exists(p => p.IsSame(corner)))
             {
                 // A patch in the mitre's place is said to be there however near it measures, as at a corner of more edges (decision 87309)
                 _patchesOff.Add(new PatchedCorner(corner, sharp, _vDataMap[j].Extent(), worst * radii.Min(), radii.Min(), false));
@@ -212,13 +212,23 @@ internal partial class FilletBuilderBase
                 NoteManyEdgePatch(corner, _vDataMap[j], edges.Count);
             }
         }
+    }
 
-        void Refuse(Vertex corner, int sharp, int rounds, double off, double radius)
+    private void Refuse(Vertex corner, int sharp, int rounds, double off, double radius)
+    {
+        _patchesOff.Add(new PatchedCorner(corner, sharp, rounds, off, radius, true));
+        _badvertices.Append(corner);
+        _hasresult = false;
+        _done = false;
+    }
+
+    // Where the part can't be put together round such a patch the engine throws, and says nothing: the corners do (decision 95901)
+    private void RefuseMissedMitres()
+    {
+        _patchesOff.Clear();
+        foreach (Vertex corner in _missedMitres)
         {
-            _patchesOff.Add(new PatchedCorner(corner, sharp, rounds, off, radius, true));
-            _badvertices.Append(corner);
-            _hasresult = false;
-            _done = false;
+            Refuse(corner, 3, 2, double.PositiveInfinity, double.NaN);
         }
     }
 
@@ -492,8 +502,8 @@ internal partial class FilletBuilderBase
     }
 
     // How far the balls that touch the patch at its middle, and half way from there to the middle of each edge, are from resting on
-    // two of the faces: the most, as a share of the radius
-    private static double OffTheBall(Face patch, Vertex corner, List<Face> around, List<double> radii, bool exact)
+    // two of the faces: the most, as a share of the radius; unknown where the patch has no edge or no normal to measure by
+    private static double OffTheBall(Face patch, Vertex corner, List<Face> around, List<double> radii, bool exact, double unknown = 0.0)
     {
         List<Point2D> edge = [];
         for (Explorer edges = new(patch, ShapeKind.Edge); edges.More(); edges.Next())
@@ -506,7 +516,7 @@ internal partial class FilletBuilderBase
         }
         if (edge.Count == 0)
         {
-            return 0.0;
+            return unknown;
         }
         Point2D middle = new(edge.Average(p => p.X), edge.Average(p => p.Y));
         var surface = Tool.Surface(patch);
@@ -524,7 +534,7 @@ internal partial class FilletBuilderBase
             Vector3D normal = du.Cross(dv);
             if (normal.Magnitude < 1e-12)
             {
-                return 0.0;
+                return unknown;
             }
             normal /= normal.Magnitude;
             double least = double.PositiveInfinity;
