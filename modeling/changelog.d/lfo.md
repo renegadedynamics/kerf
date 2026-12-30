@@ -22,6 +22,8 @@
   faces too, or draft less far.
 - **A cone's `Draft` about a neutral plane beyond the cone's apex is refused** (`modeling.draft-failed`; kernel decision 88302): take a
   plane that crosses the cone on the face's own side of the apex.
+- **`Draft` of a round side past its point is refused** (`modeling.draft-failed`; kernel decision 88302): a slim pin drafted so far that it
+  comes to a point before its end came as two cones touching at the point, with no warning, in 0.13.1 too.
 - **`Draft` of all the pieces of a split round face is built** (kernel decision 88309): a rod's or a tube's side divided by `SplitFaces`,
   every piece drafted together, was refused (`modeling.draft-failed`). The pieces are now drafted as one face: the part is the same as
   the whole face drafted, and the split is gone. To keep the pieces, draft first and split after. All the pieces of a flat face together

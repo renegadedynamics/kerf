@@ -235,7 +235,6 @@ public static class FeatureOperations
         return found;
     }
 
-    // The one solid a shape is, itself or in a compound with nothing else
     // A face on a cone whose surface the neutral plane meets only on the other side of the apex: the plane crosses the cone's axis beyond the apex,
     // as seen from the face. The circle a draft turns the face about is then on the cone's other half, and two cones go through it at the angle
     // asked, one that widens straight from the circle and one that comes to a point of its own between: a pit whose floor is above its cone's apex,
@@ -245,12 +244,7 @@ public static class FeatureOperations
     {
         foreach (Face face in faces)
         {
-            Surface? surface = Tool.Surface(face);
-            while (surface is TrimmedSurface trimmed)
-            {
-                surface = trimmed.BasisSurface;
-            }
-            if (surface is not ConicalSurface cone)
+            if (ConeOf(face) is not { } cone)
             {
                 continue;
             }
@@ -274,6 +268,58 @@ public static class FeatureOperations
         return null;
     }
 
+    // What was drafted, unless a drafted round face runs past the point it comes to, on its cone's other half from the circle it was turned about: two
+    // solids that touch at the point, given as one (a pin 2 in radius and 20 high drafted 20 degrees about its foot, 446 of volume for the 23
+    // of its point), or, where the point lies short of the face's near end, a boss that widens the wrong way; valid and with nothing said (review 6,
+    // and in 0.13.1)
+    private static Result<ShapeWithHistory<Shape>> ShortOfPoint(Shape s, (Face Face, double Angle)[] list, in Plane3D neutral, Result<ShapeWithHistory<Shape>> made)
+    {
+        if (!made.TryGetValue(out ShapeWithHistory<Shape>? done))
+        {
+            return made;
+        }
+        ConicalSurface[] had = [.. s.AllFaces().Select(ConeOf).OfType<ConicalSurface>()];
+        foreach (Face face in done.Shape.AllFaces())
+        {
+            if (ConeOf(face) is not { } cone)
+            {
+                continue;
+            }
+            var axis = new Vector3D(cone.Axis.Direction);
+            // (a cone the solid had, or its other half's: not a drafted face)
+            if (had.Any(h => h.Apex.DistanceTo(cone.Apex) <= Tolerances.Linear && new Vector3D(h.Axis.Direction).Cross(axis).Magnitude < 1e-9
+                             && Math.Abs(Math.Abs(h.SemiAngle.Radians) - Math.Abs(cone.SemiAngle.Radians)) < 1e-9))
+            {
+                continue;
+            }
+            double across = axis.Dot(new Vector3D(neutral.Axis.Direction)), from = neutral.SignedDistanceTo(cone.Apex);
+            if (Math.Abs(across) < 1e-9 || Math.Abs(from) <= 10 * Tolerances.Linear)
+            {
+                continue;
+            }
+            double circle = Math.Sign(-from / across);
+            if (face.AllVertices().Any(v => new Vector3D(cone.Apex, Tool.Pnt(v)).Dot(axis) * circle < -10 * Tolerances.Linear))
+            {
+                return Result<ShapeWithHistory<Shape>>.Failure([Diagnostic.Error(FeatureDiagnostics.DraftFaceFailed,
+                    "The draft couldn't be built: at this angle a round face comes to a point before its end. A smaller angle, or a neutral plane nearer that end, may build.")
+                    .WithShapes(list.Select(static p => (Shape)p.Face))]);
+            }
+        }
+        return made;
+    }
+
+    // The cone a face lies on, if it does
+    private static ConicalSurface? ConeOf(Face face)
+    {
+        Surface? surface = Tool.Surface(face);
+        while (surface is TrimmedSurface trimmed)
+        {
+            surface = trimmed.BasisSurface;
+        }
+        return surface as ConicalSurface;
+    }
+
+    // The one solid a shape is, itself or in a compound with nothing else
     private static Solid? OnlySolid(Shape s) => s.AllSolids() is [var solid] && s.AllVertices().Length == solid.AllVertices().Length && s.AllEdges().Length == solid.AllEdges().Length
                                                 && s.AllFaces().Length == solid.AllFaces().Length ? solid : null;
 
@@ -281,7 +327,7 @@ public static class FeatureOperations
     private static Result<ShapeWithHistory<Shape>> Through(Shape s, Solid solid, (Face Face, double Angle)[] list, Direction3D pullDirection, Plane3D plane, Result<ShapeWithHistory<Shape>> refused)
     {
         var budget = new WorkBudget(MovedThrough.MostWork);
-        Result<ShapeWithHistory<Shape>> through = DraftedThrough(solid, list, pullDirection, plane, budget);
+        Result<ShapeWithHistory<Shape>> through = ShortOfPoint(solid, list, plane, DraftedThrough(solid, list, pullDirection, plane, budget));
         string? why = through.Error?.Message;
         through = CrossingNothing(solid, list, through, MostCheckThrough);
         if (!through.TryGetValue(out ShapeWithHistory<Shape>? done))
@@ -384,7 +430,7 @@ public static class FeatureOperations
                 (made, done) = Drafted(s, list, pullDirection, neutralPlane, keepsJoints: false);
             }
             // Where the solid's faces, edges or corners change, or it would pass through itself, by what the faces turn through (decision 88302)
-            made = CrossingNothing(s, list, made, MostCheck, done, new Vector3D(pullDirection));
+            made = CrossingNothing(s, list, ShortOfPoint(s, list, neutralPlane, made), MostCheck, done, new Vector3D(pullDirection));
             return made.IsSuccess || OnlySolid(s) is not { } solid ? made : Through(s, solid, list, pullDirection, neutralPlane, made);
         }
 

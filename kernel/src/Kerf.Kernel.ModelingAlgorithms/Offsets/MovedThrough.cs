@@ -929,6 +929,7 @@ internal static class MovedThrough
             {
                 continue;
             }
+            (was, now) = (Facing(was, face), Facing(now, face));
             if (groups.FindIndex(g => SameSurface(g.From, was) && SameSurface(g.To, now)) is >= 0 and var at)
             {
                 groups[at].Faces.Add(face);
@@ -1146,6 +1147,7 @@ internal static class MovedThrough
                         continue;
                     }
                     Face[]? same = null, longer = null;
+                    var torn = new Dictionary<Shape, bool>(ShapeHasher.Instance);
                     foreach (Point3D p in spots.Places(face, Within))
                     {
                         Containment was = KeptClassifiers.Decided(solid, p, Tolerances.Linear);
@@ -1171,7 +1173,7 @@ internal static class MovedThrough
                         same ??= [.. before.Where(b => !picked.Contains(b.Face) && Basis(Tool.Surface(b.Face)) is { } its && its.GetType() == own.GetType() && SameSurface(own, its)).Select(static b => b.Face)];
                         // (only a face that goes on out past the old surface is the side of something that stays)
                         longer ??= [.. same.Where(n => n.AllEdges().Where(static e => !e.IsDegenerate).SelectMany(Spaced).Concat(spots.PointsOf(n)).Concat(Beside(n, faces)).Any(q => Off(q) < -2 * Tolerances.Linear))];
-                        if (longer.Any(n => Outward(n, p) is { } its && its.Dot(side) > 0.5 && Longer(n, p)) || Straight(p))
+                        if (longer.Any(n => Outward(n, p) is { } its && its.Dot(side) > 0.5 && Longer(n, p) && (!Torn(n) || Open(n, p, side))) || Straight(p))
                         {
                             continue;
                         }
@@ -1184,6 +1186,15 @@ internal static class MovedThrough
                                 hung.Add((over, p));
                             }
                             continue;
+                        }
+                        // (a piece of the result's face with none of the solid's own in it)
+                        bool Torn(Face n)
+                        {
+                            if (!torn.TryGetValue(n, out bool apart))
+                            {
+                                torn.Add(n, apart = own is PlaneSurface && !spots.PointsOf(n).Any(q => LooseFaces.IsOn(face, q, on) == true));
+                            }
+                            return apart;
                         }
                         return hangs ? $"what stands beside the moved faces by {LocalFrame.Said(p, "G6")} could be cut off with them as well as left hanging over them"
                             : $"the moved faces would leave {(adds ? "a hollow" : "something standing")} by {LocalFrame.Said(p, "G6")} whose side carries on no face of the solid";
@@ -1233,7 +1244,7 @@ internal static class MovedThrough
                             double way = Math.Sign(new Vector3D(at, inner).Dot(normal.Cross(Tangent(curve, middle))));
                             side = (q, t) => new Vector3D(curve.Value(t), q).Dot(normal.Cross(Tangent(curve, t))) * way;
                             // (and of a round face beside it, by that face's surface: the edge's line is no guide past the edge's ends)
-                            if (Basis(its) is CylindricalSurface or ConicalSurface && Basis(its) is { } round && Math.Abs(Height(round, inner)) > Tolerances.Linear)
+                            if (Basis(its) is CylindricalSurface or ConicalSurface && Facing(Basis(its)!, other) is var round && Math.Abs(Height(round, inner)) > Tolerances.Linear)
                             {
                                 double own = Math.Sign(Height(round, inner));
                                 across = q => Height(round, q) * own;
@@ -1269,7 +1280,7 @@ internal static class MovedThrough
                         }
                         else if (!flat && Basis(its) is CylindricalSurface or ConicalSurface)
                         {
-                            Surface round = Basis(its)!;
+                            Surface round = Facing(Basis(its)!, other);
                             double way = Math.Sign(Height(round, at + facing * 1e-3) - Height(round, at - facing * 1e-3));
                             side = (q, _) => -Height(round, q) * way;
                         }
@@ -1405,6 +1416,29 @@ internal static class MovedThrough
                 }
                 return lines;
             }
+        }
+
+        // Whether a place on a flat face made longer, in a piece of it apart from the face the solid had, is come to from an edge the face has with
+        // a picked face with nothing of the result in the way, just off the face. A pocket's ceiling that comes to a round side short of the
+        // pocket's own wall has no corner with that wall, so nothing told that it ends there: carried on past it, it cut the top of a hole
+        // beside the pocket off flat, 0.042 of 12734, valid and with nothing said (review 6)
+        bool Open(Face face, Point3D p, Vector3D side)
+        {
+            const int parts = 24;
+            foreach (Edge edge in neighbours.Edges(face).Where(e => !e.IsDegenerate && neighbours.Faces(e).Any(f => picked.Contains(f))))
+            {
+                var curve = new EdgeCurveAdaptor(edge);
+                double first = curve.FirstParameter(), last = curve.LastParameter();
+                foreach (double t in new[] { 0.5, 0.25, 0.75, 0.03, 0.97 }.Select(part => first + (last - first) * part).Prepend(Math.Clamp(Nearest(curve, p), first + (last - first) * 0.03, last - (last - first) * 0.03)))
+                {
+                    Vector3D way = new(p, curve.Value(t));
+                    if (Enumerable.Range(1, parts - 1).All(k => KeptClassifiers.Decided(made, p + way * ((double)k / parts) + side * (2 * off), Tolerances.Linear) != Containment.In))
+                    {
+                        return true;
+                    }
+                }
+            }
+            return false;
         }
 
         // Whether the straight line between two places on a flat face crosses an edge of it, in short straight pieces
@@ -1745,14 +1779,39 @@ internal static class MovedThrough
         return null;
     }
 
-    // How far out from a plane, or from the side of a cylinder or a cone, a place is, straight along its normal or out from its axis
+    // A cone as the half of it that a face lies on has it: the radius along the axis more than nothing on the face's side of the apex. The same
+    // surface, its origin as far beyond the apex and its half-angle the other way
+    private static Surface Facing(Surface surface, Face face)
+    {
+        if (surface is not ConicalSurface cone)
+        {
+            return surface;
+        }
+        double tan = Math.Tan(cone.SemiAngle.Radians), most = 0;
+        foreach (Vertex corner in face.AllVertices())
+        {
+            double radius = cone.ReferenceRadius + new Vector3D(cone.Origin, Tool.Pnt(corner)).Dot(new Vector3D(cone.Axis.Direction)) * tan;
+            most = Math.Abs(radius) > Math.Abs(most) ? radius : most;
+        }
+        if (most >= 0)
+        {
+            return surface;
+        }
+        CoordinateSystem at = cone.CoordinateSystem;
+        return new ConicalSurface(new CoordinateSystem(cone.Origin + new Vector3D(cone.Axis.Direction) * (-2 * cone.ReferenceRadius / tan), cone.Axis.Direction, at.XDirection), -cone.SemiAngle, cone.ReferenceRadius);
+    }
+
+    // How far out from a plane, or from the side of a cylinder or a cone, a place is, straight along its normal or out from its axis. Past a cone's
+    // apex there is no side, and the place is as far out as it is from the axis and the more the further past: a countersink drafted steeper so
+    // that it runs on down its hole past where its own cone came to a point was refused, the hole's side there taken for a place outside
+    // the layer, inside the cone's other half (review 6)
     private static double Height(Surface surface, Point3D at)
     {
         var round = (ElementarySurface)surface;
         var from = new Vector3D(round.Origin, at);
         Vector3D axis = new(round.Axis.Direction);
         double z = from.Dot(axis);
-        return surface is PlaneSurface ? z : (from - axis * z).Magnitude - Math.Abs(surface is ConicalSurface cone ? cone.ReferenceRadius + z * Math.Tan(cone.SemiAngle.Radians) : ((CylindricalSurface)surface).Radius);
+        return surface is PlaneSurface ? z : (from - axis * z).Magnitude - (surface is ConicalSurface cone ? cone.ReferenceRadius + z * Math.Tan(cone.SemiAngle.Radians) : ((CylindricalSurface)surface).Radius);
     }
 
     // A point inside a face: of a grid over it or, for a strip too narrow for that, beside the middle of an edge

@@ -28,6 +28,9 @@
   only on the far side of the apex from the face, there is no circle to turn it about, and `Draft` fails with
   `feature.draft-face-failed`, naming the face and saying to take a plane on the face's own side of the apex. A cone was made there
   that no reading of the draft gives; 0.13.1 refused these.
+- **`Draft` refuses a round side that comes to a point before its end** (decision 88302, amended by review 6): a pin 2 in radius and 20
+  high drafted 20 degrees about its foot came as two cones touching at a point, 446 of volume for 23, valid and with nothing said, in
+  0.13.1 too. `feature.draft-face-failed` now says so; a smaller angle, or a neutral plane nearer the end, may build.
 - **A refused `OffsetFaces` says what the move would do** where a solid could be made and wasn't what the rule gives, in place of how
   one way of making it failed.
 - **New warnings on a right result, `offset.through-wall` and `offset.cut-level`** (`OffsetDiagnostics.ThroughWall`, `CutLevel`; from
