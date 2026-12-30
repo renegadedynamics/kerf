@@ -2263,8 +2263,8 @@ with rounded edges, between the opening and the wall's thickness below it. So wh
 with the one you expect, or cut a section.
 
 What gets lost is often a small room of its own, cut off from the rest where a hole's wall all but reaches a corner. With `JoinKind.Intersection`
-the same hollow with `JoinKind.Arc` may keep it. Where a corner's round is exactly as large as the wall is thick, `Arc` can be refused too; there a
-slightly different wall or round may help.
+the same hollow with `JoinKind.Arc` may keep it. Where a corner's round is exactly as large as the wall is thick and a hole cuts off that corner of the room,
+the hollow is refused with both joins; a slightly different wall gets past it.
 
 A wall ends at its openings, so its points are tried only where their way along the normal stays clear of each opening:
 of a flat opening's plane, of any other opening's box grown by the thickness. A wall around a flat opening is tried

@@ -268,7 +268,7 @@ public class LostRoomsTests
 
     // A box of 40 x 30 x 25 with every edge rounded by 2, its top opened, walls of 3, and most of the space from the opening down to the walls' thickness filled
     // in, 1958 mm3 too much. It passes, with nothing said, and with round joins smaller fills there do
-    [Fact(Skip = "Not seen by the check (decision 89303), for 0.15.0: a room filled in between a flat opening with a round beside it and the thickness beneath")]
+    [Fact(Skip = "Not seen by the check (decision 89303), for 0.15.0: a room filled in between a flat opening with a round beside it and the thickness beneath, with either join, and with round ones and three faces open too")]
     public void A_room_filled_in_just_beneath_an_opening_with_rounded_edges_is_found()
     {
         Shape box = Solid.Box(new Point3D(-20, -15, 0), new Point3D(20, 15, 25)).Value.Shape;
