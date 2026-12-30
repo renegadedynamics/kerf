@@ -5083,7 +5083,7 @@ Both_walls_of_a_bore_a_ten_thousandth_in_radius_are_found 1+0
 No_crossing_is_missed_unsaid_by_a_grazing_or_nearly_square_line 4+0:bf283f2e8e14
 No_crossing_of_a_part_turn_is_missed_unsaid_by_a_line_square_to_the_axis_or_nearly 4+0:830cdaba36d6
 Random_lines_cross_where_the_profile_says 6+0:ba695146206f
-Tapered_and_twisted_sweeps_are_declined 1+0
+Tapered_twisted_and_offset_sweeps_are_declined 1+0
 = Kerf.Kernel.ModelingAlgorithms.Tests.BRepClass3dTests
 Box_on_a_face_gives_the_face 1+0
 Box_states 9+0:b92a4d32a14a
