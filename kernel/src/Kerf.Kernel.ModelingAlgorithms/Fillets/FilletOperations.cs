@@ -982,12 +982,6 @@ public static class FilletOperations
                             outcome = outcome with { Warnings = [.. outcome.Warnings.IsDefault ? [] : outcome.Warnings, CornerWarning(strays)] };
                         }
 
-                        // An end closed with a patch that cuts into the part (decision 87807)
-                        if (options.CheckResult && FilletLimits.CutIn(solid, chain, v => [.. fillet.Generated(v)], "fillet", outcome.Warnings).ToArray() is { Length: > 0 } cutIn)
-                        {
-                            outcome = outcome with { Warnings = [.. outcome.Warnings.IsDefault ? [] : outcome.Warnings, .. cutIn] };
-                        }
-
                         // Corners of more than three edges filled with a patch that isn't what the ball leaves: built, and said (decision 87301)
                         if (PatchedCorners.Warnings(fillet, specs) is { Length: > 0 } patched)
                         {
@@ -2100,12 +2094,6 @@ public static class FilletOperations
                         if (options.CheckResult && FilletLimits.PastEdgeEnds(chamfer).ToArray() is { Length: > 0 } runsOn)
                         {
                             outcome = outcome with { Warnings = [.. outcome.Warnings.IsDefault ? [] : outcome.Warnings, .. runsOn] };
-                        }
-
-                        // Or closed there with a patch that cuts into the part (decision 87807)
-                        if (options.CheckResult && FilletLimits.CutIn(solid, Chain(), v => [.. chamfer.Generated(v)], "chamfer", outcome.Warnings).ToArray() is { Length: > 0 } cutIn)
-                        {
-                            outcome = outcome with { Warnings = [.. outcome.Warnings.IsDefault ? [] : outcome.Warnings, .. cutIn] };
                         }
 
                         // And a corner of an outside edge and an inside one, filled with a patch, as a fillet's (decision 95101)

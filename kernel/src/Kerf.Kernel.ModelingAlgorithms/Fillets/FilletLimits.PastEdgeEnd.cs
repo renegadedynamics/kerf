@@ -1,6 +1,5 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
-using System.Collections.Immutable;
 using Kerf.Engine.Extrema;
 using Kerf.Engine.Fillets;
 using Kerf.Engine.Fillets.Api;
@@ -35,57 +34,6 @@ internal static partial class FilletLimits
                     $"The chamfer runs on past the end of its edge at {At(at)}, {most:G4} past the wall the edge ends at there: it should stop at "
                     + "that wall, which can't be done here yet.")
                     .WithShapes([end.Edge, .. end.Walls]);
-            }
-        }
-    }
-
-    /// <summary>
-    /// The warnings on an end of a blended edge that was closed with a fitted patch which cuts into the part, or for an outside edge stands out of it
-    /// (decision 87807). What fills an inside edge lies in front of both faces beside it, and what is cut from an outside one behind them, up to the last
-    /// corner of its patch: so a corner on the wrong side of either, by more than its own tolerance and <see cref="PastWallBy"/>, is no end
-    /// of that blend. Asks only at ends where one edge ends and a patch was made, so others pay a lookup. An edge already said to run on past its end
-    /// (<paramref name="said"/>) isn't said again.
-    /// </summary>
-    public static IEnumerable<Diagnostic> CutIn(Shape shape, Edge[] chain, Func<Shape, IEnumerable<Shape>> generated, string what, ImmutableArray<Diagnostic> said)
-    {
-        Neighbours? neighbours = null;
-        foreach (Edge edge in chain.Where(e => !Tool.Degenerated(e) && (said.IsDefault || !said.Any(d => d.Code == FilletDiagnostics.PastEdgeEnd && d.Shapes.Any(s => s.IsSame(e))))))
-        {
-            foreach (Kerf.Topology.Vertex end in edge.AllVertices())
-            {
-                Face[] patches = [.. generated(end).Where(static g => g.Type == ShapeKind.Face).Select(static g => ShapeCasts.Face(g))];
-                if (patches.Length == 0 || chain.Any(e => !e.IsSame(edge) && e.AllVertices().Any(v => v.IsSame(end))))
-                {
-                    continue;
-                }
-                neighbours ??= new Neighbours(shape);
-                int turn = Turn(neighbours, edge);
-                if (turn == 0)
-                {
-                    continue;
-                }
-                double most = 0;
-                Face into = default;
-                foreach (Face side in neighbours.Faces(edge))
-                {
-                    FaceSurfaceAdaptor surface = SurfaceOf(side);
-                    int behind = turn * (side.Orientation == Orientation.Reversed ? 1 : -1);
-                    foreach (Kerf.Topology.Vertex corner in patches.SelectMany(static f => f.AllVertices()))
-                    {
-                        double by = behind * SideOf(surface, Tool.Pnt(corner));
-                        if (by > PastWallBy + Tool.Tolerance(corner) && by > most)
-                        {
-                            (most, into) = (by, side);
-                        }
-                    }
-                }
-                if (most > 0)
-                {
-                    yield return Diagnostic.Warning(FilletDiagnostics.PastEdgeEnd,
-                        $"The {what}'s end at {At(Tool.Pnt(end))} {(turn > 0 ? "cuts into the part" : "stands out of the part")} past the edge's end: the face that closes it there goes "
-                        + $"{most:G4} {(turn > 0 ? "behind" : "out past")} a face beside the edge, so the shape is wrong at that end.")
-                        .WithShapes([edge, into, .. patches]);
-                }
             }
         }
     }
