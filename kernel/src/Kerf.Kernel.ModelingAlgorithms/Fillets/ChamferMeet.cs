@@ -242,7 +242,13 @@ internal static partial class ChamferMeet
         Budget? outer = BudgetInForce.Value;
         Action<int>? counted = EdgeEdge.Counted.Value;
         BudgetInForce.Value = budget;
-        EdgeEdge.Counted.Value = pairs => budget.Step(pairs * StepsAPair);
+        EdgeEdge.Counted.Value = pairs =>
+        {
+            if ((pairs - 1_024L) * StepsAPair > budget.Limit)
+            {
+                budget.Spend();
+            }
+        };
         try
         {
             using (Cancellation.UseJoined(joined.Token))
@@ -278,9 +284,10 @@ internal static partial class ChamferMeet
     /// </summary>
     internal const long MostSteps = 100_000;
 
-    // The steps that a pair of pieces of two edges counts as, past the first 1,024 the fuse looks at of those edges (decision 95857): two edges
-    // side by side at their tolerance were cut into pieces for minutes in one step. One search spends the budget at 7,424 pairs, where
-    // the most met in 519 chamfers that were built and in the suites' chamfers is 2,148
+    // The steps that a pair of pieces of two edges is worth, past the first 1,024 the fuse looks at of those edges (decision 95857): two edges
+    // side by side at their tolerance were cut into pieces for minutes in one step. One search worth more than the whole limit, at 7,424 pairs,
+    // spends the budget; the most met in 519 chamfers that were built and in the suites' chamfers is 2,148. The searches aren't added up, as a
+    // part with the same corner many times has each of its searches as many times
     internal const int StepsAPair = 16;
 
     // The steps a construction under these options may take: the budget times the options' scale
@@ -366,13 +373,22 @@ internal static partial class ChamferMeet
 
         public CancellationToken Token => _source.Token;
 
-        /// <summary>Whether it was spent: more steps taken than its limit.</summary>
+        /// <summary>Whether it was spent: more steps taken than its limit, or one search worth more.</summary>
         public bool Spent => _source.IsCancellationRequested;
 
-        /// <summary>One more step, or <paramref name="count"/>; past the limit, the token is cancelled.</summary>
-        public void Step(int count = 1)
+        /// <summary>One more step; past the limit, the token is cancelled.</summary>
+        public void Step()
         {
-            if (Interlocked.Add(ref _steps, count) > limit && !_source.IsCancellationRequested)
+            if (Interlocked.Increment(ref _steps) > limit)
+            {
+                Spend();
+            }
+        }
+
+        /// <summary>Spent, whatever its steps.</summary>
+        public void Spend()
+        {
+            if (!_source.IsCancellationRequested)
             {
                 _source.Cancel();
             }

@@ -32,26 +32,30 @@ public class EdgeEdgeApartTests
 
     private static Edge Circle(double radius) => new MakeEdge(new Circle3D(Slanted, radius)).Edge();
 
-    // What a construction with a work budget is told (decision 95857): of the pairs past the first 1,024, 256 at a time, and it can stop the search there
+    // What a construction with a work budget is told (decision 95857): the pairs one search has looked at, every 256 past the first 1,024, from nothing
+    // for the next search; and it can stop the search there
     [Fact]
     public void The_pairs_looked_at_are_counted_past_the_first_1024()
     {
-        int told = 0;
-        EdgeEdge.Counted.Value = pairs => told += pairs;
+        var told = new List<int>();
+        EdgeEdge.Counted.Value = told.Add;
         try
         {
             EdgeEdge met = Met(Circle(16.7), Circle(16.7 + 3e-7));
             Assert.True(met.PairsForTests > 2_048, $"{met.PairsForTests}");
-            Assert.Equal((met.PairsForTests - 1 - 1_024) / 256 * 256, told);
-            told = 0;
+            int[] once = [.. Enumerable.Range(5, (met.PairsForTests - 1) / 256 - 4).Select(n => n * 256)];
+            Assert.Equal(once, told);
+            Met(Circle(16.7), Circle(16.7 + 3e-7));
+            Assert.Equal([.. once, .. once], told);
+            told.Clear();
             Met(Circle(16.7), Circle(16.7 + 1e-3));
-            Assert.Equal(0, told);
+            Assert.Empty(told);
 
             using var stop = new CancellationTokenSource();
-            EdgeEdge.Counted.Value = pairs => { told += pairs; stop.Cancel(); };
+            EdgeEdge.Counted.Value = pairs => { told.Add(pairs); stop.Cancel(); };
             using (Cancellation.UseJoined(stop.Token))
                 Assert.Throws<OperationCanceledException>(() => Met(Circle(16.7), Circle(16.7 + 3e-7)));
-            Assert.Equal(256, told);
+            Assert.Equal([1_280], told);
         }
         finally
         {

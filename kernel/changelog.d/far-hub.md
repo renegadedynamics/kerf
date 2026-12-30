@@ -8,5 +8,5 @@
 - **Fixed: a fillet or a Boolean could run for minutes or longer where two curved edges lie side by side just past the tolerance**, about 3e-7 apart, and
   couldn't be cancelled (decision 95853), as where a round leaves 3e-7 of a tube's wall. 0.13.1 did too.
 - **Fixed: a fillet or a Boolean of two faces that all but lie on one another could take most of a minute to hear a cancellation** (decision 95855).
-- **A chamfer's work limit now counts the search for where two edges meet** (decision 95857), so that some chamfers that took minutes to be refused stop with
+- **A chamfer's work limit now stops a long search for where two edges meet** (decision 95857), so that some chamfers that took minutes to be refused stop with
   `fillet.work-limit-reached`. What was built is the same.
