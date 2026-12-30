@@ -396,8 +396,7 @@ public static partial class Shape3DExtensions
                 if (target.Type != ShapeKind.Solid && solids.Count > 1)
                 {
                     // A part of several solids: each hollowed as it would be alone, with its own openings, the results together
-                    var hollowed = solids.Select(solid => (Shape)solid.Hollow(faceList.Where(f => solid.Faces().Any(o => o.IsSame(f))), thickness, tolerance, kind)).ToList();
-                    return TopoUtil.MakeCompoundOf(hollowed);
+                    return TopoUtil.MakeCompoundOf(Walled(solids, solid => solid.Hollow(faceList.Where(f => solid.Faces().Any(o => o.IsSame(f))), thickness, tolerance, kind)));
                 }
                 // The coincidence tolerance (decision 3704): the one given, or the offset rule's for this thickness on this solid
                 tolerance ??= ToleranceSizes.OffsetTolerance(null, [target], thickness, "hollow");
@@ -591,6 +590,24 @@ public static partial class Shape3DExtensions
     private static int? Several<T>(Result<T> made) =>
         made.Diagnostics.FirstOrDefault(d => d.Code == OffsetDiagnostics.NotConnectedShell && d.Severity == Severity.Warning) is { } said
         && said.TryGetValue("solids", out double solids) ? (int)solids : null;
+
+    /// <summary>
+    /// Each solid's wall. One that falls into several solids says how many it is (kernel decision 89307); what is given is all of them, so where
+    /// there is more than one solid the warning is raised once, with the number of them all.
+    /// </summary>
+    internal static List<Shape> Walled(IReadOnlyList<Solid> solids, Func<Solid, Shape> wall)
+    {
+        if (solids.Count < 2)
+            return [.. solids.Select(wall)];
+        // Where one can't be made nothing is given, and what the others warned of with it
+        using var each = WarningLog.TryingAll();
+        List<Shape> made = [.. solids.Select(wall)];
+        int count = made.Sum(static m => m.Solids().Count);
+        each.Replace(OffsetDiagnostics.NotConnectedShell, () => Diagnostic.Warning(OffsetDiagnostics.NotConnectedShell,
+            $"The thick solids are {count} separate solids, of a part of {solids.Count}: with the openings taken away, the faces kept don't hang together.").WithValue("solids", count));
+        each.Stands();
+        return made;
+    }
 
     // Why a wall past a hollow bend couldn't be built, and up to what it can, from the kernel's note
     private static string? Bent(Diagnostic? bend) => bend is null ? null : $"The hollow solid couldn't be built. {bend.Message}";

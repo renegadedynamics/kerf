@@ -1506,13 +1506,12 @@ public static partial class Operations
         // An opening from another copy of the part would be in none of its solids, and the solid offset closed without a word
         if (Failures.Foreign(objectList.SelectMany(o => o.Faces()).Select(f => (Shape)f), openingList, "face", "to leave open") is { } foreign)
             throw foreign;
-        var newSolids = new List<Shape>();
-        foreach (var solid in solids)
+        var newSolids = Shape3DExtensions.Walled(solids, solid =>
         {
             var solidFaces = solid.Faces();
             var openingsInThisSolid = openingList.Where(f => solidFaces.Contains(f, ShapeComparer<Face>.Same)).ToList();
-            newSolids.Add(solid.Offset3D(openingsInThisSolid, amount, options.Tolerance, kind));
-        }
+            return solid.Offset3D(openingsInThisSolid, amount, options.Tolerance, kind);
+        });
 
         List<Shape> made = [.. newWires, .. newFaces, .. newSolids];
         var record = Recorded(objectList, made);

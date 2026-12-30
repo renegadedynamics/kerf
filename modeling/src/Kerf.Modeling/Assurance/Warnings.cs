@@ -458,6 +458,22 @@ internal static class WarningLog
             }
         }
 
+        /// <summary>Puts one warning in the place of all raised of a code; where there are none, does nothing.</summary>
+        internal void Replace(DiagnosticCode code, Func<Diagnostic> with)
+        {
+            lock (_raised)
+            {
+                int i = _raised.FindIndex(r => r.Code == code);
+                if (i < 0)
+                    return;
+                var one = with();
+                _met.RemoveWhere(r => r.Code == code);
+                _met.Add(one);
+                _raised[i] = one;
+                _raised.RemoveAll(r => r.Code == code && !ReferenceEquals(r, one));
+            }
+        }
+
         /// <summary>
         /// Adds a warning about what the step made, found as the step was ended: only its caller's to read, as no step is
         /// round it to take it.

@@ -226,6 +226,26 @@ public class HollowOpeningTests
         Assert.Contains(walls.Faces(), f => f.IsSame(made.TaggedFace("under").Value));
     }
 
+    // Two blocks apart, each with a pocket, open at both tops: four solids, and the warning counts them all, once
+    [Fact]
+    public void The_warning_of_several_solids_counts_those_of_every_solid_of_a_part()
+    {
+        var two = Pocketed(16, (18, 42)) + (Block(100, 0, 0, 160, 40, 40) - Block(118, 12, 24, 142, 28, 41));
+        Assert.Equal(2, two.Solids().Count);
+        Face[] tops = [Flat(two, 'z', 30, 1), Flat(two, 'z', 40, 1)];
+        // Walls and a cup of each: the cups are alike
+        double right = 28824 + (96000 - 54 * 34 * 37) + 6396;
+        Assert.Equal(right, Several(two, 3, JoinKind.Intersection, 4, tops).Volume, 1e-4);
+        var offset = Offset(two, -3, new ModelOffsetOptions { Openings = [.. tops], Join = JoinKind.Intersection });
+        Assert.Equal(right, offset.Value.Volume, 1e-4);
+        var said = Assert.Single(offset.Diagnostics, x => x.Code == OffsetDiagnostics.NotConnectedShell);
+        Assert.True(said.TryGetValue("solids", out double solids));
+        Assert.Equal(4, solids);
+        // One of the two in one piece: the other's two and it are three
+        var one = Pocketed(16, (18, 42)) + Block(100, 0, 0, 160, 40, 40);
+        Assert.Equal(28824 + 96000 - 54 * 34 * 37, Several(one, 3, JoinKind.Intersection, 3, Flat(one, 'z', 30, 1), Flat(one, 'z', 40, 1)).Volume, 1e-4);
+    }
+
     // Outwards no wall of several solids is made: the crest of the ridge is 0.5 beneath the opened rim, and its wall goes on past the rim's plane.
     // It was given cut off there, 39058.74 with mitred joins where 40072.77 is right
     [Theory]
