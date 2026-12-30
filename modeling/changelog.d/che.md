@@ -5,6 +5,8 @@
   edge's fill ran on in the same way. It now ends in the plane of the upright's side.
   Between two walls it stops at the one the edge runs into most squarely.
 - **New warning, `fillet.past-edge-end`:** where the chamfer still runs on past a wall its edge ends at, `Chamfer` says so.
+- **A chamfer wider than the side of the post its edge ends at goes on to the post's next side** (kernel decision 87808), as in
+  0.13.1. Where it is wider than the whole post it stops in the plane of the first side, and `fillet.past-edge-end` says so.
 - **Upgrade note: chamfers whose edge ends at a wall can come out smaller** (a slab with cut corners under an upright:
   32607.95 before, 32608.370 now). Chamfers that don't end at a wall are the same, and some that were refused now build.
   Fillets are not changed.
