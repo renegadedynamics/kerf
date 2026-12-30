@@ -567,7 +567,7 @@ internal static class ArgumentSweep
         {
             // One side leans in: the section is a trapezium, or a triangle once it reaches the far side
             var lean = Math.Tan(angle * Pi / 180) * 10;
-            Add($"Draft a box's side by {angle}°", () => V(Draft(box, side, foot, Deg(angle))), exists ? lean <= 10 ? 1000 - 50 * lean : 5000 / lean * 10 : null);
+            Add($"Draft a box's side by {angle}°", () => V(Draft(box, side, foot, Deg(angle))), exists ? lean <= 10 ? 1000 - 50 * lean : 5000 / lean : null);
         }
 
         var edge = box.Edges()[0];
