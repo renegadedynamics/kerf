@@ -159,6 +159,58 @@ public class FilletLoftRootTests
         Assert.DoesNotContain("try a smaller radius", made.Error.Message, StringComparison.OrdinalIgnoreCase);
     }
 
+    // A post or a hole lofted through a slab that leans, some with a groove, a rod, a ball or a block beside it: a corner filled with a patch was said to be
+    // that and to be mitred too, the one with a figure and the other with none
+    [Theory]
+    [InlineData(158)]
+    [InlineData(1335)]
+    [InlineData(1345)]
+    public void A_corner_filled_with_a_patch_is_said_once(int seed)
+    {
+        static Sketch Section((double X, double Y)[] at, double scale, double x, double y, double z) => (Sketch)(Placement.Translation(x, y, z)
+            * (Sketch)FillOutline(new Polyline([.. at.Append(at[0]).Select(p => new Point3D(p.X * scale, p.Y * scale, 0))])).Value);
+        (double tiltX, double tiltY, double radius) = seed switch
+        {
+            158 => (-0.9864322631556668, -14.890022656363445, 2.0485637608561533),
+            1335 => (-5.61249675024883, 4.824494657490632, 2.117262578062279),
+            _ => (1.306248355333807, 7.357545182741038, 0.3004687025985896),
+        };
+        Placement lean = Turned(tiltX, tiltY, 0);
+        Part slab = (Part)(lean * new Box(90, 90, 12)), body, part;
+        if (seed == 158)
+        {
+            (double, double)[] at = [(-8.62383262935273, -4.277398537507932), (8.62383262935273, -4.277398537507932), (2.9910725159529, 4.277398537507932)];
+            const double x = -8.555444161666298, y = -2.564172731975174;
+            body = Loft([Section(at, 1, 0, 0, -30), Section(at, 1, x / 2, y / 2, 0), Section(at, 1, x, y, 30)]).Value.Part;
+            part = (Part)(slab - body);
+        }
+        else if (seed == 1335)
+        {
+            (double, double)[] at = [(-10.215186704516032, -7.56250998403994), (10.215186704516032, -7.56250998403994), (10.215186704516032, 7.56250998403994), (-10.215186704516032, 7.56250998403994)];
+            body = Loft([Section(at, 1, 0, 0, 0), Section(at, 0.6412487096578109, 0, 2.9934297748810756, 40)]).Value.Part;
+            const double deep = 2.0801583691873393, thick = 1.0247164722647129, along = 1.9766005754734393;
+            const double groove = 10.215186704516032 + 4.1192448537886355 + deep, rod = 10.215186704516032 + 2.3708815342145417;
+            part = (Part)(slab + body - (Part)(lean * Placement.Translation(0, 0, 6) * Turned(0, 0, 137.97822428773074) * Placement.Translation(0, groove, 0) * new Box(100, 2 * deep, 4.457327426577605)));
+            part = (Part)(part + (Part)(lean * Placement.Translation(rod * Math.Cos(along), rod * Math.Sin(along), 0) * new Cylinder(thick, 40)));
+        }
+        else
+        {
+            (double, double)[] at = [(-8.47424663718522, -6.810471848496456), (8.47424663718522, -6.810471848496456), (-0.6800402652844975, 6.810471848496456)];
+            body = Loft([Section(at, 1, 0, 0, -30), Section(at, 1, 0, 0.3869554728208833, 30)]).Value.Part;
+            const double ball = 8.47424663718522 + 3.4559741465169815, block = 8.47424663718522 + 2.5881773010306883, one = 5.168421116046804, other = 3.9774488673999207, wide = 2.022873853809607;
+            part = (Part)(slab - body + (Part)(lean * Placement.Translation(ball * Math.Cos(one), ball * Math.Sin(one), 6) * new Sphere(1.1359022390730225)));
+            part = (Part)(part + (Part)(lean * Placement.Translation(block * Math.Cos(other), block * Math.Sin(other), 6) * Turned(0, 0, 74.20525879329315) * new Box(2 * wide, 2 * wide, 4.787305838329394)));
+        }
+        Vector3D up = new(Point3D.Origin, (lean * Placement.Translation(0, 0, 1)).Origin);
+        Edge[] root = [.. Root(part, slab, body).Where(e => new[] { 0.1, 0.5, 0.81 }.All(u => Math.Abs(new Vector3D(Point3D.Origin, e.PositionAt(u)).Dot(up) - 6) < 1e-5))];
+        Result<Part> made = Fillet(part, root, radius);
+        Assert.True(made.Value.IsValid);
+        Diagnostic[] said = [.. made.Diagnostics.Where(static d => d.Code == FilletDiagnostics.CornerPatched)];
+        Assert.True(said.Length >= 3);
+        Assert.Equal(said.Length, said.Select(static d => d.Shapes[0].As<Vertex>().Point).Distinct().Count());
+        Assert.All(said, static d => Assert.True(d.Message.Contains("the patch can fold slightly", StringComparison.Ordinal) != d.Message.Contains("are mitred there", StringComparison.Ordinal)));
+    }
+
     // The corner past a tenth is the reason, not one of those that would have been kept
     [Fact]
     public void The_reason_is_the_corner_that_is_too_far_off()

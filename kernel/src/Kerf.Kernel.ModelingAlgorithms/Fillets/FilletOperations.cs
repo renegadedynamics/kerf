@@ -476,6 +476,10 @@ public static class FilletOperations
                 $"The chamfer couldn't be built: {what} spent the whole of its work budget, {budget.Limit} steps ({ChamferMeet.MostSteps:N0} times ChamferOptions.WorkLimitScale, {options.WorkLimitScale:G6}), before it finished. Raise WorkLimitScale to let it go on, or try another length."))
             .WithValue("steps", budget.Steps).WithValue("work-limit", budget.Limit);
 
+    // What a fillet made again with patches up to 0.1 of the radius off is made with (decision 95903)
+    // Patches: Whether corners of both kinds are left to ChFi3d's patch as well, as in the try that was refused
+    private sealed record KeptPatches(bool Patches);
+
     extension<TShape>(TShape shape) where TShape : struct, IShape<TShape>
     {
         /// <summary>The shape with <paramref name="edges"/> rounded to <paramref name="radius"/>.</summary>
@@ -510,27 +514,52 @@ public static class FilletOperations
                 return FilletLimits.CurvatureFillet(solid, given, options, (part, specs, how) => part.Fillet(specs, how, null, cancellationToken), progress, cancellationToken);
             }
 
+            KeptPatches? nearPatches = null; // set where the last try was refused for nothing but patches near enough to be kept
             Result<ShapeWithHistory<Shape>> made = Framed();
             using Cancellation.Scope walked = Cancellation.Enter(Cancellation.Effective(cancellationToken));
             return options.CheckResult ? FilletLimits.SaysRunsOn(solid, [.. given.Select(static s => s.Edge)], made, "fillet") : made;
 
+            // Nothing builds it, in its place or near the origin, but for patches up to 0.1 of the radius off at corners of three edges: made once more
+            // with those kept, and said, where it was refused for them alone (decision 95903)
             Result<ShapeWithHistory<Shape>> Framed()
             {
                 // Far from the origin, worked on near it (decision 3602): 1e8 away a fillet of radius 0.5 failed that built at the origin
                 if (Kerf.Construction.LocalFrame.Shift(solid) is { } shift)
                 {
-                    return Near(shift, () => Here(solid, given));
+                    Result<ShapeWithHistory<Shape>> there = Near(shift, () => Here(solid, given), null);
+                    return there.IsFailure && outermost && nearPatches is { } kept ? Near(shift, () => Here(solid, given, keepsNear: kept), kept) : there;
+                }
+                if (!options.CheckResult || options.IsStep)
+                {
+                    return KeptHere(Here(solid, given), nearPatches);
                 }
                 // And from nearer than that, where it can't be built where it is (decision 95852)
-                return !options.CheckResult || options.IsStep ? Here(solid, given)
-                    : Kerf.Construction.LocalFrame.OrNear(solid, () => Here(solid, given), once => Near(once, null), FilletDiagnostics.WorkLimitReached);
+                KeptPatches? inPlace = null;
+                Vector3D? tried = null;
+                Result<ShapeWithHistory<Shape>> made = Kerf.Construction.LocalFrame.OrNear(solid, () =>
+                {
+                    Result<ShapeWithHistory<Shape>> first = Here(solid, given);
+                    inPlace = nearPatches;
+                    return first;
+                }, once =>
+                {
+                    tried = once;
+                    nearPatches = null;
+                    return Near(once, null, null);
+                }, FilletDiagnostics.WorkLimitReached);
+                // Near the origin only where that alone was refused for no more than those patches
+                return inPlace is null && made.IsFailure && outermost && tried is { } origin && nearPatches is { } lone
+                    && Near(origin, null, lone) is { IsSuccess: true } built ? built : KeptHere(made, inPlace);
             }
 
+            Result<ShapeWithHistory<Shape>> KeptHere(Result<ShapeWithHistory<Shape>> made, KeptPatches? kept) =>
+                made.IsFailure && outermost && kept is not null ? Here(solid, given, keepsNear: kept) : made;
+
             // inPlace: null where it has failed
-            Result<ShapeWithHistory<Shape>> Near(Vector3D shift, Func<Result<ShapeWithHistory<Shape>>>? inPlace) =>
+            Result<ShapeWithHistory<Shape>> Near(Vector3D shift, Func<Result<ShapeWithHistory<Shape>>>? inPlace, KeptPatches? keepsNear) =>
                     // Watched (decision 2797): the copy's fits, said where its result is taken, are this public member's to warn of
                     InexactFits.Watched(() => Kerf.Construction.LocalFrame.Run(solid, shift,
-                        (local, toLocal) => Here(local, [.. given.Select(s => s with { Edge = (Edge)toLocal(s.Edge) })]),
+                        (local, toLocal) => Here(local, [.. given.Select(s => s with { Edge = (Edge)toLocal(s.Edge) })], keepsNear: keepsNear),
                         inPlace ?? (static () => Result<ShapeWithHistory<Shape>>.Failure(Diagnostic.Error(FilletDiagnostics.Failed, "The fillet couldn't be built."))),
                         static error => Kerf.Construction.LocalFrame.AccuracyFailure(error, FilletDiagnostics.Failed, FilletDiagnostics.InterruptedByFault,
                             FilletDiagnostics.WalkingFailed, FilletDiagnostics.NoStartingSolution, FilletDiagnostics.ConnectionError,
@@ -542,11 +571,11 @@ public static class FilletOperations
 
             // The fillet worked out where the shape is, held to the features beside its edges (lane PIN; decision 86101)
             // asking: Whether this is a law scaled to fit, built to see that it does before it is said to (decision 81118)
-            Result<ShapeWithHistory<Shape>> Here(Shape solid, EdgeFillet[] given, bool asking = false)
+            Result<ShapeWithHistory<Shape>> Here(Shape solid, EdgeFillet[] given, bool asking = false, KeptPatches? keepsNear = null)
             {
                 // An arc whose round is past the cut it ends at, by the region the whole circle's takes (decision 95502)
-                bool arcs = false;
-                FilletLimits.Asked? region = asking || !options.CheckResult || options.IsStep || given.Any(static s => s.Varies) ? null : new FilletLimits.Asked(
+                bool arcs = keepsNear is not null; // looked for before that
+                FilletLimits.Asked? region = asking || keepsNear is not null || !options.CheckResult || options.IsStep || given.Any(static s => s.Varies) ? null : new FilletLimits.Asked(
                     [.. given.Select(static s => s.Edge)], new FilletLimits.RoundKind(solid, given, options), null, given.Max(static s => s.Largest), "fillet", FilletLimits.Judged.Constant,
                     (_, _, _) => Result<ShapeWithHistory<Shape>>.Failure(Failure),
                     outcome => EngineOperation.Run<Shape>(_ => outcome, Failure, progress, cancellationToken, "The fillet's result", shape => FilletChecks(solid, given, [], shape)));
@@ -560,14 +589,20 @@ public static class FilletOperations
                 }
 
                 // Built in turn for a corner of both kinds and then refused as a whole: left as ChFi3d makes it, with its warning (decision 95102)
-                Result<ShapeWithHistory<Shape>> made = Held(solid, given, asking, options.KeepsMixedPatches, arcs, false, out bool inTurn, out bool near);
-                if (inTurn && made.IsFailure)
+                Result<ShapeWithHistory<Shape>> made = Held(solid, given, asking, keepsNear is { } kept ? kept.Patches : options.KeepsMixedPatches, arcs, keepsNear is not null, out bool inTurn, out bool near);
+                bool patches = options.KeepsMixedPatches;
+                if (keepsNear is null && inTurn && made.IsFailure)
                 {
+                    patches = true;
                     made = Held(solid, given, asking, true, arcs, false, out _, out near);
                 }
                 using Cancellation.Scope heeded = Cancellation.Enter(Cancellation.Effective(cancellationToken));
                 made = made.IsSuccess || arcs || region is null ? made : FilletLimits.OrArcsCut(solid, region, made);
-                return near && made.IsFailure && outermost && !asking ? Held(solid, given, asking, inTurn || options.KeepsMixedPatches, arcs, true, out _, out _) : made;
+                if (!asking && keepsNear is null)
+                {
+                    nearPatches = near && made.IsFailure ? new KeptPatches(patches) : null;
+                }
+                return made;
             }
 
             Result<ShapeWithHistory<Shape>> Held(Shape solid, EdgeFillet[] given, bool asking, bool patches, bool arcsTried, bool keepsNear, out bool inTurn, out bool near)
@@ -906,7 +941,7 @@ public static class FilletOperations
                             outcome = outcome with { Warnings = [.. outcome.Warnings.IsDefault ? [] : outcome.Warnings, .. loose] };
                         }
 
-                        if (options.CheckResult && FilletLimits.MitredPivots(solid, specs, fillet.InternalBuilder().PatchedPivots) is { Length: > 0 } turned)
+                        if (options.CheckResult && FilletLimits.MitredPivots(solid, specs, fillet.InternalBuilder().PatchedPivots, outcome.Warnings) is { Length: > 0 } turned)
                         {
                             outcome = outcome with { Warnings = [.. outcome.Warnings.IsDefault ? [] : outcome.Warnings, .. turned] };
                         }

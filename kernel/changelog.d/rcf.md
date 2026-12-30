@@ -69,5 +69,6 @@
 - **Results change: a fillet whose corner of three edges can't be made exactly builds where its patch is within a tenth of the radius**
   (decision 95903), with the warning `fillet.corner-patched` saying how far off it is, as corners of four edges or more did. It was refused past a
   twentieth. The root of a lofted post on a slab tilted by 15 degrees now builds, as in 0.13.1, which said nothing. Where anything exact can be
-  built, it still is. A refusal for such a corner no longer advises a smaller radius where that can't help.
+  built, it still is. Such a patch can fold slightly near its tip, as in 0.13.1; the warning says so.
+  A refusal for such a corner no longer advises a smaller radius where that can't help.
 - **Fixed: a round's end that nothing closes is refused with its place** (decision 95904). It was `engine.program-error`, "the operation failed".
