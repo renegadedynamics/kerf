@@ -40,7 +40,8 @@ public static class FilletDiagnostics
     /// patch that isn't held to the radius (decision 87301): <c>fillet.corner-patched</c>, one for each such corner whose patch is more than a hundredth
     /// of the radius off what the rolling ball leaves, or stands where a mitre should (decision 87309). The message names the corner and says how far
     /// off it is; the values <c>off</c> and <c>radius</c> hold the figures, and the diagnostic's shapes are the corner's vertex, then the edges asked
-    /// that meet there. Also where two edges held as splines, as a loft's, meet round a re-entrant corner and are mitred, though the ball
+    /// that meet there. Also at a corner of three edges where the mitre of two rounds wasn't found (decision 95901).
+    /// Also where two edges held as splines, as a loft's, meet round a re-entrant corner and are mitred, though the ball
     /// would turn on the corner (decision 87311): that one has no <c>off</c>. And at a corner of any number of edges where rounds meet of which one
     /// or more changes its radius, and the patch's edges are more than a hundredth of the radius off the faces beside them (decision 81123).
     /// And, for a fillet or a chamfer, at a corner where convex and concave edges of those asked end together, another sharp edge isn't among

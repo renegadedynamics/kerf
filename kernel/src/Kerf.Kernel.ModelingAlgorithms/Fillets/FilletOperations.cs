@@ -1067,6 +1067,11 @@ public static class FilletOperations
                     {
                         faulty = [pivot, .. faulty];
                     }
+                    // What failed at a corner says where (decision 95902)
+                    if (wrongCorners.IsEmpty && PatchedCorners.Unbuilt(fillet.InternalBuilder(), [.. specs.Select(static s => (s.Edge, s.Largest))], "fillet", "radius") is { IsEmpty: false } unbuilt)
+                    {
+                        faulty = faulty is [{ Shapes.Length: 0 }] ? unbuilt : [.. unbuilt, .. faulty];
+                    }
                     faulty = wrongCorners.IsEmpty ? faulty : faulty is [{ Shapes.Length: 0 }] ? wrongCorners : [.. wrongCorners, .. faulty];
                     if (fit is { } known && FilletLimits.TooLarge(known, specs) is { } tooLarge)
                     {
@@ -1079,7 +1084,8 @@ public static class FilletOperations
                     }
 
                     // The reason, where it's known: an edge that ends on a seam (OCCT #26655), which couldn't be moved or the result proved (unit 15T4)
-                    if (wrongCorners.IsEmpty && faulty[0].Code == FilletDiagnostics.Failed && FilletLimits.EndsOnSeam(solid, [.. specs.Select(static s => s.Edge)]))
+                    if (wrongCorners.IsEmpty && faulty[0].Code == FilletDiagnostics.Failed
+                        && FilletLimits.EndsOnSeam(solid, [.. specs.Select(static s => s.Edge)], faulty[0].Shapes.Length > 0 && faulty[0].Shapes[0].Type == ShapeKind.Vertex ? [.. faulty.Select(static d => d.Shapes.FirstOrDefault())] : null))
                     {
                         faulty = [Diagnostic.Error(FilletDiagnostics.Failed, OnSeam), .. faulty];
                     }
@@ -2920,7 +2926,7 @@ public static class FilletOperations
         }
         var history = made.History is { } from ? new History(from) : new History();
         history.Merge(split.History, keepsMakers: true);
-        Result<ShapeWithHistory<Shape>> repaired = EngineOperation.Run<Shape>(_ => new EngineOutcome(true, () => split.Shape, history), Failure,
+        Result<ShapeWithHistory<Shape>> repaired = EngineOperation.Run<Shape>(_ => new EngineOutcome(true, () => split.Shape, history, Warnings: made.Warnings), Failure,
                                                                    progress, cancellationToken, "The fillet's result", check);
         if (!repaired.IsSuccess)
         {
@@ -3044,6 +3050,11 @@ public static class FilletOperations
     // Which edges a chamfer failed on, as a fillet says, and why, where it knows (#1632); otherwise all it was given
     private static Diagnostic ChamferFailure(MakeChamfer chamfer, EdgeChamfer[] specs)
     {
+        if (chamfer.FaultyContourCount == 0
+            && PatchedCorners.Unbuilt(chamfer.InternalBuilder(), [.. specs.Select(static s => (s.Edge, Math.Max(s.Distance, s.SecondDistance ?? 0.0)))], "chamfer", "length") is [var corner, ..])
+        {
+            return corner; // where it is, as a fillet says (decision 95902)
+        }
         Diagnostic failure = Faulty(chamfer, chamfer.FaultyContourCount, chamfer.FaultyContour, chamfer.StripeStatus, specs.Length, "chamfer")[0];
         return failure.Shapes.IsDefaultOrEmpty ? failure.WithShapes(specs.Select(static s => (Shape)s.Edge)) : failure;
     }
@@ -3080,7 +3091,7 @@ public static class FilletOperations
         }
         if (first is null)
         {
-            return [Diagnostic.Error(FilletDiagnostics.Failed, $"The {what} couldn't be built on {edgeCount} edge(s).")];
+            return [Diagnostic.Error(FilletDiagnostics.Failed, $"The {what} couldn't be built on {edgeCount} edge(s): it was made along them and at their ends, but the part's faces couldn't be cut and joined to it.")];
         }
         return [(first with { Message = $"{first.Message} It failed on {edges.Count} edge(s)." }).WithShapes(edges), .. contours];
     }
