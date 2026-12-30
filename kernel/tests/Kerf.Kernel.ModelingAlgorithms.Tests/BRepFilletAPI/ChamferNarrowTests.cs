@@ -1014,7 +1014,7 @@ public class ChamferNarrowTests
     // slot 8 long and 2 wide, 1 from the riser. What is added: the section, less where the opening is
     [Theory]
     [InlineData(8, 8, false, 2)]
-    [InlineData(4, 10, false, 3.5)]
+    [InlineData(8, 8, false, 3.5)]
     [InlineData(10, 3, false, 2.5)]
     [InlineData(8, 8, true, 2)]
     [InlineData(10, 3, true, 2.5)]
@@ -1022,7 +1022,7 @@ public class ChamferNarrowTests
     {
         Shape step = Block(0, 0, 0, 60, 30, 6).Fuse(Block(0, land, 0, 60, 30, 6 + riser)).Value.Shape;
         Shape part = step.Cut(slot ? Block(52, land - 3, -1, 61, land - 1, 60) : Bore(60.4, land - 2.75, 1.5)).Value.Shape;
-        double Across(double t) => slot ? (t is > 1 and < 3 ? 52 : 60) : Math.Abs(t - 2.75) < 1.5 ? 60.4 - Math.Sqrt((1.5 * 1.5) - ((t - 2.75) * (t - 2.75))) : 60;
+        double Across(double t) => slot ? (t is > 1 and < 3 ? 52 : 60) : Math.Abs(t - 2.75) < 1.5 ? Math.Min(60, 60.4 - Math.Sqrt((1.5 * 1.5) - ((t - 2.75) * (t - 2.75)))) : 60;
         Result<ShapeWithHistory<Shape>> made = part.Chamfer([Near(part, 26, land, 6)], length);
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.True(new Kerf.Engine.Healing.Checks.Analyzer(made.Value.Shape).IsValid());

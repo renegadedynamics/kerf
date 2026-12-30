@@ -1492,7 +1492,7 @@ public static class FilletOperations
             // In a step, only where it was built and runs on past its edge's end: the region stops it at the wall there (decisions 89606 and 95105)
             Result<ShapeWithHistory<Shape>> result = otherwise is not { } asked ? held : !options.IsStep ? ByRegion(asked)
                 : asked.IsSuccess && Region(given) is { IsSuccess: true } stopped ? stopped : asked;
-            return Kept(RunsOn(Opened(room is null ? Narrowed(result) : Past(result, room))));
+            return Kept(RunsOn(Opened(Narrowed(room is null ? result : Past(result, room)))));
 
             // Over an opening at an edge's end, never without what the edge ends at: each face beside it can be off for less than half, and the two together leave nothing there
             Result<ShapeWithHistory<Shape>> Kept(Result<ShapeWithHistory<Shape>> made) =>
