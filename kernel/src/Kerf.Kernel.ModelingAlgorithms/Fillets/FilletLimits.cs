@@ -715,6 +715,7 @@ internal static partial class FilletLimits
                                           FacesChanged? changed = null)
     {
         double before, after, areaBefore, areaAfter;
+        Edge[] edges = [.. made.Select(static m => m.Source).Where(static m => m.Type == ShapeKind.Edge).Select(static m => ShapeCasts.Edge(m))];
         if (changed is { } lists)
         {
             Shape kept = Faces(lists.Kept), gone = Faces(lists.Gone), added = Faces(lists.Added);
@@ -734,9 +735,12 @@ internal static partial class FilletLimits
         double slack = ownSize ? Tolerance * (areaChange is null ? Math.Max(area, areaAfter) : area) : 0;
         double perimeter = ownSize ? 10 * Tolerance * Math.Sqrt(area) : 0;
         if (Math.Abs(after - volume) > Allowed(volume, ownSize) + slack || (areaChange is not null && Math.Abs(areaAfter - area) > Allowed(area, ownSize) + perimeter)
-            || Validity.Problem(solid, "The fillet") is not null || KeptTwice(shape, solid, made.Select(static m => m.Source).Where(static m => m.Type == ShapeKind.Edge).Select(static m => ShapeCasts.Edge(m))) is not null)
+            || Validity.Problem(solid, "The fillet") is not null || KeptTwice(shape, solid, edges) is not null
+            || (areaChange is null && (volumeChange == 0 || LeftSharp(shape, solid, made.Where(static m => m.Source.Type == ShapeKind.Edge)
+                .Select(static m => (ShapeCasts.Edge(m.Source), double.PositiveInfinity, (Func<Face, bool>?)m.IsNew))) is not null)))
         {
-            // The last is what the check of the volume can't see: rounds that overlap, each kept whole, add up to just what it asks (decision 87102)
+            // What the check of the volume can't see: rounds that overlap, each kept whole, add up to just what it asks (decision 87102). And where
+            // the change is what a Boolean says was taken, not a formula's, one that misses it twice agrees with itself (decision 95851)
             return null;
         }
 
