@@ -193,4 +193,51 @@ public class FacesThroughReferenceRowsTests
         Assert.True(made.Value.Shape.Bounds(optimal: true).Value.Maximum.Z < 10 + 1e-6, "the result stands above the block's top");
         Assert.Equal(anew, Volume(made.Value.Shape), 6);
     }
+
+    // A block whose side leans in 8 degrees going up (through x = 20 at z = 0, so at x = 18.59 at the top), and a pocket in its top 4 wide and 4
+    // deep that was cut from x = 12 as far as x = 19.5. The side is nearer than that at the pocket's depth, so the pocket breaks out through it:
+    // the solid shows a slot open to the side, and nothing of an end wall at 19.5. Moved out by 1, the side is carried on with the slot's floor and
+    // walls running out through it, as the solid shows them. A part built anew from the primitives would close the slot at 19.5 with a wall the
+    // solid never had, and hold 6.168 more: 4 wide, over z from 6 to 10, from 19.5 to the moved side at 20 + 1 / cos 8 - z tan 8
+    // (row 528 of the lane's second outward probe: 24479.7285 for the primitives' 24485.8965; 0.13.1 refuses).
+    [Fact]
+    public void A_pocket_that_breaks_out_through_a_leaning_side_is_a_slot_and_goes_on_through_the_side_moved_out()
+    {
+        double lean = 8 * Math.PI / 180;
+        Shape Leaning(double by) => Box(-20, -15, -10, 60, 15, 10).Cut(Beyond(new Point3D(20 + by / Math.Cos(lean), 0, 0), new Vector3D(Math.Cos(lean), 0, Math.Sin(lean)))).Value.Shape;
+        Shape part = One(Leaning(0).Cut(Box(12, -2, 6, 19.5, 2, 15)).Value.Shape);
+        Face[] side = At(part, p => Math.Cos(lean) * (p.X - 20) + Math.Sin(lean) * p.Z);
+        Assert.Single(side);
+        Result<ShapeWithHistory<Shape>> made = part.OffsetFaces(side, 1);
+        Assert.True(made.IsSuccess, made.IsFailure ? made.Error!.Message : "");
+        Assert.True(made.Value.Shape.Validate().IsValid);
+        double open = Volume(Leaning(1).Cut(Box(12, -2, 6, 60, 2, 15)).Value.Shape), closed = Volume(Leaning(1).Cut(Box(12, -2, 6, 19.5, 2, 15)).Value.Shape);
+        Assert.Equal(24479.72853, open, 3);
+        Assert.Equal(4 * (4 * (0.5 + 1 / Math.Cos(lean)) - 32 * Math.Tan(lean)), closed - open, 6);
+        Assert.Equal(open, Volume(made.Value.Shape), 6);
+    }
+
+    // A block with a round side, 30 in radius about the upright line through x = -10, y = 0, and a slot in its top. The upright chamfer
+    // x - y = 32 that its corner at y = -15 was to have doesn't touch it: x - y is 30.98 at most there. So the solid is the one without the
+    // chamfer, and the round side moved out by 1 is that solid's side moved out, though x - y then reaches 32.13 and the chamfer's plane would
+    // cut the new corner. A part built anew from the primitives would have that corner cut, 0.3703 less; nothing of the solid tells of it
+    // (row 1920 of the lane's second outward probe: 23697.2125 for the primitives' 23696.8422; 0.13.1 refuses).
+    [Fact]
+    public void A_chamfer_that_never_touched_a_round_side_isnt_cut_into_it_when_the_side_is_moved_out()
+    {
+        Shape slot = Box(10, -12, 6, 60, -8, 15), chamfer = Beyond(new Point3D(17, -15, 0), new Vector3D(1, -1, 0));
+        Shape Round(double by) => BooleanOperations.Intersect([Box(-20, -15, -10, 60, 15, 10)],
+            [Solid.Cylinder(30 + by, 24, new Frame3D(new Point3D(-10, 0, -12), Direction3D.UnitZ)).Value.Shape]).Value.Shape.Cut(slot).Value.Shape;
+        Shape part = One(Round(0).Cut(chamfer).Value.Shape);
+        Assert.Equal(Volume(Round(0)), Volume(part), 6);
+        Face[] side = [.. part.AllFaces().Where(static f => !(f.TryGetSurface(out Surface? own) && own is PlaneSurface))];
+        Assert.Single(side);
+        Result<ShapeWithHistory<Shape>> made = part.OffsetFaces(side, 1);
+        Assert.True(made.IsSuccess, made.IsFailure ? made.Error!.Message : "");
+        Assert.True(made.Value.Shape.Validate().IsValid);
+        double whole = Volume(Round(1));
+        Assert.Equal(23697.21, whole, 2);
+        Assert.Equal(0.37, whole - Volume(Round(1).Cut(chamfer).Value.Shape), 2);
+        Assert.Equal(whole, Volume(made.Value.Shape), 6);
+    }
 }

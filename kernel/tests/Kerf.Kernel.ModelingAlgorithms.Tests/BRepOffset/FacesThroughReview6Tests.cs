@@ -217,31 +217,90 @@ public class FacesThroughReview6Tests
         Assert.True(Assert.Single(said.Shapes).IsSame(side.MinBy(static f => f.IntegrateArea().Value)));
     }
 
-    // The sweeps' near 346.3 and near nb 251.3, to three figures, both refused by 0.13.1: a drum that narrows upwards with a slot down its side and its rim cut
-    // off aslant beside the slot, the side drafted out, where the slot's wall was carried on over the slant (36 too much of 14695.8); and one with a hole, a
-    // pocket at the top and a post, the side moved out, where the pocket's back was carried on past the pocket's end (2.24 of 8692.6). Neither may come
-    // back with nothing said but as the part built anew
+    // Five parts whose tapered round side is moved or drafted out, to two or three figures, all refused by 0.13.1: the sweeps' near 346.3 (a slot down the side, and
+    // the rim cut off aslant beside it: the slot's wall was carried on over the slant, 36 too much of 14695.8), near nb 77.1 (a pocket's walls and a
+    // slot), 251.2 and 251.3 (a pocket at the top, its back carried on past the pocket's end) and a pocket with a hole that breaks into it. None may come
+    // back as anything but the part built anew
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void A_slots_wall_isnt_carried_on_over_what_ends_it(bool slant)
+    [InlineData("near 346.3")]
+    [InlineData("near nb 77.1")]
+    [InlineData("near nb 251.2")]
+    [InlineData("near nb 251.3")]
+    [InlineData("mate 58")]
+    public void What_ends_a_slots_wall_isnt_run_over(string row)
     {
-        double r = slant ? 18.719 : 12.448, lean = slant ? 0.396 : 0.094, half = slant ? 5.719 : 7.221;
+        (double r, double lean, double half, double turn, double by) = row switch
+        {
+            "near 346.3" => (18.719, 0.396, 5.719, 4.218, 0.0),
+            "near nb 77.1" => (14.051, 0.083, 9.593, -1.256, 0.0),
+            "near nb 251.2" => (12.448, 0.094, 7.221, -2.572, 0.0),
+            "near nb 251.3" => (12.448, 0.094, 7.221, 0.0, 1.363),
+            _ => (14.0, 0.103, 10.0, 0.0, 0.491),
+        };
         Shape Part(double low, double high)
         {
             Shape drum = Cone(low, high, -half, half);
-            return One(slant
-                ? Cut(Cut(drum, Box(14.633, -9.910, -35, 60, -1.819, 35)), Cylinder(200, 200, new Point3D(22.883 / 2, 0, 22.883 / 2), new Direction3D(1, 0, 1)))
-                : Cut(Cut(drum, Cylinder(1.089, 120, new Point3D(9.985, -2.876, -60), Direction3D.UnitZ)), Box(11.164, -4.999, 5.026, 11.810, -0.170, 60))
-                    .Fuse(Cylinder(2.586, 17.504, new Point3D(0, 0.694, 2.875), Direction3D.UnitX)).Value.Shape);
+            return One(row switch
+            {
+                "near 346.3" => Cut(Cut(drum, Box(14.633, -9.910, -35, 60, -1.819, 35)), Cylinder(200, 200, new Point3D(22.883 / 2, 0, 22.883 / 2), new Direction3D(1, 0, 1))),
+                "near nb 77.1" => Cut(Cut(Cut(drum, Box(12.844, -1.904, -60, 44, 2.368, 60)), Cylinder(2.137, 57, new Point3D(10.285, 6.280, 3.005), Direction3D.UnitZ)),
+                                      Box(11.885, 6.583, -4.839, 13.402, 8.511, 60)),
+                "mate 58" => Cut(Cut(drum, Box(12.71, 0.63, -7.84, 60, 5.66, -1.02)), Cylinder(2.32, 47, new Point3D(13.22, 5.51, -2.57), Direction3D.UnitX)),
+                _ => Cut(Cut(drum, Cylinder(1.089, 120, new Point3D(9.985, -2.876, -60), Direction3D.UnitZ)), Box(11.164, -4.999, 5.026, 11.810, -0.170, 60))
+                    .Fuse(Cylinder(2.586, 17.504, new Point3D(0, 0.694, 2.875), Direction3D.UnitX)).Value.Shape,
+            });
         }
-        Shape part = Part(r + lean * half, r - lean * half);
+        double foot = r + lean * half, head = r - lean * half, wider = by * Math.Sqrt(1 + lean * lean);
+        Shape part = Part(foot, head);
         // (a cone, or a trimmed one)
         Face[] side = [.. part.AllFaces().Where(static f => f.TryGetSurface(out Surface? own) && own is not (PlaneSurface or CylindricalSurface))];
         Assert.Single(side);
-        double low = r + lean * half, by = 1.363 * Math.Sqrt(1 + lean * lean);
-        Result<ShapeWithHistory<Shape>> made = slant ? Drafted(part, side, 4.218, -half) : part.OffsetFaces(side, 1.363);
-        double anew = Volume(slant ? Part(low, low - 2 * half * Math.Tan(4.218 * Math.PI / 180)) : Part(low + by, low - 2 * lean * half + by));
+        Result<ShapeWithHistory<Shape>> made = by == 0 ? Drafted(part, side, turn, -half) : part.OffsetFaces(side, by);
+        double anew = Volume(by == 0 ? Part(foot, foot - 2 * half * Math.Tan(turn * Math.PI / 180)) : Part(foot + wider, head + wider));
         Assert.True(made.IsFailure || Math.Abs(Volume(made.Value.Shape) - anew) < 1e-3, made.IsFailure ? "" : $"made {Volume(made.Value.Shape)} for {anew}");
+    }
+
+    private const string MarkedRemoved = "Known fault for 0.15.0, older than these moves: History.Merge marks a face removed once all it generated is gone, though the face has an image";
+
+    // A side of a box with its uprights rounded, moved as the sharp box's side with the rounds put back after: in past a ball and an end cut off aslant
+    // (the sweeps' near 200.7), out past a boss with a pocket in it (561.4), and out with nothing in its way, as 0.13.1 makes it. The side is in the
+    // result, moved, but the history of the first two gives it there and marks it removed as well: taking the rounds off merges histories, and the merge
+    // marks a face removed where everything it generated is gone, whatever became of the face
+    [Theory]
+    [InlineData("in past an end cut off aslant", 16.804, -8.304, Skip = MarkedRemoved)]
+    [InlineData("out past a boss", -12.760, 2.392, Skip = MarkedRemoved)]
+    [InlineData("with nothing in its way", -12.760, 2.392)]
+    public void A_moved_face_that_is_in_the_result_isnt_marked_removed(string row, double at, double by)
+    {
+        Shape Rounded(double x0, double x1, double y, double z, double r)
+        {
+            Shape box = Box(x0, -y, -z, x1, y, z);
+            return box.Fillet([.. box.AllEdges().Where(static e => e.AllVertices() is [var one, var two] && Math.Abs(one.Point.Z - two.Point.Z) > 1)], r).Value.Shape;
+        }
+        Shape Part(double out1) => One(row switch
+        {
+            "in past an end cut off aslant" => Cut(Cut(Rounded(-16.804, 16.804 + out1, 17.669, 5.405, 3.769), Solid.Sphere(0.756, new Frame3D(new Point3D(-8.781, 1.273, 0.384), Direction3D.UnitZ)).Value.Shape),
+                                                   Beyond(new Point3D(19.857 / 2, 0, 19.857 / 2), new Vector3D(1, 0, 1)))
+                .Fuse(Cylinder(3.592, 13.078, new Point3D(-13.435, 4.242, -4.905), Direction3D.UnitZ)).Value.Shape,
+            "out past a boss" => Cut(Rounded(-12.760 - out1, 12.760, 16.910, 7.413, 3.728).Fuse(Box(-11.308, 1.462, 0, -7.910, 7.592, 13.501)).Value.Shape,
+                                     Cylinder(3.556, 34.658, new Point3D(-9.412, 1.822, 2.755), Direction3D.UnitZ)),
+            _ => Rounded(-12.760 - out1, 12.760, 16.910, 7.413, 3.728),
+        });
+        Shape part = Part(0);
+        // (a sliver of the pocket's floor has both its corners in the side)
+        Face side = On<PlaneSurface>(part).Where(f => f.AllVertices().All(v => Math.Abs(v.Point.X - at) < 1e-6)).MaxBy(static f => f.IntegrateArea().Value);
+        Result<ShapeWithHistory<Shape>> made = part.OffsetFaces([side], by);
+        Assert.True(made.IsSuccess, made.IsFailure ? made.Error!.Message : "");
+        Assert.Equal(Volume(Part(by)), Volume(made.Value.Shape), 5);
+        Assert.NotEmpty(made.Value.History.Modified(side));
+        Assert.DoesNotContain(part.AllFaces(), f => made.Value.History.IsRemoved(f) && made.Value.History.Modified(f).Any());
+    }
+
+    // What lies past a plane
+    private static Shape Beyond(Point3D at, Vector3D normal)
+    {
+        Frame3D frame = new(at, new Direction3D(normal));
+        Point3D corner = at - new Vector3D(frame.XDirection) * 150 - new Vector3D(frame.YDirection) * 150;
+        return Solid.Box(300, 300, 200, new Frame3D(corner, frame.ZDirection, frame.XDirection)).Value.Shape;
     }
 }
