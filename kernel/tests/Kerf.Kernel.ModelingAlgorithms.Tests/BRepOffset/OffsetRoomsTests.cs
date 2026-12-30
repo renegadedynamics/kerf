@@ -305,6 +305,21 @@ public class OffsetRoomsTests
         static Shape Rod(double r, double from, double to) => Solid.Cylinder(r, to - from, new Frame3D(new Point3D(20, 20, from), Direction3D.UnitZ, Direction3D.UnitX)).Value.Shape;
     }
 
+    // A slot with two undercuts, the side of the upper one opened: the wall of the lip between them and that of the slot's mouth reach a little beneath the
+    // opening's plane by a way through the solid, and are right there. The strip's check mustn't take them for one
+    [Fact]
+    public void A_wall_that_reaches_beneath_an_opening_through_the_solid_is_no_strip()
+    {
+        Shape part = Box(-22.75, -19.5, 0, 22.75, 19.5, 22);
+        foreach ((double half, double from, double to) in new[] { (3.5, 19.5, 23.0), (6.5, 15, 19.5), (4, 12.5, 15), (6, 9.5, 12.5) })
+        {
+            part = part.Cut(Box(-half, -20, from, half, 20, to)).Value.Shape;
+        }
+        Result<ShapeWithHistory<Shape>> made = One(part).AsShape().ThickSolid([At(part, 6.5, 0, 17.25)], -6.8, With(JoinKind.Arc));
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Equal(32533.5216, made.Value.Shape.IntegrateVolumeOrThrow(), 1e-3);
+    }
+
     // As high or as deep as the wall there is no strip, and the pocket's floor is hollowed open: 40 x 30 x 20 less the pocket, less a room 34 x 24 x 14
     [Fact]
     public void A_pocket_as_deep_as_the_wall_is_hollowed_with_its_floor_open()

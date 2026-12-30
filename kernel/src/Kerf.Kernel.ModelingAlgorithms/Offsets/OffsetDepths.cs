@@ -253,7 +253,7 @@ internal static class OffsetDepths
                     || (Array.Exists(ending, e => e.IsSame(face))
                         ? face.AllEdges().Any(e => !e.IsDegenerate && e.AsShape().Distance(ShapeFactory.VertexAt(p)).TryGetValue(out DistanceResult? to) && !to.Solutions.IsDefaultOrEmpty
                             && to.Value < asked && Above(to.Solutions[0].PointOnA) < -close)
-                        : above <= close || !Open(p + (from - p) * (2 * depth / (above + depth))));
+                        : above <= close || !Array.Exists([0.25, 0.5, 0.75], share => Open(p + (from - p) * share)));
             }
         }
         return null;
