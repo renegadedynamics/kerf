@@ -75,3 +75,6 @@
 - **Both refuse a side moved in behind a round bar along it** where another face cuts the bar's side off before it comes round to the wall
   (decision 88309): a foot of what the face passes would stay under the bar.
 - **A shaft with a five-sided pocket in its side is drafted wider and moved out again** (decision 88309): it was refused, where 0.13.1 makes it.
+- **`OffsetFaces` and `Draft` refuse a side with a pocket that opens into a groove or another pocket beside it, where one comes out past the
+  other's far wall in what the side adds** (decision 88309): the pocket was ended at the groove and the part past it filled, or a wedge past
+  its own wall was cut out there, and nothing was said. 0.13.1 refused most of these. To be made right in 0.15.0.

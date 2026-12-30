@@ -1150,4 +1150,96 @@ public class FacesThroughReview6Tests
         Result<ShapeWithHistory<Shape>> made = part.OffsetFaces(side, 8);
         Assert.True(made.IsFailure || Math.Abs(Volume(made.Value.Shape) - 19207.86732) < 1e-3, made.IsSuccess ? $"{Volume(made.Value.Shape):F5}" : "");
     }
+
+    // A shaft with a five-sided pocket that opens into a ring groove, the shaft's side moved out: the pocket was ended at the groove, and where it comes out past the groove's
+    // far wall in what the side adds, that was filled (119.0 of 35,905.4 and 105.3 of 35,879.7 too much); or a wedge past the pocket's own wall was cut out there (0.5 of
+    // 41,391.6 too little). Each valid and with nothing said; 0.13.1 refuses all three, and so does this. The volumes are of the solid made anew from the surfaces moved
+    [Fact]
+    public void A_pocket_that_comes_out_past_a_ring_groove_isnt_filled() => PocketedAndGrooved(
+        [
+            new(0.20330651651072007, -0.7762056146738869, -0.5968008914981694),
+            new(-0.08925862708208891, -0.9494114617106388, 0.3010826694844601),
+            new(0.31343805529925983, -0.763999235901645, 0.5639696383954731),
+            new(0.9299350418974096, -0.2251377185076297, 0.29074701297939826),
+            new(0.883782986641175, -0.2159106610097564, -0.4151026607791555),
+        ], [-16.602685368867895, -15.79766146627501, -14.357027327082621, -9.175351965853785, -10.36568008440075],
+        (3.8653974662839423, 0.18238345961197444), (6.395961608922091, -0.31418546816063364), 4.807096362024125, 0.1451207110169906, 23032.6312, 4.957034355847647, 35905.409973);
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_pocket_in_a_straight_shaft_that_comes_out_past_a_ring_groove_isnt_filled(bool mirrored) => PocketedAndGrooved(
+        [
+            new(0.35616832370226414, 0.722150458794636, -0.5929948060934562),
+            new(0.6893874392708841, 0.6524360404018935, 0.3147573220121049),
+            new(0.2900805488571257, 0.7757673324133979, 0.5603912215006133),
+            new(-0.5335131244801088, 0.8008453752605041, 0.27204858193222453),
+            new(-0.4628088677811742, 0.7940063159325033, -0.3941597673055961),
+        ], [-16.190566093738013, -15.93463874327716, -14.85242731021399, -8.562506350076951, -10.333029098051982],
+        (2.163905063254715, 0.009181315549268154), (4.397540126180994, -0.49563914793340447), 1.5127506947669902, 0, 24651.9809, 4.369803520650512, 35879.747049, mirrored);
+
+    [Fact]
+    public void What_a_shaft_gains_past_a_pockets_wall_beyond_a_ring_groove_isnt_cut_out() => PocketedAndGrooved(
+        [
+            new(-0.3767541601336696, 0.8997487600009768, 0.2202463886166532),
+            new(-0.4002997263594526, -0.10439664678290539, 0.9104182935426072),
+            new(0.6704577277087564, -0.43166011925210973, 0.6034533758318577),
+            new(-0.18274628631047563, -0.8017828073559414, -0.5689886858876501),
+            new(-0.4430193610716044, 0.3201411087016069, -0.8374028398775666),
+        ], [2.1929544978699926, -7.545684295956421, 9.836192590051274, -10.003169502806744, -4.016042936870055],
+        (-2.679854887155748, -0.16093538476197766), (0.39920221124738564, -0.10036110091039963), 1.1729734261394356, 0, 24697.1116, 6.8270083276680715, 41391.642979);
+
+    // Ordinary parts in which a hollow's walls, carried on, come out somewhere it never gets to: an oil hole from one side of a tube into its bore, out of the tube's far
+    // side; a blind hole that leans down out of a pocket's wall, back through the pocket and out of the top. Each is made, as the move alone gives it (never merged otherwise)
+    [Theory]
+    [InlineData(1, 0, 0.5)]
+    [InlineData(2, 0.2, 2)]
+    [InlineData(4, 0, 5)]
+    public void A_tube_with_an_oil_hole_from_one_side_is_made_thicker(double r, double lean, double by)
+    {
+        Shape Tube(double outside) => Cut(Cut(Cylinder(outside, 40, Point3D.Origin, Direction3D.UnitZ), Cylinder(10, 40, Point3D.Origin, Direction3D.UnitZ)), Cylinder(r, 60, new Point3D(0, 0, 17), new Direction3D(1, 0, lean)));
+        Shape part = Tube(20);
+        Result<ShapeWithHistory<Shape>> made = part.OffsetFaces([.. On<CylindricalSurface>(part).Where(static f => f.AllVertices().Any(static v => Math.Abs(v.Point.Z) < 1e-6 && Math.Abs(v.Point.X * v.Point.X + v.Point.Y * v.Point.Y - 400) < 1e-3))], by);
+        Assert.True(made.IsSuccess, made.IsFailure ? made.Error!.Message : "");
+        Assert.Equal(Volume(Tube(20 + by)), Volume(made.Value.Shape), 3);
+    }
+
+    [Theory]
+    [InlineData(1, 0.5)]
+    [InlineData(1, 5)]
+    [InlineData(2, 2)]
+    public void A_block_with_a_blind_hole_out_of_a_pockets_wall_is_made_higher(double r, double by)
+    {
+        Shape Block(double top) => Cut(Cut(Box(-40, -20, -30, 40, 20, top), Box(-8, -8, -12, 8, 8, 60)), Cylinder(r, 30, new Point3D(0, 0, -6), new Direction3D(1, 0, -0.3)));
+        Shape part = Block(0);
+        Result<ShapeWithHistory<Shape>> made = part.OffsetFaces([.. On<PlaneSurface>(part).Where(static f => f.AllVertices().All(static v => Math.Abs(v.Point.Z) < 1e-6))], by);
+        Assert.True(made.IsSuccess, made.IsFailure ? made.Error!.Message : "");
+        Assert.Equal(Volume(Block(by)), Volume(made.Value.Shape), 3);
+    }
+
+    private static void PocketedAndGrooved(Vector3D[] ways, double[] at, (double Z, double Slope) low, (double Z, double Slope) high, double deep, double slope, double before, double by, double right, bool mirrored = false)
+    {
+        double Radius(double z) => 20 + slope * z;
+        double floor = Math.Min(Radius(low.Z), Radius(high.Z)) - deep, outer = 22;
+        static double Wall((double Z, double Slope) wall, double from, double r) => wall.Z + wall.Slope * (r - from);
+        Point3D[] ring = [.. new (double R, bool Top)[] { (floor, false), (outer, false), (outer, true), (floor, true) }
+            .Select(c => new Point3D(c.R, 0, c.Top ? Wall(high, Radius(high.Z), c.R) : Wall(low, Radius(low.Z), c.R)))];
+        Shape groove = Face.FromWire(Wire.Polygon(ring, closed: true).Value).Value.Revolve(new Axis3D(Point3D.Origin, Direction3D.UnitZ)).Value.Shape;
+        if (mirrored)
+        {
+            ways = [.. ways.Select(static w => new Vector3D(-w.X, w.Y, w.Z))];
+        }
+        Shape pocket = Box(-60, -60, -60, 60, 60, 60);
+        for (int i = 0; i < ways.Length; i++)
+        {
+            pocket = Cut(pocket, Beyond(new Point3D(0, 0, 0) + ways[i] * at[i], ways[i]));
+        }
+        Shape shaft = slope == 0 ? Cylinder(20, 20, new Point3D(0, 0, -10), Direction3D.UnitZ) : Cone(Radius(-10), Radius(10), -10, 10);
+        Shape part = One(Cut(Cut(shaft, pocket), groove));
+        Assert.Equal(before, Volume(part), 1e-3);
+        Face[] side = [.. (slope == 0 ? On<CylindricalSurface>(part) : On<ConicalSurface>(part)).Where(f => f.AllVertices().All(v => Math.Abs(Math.Sqrt(v.Point.X * v.Point.X + v.Point.Y * v.Point.Y) - Radius(v.Point.Z)) < 1e-5))];
+        Assert.Equal(2, side.Length);
+        Result<ShapeWithHistory<Shape>> made = part.OffsetFaces(side, by);
+        Assert.True(made.IsFailure || Math.Abs(Volume(made.Value.Shape) - right) < 1e-2, made.IsSuccess ? $"{Volume(made.Value.Shape):F5}" : "");
+    }
 }
