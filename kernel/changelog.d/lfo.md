@@ -66,3 +66,5 @@
   new side, more of them are made than in 0.13.1.
 - **Neither lets what it adds come out past a flat face beside the moved ones that the whole part lies behind** (decision 88309): a side
   with a bent slot in it could come out below the block's bottom. It is refused, and the error gives a place.
+- **Both refuse a side moved in behind a round bar along it** where another face cuts the bar's side off before it comes round to the wall
+  (decision 88309): a foot of what the face passes would stay under the bar.
