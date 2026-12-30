@@ -327,6 +327,45 @@ public class ChamferEndTests
     }
 
     /// <summary>
+    /// The same foot rounded: ChFi3d's own ends where the boss does, and is kept where nothing can be said against it (decision 87809). The whole circle's round
+    /// was taken there, which goes on over the step: 2.7 % too much at R6 with the step 0.5 out, with a warning; 0.13.1 was right.
+    /// </summary>
+    [Theory]
+    [InlineData(6, 0, 0.5, 1, false)]
+    [InlineData(6, 170, 3, 1, false)]
+    [InlineData(6, 200, 3, 1, false)]
+    [InlineData(6, 90, 0.5, 0.4, false)]
+    [InlineData(12, 90, 0.5, 0.03, false)]
+    [InlineData(12, 90, 0.5, 2, false)]
+    [InlineData(12, 0, 0.5, 0.1, false)]
+    [InlineData(3, 200, 0.5, 0.19, false)]
+    [InlineData(3, 90, 3, 2, true)]
+    [InlineData(200, 0, 20, 2, false)]
+    public void A_round_there_ends_at_the_facing_wall(double radius, double seam, double outBy, double round, bool mirrored)
+    {
+        double turn = seam * Math.PI / 180, end = radius + 20;
+        Shape Box(double y0, double z0, double x1, double y1, double z1) => Solid.Box(new Point3D(0, y0, z0), new Point3D(x1, y1, z1)).Value.Shape;
+        Shape rod = Solid.Cylinder(radius, Math.Min(8, radius), new Frame3D(new Point3D(end, radius, 0), Direction3D.UnitZ, new Direction3D(Math.Cos(turn), Math.Sin(turn), 0))).Value.Shape;
+        Shape body = Fused(Fused(Box(0, -10, end, 2 * radius, 0), Box(2 * radius, -10, end + outBy, (2 * radius) + 14, 0)), Shared(rod, Box(0, 0, end, (2 * radius) + 14, 99)));
+        if (mirrored)
+        {
+            body = body.Transformed(Transform3D.Mirror(new Frame3D(new Point3D(0, 3, 0), Direction3D.UnitY, Direction3D.UnitX))).Value.Shape;
+        }
+        Edge foot = body.AllEdges().Single(e => e.AllVertices() is { Length: 2 } ends && ends.All(v => Math.Abs(v.Point.Z) < 1e-6) && new EdgeCurveAdaptor(e) is var c
+                                                && c.GetType() == CurveKind.Circle && Math.Abs(c.Circle().Origin.Z) < 1e-6);
+        double expected = 0;
+        const int N = 2000;
+        for (int i = 0; i < N; i++)
+        {
+            double s = (i + 0.5) / N, u = 1 - (s * s), r = radius + (round * s * s);
+            expected += round * (1 - Math.Sqrt(1 - (u * u))) * r * ((Math.PI / 2) + Math.Asin(radius / r)) * 2 * round * s / N;
+        }
+        Result<ShapeWithHistory<Shape>> made = body.Fillet([foot], round);
+        Assert.Equal(expected, Changed(body, made), 2e-4 * expected);
+        Assert.Empty(made.Diagnostics);
+    }
+
+    /// <summary>
     /// The same foot at small lengths, where all that goes on past its end is in the last tenth of the chamfer's border, between the points once looked at:
     /// it was 3 to 5 % too much without a word (decision 87804). A boss that hangs over the bar's end can't be stopped there yet, and says so.
     /// The same edge as an outside one, on the wall of a pocket of the body's shape, is cut the same, and was silent at every length.

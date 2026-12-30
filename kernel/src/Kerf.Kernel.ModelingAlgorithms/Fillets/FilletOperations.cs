@@ -619,14 +619,32 @@ public static class FilletOperations
                 return made;
             }
 
+            // At a boss's foot ChFi3d's own round where nothing can be said against it, or else the whole circle's (decision 87809)
             Result<ShapeWithHistory<Shape>> Held(Shape solid, EdgeFillet[] given, bool asking, bool patches, bool arcsTried, KeptPatches? keepsNear, out bool inTurn, out KeptPatches? near)
             {
+                Result<ShapeWithHistory<Shape>> own = HeldAs(solid, given, asking, patches, arcsTried, keepsNear, false, out inTurn, out near, out bool ownFoot);
+                if (!ownFoot || SaysNothing(own))
+                {
+                    return own;
+                }
+                Result<ShapeWithHistory<Shape>> whole = HeldAs(solid, given, asking, patches, arcsTried, keepsNear, true, out bool wholeInTurn, out KeptPatches? wholeNear, out _);
+                if (OwnRather(own, whole))
+                {
+                    return own;
+                }
+                (inTurn, near) = (wholeInTurn, wholeNear);
+                return whole;
+            }
+
+            Result<ShapeWithHistory<Shape>> HeldAs(Shape solid, EdgeFillet[] given, bool asking, bool patches, bool arcsTried, KeptPatches? keepsNear, bool wholeFoot, out bool inTurn, out KeptPatches? near, out bool ownFoot)
+            {
                 bool cut = false;
-                var laws = new FilletLimits.Settled();
+                var laws = new FilletLimits.Settled { WholeFoot = wholeFoot };
                 using Kerf.Engine.Construction.Surfaces.ConstrainedFilling.Remembering corners = Kerf.Engine.Construction.Surfaces.ConstrainedFilling.Remember();
                 Result<ShapeWithHistory<Shape>> done = OnShape(solid, given, laws, ref cut, asking: true, patches: patches, keepsNear: keepsNear);
                 inTurn = laws.MixedInTurn;
                 near = laws.NearPatches;
+                ownFoot = laws.OwnFoot;
 
                 // The radii as they were settled, for the features too: one tapered beside a hole is held to the same round without the hole, and a law
                 // that comes to one radius all along to that radius. A width is sized anew, as its law starts where the chain does
@@ -648,7 +666,7 @@ public static class FilletOperations
                         (plain, _, volume) =>
                         {
                             bool plainCut = false;
-                            return OnShape(plain, again, new FilletLimits.Settled(), ref plainCut, volume, asking: true, patches: patches || !laws.MixedInTurn, keepsNear: keepsNear); // the two are compared, so made alike
+                            return OnShape(plain, again, new FilletLimits.Settled { WholeFoot = wholeFoot }, ref plainCut, volume, asking: true, patches: patches || !laws.MixedInTurn, keepsNear: keepsNear); // the two are compared, so made alike
                         },
                         outcome => EngineOperation.Run<Shape>(_ => outcome, Failure, progress, cancellationToken, "The fillet's result",
                                                               made => FilletChecks(solid, given, laws.Laws.Chains, made))) { InTurn = laws.OneByOne, ArcsTried = arcsTried }, cut);
@@ -660,7 +678,7 @@ public static class FilletOperations
                 }
 
                 // A law that doesn't fit, and not for a hole that is cut through its round: said again with a scale that has been built (decision 81118)
-                return !asking && FilletLimits.SaysScale(held) ? OnShape(solid, given, new FilletLimits.Settled(), ref cut, patches: patches, keepsNear: keepsNear) : held;
+                return !asking && FilletLimits.SaysScale(held) ? OnShape(solid, given, new FilletLimits.Settled { WholeFoot = wholeFoot }, ref cut, patches: patches, keepsNear: keepsNear) : held;
             }
 
             // Radii that differ by less than the linear tolerance are one, as 0.3 and 0.1 + 0.2: every corner takes them for one, or none, and
@@ -925,11 +943,18 @@ public static class FilletOperations
                         Diagnostic near = FilletLimits.WithinReachFailure([.. specs.Select(static s => s.Edge)], specs.Max(static s => s.Largest), gap, "fillet", "radius");
                         return FilletLimits.Feet(solid, chain, specs, options) ?? new EngineOutcome(false, static () => default, Failure: near, MoreFailures: [near]);
                     }
-                    // One side of the foot of a boss in the middle of a bar: ChFi3d patches its ends (decision 88710)
-                    if (outcome.IsDone && options.CheckResult && arcsOnly && !fillet.InternalBuilder().SettledEnds && FilletLimits.EndsAtTouch(solid, chain)
-                        && FilletLimits.Feet(solid, chain, specs, options) is { } oneSide)
+                    // One side of the foot of a boss in the middle of a bar: ChFi3d patches its ends (decision 88710). Where it doesn't, its own first (decision 87809)
+                    if (outcome.IsDone && options.CheckResult && arcsOnly && !fillet.InternalBuilder().SettledEnds && FilletLimits.EndsAtTouch(solid, chain))
                     {
-                        return oneSide;
+                        if (!laws.WholeFoot && !options.IsStep && !chain.SelectMany(static e => e.AllVertices()).Any(v => fillet.Generated(v).Count > 0)
+                            && FilletLimits.OtherWithinReach(solid, chain, specs.Max(static s => s.Largest), chamfer: false) is null)
+                        {
+                            laws.OwnFoot = true;
+                        }
+                        else if (FilletLimits.Feet(solid, chain, specs, options) is { } oneSide)
+                        {
+                            return oneSide;
+                        }
                     }
                     // A wall standing nearer a boss than the round reaches, where the ball rests on the wall's foot (decision 88718)
                     if (outcome.IsDone && !fillet.InternalBuilder().SettledEnds && WallNear() is { } wall)
@@ -1671,9 +1696,9 @@ public static class FilletOperations
                     }
                 }
                 bool cut = false;
-                wholeFoot = false;
+                ownFoot = false;
                 Result<ShapeWithHistory<Shape>> chamfered = Chamfered(solid, given, faces, () => cut = true);
-                bool replaced = wholeFoot;
+                bool own = ownFoot;
                 patches |= !inTurn; // what the part without its features is made as, to compare
                 if (!options.CheckResult || (options.IsStep && chamfered.IsFailure))
                 {
@@ -1681,30 +1706,25 @@ public static class FilletOperations
                 }
                 using Cancellation.Scope heeded = Cancellation.Enter(Cancellation.Effective(cancellationToken)); // for the checks, as a fillet's
                 Result<ShapeWithHistory<Shape>> held = Held(given, chamfered, cut);
-                if (replaced && RunsPast(held) && OwnFoot(held) is { } own)
+                if (own && !SaysNothing(held) && WholeFoot() is var whole && !OwnRather(held, whole))
                 {
-                    held = own;
+                    held = whole;
                 }
                 return (held, FilletLimits.RegionAsked(solid, given, held));
             }
 
-            static bool RunsPast(Result<ShapeWithHistory<Shape>> made) => made.IsSuccess && made.Diagnostics.Any(static d => d.Code == FilletDiagnostics.PastEdgeEnd);
-
-            // The whole circle's chamfer, taken for ChFi3d's own at a boss's foot, goes on over all that is level with the flat, as a step that begins where the
-            // foot ends (decision 87803). ChFi3d's own then, if it passes the same checks, says nothing the other didn't, and has no patch at an end (88710)
-            Result<ShapeWithHistory<Shape>>? OwnFoot(Result<ShapeWithHistory<Shape>> whole)
+            // The whole circle's chamfer at a boss's foot (decision 88710), where ChFi3d's own says something or is refused (decision 87809)
+            Result<ShapeWithHistory<Shape>> WholeFoot()
             {
                 bool cut = false;
-                ownFoot = true;
+                wholeFoot = true;
                 try
                 {
-                    Result<ShapeWithHistory<Shape>> own = Held(given, Chamfered(solid, given, faces, () => cut = true), cut);
-                    return own.IsSuccess && !RunsPast(own) && own.Diagnostics.All(d => whole.Diagnostics.Any(w => w.Code == d.Code))
-                        && !given.SelectMany(static s => s.Edge.AllVertices()).Any(v => own.Value.History.Generated(v).Count > 0) ? own : default(Result<ShapeWithHistory<Shape>>?);
+                    return Held(given, Chamfered(solid, given, faces, () => cut = true), cut);
                 }
                 finally
                 {
-                    ownFoot = false;
+                    wholeFoot = false;
                 }
             }
 
@@ -1985,15 +2005,20 @@ public static class FilletOperations
                     if (outcome.IsDone && options.CheckResult && (chamfer.InternalBuilder().SettledEnds || (Chain() is var ring && FilletLimits.AreArcs(ring) && FilletLimits.EndsAtTouch(solid, ring))))
                     {
                         double longest = specs.Max(static s => Math.Max(s.Distance, s.SecondDistance ?? 0.0));
-                        if (!ownFoot && !chamfer.InternalBuilder().SettledEnds && FilletLimits.Feet(solid, Chain(), specs, options) is { } oneSide)
+                        double? near = FilletLimits.OtherWithinReach(solid, Chain(), longest, chamfer: true);
+                        if (!chamfer.InternalBuilder().SettledEnds && !wholeFoot && !options.IsStep && near is null
+                            && !Chain().SelectMany(static e => e.AllVertices()).Any(v => chamfer.Generated(v).Count > 0))
                         {
-                            wholeFoot = true;
+                            ownFoot = true; // as a fillet's (decision 87809)
+                        }
+                        else if ((near is not null || !chamfer.InternalBuilder().SettledEnds) && FilletLimits.Feet(solid, Chain(), specs, options) is { } oneSide)
+                        {
                             return oneSide;
                         }
-                        if (FilletLimits.OtherWithinReach(solid, Chain(), longest, chamfer: true) is { } gap)
+                        else if (near is { } gap)
                         {
-                            Diagnostic near = FilletLimits.WithinReachFailure([.. specs.Select(static s => s.Edge)], longest, gap, "chamfer", "length");
-                            return (ownFoot ? null : FilletLimits.Feet(solid, Chain(), specs, options)) ?? new EngineOutcome(false, static () => default, Failure: near, MoreFailures: [near]);
+                            Diagnostic within = FilletLimits.WithinReachFailure([.. specs.Select(static s => s.Edge)], longest, gap, "chamfer", "length");
+                            return new EngineOutcome(false, static () => default, Failure: within, MoreFailures: [within]);
                         }
                     }
 
@@ -3415,4 +3440,14 @@ public static class FilletOperations
         Edge[] at = [.. face.AllEdges().Where(e => e.AllVertices().Any(v => v.IsSame(vertex)))];
         return at.Length == 2 ? (at[0], at[1]) : throw new KernelArgumentException("A vertex isn't a corner between two edges.", "vertices");
     }
+
+    // Built, and nothing said of it but what its round was measured as, which is asked for
+    private static bool SaysNothing(Result<ShapeWithHistory<Shape>> made) => made.IsSuccess && made.Diagnostics.All(static d => d.Code == FilletDiagnostics.RoundMeasured);
+
+    private static bool RunsPast(Result<ShapeWithHistory<Shape>> made) => made.IsSuccess && made.Diagnostics.Any(static d => d.Code == FilletDiagnostics.PastEdgeEnd);
+
+    // The whole circle's blend at a boss's foot goes on over all that is level with the flat, as a step that begins where the foot ends. ChFi3d's own then, if it
+    // says nothing the other doesn't (decision 87803)
+    private static bool OwnRather(Result<ShapeWithHistory<Shape>> own, Result<ShapeWithHistory<Shape>> whole) =>
+        RunsPast(whole) && own.IsSuccess && !RunsPast(own) && own.Diagnostics.All(d => whole.Diagnostics.Any(w => w.Code == d.Code));
 }

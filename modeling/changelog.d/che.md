@@ -14,3 +14,5 @@
   at every size, warns too. The same check, and so the same warning, holds for fillets.
 - **Fixed: a chamfer or fillet at the foot of a boss that stands on a floor and hangs over its end could run on past the
   foot's end over a step, with no warning**, where the boss's underside is level with the floor (decision 87806). It warns now.
+- **Fixed: a fillet at the foot of a boss flush with a bar's end, by a step that begins there, ran on over the step**, with a
+  warning (decision 87809); 0.13.1 was right. It ends where the boss does again. A chamfer or fillet of such a foot is made faster too.
