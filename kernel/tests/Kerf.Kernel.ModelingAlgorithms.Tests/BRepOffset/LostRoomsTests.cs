@@ -3,6 +3,7 @@
 using Kerf.Booleans;
 using Kerf.Construction;
 using Kerf.Engine.Construction.Api;
+using Kerf.Fillets;
 using Kerf.Geometry;
 using Kerf.Measurement;
 using Kerf.Offsets;
@@ -11,8 +12,8 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
-/// Offsets and hollows with a room filled in (decision 89303): the result is right, refused, or says it couldn't be checked; never wrong with nothing
-/// said. The volumes are sums over sections, worked out here from the sizes and not measured from Kerf.
+/// Offsets and hollows with a room filled in (decision 89303): the results here are right, refused, or say they couldn't be checked. A pass is
+/// no proof: some lost rooms aren't seen. The volumes are sums over sections, worked out here from the sizes and not measured from Kerf.
 /// </summary>
 public class LostRoomsTests
 {
@@ -256,5 +257,104 @@ public class LostRoomsTests
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.Equal(15771.0784, made.Value.Shape.IntegrateVolumeOrThrow(), 1e-2);
         Assert.DoesNotContain(made.Diagnostics, static d => d.Code == OffsetDiagnostics.Unverified);
+    }
+
+    // A box about the z axis, 28.9 x 18.1 x 22.9, every edge rounded by 2.64 but the upper one along y where it is to be sharp
+    private static Solid Rounded(bool sharp)
+    {
+        Shape box = Solid.Box(new Point3D(-14.45, -9.05, 0), new Point3D(14.45, 9.05, 22.9)).Value.Shape;
+        return One(box.Fillet([.. box.AllEdges().Where(e => !sharp || Middle(e).DistanceTo(new Point3D(14.45, 0, 22.9)) > 1e-6)], 2.64).Value.Shape);
+    }
+
+    // A box of 40 x 30 x 25 with every edge rounded by 2, its top opened, walls of 3, and most of the space from the opening down to the walls' thickness filled
+    // in, 1958 mm3 too much. It passes, with nothing said, and with round joins smaller fills there do
+    [Fact(Skip = "Not seen by the check (decision 89303), for 0.15.0: a room filled in between a flat opening with a round beside it and the thickness beneath, with either join, and with round ones and three faces open too")]
+    public void A_room_filled_in_just_beneath_an_opening_with_rounded_edges_is_found()
+    {
+        Shape box = Solid.Box(new Point3D(-20, -15, 0), new Point3D(20, 15, 25)).Value.Shape;
+        Solid part = One(box.Fillet([.. box.AllEdges()], 2).Value.Shape);
+        Face top = part.AsShape().AllFaces().Single(f => Middle(f).DistanceTo(new Point3D(0, 0, 25)) < 1e-3);
+        Shape right = part.AsShape().ThickSolid([top], -3, With(JoinKind.Intersection)).Value.Shape;
+
+        Shape filled = right.Fuse(Solid.Box(new Point3D(-17.01, -12.01, 22), new Point3D(17.01, 12.01, 24.4)).Value.Shape).Value.Shape;
+
+        Assert.Equal(34 * 24 * 2.4, filled.IntegrateVolumeOrThrow() - right.IntegrateVolumeOrThrow(), 1e-3);
+        Assert.Equal(OffsetDiagnostics.FaceLeftOut, OffsetRooms.Lost(part.AsShape(), [top], -3, JoinKind.Intersection, [], filled, isWall: true, "The wall", CancellationToken.None, remade: true)?.Code);
+    }
+
+    private static Point3D Middle(Shape of) => of.BoundsOrThrow(optimal: true).Center;
+
+    private static Face[] Sides(Solid part, string named) => [.. named.Select(n => part.AsShape().AllFaces().Single(f => Middle(f).DistanceTo(n switch
+    {
+        't' => new Point3D(0, 0, 22.9),
+        'b' => new Point3D(0, 0, 0),
+        'e' => new Point3D(14.45, 0, 11.45),
+        _ => new Point3D(0, 9.05, 11.45),
+    }) < 1.5))];
+
+    // Two or three openings with rounds between them (top, east, north) are carried out apart, and where the wall reaches past the round the corner between
+    // them stays, further from every face kept than the thickness (decisions 75003 and 89314): refused once, for the wall there. At a sharp edge the
+    // corner goes, and openings across from each other have none
+    [Theory]
+    [InlineData("te", 7.24, JoinKind.Arc)]
+    [InlineData("te", 7.24, JoinKind.Intersection)]
+    [InlineData("te", 3.696, JoinKind.Arc)]
+    [InlineData("te", 3.696, JoinKind.Intersection)]
+    [InlineData("ten", 7.24, JoinKind.Arc)]
+    [InlineData("ten", 7.24, JoinKind.Intersection)]
+    [InlineData("ten", 3.696, JoinKind.Arc)]
+    [InlineData("ten", 3.696, JoinKind.Intersection)]
+    [InlineData("tb", 7.24, JoinKind.Arc)]
+    [InlineData("tb", 7.24, JoinKind.Intersection)]
+    [InlineData("tb", 3.696, JoinKind.Arc)]
+    [InlineData("tb", 3.696, JoinKind.Intersection)]
+    [InlineData("te sharp", 7.24, JoinKind.Arc)]
+    [InlineData("te sharp", 7.24, JoinKind.Intersection)]
+    [InlineData("te sharp", 3.696, JoinKind.Arc)]
+    [InlineData("te sharp", 3.696, JoinKind.Intersection)]
+    public void The_wall_between_openings_with_a_round_between_them_is_no_lost_room(string opened, double t, JoinKind join)
+    {
+        bool sharp = opened.EndsWith("sharp");
+        string named = opened.Split(' ')[0];
+        Solid part = Rounded(sharp);
+        double x = 28.9 - 2 * t, y = 18.1 - 2 * t, z = 22.9 - 2 * t;
+        double room = x * y * z + t * (named.Count(static n => n is 't' or 'b') * x * y + (named.Contains('e') ? y * z : 0) + (named.Contains('n') ? x * z : 0)) + (sharp ? t * t * y : 0);
+
+        Result<ShapeWithHistory<Shape>> made = part.AsShape().ThickSolid(Sides(part, named), -t, With(join));
+
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Equal(part.AsShape().IntegrateVolumeOrThrow() - room, made.Value.Shape.IntegrateVolumeOrThrow(), 1e-3);
+        Assert.DoesNotContain(made.Diagnostics, static d => d.Code == OffsetDiagnostics.Unverified);
+    }
+
+    // The same box and openings with something of the room filled in: all of it, what is carried out to one opening, a block low in the middle,
+    // or one against the corner that stays, beneath either opening or neither. The corner hides none of it.
+    // Round joins only: with mitred ones most of these aren't seen, nor are thin fills beneath a rounded opening with either (decision 89303)
+    [Theory]
+    [InlineData("te")]
+    [InlineData("ten")]
+    public void A_room_lost_beneath_openings_with_a_round_between_them_is_found(string named)
+    {
+        const double t = 7.24;
+        Solid part = Rounded(sharp: false);
+        Face[] openings = Sides(part, named);
+        Shape right = part.AsShape().ThickSolid(openings, -t, With(JoinKind.Arc)).Value.Shape;
+        Assert.Null(Lost(right));
+        double x = 14.45 - t, y = 9.05 - t, z = 22.9 - t;
+        (string Of, Shape Result)[] wrong =
+        [
+            ("all", part.AsShape()),
+            ("top", Filled(-x, z, x, 22.9)),
+            ("east", Filled(x, t, 14.45, z)),
+            ("low", Filled(-x, t, x, t + 2)),
+            ("in the corner beneath neither", Filled(x - 2, z - 2, x, z)),
+            ("beside the corner beneath the top", Filled(x - 2, z, x, 22.9)),
+            ("beside the corner beneath the east", Filled(x, z - 2, 14.45, z)),
+        ];
+        Assert.All(wrong, w => Assert.True(Lost(w.Result)?.Code == OffsetDiagnostics.FaceLeftOut, $"{w.Of}: {Lost(w.Result)?.ToString() ?? "nothing said"}"));
+
+        Shape Filled(double x0, double z0, double x1, double z1) => right.Fuse(Solid.Box(new Point3D(x0, -y, z0), new Point3D(x1, y, z1)).Value.Shape).Value.Shape;
+
+        Diagnostic? Lost(Shape result) => OffsetRooms.Lost(part.AsShape(), openings, -t, JoinKind.Arc, [], result, isWall: true, "The wall", CancellationToken.None, remade: true);
     }
 }

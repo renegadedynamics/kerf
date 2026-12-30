@@ -1,6 +1,7 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using System.Globalization;
+using Kerf.Engine.Foundation;
 using Kerf.Engine.Topology.Adaptors;
 using Kerf.Geometry;
 using Kerf.Measurement;
@@ -202,6 +203,56 @@ public static class OffsetVolumes
         }
     }
 
+    // The volumes of the last input and result this thread found to hold something, for Check, which comes next and needs them too. Held weakly: where
+    // they are gone they are measured again
+    private sealed record Volumes(Shape Input, Shape Result, double Before, double After);
+
+    [ThreadStatic]
+    private static WeakReference<Volumes>? s_holding;
+
+    /// <summary>The error that a solid moved inwards came to nothing, or one of those it fell into (decision 89310), or null. Asked before a search for lost
+    /// rooms: of faces laid on each other the side of a point takes a second to tell. <c>Check</c> asks it of what comes without that search, and doesn't
+    /// measure again what is asked here.</summary>
+    internal static Diagnostic? HoldsNothing(Shape input, Shape result, string what)
+    {
+        s_holding = null;
+        if (input.AllSolids().Length == 0 || result.AllSolids().Length == 0)
+        {
+            return null;
+        }
+        try
+        {
+            double before = input.IntegrateVolumeOrThrow(Measured), after = result.IntegrateVolumeOrThrow(Measured);
+            if (HoldsNothing(result, after, MarginOfVolume * before) is { } nothing)
+            {
+                return Wrong(what, nothing);
+            }
+            s_holding = new(new Volumes(input, result, before, after));
+        }
+        catch (Exception e) when (Refusal.IsFailure(e) || ExpectedFailures.Is(e))
+        {
+            // Check says it
+        }
+        return null;
+    }
+
+    // That a solid moved inwards, or one of the several it fell into, holds no more than its own area by the length within which two points are one; null
+    // where none does. Each is asked by itself, as the volume of another beside it hides it in the sum
+    private static string? HoldsNothing(Shape result, double all, double margin)
+    {
+        var solids = result.AllSolids();
+        foreach (Solid solid in solids)
+        {
+            Shape one = solids.Length == 1 ? result : solid;
+            double volume = solids.Length == 1 ? all : one.IntegrateVolumeOrThrow(Measured);
+            if (Math.Abs(volume) <= margin && volume <= Precision.Confusion() * one.IntegrateAreaOrThrow(AreaForTheBound))
+            {
+                return FormattableString.Invariant($"{(solids.Length == 1 ? "it" : $"one of its {solids.Length} solids")} holds nothing: its volume is {volume:G4}");
+            }
+        }
+        return null;
+    }
+
     private static Diagnostic? Checked(Shape input, double distance, JoinKind join, Shape result, string what, bool isWall,
                                        IReadOnlyCollection<Face>? openings)
     {
@@ -228,7 +279,9 @@ public static class OffsetVolumes
             return null;
         }
 
-        double before = input.IntegrateVolumeOrThrow(Measured), after = result.IntegrateVolumeOrThrow(Measured);
+        Volumes? known = s_holding is { } holding && holding.TryGetTarget(out Volumes? last) && last.Input.Equals(input) && last.Result.Equals(result) ? last : null;
+        s_holding = null;
+        double before = known?.Before ?? input.IntegrateVolumeOrThrow(Measured), after = known?.After ?? result.IntegrateVolumeOrThrow(Measured);
         if (!double.IsFinite(before) || before <= 0)
         {
             return null;
@@ -238,6 +291,12 @@ public static class OffsetVolumes
         if (!double.IsFinite(after) || after < -margin)
         {
             return Wrong(what, FormattableString.Invariant($"its volume is {after:G4}"));
+        }
+
+        // Nothing is left of it, or of one of its solids, and what was made is faces laid on each other (decision 89310)
+        if (distance < 0 && !isWall && known is null && HoldsNothing(result, after, margin) is { } nothing)
+        {
+            return Wrong(what, nothing);
         }
 
         if (distance < 0 && after > before + margin)

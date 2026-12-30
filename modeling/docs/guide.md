@@ -2266,9 +2266,10 @@ place and the depth. Look at that place in a section before you rely on the part
 
 - a room less than a hundred-thousandth of the thickness deep;
 - a room up to a thousandth of it deep, with a face right beside it that is itself out of its place;
-- a room so narrow that none of the search's points leads to it.
+- a room so narrow that none of the search's points leads to it;
+- a room filled in just beneath a flat opening with rounded edges, between the opening and the thickness below it.
 
-So where a part has several small rooms, compare the volume with the one you expect, or cut a section.
+So where a part has several small rooms, or such an opening, compare the volume with the one you expect, or cut a section.
 
 **An opening at one side of a narrow slot.** With round joins, a slot or hole narrower than the thickness can't be opened at one
 of its sides: the face across it is nearer the opening than the thickness, and by the rule of a round wall (everything within the thickness of a face
@@ -2279,6 +2280,10 @@ face across as well, or take a thinner wall.
 with a pocket 24 × 16, 16 deep, hollowed by 3 with its top open, is its walls (22,428) and a cup (6,396) hanging clear of them. Both are in the
 result, with the warning `offset.not-connected-shell`, whose value `solids` is their number. Make the pocket deeper, or bore from its
 floor to the bottom, and the cup is joined to the floor again. Solids that would only touch are refused, and so is a wall outwards that would be several solids.
+
+What gets lost is often a small room of its own, cut off from the rest where a hole's wall all but reaches a corner. With `JoinKind.Intersection`
+the same hollow with `JoinKind.Arc` may keep it. Where a corner's round is exactly as large as the wall is thick and a hole cuts off that corner of the room,
+the hollow is refused with both joins; a slightly different wall gets past it.
 
 A wall ends at its openings, so its points are tried only where their way along the normal stays clear of each opening:
 of a flat opening's plane, of any other opening's box grown by the thickness. A wall around a flat opening is tried

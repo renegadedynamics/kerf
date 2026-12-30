@@ -135,7 +135,7 @@ public static class OffsetDiagnostics
     /// two already met (decision 3737). Also that how tightly a face or an edge it names bends couldn't be bounded, so its offset
     /// may fold over itself (decision 87501). Also that the result may have small gaps filled in that should be open, as the search for them couldn't
     /// decide, with the values <c>x</c>, <c>y</c>, <c>z</c> and <c>depth</c> where it was one point, or ran out of the work it is limited to (decision
-    /// 89303). As an error, that with round joins a face kept lies across a flat opening nearer than the thickness, where what
+    /// 89303); without it, a gap filled in can still have been missed. As an error, that with round joins a face kept lies across a flat opening nearer than the thickness, where what
     /// is right behind the opening isn't settled (decision 89308), with the values <c>gap</c> and <c>thickness</c>.
     /// </summary>
     public static DiagnosticCode Unverified { get; } = new("offset.unverified");
