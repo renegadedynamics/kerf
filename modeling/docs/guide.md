@@ -2087,7 +2087,7 @@ To draft one side of a parting line, split the face there and draft that piece a
 leans, and nothing says so. (Splitting it again without `Clean()` is refused.) A draft of all the pieces of a flat face together, or of whole faces
 beside a divided one, is refused today (`modeling.draft-failed`). All the pieces of a round face together (a rod's side, a tube's) are drafted as one
 face: the part is right, and the split is gone. To keep the pieces either way, draft first, and split after.
-A face drafted in under a step or pad beside it that wasn't picked leaves it hanging over a new underside, with the warning
+A face drafted in past a step or pad beside it that wasn't picked leaves it hanging out past the face, with the warning
 `offset.left-hanging`: pick the step's or pad's faces too, or draft less far.
 
 `ExtendSheet(sheet, edge, distance)` moves a free edge of a sheet out, its face going on along its own surface: a
