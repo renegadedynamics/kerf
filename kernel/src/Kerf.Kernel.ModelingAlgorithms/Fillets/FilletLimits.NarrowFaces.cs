@@ -19,7 +19,8 @@ namespace Kerf.Fillets;
 // it, square to it, the way into the face either gets to the contact or leaves the face first. What the contact does beyond the edge's ends doesn't count.
 //   - It leaves over the edge that bounds the face at an end of the chamfered edge, and that edge goes on as far as the contact: an acute corner, as a
 //     triangle's. The contact ends there, and there is room. Where the chamfer takes the whole of that edge, as one that breaks the corner, the next edge
-//     round counts as the end's own if it turns away from the chamfered edge by 45 degrees or more, and so on round.
+//     round counts as the end's own if it turns away from the chamfered edge by 45 degrees or more, and so on round. A corner rounded off is asked that of
+//     the way the round comes to, as the sharp corner would be of its next edge.
 //   - It leaves over another convex edge, and the contact doesn't come back onto the face before the edge's end: the face has run out.
 //   - It leaves over one and comes back, as at a hole: the lengths off the face are added up, and where they're more than half of the contact between the
 //     edge's two ends, the face has run out. Otherwise the hole's own rule holds (3178, 3189, 3194).
@@ -997,7 +998,7 @@ internal static partial class FilletLimits
                 Reach();
 
                 // Taken whole: the next edge round, where it turns away enough
-                while (reach < depth && Next(at, start) is { } next)
+                while (reach < depth && Next(at, start, depth) is { } next)
                 {
                     CarryOn(next, at);
                     Reach();
@@ -1091,7 +1092,7 @@ internal static partial class FilletLimits
         }
 
         // The edge of the face next to those at one end of the chamfered edge, if it turns away from it by enough on its way in
-        private int? Next(bool[] own, bool start)
+        private int? Next(bool[] own, bool start, double depth)
         {
             for (int b = 0; b < _bounds.Count; b++)
             {
@@ -1111,13 +1112,57 @@ internal static partial class FilletLimits
                     bool forward = Off(path[0]) <= Off(path[^1]);
                     ((double Place, double Depth) from, (double Place, double Depth) to) = forward ? (path[0], path[1]) : (path[^1], path[^2]);
                     double along = (to.Place - from.Place) * (start ? 1 : -1), into = to.Depth - from.Depth;
-                    if (into > 0 && Math.Atan2(into, along) >= LeastTurnAway)
+                    if (into > 0 && (Math.Atan2(into, along) >= LeastTurnAway || (new EdgeCurveAdaptor(Chart.Edge).GetType() == CurveKind.Line && Enumerable.Range(0, own.Length).Any(k => own[k] && RunsOn(k, b, shared)) && TurnsAway(b, shared, start, depth, []))))
                     {
                         return b;
                     }
                 }
             }
             return null;
+        }
+
+        private bool RunsOn(int one, int two, Vertex shared) => _bounds[one].Ends.Any(v => v.IsSame(shared)) && _bounds[two].Ends.Any(v => v.IsSame(shared))
+            && Leaving(_bounds[one].Edge, shared).Dot(Leaving(_bounds[two].Edge, shared)) < -SmoothWays;
+
+        // Whether an edge that runs on smoothly from an end's own, by less than enough at first, rounds off a corner: it turns away from the chamfered edge all the way till that is
+        // enough, itself or with those it runs on into. Not beside an arc, which turns away from a straight side by its own bend. If it turns back again, only where the contact came to it before that; the same where it comes round and down
+        private bool TurnsAway(int bound, Vertex from, bool start, double depth, HashSet<int> seen)
+        {
+            const double slack = 1e-3;
+            if (!seen.Add(bound))
+            {
+                return false;
+            }
+            (double Place, double Depth)[] path = Path(bound);
+            (double place, double deep) = Chart.At(Tool.Pnt(from));
+            double Off((double Place, double Depth) end) => Math.Abs(Chart.Nearest(end.Place, place) - place) + Math.Abs(end.Depth - deep);
+            if (Off(path[0]) > Off(path[^1]))
+            {
+                path = [.. path.Reverse()];
+            }
+            double way = double.NaN, first = 0, most = 0, deepest = double.NegativeInfinity;
+            bool away = false;
+            for (int k = 0; k + 1 < path.Length; k++)
+            {
+                double along = (path[k + 1].Place - path[k].Place) * (start ? 1 : -1), into = path[k + 1].Depth - path[k].Depth;
+                if (along == 0 && into == 0)
+                {
+                    continue;
+                }
+                double here = Math.Atan2(into, along);
+                way = double.IsNaN(way) ? first = most = here : way + Math.IEEERemainder(here - way, 2 * Math.PI);
+                if (away ? way < LeastTurnAway : way < most - slack)
+                {
+                    return away && deepest >= depth;
+                }
+                (most, deepest, away) = (Math.Max(most, way), Math.Max(deepest, path[k + 1].Depth), away || way >= LeastTurnAway);
+            }
+            if (away)
+            {
+                return way <= Math.PI || deepest >= depth;
+            }
+            return way > first + slack && _bounds[bound].Ends.Where(v => !v.IsSame(from)).ToArray() is [var far]
+                && Enumerable.Range(0, _bounds.Count).Any(b => b != bound && !Chart.Holds(_bounds[b].Edge) && _bounds[b].Ends.Length == 2 && RunsOn(bound, b, far) && TurnsAway(b, far, start, depth, seen));
         }
 
         public int Spec { get; }

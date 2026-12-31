@@ -3,7 +3,7 @@
 - **Fixed: `Chamfer` stops at its picked edge's end** (kernel decision 87801). Where the edge ran out from an upright at a
   slope, or the upright leaned out over it, the chamfer went on into the upright, valid and without a warning; a concave
   edge's fill ran on in the same way. It now ends in the plane of the upright's side.
-  Between two walls it stops at the one the edge runs into most squarely.
+  Between two walls it stops at the one the edge runs into most squarely, and between two as square to it, at the one the cut meets.
 - **New warning, `fillet.past-edge-end`:** where the chamfer still runs on past a wall its edge ends at, `Chamfer` says so.
 - **A chamfer wider than the side of the post its edge ends at goes on to the post's next side** (kernel decision 87808), as in
   0.13.1, or to the end of the face where the post stands over it. Where it is wider than the whole post it stops in the plane of the first side, and `fillet.past-edge-end` says so.
@@ -18,3 +18,7 @@
   foot's end over a step, with no warning**, where the boss's underside is level with the floor (decision 87806). It warns now.
 - **Fixed: a fillet at the foot of a boss flush with a bar's end, by a step that begins there, ran on over the step**, with a
   warning (decision 87809); 0.13.1 was right. It ends where the boss does again. A chamfer of such a foot is made faster too.
+- **A chamfer at a post with rounded corners is made as at one with sharp corners** (kernel decision 87810). Where the post's side leans over the edge by less than 45
+  degrees, the new rule for narrow faces refused it with `fillet.too-large`; 0.13.1 built it right.
+- **`fillet.past-edge-end` is no longer given where a blend ends at one face after another at its edge's end, each line of it at just one** (kernel decision 87811), as
+  at an edge that ends at a short side with a steeper one behind it. The blends are as they were.

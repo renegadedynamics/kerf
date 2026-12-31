@@ -128,7 +128,7 @@ internal static partial class FilletLimits
         }
         HashSet<Shape>? gone = null;
         NotchEnds? notches = null;
-        var inTurn = new Dictionary<Shape, (Kerf.Topology.Vertex End, Face Wall)[]>(ShapeHasher.Instance);
+        var inTurn = new Dictionary<Shape, (Kerf.Topology.Vertex End, Face Wall, bool First)[]>(ShapeHasher.Instance);
         // Two radii build what they did before the laws, and say where something that stood on the part is gone whole
         if (blend.By == Judged.TwoRadii)
         {
@@ -191,7 +191,7 @@ internal static partial class FilletLimits
                     over = Said(face, spot.At, way == 1);
                     return null;
                 }
-                if (taken == Taken.Over && !Notched(face, spot, way))
+                if (taken == Taken.Over && !Notched(face, spot, way) && !(only != 0 && way != -only && EndsInTurn(face, PastTheEndOf(spot, way))))
                 {
                     over ??= RunsOver(face, spot.At, by: PastTheEndOf(spot, way));
                     said = !whole;
@@ -232,11 +232,15 @@ internal static partial class FilletLimits
         // Taken from the notch that an arc asked for ends at, which isn't past its end (95009)
         bool Notched(Face face, in Spot spot, int way) => way <= 0 && (blend.Hollowed?.Contains(face) == true || InANotch(notches ??= new NotchEnds(shape, result.History, neighbours, wedges), neighbours, face, spot.At));
 
+        // Whether an edge's blend ends at a face as it should, though that is past the first it comes to at the edge's end: every line of the blend along the edge meets
+        // just one of the faces there, and this is one of the later ones (87811)
+        bool EndsInTurn(Face face, Wedge[] past) => past.Length > 0 && past.All(w => InTurn(w).Any(t => !t.First && t.Wall.IsSame(face)));
+
         // The ends of an edge where every line of its blend along the edge meets just one of the faces there, with those faces: what goes on past the first of them ends at the next, as
         // it should (87808)
-        (Kerf.Topology.Vertex End, Face Wall)[] InTurn(Wedge wedge)
+        (Kerf.Topology.Vertex End, Face Wall, bool First)[] InTurn(Wedge wedge)
         {
-            if (!inTurn.TryGetValue(wedge.Edge, out (Kerf.Topology.Vertex End, Face Wall)[]? own))
+            if (!inTurn.TryGetValue(wedge.Edge, out (Kerf.Topology.Vertex End, Face Wall, bool First)[]? own))
             {
                 inTurn[wedge.Edge] = own = [.. EndingInTurn(neighbours, wedge.Edge, f => FurthestOn(f, wedge))];
             }

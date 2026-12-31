@@ -10,7 +10,8 @@
   right. Edges that end square to a wall with a level edge are the same to the last bit, and so is every chamfer that
   doesn't end at a wall.
 - **Between two walls, one on each face, the chamfer stops at the facing one**, which the edge runs into most squarely,
-  whatever the chamfer's lengths. There is no setting for it.
+  whatever the chamfer's lengths. There is no setting for it. Where it runs into both as squarely, it runs on to the one the cut
+  meets, as in 0.13.1.
 - **Some that were refused now build:** 11 of 206 refused single edges in 80 random bodies. None that built is refused.
 - **New warning, `fillet.past-edge-end`** (`FilletDiagnostics.PastEdgeEnd`; decision 87802): the chamfer still runs on past a
   wall its edge ends at, where Kerf can't stop it yet, as at a wall that reaches less far down beside the edge than the
@@ -35,3 +36,7 @@
   foot's end over a step, with no warning**, where the boss's underside is level with the floor (decision 87806). It warns now.
 - **Fixed: a fillet at the foot of a boss flush with a bar's end, by a step that begins there, ran on over the step**, with a
   warning (decision 87809); 0.13.1 was right. It ends where the boss does again. A chamfer of such a foot is made faster too.
+- **A chamfer at a post with rounded corners is made as at one with sharp corners** (decision 87810). Where the post's side leans over the edge by less than 45
+  degrees, the new rule for narrow faces refused it with `fillet.too-large`; 0.13.1 built it right.
+- **`fillet.past-edge-end` is no longer given where a blend ends at one face after another at its edge's end, each line of it at just one** (decision 87811), as
+  at an edge that ends at a short side with a steeper one behind it. The blends are as they were.

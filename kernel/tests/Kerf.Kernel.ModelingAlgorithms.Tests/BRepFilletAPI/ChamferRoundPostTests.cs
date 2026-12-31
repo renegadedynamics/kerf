@@ -168,6 +168,7 @@ public class ChamferRoundPostTests
         const int N = 20000;
         double expected = Enumerable.Range(0, N).Select(i => size * (i + 0.5) / N).Sum(y => (size - y) * size / N * Math.Min(30, Meets(outline, y).Left is var left && double.IsInfinity(left) ? 30 : left));
         Assert.Equal(expected, Changed(body, made.Value.Shape), 1e-4 * expected);
+        Assert.False(SaysPast(made)); // decision 87811
     }
 
     /// <summary>A post whose far side comes back towards the edge before the slab's end: what is behind it could be the chamfer's or not. It isn't cut short at the first side's plane.</summary>
