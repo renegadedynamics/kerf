@@ -1953,6 +1953,7 @@ internal static class MovedThrough
         // inside the hollow (review 8: a rib's side moved in over a ball's hollow, 31928.490 for 31890.637 and six more, valid and with nothing said). A place in the layer
         // within the hollow's walls, solid before and after, is such a filling unless it is of something else that stands in the hollow, a post or a rib that crosses this one
         // in a round tray: that goes on past the old surface, or has a side of its own, which one comes to along the layer before leaving the hollow
+        // (a place that can't be decided counts as neither: one of thousands isn't to lose a move that is right)
         string? Stuffed(Surface from, Surface to, List<Face> faces, HashSet<Shape> beside, Func<Point3D, bool> within)
         {
             // (a bound for a part with very many holes, told by a warning where it's come to)
@@ -2062,7 +2063,7 @@ internal static class MovedThrough
                         unread?.Add((face, p));
                         return null;
                     }
-                    if (KeptClassifiers.Decided(made, p, Tolerances.Linear) != Containment.In || KeptClassifiers.Decided(solid, p, Tolerances.Linear) != Containment.In || Foot(from, p) is not { } foot)
+                    if (KeptClassifiers.State(made, p, Tolerances.Linear) != Containment.In || KeptClassifiers.State(solid, p, Tolerances.Linear) != Containment.In || Foot(from, p) is not { } foot)
                     {
                         continue;
                     }
@@ -2071,7 +2072,7 @@ internal static class MovedThrough
                     {
                         near.Add(p);
                     }
-                    else if (KeptClassifiers.Decided(solid, past, Tolerances.Linear) != Containment.Out)
+                    else if (KeptClassifiers.State(solid, past, Tolerances.Linear) != Containment.Out)
                     {
                         // (what stands in the hollow goes on past the old surface: which of the rest is of it can't be told)
                         return null;
@@ -2146,7 +2147,7 @@ internal static class MovedThrough
 
             // Whether it's solid all the way from a place to the old surface: the hollow ends before that, under what the picked faces are of. A post in a pit with a lid
             // over it isn't joined to the lid's side so
-            bool Joined(Point3D p) => Foot(from, p) is { } foot && Enumerable.Range(1, 15).All(k => KeptClassifiers.Decided(solid, p + new Vector3D(p, foot) * (k / 16.0), Tolerances.Linear) == Containment.In);
+            bool Joined(Point3D p) => Foot(from, p) is { } foot && Enumerable.Range(1, 15).All(k => KeptClassifiers.State(solid, p + new Vector3D(p, foot) * (k / 16.0), Tolerances.Linear) == Containment.In);
 
             // Whether something else stands there, with a side of its own: neither a picked face nor an end of what they are of, which falls away from them
             bool Else(Point3D p, double size, Func<Point3D, bool> inside)
@@ -2171,7 +2172,7 @@ internal static class MovedThrough
                         {
                             break;
                         }
-                        if (KeptClassifiers.Decided(solid, q, Tolerances.Linear) == Containment.In)
+                        if (KeptClassifiers.State(solid, q, Tolerances.Linear) == Containment.In)
                         {
                             last = q;
                             continue;
@@ -2179,7 +2180,7 @@ internal static class MovedThrough
                         for (int j = 0; j < 40 && last.DistanceTo(q) > Tolerances.Linear; j++)
                         {
                             Point3D between = last + new Vector3D(last, q) * 0.5;
-                            (last, q) = KeptClassifiers.Decided(solid, between, Tolerances.Linear) == Containment.In ? (between, q) : (last, between);
+                            (last, q) = KeptClassifiers.State(solid, between, Tolerances.Linear) == Containment.In ? (between, q) : (last, between);
                         }
                         // (the same end may show again inside the hollow, as a face of its own)
                         if (before.Any(b => b.Box.Enlarged(on).Contains(q) && !picked.Contains(b.Face) && !ends.Contains(b.Face) && LooseFaces.IsOn(b.Face, q, on) == true
