@@ -392,18 +392,29 @@ internal static partial class FilletLimits
             }
         }
 
-        // The flat a round boss ends at, where its foot does: the plane, upright on the floor, that alone bounds the boss's wall there, by an outside edge. Or for the rim of a hollow of
-        // that shape, by an inside one (87812)
+        // The flat a round boss ends at, where its foot does and the floor goes on past it, as over a step level with it: the plane, upright on the floor, that alone bounds the boss's wall
+        // there, by an outside edge. Or for the rim of a hollow of that shape, by an inside one (87812)
         Face? FlatEnd(Wedge wedge, Kerf.Topology.Vertex end)
         {
-            if (new EdgeCurveAdaptor(wedge.Edge).GetType() != CurveKind.Circle || wedge.Sides.Length != 2
-                || wedge.Sides.Where(s => neighbours.Normal(s.Face) is null).ToArray() is not [var wall] || neighbours.Normal(wedge.Sides.First(s => !s.Face.IsSame(wall.Face)).Face) is not { } up)
+            if (new EdgeCurveAdaptor(wedge.Edge).GetType() != CurveKind.Circle || wedge.Sides.Length != 2 || wedge.Sides.Where(s => neighbours.Normal(s.Face) is null).ToArray() is not [var wall])
             {
                 return null;
             }
-            return neighbours.Edges(wall.Face).Where(e => !e.IsSame(wedge.Edge) && e.AllVertices().Any(v => v.IsSame(end))).ToArray() is [var side] && neighbours.Turn(side) == -wedge.Turn
-                && neighbours.Faces(side).Where(f => !f.IsSame(wall.Face)).ToArray() is [var flat] && neighbours.Normal(flat) is { } n && Math.Abs(new Vector3D(n).Dot(new Vector3D(up))) <= 1e-9
-                ? flat : default(Face?);
+            Face floor = wedge.Sides.First(s => !s.Face.IsSame(wall.Face)).Face;
+            if (neighbours.Normal(floor) is not { } up || Next(wall.Face) is not [var side] || neighbours.Turn(side) != -wedge.Turn
+                || neighbours.Faces(side).Where(f => !f.IsSame(wall.Face)).ToArray() is not [var flat] || neighbours.Normal(flat) is not { } n || Math.Abs(new Vector3D(n).Dot(new Vector3D(up))) > 1e-9)
+            {
+                return null;
+            }
+            return Next(floor).Any(e => wedge.Turn * Behind(flat, Middle(e)) < -10 * Tolerance) ? flat : null;
+
+            Edge[] Next(Face face) => [.. neighbours.Edges(face).Where(e => !e.IsSame(wedge.Edge) && !Tool.Degenerated(e) && e.AllVertices().Any(v => v.IsSame(end)))];
+
+            static Point3D Middle(Edge edge)
+            {
+                var curve = new EdgeCurveAdaptor(edge);
+                return curve.Value((curve.FirstParameter() + curve.LastParameter()) / 2);
+            }
         }
 
         // Whether a point is out in front of the flat a boss ends at, and on none of the faces its foot does: one in the plane of a step's top that slopes away is where that is cut, and right
