@@ -116,10 +116,13 @@ internal abstract partial class FilletBuilderBase
         return ShortensContact(facing) && OtherEdge(across[facing], vtx, sides[facing]) is { } next
             ? new WallEnd(facing + 1, across[facing], next) : null;
 
-        // The wall whose normal at the vertex is nearest the edge's direction there. Where the two are equally so (two walls of a nook
-        // leaning 0.3, one towards the edge and one away), the one the contact on the other face comes to first; where they're that equally
-        // too (the end is its own mirror image), the one on the first of the edge's faces going round it clockwise, seen along the
-        // edge out of its end. All of them the shape's own: not the chamfer's lengths, nor the order of faces or edges
+        // The wall whose normal at the vertex is nearest the edge's direction there. Where the two are equally so, the one the cut meets (the
+        // owner's ruling): each contact comes to the wall on its own face, and that wall's plane is the one that goes nearest to where the other contact does so
+        // too. The front of a column that comes to a point at the edge's end bounds nothing the chamfer takes: its plane, carried on
+        // into the part, would end the chamfer short of the column. Where that is equal too (two walls of a nook leaning 0.3, one towards
+        // the edge and one away), the one the contact on the other face comes to first; and where they're that equally too (the end is its
+        // own mirror image), the one on the first of the edge's faces going round it clockwise, seen along the edge out of its end.
+        // All of them the shape's own: not the chamfer's lengths, nor the order of faces or edges
         int Facing()
         {
             const double Equal = 1e-6;
@@ -131,19 +134,24 @@ internal abstract partial class FilletBuilderBase
             {
                 return squarely > 0 ? 0 : 1;
             }
-            double further = Meets(1) - Meets(0);
+            double nearer = Math.Abs(Meets(1, 0) - Meets(0, 0)) - Math.Abs(Meets(0, 1) - Meets(1, 1));
+            if (Math.Abs(nearer) > Equal)
+            {
+                return nearer > 0 ? 0 : 1;
+            }
+            double further = Meets(1, 0) - Meets(0, 1);
             if (Math.Abs(further) > Equal)
             {
                 return further > 0 ? 0 : 1;
             }
             return along.Dot(outward[0].Cross(outward[1])) > 0 ? 0 : 1;
 
-            // How far out along the edge from its end a line beside it on the other face meets the plane of the wall on face i, for each
-            // unit it is from the edge
-            double Meets(int i)
+            // How far out along the edge from its end a line beside it on face j meets the plane of the wall on face i, for each unit
+            // it is from the edge
+            double Meets(int i, int j)
             {
-                Vector3D into = along.Cross(outward[1 - i]);
-                if (into.Dot(outward[i]) > 0 == (own == TypeOfConcavity.Convex))
+                Vector3D into = along.Cross(outward[j]);
+                if (into.Dot(outward[1 - j]) > 0 == (own == TypeOfConcavity.Convex))
                 {
                     into = into.Reversed();
                 }

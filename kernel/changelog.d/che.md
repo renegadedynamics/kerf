@@ -10,7 +10,8 @@
   right. Edges that end square to a wall with a level edge are the same to the last bit, and so is every chamfer that
   doesn't end at a wall.
 - **Between two walls, one on each face, the chamfer stops at the facing one**, which the edge runs into most squarely,
-  whatever the chamfer's lengths. There is no setting for it.
+  whatever the chamfer's lengths. There is no setting for it. Where it runs into both as squarely, it runs on to the one the cut
+  meets, as in 0.13.1.
 - **Some that were refused now build:** 11 of 206 refused single edges in 80 random bodies. None that built is refused.
 - **New warning, `fillet.past-edge-end`** (`FilletDiagnostics.PastEdgeEnd`; decision 87802): the chamfer still runs on past a
   wall its edge ends at, where Kerf can't stop it yet, as at a wall that reaches less far down beside the edge than the

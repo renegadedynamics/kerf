@@ -164,6 +164,37 @@ public class ChamferEndTests
         }
     }
 
+    /// <summary>A column with a corner on the edge, one side standing on the top of a slab and the other on its front, both as square to the edge: the chamfer runs on to
+    /// the wall the cut meets (the owner's ruling). Where the column comes to a point there, that is the one behind the point, and where it has a notch, the
+    /// one before it: the side that stands on the top each time, or on the front with the part turned over.</summary>
+    [Theory]
+    [InlineData(45, 1, 1)] // a point, which ended the chamfer at the other side's plane, carried on into the slab: 6.8333 for 7.1667
+    [InlineData(45, 1, 2.2)]
+    [InlineData(45, 2.4, 1.3)]
+    [InlineData(10, 1, 1)]
+    [InlineData(-45, 1, 1)] // a notch, which was right
+    [InlineData(-45, 2.4, 1.3)]
+    public void Between_two_walls_as_square_to_the_edge_the_chamfer_runs_on_to_the_one_the_cut_meets(double lean, double onTop, double onFront)
+    {
+        double slope = Math.Tan(lean * Math.PI / 180);
+        Shape body = Fused(Solid.Box(new Point3D(0, 0, -10), new Point3D(34, 14, 0)).Value.Shape,
+            Along(new Vector3D(0, 0, 17), new(14 + (6 * slope), 6, -10), new(14, 0, -10), new(14 + (5 * slope), -5, -10), new(27, -5, -10), new(27, 6, -10)));
+        foreach (Transform3D way in new[]
+                 {
+                     new Transform3D(), new Transform3D().WithMirror(new Frame3D(new Point3D(17, 0, 0), Direction3D.UnitX)), // at the column's other side
+                     new Transform3D().WithMirror(new Frame3D(new Point3D(0, 0, 0), new Direction3D(0, 1, 1))), // the top for the front
+                     new Transform3D().WithRotation(new Axis3D(new Point3D(3, -7, 11), new Direction3D(1, 2, 3)), 0.7),
+                 })
+        {
+            Shape placed = new Transform(body, way, true).Shape();
+            Edge edge = EdgeAt(placed, new Point3D(0, 0, 0).Transformed(way), new Point3D(14, 0, 0).Transformed(way));
+            Face top = placed.AllFaces().Single(f => f.AllEdges().Any(e => e.IsSame(edge)) && f.AllVertices().Any(v => v.Point.DistanceTo(new Point3D(0, 14, 0).Transformed(way)) < 1e-6));
+            Result<ShapeWithHistory<Shape>> made = placed.Chamfer([EdgeChamfer.Distances(edge, onTop, onFront, top)]);
+            Assert.Equal(-onTop * onFront * (7 + (slope * onTop / 6)), Changed(placed, made), 1e-6);
+            Assert.DoesNotContain(made.Diagnostics, static d => d.Code == FilletDiagnostics.PastEdgeEnd);
+        }
+    }
+
     [Theory]
     [InlineData(-0.21, -0.15)] // the upright's front leans back more than the slab's plane: that plane passes the fill's end, which stands
     [InlineData(0.28, 0.19)] // it leans out: the slab's front plane, the facing one, ends the fill

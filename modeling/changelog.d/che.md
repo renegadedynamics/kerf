@@ -3,7 +3,7 @@
 - **Fixed: `Chamfer` stops at its picked edge's end** (kernel decision 87801). Where the edge ran out from an upright at a
   slope, or the upright leaned out over it, the chamfer went on into the upright, valid and without a warning; a concave
   edge's fill ran on in the same way. It now ends in the plane of the upright's side.
-  Between two walls it stops at the one the edge runs into most squarely.
+  Between two walls it stops at the one the edge runs into most squarely, and between two as square to it, at the one the cut meets.
 - **New warning, `fillet.past-edge-end`:** where the chamfer still runs on past a wall its edge ends at, `Chamfer` says so.
 - **A chamfer wider than the side of the post its edge ends at goes on to the post's next side** (kernel decision 87808), as in
   0.13.1, or to the end of the face where the post stands over it. Where it is wider than the whole post it stops in the plane of the first side, and `fillet.past-edge-end` says so.
