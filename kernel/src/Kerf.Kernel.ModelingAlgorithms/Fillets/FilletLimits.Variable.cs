@@ -702,6 +702,11 @@ internal static partial class FilletLimits
 
         // Built flush with an opening, on nothing past it (decision 88715)
         public bool Flush { get; set; }
+
+        // At a boss's foot: whether the whole circle's round is asked for, and otherwise whether ChFi3d's own was kept (decision 87809)
+        public bool WholeFoot { get; init; }
+
+        public bool OwnFoot { get; set; }
     }
 
     // One chain's round to measure: its radius over the chain's stations, and what it is called

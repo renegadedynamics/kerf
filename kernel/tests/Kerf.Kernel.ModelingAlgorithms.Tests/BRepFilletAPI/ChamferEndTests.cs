@@ -327,26 +327,76 @@ public class ChamferEndTests
     }
 
     /// <summary>
-    /// The same foot at small lengths, where all that goes on past its end is in the last tenth of the chamfer's border, between the points once looked at:
-    /// it was 3 to 5 % too much without a word (decision 87804). A boss that hangs over the bar's end can't be stopped there yet, and says so.
+    /// The same foot rounded: ChFi3d's own ends where the boss does, and is kept where nothing can be said against it (decision 87809). The whole circle's round
+    /// was taken there, which goes on over the step: 2.7 % too much at R6 with the step 0.5 out, with a warning; 0.13.1 was right.
     /// </summary>
     [Theory]
-    [InlineData(12, 90, 20, 0.5, false)]
-    [InlineData(12, 0, 20, 0.35, false)]
-    [InlineData(8, 170, 3, 0.35, false)]
-    [InlineData(5, 90, 3, 0.2, false)]
-    [InlineData(8, 0, 6, 0.1, false)]
-    [InlineData(30, 170, 60, 0.6, false)]
-    [InlineData(12, 90, 20, 0.5, true)]
-    [InlineData(8, 0, 3, 0.2, true)]
-    [InlineData(8, 270, 12, 0.1, true)]
-    public void A_small_chamfer_there_ends_at_the_facing_wall_or_says_it_runs_on(double radius, double seam, double outBy, double length, bool hangsOver)
+    [InlineData(6, 0, 0.5, 1, false)]
+    [InlineData(6, 170, 3, 1, false)]
+    [InlineData(6, 200, 3, 1, false)]
+    [InlineData(6, 90, 0.5, 0.4, false)]
+    [InlineData(12, 90, 0.5, 0.03, false)]
+    [InlineData(12, 90, 0.5, 2, false)]
+    [InlineData(12, 0, 0.5, 0.1, false)]
+    [InlineData(3, 200, 0.5, 0.19, false)]
+    [InlineData(3, 90, 3, 2, true)]
+    [InlineData(200, 0, 20, 2, false)]
+    public void A_round_there_ends_at_the_facing_wall(double radius, double seam, double outBy, double round, bool mirrored)
+    {
+        double turn = seam * Math.PI / 180, end = radius + 20;
+        Shape Box(double y0, double z0, double x1, double y1, double z1) => Solid.Box(new Point3D(0, y0, z0), new Point3D(x1, y1, z1)).Value.Shape;
+        Shape rod = Solid.Cylinder(radius, Math.Min(8, radius), new Frame3D(new Point3D(end, radius, 0), Direction3D.UnitZ, new Direction3D(Math.Cos(turn), Math.Sin(turn), 0))).Value.Shape;
+        Shape body = Fused(Fused(Box(0, -10, end, 2 * radius, 0), Box(2 * radius, -10, end + outBy, (2 * radius) + 14, 0)), Shared(rod, Box(0, 0, end, (2 * radius) + 14, 99)));
+        if (mirrored)
+        {
+            body = body.Transformed(Transform3D.Mirror(new Frame3D(new Point3D(0, 3, 0), Direction3D.UnitY, Direction3D.UnitX))).Value.Shape;
+        }
+        Edge foot = body.AllEdges().Single(e => e.AllVertices() is { Length: 2 } ends && ends.All(v => Math.Abs(v.Point.Z) < 1e-6) && new EdgeCurveAdaptor(e) is var c
+                                                && c.GetType() == CurveKind.Circle && Math.Abs(c.Circle().Origin.Z) < 1e-6);
+        double expected = 0;
+        const int N = 2000;
+        for (int i = 0; i < N; i++)
+        {
+            double s = (i + 0.5) / N, u = 1 - (s * s), r = radius + (round * s * s);
+            expected += round * (1 - Math.Sqrt(1 - (u * u))) * r * ((Math.PI / 2) + Math.Asin(radius / r)) * 2 * round * s / N;
+        }
+        Result<ShapeWithHistory<Shape>> made = body.Fillet([foot], round);
+        Assert.Equal(expected, Changed(body, made), 2e-4 * expected);
+        Assert.Empty(made.Diagnostics);
+    }
+
+    /// <summary>
+    /// The same foot at small lengths, where all that goes on past its end is in the last tenth of the chamfer's border, between the points once looked at:
+    /// it was 3 to 5 % too much without a word (decision 87804). A boss that hangs over the bar's end can't be stopped there yet, and says so.
+    /// The same edge as an outside one, on the wall of a pocket of the body's shape, is cut the same, and was silent at every length.
+    /// </summary>
+    [Theory]
+    [InlineData(12, 90, 20, 0.5, false, false)]
+    [InlineData(12, 0, 20, 0.35, false, false)]
+    [InlineData(8, 170, 3, 0.35, false, false)]
+    [InlineData(5, 90, 3, 0.2, false, false)]
+    [InlineData(8, 0, 6, 0.1, false, false)]
+    [InlineData(30, 170, 60, 0.6, false, false)]
+    [InlineData(12, 90, 20, 0.5, true, false)]
+    [InlineData(8, 0, 3, 0.2, true, false)]
+    [InlineData(8, 270, 12, 0.1, true, false)]
+    [InlineData(8, 0, 3, 0.35, true, true)]
+    [InlineData(8, 270, 3, 0.35, true, true)]
+    [InlineData(3, 90, 8, 1, true, true)]
+    [InlineData(3, 90, 8, 2.5, true, true)]
+    [InlineData(8, 90, 3, 0.35, false, true)]
+    [InlineData(12, 90, 20, 0.5, false, true)]
+    public void A_small_chamfer_there_ends_at_the_facing_wall_or_says_it_runs_on(double radius, double seam, double outBy, double length, bool hangsOver, bool pocket)
     {
         double turn = seam * Math.PI / 180;
         Shape Box(double y0, double x1, double y1, double z1) => Solid.Box(new Point3D(0, y0, 0), new Point3D(x1, y1, z1)).Value.Shape;
         Shape bar = Fused(Box(0, 40, 2 * radius, 10), Box(2 * radius, 40 + outBy, (2 * radius) + 14, 10));
         Shape rod = Solid.Cylinder(radius, hangsOver ? 8 : 16, new Frame3D(new Point3D(40, radius, hangsOver ? 8 : 0), Direction3D.UnitZ, new Direction3D(Math.Cos(turn), Math.Sin(turn), 0))).Value.Shape;
         Shape body = Fused(bar, hangsOver ? rod : Shared(rod, Box(0, 40, 2 * radius, 16)));
+        if (pocket)
+        {
+            body = Less(Solid.Box(new Point3D(-30, -10, -5), new Point3D(110, 90, 40)).Value.Shape, body);
+        }
         Edge foot = body.AllEdges().Single(e => e.AllVertices() is { Length: 2 } ends && ends.All(v => Math.Abs(v.Point.Z - 10) < 1e-6) && new EdgeCurveAdaptor(e) is var c
                                                 && c.GetType() == CurveKind.Circle && Math.Abs(c.Circle().Origin.Z - 10) < 1e-6);
         double expected = 0;
@@ -357,7 +407,7 @@ public class ChamferEndTests
             expected += length * (1 - (s * s)) * r * ((Math.PI / 2) + Math.Asin(radius / r)) * 2 * length * s / N;
         }
         Result<ShapeWithHistory<Shape>> made = body.Chamfer([foot], length);
-        double added = Changed(body, made);
+        double added = (pocket ? -1 : 1) * Changed(body, made);
         if (hangsOver)
         {
             Assert.True(added > expected * 1.01);
@@ -396,6 +446,30 @@ public class ChamferEndTests
         }
         Result<ShapeWithHistory<Shape>> made = rounded ? body.Fillet([foot], size) : body.Chamfer([foot], size);
         Assert.Equal(expected, Changed(body, made), 1e-3 * expected);
+        Assert.DoesNotContain(made.Diagnostics, static d => d.Code == FilletDiagnostics.PastEdgeEnd);
+    }
+
+    /// <summary>
+    /// A boss whose centre is inside the bar's end, over a step whose side starts where its foot ends: the bar's own end is hidden in the boss there, and the
+    /// chamfer runs on to the step's side, which is what its edge ends at (decision 87805). Checked by its volume over all the floor there is.
+    /// </summary>
+    [Theory]
+    [InlineData(8, 1.8, 0.5, 3, 2, false, 170, 3.7441)]
+    [InlineData(3, 2.3, 0, 20, 0, true, 270, 1.5849)]
+    public void A_foot_over_half_way_round_runs_on_to_the_steps_side_it_ends_at_without_a_warning(double radius, double at, double inBy, double outBy, double slopes, bool through, double seam, double expected)
+    {
+        double x = 40 + (radius * Math.Cos(at)), y = radius + inBy, end = y + Math.Sqrt((radius * radius) - ((40 - x) * (40 - x))), turn = seam * Math.PI / 180;
+        Shape Box(double x0, double y0, double z0, double x1, double y1, double z1) => Solid.Box(new Point3D(x0, y0, z0), new Point3D(x1, y1, z1)).Value.Shape;
+        Shape step = Face.FromWire(Wire.Polygon([new Point3D(-20, end, 0), new(40 + outBy, end, 0), new(40 + outBy + (slopes * 12), end + 12, 0), new(-20, end + 12, 0)], closed: true).Value, planarOnly: true)
+            .Value.Extrude(new Vector3D(0, 0, 10)).Value.Shape;
+        double from = through ? 0 : 8;
+        Shape boss = Shared(Solid.Cylinder(radius, 16 - from, new Frame3D(new Point3D(x, y, from), Direction3D.UnitZ, new Direction3D(Math.Cos(turn), Math.Sin(turn), 0))).Value.Shape, Box(-20, 0, 0, 90, 70, 16));
+        Shape body = Fused(Fused(Box(-20, 0, 0, 40, end, 10), step), boss);
+        Edge[] foot = [.. body.AllEdges().Where(e => e.AllVertices() is { Length: 2 } ends && ends.All(v => Math.Abs(v.Point.Z - 10) < 1e-6) && new EdgeCurveAdaptor(e) is var c
+                                                     && c.GetType() == CurveKind.Circle && Math.Abs(c.Circle().Origin.Z - 10) < 1e-6 && c.Value((c.FirstParameter() + c.LastParameter()) / 2).X < 40)];
+        Assert.Equal(2, foot.Length);
+        Result<ShapeWithHistory<Shape>> made = body.Chamfer(foot, 0.5);
+        Assert.Equal(expected, Changed(body, made), 3e-4 * expected);
         Assert.DoesNotContain(made.Diagnostics, static d => d.Code == FilletDiagnostics.PastEdgeEnd);
     }
 
