@@ -9,7 +9,7 @@ using static Kerf.Modeling.Operations;
 namespace Kerf.Modeling.Tests.Operations;
 
 /// <summary>
-/// Kernel decisions 98101 and 98102: which side of a hollow's inner wall a point is on, where that wall is the offset of a revolved spline.
+/// Kernel decisions 198101 and 198102: which side of a hollow's inner wall a point is on, where that wall is the offset of a revolved spline.
 /// Judged by the point's distance from the solid that was hollowed: less than the wall's thickness is wall.
 /// </summary>
 public class HollowSideTests
@@ -63,7 +63,7 @@ public class HollowSideTests
     private static Solid Opened(Part loft, double thickness, int openings) =>
         Assert.Single(Hollow(loft, thickness, new ModelOffsetOptions { Openings = [.. loft.Faces().Where(f => f.GeometryKind == GeometryKind.Plane).Take(openings)] }).Value.Solids());
 
-    // Decision 98103: a point 7.5 outside a loft's wall, which 0.13.1 read inside: its line missed the wall, an offset of a B-spline surface.
+    // Decision 198103: a point 7.5 outside a loft's wall, which 0.13.1 read inside: its line missed the wall, an offset of a B-spline surface.
     // How far it is, and that it is outside, is a fine mesh's word (its winding number)
     [Fact]
     public void A_point_well_outside_a_loft_s_offset_wall_is_outside() =>
@@ -90,7 +90,7 @@ public class HollowSideTests
         return Fillet(block, block.Edges().Where(e => e.GeometryKind != GeometryKind.Line && Math.Abs(e.Center().Z - height) < 1e-6), rounding).Value;
     }
 
-    // Decision 98103: hollowed by 2.695 where the rounding is 2.783, so that the rounding's inner wall shrinks to a sliver beside the point,
+    // Decision 198103: hollowed by 2.695 where the rounding is 2.783, so that the rounding's inner wall shrinks to a sliver beside the point,
     // and no line from it can be proved. The point is 2.6896 from the end at x = 43.22, so in the wall
     [Fact]
     public void A_point_beside_a_sliver_of_an_offset_wall_is_settled_by_lines_that_agree()
@@ -102,7 +102,7 @@ public class HollowSideTests
         Assert.True(solid.IsInside(new Point3D(40.530391382584114, 11.671817648358257, 22.555830008013388)));
     }
 
-    // Decision 98103: a bent pipe hollowed to a thread, whose wall no proof is tried on. Judged by the distance from the pipe's middle line
+    // Decision 198103: a bent pipe hollowed to a thread, whose wall no proof is tried on. Judged by the distance from the pipe's middle line
     [Fact]
     public void Points_in_a_bent_pipe_hollowed_to_a_thread_are_on_the_side_their_distance_says()
     {
@@ -131,7 +131,7 @@ public class HollowSideTests
         Assert.True(walls > 10 && rooms > 10, $"{walls} in the wall, {rooms} in the room");
     }
 
-    // Decision 98102: the second line runs in the first of the classifier's fixed directions. The block stands so that every upright wall and
+    // Decision 198102: the second line runs in the first of the classifier's fixed directions. The block stands so that every upright wall and
     // edge, the offset one too, lies exactly along it, or a flat wall does
     [Theory]
     [InlineData(true)]

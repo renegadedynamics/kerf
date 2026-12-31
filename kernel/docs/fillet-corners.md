@@ -1,6 +1,6 @@
 # Fillets past tight corners
 
-*29 December 2026, lane TCF; decisions 95201 on. `FilletOptions.TightCorners`, the fillet's twin of the chamfer's option
+*29 December 2026, lane TCF; decisions 195201 on. `FilletOptions.TightCorners`, the fillet's twin of the chamfer's option
 ([chamfer-corners.md](chamfer-corners.md)).*
 
 **In short.** Edges round a flat face F, along straight walls joined by upright corner rounds of radius r, can't be filleted

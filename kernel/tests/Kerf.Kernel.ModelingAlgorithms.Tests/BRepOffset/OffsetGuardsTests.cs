@@ -12,7 +12,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
-/// The checks of a hollow that few parts come to, each with a part or a planted result that it alone stops (decisions 89301, 89302, 89305 and 89307).
+/// The checks of a hollow that few parts come to, each with a part or a planted result that it alone stops (decisions 189301, 89302, 89305 and 89307).
 /// </summary>
 public class OffsetGuardsTests
 {

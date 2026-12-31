@@ -242,7 +242,7 @@ public class FilletMixedCornerTests
         new Polygon([new(10, 10, 20), new(20, 10, 20), new(20, 20, 20), new(10, 20, 20)])]).Value.Part;
 
     // Blocks whose front and back lean, with a lug over the front's top edge or another such block a little higher on top. ChFi3d's chamfer of the outside edge runs on past its end into what
-    // stands there, and the region stops it (kernel decision 89606): in the first step too, and so without a warning (95105). With the run-on they took 0.006 to 4.28 more.
+    // stands there, and the region stops it (kernel decision 189606): in the first step too, and so without a warning (95105). With the run-on they took 0.006 to 4.28 more.
     // At the back the block on top reaches less far down than the chamfer, which stops in the plane of its side, carried on below it, and says so (kernel decision 87808)
     [Theory]
     [InlineData(0.2, 0.2, "top", 1, 1.354957)]

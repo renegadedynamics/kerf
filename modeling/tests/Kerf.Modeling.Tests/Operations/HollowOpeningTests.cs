@@ -1,5 +1,5 @@
 // Hollows the kernel's own way of opening a wall doesn't build, made as the solid less its room (kernel decision 89302), and faces
-// that are only C0 by their knots (89301). Each volume is worked out by hand.
+// that are only C0 by their knots (189301). Each volume is worked out by hand.
 using Kerf.Offsets;
 using static Kerf.Modeling.Operations;
 

@@ -9,7 +9,7 @@ namespace Kerf.Construction;
 
 /// <summary>
 /// A face's boundary in its surface's parameters: its edges in the order they join, which loops are holes, the holes a seam crosses,
-/// new edges along a line of the surface, and pieces of a face that meet along a seam made one (decisions 89501 to 89503). Every face
+/// new edges along a line of the surface, and pieces of a face that meet along a seam made one (decisions 189501 to 189503). Every face
 /// here is one turned forward, so that it lies on the left of its edges.
 /// </summary>
 internal static class FaceLoops
@@ -419,7 +419,7 @@ internal static class FaceLoops
 
     // ---- pieces that meet along a seam ----
 
-    // How far round a face with a seam may go, bulging out over it: it is cut and meshed rightly to at least 1.4 turns (decision 89501)
+    // How far round a face with a seam may go, bulging out over it: it is cut and meshed rightly to at least 1.4 turns (decision 189501)
     private const double MostTurns = 1.5;
 
     /// <summary>

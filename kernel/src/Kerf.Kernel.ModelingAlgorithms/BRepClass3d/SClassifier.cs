@@ -46,7 +46,7 @@ internal class SClassifier
     // Kerf (decision 78002): the line may cross, before the crossing that decided it, a face whose crossings nothing proves
     private bool _uncovered;
 
-    // Kerf (decision 98103): the pieces of offset walls the proofs may still look at for this point, all its lines together
+    // Kerf (decision 198103): the pieces of offset walls the proofs may still look at for this point, all its lines together
     private int _offsetPieces;
 
     // Kerf (decision 98105): the nearest crossing dropped as off its face, though within the gap in that face's outline of its side
@@ -382,7 +382,7 @@ internal class SClassifier
         double parmin = 0.0;
         int saidIn = 0, saidOut = 0; // Kerf (decision 78002): the answers of lines that nothing proves
         List<Direction3D>? voted = null; // and where those lines run
-        // Kerf (decision 98102): the answer two of those lines first gave, one of them perhaps the other over again, and its face: worth
+        // Kerf (decision 198102): the answer two of those lines first gave, one of them perhaps the other over again, and its face: worth
         // something only where no other line has any
         int echoed = 0, echoIn = 0, echoOut = 0;
         Face echoedFace = new();
@@ -416,7 +416,7 @@ internal class SClassifier
                 chosen = true;
                 l = new Line3D(p, new Direction3D(directions[further ? chosenLines - 1 : chosenLines++]));
                 par = (2 * solidExplorer.BoxDiagonal()) + 1;
-                // Kerf (decision 98102): the time a line takes by a curved wall grows with its length, so a second vote is asked near the
+                // Kerf (decision 198102): the time a line takes by a curved wall grows with its length, so a second vote is asked near the
                 // point first, by how far the last one's crossing was, and on past the solid only where it meets nothing there
                 near = false;
                 if (voted is not null && !further && Max(4 * votedAt, par / 100000) is var close && 10 * close < par)
@@ -717,7 +717,7 @@ internal class SClassifier
                 // its way decides alone
                 if (!isFaultyLine && _uncovered && _state is 0 or 3 or 4 && s_testLine is null)
                 {
-                    // Kerf (decision 98102): a line over one already asked, either way, crosses the same faces and misses the
+                    // Kerf (decision 198102): a line over one already asked, either way, crosses the same faces and misses the
                     // same crossing: it is no second opinion. The next is one in the fixed directions
                     Direction3D along = l.Direction;
                     bool again = voted is not null && voted.Exists(d => 1 - Math.Abs(d.Dot(along)) < SameLine);
@@ -936,7 +936,7 @@ internal class SClassifier
             RayProof.Outcome outcome = proof.Crossings(l, from, reach, found, ref _offsetPieces);
             if (outcome == RayProof.Outcome.Unproved && proof.OfOffset)
             {
-                // Kerf (decision 98103): a line that isn't settled past an offset wall is what it was without the proof
+                // Kerf (decision 198103): a line that isn't settled past an offset wall is what it was without the proof
                 _uncovered = true;
                 continue;
             }
@@ -1081,7 +1081,7 @@ internal class SClassifier
     }
 
     // An offset wall's proof takes some tens of pieces where the wall is no tighter than its surface, and thousands where it all but
-    // closes up; past this the line has a second asked instead (decision 98103). For the tests' measures, another allowance on this thread
+    // closes up; past this the line has a second asked instead (decision 198103). For the tests' measures, another allowance on this thread
     private const int MostOffsetPieces = 400;
 
     [ThreadStatic]
@@ -1093,7 +1093,7 @@ internal class SClassifier
     [ThreadStatic]
     internal static Vector3D[]? s_directions;
 
-    // Two lines within about 8 degrees of each other, by one less the cosine, are one (decision 98102)
+    // Two lines within about 8 degrees of each other, by one less the cosine, are one (decision 198102)
     private const double SameLine = 0.01;
 
     // An edge or a vertex of no more than this is as tight as a crossing is found (decision 78003)

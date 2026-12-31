@@ -27,7 +27,7 @@ namespace Kerf.Engine.Classification;
 /// near one not).
 /// </para>
 /// <para>
-/// The offset of such a surface (decision 98101) is swept by its curve offset in the plane across the sweep: the curve
+/// The offset of such a surface (decision 198101) is swept by its curve offset in the plane across the sweep: the curve
 /// itself for an extrusion, seen along it, and for a revolution the profile in the plane through the axis, which its curve must
 /// lie in. That curve isn't rational, so each piece bounds it from the curve's: its points by the curve's hull and the
 /// range of its unit normal, and its slope, which is the curve's times one plus the offset times the curvature, by the

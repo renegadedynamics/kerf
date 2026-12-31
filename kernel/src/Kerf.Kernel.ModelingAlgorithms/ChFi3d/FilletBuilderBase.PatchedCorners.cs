@@ -92,7 +92,7 @@ internal partial class FilletBuilderBase
 
     private List<Edge> EdgesAt(Vertex corner) => Distinct<Edge>(_veMap[corner], static s => ShapeCasts.Edge(s));
 
-    // Corners of three edges whose mitre wasn't found, filled with a patch that isn't kept unless the ball vouches for it (decision 95901)
+    // Corners of three edges whose mitre wasn't found, filled with a patch that isn't kept unless the ball vouches for it (decision 195901)
     private readonly List<Vertex> _missedMitres = [];
 
     // A mitre that couldn't be found (decision 86502) mostly leaves a patch that stands off both rounds, but not always: where the third edge
@@ -285,7 +285,7 @@ internal partial class FilletBuilderBase
         _done = false;
     }
 
-    // Where the part can't be put together round such a patch the engine throws, and says nothing: the corners do (decision 95901)
+    // Where the part can't be put together round such a patch the engine throws, and says nothing: the corners do (decision 195901)
     private void RefuseMissedMitres()
     {
         _patchesOff.Clear();

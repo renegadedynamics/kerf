@@ -7,8 +7,8 @@ using static Kerf.Modeling.Operations;
 namespace Kerf.Modeling.Tests.Operations;
 
 /// <summary>
-/// Faces split by curves and by other shapes' faces, a sheet extended past an edge, a face's holes filled (kernel decisions 89501 to
-/// 89505): volumes, areas and counts against closed forms, what is refused, tags, and all of it far from the origin.
+/// Faces split by curves and by other shapes' faces, a sheet extended past an edge, a face's holes filled (kernel decisions 189501 to
+/// 189505): volumes, areas and counts against closed forms, what is refused, tags, and all of it far from the origin.
 /// </summary>
 public class SurfaceOperationsTests
 {

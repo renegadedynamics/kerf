@@ -11,7 +11,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepFilletAPI;
 
 /// <summary>
-/// What the first review of the warning <c>fillet.past-arc-end</c> found (decision 95501). The volumes expected were integrated apart from the kernel.
+/// What the first review of the warning <c>fillet.past-arc-end</c> found (decision 195501). The volumes expected were integrated apart from the kernel.
 /// </summary>
 public class PastArcEndReviewTests
 {

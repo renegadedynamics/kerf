@@ -1,5 +1,5 @@
 // Kerf: the crossings of a classifier's line with a face on the offset of a B-spline or Bézier surface, found by the
-// surface's patches and their normals, so that none is missed (not a port of an OCCT file; decision 98103).
+// surface's patches and their normals, so that none is missed (not a port of an OCCT file; decision 198103).
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using Kerf.Engine.Numerics;

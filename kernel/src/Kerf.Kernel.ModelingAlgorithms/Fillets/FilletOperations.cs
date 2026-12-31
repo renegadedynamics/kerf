@@ -524,7 +524,7 @@ public static class FilletOperations
             }
             // An edge given twice is given once: its result and what is said of it are the same
             given = Alike([.. given.Where((s, i) => s.Varies || !given.Take(i).Any(o => !o.Varies && o.Edge.IsSame(s.Edge) && o == s with { Edge = o.Edge }))]);
-            // Another section than the ball's arc is made from the circular round (lane FSH, decision 95401), which says what that says
+            // Another section than the ball's arc is made from the circular round (lane FSH, decision 195401), which says what that says
             if (options.Section != FilletSection.Circular)
             {
                 return FilletLimits.CurvatureFillet(solid, given, options, (part, specs, how) => part.Fillet(specs, how, null, cancellationToken), progress, cancellationToken);
@@ -847,7 +847,7 @@ public static class FilletOperations
                     {
                         if (FilletLimits.JudgeBends(bends, fillet, specs, laws.Laws.Chains, out EdgeFillet[] taken) is { } bent)
                         {
-                            // Past a tight corner, where asked for (decision 95201): built, or refused saying why it can't be. Its faces are
+                            // Past a tight corner, where asked for (decision 195201): built, or refused saying why it can't be. Its faces are
                             // exact, and no ball's over the corner: there is nothing to measure
                             if (collapses)
                             {
@@ -1196,7 +1196,7 @@ public static class FilletOperations
                     {
                         faulty = [pivot, .. faulty];
                     }
-                    // What failed at a corner says where (decision 95902)
+                    // What failed at a corner says where (decision 195902)
                     if (wrongCorners.IsEmpty && PatchedCorners.Unbuilt(fillet.InternalBuilder(), [.. specs.Select(static s => (s.Edge, s.Largest))], "fillet", "radius") is { IsEmpty: false } unbuilt)
                     {
                         faulty = faulty is [{ Shapes.Length: 0 }] ? unbuilt : [.. unbuilt, .. faulty];
@@ -1591,7 +1591,7 @@ public static class FilletOperations
                 (held, otherwise) = Made();
             }
             using Cancellation.Scope last = Cancellation.Enter(Cancellation.Effective(cancellationToken));
-            // In a step, only where it was built and runs on past its edge's end: the region stops it at the wall there (decisions 89606 and 95105)
+            // In a step, only where it was built and runs on past its edge's end: the region stops it at the wall there (decisions 189606 and 95105)
             Result<ShapeWithHistory<Shape>> result = otherwise is not { } asked ? held : !options.IsStep ? ByRegion(asked)
                 : asked.IsSuccess && Region(given) is { IsSuccess: true } stopped ? stopped : asked;
             return Kept(RunsOn(Opened(Narrowed(room is null ? result : Past(result, room)))));
@@ -1754,7 +1754,7 @@ public static class FilletOperations
                             ?? FilletLimits.LeftSharpProblem(solid, made, given));
 
             // Refused, as where it uses up a face beside it at a corner: cut as the region it takes, where that's proved, or refused with the most that fits (lane
-            // CRN; decisions 89601 and 89604)
+            // CRN; decisions 189601 and 189604)
             Result<ShapeWithHistory<Shape>> ByRegion(Result<ShapeWithHistory<Shape>> refused)
             {
                 if (Region(given) is { IsSuccess: true } built)
@@ -3341,7 +3341,7 @@ public static class FilletOperations
         if (chamfer.FaultyContourCount == 0
             && PatchedCorners.Unbuilt(chamfer.InternalBuilder(), [.. specs.Select(static s => (s.Edge, Math.Max(s.Distance, s.SecondDistance ?? 0.0)))], "chamfer", "length") is [var corner, ..])
         {
-            return corner; // where it is, as a fillet says (decision 95902)
+            return corner; // where it is, as a fillet says (decision 195902)
         }
         Diagnostic failure = Faulty(chamfer, chamfer.FaultyContourCount, chamfer.FaultyContour, chamfer.StripeStatus, specs.Length, "chamfer")[0];
         return failure.Shapes.IsDefaultOrEmpty ? failure.WithShapes(specs.Select(static s => (Shape)s.Edge)) : failure;

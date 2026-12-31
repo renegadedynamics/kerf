@@ -894,7 +894,7 @@ internal static partial class FilletLimits
     // Whether a blend took or buried nothing of a mixed feature that it may not: each edge of its feet that turns the other way from the edges
     // blended, or isn't known to turn, is in the result as the same edge, on what is left of the same two surfaces, or is no nearer to an edge
     // blended than the contact, to the linear tolerance, where it touches that and was made again in pieces. The rest of its feet are the mouths of
-    // holes beside a convex edge, or the feet of what stands beside a concave one, and the blend and those go through each other (decision 89608)
+    // holes beside a convex edge, or the feet of what stands beside a concave one, and the blend and those go through each other (decision 189608)
     private static bool OnlyItsOwn(Shape made, Neighbours neighbours, Feature feature, int way, Asked blend)
     {
         if (way == 0)
@@ -1425,7 +1425,7 @@ internal static partial class FilletLimits
                 }
             }
         }
-        // Of what is part hole and part boss, the part that is in the way, and where (decision 89608)
+        // Of what is part hole and part boss, the part that is in the way, and where (decision 189608)
         (Edge Edge, Point3D At)? met = nearest.Mixed ? Met(nearest) : null;
         bool stands = met is { } part ? Turn(neighbours, part.Edge) != -1 : nearest.Stands;
         Point3D at = met?.At ?? Tool.Pnt(nearest.Feet[0].Foot.AllVertices()[0]);

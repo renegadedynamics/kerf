@@ -9,7 +9,7 @@ using Kerf.Topology;
 
 namespace Kerf.Fillets;
 
-// The boxes by which a curvature-continuous round passes over what is far from it (lane FSH, decision 95404). A shape's own box may be read from places tried along a spline,
+// The boxes by which a curvature-continuous round passes over what is far from it (lane FSH, decision 195404). A shape's own box may be read from places tried along a spline,
 // and be short of a thin ridge between two of them, and still be said to be known; so may the boxes the search for the nearest points goes by
 internal static partial class FilletLimits
 {

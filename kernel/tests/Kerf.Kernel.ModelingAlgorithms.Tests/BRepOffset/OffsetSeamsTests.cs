@@ -12,7 +12,7 @@ using Kerf.Topology;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
-/// <summary>A hollow with edges lying off the faces they bound, hidden by the edges' own tolerances, came out valid and wrong (decision 89901).</summary>
+/// <summary>A hollow with edges lying off the faces they bound, hidden by the edges' own tolerances, came out valid and wrong (decision 189901).</summary>
 public class OffsetSeamsTests
 {
     // Two bosses of radius 10 and height 20, their centres 15 apart, on a block 100 x 100 x 50, made as Kerf.Modeling makes it

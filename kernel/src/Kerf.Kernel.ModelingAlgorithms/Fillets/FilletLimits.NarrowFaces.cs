@@ -27,7 +27,7 @@ namespace Kerf.Fillets;
 //     A hole whose rim is closed inside the face counts so at the edge's end too, as the contact comes back past the end, and so does one that opens
 //     through the side there, where the side goes on beyond it on the same line.
 //   - It leaves over a concave edge, where something stands on the face or beside it: the same. Where the chamfered edge is an outside one it's said apart, as no chamfer
-//     goes on into that (89602); an inside edge's adds, and what it adds goes on over what stands there, as a post's foot by a pocket's wall.
+//     goes on into that (189602); an inside edge's adds, and what it adds goes on over what stands there, as a post's foot by a pocket's wall.
 //   - It leaves onto a face that carries on smoothly: the rules of those stand (1899, 3197, 3199).
 // Two chamfers on one face that face each other have run out of room where the one's contact lies in what the other takes; of a convex and a concave edge, where
 // the one takes and the other adds, 88712's rule stands. A contact within the tolerance of

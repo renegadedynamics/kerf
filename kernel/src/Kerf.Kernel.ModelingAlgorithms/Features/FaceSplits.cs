@@ -13,7 +13,7 @@ using Kerf.Topology;
 namespace Kerf.Features;
 
 /// <summary>
-/// Some of a shape's faces divided by curves lying on them, or where another shape's faces meet them (decision 89501).
+/// Some of a shape's faces divided by curves lying on them, or where another shape's faces meet them (decision 189501).
 /// </summary>
 /// <remarks>
 /// <para>
@@ -21,7 +21,7 @@ namespace Kerf.Features;
 /// where every piece of the cut borders two different pieces of its face, the pieces' areas sum to the face's, no other face is
 /// divided and, for a solid, its volume is unchanged. So a curve that ends inside a face, one that joins its outline to a hole,
 /// and a curve that passes over a given face without lying on it, are refused, never left out. What of a crossing the section loses hangs from
-/// nothing, so it is looked for from the surfaces alone where one of them is free-form, found again from smaller pieces, or refused (decision 89504).
+/// nothing, so it is looked for from the surfaces alone where one of them is free-form, found again from smaller pieces, or refused (decision 189504).
 /// Between two plane or round faces it isn't asked, and a cut thousands of times smaller than they are can be lost beside a good one.
 /// </para>
 /// <para>
@@ -239,7 +239,7 @@ public static class FaceSplits
     private const long MostWork = 4_000_000;
 
     // Where the tools' faces meet the faces given, and all of it: looked for apart from the section, which is made from meshes of free-form
-    // faces and can miss a loop whole. What it missed it finds between smaller pieces of them, which are meshed more finely (decision 89504)
+    // faces and can miss a loop whole. What it missed it finds between smaller pieces of them, which are meshed more finely (decision 189504)
     private static Result<ShapeWithHistory<Shape>> Crossed(List<Face> chosen, Face[] tools, Shape[] on, Shape by, double given, out bool inPieces)
     {
         inPieces = false;

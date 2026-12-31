@@ -8,7 +8,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepClass3d;
 
 /// <summary>
-/// Decision 98103: a line's crossings with a face on the offset of a B-spline surface (<see cref="OffsetProof"/>). Judged without the
+/// Decision 198103: a line's crossings with a face on the offset of a B-spline surface (<see cref="OffsetProof"/>). Judged without the
 /// kernel's intersectors: the offset is where a point's distance from the surface, by a search of its own, is the offset.
 /// </summary>
 public class OffsetProofTests

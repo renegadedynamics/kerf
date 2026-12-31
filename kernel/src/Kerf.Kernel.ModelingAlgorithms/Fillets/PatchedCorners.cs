@@ -27,7 +27,7 @@ internal static class PatchedCorners
     public static Vertex[] Refused(MakeFillet fillet) =>
         [.. fillet.InternalBuilder().PatchesOffTheBall.Where(static c => c.Refused && c.Rounds == 2).Select(static c => c.Corner)];
 
-    /// <summary>The corners a fillet or chamfer failed at though what runs along its edges was made, each with its reason (decision 95902); none
+    /// <summary>The corners a fillet or chamfer failed at though what runs along its edges was made, each with its reason (decision 195902); none
     /// where it failed elsewhere.</summary>
     /// <param name="builder">What failed.</param>
     /// <param name="specs">Each edge asked for, with its radius or length.</param>

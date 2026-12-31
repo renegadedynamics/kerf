@@ -10,7 +10,7 @@ namespace Kerf.Fillets;
 internal static partial class FilletLimits
 {
     /// <summary>A chamfer that was built, with the warning <c>fillet.through-wall</c> where it opened the part into a space behind a wall and nothing said so
-    /// (decision 89607): a closed cavity is open, or it took a wall, or the corner of two, that hides a space from both faces beside the edge.</summary>
+    /// (decision 189607): a closed cavity is open, or it took a wall, or the corner of two, that hides a space from both faces beside the edge.</summary>
     internal static Result<ShapeWithHistory<Shape>> SayingOpened(Shape shape, EdgeChamfer[] specs, ChamferMode mode, Result<ShapeWithHistory<Shape>> chamfered)
     {
         if (!chamfered.IsSuccess || chamfered.Diagnostics.Any(static d => d.Code == FilletDiagnostics.ThroughWall))

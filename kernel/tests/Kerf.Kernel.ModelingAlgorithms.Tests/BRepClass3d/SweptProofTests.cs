@@ -152,7 +152,7 @@ public class SweptProofTests
         Assert.True(crossings > lines / 2, $"{crossings} crossings");
     }
 
-    // Decision 98101: the offset of either, inward and outward, judged by a polygon of the profile moved along its normal
+    // Decision 198101: the offset of either, inward and outward, judged by a polygon of the profile moved along its normal
     [Theory]
     [InlineData("circle", true, 0.5)]
     [InlineData("circle", true, -0.4)]

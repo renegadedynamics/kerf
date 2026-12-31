@@ -6,7 +6,7 @@ using static Kerf.Modeling.Operations;
 
 namespace Kerf.Modeling.Tests.Operations;
 
-/// <summary>Fillets along the root of a twisted lofted blade on a drum, whose strips meet at corners that hardly turn (kernel decision 95901).</summary>
+/// <summary>Fillets along the root of a twisted lofted blade on a drum, whose strips meet at corners that hardly turn (kernel decision 195901).</summary>
 public class FilletLoftRootTests
 {
     private static Placement Turned(double x, double y, double z) => Placement.Rotation(Angle.FromDegrees(x), Angle.FromDegrees(y), Angle.FromDegrees(z));

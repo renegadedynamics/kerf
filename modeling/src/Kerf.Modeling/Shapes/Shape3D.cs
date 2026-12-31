@@ -269,7 +269,7 @@ public static partial class Shape3DExtensions
                         : filleted.Diagnostics.FirstOrDefault(d => d.IsError && d.Code == FilletDiagnostics.Failed && d.TryGetValue("radius", out _))?.Message is { } corner ? corner
                         : $"The fillet with {sized}{details} failed; try a smaller radius, "
                           + "or FindMaximumFilletRadius to find the largest that works."
-                          // Which edges says why; where none are known, or the kernel knows more, its own reason (kernel decision 95902)
+                          // Which edges says why; where none are known, or the kernel knows more, its own reason (kernel decision 195902)
                           + (details.Length > 0 && filleted.Error!.Shapes.Any(s => s.Type == ShapeKind.Edge) ? "" : Shape3DExtensions.KernelReason(filleted.Diagnostics));
                     const string advice = "Try a smaller radius, or FindMaximumFilletRadius to find the largest that works.";
                     if (filleted.TryGetInvalid(out var invalid))
@@ -448,7 +448,7 @@ public static partial class Shape3DExtensions
                     throw Failures.Expected(ModelingDiagnostics.OffsetFailed,
                         $"The hollow solid is wrong: it came out inside out, with a volume of {Formatting.Number(volume)}. " + OtherJoin(target, faceList.Count > 0, join, "An alternative kind may resolve this error."),
                         shapes: [whole]);
-                // The repair can cut an edge short of the faces it bounds and give it a tolerance that hides it (kernel decision 89901). Nothing
+                // The repair can cut an edge short of the faces it bounds and give it a tolerance that hides it (kernel decision 189901). Nothing
                 // else is asked: the rules of size are for walls with openings, and a closed one's room may be as small as it likes
                 if (!isSound && OffsetVolumes.CheckEdges(target, thickness, whole, "The hollow solid") is { IsError: true } wrong)
                     throw Failures.Failed([wrong, .. made.Diagnostics]);
@@ -711,7 +711,7 @@ public static partial class Shape3DExtensions
     // and refused, which the failure has already
     private static string KernelWhy<T>(Result<T> made) => made.Error is { } error && error.Code != DiagnosticCode.EngineFault && !made.TryGetInvalid(out _) ? error.Message + " " : "";
 
-    // The failure where an edge lies off a face (kernel decision 89901): the kernel's account first, as it says where, then the advice, but not at a sharp corner
+    // The failure where an edge lies off a face (kernel decision 189901): the kernel's account first, as it says where, then the advice, but not at a sharp corner
     // at a face's seam, where the account says what to do and another join fails as well
     private static ModelingException? OffAFace<T>(Result<T> made, string advice)
     {

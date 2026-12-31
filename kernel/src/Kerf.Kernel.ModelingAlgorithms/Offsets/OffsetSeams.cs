@@ -11,7 +11,7 @@ using Tool = Kerf.Engine.Topology.Brep.Tool;
 namespace Kerf.Offsets;
 
 /// <summary>
-/// Whether the edges of an offset or a wall really lie on the faces they bound, where an edge's tolerance is too large to say so (decision 89901).
+/// Whether the edges of an offset or a wall really lie on the faces they bound, where an edge's tolerance is too large to say so (decision 189901).
 /// </summary>
 /// <remarks>
 /// The validity check holds an edge to its own tolerance, so one with a tolerance larger than the distance is valid wherever its faces are. Such a

@@ -98,7 +98,7 @@ public class FilletFailuresTests
     [InlineData(true)]
     public void PlainMessage(bool notchedCase)
     {
-        // Failures not traced to a selected contour give no edges: a corner's says where it is and why (kernel decision 95902)
+        // Failures not traced to a selected contour give no edges: a corner's says where it is and why (kernel decision 195902)
         var cube = Box(10, 10, 10);
         // Every second edge at 0.5, which this was, is built now (kernel decision 95102)
         var notched = (IShape3D)(Box(20, 20, 12) - Placement.Translation(7, 7, 4) * Box(12, 12, 12));

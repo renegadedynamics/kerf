@@ -11,7 +11,7 @@ using Kerf.Topology;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepFilletAPI;
 
-/// <summary>Fillets past tight corners (decision 95201; docs/fillet-corners.md): what's built, against closed forms worked out here from
+/// <summary>Fillets past tight corners (decision 195201; docs/fillet-corners.md): what's built, against closed forms worked out here from
 /// the outline alone, and what's refused.</summary>
 public class FilletTightCornersTests
 {

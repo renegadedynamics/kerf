@@ -211,7 +211,7 @@ public class ChamferEndTests
     }
 
     // A wall that reaches less far down beside the edge than the chamfer does: it ran on under it, 7 for 4, with a warning (decision 87802). It's cut as its region now, which
-    // ends at the wall's plane, and there is nothing to warn of (decision 89606)
+    // ends at the wall's plane, and there is nothing to warn of (decision 189606)
     [Theory]
     [InlineData(-0.5)] // a wall that reaches 0.5 down beside the edge, the chamfer 1
     [InlineData(-0.9)]

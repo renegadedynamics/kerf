@@ -14,7 +14,7 @@ using Kerf.Topology;
 namespace Kerf.Construction;
 
 /// <summary>
-/// A sheet carried on along its own surface past one of its edges, and a face's holes filled along its surface (decisions 89502 and 89503).
+/// A sheet carried on along its own surface past one of its edges, and a face's holes filled along its surface (decisions 189502 and 189503).
 /// </summary>
 public static class SurfaceExtend
 {

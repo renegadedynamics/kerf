@@ -16,7 +16,7 @@ using Kerf.Topology;
 namespace Kerf.Fillets;
 
 /// <summary>
-/// The curvature-continuous round (<see cref="FilletSection.Curvature"/>; lane FSH, decisions 95401 to 95406): Kerf's circular fillet of the same radius, with
+/// The curvature-continuous round (<see cref="FilletSection.Curvature"/>; lane FSH, decisions 195401 to 195406): Kerf's circular fillet of the same radius, with
 /// all its checks, and each of its round faces then replaced by the surface that <see cref="CurvatureSection"/> sweeps between the same two contact lines.
 /// </summary>
 /// <remarks>

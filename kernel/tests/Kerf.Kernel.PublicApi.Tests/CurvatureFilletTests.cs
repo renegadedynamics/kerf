@@ -14,7 +14,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.PublicApi.Tests;
 
 /// <summary>
-/// Curvature-continuous fillets (lane FSH, decisions 95401 to 95406). The volumes are closed forms of the section's own definition, integrated apart from Kerf
+/// Curvature-continuous fillets (lane FSH, decisions 195401 to 195406). The volumes are closed forms of the section's own definition, integrated apart from Kerf
 /// (Gauss-Legendre and tanh-sinh, the weight to 40 digits), and agree with SolidCore's recorded ones for the same shapes.
 /// </summary>
 public class CurvatureFilletTests

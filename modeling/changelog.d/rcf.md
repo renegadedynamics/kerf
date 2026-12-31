@@ -61,10 +61,10 @@
 
 ### Fixed: the root of a twisted blade, and failures without a reason (lane RCF)
 
-- **Fixed: fillets along the root of a loft whose strips meet at a corner that hardly turns build again** (GitHub issue 275, kernel decision 95901).
+- **Fixed: fillets along the root of a loft whose strips meet at a corner that hardly turns build again** (GitHub issue 275, kernel decision 195901).
   They built in 0.13.1 and were refused in the previews of 0.14.0. The corner is filled with a patch that is held to the rolling ball, and the
   result has the warning `fillet.corner-patched` with how far off it is: about 0.0001 of the radius on the blade reported.
-- **Fixed: a fillet or chamfer that fails at a corner says which corner and why** (kernel decision 95902). The message could be
+- **Fixed: a fillet or chamfer that fails at a corner says which corner and why** (kernel decision 195902). The message could be
   "on 0 of 8 edges (error: )", or name a seam that had nothing to do with it.
 - **Results change: a fillet whose corner of three edges can't be made exactly builds where its patch is within a tenth of the radius**
   (kernel decision 95903), with the warning `fillet.corner-patched` saying how far off it is, as corners of four edges or more did. It was refused past a

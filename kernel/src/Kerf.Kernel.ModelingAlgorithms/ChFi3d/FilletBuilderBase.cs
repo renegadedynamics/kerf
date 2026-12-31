@@ -319,7 +319,7 @@ internal abstract partial class FilletBuilderBase
             }
             catch (Exception exception) when (Refusal.IsFailure(exception))
             {
-                // Kerf (decisions 95901 and 95904)
+                // Kerf (decisions 195901 and 95904)
                 if (_missedMitres.Count > 0)
                 {
                     RefuseMissedMitres();

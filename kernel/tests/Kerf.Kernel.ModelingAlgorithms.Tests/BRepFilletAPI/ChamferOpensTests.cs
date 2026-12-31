@@ -9,7 +9,7 @@ using Kerf.Topology;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepFilletAPI;
 
-/// <summary>A chamfer that opens the part into a space behind a wall says so (decision 89607). Block 20 x 10 x 4, the edge y = 0, z = 4.</summary>
+/// <summary>A chamfer that opens the part into a space behind a wall says so (decision 189607). Block 20 x 10 x 4, the edge y = 0, z = 4.</summary>
 public class ChamferOpensTests
 {
     private static Shape Block(params (double Y, double Z)[] section)
@@ -141,7 +141,7 @@ public class ChamferOpensTests
     public void A_space_is_opened_beside_a_chamfer_it_is_level_with(double length, double takenAlone, bool opens) =>
         BesideAChamferLevelWithIt(new Point3D(14, -1, 2), new Point3D(15, 11, 5), length, takenAlone, opens);
 
-    // The same, the slot through the bottom: the arm's share of what is taken, 0.04 and 1.44, is taken twice, valid and without an error, and so before 89607
+    // The same, the slot through the bottom: the arm's share of what is taken, 0.04 and 1.44, is taken twice, valid and without an error, and so before 189607
     [Theory(Skip = "a face made in the plane of a face of the part isn't checked for crossings (EdgeCrossings.OnInputPlane): the volume is wrong")]
     [InlineData(2, 39.96)]
     [InlineData(3, 88.56)]
