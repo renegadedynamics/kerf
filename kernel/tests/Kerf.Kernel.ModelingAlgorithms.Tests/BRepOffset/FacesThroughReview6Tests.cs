@@ -1165,6 +1165,100 @@ public class FacesThroughReview6Tests
         Assert.True(made.IsFailure || Math.Abs(Volume(made.Value.Shape) - Volume(Part(10 - 1.76))) < 1e-3, made.IsSuccess ? $"{Volume(made.Value.Shape):F5} for {Volume(Part(10 - 1.76)):F5}" : "");
     }
 
+    // What a moved face goes out over that isn't a hollow it opens into. A narrow tier on a rib drafted wider goes over the rib's shoulder and on past its side: that was
+    // taken for the hollow between the rib and the floor, and refused. And a bar's top moved up beside a leaning peg: a place over the peg's new top, not between the bar
+    // and the peg, was taken for the bar's to fill. Right in 0.13.1, both
+    [Fact]
+    public void A_ribs_upper_tier_is_drafted_wider_than_the_rib()
+    {
+        const double low = 7.5, high = 16.2, slope = 0.676;
+        static Shape Part(double wider) => One(Box(-18, -15, -6, 11, 15, 0).Fuse(Box(-3.2, -15, 0, 0.4, 15, low)).Value.Shape
+            .Fuse(Slab([(-2.2, low), (-0.6, low), (-0.6 + wider, high), (-2.2 - wider, high)], -15, 15)).Value.Shape);
+        Shape part = Part(0);
+        Face[] sides = [.. On<PlaneSurface>(part).Where(static f => f.AllVertices().All(static v => v.Point.Z > low - 1e-6 && Math.Abs(Math.Abs(v.Point.X + 1.4) - 0.8) < 1e-6)
+            && (f.AllVertices().All(static v => v.Point.X > -1.4) || f.AllVertices().All(static v => v.Point.X < -1.4)))];
+        Assert.Equal(2, sides.Length);
+        Result<ShapeWithHistory<Shape>> made = part.Draft(sides, Direction3D.UnitZ, Angle.FromRadians(-Math.Atan(slope)), new Plane3D(new Point3D(0, 0, low), Direction3D.UnitZ));
+        Assert.True(made.IsSuccess, made.IsFailure ? made.Error!.Message : "");
+        Assert.Equal(Volume(Part(slope * (high - low))), Volume(made.Value.Shape), 3);
+    }
+
+    [Fact]
+    public void A_leaning_bar_and_the_leaning_peg_beside_it_are_made_higher()
+    {
+        static Shape Part(double bar, double peg)
+        {
+            const double lean = 0.55, x = -3.22, half = 0.81;
+            var way = new Vector3D(0.25, 0.29, 1);
+            Shape round = Cylinder(0.92, 60, new Point3D(2.99, -0.5, 0) - way * 3, new Direction3D(way));
+            return One(Box(-14, -15, -5, 26, 15, 0).Fuse(Slab([(x - half - lean, -1), (x + half - lean, -1), (x + half + lean * bar, bar), (x - half + lean * bar, bar)], -12, 12)).Value.Shape
+                .Fuse(round.Intersect(Box(-60, -60, -1, 60, 60, peg)).Value.Shape).Value.Shape);
+        }
+        Shape part = Part(5.06, 5);
+        Face[] tops = [.. On<PlaneSurface>(part).Where(static f => f.AllVertices().All(static v => v.Point.Z > 4.9))];
+        Assert.Equal(2, tops.Length);
+        Result<ShapeWithHistory<Shape>> made = part.OffsetFaces(tops, 8.05);
+        Assert.True(made.IsSuccess, made.IsFailure ? made.Error!.Message : "");
+        Assert.Equal(Volume(Part(5.06 + 8.05, 5 + 8.05)), Volume(made.Value.Shape), 3);
+    }
+
+    // A rib that hangs out over a slope with a notch cut down in it: carried up, the notch goes through the rib, which it was never in
+    [Fact]
+    public void A_rib_that_hangs_over_a_notched_slope_is_made_wider()
+    {
+        static Shape Part(double side) => One(Cut(Cut(Box(-14, -20, -12, 16, 30, 0), Beyond(new Point3D(0, 5.18, 0), new Vector3D(0, 1, 1))), Box(0.05, 6.77, -60, 3.58, 60, 60))
+            .Fuse(Box(-6.73, -10, 0, side, 10, 7.81)).Value.Shape);
+        Shape part = Part(-0.13);
+        Face[] picked = [.. On<PlaneSurface>(part).Where(static f => f.AllVertices().All(static v => Math.Abs(v.Point.X + 0.13) < 1e-6))];
+        Assert.Single(picked);
+        Result<ShapeWithHistory<Shape>> made = part.OffsetFaces(picked, 0.55);
+        Assert.True(made.IsSuccess, made.IsFailure ? made.Error!.Message : "");
+        Assert.Equal(Volume(Part(0.42)), Volume(made.Value.Shape), 3);
+    }
+
+    // A bar beside one lower than it, which leans: over the lower bar's new top is neither bar's to fill
+    [Fact]
+    public void Bars_of_unequal_height_are_made_higher()
+    {
+        static Shape Part(double by) => One(Box(-14, -15, -5, 14, 15, 0).Fuse(Slab([(-7.79, -1), (-4.45, -1), (-4.31 + 0.14 * (6.14 + by), 6.14 + by), (-7.65 + 0.14 * (6.14 + by), 6.14 + by)], -8, 8)).Value.Shape
+            .Fuse(Box(-1.8, -8, -1, 1.8, 8, 5.3 + by)).Value.Shape);
+        Shape part = Part(0);
+        Face[] tops = [.. On<PlaneSurface>(part).Where(static f => f.AllVertices().All(static v => v.Point.Z > 5.2))];
+        Assert.Equal(2, tops.Length);
+        Result<ShapeWithHistory<Shape>> made = part.OffsetFaces(tops, 2.27);
+        Assert.True(made.IsSuccess, made.IsFailure ? made.Error!.Message : "");
+        Assert.Equal(Volume(Part(2.27)), Volume(made.Value.Shape), 3);
+    }
+
+    // A tapered shaft with a three-sided pocket, two of whose sides lie more across the shaft than along it: what lies ahead of the pocket along those was taken to be out
+    // of it, and the draft refused. Right in 0.13.1, as were 16 more like it. The volumes are of the parts built anew
+    [Fact]
+    public void A_tapered_shaft_with_a_three_sided_pocket_is_drafted()
+    {
+        const double slope = 0.04767636991929092;
+        Shape pocket = Box(-60, -60, -60, 60, 60, 60);
+        foreach ((Vector3D way, double at) in new[]
+        {
+            (new Vector3D(-0.2945250732753887, 0.2831191394542324, 0.9127423152713047), -8.429867988449725),
+            (new Vector3D(-0.6767083406813159, -0.517118801660056, -0.5240743903512245), -8.072657116716092),
+            (new Vector3D(-0.11254139038698008, 0.4525914056156572, -0.8845877316652142), -2.9026209467594173),
+        })
+        {
+            pocket = Cut(pocket, Beyond(new Point3D(0, 0, 0) + way * at, way));
+        }
+        Shape part = Cut(Cone(20 - 10 * slope, 20 + 10 * slope, -10, 10), pocket);
+        Assert.Equal(25136.500902, Volume(part), 3);
+        Face[] side = On<ConicalSurface>(part);
+        Assert.Single(side);
+        Result<ShapeWithHistory<Shape>> made = part.Draft(side, Direction3D.UnitZ, Angle.FromRadians(Math.Atan(0.6799611221555829)), new Plane3D(new Point3D(0, 0, 0.21367602525915785), Direction3D.UnitZ));
+        Assert.True(made.IsSuccess, made.IsFailure ? made.Error!.Message : "");
+        Assert.Equal(26486.168638, Volume(made.Value.Shape), 3);
+    }
+
+    // An outline in x and z, from one y to another
+    private static Shape Slab((double X, double Z)[] outline, double y0, double y1) =>
+        Face.FromWire(Wire.Polygon([.. outline.Select(p => new Point3D(p.X, y0, p.Z))], closed: true).Value).Value.Extrude(new Vector3D(0, y1 - y0, 0)).Value.Shape;
+
     // A box from a place out along an angle round the z axis, rising by lean along it: wide across, long along the axis
     private static Shape Leaning(double wide, double length, double deep, Point3D at, double angle, double lean)
     {
