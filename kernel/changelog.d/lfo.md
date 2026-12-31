@@ -57,6 +57,8 @@
 - **`OffsetFaces` and `Draft` refuse to leave behind what a rib or boss fills of a hole that breaks out through the side it stands on**
   (decision 88309): the rib's side moved in part of the way across the hole would leave the rest of the filling there, closed by a wall
   the part never had. 0.13.1 refused these too.
+- **They also refuse to leave part of a round hollow or a flat-sided pocket filled where a rib or boss over it is moved in** (decision 88309): a
+  slab with two balls' hollows, r 3.1 and 3.4, under a rib came as 31,928.5 for 31,890.6, valid and with nothing said. 0.13.1 refused these too.
 - **`OffsetFaces` refuses to move a ball's side out past the flat face it stands on** (decision 88309), and keyways along a round side that
   cross in what the side adds are refused as grooves are.
 - **`OffsetFaces` and `Draft` warn with `offset.unverified` where a wall beside the moved face is neither flat nor round** and a narrow strip
@@ -75,3 +77,7 @@
 - **Both refuse a side moved in behind a round bar along it** where another face cuts the bar's side off before it comes round to the wall
   (decision 88309): a foot of what the face passes would stay under the bar.
 - **A shaft with a five-sided pocket in its side is drafted wider and moved out again** (decision 88309): it was refused, where 0.13.1 makes it.
+- **`OffsetFaces` and `Draft` refuse a side with a pocket that opens into a groove or another pocket beside it, where one comes out past the
+  other's far wall in what the side adds** (decision 88309): the pocket was ended at the groove and the part past it filled, or a wedge past
+  its own wall was cut out there, and nothing was said. 0.13.1 refused most of these. To be made right in 0.15.0.
+- **A bore or shaft with a box-shaped pocket that leans along its axis is moved and drafted again** (decision 88309): it was refused, where 0.13.1 makes it.

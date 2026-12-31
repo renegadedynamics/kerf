@@ -136,7 +136,8 @@ public static class OffsetDiagnostics
     /// From <c>OffsetFaces</c>, whether two faces it names meet, or whether the moved faces passed over the whole of one that is gone, couldn't be decided, or
     /// two already met (decision 3737). Also that how tightly a face or an edge it names bends couldn't be bounded, so its offset
     /// may fold over itself (decision 87501). From <c>OffsetFaces</c> and <c>Draft</c>, that a narrow part of a face moved outwards lies beside a
-    /// face that is neither flat nor round, so whether a piece of what it adds was cut off couldn't be told (decision 88309).
+    /// face that is neither flat nor round, so whether a piece of what it adds was cut off couldn't be told (decision 88309), or that there are
+    /// too many hollows beside a face moved inwards to look in each for what it left there.
     /// Also that the result may have small gaps filled in that should be open, as the search for them couldn't
     /// decide, with the values <c>x</c>, <c>y</c>, <c>z</c> and <c>depth</c> where it was one point, or ran out of the work it is limited to (decision
     /// 89303); without it, a gap filled in can still have been missed.
@@ -184,7 +185,11 @@ public static class OffsetDiagnostics
     {
         if (unread is { Count: > 0 })
         {
-            yield return Diagnostic.Warning(Unverified, $"{what} couldn't be checked for whether all it adds is there, by {LocalFrame.Said(unread[0].At, "G6")}: a narrow part of it there lies beside a face that is neither flat nor round, and might be cut off by it.")
+            // (a picked face: a narrow part of it; another: a hollow's)
+            bool many = !picked(unread[0].Face);
+            yield return Diagnostic.Warning(Unverified, many
+                    ? $"{what} couldn't be checked for whether it leaves part of a hollow filled, by {LocalFrame.Said(unread[0].At, "G6")}: there are too many hollows beside it to look in each."
+                    : $"{what} couldn't be checked for whether all it adds is there, by {LocalFrame.Said(unread[0].At, "G6")}: a narrow part of it there lies beside a face that is neither flat nor round, and might be cut off by it.")
                                    .WithShapes(unread.Select(static o => (Shape)o.Face));
         }
         // (not of a face that is said to have gone through its wall)

@@ -812,7 +812,7 @@ public static partial class OffsetOperations
         }
         var opened = new List<(Face Face, Point3D At)>();
         var unread = new List<(Face Face, Point3D At)>();
-        if (MovedThrough.Judged(sharp, moved, [.. images.Select(i => (Face: i, To: MovedInPlace.SurfaceAt(i, distance))).Where(static i => i.To is not null).Select(static i => (i.Face, i.To!))], pull: null, opened, unread: unread) is { } ledge)
+        if (MovedThrough.Judged(sharp, moved, [.. images.Select(i => (Face: i, To: MovedInPlace.SurfaceAt(i, distance))).Where(static i => i.To is not null).Select(static i => (i.Face, i.To!))], pull: null, opened, unread: unread, asksLeft: true) is { } ledge)
         {
             return (null, ledge, Unruly);
         }
