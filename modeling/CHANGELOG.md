@@ -93,18 +93,22 @@ Each fails with an error that says where; none gives a wrong part. They are plan
 
 ### Known faults
 
-Silent unless it says otherwise: the result is wrong, `IsValid` is true and nothing is said. All were so in 0.13.1 too. What 0.13.0 and 0.13.1
+Silent unless it says otherwise: the result is wrong, `IsValid` is true and nothing is said. All were so in 0.13.1 too, but for those of ribs, corner cuts and `SplitFaces`, which are new, and the narrow rims and ellipses, which it refused. What 0.13.0 and 0.13.1
 listed and isn't under "Fixed" below still holds.
 
 - **Chamfers beside a nook**, a wall on each side of the edge's end, and at some leaning or overhanging posts can run on past the wall. Compare the volume.
 - **`OffsetFaces` of a flat face moved outwards beside a side that is an arc**, as a bowl's rim, doesn't carry the arc on: a bowl 60 across and 12 high,
   its top moved up by 1, adds 2853.757 for 2851.630. Inwards is right. Draw the part to its full height instead (GitHub issue 255).
 - **`Revolve` of faces on both sides of the axis, turned past 180°,** gives solids that overlap, so the volume counts the shared space twice: two discs opposite each other
-  give twice the ring at a full turn. Revolve one side only (GitHub issue 279).
+  give twice the ring at a full turn. Discs in different planes overlap as soon as one's sweep reaches the other. Revolve one side only (GitHub issue 279).
 - **`Fillet` with a radius for each edge, where edges of one smooth run are given different radii,** drops or blends one of them by the order they are given in.
   Give a smooth run one radius, or a `RadiusLaw` (GitHub issue 281).
-- **`fillet.past-face-end` isn't given** for a `RadiusLaw`, or where the edges' radii differ, though the round runs past the face's end as it does with one radius. The solid is right
-  (GitHub issue 282).
+- **`fillet.past-face-end` isn't given** for a `RadiusLaw`, where the edges' radii differ, where filleted edges meet at a corner, where the face narrows along the edge, or round
+  a hole near a side, though the round runs past the face's end. The solid is right, but a rim narrower than its round is now built where 0.13.1 refused it (GitHub issue 282).
+- **A chamfer wider than its face round an ellipse** or another curve that isn't an arc is built without a word, as the guide says. The solid is right (GitHub issue 285).
+- **A `Rib` drawn exactly to a slanting or round wall** leaves a wedge open beside its square end. `ExtendEnds` closes it (GitHub issue 291).
+- **A corner cut** (`Chamfer` of a vertex) **that takes part of a pin's foot** leaves the pin overhanging.
+- **A Boolean after `SplitFaces`** joins the faces split, and a tag on one of them then names the whole. Split last (GitHub issue 287).
 - **A tube, ring or ball shell moved inwards by just over half its wall** comes back as a thin solid, where nothing should be left.
 - **A union of several parts at once** can lose part of one, as a ring against a cylinder's side with a pin elsewhere. Join them one at a time.
 - **A cut can miss a crossing** that touches none of a spline face's edges, up to 3 mm wide on a face of 60, or remove nothing of a finger under 3 mm wide on a

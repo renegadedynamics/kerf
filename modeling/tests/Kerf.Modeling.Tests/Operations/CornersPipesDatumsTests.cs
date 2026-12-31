@@ -75,6 +75,40 @@ public class CornersPipesDatumsTests
         Made(Chamfer(half, [Corner(half, P(5, 5, 0))], d), 1000.0 / 3 - Math.Abs(d * d * slant.Z) / 6, 1e-6);
     }
 
+    // GitHub issue 294: a pin standing on the corner was left floating, a second solid, with nothing said. Decision 4189
+    [Theory, MemberData(nameof(Names), MemberType = typeof(PartFeatureWorlds))]
+    public void A_cut_that_would_leave_a_pin_loose_is_refused(string world)
+    {
+        var (s, at) = Of(world);
+        var up = new Alignment(Align.Center, Align.Center, Align.Minimum);
+        var part = at * (Part)(Placement.Translation(15 * s, 10 * s, -10 * s) * new Box(30 * s, 20 * s, 10 * s, align: up) + Placement.Translation(2 * s, 2 * s, 0) * new Cylinder(s, 5 * s, align: up));
+        var corner = Corner(part, P(0, 0, 0).Transformed(at.Transform));
+        Made(Chamfer(part, [corner], 2 * s), (6000 + 5 * Math.PI - 8 / 6.0) * s * s * s, 1e-6);
+        Refused(Chamfer(part, [corner], 6 * s), ModelingDiagnostics.ChamferFailed, "2 pieces");
+        Refused(Chamfer(part, [corner], 8 * s), ModelingDiagnostics.ChamferFailed, "2 pieces");
+        // Two parts that were apart already may still be cut
+        var two = (Part)(part + at * (Part)(Placement.Translation(100 * s, 0, 0) * new Box(10 * s, 10 * s, 10 * s)));
+        var cut = Chamfer(two, [Corner(two, P(95 * s, -5 * s, 5 * s).Transformed(at.Transform))], 3 * s).Value;
+        Assert.Equal(2, cut.Solids().Count);
+        Assert.Equal(1, cut.Volume / ((7000 + 5 * Math.PI - 4.5) * s * s * s), 1e-6);
+    }
+
+    // GitHub issue 295: 25 on this box said that 20 fits, and 20 that 10 does
+    [Fact]
+    public void The_most_that_fits_is_the_shortest_edges()
+    {
+        var box = new Box(30, 20, 10);
+        foreach (var d in new[] { 10.1, 15, 20, 25, 50 })
+            foreach (var corner in box.Vertices())
+                Assert.Equal(10, Refused(Chamfer(box, [corner], d), ModelingDiagnostics.ChamferFailed, "The most that fits it is 10")!.Value, 1e-9);
+        // Over all the corners given, whichever comes first: the wedge's thin end is 2 high, and its other corners' edges are 10 and more
+        var thin = Extrude(FillOutline([new Polyline([P(0, 0), P(40, 0), P(40, 2), P(0, 10)], close: true)]).Value, 30).Value;
+        Vertex[] apart = [Corner(thin, P(0, 0, 0)), Corner(thin, P(40, 2, 30))];
+        foreach (var order in new[] { apart, [apart[1], apart[0]] })
+            Assert.Equal(2, Refused(Chamfer(thin, order, 20), ModelingDiagnostics.ChamferFailed, "is 2")!.Value, 1e-9);
+        Assert.True(Chamfer(thin, apart, 2).IsSuccess);
+    }
+
     [Fact]
     public void Corners_that_have_no_flat_cut()
     {

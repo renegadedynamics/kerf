@@ -11,7 +11,8 @@ public static partial class Operations
     /// </summary>
     /// <remarks>
     /// The corner must stick out, and be made of straight edges and flat faces: three, or more where the points at the distance along them lie in
-    /// one plane. The distance is up to the shortest edge's length; along an edge both of whose ends are cut, up to half of it. The corners
+    /// one plane. The distance is up to the shortest edge's length; along an edge both of whose ends are cut, up to half of it. A cut that
+    /// would leave the part in more pieces, as under a pin that stands on the corner, is refused. The corners
     /// are cut by one Boolean, so <see cref="Select.New"/> gives the new edges.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="target"/> or <paramref name="vertices"/> is null.</exception>
@@ -44,6 +45,11 @@ public static partial class Operations
         if (cut.IsEmpty || !(gone > 0) || gone > removed * (1 + 1e-6) + 1e-9 * target.Volume)
             throw Failures.Expected(ModelingDiagnostics.ChamferFailed, string.Create(CultureInfo.InvariantCulture,
                 $"The corners cut off came out wrong: {gone:G6} was removed, where the corners hold {removed:G6}."), shapes: [.. distinct.Select(v => (Shape)v)]);
+        // What stood on a corner mustn't be left loose beside the part (decision 4189)
+        if (cut.Solids().Count > target.Solids().Count)
+            throw Failures.Expected(ModelingDiagnostics.ChamferFailed, string.Create(CultureInfo.InvariantCulture,
+                $"Cutting {(distinct.Count == 1 ? "the corner" : "the corners")} {distance:G6} along the edges would leave the part in {cut.Solids().Count} pieces, where it was in {target.Solids().Count}: "
+                + $"something that stands there would lose its foot, or the part would come apart. Cut less, or cut the corner before adding what stands on it."), shapes: [.. distinct.Select(v => (Shape)v)]);
         return cut;
     }
 
@@ -54,6 +60,12 @@ public static partial class Operations
         var (edges, faces) = (target.Edges(), target.Faces());
         var tools = new List<Shape>();
         double removed = 0;
+        // An edge cut at both ends has half its length for each
+        (Edge Edge, bool Shared, double Room) Room(Edge edge)
+        {
+            var shared = distinct.Count(o => edge.Vertices().Any(w => w.IsSame(o))) > 1;
+            return (edge, shared, edge.Length / (shared ? 2 : 1));
+        }
         foreach (var vertex in distinct)
         {
             var v = vertex.Point;
@@ -64,15 +76,13 @@ public static partial class Operations
                 throw Refused("a curved edge or face meets there, and only straight edges between flat faces have a flat cut at a distance along each.");
             if (meeting.Count < 3 || sides.Count != meeting.Count)
                 throw Refused($"{meeting.Count} edges and {sides.Count} faces meet there, which is no one corner of a solid.");
-            foreach (var edge in meeting)
+            if (meeting.Select(e => Room(e)).MinBy(m => m.Room) is var least && distance > least.Room * (1 + 1e-12) + 1e-12)
             {
-                // An edge cut at both ends has half its length for each
-                var shared = distinct.Count(o => edge.Vertices().Any(w => w.IsSame(o))) > 1;
-                var room = edge.Length / (shared ? 2 : 1);
-                if (distance > room * (1 + 1e-12) + 1e-12)
-                    throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.ChamferFailed, string.Create(CultureInfo.InvariantCulture,
-                        $"The corner at {Formatting.Point(v)} can't be cut {distance:G6} along its edges: one of them is {edge.Length:G6} long{(shared ? ", and is cut at both ends" : "")}. "
-                        + $"The most that fits it is {Formatting.Number(room)}.")).WithShapes([vertex, edge]).WithValue(DiagnosticValue.Limit, room)]);
+                // The most that fits is the least over all the corners given, so that asking for it is no second refusal (decision 4189)
+                var most = distinct.SelectMany(o => edges.Where(e => e.GeometryKind == GeometryKind.Line && e.Vertices().Any(w => w.IsSame(o)))).Min(e => Room(e).Room);
+                throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.ChamferFailed, string.Create(CultureInfo.InvariantCulture,
+                    $"The corner at {Formatting.Point(v)} can't be cut {distance:G6} along its edges: one of them is {least.Edge.Length:G6} long{(least.Shared ? ", and is cut at both ends" : "")}. "
+                    + $"The most that fits {(most < least.Room ? "all the corners" : "it")} is {Formatting.Number(most)}.")).WithShapes([vertex, least.Edge]).WithValue(DiagnosticValue.Limit, most)]);
             }
             var ways = meeting.Select(e => (Edge: e, Way: (e.PositionAt(0).DistanceTo(v) < e.PositionAt(1).DistanceTo(v) ? e.PositionAt(1) : e.PositionAt(0)) - v))
                               .Select(e => (e.Edge, Way: e.Way.Normalized())).ToList();

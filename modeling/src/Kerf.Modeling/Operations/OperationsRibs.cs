@@ -255,7 +255,24 @@ public static partial class Operations
                 : "doesn't reach the part: some of it, along its line or across its thickness, passes an edge or runs through a hole and meets nothing. Draw the line "
                   + "where all of the rib meets the part, turn the direction, or give a Depth to end it at.");
         }
+        if (options.ExtendEnds && (RunsPast(first, from) ?? RunsPast(last, to)) is { } past)
+            throw Refused(ModelingDiagnostics.RibNotReached, $"can't extend its ends to the part: what one of them meets at {Formatting.Point(past)} is narrower than the rib, "
+                          + "which would run round it and on to whatever is behind. Draw the line to where the rib should end, without ExtendEnds, or make the rib thinner.");
         return [.. pieces.Select(p => (Shape)p)];
+
+        // Where the sheet the rib starts on begins again beyond an end of the line, behind something of the part: the end was run on past it, not to it
+        // (decision 4189). There a step on along the end's way is on the sheet, and a step back isn't
+        Point3D? RunsPast(Point3D end, Vector3D way)
+        {
+            var step = 1e-4 * thickness;
+            var sheet = pieces.SelectMany(p => Cells.Lying(p.Faces(), full)).ToList();
+            double Off(Point3D p) => sheet.Min(f => ((Shape)f).DistanceTo(p));
+            foreach (var edge in sheet.SelectMany(f => f.Edges()).Where(e => !e.IsEmpty))
+                foreach (var t in new[] { 0.03, 0.25, 0.5, 0.75, 0.97 })
+                    if (edge.PositionAt(t) is var p && (p - end).Dot(way) > within + 2 * step && Off(p + way * step) <= 1e-3 * step && Off(p - way * step) > 1e-2 * step)
+                        return p;
+            return null;
+        }
 
         // Whether a piece starts on the line as drawn, not only on an end run on past it
         bool Held(Solid piece) => Cells.Lying(piece.Faces(), full) is { Count: > 0 } starts

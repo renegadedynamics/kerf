@@ -80,6 +80,60 @@ public class RibTests
         Made(Rib(two, line, new Vector3D(0, 0, -1), 4, new ModelRibOptions { ExtendEnds = true }), two.Volume + (30 * 4 + sliver) * 15, 1e-6);
     }
 
+    // GitHub issue 297: a rib 3 thick, its line ending on a post's near side at x = 18, ran round a post narrower than itself and on to the wall at 38
+    // with nothing said, and Web alike. Decision 4189
+    [Theory]
+    [InlineData(1, false, 0, false)]
+    [InlineData(2.9, false, 0, false)]
+    [InlineData(1, true, 0, false)]
+    [InlineData(2, false, 0.8, false)]    // beside the middle, the rib running past on one side
+    [InlineData(3, false, 0, true)]
+    [InlineData(8, false, 0, true)]
+    [InlineData(8, true, 0, true)]        // a round post as wide or wider stops it, the wedges beside its side filled
+    public void Extended_ends_do_not_run_past_a_post_narrower_than_the_rib(double width, bool round, double aside, bool stops)
+    {
+        Part At(Part p, double x, double y, double z) => (Part)(Placement.Translation(x, y, z) * p);
+        Part post = round ? new Cylinder(width / 2, 20) : new Box(4, width, 20);
+        var part = (Part)(new Box(100, 40, 5) + At(new Box(4, 40, 20), -40, 0, 12.5) + At(new Box(4, 40, 20), 40, 0, 12.5) + At(post, 20, aside, 12.5));
+        var near = round ? 20 - width / 2 : 18;
+        var extend = new ModelRibOptions { ExtendEnds = true };
+        foreach (var backwards in new[] { false, true })
+        {
+            var (a, b) = (P(-38, 0, 12.5), P(near, 0, 12.5));
+            var line = backwards ? new Line(b, a) : new Line(a, b);
+            var made = Rib(part, line, new Vector3D(0, 0, -1), 3, extend);
+            if (stops)
+            {
+                // Beside a round post the end fills to its side: the band's 3 wide segment past the near point, less the circle's
+                var r = width / 2;
+                var wedge = round ? 3 * r - (1.5 * Math.Sqrt(r * r - 2.25) + r * r * Math.Asin(1.5 / r)) : 0;
+                Made(made, part.Volume + ((near + 38) * 3 + wedge) * 10, 1e-6);
+            }
+            else
+            {
+                Refused(made, ModelingDiagnostics.RibNotReached, "narrower than the rib");
+                Refused(Web(part, [line], new Vector3D(0, 0, -1), 3, extend), ModelingDiagnostics.RibNotReached, "narrower than the rib");
+                if (aside == 0 && !round)
+                    Made(Rib(part, line, new Vector3D(0, 0, -1), 3), part.Volume + 56 * 3 * 10);
+            }
+        }
+    }
+
+    [Fact]
+    public void Extended_ends_go_over_a_low_post_and_down_a_floor_that_falls_away()
+    {
+        // A post whose top is under the line is no more in the way than the floor is: the rib goes over it to the wall
+        var extend = new ModelRibOptions { ExtendEnds = true };
+        var tray = Tray(1);
+        var low = (Part)(tray + (Placement.Translation(20, 0, 5) * new Box(4, 1, 10)));
+        Made(Rib(low, new Line(P(-45, 0, 15), P(18, 0, 15)), new Vector3D(0, 0, -1), 3, extend), low.Volume + 90 * 3 * 15 - 40);
+        // A floor falling away along the rib: from 0 at x = -45 to 5 lower at x = 45
+        var wedge = Extrude(FillOutline([new Polyline([P(-45, -25, 0), P(45, -25, 0), P(45, -25, -4)], close: true)]).Value, 50, new ModelExtrudeOptions { Direction = new Vector3D(0, 1, 0) }).Value;
+        var sloping = (Part)(tray - wedge);
+        Assert.Equal(tray.Volume - 90 * 4 / 2.0 * 50, sloping.Volume, 6);
+        Made(Rib(sloping, new Line(P(-20, 0, 15), P(20, 0, 15)), new Vector3D(0, 0, -1), 3, extend), sloping.Volume + (90 * 15 + 180) * 3);
+    }
+
     [Fact]
     public void An_end_just_short_of_the_part_is_warned_of()
     {

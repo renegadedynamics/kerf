@@ -560,7 +560,8 @@ Result<Part> gusset = Rib(bracket, edge, new Vector3D(-1, 0, -1), thickness: 4);
 Every part of a rib must meet the part. One that hangs past an edge, or over a hole right through, fails with
 `modeling.rib-not-reached` rather than stop short; a blind hole in its way is filled to its floor. The rib ends square where its line does.
 Where the wall it runs into is round or slanting, or the line stops short, `ModelRibOptions.ExtendEnds` runs the ends on to the
-part's faces; an end that stops within the rib's own thickness of the part is warned of (`modeling.rib-end-short`).
+part's faces; an end that stops within the rib's own thickness of the part is warned of (`modeling.rib-end-short`). An end run on to something narrower than
+the rib, as a thin post, is refused, since the rib would run round it and on to whatever is behind.
 `BothDirections` fills both ways. `Depth` ends the rib at a distance: it may then hang past an edge, but each rib has to touch the part,
 or one of a web's that does.
 A rib fills straight along its direction, so it goes down a slot's neck and not into an undercut beside it.

@@ -332,7 +332,7 @@ public sealed record ModelRibOptions : IHoldsNoPlace
 
     /// <summary>
     /// Run the line's ends on, straight, to the part's next faces, for a line that stops short of them or ends on a curved or slanting one. An
-    /// end that meets nothing is refused.
+    /// end that meets nothing is refused, and so is one that meets something narrower than the rib, which would run on past it.
     /// </summary>
     public bool ExtendEnds { get; init; }
 }
