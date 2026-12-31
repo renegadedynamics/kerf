@@ -57,6 +57,8 @@
 - **`OffsetFaces` and `Draft` refuse to leave behind what a rib or boss fills of a hole that breaks out through the side it stands on**
   (decision 88309): the rib's side moved in part of the way across the hole would leave the rest of the filling there, closed by a wall
   the part never had. 0.13.1 refused these too.
+- **They also refuse to leave part of a round hollow or a flat-sided pocket filled where a rib or boss over it is moved in** (decision 88309): a
+  slab with two balls' hollows, r 3.1 and 3.4, under a rib came as 31,928.5 for 31,890.6, valid and with nothing said. 0.13.1 refused these too.
 - **`OffsetFaces` refuses to move a ball's side out past the flat face it stands on** (decision 88309), and keyways along a round side that
   cross in what the side adds are refused as grooves are.
 - **`OffsetFaces` and `Draft` warn with `offset.unverified` where a wall beside the moved face is neither flat nor round** and a narrow strip

@@ -1077,6 +1077,114 @@ public class FacesThroughReview6Tests
         }
     }
 
+    // The same where the hollow is seen only past the rib's other side (two balls that open into each other, 31928.490 made for 31890.637), where its filling shows as a
+    // sliver along the moved side (a drum, 25127.453 for 25126.758), and where it lies wholly under the slab's top, seen from inside the hollow. Refused, as in 0.13.1
+    [Theory]
+    [InlineData("two balls")]
+    [InlineData("drum")]
+    [InlineData("under the top")]
+    [InlineData("hole under crossing ribs")]
+    public void A_rib_over_a_ball_hollow_doesnt_leave_its_filling_where_it_hardly_shows(string kind)
+    {
+        Shape Ball(double x, double y, double z, double r) => Solid.Sphere(r, new Frame3D(new Point3D(x, y, z), Direction3D.UnitZ)).Value.Shape;
+        Shape slab = Box(-20, -20, -20, 20, 20, 0);
+        (Shape on, double side, double by, Func<double, Shape> rib) = kind switch
+        {
+            "two balls" => (Cut(Cut(slab, Ball(1.327786, -0.226252, -1.482005, 3.111601)), Ball(5.671822, -0.714153, -0.109621, 3.446118)), 5.5074, -4.764628,
+                            static to => Box(-0.5301, -5.6412, -2.9736, to, 3.3963, 4.3913)),
+            "drum" => (Cut(Cylinder(20, 20, new Point3D(0, 0, -10), Direction3D.UnitZ), Ball(18.654477, -1.746595, 1.326765, 2.769496)), 1.2152, -0.592847,
+                       static to => Box(18.3976, -5.9347, 0.7432, 21.0788, to, 5.8697)),
+            "hole under crossing ribs" => (Cut(slab, Cylinder(2.633, 40, new Point3D(-1.198, 1.257, -30), Direction3D.UnitZ)).Fuse(Box(-9, -0.63, -4.77, 9, 1.236, 5)).Value.Shape, 2.16, -2.51559,
+                                           static to => Box(-2.075, -9, -4.77, to, 9, 4)),
+            _ => (Cut(slab, Ball(0, 0, -1.1, 2.2)), 2.9, -0.9, (Func<double, Shape>)(static to => Box(-5, 0.25, -2, to, 5.4, 3))),
+        };
+        Shape part = One(on.Fuse(rib(side)).Value.Shape);
+        Face[] moved = [.. On<PlaneSurface>(part).Where(f => f.AllVertices().All(v => Math.Abs((kind == "drum" ? v.Point.Y : v.Point.X) - side) < 1e-6))];
+        Assert.NotEmpty(moved);
+        Result<ShapeWithHistory<Shape>> made = part.OffsetFaces(moved, by);
+        Assert.True(made.IsFailure, made.IsFailure ? "" : $"made {Volume(made.Value.Shape)}, right {Volume(on.Fuse(rib(side + by)).Value.Shape)}");
+        Assert.Contains("leave what fills a hollow", made.Error!.Message, StringComparison.Ordinal);
+    }
+
+    // What else stands in a round tray, a rib across the one moved in or a post it has half in it, isn't what that rib left there
+    [Theory]
+    [InlineData("rib across")]
+    [InlineData("post half in it")]
+    public void A_rib_in_a_round_tray_is_moved_in_beside_what_else_stands_there(string kind)
+    {
+        Shape round = Cylinder(10.4, 40, new Point3D(0, 0, -5.4), Direction3D.UnitZ), tray = Cut(Box(-20, -20, -20, 20, 20, 0), round);
+        Shape In(Shape s) => s.Intersect(round).Value.Shape;
+        Shape Made(double to) => One(tray.Fuse(In(Box(-4.4, -5, -5.4, to, 6, -3.6))).Value.Shape
+            .Fuse(kind == "rib across" ? In(Box(-20, -1.2, -5.4, 20, 3.5, -1.2)) : Cylinder(0.9, 1.8, new Point3D(-0.4, 4, -5.4), Direction3D.UnitZ)).Value.Shape);
+        Shape part = Made(0.1);
+        Face[] moved = [.. On<PlaneSurface>(part).Where(static f => f.AllVertices().All(static v => Math.Abs(v.Point.X - 0.1) < 1e-6))];
+        Assert.NotEmpty(moved);
+        Result<ShapeWithHistory<Shape>> made = part.OffsetFaces(moved, -0.9);
+        Assert.True(made.IsSuccess, made.IsFailure ? made.Error!.Message : "");
+        Assert.Equal(Volume(Made(-0.8)), Volume(made.Value.Shape), 2);
+    }
+
+    // A pocket with four walls that all show under the rib that lies over its one half. The rib's side, past the pocket, moved in over it left 59.74 of the rib in there
+    [Fact]
+    public void A_rib_over_half_a_flat_sided_pocket_doesnt_leave_its_filling_there()
+    {
+        (double X, double Y, double Z, double At)[] walls = [(-0.8215360249803704, 0.5490959905795446, -0.15353225325292746, 1.1408739952653182), (-0.39572109328559296, -0.8688146954805968, 0.29760013650167083, -0.0828415754858185),
+            (0.7968940191263597, -0.6041191292126389, 0, 3.4309912521944645), (0.5852704958826854, 0.8005016497796633, -0.12905640375151065, 5.072264463412637)];
+        Shape pocket = walls.Aggregate(Box(-15, -15, -7.900439260946791, 15, 15, 5), static (left, w) => Cut(left, Beyond(Point3D.Origin + new Vector3D(w.X, w.Y, w.Z) * w.At, new Vector3D(w.X, w.Y, w.Z))));
+        Shape on = Cut(Box(-20, -20, -20, 20, 20, 0), pocket);
+        Shape part = Ribbed(6.2452);
+        Face side = On<PlaneSurface>(part).Single(static f => f.AllVertices().All(static v => Math.Abs(v.Point.X - 6.2452) < 1e-6));
+        Result<ShapeWithHistory<Shape>> made = part.OffsetFaces([side], -4.237967);
+        Assert.True(made.IsFailure, made.IsFailure ? "" : $"made {Volume(made.Value.Shape)}, right {Volume(Ribbed(6.2452 - 4.237967))}");
+        Assert.Contains("leave what fills a hollow", made.Error!.Message, StringComparison.Ordinal);
+
+        Shape Ribbed(double to) => One(on.Fuse(Box(0.0748, -4.1605, -4.5198, to, 6.2099, 2.3089)).Value.Shape);
+    }
+
+    // Everyday parts with hollows that open into each other, a face beside them moved out: each hollow goes on from its own mouth only. A hole's cylinder carried on
+    // through what it opens into comes out on the part's other side too, where there's no hole. Volumes from the part made with the face there to begin with
+    [Theory]
+    [InlineData("tube, oil hole", 1, 0.5)]
+    [InlineData("tube, oil hole", 2, 5)]
+    [InlineData("tube, leaning oil hole", 1, 2)]
+    [InlineData("tube, two oil holes", 4, 0.5)]
+    [InlineData("tube, oil hole into a groove", 2, 2)]
+    [InlineData("shaft, cross hole into an axial one", 2, 2)]
+    [InlineData("shaft, keyseat into a groove", 2, 2)]
+    [InlineData("block, pocket with a leaning hole", 1, 0.5)]
+    [InlineData("block, pocket with a leaning hole", 2, 5)]
+    [InlineData("block, pocket with a steep hole", 1, 2)]
+    [InlineData("block, two holes in a V", 2, 2)]
+    [InlineData("block, crossed slots", 2, 2)]
+    public void A_face_beside_hollows_that_open_into_each_other_is_moved_out(string kind, double r, double by)
+    {
+        Shape Tube(double d) => Cut(Cylinder(20 + d, 40, Point3D.Origin, Direction3D.UnitZ), Cylinder(10, 40, Point3D.Origin, Direction3D.UnitZ));
+        Shape Shaft(double d) => Cylinder(20 + d, 40, Point3D.Origin, Direction3D.UnitZ);
+        Shape Block(double d) => Box(-60, -20, -30, 40, 20, d);
+        Shape Pocketed(double d) => Cut(Block(d), Box(-8, -8, -12, 8, 8, 60));
+        Shape Hole(double x, double z, double length, double wayX, double wayY, double wayZ) => Cylinder(r, length, new Point3D(x, 0, z), new Direction3D(wayX, wayY, wayZ));
+        Shape Made(double d) => kind switch
+        {
+            "tube, oil hole" => Cut(Tube(d), Hole(0, 17, 40, 1, 0, 0)),
+            "tube, leaning oil hole" => Cut(Tube(d), Hole(0, 20, 60, 1, 0, 0.2)),
+            "tube, two oil holes" => Cut(Cut(Tube(d), Hole(0, 12, 40, 1, 0, 0)), Hole(0, 27, 40, 0.3, 1, 0)),
+            "tube, oil hole into a groove" => Cut(Cut(Tube(d), Cylinder(13, 4, new Point3D(0, 0, 15), Direction3D.UnitZ)), Hole(0, 17, 40, 1, 0, 0)),
+            "shaft, cross hole into an axial one" => Cut(Cut(Shaft(d), Cylinder(5, 25, Point3D.Origin, Direction3D.UnitZ)), Hole(0, 15, 60, 1, 0, 0)),
+            "shaft, keyseat into a groove" => Cut(Cut(Shaft(d), Cut(Cylinder(60, 4, new Point3D(0, 0, 25), Direction3D.UnitZ), Cylinder(16, 4, new Point3D(0, 0, 25), Direction3D.UnitZ))), Box(17, -r, -1, 60, r, 27)),
+            "block, pocket with a leaning hole" => Cut(Pocketed(d), Hole(0, -6, 30, 1, 0, -0.3)),
+            "block, pocket with a steep hole" => Cut(Pocketed(d), Hole(-2, -8, 25, 1, 0, -0.6)),
+            "block, two holes in a V" => Cut(Cut(Block(d), Hole(0, -15, 80, 1, 0, 1)), Hole(0, -15, 80, -1, 0, 1)),
+            _ => Cut(Cut(Block(d), Box(-r, -21, -6, r, 21, 60)), Box(-61, -r, -9, 41, r, 60)),
+        };
+        Shape part = One(Made(0));
+        Face[] moved = kind.StartsWith("block", StringComparison.Ordinal) ? [.. On<PlaneSurface>(part).Where(static f => f.AllVertices().All(static v => Math.Abs(v.Point.Z) < 1e-6))] : Outer(part);
+        Assert.NotEmpty(moved);
+        Result<ShapeWithHistory<Shape>> made = part.OffsetFaces(moved, by);
+        Assert.True(made.IsSuccess, made.IsFailure ? made.Error!.Message : "");
+        Assert.True(made.Value.Shape.Validate().IsValid);
+        Assert.Equal(Volume(Made(by)), Volume(made.Value.Shape), 2);
+    }
+
     // What lies behind all of some planes, n . p <= at
     private static Shape Walled((Vector3D Way, double At)[] walls) =>
         walls.Aggregate(Box(-60, -60, -60, 60, 60, 60), static (s, w) => Cut(s, Beyond(new Point3D(0, 0, 0) + w.Way * w.At, w.Way)));

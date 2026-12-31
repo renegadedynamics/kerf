@@ -184,7 +184,10 @@ public static class OffsetDiagnostics
     {
         if (unread is { Count: > 0 })
         {
-            yield return Diagnostic.Warning(Unverified, $"{what} couldn't be checked for whether all it adds is there, by {LocalFrame.Said(unread[0].At, "G6")}: a narrow part of it there lies beside a face that is neither flat nor round, and might be cut off by it.")
+            bool many = unread[0].Face.TryGetSurface(out Surface? its) && (its is TrimmedSurface part ? part.BasisSurface : its) is CylindricalSurface or ConicalSurface or SphericalSurface or ToroidalSurface;
+            yield return Diagnostic.Warning(Unverified, many
+                    ? $"{what} couldn't be checked for whether it leaves part of a hollow filled, by {LocalFrame.Said(unread[0].At, "G6")}: there are too many round hollows beside it to look in each."
+                    : $"{what} couldn't be checked for whether all it adds is there, by {LocalFrame.Said(unread[0].At, "G6")}: a narrow part of it there lies beside a face that is neither flat nor round, and might be cut off by it.")
                                    .WithShapes(unread.Select(static o => (Shape)o.Face));
         }
         // (not of a face that is said to have gone through its wall)
