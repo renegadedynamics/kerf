@@ -18,3 +18,7 @@
   foot's end over a step, with no warning**, where the boss's underside is level with the floor (decision 87806). It warns now.
 - **Fixed: a fillet at the foot of a boss flush with a bar's end, by a step that begins there, ran on over the step**, with a
   warning (decision 87809); 0.13.1 was right. It ends where the boss does again. A chamfer of such a foot is made faster too.
+- **A chamfer at a post with rounded corners is made as at one with sharp corners** (kernel decision 87810). Where the post's side leans over the edge by less than 45
+  degrees, the new rule for narrow faces refused it with `fillet.too-large`; 0.13.1 built it right.
+- **`fillet.past-edge-end` is no longer given where a blend ends at one face after another at its edge's end, each line of it at just one** (kernel decision 87811), as
+  at an edge that ends at a short side with a steeper one behind it. The blends are as they were.
