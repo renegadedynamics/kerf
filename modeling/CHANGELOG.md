@@ -107,6 +107,11 @@ listed and isn't under "Fixed" below still holds.
 - **`Enclose` can miss a shallow or narrow crossing** of two faces; it finds more than it did.
 - **A fitted network** can bend sharply between unevenly spaced curves. Look at it before using it.
 - **Slow, not wrong:** chamfering a pocket's rim by exactly its depth, or the foot of a pad, can take minutes. It can be cancelled.
+- **On Linux and on a Mac a few results at extreme sizes differ from those on Windows,** none without an error or a warning, but for the largest radius below.
+  On Linux, in our tests: a fillet along a top edge and a boss's foot together, a fillet with six radii on a block, and two rounded sweep corners of half a degree
+  or less are refused, where Windows builds them; `FindMaximumFilletRadius` at a twisted blade's root finds 1.364, where Windows finds more than 1.45; and some
+  refusals have another code or message. A Mac refuses a few too. On both, the mesh of a very narrow ring between two oval
+  posts can cover it twice, with the warning that the mesh is open.
 
 ### In detail
 
