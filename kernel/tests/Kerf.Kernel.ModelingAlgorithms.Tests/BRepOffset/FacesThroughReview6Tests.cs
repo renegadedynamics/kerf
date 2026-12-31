@@ -1459,6 +1459,49 @@ public class FacesThroughReview6Tests
         Assert.Equal(26486.168638, Volume(made.Value.Shape), 3);
     }
 
+    // A bore with a leaning pocket and a ring groove across it, made narrower: the edge between two of the pocket's walls ends in the groove and comes out of it again
+    // on the far side, where only one of the two has an edge on the bore. 0.217 of what is added there was left out, with nothing said; 0.13.1 refuses it
+    [Fact]
+    public void A_pockets_corner_that_comes_out_past_a_groove_is_not_left_out()
+    {
+        Shape pocket = Box(-60, -60, -60, 60, 60, 60);
+        foreach ((Vector3D way, double at) in new[]
+        {
+            (new Vector3D(0.7709795464692025, 0.6368599052587177, 0), 16.074219228781423),
+            (new Vector3D(0.5886631834946066, -0.6701119788167851, -0.4521344846881819), 2.8564480190622863),
+            (new Vector3D(-0.3359566443882937, 0.284873727280152, -0.8977639403522907), 6.618021778444705),
+            (new Vector3D(-0.7005081591838185, 0.26776745856206996, 0.6615050317662808), -0.18830563264947286),
+            (new Vector3D(0.5432278663614434, -0.5035575173116618, 0.6718134502726999), 1.546389785482369),
+        })
+        {
+            pocket = Cut(pocket, Beyond(new Point3D(0, 0, 0) + way * at, way));
+        }
+        Shape Part(double r) => One(Cut(Cut(Cut(Cylinder(38, 20, new Point3D(0, 0, -10), Direction3D.UnitZ), Cylinder(r, 40, new Point3D(0, 0, -20), Direction3D.UnitZ)), pocket),
+                                        Cylinder(16.058479902361743, 1.3873653916583237, new Point3D(0, 0, -3.898864115541272), Direction3D.UnitZ)));
+        const double by = 4.185233486716279;
+        Shape part = Part(14);
+        Assert.Equal(77949.524, Volume(part), 2);
+        Face[] bore = [.. On<CylindricalSurface>(part).Where(static f => f.TryGetSurface(out Surface? own) && Math.Abs(((CylindricalSurface)own!).Radius - 14) < 1e-9)];
+        Assert.Equal(2, bore.Length);
+        Result<ShapeWithHistory<Shape>> made = part.OffsetFaces(bore, by);
+        Assert.True(made.IsFailure || Math.Abs(Volume(made.Value.Shape) - Volume(Part(14 - by))) < 1e-2, made.IsSuccess ? $"{Volume(made.Value.Shape):F5}" : "");
+    }
+
+    // A hole in a slab with two ribs across each other over it and down into it, the one's side moved in: past the other's side the hole shows as a strip 0.042 wide, which
+    // was left filled, 0.104 of 31600.733, with nothing said; 0.13.1 refuses it
+    [Fact]
+    public void A_thin_strip_of_a_hole_past_a_second_rib_is_not_left_filled()
+    {
+        static Shape Part(double side) => One(Cut(Box(-20, -20, -20, 20, 20, 0), Cylinder(3.332, 40, new Point3D(-3.401, -3.59, -30), Direction3D.UnitZ))
+            .Fuse(Box(-5.625, -9, -3.521, side, 9, 4)).Value.Shape.Fuse(Box(-9, -2.537, -3.521, 9, -0.3, 4)).Value.Shape);
+        Shape part = Part(-2.199);
+        Assert.Equal(31767.1112, Volume(part), 3);
+        Face[] side = [.. On<PlaneSurface>(part).Where(static f => f.AllVertices().All(static v => Math.Abs(v.Point.X + 2.199) < 1e-6))];
+        Assert.NotEmpty(side);
+        Result<ShapeWithHistory<Shape>> made = part.OffsetFaces(side, -2.12412);
+        Assert.True(made.IsFailure || Math.Abs(Volume(made.Value.Shape) - Volume(Part(-4.32312))) < 1e-2, made.IsSuccess ? $"{Volume(made.Value.Shape):F5}" : "");
+    }
+
     // An outline in x and z, from one y to another
     private static Shape Slab((double X, double Z)[] outline, double y0, double y1) =>
         Face.FromWire(Wire.Polygon([.. outline.Select(p => new Point3D(p.X, y0, p.Z))], closed: true).Value).Value.Extrude(new Vector3D(0, y1 - y0, 0)).Value.Shape;

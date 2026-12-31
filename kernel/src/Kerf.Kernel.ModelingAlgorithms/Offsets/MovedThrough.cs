@@ -1690,6 +1690,11 @@ internal static class MovedThrough
             {
                 return unlike;
             }
+            if (filled is null && (outward ? 1 : -1) is var onward && !(aside * onward < 4 * off)
+                && Behind(beside, p => Height(from, p) * onward, p => Height(to, p) * (turned ? onward : -onward)) is { } behind)
+            {
+                return behind;
+            }
             if (filled is null && (outward ? 1 : -1) is var past && !(aside * past < 4 * off)
                 && Across(solid, made, neighbours, picked, faces, from, to, p => Height(from, p) * past, p => Height(to, p) * (turned ? past : -past),
                           p => groups.Exists(g => !ReferenceEquals(g.Faces, faces) && Layered(g.From, g.To, p))) is { } across)
@@ -2019,7 +2024,7 @@ internal static class MovedThrough
                 Point3D middle = basis.Origin + axis * ((low + high) / 2);
                 double size = Math.Sqrt(wide * wide + (high - low) * (high - low) / 4);
                 bool In(Point3D p) => Height(its, p) < -4 * off && (along.Length == 0 || new Vector3D(basis.Origin, p).Dot(axis) is var z && z > low + 4 * off && z < high - 4 * off);
-                if (Filling(face, [its], middle, size, In) is { } still)
+                if (((its is CylindricalSurface tube ? Sliver(tube, low, high, In) : null) ?? Filling(face, [its], middle, size, In)) is { } still)
                 {
                     return $"the moved faces would leave what fills a hollow, by {LocalFrame.Said(still, "G6")}";
                 }
@@ -2115,6 +2120,32 @@ internal static class MovedThrough
                     }
                 }
                 return Some(inside).Where(p => !Else(p, size, between)).Concat(inside.Count == 0 ? Some(near).Where(Joined) : []).Select(static p => (Point3D?)p).FirstOrDefault();
+            }
+
+            // The same of the thin strip of a hole that shows past the flat side of something else standing in it, a second rib across the hole: the places spread over the
+            // hole miss it, and that rib goes on past the old surface. A strip 0.042 wide was left filled, 0.104 of 31600.7, with nothing said
+            Point3D? Sliver(CylindricalSurface tube, double low, double high, Func<Point3D, bool> between)
+            {
+                Vector3D axis = Along(tube);
+                foreach (Face wall in beside.Select(static f => ShapeCasts.Face(f)))
+                {
+                    if (Basis(Tool.Surface(wall)) is not PlaneSurface || Walls([wall]) is not [var (plane, side)] || Math.Abs(Along(plane).Dot(axis)) > 1e-9
+                        || tube.Radius + Height(plane, tube.Origin) * side is var wide && (wide < 16 * off || wide > tube.Radius / 8))
+                    {
+                        continue;
+                    }
+                    Vector3D open = Along(plane) * (Math.Sign(Height(plane, tube.Origin + Along(plane)) - Height(plane, tube.Origin)) * side);
+                    for (int k = 0; k < 16; k++)
+                    {
+                        Point3D p = tube.Origin + open * (tube.Radius - wide / 2) + axis * (low + (high - low) * (k + 0.5) / 16);
+                        if (within(p) && between(p) && Foot(from, p) is { } foot && !between(foot + new Vector3D(p, foot).Normalized() * (40 * off))
+                            && KeptClassifiers.State(made, p, Tolerances.Linear) == Containment.In && Joined(p))
+                        {
+                            return p;
+                        }
+                    }
+                }
+                return null;
             }
 
             // Whether a wall of a hollow isn't to be seen somewhere in the layer, as it is where something fills the hollow there. Most moves end here: to ask
@@ -2398,6 +2429,55 @@ internal static class MovedThrough
                 }
             }
             return !added;
+        }
+
+        // Where the edge between two flat walls of a pocket ends in another hollow, a ring groove along a bore, and what the faces add comes to it again on that hollow's
+        // far side: only one of the two walls has an edge with the faces there, and the other wasn't carried on. A bore made narrower past such a corner left out
+        // 0.217 of 83555.7, valid and with nothing said
+        string? Behind(HashSet<Shape> beside, Func<Point3D, double> above, Func<Point3D, double> below)
+        {
+            (Surface Surface, int Side)? Its(Face face) => Walls([face]) is [var wall] ? wall : null;
+            foreach (Face wall in beside.Select(static f => ShapeCasts.Face(f)).Where(static f => Basis(Tool.Surface(f)) is PlaneSurface))
+            {
+                foreach (Edge edge in neighbours.Edges(wall).Where(static e => !e.IsDegenerate && new EdgeCurveAdaptor(e).GetType() == CurveKind.Line))
+                {
+                    if (neighbours.Faces(edge).FirstOrDefault(f => !f.IsSame(wall)) is not { IsDefault: false } other || !beside.Contains(other) || Basis(Tool.Surface(other)) is not PlaneSurface
+                        || !(Leads(wall, other, edge) > 1e-4) || Its(wall) is not { } one || Its(other) is not { } two)
+                    {
+                        continue;
+                    }
+                    var curve = new EdgeCurveAdaptor(edge);
+                    (Point3D a, Point3D b) = (curve.Value(curve.FirstParameter()), curve.Value(curve.LastParameter()));
+                    foreach ((Point3D start, Point3D end) in new[] { (a, b), (b, a) })
+                    {
+                        // (from this wall alone, by the far side of what cuts the edge off: a face beside the picked ones that this wall meets round an outer corner)
+                        Vector3D way = new Vector3D(start, end).Normalized();
+                        foreach (Face floor in neighbours.Edges(wall).Where(static e => !e.IsDegenerate).SelectMany(e => neighbours.Faces(e).Where(f => beside.Contains(f) && !f.IsSame(wall) && Leads(wall, f, e) < -1e-4)))
+                        {
+                            if (Its(floor) is not { Surface: PlaneSurface plane } far || way.Dot(Along(plane)) is var steep && Math.Abs(steep) < 1e-6 || Height(plane, end) * far.Side < 4 * off)
+                            {
+                                continue;
+                            }
+                            double t = -Height(plane, end) / steep;
+                            Point3D corner = end + way * t;
+                            if (t < 4 * off || above(corner) < 80 * off || below(corner) < 80 * off || KeptClassifiers.Decided(solid, end + way * (t / 2), Tolerances.Linear) != Containment.Out)
+                            {
+                                continue;
+                            }
+                            // (just past the far side, before this wall and behind the other)
+                            (Vector3D f, Vector3D g, Vector3D h) = (Along(plane) * -far.Side, Along(one.Surface) * one.Side, Along(two.Surface) * -two.Side);
+                            Point3D q = corner + (g.Cross(h) + h.Cross(f) + f.Cross(g)) * (40 * off / f.Dot(g.Cross(h)));
+                            if (Height(plane, q) * far.Side < -2 * off && Height(one.Surface, q) * one.Side > 2 * off && Height(two.Surface, q) * two.Side < -2 * off
+                                && above(q) > 2 * off && below(q) > 2 * off && KeptClassifiers.Decided(solid, q, Tolerances.Linear) == Containment.Out
+                                && KeptClassifiers.Decided(made, q, Tolerances.Linear) == Containment.Out)
+                            {
+                                return $"the moved faces would leave out part of what they add behind another hollow, by {LocalFrame.Said(q, "G6")}";
+                            }
+                        }
+                    }
+                }
+            }
+            return null;
         }
 
         // Whether each piece of the layer the faces add in is full or empty as the faces beside them say, however the result was made. Where the old surface
