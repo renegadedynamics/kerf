@@ -137,7 +137,7 @@ internal static partial class FilletLimits
                 return null;
             }
         }
-        (Wedge Wedge, Kerf.Topology.Vertex End, FaceSurfaceAdaptor[] Faces, int[][] Bounds)[] ends = [.. OpenEnds()];
+        (Wedge Wedge, Kerf.Topology.Vertex End, FaceSurfaceAdaptor[] Faces, int[] Outward, int[][] Bounds)[] ends = [.. OpenEnds()];
         // A face at an edge's end is cut back there and not gone, as a hole's wall is where the hole is filled in
         bool adjoining = changed.All(f => beside.Contains(f) || (f.AllVertices().Any(v => corners.Contains(v)) && made.Left(f).Any()));
         var stops = new Dictionary<Wedge, Stop[]>(ReferenceEqualityComparer.Instance);
@@ -318,7 +318,7 @@ internal static partial class FilletLimits
         }
 
         // The ends of the edges, inside and outside ones, where no other blended edge goes on, with the faces the edge ends at, and which of them bound each face beside it there
-        IEnumerable<(Wedge, Kerf.Topology.Vertex, FaceSurfaceAdaptor[], int[][])> OpenEnds()
+        IEnumerable<(Wedge, Kerf.Topology.Vertex, FaceSurfaceAdaptor[], int[], int[][])> OpenEnds()
         {
             foreach (Wedge wedge in wedges.Where(static w => w.Turn != 0))
             {
@@ -329,9 +329,8 @@ internal static partial class FilletLimits
                         Face[] at = [.. shape.AllFaces().Where(f => !wedge.Sides.Any(s => s.Face.IsSame(f)) && f.AllVertices().Any(v => v.IsSame(end)) && !wedge.Sides.Any(s => Level(s.Face, f)))];
                         if (at.Length > 0)
                         {
-                            int[] all = [.. Enumerable.Range(0, at.Length)];
-                            yield return (wedge, end, [.. at.Select(SurfaceOf)], [all, .. wedge.Sides.Select(s => (int[])[.. all.Where(i => Bounds(at[i], s.Face, end))])
-                                .Where(b => b.Length > 0 && b.Length < all.Length)]);
+                            yield return (wedge, end, [.. at.Select(SurfaceOf)], [.. at.Select(static f => f.Orientation == Orientation.Reversed ? -1 : 1)],
+                                [.. wedge.Sides.Select(s => (int[])[.. Enumerable.Range(0, at.Length).Where(i => Bounds(at[i], s.Face, end))]).Where(static b => b.Length > 0)]);
                         }
                     }
                 }
@@ -348,10 +347,11 @@ internal static partial class FilletLimits
 
         // A fill in a concave edge changes only the faces beside it, where what it goes on over past the edge's end is of one of them, as a lug
         // flush with the floor, and a cut along a convex one takes from them there: so its own borders are asked whether they pass every face the edge ends at (81124),
-        // or every one that bounds one of the two faces beside it: past those there is no such face for it to lie against, as past a boss's flat end where a step's side turns away (87812)
+        // or out in front of every one that bounds one of the two faces beside it: there is no such face there for it to lie against, as past a boss's flat end where a step's side
+        // turns away (87812). Behind one of them there is, as over a step from its side on. Of an outside edge, the other way about
         Diagnostic? FillsPast()
         {
-            foreach ((Wedge wedge, Kerf.Topology.Vertex end, FaceSurfaceAdaptor[] faces, int[][] bounds) in ends)
+            foreach ((Wedge wedge, Kerf.Topology.Vertex end, FaceSurfaceAdaptor[] faces, int[] outward, int[][] bounds) in ends)
             {
                 foreach (Closer closer in closers.Where(c => c.Wedges.Contains(wedge)))
                 {
@@ -363,8 +363,9 @@ internal static partial class FilletLimits
                         foreach (double part in AlongAndByEnds)
                         {
                             Point3D at = curve.Value(first + (last - first) * part);
-                            bool[] past = [.. faces.Select(f => SideOf(f, at) is var side && Math.Abs(side) > slack && side * EdgeSide(wedge, f, at, slack) < 0)];
-                            if (bounds.Any(b => b.All(i => past[i]))
+                            // Its side of each face, where that isn't the edge's own
+                            double[] past = [.. faces.Select(f => SideOf(f, at) is var side && Math.Abs(side) > slack && side * EdgeSide(wedge, f, at, slack) < 0 ? side : 0)];
+                            if ((past.All(static p => p != 0) || bounds.Any(b => b.All(i => past[i] * outward[i] * wedge.Turn > 0)))
                                 && (at - Tool.Pnt(end)).Magnitude <= Distance(at, wedge.Edge) + slack && (wedge.Turn > 0 || StandsPastIt(wedge, end)))
                             {
                                 return RunsOver(wedge.Sides.MinBy(s => Math.Abs(SideOf(s.Surface, at))).Face, at, wedge.Turn > 0, GoesOnAt(wedge, end));
