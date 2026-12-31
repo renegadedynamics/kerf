@@ -1991,7 +1991,7 @@ internal static class MovedThrough
                 Point3D middle = basis.Origin + axis * ((low + high) / 2);
                 double size = Math.Sqrt(wide * wide + (high - low) * (high - low) / 4);
                 bool In(Point3D p) => Height(its, p) < -4 * off && (along.Length == 0 || new Vector3D(basis.Origin, p).Dot(axis) is var z && z > low + 4 * off && z < high - 4 * off);
-                if (Filling(face, middle, size, In) is { } still)
+                if (Filling(face, [its], middle, size, In) is { } still)
                 {
                     return $"the moved faces would leave what fills a hollow, by {LocalFrame.Said(still, "G6")}";
                 }
@@ -2004,7 +2004,7 @@ internal static class MovedThrough
             foreach ((List<Face> its, List<(Surface Surface, int Side)> walls) in Pockets())
             {
                 BoundingBox box = its.Select(static f => f.BoundsOrThrow(optimal: false)).Aggregate(static (a, b) => a.Union(b));
-                if (Filling(its[0], box.Center, box.Size.Magnitude / 2, p => box.Contains(p) && walls.TrueForAll(w => Height(w.Surface, p) * w.Side > 4 * off)) is { } still)
+                if (Filling(its[0], [.. walls.Select(static w => w.Surface)], box.Center, box.Size.Magnitude / 2, p => box.Contains(p) && walls.TrueForAll(w => Height(w.Surface, p) * w.Side > 4 * off)) is { } still)
                 {
                     return $"the moved faces would leave what fills a hollow, by {LocalFrame.Said(still, "G6")}";
                 }
@@ -2050,8 +2050,12 @@ internal static class MovedThrough
             }
 
             // Where the layer is still solid within a hollow, and not of something else that stands in it
-            Point3D? Filling(Face face, Point3D middle, double size, Func<Point3D, bool> between)
+            Point3D? Filling(Face face, List<Surface> walls, Point3D middle, double size, Func<Point3D, bool> between)
             {
+                if (!Bare(walls, Places(middle, size, q => within(q) && between(q))))
+                {
+                    return null;
+                }
                 // (solid places, and with them those from which one leaves the hollow before the old surface)
                 var inside = new List<Point3D>();
                 var near = new List<Point3D>();
@@ -2083,6 +2087,50 @@ internal static class MovedThrough
                     }
                 }
                 return Some(inside).Where(p => !Else(p, size, between)).Concat(inside.Count == 0 ? Some(near).Where(Joined) : []).Select(static p => (Point3D?)p).FirstOrDefault();
+            }
+
+            // Whether a wall of a hollow isn't to be seen somewhere in the layer, as it is where something fills the hollow there. Most moves end here: to ask
+            // a face for a place costs a hundredth of asking the solid, and a shaft with a hole across it took 6.4 s for 0.8 s
+            bool Bare(List<Surface> walls, IEnumerable<Point3D> places)
+            {
+                List<(Face Face, BoundingBox Box)>[] shown = [.. walls.Select(w => before.Where(b => Basis(Tool.Surface(b.Face)) is { } its && Alike(its, w)).Select(b => (b.Face, b.Box.Enlarged(on))).ToList())];
+                foreach (Point3D p in places)
+                {
+                    Cancellation.ThrowIfRequested();
+                    int k = 0;
+                    for (int i = 1; i < walls.Count; i++)
+                    {
+                        k = Math.Abs(Height(walls[i], p)) < Math.Abs(Height(walls[k], p)) ? i : k;
+                    }
+                    if (Skin(walls[k], p) is { } skin && within(skin) && !shown[k].Exists(b => b.Box.Contains(skin) && LooseFaces.IsOn(b.Face, skin, on) != false))
+                    {
+                        return true;
+                    }
+                }
+                return false;
+            }
+
+            // The nearest place of a wall
+            static Point3D? Skin(Surface wall, Point3D p)
+            {
+                if (wall is not (SphericalSurface or ToroidalSurface))
+                {
+                    return Foot(wall, p);
+                }
+                var round = (ElementarySurface)wall;
+                Point3D of = round.Origin;
+                if (wall is ToroidalSurface ring)
+                {
+                    Vector3D out1 = new(of, p);
+                    out1 -= Along(wall) * out1.Dot(Along(wall));
+                    if (out1.Magnitude < Near)
+                    {
+                        return null;
+                    }
+                    of += out1.Normalized() * ring.MajorRadius;
+                }
+                Vector3D way = new(of, p);
+                return way.Magnitude < Near ? null : of + way.Normalized() * (wall is ToroidalSurface thick ? thick.MinorRadius : ((SphericalSurface)wall).Radius);
             }
 
             // Places just in the layer over the new surface, and at three levels from there to the old one: at each, spread over the part of it that is wanted
