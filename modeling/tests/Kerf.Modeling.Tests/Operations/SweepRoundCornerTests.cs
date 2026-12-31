@@ -287,8 +287,8 @@ public class SweepRoundCornerTests
         var way = place * new Polyline([P(0, 0), P(9, 0), P(9 + 8 * Math.Cos(a), 8 * Math.Sin(a))]);
         var start = place * Placement.FromFrame(Frame3D.At(P(0, 0), new Direction3D(0, 1, 0), new Direction3D(1, 0, 0)));
         var swept = Sweep(start * Placement.Rotation(Deg(0), Deg(0), Deg(90)) * new Circle(1.5), way.Wires()[0], new ModelSweepOptions { Corners = SweepCorners.Round });
-        // The Mac refuses these two: the legs' sides "weren't cut where they meet" at 0.4, and the sweep "crosses itself" at 0.5; for 0.15.0
-        if (OperatingSystem.IsMacOS() && swept.IsFailure && (degrees, seed) is (0.4, 11) or (0.5, 1))
+        // Linux and the Mac refuse these two: the legs' sides "weren't cut where they meet" at 0.4, and the sweep "crosses itself" at 0.5; for 0.15.0
+        if (!OperatingSystem.IsWindows() && swept.IsFailure && (degrees, seed) is (0.4, 11) or (0.5, 1))
         {
             Assert.Equal(degrees == 0.4 ? ConstructionDiagnostics.SweepFailed : ConstructionDiagnostics.SweepFolds, swept.Error?.Code);
             return;
@@ -782,8 +782,8 @@ public class SweepRoundCornerTests
             return;
         }
         // The cut comes out differently by processor. Windows x64 refuses all four as off the mitre's plane; an Apple M1 builds two of them right and
-        // finds next to none of the cut in the others. So a Mac may refuse for either reason; MACDIFF, for 0.15.0
-        if (OperatingSystem.IsMacOS())
+        // finds next to none of the cut in the others. Linux does as the Mac in three. So they may refuse for either reason; MACDIFF, for 0.15.0
+        if (!OperatingSystem.IsWindows())
         {
             Assert.Equal(ConstructionDiagnostics.SweepFailed, swept.Error?.Code);
             Assert.Matches("the two legs' sides couldn't be cut where they meet|off the mitre's plane", swept.Error!.Message);

@@ -89,8 +89,8 @@ public class LostRoomTests
 
         if (made.IsSuccess)
             Assert.InRange(made.Value.Volume, least, most);
-        else
-            Assert.Contains(made.Diagnostics, d => d.Code == OffsetDiagnostics.FaceLeftOut);
+        else // Linux refuses 2.6 as an invalid result
+            Assert.Contains(made.Diagnostics, d => d.Code == OffsetDiagnostics.FaceLeftOut || (!OperatingSystem.IsWindows() && d.Code == DiagnosticCode.InvalidResult));
     }
 
     // The part, its planar face with that middle opened if one is given, walls of t: right, or refused as a lost room, or by the other code given

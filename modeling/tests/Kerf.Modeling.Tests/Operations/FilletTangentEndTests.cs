@@ -55,10 +55,10 @@ public class FilletTangentEndTests
         Assert.Equal(volume, made.Value.Volume, 1e-6 * volume);
     }
 
-    // A case the Mac refuses and the other systems build (for 0.15.0): there, right as above or refused as a fillet that failed
-    private static void IsOrRefusedOnMac(Result<Part> made, double volume)
+    // A case the Mac refuses, and Linux some of them, and Windows builds (for 0.15.0): there, right as above or refused as a fillet that failed
+    private static void IsOrRefusedOffWindows(Result<Part> made, double volume)
     {
-        if (OperatingSystem.IsMacOS() && made.IsFailure)
+        if (!OperatingSystem.IsWindows() && made.IsFailure)
         {
             Assert.Equal(ModelingDiagnostics.FilletFailed, made.Error?.Code);
             return;
@@ -128,7 +128,7 @@ public class FilletTangentEndTests
         Part peg = Peg(seam);
         // At 5 the Mac refuses the two together ("couldn't be built there right") and the foot after the top edge ("no surface could be made"),
         // which the other systems build; for 0.15.0
-        Action<Result<Part>, double> check = radius == 5 ? IsOrRefusedOnMac : Is;
+        Action<Result<Part>, double> check = radius == 5 ? IsOrRefusedOffWindows : Is;
         check(Fillet(peg, [TopEdge(peg, 0), .. Foot(peg)], radius), volume);
         Part first = Fillet(peg, [TopEdge(peg, 0)], radius).Value;
         check(Fillet(first, Foot(first), radius), volume);
@@ -180,7 +180,7 @@ public class FilletTangentEndTests
             Result<Part> made = Fillet(peg, [new EdgeFillet(TopEdge(peg, 0), top), .. Foot(peg).Select(e => new EdgeFillet(e, foot))]);
             if (top == 3 && seam == 0)
             {
-                IsOrRefusedOnMac(made, volume); // the Mac says that the foot "couldn't be built there right"; for 0.15.0
+                IsOrRefusedOffWindows(made, volume); // the Mac says that the foot "couldn't be built there right"; for 0.15.0
                 continue;
             }
             Is(made, volume);

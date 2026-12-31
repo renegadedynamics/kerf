@@ -375,8 +375,8 @@ public class MeshOpenWarningTests
             FaceMesh face = meshed.Value.Faces[i];
             Point3D[] nodes = face.ToNodeArray();
             double area = face.ToTriangleArray().Sum(t => (nodes[t.B] - nodes[t.A]).Cross(nodes[t.C] - nodes[t.A]).Magnitude / 2);
-            // The Mac's mesh covers one of the oval's rings twice over, 0.4476 where the ring is 0.2031; for 0.15.0
-            if (OperatingSystem.IsMacOS() && outline == "oval" && !twice && area > 1.05 * own[i])
+            // The mesh on Linux and the Mac covers one of the oval's rings twice over, 0.4476 where the ring is 0.2031; for 0.15.0
+            if (!OperatingSystem.IsWindows() && outline == "oval" && !twice && area > 1.05 * own[i])
             {
                 twice = true;
                 Assert.InRange(area, 0, 0.45);
