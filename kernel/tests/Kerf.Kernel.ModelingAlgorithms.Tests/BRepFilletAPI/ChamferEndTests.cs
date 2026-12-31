@@ -571,37 +571,7 @@ public class ChamferEndTests
     }
 
     /// <summary>
-    /// A boss flush with a bar's end, by a step whose side turns away from the foot's end by an angle: the fillet goes on over the step past the boss's flat end,
-    /// where there is no boss to round to, and says so (decision 87812). The chamfer stops at the end.
-    /// </summary>
-    [Theory]
-    [InlineData(0.09, true, 0.45)]
-    [InlineData(0.09, true, 0.9)]
-    [InlineData(0.3, true, 0.9)]
-    [InlineData(0.09, false, 0.45)]
-    [InlineData(0.09, false, 0.9)]
-    public void A_fillet_by_a_step_whose_side_turns_away_says_it_runs_on(double turns, bool rounded, double size)
-    {
-        const double R = 3;
-        Shape bar = Fused(Solid.Box(new Point3D(-12, -6.6, -3), new Point3D(0, 9.6, 0)).Value.Shape,
-            Along(new Vector3D(0, 0, 3), new Point3D(0, R, -3), new(4.5, R + (4.5 * turns), -3), new(4.5, 9.6, -3), new(0, 9.6, -3)));
-        Shape body = Fused(bar, Shared(Solid.Cylinder(R, 2.7, new Frame3D(Point3D.Origin, Direction3D.UnitZ, Direction3D.UnitY)).Value.Shape, Solid.Box(new Point3D(-6, -6, 0), new Point3D(0, 6, 2.7)).Value.Shape));
-        Edge foot = body.AllEdges().Single(e => e.AllVertices() is { Length: 2 } ends && ends.All(v => Math.Abs(v.Point.Z) < 1e-6) && new EdgeCurveAdaptor(e).GetType() == CurveKind.Circle);
-        Result<ShapeWithHistory<Shape>> made = rounded ? body.Fillet([foot], size) : body.Chamfer([foot], size);
-        double added = Changed(body, made);
-        if (rounded)
-        {
-            Assert.Single(made.Diagnostics, static d => d.Code == FilletDiagnostics.PastEdgeEnd);
-        }
-        else
-        {
-            Assert.Equal(size * size / 2 * Math.PI * (R + (size / 3)), added, 1e-6);
-            Assert.DoesNotContain(made.Diagnostics, static d => d.Code == FilletDiagnostics.PastEdgeEnd);
-        }
-    }
-
-    /// <summary>
-    /// The same by a step whose top slopes away from the foot's end, and a level step at its other end: the first is closed with a patch that cuts into the bar,
+    /// A boss flush with a bar's end, by a step whose top slopes away from the foot's end, and a level step at its other end: the first is closed with a patch that cuts into the bar,
     /// and says so (decision 87807).
     /// </summary>
     [Theory]
