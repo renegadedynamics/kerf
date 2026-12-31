@@ -94,6 +94,8 @@ Silent unless it says otherwise: the result is wrong, `IsValid` is true and noth
 listed and isn't under "Fixed" below still holds.
 
 - **Chamfers beside a nook**, a wall on each side of the edge's end, and at some leaning or overhanging posts can run on past the wall. Compare the volume.
+- **`OffsetFaces` of a flat face moved outwards beside a side that is an arc**, as a bowl's rim, doesn't carry the arc on: a bowl 60 across and 12 high,
+  its top moved up by 1, adds 2853.757 for 2851.630. Inwards is right. Draw the part to its full height instead (GitHub issue 255).
 - **A tube, ring or ball shell moved inwards by just over half its wall** comes back as a thin solid, where nothing should be left.
 - **A union of several parts at once** can lose part of one, as a ring against a cylinder's side with a pin elsewhere. Join them one at a time.
 - **A cut can miss a crossing** that touches none of a spline face's edges, up to 3 mm wide on a face of 60, or remove nothing of a finger under 3 mm wide on a
