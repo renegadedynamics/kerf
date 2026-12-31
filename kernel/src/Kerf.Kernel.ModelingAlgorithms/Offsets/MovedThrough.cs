@@ -2526,10 +2526,13 @@ internal static class MovedThrough
                             }
                             // (just past the far side, before this wall and behind the other)
                             (Vector3D f, Vector3D g, Vector3D h) = (Along(plane) * -far.Side, Along(one.Surface) * one.Side, Along(two.Surface) * -two.Side);
-                            Point3D q = corner + (g.Cross(h) + h.Cross(f) + f.Cross(g)) * (40 * off / f.Dot(g.Cross(h)));
+                            double scale = 40 * off / f.Dot(g.Cross(h));
+                            Point3D q = corner + (g.Cross(h) + h.Cross(f) + f.Cross(g)) * scale;
                             if (Height(plane, q) * far.Side < -2 * off && Height(one.Surface, q) * one.Side > 2 * off && Height(two.Surface, q) * two.Side < -2 * off
                                 && above(q) > 2 * off && below(q) > 2 * off && KeptClassifiers.Decided(solid, q, Tolerances.Linear) == Containment.Out
-                                && KeptClassifiers.Decided(made, q, Tolerances.Linear) == Containment.Out)
+                                && KeptClassifiers.Decided(made, q, Tolerances.Linear) == Containment.Out
+                                // (and where it's behind both walls the faces did add something: past the part's end there is nothing to leave out)
+                                && KeptClassifiers.Decided(made, corner + (g.Cross(h) - h.Cross(f) + f.Cross(g)) * scale, Tolerances.Linear) == Containment.In)
                             {
                                 return $"the moved faces would leave out part of what they add behind another hollow, by {LocalFrame.Said(q, "G6")}";
                             }
