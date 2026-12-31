@@ -571,6 +571,56 @@ public class ChamferEndTests
     }
 
     /// <summary>
+    /// A boss flush with a bar's end, by a step whose side turns away from the foot's end by an angle: the fillet goes on over the step past the boss's flat end,
+    /// where there is no boss to round to, and says so (decision 87810). The chamfer stops at the end.
+    /// </summary>
+    [Theory]
+    [InlineData(0.09, true, 0.45)]
+    [InlineData(0.09, true, 0.9)]
+    [InlineData(0.3, true, 0.9)]
+    [InlineData(0.09, false, 0.45)]
+    [InlineData(0.09, false, 0.9)]
+    public void A_fillet_by_a_step_whose_side_turns_away_says_it_runs_on(double turns, bool rounded, double size)
+    {
+        const double R = 3;
+        Shape bar = Fused(Solid.Box(new Point3D(-12, -6.6, -3), new Point3D(0, 9.6, 0)).Value.Shape,
+            Along(new Vector3D(0, 0, 3), new Point3D(0, R, -3), new(4.5, R + (4.5 * turns), -3), new(4.5, 9.6, -3), new(0, 9.6, -3)));
+        Shape body = Fused(bar, Shared(Solid.Cylinder(R, 2.7, new Frame3D(Point3D.Origin, Direction3D.UnitZ, Direction3D.UnitY)).Value.Shape, Solid.Box(new Point3D(-6, -6, 0), new Point3D(0, 6, 2.7)).Value.Shape));
+        Edge foot = body.AllEdges().Single(e => e.AllVertices() is { Length: 2 } ends && ends.All(v => Math.Abs(v.Point.Z) < 1e-6) && new EdgeCurveAdaptor(e).GetType() == CurveKind.Circle);
+        Result<ShapeWithHistory<Shape>> made = rounded ? body.Fillet([foot], size) : body.Chamfer([foot], size);
+        double added = Changed(body, made);
+        if (rounded)
+        {
+            Assert.Single(made.Diagnostics, static d => d.Code == FilletDiagnostics.PastEdgeEnd);
+        }
+        else
+        {
+            Assert.Equal(size * size / 2 * Math.PI * (R + (size / 3)), added, 1e-6);
+            Assert.DoesNotContain(made.Diagnostics, static d => d.Code == FilletDiagnostics.PastEdgeEnd);
+        }
+    }
+
+    /// <summary>
+    /// The same by a step whose top slopes away from the foot's end, and a level step at its other end: the first is closed with a patch that cuts into the bar,
+    /// and says so (decision 87807).
+    /// </summary>
+    [Theory]
+    [InlineData(18)]
+    [InlineData(9)]
+    public void A_foot_by_a_step_that_slopes_away_says_its_end_cuts_into_the_part(double length)
+    {
+        const double R = 60;
+        Shape bar = Fused(Fused(Solid.Box(new Point3D(-240, -132, -60), new Point3D(0, 132, 0)).Value.Shape,
+            Along(new Vector3D(366, 0, 0), new Point3D(-6, R, -60), new(-6, 132, -60), new(-6, 132, -20.16), new(-6, R, 0))), Solid.Box(new Point3D(-6, -132, -60), new Point3D(252, -R, 0)).Value.Shape);
+        Shape body = Fused(bar, Shared(Solid.Cylinder(R, 114, new Frame3D(new Point3D(0, 0, -60), Direction3D.UnitZ, new Direction3D(0, -1, 0))).Value.Shape,
+            Solid.Box(new Point3D(-120, -120, -60), new Point3D(0, 120, 54)).Value.Shape));
+        Edge foot = body.AllEdges().Single(e => e.AllVertices() is { Length: 2 } ends && ends.All(v => Math.Abs(v.Point.Z) < 1e-6) && new EdgeCurveAdaptor(e).GetType() == CurveKind.Circle);
+        Result<ShapeWithHistory<Shape>> made = body.Chamfer([foot], length);
+        Assert.True(length * length / 2 * Math.PI * (R + (length / 3)) - Changed(body, made) > 20);
+        Assert.Contains("cuts into the part", Assert.Single(made.Diagnostics, static d => d.Code == FilletDiagnostics.PastEdgeEnd).Message);
+    }
+
+    /// <summary>
     /// An edge at a slant to a bar's side, that ends at the corner of it and the bar's cone-shaped or ball-shaped end. In the pocket of that shape the end is closed with
     /// a patch many times too large that lies in the side, where it does no harm: the chamfer is right, and nothing is said (decision 87807). The ball's leaves the
     /// side, and takes too little.
