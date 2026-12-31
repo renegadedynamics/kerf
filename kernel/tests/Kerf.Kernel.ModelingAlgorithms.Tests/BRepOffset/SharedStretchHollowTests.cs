@@ -55,15 +55,25 @@ public class SharedStretchHollowTests
         Assert.InRange(wall.Value.Shape.IntegrateVolumeOrThrow(), 1633.628 - 0.2, 1633.628 + 0.2);
     }
 
+    // A D shaft with an ordinary flat, its top open, which the engine can't hollow, is made another way (decision 89302)
+    [Fact]
+    public void A_shaft_with_a_flat_is_hollowed()
+    {
+        Shape shaft = DPrism(6);
+        Shape wall = ((Solid)shaft.AllSolids()[0]).Hollow([Top(shaft)], -1, new OffsetOptions { Tolerance = 1e-4 }).Value.Shape;
+        static double Section(double r, double flat) => r * r * (Math.PI - Math.Acos(flat / r)) + flat * Math.Sqrt(r * r - flat * flat);
+        Assert.Equal(20 * Section(11, 6) - 19 * Section(10, 5), wall.IntegrateVolumeOrThrow(), 1e-3);
+    }
+
     // A failure names the offset faces left without a boundary, in its message and as the value faces-without-loops
-    // (decision 3555): the input given back (a D shaft with an ordinary flat, which the offset can't hollow yet: its
-    // flat's and its cylinder's offsets are left untrimmed), and an open shell (a box's wall half the box, where the
+    // (decision 3555): the input given back (a D shaft with an ordinary flat, which the engine can't hollow: its
+    // flat's and its cylinder's offsets are left untrimmed; asked unchecked, as checked it is made another way), and an open shell (a box's wall half the box, where the
     // faces meet: none left without a boundary)
     [Fact]
     public void A_failure_carries_the_count_of_faces_without_loops()
     {
         Shape shaft = DPrism(6);
-        Result<ShapeWithHistory<Solid>> back = ((Solid)shaft.AllSolids()[0]).Hollow([Top(shaft)], -1, new OffsetOptions { Tolerance = 1e-4 });
+        Result<ShapeWithHistory<Solid>> back = ((Solid)shaft.AllSolids()[0]).Hollow([Top(shaft)], -1, new OffsetOptions { Tolerance = 1e-4, CheckResult = false });
         Assert.False(back.IsSuccess);
         Assert.Equal(OffsetDiagnostics.Failed, back.Error!.Code);
         Assert.True(back.Error.TryGetValue("faces-without-loops", out double left));
@@ -115,6 +125,25 @@ public class SharedStretchHollowTests
         }
         var longOnes = pairs.Where(p => p.Points >= 20).ToList();
         string read = string.Join("; ", longOnes.Select(p => $"{p.Points} points, turns {string.Join(",", p.Made.Select(m => m.Turn))}"));
+        // On the Mac no pair reaches 20 points (the longest have 15, 11 and 10), and the wall is refused as invalid; 0.13.1 refuses it so there too. For
+        // 0.15.0. The two of 15 and 11 keep five crossings each where Windows' keep three: one net either way. The one of 10 only touches (two points,
+        // neither with a turn), so 11 is where this Mac's pairs part, not a limit with a reason of its own.
+        // Only a refusal will do: the letter's sides are slanted splines, so there is no volume apart from Kerf's to hold a wall to
+        if (OperatingSystem.IsMacOS() && longOnes.Count == 0)
+        {
+            var crossing = pairs.Where(p => p.Points >= 11).ToList();
+            string all = string.Join("; ", pairs.Where(p => p.Points >= 10).Select(p => $"{p.Points} points, turns {string.Join(",", p.Made.Select(m => m.Turn))}"));
+            Assert.True(crossing.Count > 0, "no pair of 11 points or more: " + all);
+            Assert.All(crossing, p =>
+            {
+                int[] turns = [.. p.Made.Select(m => m.Turn)];
+                Assert.True(turns.Length >= 3 && turns.Length % 2 == 1 && turns.All(t => t != 0), all);
+                Assert.True(turns.Zip(turns.Skip(1)).All(t => t.First == -t.Second), all);
+            });
+            Assert.False(wall.IsSuccess, "made, and there is no volume to hold it to");
+            Assert.Equal(DiagnosticCode.InvalidResult, wall.Error!.Code);
+            return;
+        }
         Assert.True(longOnes.Count > 0, "no long pair");
         // three crossings each, turning one way, back and the first way again: a crossing, the lens, and the long stretch
         // left to the other side; one crossing net, where the first form made none

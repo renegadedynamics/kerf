@@ -1554,13 +1554,12 @@ public static partial class Operations
         // An opening from another copy of the part would be in none of its solids, and the solid offset closed without a word
         if (Failures.Foreign(objectList.SelectMany(o => o.Faces()).Select(f => (Shape)f), openingList, "face", "to leave open") is { } foreign)
             throw foreign;
-        var newSolids = new List<Shape>();
-        foreach (var solid in solids)
+        var newSolids = Shape3DExtensions.Walled(solids, solid =>
         {
             var solidFaces = solid.Faces();
             var openingsInThisSolid = openingList.Where(f => solidFaces.Contains(f, ShapeComparer<Face>.Same)).ToList();
-            newSolids.Add(solid.Offset3D(openingsInThisSolid, amount, options.Tolerance, kind));
-        }
+            return solid.Offset3D(openingsInThisSolid, amount, options.Tolerance, kind);
+        });
 
         List<Shape> made = [.. newWires, .. newFaces, .. newSolids];
         var record = Recorded(objectList, made);
@@ -1619,7 +1618,8 @@ public static partial class Operations
     /// <see cref="ModelingException"/>. A tapered extrusion (along its profile's normal, its caps the only faces left open)
     /// is shelled exactly, with no 3D offset: its other side is its own sides moved by the thickness (kernel decisions
     /// 2918 to 2920); with the arc join outwards, or a concave corner the arc join would round about a curved edge, it is
-    /// shelled as any other solid.
+    /// shelled as any other solid. Where the openings leave a wall inwards in several solids, as round a blind pocket, the part has them
+    /// all, with the warning <c>offset.not-connected-shell</c>, whose value <c>solids</c> is their number (kernel decision 89307).
     /// </summary>
     /// <returns>
     /// The part, or a failure: the kernel's <c>offset.too-large</c> or <c>offset.faces-meet</c> where the thickness doesn't

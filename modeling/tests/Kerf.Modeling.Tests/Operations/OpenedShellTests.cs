@@ -80,10 +80,22 @@ public class OpenedShellTests
     [Fact]
     public void An_opening_that_comes_out_shut_is_an_error()
     {
-        Part part = Pad();
-        var made = Ops.Hollow(part, -0.4, new ModelOffsetOptions { Openings = [Side(part)], Join = JoinKind.Intersection });
+        // Two pads on a plate, one open at its side, walled outwards: the engine leaves the walls out
+        Part part = Placement.Translation(15, 9, 3) * new Box(30, 18, 6) + Placement.Translation(7, 8.5, 8.5) * new Box(8, 7, 7) + Placement.Translation(20.5, 8.5, 8.5) * new Box(9, 7, 7);
+        Face side = part.Faces().Single(f => f.Center().DistanceTo(new Point3D(7, 5, 9)) < 1e-6);
+        var made = Ops.Offset(part, 0.4, new ModelOffsetOptions { Openings = [side] });
         Assert.False(made.IsSuccess);
         Assert.Contains(made.Diagnostics, d => d.Message.Contains("came out covered whole", StringComparison.Ordinal));
+    }
+
+    // Mitred, the engine covers the opening whole, and the wall is made another way (kernel decision 89302)
+    [Fact]
+    public void A_pads_side_is_opened_with_mitred_joins()
+    {
+        Part part = Pad();
+        Part made = Ops.Hollow(part, -0.4, new ModelOffsetOptions { Openings = [Side(part)], Join = JoinKind.Intersection }).Value;
+        Assert.Equal(3440 - 19.2 * 15.2 * 9.2 - 7.2 * 5.6 * 5, made.Volume, 1e-6);
+        Assert.True(made.Faces().Min(f => f.DistanceTo(new Point3D(0, -3, 7.5))) > 1);
     }
 
     // The engine's solid here isn't valid once opened; carried by the failure, it was repaired into one shut again

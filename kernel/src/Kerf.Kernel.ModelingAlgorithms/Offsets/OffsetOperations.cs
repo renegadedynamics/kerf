@@ -127,7 +127,8 @@ public static partial class OffsetOperations
         /// as OCCT has it. Of a solid it's checked and retried as <c>Offset</c> and <c>Hollow</c> are (decisions 1918 and 1938).
         /// <para>How it differs from <c>Hollow</c>, which takes only a solid: given a solid and no openings, this makes the
         /// offset turned inside out (OCCT's thick solid), where <c>Hollow</c> makes a wall of the given thickness; with
-        /// openings both make the wall, and this returns it as a <see cref="Shape"/>.</para>
+        /// openings both make the wall, and this returns it as a <see cref="Shape"/>, which may be several solids, with the warning
+        /// <see cref="OffsetDiagnostics.NotConnectedShell"/> (decision 89307).</para>
         /// </summary>
         /// <exception cref="ArgumentException">The shape is null, or an opening isn't one of its faces.</exception>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="thickness"/> is zero.</exception>
@@ -289,6 +290,12 @@ public static partial class OffsetOperations
         {
             return Result<ShapeWithHistory<T>>.Failure([parted, .. made.Diagnostics]);
         }
+        // Decision 89307: a wall of several solids says so every time, whichever way it was made
+        if (isWall && openings.Length > 0 && made.TryGetValue(out ShapeWithHistory<T>? walls) && walls.Shape.AsShape().AllSolids().Length is var solids && solids > Math.Max(1, input.AllSolids().Length))
+        {
+            made = Result<ShapeWithHistory<T>>.Success(walls, [.. made.Diagnostics, Diagnostic.Warning(OffsetDiagnostics.NotConnectedShell,
+                $"{what} is {solids} separate solids: with its openings taken away, the faces kept don't hang together.").WithValue("solids", solids)]);
+        }
         // A result made only to a tolerance far past the one asked says so, checked or not (decision 3146)
         return made.TryGetValue(out ShapeWithHistory<T>? built) && ToleranceGrown(input, built.Shape.AsShape(), options.Tolerance, what) is { } grown
             ? Result<ShapeWithHistory<T>>.Success(built, [.. made.Diagnostics, grown])
@@ -349,6 +356,12 @@ public static partial class OffsetOperations
         Result<ShapeWithHistory<T>> made = Build(options, progress);
         Diagnostic? wrong = null, unverified = null;
         bool meetFound = false;
+        // Why the wall made by slabs is refused, where what was wrong is how it fell into several solids
+        Diagnostic? parted = null;
+        // And why it is refused otherwise, said after the engine's own reasons
+        Diagnostic? unlaid = null;
+        // The first wall refused for a strip left beneath an opening (decision 89308), which is said before every other reason: another wall is what it needs
+        Diagnostic? strip = null;
         Diagnostic? meetCache = null;
         if (!options.CheckResult)
         {
@@ -371,11 +384,11 @@ public static partial class OffsetOperations
             if (folds.Folded.Count > 0 && OffsetLimits.Remains(input, distance, built.Shape.AsShape(), Images(built.History), what) is null
                 && Creased(built, options, out folded) is { } creased)
             {
-                return Result<ShapeWithHistory<T>>.Success(creased.Made, [.. made.Diagnostics, .. Warned(creased.Unverified)]);
+                return Result<ShapeWithHistory<T>>.Success(creased.Made, [.. made.Diagnostics, .. Warned(creased.Unverified, folds, what)]);
             }
-            if ((wrong = Wrong(built, options.Join, out unverified, foldless: !folded)) is null)
+            if ((wrong = Told(Wrong(built, options.Join, out unverified, foldless: !folded))) is null)
             {
-                return unverified is null ? made : Result<ShapeWithHistory<T>>.Success(built, [.. made.Diagnostics, unverified]);
+                return Warned(unverified, folds, what) is { IsEmpty: false } warned ? Result<ShapeWithHistory<T>>.Success(built, [.. made.Diagnostics, .. warned]) : made;
             }
         }
         // Where a face was left out besides a fold, that says more of why: nothing may be left at this distance at all
@@ -388,7 +401,7 @@ public static partial class OffsetOperations
             && retried.TryGetValue(out ShapeWithHistory<T>? other)
             && Wrong(other, mitred.Join, out Diagnostic? otherUnverified) is null)
         {
-            return Result<ShapeWithHistory<T>>.Success(other, [.. retried.Diagnostics, JoinWarning(wrong ?? made.Error!), .. Warned(otherUnverified)]);
+            return Result<ShapeWithHistory<T>>.Success(other, [.. retried.Diagnostics, JoinWarning(wrong ?? made.Error!), .. Warned(otherUnverified, folds, what)]);
         }
         // Decision 87904: the same solid by round joins, so nothing is said of the join
         if (RoundInstead(input, openings, distance, options, cancellationToken) is { } round
@@ -396,7 +409,14 @@ public static partial class OffsetOperations
             && rounded.TryGetValue(out ShapeWithHistory<T>? same)
             && Wrong(same, round.Join, out Diagnostic? sameUnverified) is null)
         {
-            return Result<ShapeWithHistory<T>>.Success(same, [.. rounded.Diagnostics, .. Warned(sameUnverified)]);
+            return Result<ShapeWithHistory<T>>.Success(same, [.. rounded.Diagnostics, .. Warned(sameUnverified, folds, what)]);
+        }
+        // Decision 89302: opened at flat faces, the wall has another way to be made, tried where the engine's own came to nothing or came
+        // out wrong; for a part small enough to be made scaled up, only where that fails too
+        bool small = scaledToo && Scaled.Exponent(input) is not null;
+        if (!small && Laid() is { } opened)
+        {
+            return opened;
         }
         // Decision 3631: a small part that failed for a reason of accuracy is made again on a copy scaled up by a power of two,
         // its result scaled back and checked here, at the caller's size, as the first was; where that fails too, the first
@@ -405,9 +425,67 @@ public static partial class OffsetOperations
         // Decision 3554: at every size, a large part scaled down as a small one is scaled up
         if (scaledToo && Scaled.Exponent(input, anySize: true) is { } k && Scaled.Retryable(wrong ?? made.Error) && Meet() is null)
         {
-            return ScaledRetry(k, FirstFailure);
+            Result<ShapeWithHistory<T>> again = ScaledRetry(k, FirstFailure);
+            return again.IsSuccess ? again : small && Laid() is { } laid ? laid : Parted(again);
         }
-        return FirstFailure();
+        return small && Laid() is { } last ? last : Parted(FirstFailure());
+
+        Result<ShapeWithHistory<T>> Parted(Result<ShapeWithHistory<T>> refused) => refused.IsSuccess ? refused
+            : StripFirst((parted ?? unlaid) is null ? refused
+                : parted is not null ? Result<ShapeWithHistory<T>>.Failure([parted, .. refused.Diagnostics.Where(static d => d.Code != OffsetDiagnostics.NotConnectedShell)])
+                : refused.TryGetInvalid(out ShapeWithHistory<T>? invalid) ? Result<ShapeWithHistory<T>>.Invalid(invalid, [.. refused.Diagnostics, unlaid!])
+                : Result<ShapeWithHistory<T>>.Failure([.. refused.Diagnostics, unlaid!]));
+
+        // A refusal with the strip said first, where a wall had one, or would have had one where none came so far. Only the words change: callers go by the
+        // first error's code and values, and by whether what was made is carried, so all stay
+        Result<ShapeWithHistory<T>> StripFirst(Result<ShapeWithHistory<T>> refused)
+        {
+            strip ??= isWall && distance < 0 && options.Join == JoinKind.Arc ? OffsetDepths.Strip(input, openings, -distance, options.Join, null, what) : null;
+            if (strip is null)
+            {
+                return refused;
+            }
+            ImmutableArray<Diagnostic> all = [refused.Error! with { Message = strip.Message }, .. refused.Diagnostics.Where(d => d.Message != strip.Message)];
+            return refused.TryGetInvalid(out ShapeWithHistory<T>? invalid) ? Result<ShapeWithHistory<T>>.Invalid(invalid, all) : Result<ShapeWithHistory<T>>.Failure(all);
+        }
+
+        Diagnostic? Told(Diagnostic? found)
+        {
+            strip ??= found is not null && OffsetDepths.IsStrip(found) ? found : null;
+            return found;
+        }
+
+        Result<ShapeWithHistory<T>>? Laid()
+        {
+            if (!isWall || distance >= 0 || openings.Length == 0)
+            {
+                return default;
+            }
+            var dropped = new List<Face>();
+            Result<ShapeWithHistory<T>> laid = EngineOperation.Run<T>(_ => OffsetSlabs.Open(input, openings, distance, options, dropped, cancellationToken) is not { } open
+                                                                           ? new EngineOutcome(false, static () => default, Failure: NoShape) : Alone(open), Failure, null, cancellationToken, what);
+            if (!laid.TryGetValue(out ShapeWithHistory<T>? wall))
+            {
+                parted = laid.Diagnostics.FirstOrDefault(static d => d.Code == OffsetDiagnostics.NotConnectedShell || d.Message == OffsetSlabs.KnifeEdge.Message);
+                return default;
+            }
+            // The kept faces' own offsets say where to look for a room here, where nothing was thrown away in making it
+            Diagnostic? unmade = Told(Wrong(wall, options.Join, out Diagnostic? wallUnverified));
+            parted = unmade?.Code == OffsetDiagnostics.NotConnectedShell ? unmade : null;
+            // Nothing else vouches for a wall made so: where this can't be told, it isn't given
+            unmade ??= Lost(input, openings, distance, options.Join, dropped, wall.Shape.AsShape(), isWall: true, what, cancellationToken, remade: true);
+            unlaid = unmade is null ? null : unmade with { Severity = Severity.Error, Message = "Made another way, as the solid less its room, it was refused too: " + unmade.Message };
+            return unmade is null
+                ? Result<ShapeWithHistory<T>>.Success(wall, [.. laid.Diagnostics, .. Warned(wallUnverified, folds, what)])
+                : default(Result<ShapeWithHistory<T>>?);
+        }
+
+        // Where one solid is what is given, a wall of several can't be (decision 89307)
+        EngineOutcome Alone(EngineOutcome open) =>
+            typeof(T) == typeof(Solid) && open.IsDone && open.Shape().AllSolids().Length is > 1 and var solids
+                ? new EngineOutcome(false, static () => default, Failure: Diagnostic.Error(OffsetDiagnostics.NotConnectedShell,
+                    $"{what} would be {solids} separate solids, and Hollow gives one: ThickSolid gives them all.").WithValue("solids", solids))
+                : open;
 
         // Decision 3631: the retry on a copy scaled by 2^k, its result taken only where it passes every check a first run's
         // does, here, at the caller's size (the validity check, then Wrong: the volumes, a face left out, the reach, faces
@@ -418,9 +496,9 @@ public static partial class OffsetOperations
             Diagnostic? refusedScaled = null;
             if (Scaled.Attempt(input, openings, distance, options, exponent, what, rebuild, cancellationToken) is { } scaled)
             {
-                if ((refusedScaled = Wrong(scaled.Made, options.Join, out Diagnostic? scaledUnverified)) is null)
+                if ((refusedScaled = Told(Wrong(scaled.Made, options.Join, out Diagnostic? scaledUnverified))) is null)
                 {
-                    return scaled.Taken(Warned(scaledUnverified));
+                    return scaled.Taken(Warned(scaledUnverified, folds, what));
                 }
             }
             Result<ShapeWithHistory<T>> standing = first();
@@ -512,6 +590,11 @@ public static partial class OffsetOperations
             notChecked = null;
             Shape shape = result.Shape.AsShape();
             Shape outward = reversed ? shape.Reversed() : shape;
+            // Decision 89307
+            if (isWall && OffsetSlabs.Unfounded(input, openings, shape, result.History, distance, what) is { } unfounded)
+            {
+                return unfounded;
+            }
             if ((OffsetVolumes.Check(input, distance, join, outward, what, isWall, openings)
                  ?? OffsetLimits.Remains(input, distance, shape, Images(result.History), what)) is { } wrongBefore)
             {
@@ -559,7 +642,12 @@ public static partial class OffsetOperations
     // Folds of one offset cut away, one after another
     private const int MostFolds = 24;
 
-    private static ImmutableArray<Diagnostic> Warned(Diagnostic? warning) => warning is null ? [] : [warning];
+    // What is said of a result taken: what couldn't be checked, and beside it the small pieces the last look for folds, which was at this result, found in it
+    private static ImmutableArray<Diagnostic> Warned(Diagnostic? warning, OffsetFolds.Known folds, string what)
+    {
+        ImmutableArray<Diagnostic> said = warning is null ? [] : [warning];
+        return OffsetFolds.Pieces(folds, what) is { } pieces ? said.Add(pieces) : said;
+    }
 
     // An offset's build on a shape (the caller's, or a copy of it scaled, decision 3631): its openings among that shape's faces,
     // the distance, the options and the progress to report
@@ -859,13 +947,22 @@ public static partial class OffsetOperations
             return built;
         }
         Shape shape = made.Shape.AsShape();
+        // Decision 96152: closed scraps of moved faces beside what is left, all of them nearer the surface than the distance
+        IReadOnlyList<Face> dropped = engine?.DroppedFaces ?? [];
+        if (!isWall && OffsetScraps.Cleared(s, distance, made, cancellationToken) is { } cleared)
+        {
+            dropped = [.. dropped, .. cleared.Scraps.SelectMany(static x => x.AllFaces())];
+            made = cleared.Made;
+            shape = made.Shape.AsShape();
+            built = Result<ShapeWithHistory<T>>.Success(made, built.Diagnostics);
+        }
         // Nothing left to have lost a room (decision 89310): refused with what was made, as the checks to come would
         if (distance < 0 && !isWall && OffsetVolumes.HoldsNothing(s, shape, what) is { } nothing)
         {
             return Result<ShapeWithHistory<T>>.Invalid(made, nothing, built.Diagnostics);
         }
         // Made without the engine, about plugs (decision 75003), it's asked everything, as a repaired one is
-        return Lost(s, openings, distance, options.Join, engine?.DroppedFaces ?? [], reversed ? shape.Reversed() : shape, isWall, what, cancellationToken, remade: engine is null) switch
+        return Lost(s, openings, distance, options.Join, dropped, reversed ? shape.Reversed() : shape, isWall, what, cancellationToken, remade: engine is null) switch
         {
             null => built,
             { IsError: true } lost => Result<ShapeWithHistory<T>>.Failure([lost, .. built.Diagnostics]),
@@ -919,12 +1016,31 @@ public static partial class OffsetOperations
             {
                 return new EngineOutcome(false, static () => default, Failure: notExact);
             }
-            engine = thick.MakeOffset();
             // Decision 3740: an opening the engine left shut by a lid of no thickness is opened, or the wall refused
-            return OffsetLids.Open(Made(thick, s, () => OpenShell(thick.MakeOffset(), what) ?? GaveItsInput(thick.MakeOffset(), what) ?? Unbuilt(thick.MakeOffset())), s,
+            engine = thick.MakeOffset();
+            return OffsetLids.Open(Made(thick, s, () => OpenShell(thick.MakeOffset(), what) ?? GaveItsInput(thick.MakeOffset(), what) ?? KeptApart(thick.MakeOffset(), s, faces, thickness, what) ?? Unbuilt(thick.MakeOffset())), s,
                                    [.. faces.Select(static f => (Face)f)], thickness, options.Join, what);
         }, Failure, progress, cancellationToken, options.CheckResult ? what : null);
         return Whole(built, engine, s, [.. faces.Select(static f => (Face)f)], thickness, options, isWall: !faces.IsEmpty(), reversed: faces.IsEmpty() && thickness > 0, what, cancellationToken);
+    }
+
+    // Decision 89307: the engine's "not connected" on a solid that is one shell said as what it is: the faces kept hang together
+    // only through the openings, so their wall would be several pieces
+    private static Diagnostic? KeptApart(MakeOffset offset, Shape s, NCollection_List<Shape> faces, double distance, string what)
+    {
+        if (offset.Error() != global::Kerf.Engine.Offsets.Error.NotConnectedShell || faces.IsEmpty())
+        {
+            return null;
+        }
+        Face[][] groups = OffsetSlabs.Groups(s, [.. faces.Select(static f => (Face)f)]);
+        if (groups.Length < 2)
+        {
+            return null;
+        }
+        Face one = groups[0][0];
+        return Diagnostic.Error(OffsetDiagnostics.NotConnectedShell,
+                distance > 0 ? OffsetSlabs.Outwards(what) : $"{what} couldn't be made: with its openings taken away, the faces kept fall into {groups.Length} groups that share no edge with each other (the smallest of {groups[0].Length}, {OffsetReach.Describe(one)} among them), and the ways there are of making the wall of each came to nothing right.")
+            .WithShapes([one]).WithValue("groups", groups.Length);
     }
 
     // Decision 3555: a thick solid the engine couldn't build for no reason it names (offset.failed) says which of the offset's

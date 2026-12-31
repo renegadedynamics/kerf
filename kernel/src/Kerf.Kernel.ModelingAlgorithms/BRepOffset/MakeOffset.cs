@@ -4498,8 +4498,9 @@ internal sealed partial class MakeOffset
             Surface surf = Tool.Surface(f)!;
             BrepTools.UVBounds(f, out double umin, out double umax, out double vmin, out double vmax);
 
-            // Continuity check.
-            if (surf.Continuity == C0)
+            // Continuity check. Kerf (decision 89301): of the surface as it is, not as its knots count it
+            double moved = _faceOffset.TryGetValue(f, out double own) ? own : _offset;
+            if (surf.Continuity == C0 && moved != 0 && !BRepOffset.SmoothAcross(surf, umin, umax, vmin, vmax, moved))
             {
                 _error = global::Kerf.Engine.Offsets.Error.C0Geometry;
                 return false;

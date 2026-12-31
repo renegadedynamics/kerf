@@ -46,6 +46,11 @@ internal static class OffsetFolds
     // Directions tried across a round join
     private const int Fan = 5;
 
+    // The most a piece of a round join past its own middle may hold and the result still be made, with a warning, as a part of the distance cubed:
+    // so it means the same at any size, and on a small block and a large plate alike. Of the round feet swept, those whose volume came right to 0.001
+    // hold 3.6e-6 or less, and the least of the wrong ones 9.9e-6. 0 refuses every one
+    private const double MostHeld = 5e-6;
+
     /// <summary>A place where a face, or the round join of an edge, bends towards the side it is moved to: its radius of
     /// curvature there, the point, the way it moves, and the point's parameters on a face.</summary>
     internal readonly record struct Bend(double Radius, Point3D At, Vector3D Way, Point2D? Uv = null);
@@ -64,6 +69,11 @@ internal static class OffsetFolds
         private readonly List<(Shape Source, List<(Point3D At, Vector3D Way)> Points)> _unsure = [];
         private FaceDistances? _moving;
         private readonly Dictionary<Shape, List<(Bend Bend, Point3D At, double Away)>> _moved = new(ShapeComparer.Same);
+
+        /// <summary>Of the last result asked of (<see cref="Find"/>), the pieces of round joins past their middle that it holds and that are too
+        /// small to refuse it for: the edge, its tightest bend, the piece's point nearest the input, how near, and what the piece holds, never
+        /// put too low where it is sure.</summary>
+        public List<(Shape Source, Bend Tightest, Point3D At, double Away, double Volume, bool Sure)> Small { get; } = [];
 
         public Shape Input => input;
 
@@ -133,6 +143,27 @@ internal static class OffsetFolds
         return told.Length == 0 ? null
             : Diagnostic.Warning(OffsetDiagnostics.Unverified, $"{what} wasn't checked for folds everywhere: how tightly {(told[0].Type == ShapeKind.Face ? OffsetReach.Describe(told[0]) : "an edge")} bends couldn't be bounded, so its offset by {Number(Math.Abs(known.Distance))} may fold over itself.")
                 .WithShapes(told);
+    }
+
+    /// <summary>The warning of the small pieces the last result asked of holds (<see cref="Known.Small"/>), with their total, or null. It is said beside
+    /// whatever couldn't be checked, not instead.</summary>
+    internal static Diagnostic? Pieces(Known known, string what)
+    {
+        if (known.Small.Count == 0)
+        {
+            return null;
+        }
+        var worst = known.Small.MaxBy(static p => p.Volume);
+        double asked = Math.Abs(known.Distance), total = known.Small.Sum(static p => p.Volume);
+        // Only the piece is spoken of: the result can be off elsewhere for another reason
+        string much = !double.IsFinite(total) ? "of a volume that isn't known" : $"of {(known.Small.All(static p => p.Sure) ? "up to" : "about")} {total.ToString("G2", CultureInfo.CurrentCulture)} in volume";
+        string pieces = known.Small.Count == 1 ? "a piece" : string.Create(CultureInfo.CurrentCulture, $"{known.Small.Count} pieces");
+        Diagnostic warning = Diagnostic.Warning(OffsetDiagnostics.TooLarge,
+                $"{what} still holds {pieces} of a round join, {much}{(known.Small.Count == 1 ? "" : " together")}, that should have been taken away{(known.Small.Count == 1 ? ":" : ", the largest")} at {Place(worst.At)}, only {Number(worst.Away)} from the surface, not {Number(asked)}. The join along an edge was moved past the middle of a hollow bend of radius {Number(worst.Tightest.Radius)}. A distance under {worst.Tightest.Radius.ToString("G12", CultureInfo.CurrentCulture)}, that radius, avoids it.")
+            .WithShapes([.. known.Small.Select(static p => p.Source)])
+            .WithValue("radius", worst.Tightest.Radius).WithValue("distance", asked).WithValue("nearest", worst.Away)
+            .WithValue("pieces", known.Small.Count);
+        return double.IsFinite(total) ? warning.WithValue("volume", total) : warning;
     }
 
     // Whether a face or an edge has no offset in the result, and rightly: a rounding moved in past its radius. That nothing is recorded as its
@@ -215,10 +246,13 @@ internal static class OffsetFolds
     /// <summary>Whether a diagnostic is this check's, not a face's past its centre, which has the same code.</summary>
     internal static bool Said(Diagnostic diagnostic) => diagnostic.Code == OffsetDiagnostics.TooLarge && diagnostic.TryGetValue("nearest", out _);
 
-    /// <summary>A fold the result holds, or null, as <see cref="Check"/>.</summary>
+    /// <summary>A fold the result holds, or null, as <see cref="Check"/>. One no deeper than the engine's fit (<see cref="Slight"/>) is given only where
+    /// there is none deeper, so that it hides neither a fold nor a small piece (<see cref="Known.Small"/>).</summary>
     internal static Fold? Find(Known known, double tolerance, Shape result, Func<Shape, IEnumerable<Shape>>? images)
     {
         double asked = Math.Abs(known.Distance);
+        known.Small.Clear();
+        Fold? slight = null;
         foreach (var (source, bends) in known.Folded)
         {
             Face[] made = images is null
@@ -237,6 +271,7 @@ internal static class OffsetFolds
             // A point δ too near is δ or more from every point of a right result, so one within a part of that is on this one: the
             // face's tolerance alone can be less than what the distance to it is found to
             double Near(double away) => Math.Max(on, Math.Min(0.25 * (asked - away), 1e-5 * asked));
+            Fold? found = null;
             foreach (var (bend, moved, away) in folded)
             {
                 Cancellation.ThrowIfRequested(known.Cancel);
@@ -244,12 +279,235 @@ internal static class OffsetFolds
                 {
                     if (face.Holds(bend, moved, Near(away)))
                     {
-                        return new Fold(source, bends[0], face.Face, bend, moved, away, [.. folded.Where(b => b.At != moved && face.Holds(b.Bend, b.At, Near(b.Away))).Select(static b => b.At)]);
+                        found = new Fold(source, bends[0], face.Face, bend, moved, away, [.. folded.Where(b => b.At != moved && face.Holds(b.Bend, b.At, Near(b.Away))).Select(static b => b.At)]);
+                        break;
+                    }
+                }
+                if (found is not null)
+                {
+                    break;
+                }
+            }
+            if (found is { } deep && !Slight(deep, known.Distance))
+            {
+                return deep;
+            }
+            slight ??= found;
+            // The ways tried across a round join can all miss what is left of its fold, a band as narrow as the faces beside it leave: the
+            // join's own faces in the result are asked too. A piece found only so can be next to nothing, and is then said, not refused
+            if (source.Type == ShapeKind.Edge && images is not null && Left(known, source, made, on, least) is { } left)
+            {
+                var at = new Fold(source, bends[0], left.Holds, bends[0], left.At, left.Away, left.Others);
+                bool barely = Slight(at, known.Distance);
+                if (barely && found is not null)
+                {
+                    // The same slight fold, found both ways
+                    continue;
+                }
+                var (volume, sure) = Holding(known, (Edge)source, made, least);
+                if (!(volume > MostHeld * asked * asked * asked))
+                {
+                    known.Small.Add((source, bends[0], left.At, left.Away, volume, sure));
+                    continue;
+                }
+                if (!barely)
+                {
+                    return at;
+                }
+                slight ??= at;
+            }
+        }
+        return slight;
+    }
+
+    // Of points of the faces a round join left in the result the one nearest the edge's loop, if that is nearer than the least it may be, with the
+    // same face's others as near; or null. The loop is of the edge's faces, so nearer it than the distance is too near them, and past the join's middle
+    // it is what is nearest; measured to the faces, nine bosses on one top took 2.6 times as long. A fold is deepest where it is cut, on an edge of the face, so a band of any
+    // width has its deepest points among those of its edges
+    private static (Face Holds, Point3D At, double Away, Point3D[] Others)? Left(Known known, Shape source, Face[] made, double on, double least)
+    {
+        Func<Point3D, double> away = AwayFrom(known.Input, source);
+        (Face Holds, Point3D At, double Away, Point3D[] Others)? worst = null;
+        foreach (Face face in made)
+        {
+            Cancellation.ThrowIfRequested(known.Cancel);
+            var tooNear = Points(face).Select(at => (At: at, Away: away(at))).Where(p => p.Away < least && p.Away > 2 * on).OrderBy(static p => p.Away).ToList();
+            if (tooNear.Count > 0 && (worst is not { } before || tooNear[0].Away < before.Away))
+            {
+                worst = (face, tooNear[0].At, tooNear[0].Away, [.. tooNear.Skip(1).Take(Tried).Select(static p => p.At)]);
+            }
+        }
+        return worst;
+    }
+
+    // The distance from a point to the loops of its two faces that an edge is in, no less than it is: a boss's foot can be of several edges, and what is
+    // left of one's join lie nearest another. To the nearest of points along each, and from there to the nearest between its neighbours
+    private static Func<Point3D, double> AwayFrom(Shape input, Shape edge)
+    {
+        var loops = new HashSet<Shape>(ShapeComparer.Same) { edge };
+        foreach (Wire wire in NearestFaces(input, edge).SelectMany(static f => f.AllWires()).Where(w => w.AllEdges().Any(e => e.IsSame(edge))))
+        {
+            loops.UnionWith(wire.AllEdges().Where(static e => !e.IsDegenerate).Select(static e => (Shape)e));
+        }
+        var curves = new List<(EdgeCurveAdaptor Curve, double[] At, Point3D[] Points)>();
+        foreach (Shape loop in loops)
+        {
+            var curve = new EdgeCurveAdaptor((Edge)loop);
+            double[] ts = Samples(curve, curve.FirstParameter(), curve.LastParameter());
+            double[] at = [.. ts.Zip(ts.Skip(1), static (a, b) => Enumerable.Range(0, 4).Select(k => a + (b - a) * k / 4)).SelectMany(static t => t), ts[^1]];
+            curves.Add((curve, at, [.. at.Select(curve.Value)]));
+        }
+        return point => Math.Sqrt(curves.Min(c => Squared(c.Curve, c.At, c.Points, point)));
+
+        static double Squared(EdgeCurveAdaptor curve, double[] at, Point3D[] points, Point3D point)
+        {
+            int best = 0;
+            double least = double.PositiveInfinity;
+            for (int i = 0; i < points.Length; i++)
+            {
+                double away = points[i].DistanceSquaredTo(point);
+                if (away < least)
+                {
+                    (best, least) = (i, away);
+                }
+            }
+            // Then by thirds
+            double from = at[Math.Max(0, best - 1)], to = at[Math.Min(at.Length - 1, best + 1)];
+            for (int k = 0; k < 40; k++)
+            {
+                double a = from + (to - from) / 3, b = to - (to - from) / 3, onA = curve.Value(a).DistanceSquaredTo(point), onB = curve.Value(b).DistanceSquaredTo(point);
+                least = Math.Min(least, Math.Min(onA, onB));
+                (from, to) = onA < onB ? (from, b) : (a, to);
+            }
+            return least;
+        }
+    }
+
+    // Points of a face: along its edges, midway between those, and over its parameters
+    private static List<Point3D> Points(Face face)
+    {
+        var surface = new FaceSurfaceAdaptor(face, false);
+        var within = new FClass2d(face, Math.Max(Tolerances.Linear, Tool.Tolerance(face)));
+        List<Point2D> at = AlongEdges(face, Steps);
+        int along = at.Count;
+        BrepTools.UVBounds(face, out double u0, out double u1, out double v0, out double v1);
+        IEnumerable<Point2D> inside = Enumerable.Range(0, along).Select(k => new Point2D((at[k].X + at[(k + along / 2) % along].X) / 2, (at[k].Y + at[(k + along / 2) % along].Y) / 2))
+            .Concat(Enumerable.Range(0, Steps * Steps).Select(k => new Point2D(u0 + (u1 - u0) * (k / Steps + 0.5) / Steps, v0 + (v1 - v0) * (k % Steps + 0.5) / Steps)));
+        at.AddRange(inside.Where(p => within.Perform(p) == Containment.In).ToList());
+        return at.ConvertAll(p => surface.Value(p.X, p.Y));
+    }
+
+    // The parameters of points along a face's edges, steps of each
+    private static List<Point2D> AlongEdges(Face face, int steps)
+    {
+        var at = new List<Point2D>();
+        foreach (Edge edge in face.AllEdges())
+        {
+            if (Tool.CurveOnSurface(edge, face, out double first, out double last) is { } curve && double.IsFinite(first) && double.IsFinite(last))
+            {
+                at.AddRange(Enumerable.Range(0, steps + 1).Select(k => curve.Value(first + (last - first) * k / steps)));
+            }
+        }
+        return at;
+    }
+
+    // What the part of a round join's faces past its middle holds, and whether it is surely no less
+    private static (double Volume, bool Sure) Holding(Known known, Edge edge, Face[] made, double least)
+    {
+        double asked = Math.Abs(known.Distance);
+        Func<Point3D, double> away = AwayFrom(known.Input, edge);
+        double Short(Point3D at) => asked - away(at);
+        var curve = new EdgeCurveAdaptor(edge);
+        // Round a whole circle of radius R the join is a ring of tube t, and its part past the axis a spindle: at a height s from the circle's plane it is
+        // √(t² − s²) − R wide, and it comes to a point at √(t² − R²). What it holds is the spindle from there to the least height the
+        // result's faces keep of it, whatever shape cuts it
+        if (curve.GetType() == CurveKind.Circle && Math.Abs(Math.Abs(curve.LastParameter() - curve.FirstParameter()) - 2 * Math.PI) < 1e-9)
+        {
+            curve.D2(curve.FirstParameter(), out Point3D p, out Vector3D d1, out Vector3D d2);
+            Point3D centre = p.Translated(d2);
+            double radius = d2.Magnitude, point = Math.Sqrt(Math.Max(0, asked * asked - radius * radius)), lowest = point;
+            Vector3D axis = d1.Cross(d2) * (1 / (radius * radius));
+            foreach (Face face in made)
+            {
+                var surface = new FaceSurfaceAdaptor(face, false);
+                foreach (Point2D uv in AlongEdges(face, 64))
+                {
+                    Vector3D from = surface.Value(uv.X, uv.Y) - centre;
+                    double height = Math.Abs(from.Dot(axis)), wide = (from - axis * from.Dot(axis)).Magnitude;
+                    if (height < lowest && Math.Abs(wide - (Math.Sqrt(asked * asked - height * height) - radius)) < 1e-4 * asked)
+                    {
+                        lowest = height;
                     }
                 }
             }
+            if (lowest < point)
+            {
+                // A hundredth more, as the least height is of points of the edges
+                lowest = Math.Max(0, lowest - 0.01 * (point - lowest));
+                double sum = 0;
+                const int n = 256;
+                for (int k = 0; k < n; k++)
+                {
+                    double s = lowest + (point - lowest) * (k + 0.5) / n, wide = Math.Sqrt(asked * asked - s * s) - radius;
+                    sum += Math.PI * wide * wide * (point - lowest) / n;
+                }
+                return (sum, true);
+            }
         }
-        return null;
+        // Else each bit of the part that is too near, by how much it is: a point of the piece lies on the way back from a bit of it by no more than that,
+        // and mostly on two such ways, one from each side, so half the sum. Round a whole circle that is twice what the piece holds. It is an estimate, not
+        // a bound: the bits are of a grid, and near where faces cut the piece a point can lie on one way alone
+        double held = 0;
+        foreach (Face face in made)
+        {
+            held += Bits(face) / 2;
+        }
+        return (held > 0 ? held : double.NaN, false);
+
+        double Bits(Face face)
+        {
+            var surface = new FaceSurfaceAdaptor(face, false);
+            var within = new FClass2d(face, Math.Max(Tolerances.Linear, Tool.Tolerance(face)));
+            List<Point2D> tooNear = AlongEdges(face, 32).FindAll(p => Short(surface.Value(p.X, p.Y)) > asked - least);
+            BrepTools.UVBounds(face, out double u0, out double u1, out double v0, out double v1);
+            (double u2, double u3, double v2, double v3) = (u0, u1, v0, v1);
+            double sum = 0;
+            // The grid closes in on the part, which can be a sliver of the face
+            const int side = 24;
+            for (int pass = 0; pass < 8; pass++)
+            {
+                Cancellation.ThrowIfRequested(known.Cancel);
+                double du = (u3 - u2) / side, dv = (v3 - v2) / side;
+                var found = new List<Point2D>(tooNear);
+                sum = 0;
+                int hits = 0;
+                for (int k = 0; k < side * side; k++)
+                {
+                    var uv = new Point2D(u2 + du * (k / side + 0.5), v2 + dv * (k % side + 0.5));
+                    if (within.Perform(uv) != Containment.In)
+                    {
+                        continue;
+                    }
+                    surface.D1(uv.X, uv.Y, out Point3D at, out Vector3D su, out Vector3D sv);
+                    double less = Short(at);
+                    if (less > asked - least)
+                    {
+                        found.Add(uv);
+                        sum += less * su.Cross(sv).Magnitude * du * dv;
+                        hits++;
+                    }
+                }
+                if (hits >= side * side / 8 || found.Count == 0)
+                {
+                    break;
+                }
+                u2 = Math.Max(u0, found.Min(static p => p.X) - du);
+                u3 = Math.Min(u1, found.Max(static p => p.X) + du);
+                v2 = Math.Max(v0, found.Min(static p => p.Y) - dv);
+                v3 = Math.Min(v1, found.Max(static p => p.Y) + dv);
+            }
+            return sum;
+        }
     }
 
     /// <summary>The face itself, or an edge's two faces.</summary>

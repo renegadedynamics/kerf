@@ -12,6 +12,7 @@ using Kerf.Engine.Intersection.Polygons;
 using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Adaptors;
 using Kerf.Engine.Topology.Brep;
+using Kerf.Engine.Topology.Tools;
 using Kerf.Geometry;
 using Kerf.Topology;
 using static Kerf.Geometry.Continuity;
@@ -158,6 +159,7 @@ internal class CurveSurfaceIntersector : Transient
         _done = false;
         _ready = false;
         _nbpnt = 0;
+        NearGap = double.PositiveInfinity;
         _useBoundTol = useBToler;
         _isParallel = false;
 
@@ -349,6 +351,15 @@ internal class CurveSurfaceIntersector : Transient
                     }
                 }
 
+                if (currentstate == global::Kerf.Topology.Containment.Out && _minding)
+                {
+                    double off = Math.Abs(hicsPointindex.W());
+                    if (off < NearGap && hicsPointindex.W() >= parinf && hicsPointindex.W() <= parsup && ByGap(puv))
+                    {
+                        NearGap = off;
+                    }
+                }
+
                 if (currentstate == global::Kerf.Topology.Containment.In || currentstate == On)
                 {
                     double hicsw = hicsPointindex.W();
@@ -448,6 +459,7 @@ internal class CurveSurfaceIntersector : Transient
         _seqPnt.Clear();
         _seqState.Clear();
         _nbpnt = 0;
+        NearGap = double.PositiveInfinity;
 
         // Kerf: a segment of the line that passes well clear of the face can meet it nowhere (unit 13A)
         if (!_hasPolyhedron && MissesFace(l, parMin, parMax))
@@ -581,6 +593,7 @@ internal class CurveSurfaceIntersector : Transient
         _seqState.Clear();
         //  Modified by skv - Wed Sep  3 16:14:11 2003 OCC578 End
         _nbpnt = 0;
+        NearGap = double.PositiveInfinity;
         HInter hics = _hics ??= new HInter();
 
         //--
@@ -681,6 +694,92 @@ internal class CurveSurfaceIntersector : Transient
 
     /// <summary>The face.</summary>
     public Face Face() => (_face);
+
+    // Kerf (decision 98105): whether crossings off the face are asked after the gap in its outline, that gap (below 0, not measured yet),
+    // and how near the last line's start one was dropped within it
+    private bool _minding;
+    private double _gap = -1;
+
+    /// <summary>This intersector, noting the crossings it drops by a gap in the face's outline (<see cref="NearGap"/>), as a solid's classifier needs.</summary>
+    internal CurveSurfaceIntersector MindingGaps()
+    {
+        _minding = true;
+        return this;
+    }
+
+    /// <summary>
+    /// Kerf (decision 98105): the least distance along the last line, from its start, of a crossing left out as off the face though
+    /// <see cref="ByGap"/>, or infinity.
+    /// </summary>
+    internal double NearGap { get; private set; } = double.PositiveInfinity;
+
+    /// <summary>
+    /// Kerf (decision 98105): whether a point off the face in its parameters is no further from its outline than the widest gap there from
+    /// one edge's curve to the next's: the outline's polygon, which tells inside from outside, leaves each curve's first point out as a
+    /// copy of the last one's end, so at a gap it cuts across, off the curve all along a straight side.
+    /// </summary>
+    internal bool ByGap(in Point2D puv)
+    {
+        if (_gap < 0)
+        {
+            _gap = OutlineGap();
+        }
+
+        return _gap > 0 && TopolTool.IsWithin(puv, _gap);
+    }
+
+    // The widest gap in the outline worth asking about: above the tolerance points are told by, 1e-7, and well under the face's own range (a
+    // jump of a period along a seam, or over a pole with no edge, is no gap). 0 where there is none
+    private double OutlineGap()
+    {
+        double widest = 0;
+        for (var wires = new Explorer(_face, ShapeKind.Wire); wires.More(); wires.Next())
+        {
+            Point2D? first = null;
+            Point2D last = default;
+            for (var edges = new WireExplorer(ShapeCasts.Wire(wires.Current()), _face); edges.More(); edges.Next())
+            {
+                Edge edge = edges.Current();
+                if (Tool.CurveOnSurface(edge, _face, out double from, out double to) is not { } curve)
+                {
+                    continue;
+                }
+
+                (Point2D start, Point2D end) = (curve.Value(from), curve.Value(to));
+                if (edge.Orientation == Reversed)
+                {
+                    (start, end) = (end, start);
+                }
+
+                if (first is null)
+                {
+                    first = start;
+                }
+                else
+                {
+                    Widen(last, start);
+                }
+
+                last = end;
+            }
+
+            if (first is { } opening)
+            {
+                Widen(last, opening);
+            }
+        }
+
+        return widest;
+
+        void Widen(in Point2D end, in Point2D start)
+        {
+            double u = Math.Abs(end.X - start.X), v = Math.Abs(end.Y - start.Y);
+            if (Max(u, v) > 1e-7 && u < 0.01 * (_hsurface.LastUParameter() - _hsurface.FirstUParameter()) && v < 0.01 * (_hsurface.LastVParameter() - _hsurface.FirstVParameter()))
+            {
+                widest = Max(widest, Max(u, v));
+            }
+        }
+    }
 
     /// <summary>The state of the point <paramref name="puv"/> of the face's parameter space (tolerance 1e-7).</summary>
     public Containment ClassifyUVPoint(in Point2D puv)

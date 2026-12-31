@@ -1,10 +1,12 @@
 using System.Globalization;
 using Kerf.Measurement;
+using Kerf.Offsets;
 
 namespace Kerf.Modeling;
 
 /// <summary>
-/// The check of a shell the kernel's 3D offset made (a hollow, or an offset with openings): one solid in is one solid out,
+/// The check of a shell the kernel's 3D offset made (a hollow, or an offset with openings): one solid in is one solid out
+/// unless the kernel says how many its wall falls into (its decision 89307),
 /// and points across each face it made lie at the thickness from the input's surface, by Kerf's proved distances
 /// (decision 2922). A failure is a proof that the shell is wrong; a pass proves nothing beyond the points measured.
 /// </summary>
@@ -33,12 +35,13 @@ namespace Kerf.Modeling;
 /// </remarks>
 internal static class ShellReferee
 {
-    /// <summary>Null where the shell passes; otherwise the failure, carrying the shell.</summary>
-    internal static ModelingException? Check(Shape input, Shape shell, double thickness, JoinKind join, IReadOnlyCollection<Face> openings, double tolerance)
+    /// <summary>Null where the shell passes; otherwise the failure, carrying the shell. <paramref name="several"/>: the number of solids the kernel
+    /// said its wall is, having found each to be a wall asked for and clear of the others (kernel decision 89307); null where it said nothing of it.</summary>
+    internal static ModelingException? Check(Shape input, Shape shell, double thickness, JoinKind join, IReadOnlyCollection<Face> openings, double tolerance, int? several = null)
     {
         var solidsIn = input.Solids().Count;
         var solidsOut = shell.Solids().Count;
-        if (solidsIn > 0 && solidsOut != solidsIn)
+        if (solidsIn > 0 && solidsOut != (several ?? solidsIn))
             return Wrong(shell, thickness, double.NaN,
                          $"it came out in {solidsOut} solid{(solidsOut == 1 ? "" : "s")} from {solidsIn}, so a wall is missing or cut through somewhere");
         // The input's surface less its openings, which the shell doesn't offset; each face with its box, so a point is
@@ -63,13 +66,14 @@ internal static class ShellReferee
                                                      && (r.Others.Count == 0 || Nearest(r.Others, rims, p, depth, tolerance) is { } other
                                                          && other.D + 2 * other.Allowance + tolerance >= depth));
         // Each point measured off the thickness by more than the tolerance, with how far, paired with its point
-        var suspects = new List<(double Off, Point3D At)>();
+        var suspects = new List<(double Off, Point3D At, bool Near)>();
         // Faces that couldn't be sampled at all (their mesh failed) and don't lie on the input: none of their points is
         // known, which is no pass
         var unsampled = 0;
         foreach (var face in shell.Faces())
         {
-            if (Points(face) is not { } points)
+            // A face of no width has no triangle, and is measured along its edges, which are all there is of it (kernel decision 96153)
+            if ((Points(face) ?? OfNoWidth(face, tolerance)) is not { } points)
             {
                 if (Nearest(faces, rims, face.Center(), depth, tolerance) is not { } kept || kept.D > onInput + 2 * kept.Allowance)
                     unsampled++;
@@ -89,14 +93,22 @@ internal static class ShellReferee
                 continue;
             foreach (var (at, d, allowance, support) in measured)
                 if (support != OpeningEdge && Off(d + (Seams.Value?.CheapBias?.Invoke(at) ?? 0), support, depth, join) - 2 * allowance is var off && off > tolerance)
-                    suspects.Add((off, at));
+                    suspects.Add((off, at, d < depth));
+        }
+        // Mitred and inwards, a point further than the thickness is right in a mitre, as beside a step lower than the wall, whose upper face,
+        // and not its edge, is nearest: by the kernel's own rule of where a wall can be, which no point of a room is within (kernel decision 89304).
+        // A point nearer than the thickness is wrong in a mitre as anywhere: a hollow left inside the wall
+        if (join == JoinKind.Intersection && thickness < 0 && suspects.Count > 0)
+        {
+            var mitred = OffsetVolumes.InMitres(input, thickness, openings, [.. suspects.Select(s => s.At)], tolerance);
+            suspects = [.. suspects.Where((s, i) => s.Near || !mitred[i])];
         }
         // A failure is said only as Kerf's proved distances find it: each suspect, worst first, measured again face by face.
         // One that no face's proof confirms (every measure failing, or the nearest an opening's edge) is no pass: the rest
         // are tried, and if any stays unconfirmed the shell is refused as unconfirmed (the re-review of b6afdc2b0: one
         // suspect proved right waved another through)
         var unconfirmed = 0;
-        foreach (var (_, at) in suspects.OrderByDescending(s => s.Off))
+        foreach (var (_, at, _) in suspects.OrderByDescending(s => s.Off))
         {
             (double D, double Allowance, ClosestFeatureKind Support)? confirmed = null;
             foreach (var f in faces)
@@ -146,7 +158,10 @@ internal static class ShellReferee
         if (edges.Count == 0)
             yield break;
         var corners = opening.Vertices();
-        var others = kept.Where(f => !curved.Contains(f) || !(f.Face.Edges().Any(x => edges.Any(e => e.IsSame(x)))
+        // Beneath an opening nothing that rises from a round at its foot has a wall (kernel decision 89313)
+        var level = opening.Center();
+        bool Rises(Face face) => face.Vertices().Count > 0 && face.Vertices().All(v => (v.Center() - level).Dot(outwards) > -1e-6);
+        var others = kept.Where(f => !Rises(f.Face)).Where(f => !curved.Contains(f) || !(f.Face.Edges().Any(x => edges.Any(e => e.IsSame(x)))
             || f.Face.Vertices().Any(v => corners.Any(c => c.IsSame(v)) && Smooth(f.Face, v.Center())))).ToList();
         foreach (var edge in edges)
             yield return (edge, edge.PositionAt(0.5), outwards, others);
@@ -321,6 +336,41 @@ internal static class ShellReferee
         foreach (var (at, byBoundary) in chosen)
             if (!byBoundary || inFace.Value.Classify(at).ValueOrFailure() == Containment.In)
                 points.Add(surface.Evaluate(at.X, at.Y));
+        return points;
+    }
+
+    // How near its other edges each point of a flat face's edges is, and how near an edge each point inside it can be, for it to have no width: a tenth
+    // of the tolerance the shell is checked to, and no less than two points are told apart by
+    private const double OfTolerance = 0.1, Apart = 1e-7;
+
+    // The points at which edges are measured against one another, and those of them the face is measured at: none is an end, which may lie on an opening's rim
+    private const int AlongEdge = 8;
+
+    /// <summary>
+    /// Points along the edges of a flat face that couldn't be meshed, where it is proved to have no width; null of any other. Where a riser's flat is just
+    /// used up by the wall and the round at its foot, its offset is two edges laid on each other. A face with any width shows it in one of two ways: some edge
+    /// of it lies away from all its others, or it has an area. (A point inside it further than w from every edge is the middle of a disc of radius w in it.)
+    /// </summary>
+    internal static List<Point3D>? OfNoWidth(Face face, double tolerance)
+    {
+        if (face.GeometryKind != GeometryKind.Plane || face.Wires().Count != 1)
+            return null;
+        var width = Math.Max(Apart, OfTolerance * tolerance);
+        var edges = face.Edges();
+        // Two straight edges are nowhere further apart than at an end of one of them; a curved one bends between its points, and proves nothing
+        if (edges.Count < 2 || edges.Any(e => e.GeometryKind != GeometryKind.Line)
+            || !face.AsShape().IntegrateArea().TryGetValue(out var area) || !(Math.Abs(area) <= Math.PI * width * width))
+            return null;
+        var points = new List<Point3D>();
+        foreach (var edge in edges)
+            for (var i = 0; i <= AlongEdge; i++)
+            {
+                var at = edge.PositionAt((double)i / AlongEdge);
+                if (!edges.Any(o => !o.IsSame(edge) && o.DistanceTo(at) <= width))
+                    return null;
+                if (i is > 0 and < AlongEdge)
+                    points.Add(at);
+            }
         return points;
     }
 
