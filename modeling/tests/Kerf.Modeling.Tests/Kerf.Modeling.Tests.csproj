@@ -75,6 +75,7 @@
     <EmbeddedResource Include="Topology\Issues\*.brep" LogicalName="Topology.Issues.%(Filename)%(Extension)" />
     <!-- A turned face written by Kerf 0.11's STEP writer with its meridian cut short of the face (Swarf's request 67), for StepSweptReachTests -->
     <EmbeddedResource Include="Exchange\Issues\*.step" LogicalName="Exchange.Issues.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Exchange\Issues\*.step.gz" LogicalName="Exchange.Issues.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Topology\warnings-carried.*.txt" LogicalName="Topology.%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

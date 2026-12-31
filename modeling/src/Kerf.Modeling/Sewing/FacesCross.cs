@@ -417,10 +417,24 @@ internal static class FacesCross
         {
             if (_whole)
                 return (IsRoundU || u > U.Minimum && u < U.Maximum) && (IsRoundV || v > V.Minimum && v < V.Maximum);
+            bool held = IsOdd(u, v, out bool isLevel);
+            // Level with a corner, the ends of the two borders there can lie on either side of the place by their last digits, and one is counted and
+            // not the other. A hair above and a hair below there is no such doubt: where those two agree, they are right
+            return isLevel && IsOdd(u, v + Hair, out _) is var above && above == IsOdd(u, v - Hair, out _) ? above : held;
+        }
+
+        private double Hair => 1e-9 * V.Length;
+
+        private bool IsOdd(double u, double v, out bool isLevel)
+        {
             bool odd = false;
+            isLevel = false;
             foreach (var (p, q) in _bands[Band(v)])
+            {
+                isLevel |= Math.Abs(p.Y - v) <= Hair || Math.Abs(q.Y - v) <= Hair;
                 if (p.Y > v != q.Y > v && u < p.X + (v - p.Y) / (q.Y - p.Y) * (q.X - p.X))
                     odd = !odd;
+            }
             return odd;
         }
 
