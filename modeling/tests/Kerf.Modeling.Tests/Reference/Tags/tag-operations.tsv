@@ -1,4 +1,4 @@
-# What each public member that makes an object does with the tags of the objects it is given (decision 77005),
+# What each public member that makes an object does with the tags of the objects it is given (decision 3972),
 # as TagCoverageTests finds it: KERF_TAG_LEDGER=<file> writes the rows
 member	does
 Airfoil.Make(String, Int32, Boolean)	takes no object
