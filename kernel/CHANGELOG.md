@@ -3,16 +3,281 @@
 All notable changes to the Kerf.Kernel packages (until 0.2.0 the OCCT.NET packages). Versions follow [SemVer](https://semver.org); before 1.0 a minor
 version may break the API.
 
-## Unreleased
+## 0.14.0
 
-### Fixed: a fillet or chamfer of a round edge that ends at a flat or a keyway (lane AEW)
+0.14.0 is about results that were wrong and said nothing. Fillets and chamfers, offsets and hollows, moved and drafted faces, Booleans at a seam or a pole, points
+beside a solid, meshes of narrow faces and parts placed far from the origin are right in many cases where they were wrong or refused, and
+where Kerf can't make a thing right it says so more often. `ResultChecks` has the checks that suit any result, and Kerf.Modeling makes them after every operation.
+
+To upgrade, rebuild; nothing was removed. Read "Breaking changes" and "Results that change", then "Right in 0.13.1, and refused now". Each
+entry under "In detail" names its decision.
+
+### Breaking changes
+
+- **A chamfer on a face too narrow for it is refused**, `fillet.too-large`. `ChamferOptions.NarrowFaces = NarrowFaceChamfer.Continue` carries on past the face, as
+  before, with the warning `fillet.past-face-end`.
+- **An `EdgeFillet` with two radii is linear between them**, as documented, along the whole chain of tangent edges. It followed an S-shaped curve.
+  Two different radii round a closed chain are refused.
+
+### Results that change
+
+- **Booleans whose faces cross where the result isn't divided fail**, `boolean.section-edge-lost`. Curved parts refused because of a seam or pole are made, with a warning
+  that says how.
+- **Fillet corners** are the ball's skin or the mitre of the rounds where a patch was left; where a patch stays it is said, `fillet.corner-patched`.
+- **Blends that reached a pin, boss or lug** are refused, `fillet.reaches-feature`; pockets and holes are cut through them. Those that go on past their edge's end warn.
+- **Offsets past a hollow bend** have the fold cut away, or are refused. `ThickSolid` may give several solids, with `offset.not-connected-shell`. A hollow or offset
+  with a room filled in is made right or refused.
+- **`OffsetFaces` leaves alone what the move doesn't reach**, makes many more moves, and follows one rule for the features beside a face.
+- **`Surfaces.Gordon` is smooth between its curves** where it can be, and warns where it isn't, `construction.gordon-creased`.
+- **Meshes** keep to their deflection on more faces, and warn where a closed solid's mesh is open, `mesh.open`.
+- **STEP** keeps every digit of large coordinates.
+- **History** names more edges and vertices, and leaves unknown what it can't tell.
+
+### New
+
+- **Fillets:** `RadiusLaw`, `EdgeFillet.Along`, `FilletOptions.Section`, `FilletOptions.TightCorners` and `FilletOptions.MeasureRounds`.
+- **`FaceSplits.SplitFaces`, `SurfaceExtend.ExtendSheet` and `SurfaceExtend.UntrimFace`.**
+- **`ResultChecks.CheckResult`**, the general checks of a result (provisional), and **`LocalFrame`**, for work near the origin on parts placed far from it.
+- **`HealingOperations.MarkSmoothEdges`, `SewOptions.RefitEdges`, `DrawingOptions.IncludeSeams`, `GordonSurface.Creased()`** and `OffsetVolumes.InMitres`.
+- **Codes:** `ConflictingRadii`, `CornerPatched`, `LawNotClosed`, `PastArcEnd`, `PastEdgeEnd`, `ReachesFeature`, `RestsOnRim`, `RoundMeasured`, `RunsOn`, `SectionNotBuilt` and
+  `TaperedToFit` of fillets; `CutLevel`, `FaceGone`, `LeftHanging` and `ThroughWall` of offsets; four of Booleans; the four `kerf.` codes of the general checks;
+  `mesh.volume-mismatch`, `exchange.precision-lost`, and those of the new operations.
+
+### Right in 0.13.1, and refused now
+
+Each fails with an error that says where; none gives a wrong part. They are planned to build again in 0.15.0.
+
+- **Nine moved or drafted parts we know of** (`OffsetFaces`, `Draft`), beside 289 that are newly right in the same tests: a round block with a
+  hole and two box cuts, its side drafted 2.4°; a slotted bar with a rib, a hollow's side moved in; a tapered bore beside two pockets,
+  drafted 11° narrower; a cone's top raised past a round post's end (make two moves, the first no higher than the post); a shaft with three V
+  notches, its side moved out; a bore with a leaning pocket, drafted; a tapered shaft with a slot and a five-sided pocket, drafted; a shaft with a
+  sloping, round-floored cut, drafted; and a shaft with two leaning pockets close together, drafted. There may be a few more
+  of these kinds. Where you can, move or draft the plain part first and cut the pockets after.
+- **A chamfer wider than the strip of face that a post leaves beside the edge**, with `NarrowFaces.Continue` too. Chamfer first and add the post
+  after, or take a chamfer no wider than the strip.
+- **Chamfers at inside edges and beside narrow faces**, by default: see "Breaking changes".
+- **The fillet at a lofted boss's foot where it runs into the boss's end.**
+- **Hollows in which a room all but vanishes**, and seven whose opened floor has something lower than the wall beside it. Change the wall a little.
+- **Sewing of a few boxes** with a face that runs on well past the end of its spline's knots.
+
+### Known faults
+
+Kerf.Modeling's CHANGELOG lists them. Those met only by calling the kernel directly:
+
+- **`Fuse` called on its own on the feet of two bosses whose rounds overlap** can count the overlap twice, with nothing said.
+- **A union with `CheckResult = false`** can take a solid that touches another for a hole in it.
+
+### In detail
+
+#### Changed: a chamfer on a face too narrow for it is refused by default (breaking)
+
+- **A chamfer is refused with `fillet.too-large` where a face beside its edge is too narrow for it anywhere along the edge** (decisions 3819 and 3822), as 6
+  along a top 4 wide, or one that tapers from 8 to 2. These were built past the face's end, some without a word. The error names the edge and the face, says from
+  where to where along the edge it runs out, and gives the most that fits as `DiagnosticValue.Limit` where a length just under it builds. **`ChamferOptions.NarrowFaces =
+  NarrowFaceChamfer.Continue`** builds them as before, with the warning `fillet.past-face-end`, which says the same.
+  **An example:** a plate 48 by 30 by 12, its corners square, with a slot 36 long, 6 wide and 7 deep, 4 behind its front edge, that edge chamfered 6.5. 0.13.1 built it, taking 901.5,
+  with `fillet.past-face-end`; now it's refused by default with most 4, and `Continue` builds the same 901.5 with that warning, and with `fillet.through-wall`.
+- **Inside edges are refused too**, as the foot of a boss of radius 8 on a bar 17 wide, chamfered 2 where the land beside it is 0.5. 0.13.1 built many of these right and without a word;
+  `Continue` builds them with the warning, also over a wall that stands beside the land.
+- A face is judged along the edge itself, not past its ends. An acute corner has room; a corner that is broken has it too where the side beyond the break turns
+  away from the edge by 45 degrees or more, and a sharper corner, broken, has run out. At a hole the face has run out only where the chamfer's contact is off it for
+  more than half of its length, also at a hole by the edge's end, if its rim is closed inside the face. Edges that go on smoothly, as round a rounded corner, are one run for
+  that, but a straight edge is judged by the half of its own contact, so a tray's thin wall counts whether the tray's outer corners are rounded or not.
+- **Holes by a plate's rounded corner no longer make its chamfer fail** where they take less than half of the whole run's contact: 0.13.1 failed them (`fillet.failed`).
+- A chamfer past the radius of an arc beside it names `ChamferOptions.TightCorners` in its message.
+- Edges the chamfer runs on to are judged with those asked, also for two unequal lengths or an angle. **Not judged**, and built or refused as before: modes other than
+  `ByDistances`, `CheckResult` off, edges other than lines, circles and arcs, faces other than planes, cylinders and cones, some chamfers by an angle, and what lies past a
+  seam that a face carries on smoothly over (decision 3819).
+- **A slot or a hole that breaks out through the side of the part at the edge's end** counts by the half as well: the chamfer is built where it's off the face there for no more than
+  half of the edge, some that 0.13.1 failed among them, and over more than half it's refused.
+- **With `Continue`, chamfers of two lengths that meet, on ends that lean and on faces shared by two of them go on past a face's end too**, which were refused.
+- **Past a face that ends at a concave edge within its reach an outside edge's chamfer is refused whatever the option says**, with the most that fits. 0.13.1 built these, cut off at
+  the plane of what stands there, and 0.14.0 doesn't: along a top that narrows towards a wall at its far edge (8 to 2, chamfered 3 or 6); OCCT's `chamfer` A5, down an
+  upright edge whose foot stands beside the slope of an earlier chamfer; down a pocket's wall past a floor that slopes (5 deep to 8, chamfered 7), all three without a word;
+  and, with `fillet.past-face-end`, past a floor that steps, or against a block at the edge's end. Chamfer first and add the wall, the
+  block or the pocket after, or chamfer by the most that fits.
+- **`fillet.through-wall` is now given where a chamfer goes through the wall of a tray or a pocket beside its edge** (decision 3821).
+
+#### Added: general checks of an operation's result (GitHub issue 214)
+
+- **New: `ResultChecks.CheckResult(result, inputs, cannotCross)`** (`Kerf.Healing`; provisional decisions 3795 to 3797) makes the checks that suit any
+  operation's result and says what became of each: passed, failed, undecided or not run, with why, and the diagnostic to report.
+  A caller that can prove from how a shape was made that no two of its faces cross leaves that search out with `cannotCross`.
+  Kerf.Modeling makes them on everything its operations give.
+- **New: `kerf.outline-open`** (`DiagnosticCode.OutlineOpen`), a face whose outline doesn't close.
+- **New warning `kerf.tolerance-grown`** (`DiagnosticCode.ToleranceGrown`): the result's loosest edge or corner is looser than a
+  thousandth of its size and than ten times the loosest of what it was made from.
+- **New: `kerf.faces-cross`** (`DiagnosticCode.FacesCross`; provisional decision 3799), two faces of one solid of a result pass
+  through each other, anywhere or along an edge that divides neither, which `Validate` passes (a warning in a sheet that is in no solid), and the warning **`kerf.crossing-undecided`** (`DiagnosticCode.CrossingUndecided`), where that couldn't be told, or they go past each other by no more than ten times the looseness of their edges.
+- **New warning `mesh.volume-mismatch`** (`MeshDiagnostics.VolumeMismatch`; provisional decision 3800), from the mesher, the mesh writers,
+  `Render` and `ToScene`: a closed solid's mesh holds more, or less, than a mesh within its deflection could.
+  `mesh.volume-short` stays as it was, and only one of the two is given for a solid.
+
+#### Added: chamfers as wide as the face beside them
+
+- **A chamfer that uses a face up exactly now builds** (decision 3811): round or along the rim of a pocket or basin as wide as the rim, down to a
+  pocket's floor or the plate a boss stands on, two chamfers that meet in the middle of a face, and an arc's chamfer the whole height of its wall. The
+  face is gone from the result, with no strip left.
+- **Chamfers round a basin whose walls lean differently now build at every corner**, also where its walls are flat splines, as a ruled loft makes them
+  (decision 3813). The chamfered part then has planes where those walls were.
+- **A refusal of one length gives the most that fits in more cases** (decision 3814), and that length builds.
+- **Results change:** a chamfer within the tolerance of its limit on an arc's wall gave a strip less than 1e-7 wide, and now gives none. Two chamfers a hair
+  past where they reach a leaning face's corner could leave that corner standing, a wrong part; they now give the right one or are refused (decision 3815).
+  Some chamfers that ran on past their edge's end into a wall, with a warning, as in lofted pockets with a sloping floor, now stop at it (decision 3816).
+- **Not changed:** past the end of a face a chamfer is refused, except where it was built before (decision 3812).
+- **`fillet.through-wall` is now given where a chamfer opens a slit or a hidden space behind a flat wall beside its edge** (decision 3817). No shape
+  changes. `FindMaximumChamferDistance` stops at that wall: 1.8 where it gave 4 on a block with a T slot inside.
+
+#### Added: a local frame for operations on parts placed far off
+
+- **New: `LocalFrame`** (`Kerf.Construction`; decision 3854). `LocalFrame.For(shapes)` gives a frame where shapes were drawn near
+  the origin and placed further from it than 1,024 times their size, and null anywhere else. Move everything an operation is
+  given by its `Into`, run it, and take what it makes out by `frame.MovedBack(shape)`, which gives it the placement it would have had
+  if the work had been done where the shapes are; a face left alone is the same face (decision 3860). `LocalFrame.PlacedAt` is for work
+  that puts something drawn elsewhere at a place it met. The modelling layer's operations do so themselves; the kernel's work where the shapes are, as before.
+  `frame.Use()` makes the messages written meanwhile give their points where the shapes are, and `LocalFrame.InWorld` does the
+  same for a caller's own.
+
+#### Added: curvature-continuous fillets
+
+- **Added: `FilletOptions.Section`, with `FilletSection.Curvature`** (decisions 3861 to 3866): a round that leaves each face
+  with that face's own curvature (G2), where the circular round is only tangent. The default is `Circular`, and a fillet that
+  doesn't ask is unchanged.
+- **The size is the rolling ball's radius, not the section's own.** The round runs between the lines where a ball of that radius
+  touches the faces, as the circular one does; it is tightest in two bands, one near each face
+  (a radius of 0.60 of the size at a square edge), with a flatter strip between them (1.39 of the size). Equal area between flat faces; beside a curved face the area differs a little (2.368 against 2.250 mm² for a
+  ball of 2 between a plate and a pipe of radius 10 sunk 4 into it).
+- **Built** on straight edges between two planes, or a plane and the outside of a cylinder along the edge, and on circular edges
+  between a plane and a cylinder square to it, inside and outside, one or several that don't meet. The face is an exact rational surface.
+- **Edges that meet at a corner, or join smoothly, aren't made with this section yet**, in one call or one after the other: round them with the circular section, or choose edges that don't meet. After such a round, this section can't be used on an edge that meets it at a sharp corner, nor is the circular one built there at the first round's size or near it (a clearly smaller one may be): round such corners with the circular section throughout.
+- **Refused, never made circular instead** (new code `fillet.section-not-built`): those, radii that vary, other faces and edges, a hole, void, boss or another solid in the space where the two rounds differ or that the round fills, and a
+  size that uses a face up. The message says why, and whether the circular round was made on the way, and so may do.
+- **Refused: a straight edge where the ball rolls inside a cylinder**, such as a bar cut by a flat (this section would pass through the
+  flat close to its contact).
+- **Refused: a corner that could be collapsed, with `TightCorners.Collapse`**, naming both options: the corner is collapsed with the circular section only.
+- **Refused: a straight edge between two cylinders**, such as two bars side by side (the circular round it is made from is a fitted
+  surface there).
+- **Stated on every result** (`fillet.round-measured`): the round's distance from its section, and `curvature-deviation`, how far
+  its curvature is from the faces' at the joins, both measured on the face as built.
+- **Cost**: once warmed up, 6 to 17 ms where the circular round takes 0.9 to 1.8 (a box's edge, a hole's rim), 17 to 93 against 1.7 to 44
+  beside a cylinder along the edge or with ends that aren't square to it, and 44 to 97 against 23 to 33 on a plate with 100 holes. The
+  first fillet a program makes takes longer: 0.33 to 0.68 s, against 0.18 to 0.39 s for a circular one (M1 Pro, three cores).
+
+#### New: a warning where a fillet or chamfer runs on into an edge nobody asked for
+
+- A blend carries on along the chain of edges while the faces beside it meet within 0.1 radians, as before. Where it goes over a join of 0.01 radians
+  (0.57 degrees) or more into an edge that wasn't asked for, it now says so, `fillet.runs-on`, with the join's angle and the edge, once for each chain (decision 3880).
+  No result changes; ask for that edge too and nothing is said.
+
+#### New: a round whose ball rests on a hole's rim says so
+
+- An inside edge's fillet that reaches a little way over a hole or a pocket in the wall beside it is the ball's own round, which rests on the rim there and
+  fills less than rounding first and drilling afterwards. It now says so, `fillet.rests-on-rim`, an information (decision 3881). No result changes.
+
+#### New: a fillet or chamfer that goes on past a round notch into the rest of its edge says so
+
+- Where a notch breaks an edge in two and the blend of one piece reaches further in than the notch, it goes on behind it and takes the other piece too. That
+  was said at square and slanting notches and is now said at round ones, `fillet.past-edge-end` (decision 3882): the result is much more than the blend of
+  the piece asked for, 18.922 for 4.311 in the plainest case. Results are unchanged, but one that would take the whole of a face there is refused.
+
+#### New: shells opened at a flat face with rounded edges
+
+- **A shell opened at a flat face whose edges are rounded, moved inwards, is made** (decision 3998): a box, a slab or a pot
+  with its top edges rounded and its flat top open. 0.13.1 refused it, and before that it came out shut in silence. Either join does. Where the wall is
+  thinner than the round, or equal to it, the whole flat face is open and its walls go straight in from its edge; where it is
+  thicker, a flat rim is left. Several openings, those that share a sharp edge among them, holes through the opening, tilted openings and splines beside it work too.
+- **Results change: some of these that were refused are made**, among them pots and rounded rectangles with the intersection
+  join, which gave `offset.miter-not-straight`.
+- **An opening covered whole beside a rounded edge is refused** (decision 3741) where the wall is thicker than the round and
+  the engine left a hollow out: the round's surface run on seemed to reach across the opening, so it was given shut.
+- **Such a shell that can't be shown right is refused**: a pad or a blind hole in the opening, whose shell would come apart; a
+  wall as thick as the round or thicker where the sides aren't square to the opening; a pocket in a side too near the opening;
+  a face over a step; a hole from below that ends less than about twice the wall beneath the opening, which a sharp box can have;
+  and openings whose shared sharp edge isn't square or is broken by a notch.
+- **`IntersectAllFaces` and `RemoveInternalEdges` don't matter to such a shell:** it is built as if both were set.
+- **Known, as with any offset of a round:** where the wall is within about 3e-4 of the round's radius but not equal to it, the
+  shell is right but its mesh can be unclosed, so an STL of it doesn't read back as a solid. Use a wall equal to the round.
+
+#### Added: `SewOptions.RefitEdges`
+
+- **`SewOptions.RefitEdges`**, false by default: `HealingOperations.Sew` fits an edge again, closer, where its own fit left the
+  edge further from its faces than the tolerance asked, though the two edges sewn meet (an arc and a rational B-spline of the
+  same arc, say). It can take several times as long. Without it, sewing gives what it gave (decisions 4011 to 4014).
+
+#### New: faces split by curves or shapes, a sheet extended, a face untrimmed
+
+- **New: `Kerf.Features.FaceSplits.SplitFaces(shape, faces, by)`** (decision 4132): some of a shape's faces divided by
+  curves lying on them or by another shape's faces. Every piece of the cut must have two different pieces of its face
+  beside it, their areas must sum to the face's, and a solid must keep its volume; anything else is refused.
+  New codes: `feature.not-split`, and the warning `feature.face-not-split`. A crossing that the kernel's section loses
+  between free-form faces is looked for from the surfaces alone, found again from smaller pieces, or refused (4135).
+- **New: `Kerf.Construction.SurfaceExtend.ExtendSheet(sheet, edge, distance)` and `.UntrimFace(shape, face, holes)`**
+  (decisions 4133, 4134): a sheet carried on along its surface past a free edge, and a face's holes filled along its
+  surface. New codes: `construction.extend-failed` and `construction.untrim-failed`.
+- **Pieces that meet along a seam are made one face** in the surface's parameters, their edges' curves moved by whole
+  periods, for these operations alone; `Split` and the Booleans are as they were.
+- **No result of an existing operation changes, and none takes longer:** nothing they run was altered.
+
+#### Added: fillets past tight corners
+
+- **`FilletOptions.TightCorners`** (`Refuse` by default, or `Collapse`, the chamfer's enum; decisions 4147 and 4148;
+  `docs/fillet-corners.md`): a fillet round a flat face whose walls are square to it, by more than the radius of the upright
+  rounds between them, as a box's top or a pocket's floor. The corner is used up and the rounds beside it are carried on until
+  they meet, tangent all round. A box 40 × 20 × 20 with upright rounds of 2, its top rounded 5: 15341.1798.
+- Drafted and curved walls, varying radii, other picked edges meeting the loop, walls without room and anything of the part in
+  the way are refused, saying which. Default results are unchanged; the refusal at a tight corner now says that the option
+  may build it, where the walls and corners are what it needs.
+
+#### Added: fillets whose radius follows a law
+
+- **`EdgeFillet.Along(edge, law)` rounds an edge's whole chain of tangent edges by a `RadiusLaw`:** `Linear(start, end)`,
+  `Smooth(start, end)` (the S-shaped curve, level at both ends), `Spline(degree, knots, radii)`, `TaperToFit(radius)` (one radius,
+  made smaller only where it wouldn't fit, with the warning `fillet.tapered-to-fit` saying where) and `ChordWidth(width)` (the round one
+  width across). An end radius of 0 closes the round to the corner there. The law runs by length, in the direction of the first
+  edge given on the chain (decisions 4161 to 4165).
+- **A law that doesn't fit is refused before anything is built** (`fillet.too-large`): where along the chain, the radius there, the
+  most that fits, and how much of the law does. New failures: `fillet.conflicting-radii` (two laws, or a law and a constant radius, on one
+  chain) and `fillet.law-not-closed` (a closed chain whose law ends at another radius than it starts at).
+- **Every round of varying radius is measured** against the surface its ball sweeps, the balls solved apart from its
+  construction, and the figure stated as the information `fillet.round-measured`; one further off than its tolerance allows fails
+  (`fillet.off-round`). `FilletOptions.MeasureRounds` asks the same of constant radii (decision 4166). The figure is read at
+  three points for each coefficient of the round's surfaces and along their boundaries: a look ten times as close finds
+  between 0.98 and 1.00 of it (decision 4168).
+- **A law that doesn't fit part way along a chain** says the greatest radius the law scaled to fit really reaches (`limit`)
+  and the scale (`scale`); the law scaled as said builds: it is built before it is said, beside a round wall a few fit tolerances under the room (decision 4178). There the round has to clear the end of the face beside it by the
+  tolerance; at an open chain's end it may come just to it (decision 4173).
+- **`EdgeFillet.Along(edge, law) with { EndRadius = … }` or `with { Radius = … }` throws**: a law is the whole of the radius.
+- `TaperToFit` is nowhere more than the room and nowhere less than nine tenths of the least room, and is smaller over more of
+  the chain than where the radius doesn't fit (its law is a cubic of eight spans).
+
+#### Changed: a fillet's radius to `EndRadius` is linear
+
+- **`new EdgeFillet(edge, r1, r2)` now runs straight from `r1` to `r2`,** as its documentation said. It built OCCT's S-shaped law,
+  slower at both ends and steepest in the middle, so a fillet with two radii changes between its ends (its radii at the ends are the
+  same): for an edge rounded 2 to 5, by up to 0.16 in radius. **To upgrade:** nothing, where the straight run was wanted; to keep the shape it had, give the cubic with control radii r1, r1 + d/7,
+  r2 - d/7 and r2 (d = r2 - r1): `RadiusLaw.Spline(3, [0, 0, 0, 0, 1, 1, 1, 1], [2, 17.0 / 7, 32.0 / 7, 5])` for 2 to 5.
+  `RadiusLaw.Smooth(r1, r2)` is the S-curve level at both ends. It also runs along the whole chain of tangent edges, where it ran along the edge given with its neighbours
+  at the nearer end's radius, and starts at the start of the edge as given (a reversed edge's own start), where it started at the curve's
+  (decision 4161).
+- `EndRadius`, or `Radius` with one, may be 0.
+- **Two radii that built before and are now refused**, each because the radius runs along the whole chain of tangent edges:
+  round a **closed chain** (a rim, a loop of lines and arcs) `new EdgeFillet(edge, r1, r2)` with different radii fails with
+  `fillet.law-not-closed` (give a `RadiusLaw.Spline` that ends at
+  the radius it starts at); and on a chain **given a varying radius on one edge and a constant radius on another** it fails
+  with `fillet.conflicting-radii`, where the varying radius ran along its own edge only (give the chain one law). Edges of one
+  chain each given a constant radius build as before.
+- A boss or a rib standing on a face wholly inside a two-radius round was deleted without a word; it is now refused
+  (`fillet.too-large`, saying where the round meets its foot; decision 4167).
+
+#### Fixed: a fillet or chamfer of a round edge that ends at a flat or a keyway
 
 - **The round edge of a shaft with a flat, or of a bore with a keyway, is now blended all the way** (decision 3751). Where the size reached the depth of
   that cut, the blend left the arc in a straight line and left material: 1.4 % too little was taken on a shaft of radius 10 with a flat 1 deep, chamfered 1.5,
   and 55 % too little with six such flats. OCCT does the same. It is now what blending the edge before making the cut gives, and larger sizes that failed build too.
 - **New warning, `fillet.past-arc-end`** (`FilletDiagnostics.PastArcEnd`; decision 3750), where that can't be done, as at a wall that an arc meets at a slant or a rib on the flat:
   the result is as before, and leaves material. A smaller size, or blending the edge before adding the wall, gives the right shape.
-### Fixed: SVG arcs near a half turn, and the sight-line check on lines that lie on lines (lane ARG)
+
+#### Fixed: SVG arcs near a half turn, and the sight-line check on lines that lie on lines
 
 - **Fixed: `Svg` wrote a circle as two half circles, which a reader draws off by the square root of the rounding** (0.1 mm
   at a radius of 10): an arc of more than a third of a turn is now written in pieces of a quarter turn or less, and a flat ellipse as cubics (150 x 0.1 was
@@ -21,7 +286,8 @@ version may break the API.
   where two pipes cross (issue 270; decision 3765).
 - **New: `DrawingOptions.IncludeSeams`**, true by default: false leaves out `LineKind.Seam` lines (issue 270; decision
   3763).
-### Fixed: a hollow with edges off its faces came out valid and wrong
+
+#### Fixed: a hollow with edges off its faces came out valid and wrong
 
 - **`Hollow`, `ThickSolid` and `Offset` refuse a result with an edge that really lies off a face it bounds**, though the edge's own tolerance hides it
   (`kerf.invalid-result`, with the values `gap` and `tolerance`; decision 3777). The public `OffsetVolumes.Check` and `CheckFaces` ask the same, for what a
@@ -31,7 +297,8 @@ version may break the API.
 - **An offset with no join at a sharp corner where a face meets itself is refused too**, with the corner's place and what to do: draw the closed curve as
   two edges that meet at the corner. A prism on a closed B-spline with a corner of 90 degrees at its seam, offset by 0.3, came back as 60.2212 where 60.3085
   is right, in 0.13.1 as well; its side face alone by 0.3 or -0.3 likewise (decision 3777).
-### Fixed: Booleans of round wires and rings that ignored each other (lane BUX, issues 207 and 224)
+
+#### Fixed: Booleans of round wires and rings that ignored each other (issues 207 and 224)
 
 - **Fixed: a bent round wire sunk into a ring could come out of a union as two solids, and a cut could take nothing off,
   with no error** (decision 3778). Where the curve in which two tori cross ran over a seam, its short piece past the seam
@@ -78,7 +345,8 @@ version may break the API.
   - `TryGetInvalid` still gives the result as it was made, if you want to look at it.
 - **Known limits** (decision 3780): a union with `CheckResult = false` can still take a solid that touches another for a hole
   in it. The checked union, the default, was right or refused in each case found.
-### Fixed: a chamfer cut past the end of its edge into the wall the edge ends at (lane CHE)
+
+#### Fixed: a chamfer cut past the end of its edge into the wall the edge ends at
 
 - **Fixed: `Chamfer` of an edge that ends at an upright standing on the part could cut on into the upright, valid and
   without a word** (decision 3783). It happened where the edge runs away from the upright at a slope, or the upright's
@@ -124,21 +392,8 @@ version may break the API.
   foot of a round boss that comes to a leaning side at a tangent. The shape is as before, and is wrong at that end.
 - **New warning: a fillet at the foot of a round boss flush with a bar's end says so where it runs on over a step beside it** (`fillet.past-edge-end`, decision 3794), where
   the step's side turns away from the foot. The shape is as before, and has too much at that end.
-### Added: general checks of an operation's result (lane CHK, GitHub issue 214)
 
-- **New: `ResultChecks.CheckResult(result, inputs, cannotCross)`** (`Kerf.Healing`; provisional decisions 3795 to 3797) makes the checks that suit any
-  operation's result and says what became of each: passed, failed, undecided or not run, with why, and the diagnostic to report.
-  A caller that can prove from how a shape was made that no two of its faces cross leaves that search out with `cannotCross`.
-  Kerf.Modeling makes them on everything its operations give.
-- **New: `kerf.outline-open`** (`DiagnosticCode.OutlineOpen`), a face whose outline doesn't close.
-- **New warning `kerf.tolerance-grown`** (`DiagnosticCode.ToleranceGrown`): the result's loosest edge or corner is looser than a
-  thousandth of its size and than ten times the loosest of what it was made from.
-- **New: `kerf.faces-cross`** (`DiagnosticCode.FacesCross`; provisional decision 3799), two faces of one solid of a result pass
-  through each other, anywhere or along an edge that divides neither, which `Validate` passes (a warning in a sheet that is in no solid), and the warning **`kerf.crossing-undecided`** (`DiagnosticCode.CrossingUndecided`), where that couldn't be told, or they go past each other by no more than ten times the looseness of their edges.
-- **New warning `mesh.volume-mismatch`** (`MeshDiagnostics.VolumeMismatch`; provisional decision 3800), from the mesher, the mesh writers,
-  `Render` and `ToScene`: a closed solid's mesh holds more, or less, than a mesh within its deflection could.
-  `mesh.volume-short` stays as it was, and only one of the two is given for a solid.
-### Fixed: points that classified on the wrong side of a solid (lane CLA)
+#### Fixed: points that classified on the wrong side of a solid
 
 - **Fixed: a point could classify on the wrong side of a solid, with no diagnostic**, where the line that decides it
   missed a crossing on a surface of revolution (decision 3803), crossed inside the tolerance of a loose edge or
@@ -146,56 +401,16 @@ version may break the API.
   result, on five parts of OCCT's corpus. Crossings with surfaces of revolution and extrusion are now proved along the
   swept curve, for every line and any distance from the origin (decision 3806). A point beside a very loose edge may now be undecided, `measurement.classification-unknown`, where it was
   answered before: 2 of 868,000 tried.
-### Fixed: points by an offset wall that classified on the wrong side of a solid (lane CLV)
+
+#### Fixed: points by an offset wall that classified on the wrong side of a solid
 
 - **Fixed: a point near the edge of a hollow's inner wall could classify on the wrong side, with no diagnostic**, where the wall is an offset surface
   (of a revolved or extruded curve, or of a B-spline surface). The line
   that decides it could miss its crossing with the wall, and since decision 3803 a second line could agree by running along the first. Such crossings are now proved
   where that is quick (decisions 3807 and 3809), and a line along one already asked no longer counts as a second (3808). Nor does a line decide that leaves the solid through the
   sliver a gap in a face's outline cuts off it (3810).
-### Added: chamfers as wide as the face beside them (lane CRN)
 
-- **A chamfer that uses a face up exactly now builds** (decision 3811): round or along the rim of a pocket or basin as wide as the rim, down to a
-  pocket's floor or the plate a boss stands on, two chamfers that meet in the middle of a face, and an arc's chamfer the whole height of its wall. The
-  face is gone from the result, with no strip left.
-- **Chamfers round a basin whose walls lean differently now build at every corner**, also where its walls are flat splines, as a ruled loft makes them
-  (decision 3813). The chamfered part then has planes where those walls were.
-- **A refusal of one length gives the most that fits in more cases** (decision 3814), and that length builds.
-- **Results change:** a chamfer within the tolerance of its limit on an arc's wall gave a strip less than 1e-7 wide, and now gives none. Two chamfers a hair
-  past where they reach a leaning face's corner could leave that corner standing, a wrong part; they now give the right one or are refused (decision 3815).
-  Some chamfers that ran on past their edge's end into a wall, with a warning, as in lofted pockets with a sloping floor, now stop at it (decision 3816).
-- **Not changed:** past the end of a face a chamfer is refused, except where it was built before (decision 3812).
-- **`fillet.through-wall` is now given where a chamfer opens a slit or a hidden space behind a flat wall beside its edge** (decision 3817). No shape
-  changes. `FindMaximumChamferDistance` stops at that wall: 1.8 where it gave 4 on a block with a T slot inside.
-### Changed: a chamfer on a face too narrow for it is refused by default (lane CRN2; breaking)
-
-- **A chamfer is refused with `fillet.too-large` where a face beside its edge is too narrow for it anywhere along the edge** (decisions 3819 and 3822), as 6
-  along a top 4 wide, or one that tapers from 8 to 2. These were built past the face's end, some without a word. The error names the edge and the face, says from
-  where to where along the edge it runs out, and gives the most that fits as `DiagnosticValue.Limit` where a length just under it builds. **`ChamferOptions.NarrowFaces =
-  NarrowFaceChamfer.Continue`** builds them as before, with the warning `fillet.past-face-end`, which says the same.
-  **An example:** a plate 48 by 30 by 12, its corners square, with a slot 36 long, 6 wide and 7 deep, 4 behind its front edge, that edge chamfered 6.5. 0.13.1 built it, taking 901.5,
-  with `fillet.past-face-end`; now it's refused by default with most 4, and `Continue` builds the same 901.5 with that warning, and with `fillet.through-wall`.
-- **Inside edges are refused too**, as the foot of a boss of radius 8 on a bar 17 wide, chamfered 2 where the land beside it is 0.5. 0.13.1 built many of these right and without a word;
-  `Continue` builds them with the warning, also over a wall that stands beside the land.
-- A face is judged along the edge itself, not past its ends. An acute corner has room; a corner that is broken has it too where the side beyond the break turns
-  away from the edge by 45 degrees or more, and a sharper corner, broken, has run out. At a hole the face has run out only where the chamfer's contact is off it for
-  more than half of its length, also at a hole by the edge's end, if its rim is closed inside the face. Edges that go on smoothly, as round a rounded corner, are one run for
-  that, but a straight edge is judged by the half of its own contact, so a tray's thin wall counts whether the tray's outer corners are rounded or not.
-- **Holes by a plate's rounded corner no longer make its chamfer fail** where they take less than half of the whole run's contact: 0.13.1 failed them (`fillet.failed`).
-- A chamfer past the radius of an arc beside it names `ChamferOptions.TightCorners` in its message.
-- Edges the chamfer runs on to are judged with those asked, also for two unequal lengths or an angle. **Not judged**, and built or refused as before: modes other than
-  `ByDistances`, `CheckResult` off, edges other than lines, circles and arcs, faces other than planes, cylinders and cones, some chamfers by an angle, and what lies past a
-  seam that a face carries on smoothly over (decision 3819).
-- **A slot or a hole that breaks out through the side of the part at the edge's end** counts by the half as well: the chamfer is built where it's off the face there for no more than
-  half of the edge, some that 0.13.1 failed among them, and over more than half it's refused.
-- **With `Continue`, chamfers of two lengths that meet, on ends that lean and on faces shared by two of them go on past a face's end too**, which were refused.
-- **Past a face that ends at a concave edge within its reach an outside edge's chamfer is refused whatever the option says**, with the most that fits. 0.13.1 built these, cut off at
-  the plane of what stands there, and 0.14.0 doesn't: along a top that narrows towards a wall at its far edge (8 to 2, chamfered 3 or 6); OCCT's `chamfer` A5, down an
-  upright edge whose foot stands beside the slope of an earlier chamfer; down a pocket's wall past a floor that slopes (5 deep to 8, chamfered 7), all three without a word;
-  and, with `fillet.past-face-end`, past a floor that steps, or against a block at the edge's end. Chamfer first and add the wall, the
-  block or the pocket after, or chamfer by the most that fits.
-- **`fillet.through-wall` is now given where a chamfer goes through the wall of a tray or a pocket beside its edge** (decision 3821).
-### Cancelled at once, and somewhat faster: an edge that lies along a curved face (lane DEP)
+#### Cancelled at once, and somewhat faster: an edge that lies along a curved face
 
 - **Fixed: a Boolean or a chamfer with an edge along a curved face could be deaf to a cancel or a time limit for 20
   seconds and more** (decision 3823). Such an edge can give the intersection of a curve and a surface a quarter of a
@@ -205,7 +420,8 @@ version may break the API.
   chamfered by its whole depth went from 434 to 288 s; two ordinary rounded pockets chamfered by theirs (24 by 16 with
   corners of 5, 4 deep; 30 by 20 with corners of 3, 5 deep) took 22 and 24 minutes, and came out right; a hundredth
   less than the depth took 3 seconds. They can be cancelled.
-### Fixed: a round lost on a part placed far from the origin (lane FAR-HUB)
+
+#### Fixed: a round lost on a part placed far from the origin
 
 - **Fixed: rounding both rims of a hub or tube to meet could leave one of them sharp**, valid and without a word, on a turned part 50 to 155 m
   from the origin (new since 0.13.1, which refused these; decision 3824). They are now built, and a fillet's or a chamfer's result that still has an edge asked for,
@@ -217,7 +433,8 @@ version may break the API.
 - **Fixed: a fillet or a Boolean of two faces that all but lie on one another could take most of a minute to hear a cancellation** (decision 3828).
 - **A chamfer's work limit now stops a long search for where two edges meet** (decision 3830), so that some chamfers that took minutes to be refused stop with
   `fillet.work-limit-reached`. What was built is the same.
-### Fixed: parts far from the origin (lane FAR)
+
+#### Fixed: parts far from the origin
 
 - **Fixed: Booleans of parts placed 100 m and more from the origin made shapes that wouldn't mesh**
   (`mesh.faces-refused`; decision 3831). About half of those tried with curved faces were refused.
@@ -242,7 +459,8 @@ version may break the API.
 - **Fixed: calls that left a shape's placement out** (decision 3832): taking a 2D fillet or chamfer off a placed face,
   removing a wire's loop on a placed face, normals made to agree across edges on a placed mesh, points scattered over a face
   whose surface has its own placement, and the triangles written beside a STEP file's faces.
-### Fixed: fillet corners filled with a patch that wasn't the round (lane FCR)
+
+#### Fixed: fillet corners filled with a patch that wasn't the round
 
 - **Fixed: where two fillets meet at a corner, the corner could be filled with a patch that stood off the round, valid
   and without a word** (decisions 3839 to 3846). The patch was out by 0.16 to 0.78 of the radius, and the result had
@@ -274,7 +492,8 @@ version may break the API.
 - **Known faults, not new:** corners between a convex and a concave edge, knees (two fillets about an edge of the other
   kind) are not checked, nor are corners of more than three edges, where OCCT's blend is typically 0.2 of the radius off the ball. 79 of 1,920 corners of domed boxes and 671 of 5,169 corners in
   STEP files are refused for other reasons, as before.
-### Fixed: checking some sweeps and lofts for crossings ran out of memory (lane FHM)
+
+#### Fixed: checking some sweeps and lofts for crossings ran out of memory
 
 - **Fixed: a sweep with a long flat side beside a small rounded corner could take gigabytes, or all the memory there was,
   while its result was checked** (decision 3847; in every version with the check). A gutter of radius 0.1 round one corner of
@@ -293,7 +512,8 @@ version may break the API.
   process; the rest of its memory grows with the number of faces, as before: by about
   57 KB a face in ruled lofts, and more in threads.
 - **Cancelling** stops the check at every stage; the part that filled the memory didn't look.
-### Fixed: rounds that overlap a neighbouring round (lane FOF)
+
+#### Fixed: rounds that overlap a neighbouring round
 
 - **Changed: two feet, or two holes' mouths, whose fillets overlap are now always the two joined**, whichever is made first and in one call or two
   (decision 3850, which corrects 3993). With the larger first, the smaller's ball could be rolled on up the larger's round instead, and as a gap grew the
@@ -307,40 +527,8 @@ version may break the API.
   fail had the overlap twice, 313 were the ball with no join to be had, and 86 only just overlapped, 85 of them the ball by less than 1.2e-4 in height.
 - **As before:** beside a wall's round, a bend, or a boss that hangs over the plate's edge, a smaller fillet made second still rolls on up it.
 - **Known miss:** `Fuse` called on its own on two such feet can count the overlap twice, with no warning.
-### Added: a local frame for operations on parts placed far off (lane FRM)
 
-- **New: `LocalFrame`** (`Kerf.Construction`; decision 3854). `LocalFrame.For(shapes)` gives a frame where shapes were drawn near
-  the origin and placed further from it than 1,024 times their size, and null anywhere else. Move everything an operation is
-  given by its `Into`, run it, and take what it makes out by `frame.MovedBack(shape)`, which gives it the placement it would have had
-  if the work had been done where the shapes are; a face left alone is the same face (decision 3860). `LocalFrame.PlacedAt` is for work
-  that puts something drawn elsewhere at a place it met. The modelling layer's operations do so themselves; the kernel's work where the shapes are, as before.
-  `frame.Use()` makes the messages written meanwhile give their points where the shapes are, and `LocalFrame.InWorld` does the
-  same for a caller's own.
-### Added: curvature-continuous fillets (lane FSH)
-
-- **Added: `FilletOptions.Section`, with `FilletSection.Curvature`** (decisions 3861 to 3866): a round that leaves each face
-  with that face's own curvature (G2), where the circular round is only tangent. The default is `Circular`, and a fillet that
-  doesn't ask is unchanged.
-- **The size is the rolling ball's radius, not the section's own.** The round runs between the lines where a ball of that radius
-  touches the faces, as the circular one does; it is tightest in two bands, one near each face
-  (a radius of 0.60 of the size at a square edge), with a flatter strip between them (1.39 of the size). Equal area between flat faces; beside a curved face the area differs a little (2.368 against 2.250 mm² for a
-  ball of 2 between a plate and a pipe of radius 10 sunk 4 into it).
-- **Built** on straight edges between two planes, or a plane and the outside of a cylinder along the edge, and on circular edges
-  between a plane and a cylinder square to it, inside and outside, one or several that don't meet. The face is an exact rational surface.
-- **Edges that meet at a corner, or join smoothly, aren't made with this section yet**, in one call or one after the other: round them with the circular section, or choose edges that don't meet. After such a round, this section can't be used on an edge that meets it at a sharp corner, nor is the circular one built there at the first round's size or near it (a clearly smaller one may be): round such corners with the circular section throughout.
-- **Refused, never made circular instead** (new code `fillet.section-not-built`): those, radii that vary, other faces and edges, a hole, void, boss or another solid in the space where the two rounds differ or that the round fills, and a
-  size that uses a face up. The message says why, and whether the circular round was made on the way, and so may do.
-- **Refused: a straight edge where the ball rolls inside a cylinder**, such as a bar cut by a flat (this section would pass through the
-  flat close to its contact).
-- **Refused: a corner that could be collapsed, with `TightCorners.Collapse`**, naming both options: the corner is collapsed with the circular section only.
-- **Refused: a straight edge between two cylinders**, such as two bars side by side (the circular round it is made from is a fitted
-  surface there).
-- **Stated on every result** (`fillet.round-measured`): the round's distance from its section, and `curvature-deviation`, how far
-  its curvature is from the faces' at the joins, both measured on the face as built.
-- **Cost**: once warmed up, 6 to 17 ms where the circular round takes 0.9 to 1.8 (a box's edge, a hole's rim), 17 to 93 against 1.7 to 44
-  beside a cylinder along the edge or with ends that aren't square to it, and 44 to 97 against 23 to 33 on a plate with 100 holes. The
-  first fillet a program makes takes longer: 0.33 to 0.68 s, against 0.18 to 0.39 s for a circular one (M1 Pro, three cores).
-### Fixed: a fillet or chamfer of one size could delete or cut what stands past its edge's end (lane GAT)
+#### Fixed: a fillet or chamfer of one size could delete or cut what stands past its edge's end
 
 - **Fixed: a lug, tab or plate at the end of the edge, flush with a face beside it or on a rounded corner, was taken away whole or in part
   without a word** by a constant radius or a chamfer (decision 3867; as in 0.13). Taken whole, it is now refused, `fillet.reaches-feature`. Taken in
@@ -357,13 +545,13 @@ version may break the API.
 - **Fixed: a small blend on a lug and a large one on the edge it stands at the end of**, asked together where the algorithm fails and the blend is cut as a region, could take a large notch out of the part (231 of 96,000), with only
   `fillet.through-wall` said. Refused (decision 3873).
 
-### Fixed: every edge of a bar with a round boss as wide as it, rounded in one call (lane GAT, after RCF)
+#### Fixed: every edge of a bar with a round boss as wide as it, rounded in one call
 
 - **Results change** where the boss's rim is among the edges and its seam meets the foot (decision 3875): the gallery's cast bearing unit now
   has a volume of 74743.729, and not 74746.670, which was valid and wrong, without a warning, at the four places where the boss's wall runs into
   the bar's sides.
 
-### Fixed: rounds and chamfers refused for a crossing or an overlap that isn't theirs (lane GAT, after RCF)
+#### Fixed: rounds and chamfers refused for a crossing or an overlap that isn't theirs
 
 - **A body of a compound can be blended where it already overlapped another**, a solid, an open shell or a sheet (decision 3876). It was refused as crossing
   the other body. A blend that newly runs into a body is still refused, also where the two already overlapped somewhere else.
@@ -372,28 +560,12 @@ version may break the API.
 - **An edge beside a narrow flat that bends by a few degrees is rounded and chamfered over the bend as before** (decision 3878): the check of what a blend takes refused it.
 - **Fixed: the check for crossing faces could end the program** (stack overflow) on shelled parts with spline sides (decision 3879).
 
-### New: a warning where a fillet or chamfer runs on into an edge nobody asked for (lane GAT)
-
-- A blend carries on along the chain of edges while the faces beside it meet within 0.1 radians, as before. Where it goes over a join of 0.01 radians
-  (0.57 degrees) or more into an edge that wasn't asked for, it now says so, `fillet.runs-on`, with the join's angle and the edge, once for each chain (decision 3880).
-  No result changes; ask for that edge too and nothing is said.
-
-### New: a round whose ball rests on a hole's rim says so (lane GAT)
-
-- An inside edge's fillet that reaches a little way over a hole or a pocket in the wall beside it is the ball's own round, which rests on the rim there and
-  fills less than rounding first and drilling afterwards. It now says so, `fillet.rests-on-rim`, an information (decision 3881). No result changes.
-
-### New: a fillet or chamfer that goes on past a round notch into the rest of its edge says so (lane GAT)
-
-- Where a notch breaks an edge in two and the blend of one piece reaches further in than the notch, it goes on behind it and takes the other piece too. That
-  was said at square and slanting notches and is now said at round ones, `fillet.past-edge-end` (decision 3882): the result is much more than the blend of
-  the piece asked for, 18.922 for 4.311 in the plainest case. Results are unchanged, but one that would take the whole of a face there is refused.
-
-### Fixed: a false warning on a rim with a notch across it (lane GAT)
+#### Fixed: a false warning on a rim with a notch across it
 
 - `fillet.past-edge-end` was given for a rim with a keyway where the blend reaches the keyway's walls or floor, though the result was right. It isn't now (decision 3883). No result changes.
 - Such a chamfer that is too large was refused with `fillet.too-large` and a limit that was too small: 1.604, where 1.89 builds right. It is now refused with `fillet.off-round` or `fillet.failed`, without a limit.
-### Fixed: hollows refused that can be made, and rooms lost with nothing said (lane H2)
+
+#### Fixed: hollows refused that can be made, and rooms lost with nothing said
 
 - **More hollows with openings are made** (decision 3885): open at a step's riser, at a wall of a pocket or of a hole, at the side of a rib, round bosses, at two sides that meet. They were refused.
 - **Solids whose faces are rational splines, as in many STEP files, are offset and hollowed** (decision 3884). A face with doubled knots was refused as creased, though it runs on smoothly.
@@ -402,7 +574,8 @@ version may break the API.
 - **New: `OffsetVolumes.InMitres`** (decision 3886), which `Kerf.Modeling`'s check of a hollow uses.
 - **Results change: a hollow with wall left beneath an opened flat face, beside a step, boss, rib or keyway lower than the wall or slanting towards the opening, is refused** (decision 3890). The error comes first and says where, how high the rise is, and that a thinner wall may work.
 - **The check for wall left beneath an opening takes less time**, with the same answers: places no face above can reach, and those beside one flat face, aren't measured (decision 3890).
-### Fixed: the history of drafts, fillets, chamfers and offsets (lane HIS)
+
+#### Fixed: the history of drafts, fillets, chamfers and offsets
 
 - **Fixed: a fillet or chamfer could call an edge or vertex removed that is still in the result** (decision 3894).
   Over 300 random parts, 109 of 5,370 edges a fillet kept and 115 of 5,359 a chamfer kept were lost this way.
@@ -419,7 +592,8 @@ version may break the API.
 - **Known misses:** a new rim edge of a fillet that runs along an old edge isn't named from it.
 - **Cost:** on a busy machine, the fastest of two or three rounds: a mitred offset 37 to 44 ms, `OffsetFaces` 30 to 40 ms and a
   round offset 131 to 150 ms on small parts. Drafts, fillets, chamfers and a 100-hole plate differ by less than the noise.
-### Fixed: hollows that were still wrong with nothing said (lane HJN)
+
+#### Fixed: hollows that were still wrong with nothing said
 
 - **Two faces that meet in two places are offset with mitred joins** (decisions 3898, 3899): overlapping bosses, a rod with
   a flat, a lens. A block with two overlapping bosses, hollowed by 2, lost both from its hollow, or was refused, as the
@@ -433,7 +607,8 @@ version may break the API.
   at the slot's side, its walls more than half the block below the slot, is refused.
 - **Mitred offsets that lose or fill in a room are refused** (decisions 3898, 3901, 3902, 3904): a round boss with a rib, a
   countersink beside a hole, a gap that a wall outwards closes.
-### Fixed: a Boolean with a ball whose pole comes near a side could run for days (lane HNG)
+
+#### Fixed: a Boolean with a ball whose pole comes near a side could run for days
 
 - **Fixed: a cut or common with a sphere whose pole comes near the other shape's surface could run for days, and no
   time limit stopped it** (issue 247; decisions 3907 and 3908). An end of the section beside the pole was moved 1e13
@@ -452,17 +627,8 @@ version may break the API.
 - **A time limit or cancel stops a Boolean sooner** (`Cancellation.Within`, `Use`; decision 3910). The token is now also
   looked at between a Boolean's parallel jobs, inside its curve fitting, where 1.2 s could pass without a look, and in the
   mesher's triangles, where 19 s could.
-### Faster: healing and reading STEP, with the same results (lane HSP)
 
-- **`ShapeFixer`'s healing takes about half the time**, winning back much of what 0.13.0's measure of every edge against
-  its curves on faces cost (decision 3912). Over 289 STEP files of OCCT's test data the healing of the shapes read takes
-  0.51 times as long in total (a typical file 0.67 times) and allocates a third less; `Step.Read` as a whole takes 0.82
-  times as long (a typical file 0.88). More than half of the measures repeated one already made: each is now made once in
-  a healing or a read, and once for a part however often an assembly places it. Nothing is kept after the call.
-- An edge that isn't yet SameParameter is no longer measured on curves its fix doesn't take (decision 3913).
-- The shapes, tolerances, warnings and refusals are the same to the bit: compared on the 289 files, read and healed, one
-  at a time and side by side, and on 2,560 BREP files healed.
-### Fixed: a cone or cylinder whose seam is a segment in its parameters couldn't have its faces moved (lane LCN)
+#### Fixed: a cone or cylinder whose seam is a segment in its parameters couldn't have its faces moved
 
 - **Fixed: `OffsetFaces` and hollows refused a sound cone or cylinder for how its seam was written** (issue 226; decision
   3914). Where the seam's curve in the face's parameters was a segment (a Bezier or B-spline of degree 1, as lofts and
@@ -489,10 +655,11 @@ version may break the API.
   their two faces run on into each other within an angle all along it (1e-12 radians by default): proved, not
   sampled, for planes, cylinders, cones, spheres and B-splines along a line of their parameters; any other edge is left. Drafts go on over such an edge, and drawings
   give it as `LineKind.Smooth`, or `Seam` between two pieces of one surface.
-### Fixed: lofts overlapping themselves at an edge, a corner or a crease built valid (lane LEC)
+
+#### Fixed: lofts overlapping themselves at an edge, a corner or a crease built valid
 
 - **Fixed: a loft whose parts press into each other along an edge could build valid, without a word**
-  (`construction.loft-folds`; decision 3922). These were the known misses listed under lane SFO: a smooth loft whose
+  (`construction.loft-folds`; decision 3922). These were known misses: a smooth loft whose
   sections have a corner at their seam pointing at another part of the loft (valid at overlaps up to 2.9e-2 of its
   size), a ruled loft whose legs touch at the circles between its faces (up to 2.9e-3), a loft that closes in a sharp
   crease and crosses itself right beside it, and a loft whose end ring presses into another turn of it. A checked loft
@@ -515,7 +682,8 @@ version may break the API.
 - **The advice beside a crease** says to open the angle or use fewer sections: more sections make such a crossing
   worse. The same message covers a side that overshoots an end section and a section that crosses itself.
 - **Not covered:** sweeps (`construction.sweep-folds`) are checked as before.
-### Fixed: face moves and drafts refused where the solid gains or loses a face, edge or corner (lane LFO)
+
+#### Fixed: face moves and drafts refused where the solid gains or loses a face, edge or corner
 
 - **Fixed: `OffsetFaces` refused a face moved past a notch or a hole beside it**, a face that touches another in its plane at one
   corner, one piece of a split face, and a top beside a boss that hangs over a splined side (decision 3923). What the face passes
@@ -598,14 +766,16 @@ version may break the API.
   other's far wall in what the side adds** (decision 3931): the pocket was ended at the groove and the part past it filled, or a wedge past
   its own wall was cut out there, and nothing was said. 0.13.1 refused most of these. To be made right in 0.15.0.
 - **A bore or shaft with a box-shaped pocket that leans along its axis is moved and drafted again** (decision 3931): it was refused, where 0.13.1 makes it.
-### Fixed: hollows that were right and were refused
+
+#### Fixed: hollows that were right and were refused
 
 - **A wall outwards beside an opening that meets its floor at under 3 degrees is made again** (decision 3933): a tray whose floor falls 1 degree to a
   valley, one side of the floor open, was refused as too thick. 0.13.1 made it; no released version refused it.
 - **An offset inwards no longer leaves slivers where there is no room** (decision 3934): a bar with slots, moved in nearly to its middle, came out as its
   core and a sliver for each round face between them, with nothing said and up to three times its volume; `ThickSolid` with nothing opened gave them as
   rooms of its wall. Both had them in 0.13.1 too.
-### Fixed: fillets at corners of four edges and more (lane MEC)
+
+#### Fixed: fillets at corners of four edges and more
 
 - **Fixed: where two or more of the edges at a corner of four or more were rounded, the corner was filled with a patch
   that wasn't the round, valid and without a word** (decisions 3936 to 3948; OCCT does the same). Every edge rounded
@@ -631,7 +801,8 @@ version may break the API.
 - **Time:** the mitre of three rounds or more takes up to 2.7 times as long as the patch did, and of all the edges with
   radii that differ 3 to 4 times, as each round after the first is a Boolean; on an imported part with curved faces up
   to 3.5 and 18 times (1.4 s). Now and then up to four ways are tried, for seconds, before the patch is kept.
-### Fixed: meshes that strayed from their part or were left open, some without a word (lane MSH)
+
+#### Fixed: meshes that strayed from their part or were left open, some without a word
 
 - **Fixed: a face with loose edges was meshed coarsely at any deflection, and nothing said so** (issue 149; decision
   3949). The mesher raises a face's deflection to twice its edges' largest tolerance, and the check on the finished mesh
@@ -689,7 +860,8 @@ version may break the API.
   as on very fine meshes, or where one shape holds several such parts, it can take up to about four first meshes more (10.6 s where that takes 3.0). Such fine meshes that come right take long too: 14.6 s against 5.5 at most. Many equal narrow steps on one part can use that
   count up, so that none is mended: 10 round posts in a row with a cap 0.0001 smaller are, 16 aren't. They were open before, and are now warned of. **A part with loose edges, meshed again to the deflection
   asked, takes longer:** 1.8 to 6.1 times on hollowed three-circle lofts, 1.1 to 1.4 where the loose walls are cones or cylinders, up to 6.6 on an imported part (21 ms against 3).
-### Fixed: faces the mesher left out or open (lane MSH2)
+
+#### Fixed: faces the mesher left out or open
 
 - **Fixed: a flat face with internal edges a hair inside its outline was left out of the mesh,** with `mesh.faces-not-meshed`, though its
   triangles were sound (decision 3955). Two prisms fused end to end, one 4.9e-5 narrower than the other, had one such face.
@@ -699,7 +871,7 @@ version may break the API.
 - **Fixed: a round post touching the side of its round foot was open there at most deflections,** 3 or 6 sides, with `mesh.open` (issue 251;
   decision 3956). Posts of 5 and 9 on a foot of 10, and of 6 on one of 25, are written closed at all 14 settings tried each.
 - **Fixed: an oval or a round post that touches its foot's outline was still open at some settings,** with `mesh.open` (issues 245 and 251;
-  decision 3957). Of 917 meshes of the parts of issues 237, 245 and 251 and others like them 2 are now open, and say so (214 before this lane).
+  decision 3957). Of 917 meshes of the parts of issues 237, 245 and 251 and others like them 2 are now open, and say so (214 before).
 - **Fixed: a narrow ring that can't be meshed kept every other in the shape open** (decision 3959). It is now left as the first mesh has it, said,
   and the others are mended, where the work allowed is enough.
 - **Changed: a face whose mesh folds about its internal edges and can't be made again keeps the folded triangles where it would have none
@@ -707,7 +879,8 @@ version may break the API.
 - **Changed: a narrow ring that can't be meshed whole is less often filled as the disc it goes round** (decision 3960). Two parts of several tiers, each a
   hair narrower than the last, had meshes of 1.5 and 2.2 times their volume, with `mesh.open`; at three of the four settings tried they are now
   within 0.1%, still open and said.
-### Fixed: a corner where only an outside edge and an inside edge are blended is the right shape, or said not to be (lane MXC)
+
+#### Fixed: a corner where only an outside edge and an inside edge are blended is the right shape, or said not to be
 
 - **Where an outside and an inside edge end at one corner and another edge there is left sharp, the inside edge is blended over
   the outside one** (decision 3962), for fillets and chamfers, as the same two calls make it. The corner was filled with a smooth patch
@@ -718,11 +891,8 @@ version may break the API.
 - **New warning where such a corner is still a patch** (`fillet.corner-patched`, now of chamfers too; decision 3961): where the
   blend would run on along an edge that wasn't asked for, as from a boss's upright and one side of its foot to the other side, where
   a radius varies, or where the two steps can't be built. The message names the corner and says how to have the exact one.
-### Documentation: the diagnostic for a tag that can't be followed (lane NAM)
 
-- `modeling.tag-unknown` replaces `modeling.tag-not-carried` in the list of diagnostics (decision 3969).
-
-### Fixed: the history of fillets and chamfers on edges in one line (lane NAM)
+#### Fixed: the history of fillets and chamfers on edges in one line
 
 - `Generated` gave an edge the rounds or chamfers of other edges in one line with it, or on one circle, as those faces
   lie on one surface: on the top of two crossed bars, a round 14 mm away. Each edge now has its own faces only (decision
@@ -730,16 +900,17 @@ version may break the API.
 - Where edges run on smoothly into one another, `Generated` gave the last one no face and the one before it both, as OCCT
   does. Each now has its own (decision 3976).
 
-### Fixed: the history of an offset cone's tip (lane NAM)
+#### Fixed: the history of an offset cone's tip
 
 - `Generated` of a cone's tip now gives the sphere a rounded offset or shell puts there, as it does for any other corner
   (decision 3978). OCCT leaves it out. The solids are unchanged.
 
-### Fixed: an earlier fillet recorded of a later edge (lane NAM)
+#### Fixed: an earlier fillet recorded of a later edge
 
 - `Generated` of an edge filleted in line with one filleted before, at the same radius, as on opposite arms of a cross, gave the
   earlier round as well (decision 3979). The solids are unchanged.
-### Fixed: Gordon surfaces were creased between their curves (lane NSF)
+
+#### Fixed: Gordon surfaces were creased between their curves
 
 - **Fixed: `Surfaces.Gordon` left a crease along every inner curve** where curves cross the others at different fractions
   of their lengths (decision 3981; issues 151, 152). Every curve was met, but between them the surface's normal jumped: by
@@ -765,7 +936,8 @@ version may break the API.
 - **Unchanged, to the bit:** networks creased by less than 0.003°, or not at all.
 - **New, provisional: `GordonSurface.Creased()`** gives the creased surface that a smooth one took the place of, or null, for a caller
   whose own checks the smooth one fails (decision 3990).
-### Fixed: `OffsetFaces` changed parts the move doesn't reach, and refused many it could make (lane OFB)
+
+#### Fixed: `OffsetFaces` changed parts the move doesn't reach, and refused many it could make
 
 - **Fixed: `OffsetFaces` could lose the edge where two bores cross off centre, though neither was moved** (issue 231, decision
   3991). The solid was valid, its volume wrong (13.1947 too small in the issue's example) and nothing was said. The faces moved, and
@@ -790,8 +962,9 @@ version may break the API.
   wrong with no warning, and none is now. No move that was right is lost; those took a third as long or less.
 - **Known misses:** two in three of the random moves on parts with tori are still refused (19 in 20 before), as are a wall of a stepped bore or shaft
   moved level with the next, some free-form sides and some roofs with a valley. `Fillet` beside another round it overlaps is
-  treated under lane FOF.
-### Fixed: offsets past the radius of a hollow bend folded over themselves (lane OHB)
+  treated under "rounds that overlap a neighbouring round".
+
+#### Fixed: offsets past the radius of a hollow bend folded over themselves
 
 - **Fixed: `Offset`, `ThickSolid` and `Hollow` of a solid by more than the radius of a hollow bend in a freeform face gave a
   valid solid that folded over itself**, with points nearer the input than asked and no word of it (decisions 3995 and
@@ -814,25 +987,8 @@ version may break the API.
 - **An offset that fails outright** where a face bends tighter than the distance says so, as a note after the failure.
 - **Cost:** an offset with no fold takes as long as before (0.98 times at the median of 270, 1.22 at the 95th percentile). One whose
   fold is cut away takes 1.8 times at the median of 74 and 9 at the 95th percentile: mostly 0.3 to 1.5 s, the longest 4.7 s from 1.4 s.
-### New: shells opened at a flat face with rounded edges (lane OSL)
 
-- **A shell opened at a flat face whose edges are rounded, moved inwards, is made** (decision 3998): a box, a slab or a pot
-  with its top edges rounded and its flat top open. 0.13.1 refused it, and before that it came out shut in silence. Either join does. Where the wall is
-  thinner than the round, or equal to it, the whole flat face is open and its walls go straight in from its edge; where it is
-  thicker, a flat rim is left. Several openings, those that share a sharp edge among them, holes through the opening, tilted openings and splines beside it work too.
-- **Results change: some of these that were refused are made**, among them pots and rounded rectangles with the intersection
-  join, which gave `offset.miter-not-straight`.
-- **An opening covered whole beside a rounded edge is refused** (decision 3741) where the wall is thicker than the round and
-  the engine left a hollow out: the round's surface run on seemed to reach across the opening, so it was given shut.
-- **Such a shell that can't be shown right is refused**: a pad or a blind hole in the opening, whose shell would come apart; a
-  wall as thick as the round or thicker where the sides aren't square to the opening; a pocket in a side too near the opening;
-  a face over a step; a hole from below that ends less than about twice the wall beneath the opening, which a sharp box can have;
-  and openings whose shared sharp edge isn't square or is broken by a notch.
-- **`IntersectAllFaces` and `RemoveInternalEdges` don't matter to such a shell:** it is built as if both were set.
-- **Known, as with any offset of a round:** where the wall is within about 3e-4 of the round's radius but not equal to it, the
-  shell is right but its mesh can be unclosed, so an STL of it doesn't read back as a solid. Use a wall equal to the round.
-
-### Fixed: a wall that covered part of its opening (lane OSL)
+#### Fixed: a wall that covered part of its opening
 
 - **Fixed: a thin wall outside a part whose opening runs on smoothly into a round could cover a strip of the opening**, valid and
   with no diagnostic (decisions 3999 and 4000; GitHub issue 232). Outside a box with a top edge rounded by 4, its top open, a wall
@@ -842,18 +998,14 @@ version may break the API.
 - **So is a wall made outwards that runs on past the plane of its opening**, which with the intersection join could happen beside a slot as
   deep as a rounded edge's radius, with nothing said.
 
-### Fixed: a face turned inside out passed after a repair (lane OSL)
+#### Fixed: a face turned inside out passed after a repair
 
 - **`OffsetVolumes.CheckFaces` finds a face moved past its centre of curvature** and gives `offset.too-large` (decision 4001; GitHub
   issue 238). It has no history to go by, and passed one.
 - **Fixed: a thick solid that moved a hole a hair more than twice its radius could take five minutes to be refused** (decision
   4002), since 0.13.1. It is refused at once.
-### Added: `SewOptions.RefitEdges` (lane patch-seam)
 
-- **`SewOptions.RefitEdges`**, false by default: `HealingOperations.Sew` fits an edge again, closer, where its own fit left the
-  edge further from its faces than the tolerance asked, though the two edges sewn meet (an arc and a rational B-spline of the
-  same arc, say). It can take several times as long. Without it, sewing gives what it gave (decisions 4011 to 4014).
-### Fixed: fillets and chamfers that lost a pin, boss or pocket they reached (lane PIN, GitHub issue 219)
+#### Fixed: fillets and chamfers that lost a pin, boss or pocket they reached (GitHub issue 219)
 
 - **Fixed: a fillet or chamfer of every edge round a face could remove a pin standing on it** (decisions 4048 to
   4057), valid and without a word, where the blend reached the pin's foot. The same went for all kinds (one radius or
@@ -879,7 +1031,8 @@ version may break the API.
   without the feature (its ball rests on a hole's rim, or it's a chamfer; decision 4056); one that was wrong or failed, and is now built or refused properly, 5 to 30 ms
   more on small parts. A few
   that fail either way take seconds more (6 of 350 on the corpus), as the part without the feature is tried too.
-### Fixed: the curve of a wire that starts with a closed edge (lane PLO)
+
+#### Fixed: the curve of a wire that starts with a closed edge
 
 - **Fixed: `Wire.ToCurve()` of a wire whose first edge is closed and reversed ran every edge backwards**, so it jumped at
   each joint (decision 4058): the outline of a cylinder's side, a torus, or a circle and a line from its seam. So did a
@@ -888,7 +1041,8 @@ version may break the API.
 - **Fixed: `Wire.OrderedEdges()` and `ToCurve()` of a line up to a loop, reversed, left the loop out** (decision 4060): a
   line and a circle, or any wire with several edges leaving one vertex, where the first of them comes to an end. Every
   edge is walked now where one walk can take them all. OCCT's `BRepTools_WireExplorer` leaves them out.
-### Fixed: rounds and chamfers beside a boss as wide as the bar it stands on (lane RCF)
+
+#### Fixed: rounds and chamfers beside a boss as wide as the bar it stands on
 
 - **Fixed: edges that end where a face runs smoothly into a round wall now build** (decisions 4061 to 4065). On a bar
   with a round boss as wide as the bar, the bar's top edges, the boss's foot, and the two together were refused, or in
@@ -907,7 +1061,7 @@ version may break the API.
 - **Chamfers of a convex and a concave edge that end together there are refused** (`fillet.tangent-end`), and where
   chamfering the convex edge first builds, the message says so: the two orders give different solids.
 
-### Fixed: the foot of a square boss, and a top edge that runs on along a foot's round (lane RCF, round 2)
+#### Fixed: the foot of a square boss, and a top edge that runs on along a foot's round
 
 - **Fixed: the foot of a boss with sharp uprights is rounded all the way round** (issue 211; decision 4067). Two foot edges that meet at a
   sharp upright were refused at every radius. Now the round turns about the upright, a part of a ring, as the ball does: a 30 x 20 boss on a
@@ -929,7 +1083,7 @@ version may break the API.
 - **Fixed: two radii at the corner of a block whose walls are split into several faces** (decision 4073). Both edges got the first radius:
   1 and 2 on a block of 40 took off 17.07 for 42.67, valid and without a warning. Where nothing else builds it, it is refused.
 
-### Fixed: rounds that go past a face's end, at rounded openings, and at a boss that touches its block's side (lane RCF)
+#### Fixed: rounds that go past a face's end, at rounded openings, and at a boss that touches its block's side
 
 - **Fillets past the end of a face beside the edge now build in more cases**, with the warning `fillet.past-face-end`, as single straight
   edges already did: past both faces beside an edge, on the rim of a hole or an arc through a plate thinner than the radius, on
@@ -949,10 +1103,10 @@ version may break the API.
 - **Results change: a fillet at the foot of a round boss with a wall nearer than its radius is refused** (`fillet.off-round`, decision 4078). It was
   7% too small beside one wall, 13% between two, valid and without a warning: 69.996 for 75.569 at radius 3, half a unit from the wall.
 
-### Fixed: the root of a twisted blade, and failures without a reason (lane RCF)
+#### Fixed: the root of a twisted blade, and failures without a reason
 
 - **Fixed: fillets along the root of a loft whose strips meet at a corner that hardly turns build again** (GitHub issue 275, decision 4080).
-  They built in 0.13.1 and were refused in the previews of 0.14.0. The corner is filled with a patch that is held to the rolling ball, and the
+  They built in 0.13.1 and were refused in 0.14.0-preview.1. The corner is filled with a patch that is held to the rolling ball, and the
   result has the warning `fillet.corner-patched` with how far off it is: about 0.0001 of the radius on the blade reported.
 - **Fixed: a fillet or chamfer that fails at a corner says which corner and why** (decision 4081). The message could be
   "on 0 of 8 edges (error: )", or name a seam that had nothing to do with it.
@@ -962,24 +1116,28 @@ version may break the API.
   built, it still is. Such a patch can fold slightly near its tip, as in 0.13.1; the warning says so.
   A refusal for such a corner no longer advises a smaller radius where that can't help.
 - **Fixed: a round's end that nothing closes is refused with its place** (decision 4083). It was `engine.program-error`, "the operation failed".
-### Fixed: a rib's other foot could be rounded unasked (lane CHK)
+
+#### Fixed: a rib's other foot could be rounded unasked
 
 - **Fixed: a fillet of a rib's foot, the upright at its end and the rim of a hole near the foot also rounded the rib's other foot, without a word** (new since
   0.13; decisions 4084 and 4085). It now rounds what was asked, or is refused with `fillet.off-round`. A rib as long as its plate, which was refused, is built again.
 - `fillet.tangent-end` says that two calls may build the fillet or chamfer where the edges asked, convex and concave, form two runs or more (decision 4086).
-### Fixed: rooms filled in by an offset or hollow, with nothing said
+
+#### Fixed: rooms filled in by an offset or hollow, with nothing said
 
 - **Results change: an offset or hollow proved to have a room filled in is refused**, `offset.face-left-out`, saying where (decision 4088). A
   turned shaft with a cross hole through its disc, hollowed with mitred joins, came out valid with much of the disc's room filled in. Some are now made right instead, by the ways Kerf already tried after a failure: a flat bar of 20 x 60 x 6.06 with a hole of radius 1.8 across it, walls of 3, keeps both of its rooms.
 - **A result that couldn't be checked for this carries the warning `offset.unverified`**, saying why. It is otherwise as it was.
 - **Not every lost room is found**: a pass is no proof. A room filled in just beneath a flat opening with rounded edges isn't seen, with either join.
-### Fixed: a moved side could round edges that weren't rounded
+
+#### Fixed: a moved side could round edges that weren't rounded
 
 - **`OffsetFaces` on a block with rounded top edges, one side moved, also rounded the two sharp uprights at that side**, with only
   `offset.unverified` said: the round put back ran on down them. It's now refused (decision 4091).
 - **`OffsetFaces` on a block notched in one end, its top edges rounded and the top moved, lost one of the end's two rounds**, with nothing said
   (9,463.93 for 9,459.91; 0.13.1 too). It's now refused, as is any move after which a round beside the moved faces doesn't come back (decision 4091).
-### Fixed: Booleans on long threads and thin rings took minutes (lane SLW)
+
+#### Fixed: Booleans on long threads and thin rings took minutes
 
 - **Faster: Booleans with long spline edges near the points their check places** (decision 4093). A box joined over a modelled
   thread of 250 faces took 138 to 153 s and takes 57 to 90 s, on a machine 73 to 100% busy.
@@ -994,7 +1152,8 @@ version may break the API.
   where the old figure was the one out. Others are the same to the bit.
 - **A cancel or time limit is heard sooner** while faces are united, edges measured, curves fitted and points placed
   (decision 4096). Over the two Booleans above the longest stretch without a look is 1.0 s of processor time (1.2 s before).
-### Fixed: simplifying a drilled or joined ring lost its seams (lane SML)
+
+#### Fixed: simplifying a drilled or joined ring lost its seams
 
 - **Fixed: `Simplify`, alone or in a Boolean, could turn a ring inside out** (decisions 4099 to 4101). Merging the faces
   or edges of a solid with a torus, or another surface closed both ways, could shift its seams or drop them: a ring drilled
@@ -1006,33 +1165,8 @@ version may break the API.
   quarters of a ring joined across its seam. That was a success with faces that didn't close, or an invalid solid of the
   right volume. `Simplify` warns with `healing.simplify-failed`, a Boolean with `boolean.not-simplified`. Only where that
   doesn't mend it does `Simplify` fail, or a Boolean return its result unsimplified.
-### Faster: distances, sections, projections and measures of curved faces, with the same answers (lane SPD)
 
-- **Fixed: a distance to a wall that a round hole crosses took seconds and couldn't be proved** (issue 229; decision
-  4110). A pin in a bore with a small hole across it: 5.4 to 9.9 s, now 0.09 to 0.26 s, and the warning `measurement.distance-unproven`, which
-  said the distance could be as low as 0, is gone. **Results change:** the distance and its solutions are the same to the
-  bit; its uncertainty is smaller (3.0e-4 to 7.3e-5 and 8.7e-5 for two pins 0.3 from their bores, 2.0e-4 to 5.3e-7 for one
-  0.2 from it). This holds for two cylinders whose axes cross and whose distance wasn't proved before,
-  but for axes within 1e-4 of parallel and faces that wind more than one turn; one that was
-  proved is as it was. A few such pairs stay unproved, where a hole's rim is a spline.
-- **Faster, the same results to the bit:**
-  - `Distance` from a cylinder or torus that other faces pierce (issue 153; decision 4106): 4.9 s, now 0.05 s.
-  - A curve's or line's points projected onto a B-spline or Bézier surface, one after another (issue 168; decision
-    4107), and lines crossed with one shape, one after another (issue 169; decision 4108). The last few surfaces' and
-    shapes' tools are kept between calls, at most 8 of each and 32 MiB, and only for shapes that can't change.
-  - Points of surfaces of degree 15 and up, or of degree 6 and up with widely spread weights (issue 196; decision 4112):
-    about half the time at degree 25.
-  - Their area and volume, which run along one parameter with the other fixed (issue 196; decision 4113): a sixth of the
-    time a point there at degree 25.
-### Faster: Booleans on parts with narrow curved faces (lane SPEED)
-
-- **Faster, the same results to the bit: `ClassifyPoint`, and the check of a Boolean's result, on a part with narrow faces
-  between spline edges** (decision 4114). To choose where to aim a line, the classifier tries points of a face. It now
-  drops those outside the face before it measures how far they are from the part's edges, which is the slow step. A handle joined
-  to a shelled and rounded cup: 8.8 s, now 4.2 s.
-- **Faster, the same results to the bit: a smooth network surface is proved free of folds once, not twice** (decision 4115),
-  where `Surfaces.Folds` is asked of the very surface `Surfaces.Gordon` gave. A small uneven network: 0.49 s, now 0.37 s.
-### Fixed: Booleans refused, or wrong, by where a seam lay (lane SPT, issues 233, 234, 236, 241, 242, 244 and 248)
+#### Fixed: Booleans refused, or wrong, by where a seam lay (issues 233, 234, 236, 241, 242, 244 and 248)
 
 - **Fixed: many cuts, unions and commons of curved solids were refused (`boolean.section-edge-lost`, `kerf.invalid-result`)
   because a seam or a pole ran by the crossing** (decision 4116): a ball on an oval bar's end or half in a bar's side, a ring
@@ -1063,20 +1197,8 @@ version may break the API.
   a tube's bore has.
 - **Fixed: `Solid.Classify` could say a point in an open hole was inside the part** (decision 4124): up to 2.9% of the points about
   a hole's mouth, where the hole ran from a tube's bore along its x axis and the wall had been joined by a clean.
-### New: faces split by curves or shapes, a sheet extended, a face untrimmed (lane SUR)
 
-- **New: `Kerf.Features.FaceSplits.SplitFaces(shape, faces, by)`** (decision 4132): some of a shape's faces divided by
-  curves lying on them or by another shape's faces. Every piece of the cut must have two different pieces of its face
-  beside it, their areas must sum to the face's, and a solid must keep its volume; anything else is refused.
-  New codes: `feature.not-split`, and the warning `feature.face-not-split`. A crossing that the kernel's section loses
-  between free-form faces is looked for from the surfaces alone, found again from smaller pieces, or refused (4135).
-- **New: `Kerf.Construction.SurfaceExtend.ExtendSheet(sheet, edge, distance)` and `.UntrimFace(shape, face, holes)`**
-  (decisions 4133, 4134): a sheet carried on along its surface past a free edge, and a face's holes filled along its
-  surface. New codes: `construction.extend-failed` and `construction.untrim-failed`.
-- **Pieces that meet along a seam are made one face** in the surface's parameters, their edges' curves moved by whole
-  periods, for these operations alone; `Split` and the Booleans are as they were.
-- **No result of an existing operation changes, and none takes longer:** nothing they run was altered.
-### Fixed: sound sweeps round corners that were refused (lane SWC)
+#### Fixed: sound sweeps round corners that were refused
 
 - **Fixed: a sweep round a closed path begun at a corner was made in one place and refused in another** ("the profile's
   sides merged into one vertex"; decision 4137, issue 200). Round-off chose whether the section stood on the path's first
@@ -1104,16 +1226,8 @@ version may break the API.
 - **A sliver left on the inside of a slight rounded corner is said** (decision 4145), as `geometry.conversion-inexact`, where it is
   wider than the sweep's tolerance.
 - **With `CheckResult = false` a corner that wasn't cut is said to leave the shape and its volume wrong there**, even where the shape is found valid (decision 4143).
-### Added: fillets past tight corners (lane TCF)
 
-- **`FilletOptions.TightCorners`** (`Refuse` by default, or `Collapse`, the chamfer's enum; decisions 4147 and 4148;
-  `docs/fillet-corners.md`): a fillet round a flat face whose walls are square to it, by more than the radius of the upright
-  rounds between them, as a box's top or a pocket's floor. The corner is used up and the rounds beside it are carried on until
-  they meet, tangent all round. A box 40 × 20 × 20 with upright rounds of 2, its top rounded 5: 15341.1798.
-- Drafted and curved walls, varying radii, other picked edges meeting the loop, walls without room and anything of the part in
-  the way are refused, saying which. Default results are unchanged; the refusal at a tight corner now says that the option
-  may build it, where the walls and corners are what it needs.
-### Fixed: a slight bend in a thickened sheet was closed by a tolerance (lane THK)
+#### Fixed: a slight bend in a thickened sheet was closed by a tolerance
 
 - **Fixed: `Thicken` of a shell mitres bends of under 5.7° beside curved faces** (decision 4151). They were taken for smooth and the gap
   between the offset faces covered by the edge's tolerance (0.092 for a flat and a cylinder of 10 bent by 5°, 1 thick). Where a bend runs
@@ -1125,52 +1239,12 @@ version may break the API.
 - **Fixed: a shell could be thickened to a solid whose end folds flat over a wall beside it,** valid and of the right volume. `Thicken` refuses it
   now, `offset.faces-meet` (4155).
 - **`Thicken` of a shell can carry `offset.tolerance-grown`,** as `Offset` and `Hollow` do.
-### Added: fillets whose radius follows a law (lane VRF)
 
-- **`EdgeFillet.Along(edge, law)` rounds an edge's whole chain of tangent edges by a `RadiusLaw`:** `Linear(start, end)`,
-  `Smooth(start, end)` (the S-shaped curve, level at both ends), `Spline(degree, knots, radii)`, `TaperToFit(radius)` (one radius,
-  made smaller only where it wouldn't fit, with the warning `fillet.tapered-to-fit` saying where) and `ChordWidth(width)` (the round one
-  width across). An end radius of 0 closes the round to the corner there. The law runs by length, in the direction of the first
-  edge given on the chain (decisions 4161 to 4165).
-- **A law that doesn't fit is refused before anything is built** (`fillet.too-large`): where along the chain, the radius there, the
-  most that fits, and how much of the law does. New failures: `fillet.conflicting-radii` (two laws, or a law and a constant radius, on one
-  chain) and `fillet.law-not-closed` (a closed chain whose law ends at another radius than it starts at).
-- **Every round of varying radius is measured** against the surface its ball sweeps, the balls solved apart from its
-  construction, and the figure stated as the information `fillet.round-measured`; one further off than its tolerance allows fails
-  (`fillet.off-round`). `FilletOptions.MeasureRounds` asks the same of constant radii (decision 4166). The figure is read at
-  three points for each coefficient of the round's surfaces and along their boundaries: a look ten times as close finds
-  between 0.98 and 1.00 of it (decision 4168).
-- **A law that doesn't fit part way along a chain** says the greatest radius the law scaled to fit really reaches (`limit`)
-  and the scale (`scale`); the law scaled as said builds: it is built before it is said, beside a round wall a few fit tolerances under the room (decision 4178). There the round has to clear the end of the face beside it by the
-  tolerance; at an open chain's end it may come just to it (decision 4173).
-- **`EdgeFillet.Along(edge, law) with { EndRadius = … }` or `with { Radius = … }` throws**: a law is the whole of the radius.
-- `TaperToFit` is nowhere more than the room and nowhere less than nine tenths of the least room, and is smaller over more of
-  the chain than where the radius doesn't fit (its law is a cubic of eight spans).
-
-### Changed: a fillet's radius to `EndRadius` is linear (lane VRF)
-
-- **`new EdgeFillet(edge, r1, r2)` now runs straight from `r1` to `r2`,** as its documentation said. It built OCCT's S-shaped law,
-  slower at both ends and steepest in the middle, so a fillet with two radii changes between its ends (its radii at the ends are the
-  same): for an edge rounded 2 to 5, by up to 0.16 in radius. **To upgrade:** nothing, where the straight run was wanted; to keep the shape it had, give the cubic with control radii r1, r1 + d/7,
-  r2 - d/7 and r2 (d = r2 - r1): `RadiusLaw.Spline(3, [0, 0, 0, 0, 1, 1, 1, 1], [2, 17.0 / 7, 32.0 / 7, 5])` for 2 to 5.
-  `RadiusLaw.Smooth(r1, r2)` is the S-curve level at both ends. It also runs along the whole chain of tangent edges, where it ran along the edge given with its neighbours
-  at the nearer end's radius, and starts at the start of the edge as given (a reversed edge's own start), where it started at the curve's
-  (decision 4161, the owner's ruling).
-- `EndRadius`, or `Radius` with one, may be 0.
-- **Two radii that built before and are now refused**, each because the radius runs along the whole chain of tangent edges:
-  round a **closed chain** (a rim, a loop of lines and arcs) `new EdgeFillet(edge, r1, r2)` with different radii fails with
-  `fillet.law-not-closed` (give a `RadiusLaw.Spline` that ends at
-  the radius it starts at); and on a chain **given a varying radius on one edge and a constant radius on another** it fails
-  with `fillet.conflicting-radii`, where the varying radius ran along its own edge only (give the chain one law). Edges of one
-  chain each given a constant radius build as before.
-- A boss or a rib standing on a face wholly inside a two-radius round was deleted without a word; it is now refused
-  (`fillet.too-large`, saying where the round meets its foot; decision 4167).
-
-### Fixed: a fillet or chamfer takes away only what lies in its way (lane VRF)
+#### Fixed: a fillet or chamfer takes away only what lies in its way
 
 - **A boss that stands across an edge of the face at a chain's end, or on a ledge beside the edge, was deleted without a word** by a
   fillet or chamfer in the cases found. Now refused (`fillet.reaches-feature`; decision 4176). With a foot wholly inside a face it was put
-  right by lane PIN.
+  right by decisions 4048 to 4057.
 - **A radius to an end radius says when something beside its edges is gone** (warning `fillet.reaches-feature`), or when it goes on past the end of an
   edge, over a step lower than it is deep or a lug flush with a wall or, in an inside edge, with the floor (warning `fillet.past-edge-end`, which laws
   have too; decisions 4181 and 4184). The result is as it was.
@@ -1182,11 +1256,56 @@ version may break the API.
   (decision 4179). Beside a boss it is refused with the scale at which it fits.
 - `fillet.radius-changes-at-a-corner` says that it is also the answer for a law of many steep spans or a long chain with no
   corner of its own.
-### Fixed: an offset inwards that leaves nothing
+
+#### Fixed: an offset inwards that leaves nothing
 
 - **A solid moved inwards by more than it is deep could come back as made, with a volume of 0**: two of its faces laid on each other, alone or beside another solid.
   Such a result is now refused with `kerf.invalid-result`, "it holds nothing" or, of several solids, "one of its 2 solids holds nothing",
   or with why it can't be made where that is found, as `offset.faces-meet` (decision 4186; 0.13.1 too).
+
+#### Faster: healing and reading STEP, with the same results
+
+- **`ShapeFixer`'s healing takes about half the time**, winning back much of what 0.13.0's measure of every edge against
+  its curves on faces cost (decision 3912). Over 289 STEP files of OCCT's test data the healing of the shapes read takes
+  0.51 times as long in total (a typical file 0.67 times) and allocates a third less; `Step.Read` as a whole takes 0.82
+  times as long (a typical file 0.88). More than half of the measures repeated one already made: each is now made once in
+  a healing or a read, and once for a part however often an assembly places it. Nothing is kept after the call.
+- An edge that isn't yet SameParameter is no longer measured on curves its fix doesn't take (decision 3913).
+- The shapes, tolerances, warnings and refusals are the same to the bit: compared on the 289 files, read and healed, one
+  at a time and side by side, and on 2,560 BREP files healed.
+
+#### Faster: distances, sections, projections and measures of curved faces, with the same answers
+
+- **Fixed: a distance to a wall that a round hole crosses took seconds and couldn't be proved** (issue 229; decision
+  4110). A pin in a bore with a small hole across it: 5.4 to 9.9 s, now 0.09 to 0.26 s, and the warning `measurement.distance-unproven`, which
+  said the distance could be as low as 0, is gone. **Results change:** the distance and its solutions are the same to the
+  bit; its uncertainty is smaller (3.0e-4 to 7.3e-5 and 8.7e-5 for two pins 0.3 from their bores, 2.0e-4 to 5.3e-7 for one
+  0.2 from it). This holds for two cylinders whose axes cross and whose distance wasn't proved before,
+  but for axes within 1e-4 of parallel and faces that wind more than one turn; one that was
+  proved is as it was. A few such pairs stay unproved, where a hole's rim is a spline.
+- **Faster, the same results to the bit:**
+  - `Distance` from a cylinder or torus that other faces pierce (issue 153; decision 4106): 4.9 s, now 0.05 s.
+  - A curve's or line's points projected onto a B-spline or Bézier surface, one after another (issue 168; decision
+    4107), and lines crossed with one shape, one after another (issue 169; decision 4108). The last few surfaces' and
+    shapes' tools are kept between calls, at most 8 of each and 32 MiB, and only for shapes that can't change.
+  - Points of surfaces of degree 15 and up, or of degree 6 and up with widely spread weights (issue 196; decision 4112):
+    about half the time at degree 25.
+  - Their area and volume, which run along one parameter with the other fixed (issue 196; decision 4113): a sixth of the
+    time a point there at degree 25.
+
+#### Faster: Booleans on parts with narrow curved faces
+
+- **Faster, the same results to the bit: `ClassifyPoint`, and the check of a Boolean's result, on a part with narrow faces
+  between spline edges** (decision 4114). To choose where to aim a line, the classifier tries points of a face. It now
+  drops those outside the face before it measures how far they are from the part's edges, which is the slow step. A handle joined
+  to a shelled and rounded cup takes 4.2 s; 0.13.1 took 1.9, checking fewer points.
+- **Faster, the same results to the bit: a smooth network surface is proved free of folds once, not twice** (decision 4115),
+  where `Surfaces.Folds` is asked of the very surface `Surfaces.Gordon` gave. A small uneven network: 0.49 s, now 0.37 s.
+
+#### Documentation: the diagnostic for a tag that can't be followed
+
+- `modeling.tag-unknown` replaces `modeling.tag-not-carried` in the list of diagnostics (decision 3969).
+
 ## 0.13.1
 
 0.13.1 is 0.13.0 with fixes, and nothing new: STEP and BREP reading, sweeps along long paths, shells whose opening came

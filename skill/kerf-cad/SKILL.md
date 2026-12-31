@@ -7,19 +7,19 @@ description: Build CAD models in C# with Kerf.Modeling, the .NET port of build12
 
 Kerf.Modeling is build123d's API in C# (.NET 10), over Kerf's kernel, a managed port of Open CASCADE 8.0.1. Same
 objects and operations as build123d, .NET names, algebra mode only. Packages are on nuget.org (`Kerf.Modeling`,
-0.13.1).
+0.14.0).
 
 **Read the user guide before writing anything beyond a few lines:** [references/guide.md](references/guide.md). For
 any build123d name you need, look in [references/name-map.md](references/name-map.md). Read them; don't guess names.
 What an error or warning code means: [references/diagnostics.md](references/diagnostics.md). Code written for Kerf
-0.12: [references/renames-0.13.0.tsv](references/renames-0.13.0.tsv) lists every name 0.13.0 renamed or removed, old to new.
+0.13: [references/renames-0.14.0.tsv](references/renames-0.14.0.tsv) lists every name 0.14.0 renamed or removed, old to new.
 
 ## Setup: a single file, run with `dotnet run`
 
 Work in a folder of your own. Write `model.cs`:
 
 ```csharp
-#:package Kerf.Modeling@0.13.1
+#:package Kerf.Modeling@0.14.0
 #:property PublishAot=false
 using Kerf;
 using Kerf.Geometry;
@@ -93,9 +93,21 @@ The kernel's own makers (`Wire.FromEdges`, `Edge.Line`, `Face.FromSurface`, `Sha
    `measurement.accuracy-unconfirmed`, naming the face (rare). Treat it like a failed `Result`, not as a bug to work
    round.
 
+## Extrusions, ribs, holes and fillets beyond the plain ones
+
+All are in `Operations`, return a `Result`, and have an example in the guide:
+
+- `Extrude(profile, amount, new ModelExtrudeOptions { SecondAmount = …, SecondTaper = …, StartOffset = …, Thin = ThinWall.Centered(2) })`: two sides, and a
+  thin wall along open curves. `Extrude(profile, Until.Next, target)` stops at a face; `ExtendTarget = true` where the face is smaller than the profile.
+- `Revolve(profile, axis, angle, new ModelRevolveOptions { SecondAngle = … })`, and up to a face with `Until.Next`.
+- `Rib(part, line, direction, thickness)`, `Web(part, lines, direction, thickness)`, `Pipe(path, radius, wall)` (the part is `.Value.Shape`).
+- `CutHole(part, at, radius, depth, new ModelHoleOptions { DrillPoint = ModelHoleOptions.UsualDrillPoint })`; `FarSide = true` puts a head on the far side.
+- `CurvePlacements.ByCount(path, 6)` and `BySpacing(path, 12.5)` give placements along a curve, for a pattern in one Boolean.
+- `Fillet(part, edges, RadiusLaw.Linear(1, 3))` varies the radius (`using Kerf.Fillets;`), and `Fillet(part, [new EdgeFillet(a, 1), new EdgeFillet(b, 2)])` gives each edge its own.
+
 ## Surfaces and curves between parts
 
-New in 0.13.0; read the guide's section 3 before using one. Each has a `Make` returning a `Result`, and a `Report` with
+Read the guide's section 3 before using one. Each has a `Make` returning a `Result`, and a `Report` with
 how close it came.
 
 ```csharp
@@ -138,7 +150,7 @@ splines read so; `Verify()` can raise an import or such a sketch, but an operati
 ## Constrained sketches
 
 For a sketch drawn roughly and solved from constraints and dimensions (horizontal, tangent, a length of 40, ...), add
-`#:package Kerf.Sketching@0.13.1` and build a `ConstrainedSketch(Frame3D.XY)`; `Solve()` returns a
+`#:package Kerf.Sketching@0.14.0` and build a `ConstrainedSketch(Frame3D.XY)`; `Solve()` returns a
 `Result<SketchSolution>` whose `Edges()` feed `FillOutline` or `FindRegions`
 (`FillOutline(solution.Edges().Select(e => (Shape)e.Edge))`), and which reports the degrees of freedom, what's free,
 and conflicting or redundant constraints by name. Lines, circles, arcs, ellipses and splines; `Project(id, edge)`
@@ -238,17 +250,20 @@ value is its opacity: `new Color(0.2, 0.5, 0.9, 0.35)` draws a see-through part,
 - Read the error's message first: Kerf's failures name the cause (for a fillet, the largest radius that fits).
 - Kerf doesn't report success for a result it knows is wrong; a failure is often the honest answer. Change the input
   (a smaller radius, fewer edges at once, a different order of operations) rather than retrying the same call.
-- **Known to be wrong with no warning in 0.13.1.** Check these by volume, by a section or by looking:
-  - `Thicken`, `Hollow` and `Offset` where two walls grow into a gap too narrow for both: they can pass through each other.
-  - A fillet or chamfer beside a small boss or pin can remove it: add the pin after the fillet.
-  - A sweep round a hairpin bend, and a `Patch` across a loop that turns back on itself, can pass through themselves.
+- **Known to be wrong with no warning in 0.14.0.** Check these by volume, by a section or by looking:
+  - `Thicken`, `Hollow` and `Offset` where two walls grow into a gap too narrow for both: most are refused, but a shallow crossing can be missed.
+  - A tube or ball shell moved inwards by just over half its wall comes back as a thin solid, where nothing should be left.
+  - A chamfer whose edge ends in a nook, a wall on each side, or at a leaning or overhanging post can run on past the wall.
+  - Several parts joined in one call can lose part of one: join them one at a time, and count the solids.
+  - A cut through a spline face can miss a crossing a few millimetres wide that touches none of the face's edges.
   - An `Offset` of a sketch inwards can lose a piece inside a C-shaped cut; with `JoinKind.Intersection` it can be wrong
     where two arcs meet: use `JoinKind.Arc`.
   - `Project` of a face that crosses the workplane keeps only the part on one side.
   - STEP files from other systems can be read wrong where a closed surface (a stretched sphere, a turned part) has no
     seam edge. In an assembly, `Distance` can report a clash that isn't there for a few imported solids.
-  - A mesh can stray past its deflection beside a sharp crease in a curved face, and on the inner wall of a hollowed loft.
-  - A curved round wire joined to or cut from a ring it crosses can be left as if they didn't touch: count the solids.
+- **Some moves and drafts of faces beside several pockets, ribs or notches are refused.** Move or draft the plain part first, and cut the pockets after.
+- **Read the warnings on a fillet or chamfer:** `fillet.past-edge-end`, `fillet.past-arc-end` and `fillet.corner-patched` mean the shape may not be what was meant.
+  `fillet.reaches-feature` is a refusal: a pin or boss stands in the way, so take a smaller size or add it afterwards.
 - Hulls of points: `new ConvexPolyhedron(points)` throws when the points have no volume (all coplanar, say);
   `ConvexPolyhedron.Make(points)` returns a `Result` instead.
 - Check imported shapes with `IsValid`. `Importers.ImportStep(path)` returns a `Result<ModelShape>`.
