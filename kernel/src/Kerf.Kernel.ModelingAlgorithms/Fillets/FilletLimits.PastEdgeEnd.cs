@@ -341,16 +341,19 @@ internal static partial class FilletLimits
         var found = new List<(Vertex End, Face Wall)>();
         foreach (Vertex end in edge.AllVertices())
         {
-            List<Face>[] ways = [.. beside.Select(f => From(f, end)).OfType<List<Face>>()];
-            if (ways.Length == 2)
+            // On one of the two the border may go off the other way, as up the side of a post that stands on the other and is flush with this one: there what stands on the
+            // other ends every line. Not on both
+            (List<Face> Walls, bool Into)[] ways = [.. beside.Select(f => From(f, end)).OfType<(List<Face>, bool)>()];
+            if (ways.Length == 2 && ways.Any(static w => w.Into))
             {
-                found.AddRange(ways.SelectMany(static w => w).Select(w => (end, w)));
+                found.AddRange(ways.SelectMany(static w => w.Walls).Select(w => (end, w)));
             }
         }
         return found;
 
-        // Those along one plane's border from an end of the edge, null if it isn't out of reach before it comes back or runs beside the edge
-        List<Face>? From(Face floor, Vertex end)
+        // Those along one plane's border from an end of the edge, and whether it goes into the face, on the edge's side of it; null if it isn't out of reach before it comes
+        // back or runs beside the edge
+        (List<Face> Walls, bool Into)? From(Face floor, Vertex end)
         {
             double reach = reaching(floor);
             Vector3D inward = new Vector3D(neighbours.Normal(floor)!.Value).Cross(neighbours.Oriented(floor, edge).Orientation == Orientation.Reversed ? along.Reversed() : along);
@@ -369,14 +372,14 @@ internal static partial class FilletLimits
                 for (int i = 1; i <= places; i++)
                 {
                     Point3D here = curve.Value(first + (length * (forward ? i : places - i) / places));
-                    double depth = new Vector3D(from, here).Dot(inward);
+                    double into = new Vector3D(from, here).Dot(inward), depth = Math.Abs(into);
                     if (depth - before <= least * here.DistanceTo(previous))
                     {
                         return null;
                     }
                     if (depth >= reach - Tolerance)
                     {
-                        return walls;
+                        return (walls, into > 0);
                     }
                     (before, previous) = (depth, here);
                 }
