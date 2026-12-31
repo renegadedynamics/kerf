@@ -353,6 +353,7 @@ internal static partial class FilletLimits
         List<Face>? From(Face floor, Vertex end)
         {
             double reach = reaching(floor);
+            Vector3D inward = new Vector3D(neighbours.Normal(floor)!.Value).Cross(neighbours.Oriented(floor, edge).Orientation == Orientation.Reversed ? along.Reversed() : along);
             var walls = new List<Face>();
             var passed = new HashSet<Shape>(ShapeHasher.Instance) { edge };
             Point3D from = Tool.Pnt(end);
@@ -368,7 +369,7 @@ internal static partial class FilletLimits
                 for (int i = 1; i <= places; i++)
                 {
                     Point3D here = curve.Value(first + (length * (forward ? i : places - i) / places));
-                    double depth = new Vector3D(from, here).Cross(along).Magnitude;
+                    double depth = new Vector3D(from, here).Dot(inward);
                     if (depth - before <= least * here.DistanceTo(previous))
                     {
                         return null;
@@ -392,10 +393,14 @@ internal static partial class FilletLimits
 
     // Whether a chamfer with corners past the wall its edge ends at ends there at the next sides of what the wall belongs to, a wall narrower than the
     // chamfer is wide, or at the face's own end beyond them: its contact runs over the face the wall stands on all the way, not under what stands there, and
-    // every corner is on one of those
+    // every corner is on one of those. For a straight edge: at an arc's end the chamfer can run on through what stands there with its corners on those planes too
     private static bool EndsAtNextSide(MakeChamfer chamfer, Neighbours neighbours, FilletBuilderBase.WalledEnd end, Point3D[] past, Func<Point3D, bool> here)
     {
         const int even = 32, closing = 12;
+        if (new EdgeCurveAdaptor(end.Edge).GetType() != CurveKind.Line)
+        {
+            return false;
+        }
         foreach (Face floor in neighbours.Faces(end.Edge))
         {
             List<(Edge Foot, Face Wall)> round = RoundFrom(neighbours, end.Edge, end.End, floor);
