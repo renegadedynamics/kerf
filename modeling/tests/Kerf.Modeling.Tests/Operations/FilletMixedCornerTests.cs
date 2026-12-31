@@ -242,7 +242,8 @@ public class FilletMixedCornerTests
         new Polygon([new(10, 10, 20), new(20, 10, 20), new(20, 20, 20), new(10, 20, 20)])]).Value.Part;
 
     // Blocks whose front and back lean, with a lug over the front's top edge or another such block a little higher on top. ChFi3d's chamfer of the outside edge runs on past its end into what
-    // stands there, and the region stops it (kernel decision 89606): in the first step too, and so without a warning (95105). With the run-on they took 0.006 to 4.28 more
+    // stands there, and the region stops it (kernel decision 89606): in the first step too, and so without a warning (95105). With the run-on they took 0.006 to 4.28 more.
+    // At the back the block on top reaches less far down than the chamfer, which stops in the plane of its side, carried on below it, and says so (kernel decision 87808)
     [Theory]
     [InlineData(0.2, 0.2, "top", 1, 1.354957)]
     [InlineData(0.2, 0.2, "top", 2, 2.606627)]
@@ -274,7 +275,7 @@ public class FilletMixedCornerTests
         };
         Result<Part> made = Chamfer(part, picked, size);
         Assert.Equal(change, Change(part, made), 1e-5);
-        Assert.DoesNotContain(made.Diagnostics, static d => d.Severity == Severity.Warning);
+        Assert.Equal(where == "top, at the back" ? ["fillet.past-edge-end"] : [], made.Diagnostics.Where(static d => d.Severity == Severity.Warning).Select(static d => d.Code.ToString()));
         Edge inside = picked[1];
         Part first = Chamfer(part, [.. picked.Where(e => e != inside)], size).Value;
         Edge left = first.Edges().Single(e => new[] { 0.1, 0.5, 0.9 }.All(t => inside.DistanceTo(e.PositionAt(t)) < 1e-6));

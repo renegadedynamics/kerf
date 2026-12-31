@@ -82,6 +82,10 @@ internal static partial class FilletLimits
 
         // The walls edges end at, facing the edge, and whose edges those are: a chamfer ended by one has that wall carried on beside it
         public required List<(HalfSpace Plane, int[] Bevels)> Walls { get; init; }
+
+        // Ends at a wall that stops short of the chamfer's far side, where nothing else stands in its way: the wall's plane carried on ends it there. Not a wall square to the edge,
+        // whose plane is where the edge ends (87808)
+        public List<(Edge Edge, Vertex End, Face Wall, double Most)> CarriedOn { get; } = [];
     }
 
     /// <summary>The chamfer cut as its region, where the edges are convex and straight between planes, each end a corner of three planar
@@ -107,6 +111,7 @@ internal static partial class FilletLimits
         }
         var became = new Dictionary<Shape, Shape>(ShapeHasher.Instance);
         var history = new History();
+        var warnings = new List<Diagnostic>();
         foreach (Solid solid in solids)
         {
             var edges = new HashSet<Shape>(solid.AllEdges().Select(static e => (Shape)e), ShapeHasher.Instance);
@@ -120,6 +125,7 @@ internal static partial class FilletLimits
                 return null;
             }
             became[solid] = made.Shape();
+            warnings.AddRange(made.Warnings.IsDefault ? [] : made.Warnings);
             history.Merge(made.History, keepsMakers: true);
         }
         if (became.Count == 0)
@@ -127,7 +133,7 @@ internal static partial class FilletLimits
             return null;
         }
         Shape whole = Rebuilt(shape, became);
-        return new EngineOutcome(true, () => whole, history);
+        return new EngineOutcome(true, () => whole, history, Warnings: [.. warnings]);
     }
 
     // A compound, or a composite solid, with some of its solids others
@@ -171,12 +177,26 @@ internal static partial class FilletLimits
             {
                 return null;
             }
+            if (region.CarriedOn.Count > 0)
+            {
+                made = made with
+                {
+                    Warnings = [.. region.CarriedOn.Select(c => Diagnostic.Warning(FilletDiagnostics.PastEdgeEnd,
+                        $"The chamfer is wider than the wall its edge ends at, at {At(Tool.Pnt(c.End))}: beyond the wall it stops in the wall's plane, carried on. "
+                        + $"To end at what stands there it can take up to {c.Most:G4} of the face that stands on.")
+                        .WithShapes(Given(c.Edge), Given(c.Wall)))],
+                };
+            }
             if (flat is { } first)
             {
                 first.History.Merge(made.History, keepsMakers: true);
                 return made with { History = first.History };
             }
             return made;
+
+            // As the shape given has it, not as its flat splines were read
+            Shape Given(Shape part) => flat is { } with && shape.AllFaces().Select(static f => (Shape)f).Concat(shape.AllEdges().Select(static e => (Shape)e)).Where(s => with.Of(s).IsSame(part)).ToArray() is [var own, ..]
+                ? own : part;
         });
 
     /// <summary>What a chamfer comes to where its region doesn't build it, and null where the region isn't asked for. It's asked for where the chamfer was
@@ -586,6 +606,25 @@ internal static partial class FilletLimits
                 if (wall)
                 {
                     region.Walls.Add((other[0], [here[0]]));
+
+                    // A wall narrower than the chamfer is wide: on to the next side of what stands there, or to the face's own end beyond, isn't built here
+                    // (87808). Asked of each face: a wall that ends the chamfer's line on one may be passed on the other
+                    Bevel bevel = bevels[here[0]];
+                    double? most = null;
+                    bool square = Math.Abs(sine[0]) >= 1 - 1e-9; // square to the edge, its plane is where the edge ends
+                    for (int side = 0; side < 2; side++)
+                    {
+                        (int? reached, double passes) = SideReached(neighbours, bevel.Corner.Edge, vertex, bevel.Of(side).Face, Beyond(bevel, side), Tolerance, square);
+                        if (reached > 0)
+                        {
+                            return null;
+                        }
+                        most = reached is null ? Math.Min(most ?? double.PositiveInfinity, bevel.On(side) - passes) : most;
+                    }
+                    if (!square && most is { } fits)
+                    {
+                        region.CarriedOn.Add((bevel.Corner.Edge, vertex, faces.First(f => !f.IsSame(bevel.Corner.One.Face) && !f.IsSame(bevel.Corner.Two.Face)), fits));
+                    }
                 }
                 continue;
             }
@@ -658,6 +697,26 @@ internal static partial class FilletLimits
                                             Turned(bevels[i].Plane), .. ends[i]], [i], shared[i]));
         }
         return region;
+    }
+
+    // How far a point on a face beside a chamfer is past its contact there, from the edge
+    private static Func<Point3D, double> Beyond(Bevel bevel, int side)
+    {
+        Point3D contact = bevel.ContactAt(side, 0);
+        Vector3D inward = new(bevel.Of(side).Inward);
+        if (bevel.Cut.Rim is not { } rim)
+        {
+            return p => new Vector3D(contact, p).Dot(inward);
+        }
+        Vector3D axis = new(rim.Axis.Direction), start = new(rim.Origin, bevel.Corner.Start);
+        return p =>
+        {
+            // Turned about the arc's axis into the section through its start
+            Vector3D from = new(rim.Origin, p);
+            double height = from.Dot(axis);
+            Point3D turned = rim.Origin.Translated((axis * height) + (start * ((from - (axis * height)).Magnitude / start.Magnitude)));
+            return new Vector3D(contact, turned).Dot(inward);
+        };
     }
 
     // The unit direction an edge leaves one of its ends by
