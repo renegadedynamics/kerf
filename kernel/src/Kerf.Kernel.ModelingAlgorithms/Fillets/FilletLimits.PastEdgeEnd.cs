@@ -325,12 +325,85 @@ internal static partial class FilletLimits
         }
     }
 
+    // The faces at the ends of a straight edge between two planes that a blend reaching so far from it on each ends at one after another: on both planes the border goes
+    // further and further in from the edge until it is out of the blend's reach, so that each line of the blend along the edge meets one of them only (87808)
+    private static IEnumerable<(Vertex End, Face Wall)> EndingInTurn(Neighbours neighbours, Edge edge, Func<Face, double> reaching)
+    {
+        const int places = 32;
+        const double least = 1e-6;
+        var line = new EdgeCurveAdaptor(edge);
+        Face[] beside = [.. neighbours.Faces(edge)];
+        if (beside.Length != 2 || line.GetType() != CurveKind.Line || beside.Any(f => neighbours.Normal(f) is null))
+        {
+            return [];
+        }
+        Vector3D along = new(line.Line().Direction);
+        var found = new List<(Vertex End, Face Wall)>();
+        foreach (Vertex end in edge.AllVertices())
+        {
+            // On one of the two the border may go off the other way, as up the side of a post that stands on the other and is flush with this one: there what stands on the
+            // other ends every line. Not on both
+            (List<Face> Walls, bool Into)[] ways = [.. beside.Select(f => From(f, end)).OfType<(List<Face>, bool)>()];
+            if (ways.Length == 2 && ways.Any(static w => w.Into))
+            {
+                found.AddRange(ways.SelectMany(static w => w.Walls).Select(w => (end, w)));
+            }
+        }
+        return found;
+
+        // Those along one plane's border from an end of the edge, and whether it goes into the face, on the edge's side of it; null if it isn't out of reach before it comes
+        // back or runs beside the edge
+        (List<Face> Walls, bool Into)? From(Face floor, Vertex end)
+        {
+            double reach = reaching(floor);
+            Vector3D inward = new Vector3D(neighbours.Normal(floor)!.Value).Cross(neighbours.Oriented(floor, edge).Orientation == Orientation.Reversed ? along.Reversed() : along);
+            var walls = new List<Face>();
+            var passed = new HashSet<Shape>(ShapeHasher.Instance) { edge };
+            Point3D from = Tool.Pnt(end);
+            (Edge last, Vertex at, double before) = (edge, end, 0);
+            while (neighbours.Edges(floor).Where(e => !e.IsSame(last) && !Tool.Degenerated(e) && e.AllVertices().Any(v => v.IsSame(at))).ToArray() is [var next]
+                && passed.Add(next) && neighbours.Faces(next).Where(f => !f.IsSame(floor)).ToArray() is [var wall])
+            {
+                walls.Add(wall);
+                var curve = new EdgeCurveAdaptor(next);
+                double first = curve.FirstParameter(), length = curve.LastParameter() - first;
+                bool forward = curve.Value(first).DistanceTo(Tool.Pnt(at)) <= curve.Value(first + length).DistanceTo(Tool.Pnt(at));
+                Point3D previous = curve.Value(forward ? first : first + length);
+                for (int i = 1; i <= places; i++)
+                {
+                    Point3D here = curve.Value(first + (length * (forward ? i : places - i) / places));
+                    double into = new Vector3D(from, here).Dot(inward), depth = Math.Abs(into);
+                    if (depth - before <= least * here.DistanceTo(previous))
+                    {
+                        return null;
+                    }
+                    if (depth >= reach - Tolerance)
+                    {
+                        return (walls, into > 0);
+                    }
+                    (before, previous) = (depth, here);
+                }
+                Vertex[] others = [.. next.AllVertices().Where(v => !v.IsSame(at))];
+                if (others.Length != 1)
+                {
+                    return null;
+                }
+                (last, at) = (next, others[0]);
+            }
+            return null;
+        }
+    }
+
     // Whether a chamfer with corners past the wall its edge ends at ends there at the next sides of what the wall belongs to, a wall narrower than the
     // chamfer is wide, or at the face's own end beyond them: its contact runs over the face the wall stands on all the way, not under what stands there, and
-    // every corner is on one of those
+    // every corner is on one of those. For a straight edge: at an arc's end the chamfer can run on through what stands there with its corners on those planes too
     private static bool EndsAtNextSide(MakeChamfer chamfer, Neighbours neighbours, FilletBuilderBase.WalledEnd end, Point3D[] past, Func<Point3D, bool> here)
     {
         const int even = 32, closing = 12;
+        if (new EdgeCurveAdaptor(end.Edge).GetType() != CurveKind.Line)
+        {
+            return false;
+        }
         foreach (Face floor in neighbours.Faces(end.Edge))
         {
             List<(Edge Foot, Face Wall)> round = RoundFrom(neighbours, end.Edge, end.End, floor);
