@@ -70,6 +70,9 @@ built against 0.13.1 fails until it is), or behave differently:
 - Slower: `Loft`, up to 1.4 times; corners of three rounds or more, up to 4; hollows with walls of 99 % or more of a bend's radius, 2 to 4; the mesh of a hollowed loft,
   about 2; refusing a chamfer that is too large, 1 to 3 s and at worst minutes; joining a swept handle to a hollowed cup, 1.9 s to 4.2 s; drafting a face past
   100 pockets, 0.16 s to 0.5 s. The checks of every result add about 2 %.
+- Against earlier releases on one quiet machine: small chamfers take 1.6 to 1.9 times 0.13.1's time (2 to 7 ms more each), and three whole parts 5 to 14 % more.
+  Bento's eleven models take 10 % longer to recalculate than in 0.13.0 and 26 % longer the first time in a process, as more code is compiled then; `ShapeFixer`
+  takes 43 % less.
 
 ### Right in 0.13.1, and refused now
 
