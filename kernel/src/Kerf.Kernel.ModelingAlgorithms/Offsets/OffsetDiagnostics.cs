@@ -138,7 +138,8 @@ public static class OffsetDiagnostics
     /// may fold over itself (decision 87501). From <c>OffsetFaces</c> and <c>Draft</c>, that a narrow part of a face moved outwards lies beside a
     /// face that is neither flat nor round, so whether a piece of what it adds was cut off couldn't be told (decision 88309).
     /// Also that the result may have small gaps filled in that should be open, as the search for them couldn't
-    /// decide or ran out of the work it is limited to (decision 89303); without it, a gap filled in can still have been missed.
+    /// decide, with the values <c>x</c>, <c>y</c>, <c>z</c> and <c>depth</c> where it was one point, or ran out of the work it is limited to (decision
+    /// 89303); without it, a gap filled in can still have been missed.
     /// </summary>
     public static DiagnosticCode Unverified { get; } = new("offset.unverified");
 
@@ -236,7 +237,12 @@ public static class OffsetDiagnostics
     /// <summary>An error: the offset's shell isn't closed: <c>offset.non-closed-shell</c>.</summary>
     public static DiagnosticCode NonClosedShell { get; } = new("offset.non-closed-shell");
 
-    /// <summary>An error: the shell's faces aren't connected: <c>offset.not-connected-shell</c>.</summary>
+    /// <summary>
+    /// The faces a hollow keeps fall into groups that share no edge with each other: <c>offset.not-connected-shell</c>. A warning, every time, where the wall is made as
+    /// several solids (a block open round its pocket is its walls and, apart from them, the pocket's lining), with the number of them as its value <c>solids</c>
+    /// (decision 89307). An error where it couldn't be made so: it is outwards, the walls touch, or a piece is left that is no wall. <c>Hollow</c> of a solid gives one solid, so
+    /// there it is always an error; <c>ThickSolid</c> gives them all.
+    /// </summary>
     public static DiagnosticCode NotConnectedShell { get; } = new("offset.not-connected-shell");
 
     /// <summary>An error: the offset in the plane couldn't be built: the shape may not be planar, or the distance too large: <c>offset.not-planar</c>.</summary>

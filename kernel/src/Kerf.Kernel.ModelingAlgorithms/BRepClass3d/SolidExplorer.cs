@@ -59,7 +59,7 @@ internal class SolidExplorer
     // Kerf (Swarf's request 43): each B-spline or Bézier face's patches, made when a ray first needs them; see Patches
     private Dictionary<Shape, SplinePatches?>? _patches;
     // Kerf (decision 78002): see OtherFaces
-    private List<(Face Face, SweptProof? Proof)>? _otherFaces;
+    private List<(Face Face, ILineProof? Proof)>? _otherFaces;
     // Kerf (decision 78003): the loosest tolerance of an edge or a vertex, or -1 not yet asked
     private double _loosest = -1;
     private Dictionary<Shape, bool>? _reachesPast;
@@ -709,7 +709,7 @@ internal class SolidExplorer
                         {
                             // Kerf: the first kept, for the next point (ForANewPoint)
                             (_restricted ??= new(ShapeHasher.Instance)).TryAdd(face, restricted);
-                            var ptr = new CurveSurfaceIntersector(face, global::Kerf.Engine.Foundation.Precision.Confusion(), restr, false);
+                            var ptr = new CurveSurfaceIntersector(face, global::Kerf.Engine.Foundation.Precision.Confusion(), restr, false).MindingGaps();
                             PutIntersector(face, ptr);
                         }
                     }
@@ -1298,7 +1298,7 @@ internal class SolidExplorer
     /// (<see cref="FaceIntersectors"/>, decision 3028), which must make the same.
     /// </summary>
     internal static CurveSurfaceIntersector NewIntersector(in Face face) =>
-        new(face, global::Kerf.Engine.Foundation.Precision.Confusion(), true, false);
+        new CurveSurfaceIntersector(face, global::Kerf.Engine.Foundation.Precision.Confusion(), true, false).MindingGaps();
 
     private void PutIntersector(in Shape face, CurveSurfaceIntersector? intersector)
     {
@@ -1386,17 +1386,17 @@ internal class SolidExplorer
 
     /// <summary>
     /// Kerf (decision 78002): the faces, in the walk's order, whose surface is neither elementary, so met in closed form, nor
-    /// a B-spline or Bézier surface, which <see cref="RayProof"/> searches: each with its proof along its swept curve, or
-    /// null where nothing proves its crossings (an offset surface). Made when first asked, and kept.
+    /// a B-spline or Bézier surface, which <see cref="RayProof"/> searches: each with its proof along its swept curve or by the patches it is offset from, or
+    /// null where nothing proves its crossings. Made when first asked, and kept.
     /// </summary>
-    internal List<(Face Face, SweptProof? Proof)> OtherFaces()
+    internal List<(Face Face, ILineProof? Proof)> OtherFaces()
     {
         if (_otherFaces is { } known)
         {
             return known;
         }
 
-        var others = new List<(Face, SweptProof?)>();
+        var others = new List<(Face, ILineProof?)>();
         for (InitShell(); MoreShell(); NextShell())
         {
             for (InitFace(); MoreFace(); NextFace())
@@ -1408,10 +1408,10 @@ internal class SolidExplorer
                     continue;
                 }
 
-                SweptProof? proof;
+                ILineProof? proof;
                 try
                 {
-                    proof = SweptProof.Of(face);
+                    proof = SweptProof.Of(face) ?? (ILineProof?)OffsetProof.Of(face);
                 }
                 catch (FailureException)
                 {

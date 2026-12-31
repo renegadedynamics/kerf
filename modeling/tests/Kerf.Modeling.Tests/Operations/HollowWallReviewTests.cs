@@ -163,4 +163,34 @@ public class HollowWallReviewTests
         if (made.IsSuccess)
             Assert.Equal(10872.7441, made.Value.Volume, 0.1);
     }
+
+    // Two plates 16 high crossing at 45 degrees, 6 and 4.5 thick. A wall of 3.5 leaves two rooms 9 high where they cross, 0.584 in
+    // plan each (by a grid of points, 0.004 apart) and up to 1.09 of the wall deep: 10.52 together. Opening two sides of one arm, too thin for a
+    // room, changes nothing; but it filled one room in, 2875.80, with nothing said. Closed, integration 7822a3388 filled it in too
+    [Theory]
+    [InlineData(3.4, false)]
+    [InlineData(3.4, true)]
+    [InlineData(3.5, false)]
+    [InlineData(3.5, true)]
+    public void Both_rooms_where_two_plates_cross_are_kept_or_refused(double t, bool open)
+    {
+        var part = Block(-10.5, -3, 0, 10.5, 3, 16) + Placement.Translation(0.5, 0, 0) * Placement.Rotation(z: Angle.FromDegrees(45)) * Block(-10.25, -2.25, 0, 10.25, 2.25, 16);
+        var arm = part.Faces().Where(f => f.Center() is var c && f.GeometryKind == GeometryKind.Plane && Math.Abs(f.NormalAt().Z) < 0.1
+            && ((c.X < -6 && c.Y < -7) || (f.NormalAt().X < -0.5 && c.Y is < -3.5 and > -5))).ToArray();
+        Assert.Equal(2, arm.Length);
+        var made = Made(part, -t, JoinKind.Arc, open ? arm : []);
+        if (made.IsSuccess)
+            Assert.Equal(t == 3.4 ? 18.71 : 10.53, part.Volume - made.Value.Volume, 0.1);
+    }
+
+    // A rod with a square hole 7 wide through it, turned to stand on its edge: mitred, a wall of 4.7 leaves four rooms alike, above and
+    // below the hole on either side. By hand, over y from the hole's wall to the round one's: 225.4954 together. Two were filled in, with nothing said
+    [Fact]
+    public void All_four_rooms_about_a_square_hole_through_a_rod_are_kept_or_refused()
+    {
+        var part = Placement.Translation(0, 0, 14) * new Cylinder(11, 28) - Placement.Translation(0, 0, 14) * Placement.Rotation(x: Angle.FromDegrees(45)) * Block(-30, -3.5, -3.5, 30, 3.5, 3.5);
+        var made = Made(part, -4.7, JoinKind.Intersection);
+        if (made.IsSuccess)
+            Assert.Equal(225.4954, part.Volume - made.Value.Volume, 0.05);
+    }
 }

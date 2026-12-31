@@ -10,3 +10,11 @@
 - **Upgrade note: chamfers whose edge ends at a wall can come out smaller** (a slab with cut corners under an upright:
   32607.95 before, 32608.370 now). Chamfers that don't end at a wall are the same, and some that were refused now build.
   Fillets are not changed.
+- **Fixed: a small chamfer at a round boss's foot could run on past the foot's end, along a step that begins there, with
+  no warning** (decision 87804). It now ends at the boss's end where the boss is flush with the bar's, and warns
+  (`fillet.past-edge-end`) where it can't be ended there. The same edge in a pocket of that shape, cut past its end
+  at every size, warns too. The same check, and so the same warning, holds for fillets.
+- **Fixed: a chamfer or fillet at the foot of a boss that stands on a floor and hangs over its end could run on past the
+  foot's end over a step, with no warning**, where the boss's underside is level with the floor (decision 87806). It warns now.
+- **Fixed: a fillet at the foot of a boss flush with a bar's end, by a step that begins there, ran on over the step**, with a
+  warning (decision 87809); 0.13.1 was right. It ends where the boss does again. A chamfer of such a foot is made faster too.

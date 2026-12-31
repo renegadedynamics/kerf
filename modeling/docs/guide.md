@@ -2173,8 +2173,9 @@ double most = hex.FindMaximumChamferDistance(hex.Edges().GroupBy(Axis3D.ZAxis).L
 Where two cylinders meet and turn tangent, as in a tee of equal cylinders, the fillet narrows to nothing at
 those points; Kerf builds it where OCCT's fails, and checks it by rolling the ball over it. A shell is `Offset` with `Openings`, negative to go inwards. 2D offsets of sketches and curves are `Offset`
 too, with `Join` (`JoinKind.Arc`, `JoinKind.Intersection`) and `Side` in `ModelOffsetOptions`.
-With `JoinKind.Intersection` a side runs on to the corner as itself if it is a line or an arc, and along its tangent, by a
-straight edge, if it is any other curve. An outline is offset whole or not at all: one that would have a gap between two of its
+With `JoinKind.Intersection` a side of a sketch runs on to the corner as itself if it is a line or an arc, and along its
+tangent, by a straight edge, if it is any other curve. A solid's wall always runs on along its tangent, an arc's too (decision
+2893). An outline is offset whole or not at all: one that would have a gap between two of its
 sides, or lack a side it should have, is refused, `offset.incomplete`, saying where.
 
 **Some faces moved.** `OffsetFaces(part, faces, distance)`, or `part.OffsetFaces(faces, distance)`, moves only the faces
@@ -2394,14 +2395,33 @@ lies off them fails with `kerf.invalid-result`, saying how far and where (kernel
 centres 1.5 radii apart, hollowed by 4.9 with mitred joins came back as 148,136.25 where 141,290.22 is right. A tolerance that
 large on an edge that does lie on its faces is no fault, and only warns (`kerf.tolerance-grown`).
 
-**A room filled in.** The kernel's offset can also lose a whole room, or part of one, and hand back a valid solid with it filled in. So a
-result is searched for a point that is further than the thickness from every face kept, by the rule of its joins, and yet is
-filled in; one is enough to refuse it, with `offset.face-left-out` saying where, unless another way of making it, tried as after any failure, gives a right one. The search is made where the offset threw a piece
-away, where the result was repaired, and where two faces that aren't neighbors lie within twice the thickness of each other.
-Where it can't decide, or runs out of the work it is limited to, the result is given with the warning `offset.unverified`, which says why. A
-room so small or narrow that none of the search's points leads to it can still be missed, and so can one filled in just beneath a flat opening
-with rounded edges, between the opening and the wall's thickness below it. So where a part has several small rooms, or such an opening, compare the volume
-with the one you expect, or cut a section.
+**A room filled in.** The kernel's offset can also lose a whole room, and hand back a valid solid without it: a rod of
+radius 11 with a square hole across it, closed, came back with two of its four rooms. So a result is searched for a point that
+is further than the thickness from every face kept, and yet is filled in; one is enough to refuse it (`offset.face-left-out`,
+saying where), unless another way of making it, tried as after any failure, gives a right one. The search is made where the offset threw a piece away, where the result was repaired or made another way,
+and where two faces that aren't neighbors lie within a little more than twice the thickness of each other.
+
+Where the search can't tell, the result comes with the warning `offset.unverified`: Kerf couldn't check whether a small gap was filled in. The warning says why
+(the search ran out of the work it is allowed, or a face that may itself be a little out lies beside the point) and, where it is known, the
+place and the depth. Look at that place in a section before you rely on the part. What the search can still miss, with nothing said:
+
+- a room less than a hundred-thousandth of the thickness deep;
+- a room up to a thousandth of it deep, with a face right beside it that is itself out of its place;
+- a room so narrow that none of the search's points leads to it;
+- a room filled in just beneath a flat opening with rounded edges, between the opening and the thickness below it.
+
+So where a part has several small rooms, or such an opening, compare the volume with the one you expect, or cut a section.
+
+**An opening with a face across from it.** A face you open stays open, even where a face kept lies across from it nearer than the
+thickness, as the other side of a narrow slot does, or the roof over an undercut pocket's floor. Behind the opening's plane that face has no wall, and
+the room comes up to the opening. A block 34 × 33.5 × 18.5 has a round hole 5 across that widens to 13 at its foot, 2 high. Hollowed by 5 with
+round joins and the hole's floor open, its wall is 16,151.05. If the roof of the wide part had a wall behind the floor as well,
+the opening would be shut and the wall would be 17,064.91.
+
+**A hollow in several solids.** Open the face round a blind pocket and nothing joins the pocket's lining to the walls: a block 60 × 40 × 30
+with a pocket 24 × 16, 16 deep, hollowed by 3 with its top open, is its walls (22,428) and a cup (6,396) hanging clear of them. Both are in the
+result, with the warning `offset.not-connected-shell`, whose value `solids` is their number. Make the pocket deeper, or bore from its
+floor to the bottom, and the cup is joined to the floor again. Solids that would only touch are refused, and so is a wall outwards that would be several solids.
 
 What gets lost is often a small room of its own, cut off from the rest where a hole's wall all but reaches a corner. With `JoinKind.Intersection`
 the same hollow with `JoinKind.Arc` may keep it. Where a corner's round is exactly as large as the wall is thick and a hole cuts off that corner of the room,

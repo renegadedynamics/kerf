@@ -54,6 +54,9 @@
 - **`OffsetFaces` and `Draft` refuse a result in which a piece the moved faces add was left out, or a groove's wall cut into the new
   face** (decision 88309): where grooves in a side, or ring grooves round a bar or in a bore, cross in what the faces pass through, so
   that a bar or ring between them comes loose. A draft or move that leaves the part in two solids was refused before this change too.
+- **`OffsetFaces` and `Draft` refuse to leave behind what a rib or boss fills of a hole that breaks out through the side it stands on**
+  (decision 88309): the rib's side moved in part of the way across the hole would leave the rest of the filling there, closed by a wall
+  the part never had. 0.13.1 refused these too.
 - **`OffsetFaces` refuses to move a ball's side out past the flat face it stands on** (decision 88309), and keyways along a round side that
   cross in what the side adds are refused as grooves are.
 - **`OffsetFaces` and `Draft` warn with `offset.unverified` where a wall beside the moved face is neither flat nor round** and a narrow strip
@@ -71,3 +74,4 @@
   come out beyond it.
 - **Both refuse a side moved in behind a round bar along it** where another face cuts the bar's side off before it comes round to the wall
   (decision 88309): a foot of what the face passes would stay under the bar.
+- **A shaft with a five-sided pocket in its side is drafted wider and moved out again** (decision 88309): it was refused, where 0.13.1 makes it.
