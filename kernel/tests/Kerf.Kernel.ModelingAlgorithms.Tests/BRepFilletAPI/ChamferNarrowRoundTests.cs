@@ -137,12 +137,12 @@ public class ChamferNarrowRoundTests
 
     /// <summary>A shallow lean rounded to a steep one, by one arc small or large, and by two.</summary>
     [Theory]
-    [InlineData(20, 1.5, 0.1, 80, 0, 0, 1.5)]
-    [InlineData(20, 1.5, 1, 80, 0, 0, 1.5)]
-    [InlineData(20, 1.5, 1, 80, 0, 0, 4)]
-    [InlineData(35, 1.5, 6, 50, 0, 0, 2.5)]
-    [InlineData(15, 1.5, 0.4, 20, 2, 55, 1.5)]
-    public void A_shallow_lean_rounded_to_a_steep_one_ends_the_chamfer(double heading, double first, double radius, double turn, double radiusTwo, double turnTwo, double size)
+    [InlineData(20, 1.5, 0.1, 80, 0, 0, 1.5, false)]
+    [InlineData(20, 1.5, 1, 80, 0, 0, 1.5, false)]
+    [InlineData(20, 1.5, 1, 80, 0, 0, 4, false)]
+    [InlineData(35, 1.5, 6, 50, 0, 0, 2.5, false)]
+    [InlineData(15, 1.5, 0.4, 20, 2, 55, 1.5, true)] // said of the first face, which the edge itself ends at: 87811 leaves out the later ones only
+    public void A_shallow_lean_rounded_to_a_steep_one_ends_the_chamfer(double heading, double first, double radius, double turn, double radiusTwo, double turnTwo, double size, bool said)
     {
         (Shape body, Edge edge, Func<double, double> length) = Plate(heading, 12, radiusTwo > 0 ? [(first, 0), (radius, turn), (radiusTwo, turnTwo)] : [(first, 0), (radius, turn)]);
         Result<ShapeWithHistory<Shape>> made = body.Chamfer([edge], size);
@@ -151,7 +151,7 @@ public class ChamferNarrowRoundTests
         Assert.Equal(expected, Changed(body, made.Value.Shape), 1e-3 * expected);
 
         // Each line of the chamfer ends at one of the faces there, so none of them is past the end (decision 87811)
-        Assert.DoesNotContain(made.Diagnostics, static d => d.Code == FilletDiagnostics.PastEdgeEnd);
+        Assert.Equal(said, made.Diagnostics.Any(static d => d.Code == FilletDiagnostics.PastEdgeEnd));
     }
 
     /// <summary>A steep end rounded to a shallow taper is a wedge, too narrow for the chamfer as its sharp one is; and so is one lean rounded to another that is still shallow.</summary>
