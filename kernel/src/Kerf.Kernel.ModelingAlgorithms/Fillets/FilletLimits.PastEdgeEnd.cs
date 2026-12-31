@@ -1,5 +1,6 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
+using System.Collections.Immutable;
 using Kerf.Engine.Extrema;
 using Kerf.Engine.Fillets;
 using Kerf.Engine.Fillets.Api;
@@ -38,6 +39,72 @@ internal static partial class FilletLimits
                     .WithShapes([end.Edge, .. end.Walls]);
             }
         }
+    }
+
+    /// <summary>
+    /// The warnings on an end of a blended edge that was closed with a fitted patch which cuts into the part, or for an outside edge stands out of it
+    /// (decision 87807). What fills an inside edge lies in front of both faces beside it, and what is cut from an outside one behind them, up to the last
+    /// corner of its patch: so a corner on the wrong side of either, by more than its own tolerance and <see cref="PastWallBy"/>, is no end
+    /// of that blend. A patch that lies on a face the edge ends at does no harm however far it reaches: it has no room between it and that face, so nothing is
+    /// added or taken by it. Asks only at ends where one edge ends and a patch was made, so others pay a lookup. An edge already said to run on past its end
+    /// (<paramref name="said"/>) isn't said again.
+    /// </summary>
+    public static IEnumerable<Diagnostic> CutIn(Shape shape, Edge[] chain, Func<Shape, IEnumerable<Shape>> generated, string what, ImmutableArray<Diagnostic> said)
+    {
+        Neighbours? neighbours = null;
+        foreach (Edge edge in chain.Where(e => !Tool.Degenerated(e) && (said.IsDefault || !said.Any(d => d.Code == FilletDiagnostics.PastEdgeEnd && d.Shapes.Any(s => s.IsSame(e))))))
+        {
+            foreach (Kerf.Topology.Vertex end in edge.AllVertices())
+            {
+                Face[] patches = [.. generated(end).Where(static g => g.Type == ShapeKind.Face).Select(static g => ShapeCasts.Face(g))];
+                if (patches.Length == 0 || chain.Any(e => !e.IsSame(edge) && e.AllVertices().Any(v => v.IsSame(end))))
+                {
+                    continue;
+                }
+                neighbours ??= new Neighbours(shape);
+                int turn = Turn(neighbours, edge);
+                if (turn == 0)
+                {
+                    continue;
+                }
+                double most = 0;
+                Face into = default;
+                foreach (Face side in neighbours.Faces(edge))
+                {
+                    FaceSurfaceAdaptor surface = SurfaceOf(side);
+                    int behind = turn * (side.Orientation == Orientation.Reversed ? 1 : -1);
+                    foreach (Face patch in patches)
+                    {
+                        double by = patch.AllVertices().Max(corner => behind * SideOf(surface, Tool.Pnt(corner)) - Tool.Tolerance(corner));
+                        if (by > PastWallBy && by > most && !LiesOnAnEnd(patch, neighbours, end, edge))
+                        {
+                            (most, into) = (by, side);
+                        }
+                    }
+                }
+                if (most > 0)
+                {
+                    yield return Diagnostic.Warning(FilletDiagnostics.PastEdgeEnd,
+                        $"The {what}'s end at {At(Tool.Pnt(end))} {(turn > 0 ? "cuts into the part" : "stands out of the part")} past the edge's end: the face that closes it there goes "
+                        + $"{most:G4} {(turn > 0 ? "behind" : "out past")} a face beside the edge, so the shape is wrong at that end.")
+                        .WithShapes([edge, into, .. patches]);
+                }
+            }
+        }
+    }
+
+    // Whether a patch lies on one of the other faces at the edge's end, all over
+    private static bool LiesOnAnEnd(Face patch, Neighbours neighbours, Kerf.Topology.Vertex end, Edge edge)
+    {
+        const int steps = 8;
+        var surface = new FaceSurfaceAdaptor(patch, true);
+        double u = surface.FirstUParameter(), v = surface.FirstVParameter(), du = (surface.LastUParameter() - u) / steps, dv = (surface.LastVParameter() - v) / steps;
+        return neighbours.Faces(end).Where(f => !neighbours.Faces(edge).Any(s => s.IsSame(f))).Any(face =>
+        {
+            FaceSurfaceAdaptor ground = SurfaceOf(face);
+            return Enumerable.Range(0, (steps + 1) * (steps + 1)).All(i => surface.Value(u + i / (steps + 1) * du, v + i % (steps + 1) * dv) is var at
+                && Foot(ground, at, out _, out Point3D on, out _) && at.DistanceTo(on) <= 10 * Tolerance);
+        });
     }
 
     /// <summary>

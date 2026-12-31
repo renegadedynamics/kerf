@@ -40,3 +40,5 @@
   degrees, the new rule for narrow faces refused it with `fillet.too-large`; 0.13.1 built it right.
 - **`fillet.past-edge-end` is no longer given where a blend ends at one face after another at its edge's end, each line of it at just one** (decision 87811), as
   at an edge that ends at a short side with a steeper one behind it. The blends are as they were.
+- **New warning: a fillet or chamfer whose end cuts into the part says so** (`fillet.past-edge-end`, decision 87807), as at the
+  foot of a round boss that comes to a leaning side at a tangent. The shape is as before, and is wrong at that end.
