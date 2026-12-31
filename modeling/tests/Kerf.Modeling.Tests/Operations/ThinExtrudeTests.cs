@@ -296,6 +296,34 @@ public class ThinExtrudeTests
         static IShape Edges3() => new Curve(new[] { new Line(P(0, 0), P(20, 0)), new Line(P(0, 0), P(-20, 0)), new Line(P(0, 0), P(0, 20)) }.SelectMany(l => l.Edges()).Select(e => (Shape)e));
     }
 
+    // One sketch of faces and open curves: the curves were left out, with nothing said (GitHub issue 277, decision 4188)
+    [Theory, MemberData(nameof(Names), MemberType = typeof(PartFeatureWorlds))]
+    public void Curves_beside_a_sketchs_faces_are_walled_with_them(string world)
+    {
+        var (s, at) = Of(world);
+        var v = s * s * s;
+        Sketch Of2(bool turned, params Shape[] curves) => new([.. new Rectangle(10 * s, 10 * s).Faces().Select(f => turned ? (Shape)(-f) : f), .. curves]);
+        Shape Line(double x0, double y0, double x1, double y1) => new Line(P(x0 * s, y0 * s), P(x1 * s, y1 * s)).Edges()[0];
+        foreach (var turned in new[] { false, true })
+            foreach (var wall in new[] { ThinWall.Inside(s), ThinWall.Outside(s), ThinWall.Centered(s) })
+            {
+                double ring = wall.InsideThickness == s ? 36 : wall.OutsideThickness == s ? 44 : 40;
+                // Apart from the face: one, and two
+                Made(Extrude(at * Of2(turned, Line(20, 0, 60, 0)), 10 * s, Thin(wall)), 10 * (ring + 40) * v, solids: 2);
+                Made(Extrude(at * Of2(turned, Line(20, 0, 60, 0), Line(20, 9, 60, 9)), 10 * s, Thin(wall)), 10 * (ring + 80) * v, solids: 3);
+                // On one side of the face with it, whichever way the face looks
+                var box = Extrude(at * Of2(turned, Line(20, 0, 60, 0)), 10 * s, Thin(wall)).Value;
+                Assert.Equal(2, box.Solids().Count);
+                var up = at.Frame.ZDirection.ToVector() * (turned ? -1 : 1);
+                Assert.All(box.Solids(), b => Assert.Equal(5 * s, (b.Center() - at.Frame.Origin).Dot(up), 1e-6 * s));
+            }
+        // From the middle of a side outwards: the walls are joined where they meet, 0.5 of the line's wall in the ring's
+        var joined = Made(Extrude(at * Of2(false, Line(5, 0, 25, 0)), 10 * s, Thin(ThinWall.Centered(s))), 10 * (40 + 20 - 0.5) * v);
+        Assert.Single(joined.Solids());
+        // A face with a hole: its outlines aren't loose curves
+        Made(Extrude(at * (new Rectangle(20 * s, 20 * s) - new Rectangle(8 * s, 8 * s)), 10 * s, Thin(ThinWall.Inside(s))), 10 * (76 + 36) * v, solids: 2);
+    }
+
     [Fact]
     public void Which_way_is_up_must_be_told()
     {

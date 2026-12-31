@@ -35,7 +35,7 @@ internal static class ThinWalls
     // on its left (inside) and right
     private sealed record Run(Wire Wire, bool Closed, Frame3D Plane, double Left, double Right, double Outwards);
 
-    /// <summary>The walls along the curves of <paramref name="profiles"/>: a face's outlines, or curves in a plane.</summary>
+    /// <summary>The walls along the curves of <paramref name="profiles"/>: a face's outlines, curves in a plane, or both.</summary>
     /// <param name="profiles">Faces, sketches or curves; each is walled on its own, and walls that meet are joined.</param>
     /// <param name="wall">How thick, on which side.</param>
     /// <param name="direction">The direction they will be extruded in, or null for the normal of their plane.</param>
@@ -59,6 +59,11 @@ internal static class ThinWalls
                         throw TooThick(wall, "the walls along the face's outlines meet each other", face, RunsOf(face), alsoApart: true);
                     faces.AddRange(bands);
                 }
+                // The curves beside the faces have their walls too, as when given apart, extruded the way the faces are (decision 4188)
+                var outlines = new HashSet<Shape>(own.SelectMany(f => f.Edges()).Select(e => (Shape)e), ShapeComparer.Same);
+                var loose = profile.Edges().Where(e => !e.IsEmpty && !outlines.Contains(e)).ToList();
+                if (loose.Count > 0)
+                    faces.AddRange(Built(RunsOf(profile, loose, direction, Frame3D.Of(own[0]).ZDirection.ToVector()), wall, profile, ref deviation));
                 continue;
             }
             var edges = profile.Edges().Where(e => !e.IsEmpty).ToList();
@@ -82,7 +87,7 @@ internal static class ThinWalls
         return [new Run(outer, true, plane, 0, 0, 1), .. face.InnerWires().Select(w => new Run(w, true, plane, 0, 0, -1))];
     }
 
-    private static List<Run> RunsOf(Shape profile, List<Edge> edges, Vector3D? direction)
+    private static List<Run> RunsOf(Shape profile, List<Edge> edges, Vector3D? direction, Vector3D? beside = null)
     {
         // Where three curves meet, which two are one run isn't told by the curves
         var ends = new List<(Point3D At, int Count)>();
@@ -104,16 +109,16 @@ internal static class ThinWalls
             throw Refused($"{branch.Count} curves meet at {Formatting.Point(branch.At)}, so which of them the wall runs on along isn't told. "
                           + "Give each run of curves on its own, in a list: walls that meet are joined.", profile);
         var wires = edges.Count == 1 ? [WireExtensions.MakeWire(edges)] : OneD.EdgesToWires(edges).ToList();
-        return [.. wires.Select(w => new Run(w, w.IsClosed, PlaneOf(profile, w, direction), 0, 0, 1))];
+        return [.. wires.Select(w => new Run(w, w.IsClosed, PlaneOf(profile, w, direction, beside), 0, 0, 1))];
     }
 
-    // The plane of a run, its normal the way it is extruded: that of the direction given, or of the curve's own placement, or +Z
-    private static Frame3D PlaneOf(Shape profile, Wire wire, Vector3D? direction)
+    // The plane of a run, its normal the way it is extruded: that of the direction given, or of the face beside it, or of the curve's own placement, or +Z
+    private static Frame3D PlaneOf(Shape profile, Wire wire, Vector3D? direction, Vector3D? beside)
     {
         var start = wire.PositionAt(0);
         var tangent = wire.TangentAt(0.0);
         Vector3D[] references = direction is { } given ? [given.Normalized()]
-            : [profile.Placement.Frame.ZDirection.ToVector(), wire.Edges()[0].Placement.Frame.ZDirection.ToVector(), new Vector3D(0, 0, 1)];
+            : [.. beside is { } face ? new[] { face } : [], profile.Placement.Frame.ZDirection.ToVector(), wire.Edges()[0].Placement.Frame.ZDirection.ToVector(), new Vector3D(0, 0, 1)];
         var own = Straight(wire) ? null : wire.CommonPlane();
         if (own is null && !Straight(wire))
             throw Failures.Expected(ModelingDiagnostics.NotPlanar, "A thin wall runs along curves in a plane, and these curves don't lie in one.", shapes: wire);

@@ -657,7 +657,7 @@ Extrude(face, Until.Next, narrowStep, new ModelExtrudeOptions { ExtendTarget = t
 ```
 
 **Thin walls.** `Thin` extrudes a wall along the profile's curves instead of filling them. The profile is open or closed curves in
-a plane, or a face, whose outlines are walled:
+a plane, or a face, whose outlines are walled, or a sketch of both:
 
 ```csharp
 var line = new Polyline([new Point3D(0, 0, 0), new Point3D(40, 0, 0), new Point3D(40, 30, 0)]);
