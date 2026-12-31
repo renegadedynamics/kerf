@@ -412,12 +412,14 @@ internal static class MovedThrough
         var seen = new HashSet<Shape>(ShapeHasher.Instance);
         // (the faces beside the hollows' own: where another hollow opens in one of them, or goes on past it)
         var next = new List<Face>();
+        var against = new HashSet<Shape>(ShapeHasher.Instance);
         foreach (Face own in faces)
         {
             foreach (Edge edge in neighbours.Edges(own).Where(static e => !e.IsDegenerate))
             {
                 foreach (Face other in neighbours.Faces(edge).Where(f => !faces.Exists(o => o.IsSame(f))))
                 {
+                    against.Add(other);
                     if (picked.Contains(other) || !(Leads(own, other, edge) < -1e-4) || seen.Add(other) && !Gathered(other, next))
                     {
                         all = false;
@@ -436,6 +438,7 @@ internal static class MovedThrough
         bool Gathered(Face first, List<Face>? past)
         {
             var its = new List<Face> { first };
+            var beyond = new List<Face>();
             bool known = true;
             for (int i = 0; i < its.Count; i++)
             {
@@ -447,7 +450,7 @@ internal static class MovedThrough
                         {
                             if (!picked.Contains(joined))
                             {
-                                past?.Add(joined);
+                                beyond.Add(joined);
                             }
                         }
                         else if (picked.Contains(joined))
@@ -461,7 +464,13 @@ internal static class MovedThrough
                     }
                 }
             }
-            if (!known || Walls(its) is not { } walls || !Holds(walls, its))
+            List<(Surface Surface, int Side)>? walls = known ? Walls(its) : null;
+            // (not those beside a floor that a moved face stands on, nor beside one flat face alone, the end of what moves: the hollow has to open in another)
+            if (known && walls is not [{ Surface: PlaneSurface }])
+            {
+                past?.AddRange(beyond);
+            }
+            if (walls is null || !Holds(walls, its))
             {
                 return false;
             }
@@ -497,6 +506,10 @@ internal static class MovedThrough
         {
             return null;
         }
+        // (the hollows that open in the faces, with those of their walls that come to the faces, or to such a wall or the floor of another hollow, not a flat end, that cuts them off)
+        var first = hollows.Where(h => h.Faces.Exists(f => against.Contains(f))).ToList();
+        (List<Face> Faces, List<(Surface Surface, int Side)> Walls, List<(Surface Surface, int Side)> Open)[] open = [.. first.Select(h => (h.Faces, h.Walls,
+            Walls([.. h.Faces.Where(f => against.Contains(f) || first.Exists(o => !ReferenceEquals(o.Faces, h.Faces) && o.Walls is not [{ Surface: PlaneSurface }] && Beside(f, [.. o.Faces.Where(c => against.Contains(c) || Towards(c))])))]) ?? []))];
         var found = new Dictionary<string, List<(double Wide, Point3D At, bool Empty)>>();
         foreach ((Point3D start, Point3D end) in Lines())
         {
@@ -519,6 +532,11 @@ internal static class MovedThrough
                 // (of what lies in no hollow, what stands over the mouth of one apart from the rest: a wedge past a leaning wall is small beside all that lies past it)
                 if (all && !hollows.Exists(h => Between(h.Walls, p)) && Foot(from, p) is { } foot)
                 {
+                    // (but not what only a wall that stands off the faces keeps out of a hollow, over a lower bar beside the one whose top moves: it isn't the faces' to fill)
+                    if (Array.Exists(open, h => Between(h.Open, p) && !Between(h.Walls, p)))
+                    {
+                        continue;
+                    }
                     key += string.Concat(bounds.Select(b => Height(b.Surface, foot) * b.Side > 0 ? '1' : '0'));
                 }
                 if (!found.TryGetValue(key, out List<(double Wide, Point3D At, bool Empty)>? best))
@@ -528,7 +546,7 @@ internal static class MovedThrough
                 if (best.Count < 3 || best[^1].Wide < wide)
                 {
                     bool between = hollows.Exists(h => Between(h.Walls, p));
-                    if (between && !hollows.Exists(h => Between(h.Walls, p) && Reached(h.Faces, h.Walls, p)))
+                    if (between && !hollows.Exists(h => Between(h.Walls, p) && Opens(h.Faces, h.Walls, p) && Reached(h.Faces, h.Walls, p)))
                     {
                         continue;
                     }
@@ -552,6 +570,16 @@ internal static class MovedThrough
                 : $"the moved faces would leave out part of what they add past the wall of a hollow that opens into another, by {LocalFrame.Said(p, "G6")}";
         }
         return null;
+
+        bool Beside(Face face, List<Face> others) => neighbours.Edges(face).Any(e => neighbours.Faces(e).Any(f => others.Exists(o => o.IsSame(f))));
+
+        // Whether a hollow comes out where a place is. One that opens in the faces does, and one that opens in a wall of such a hollow that comes to the faces, or in its
+        // floor, which faces the way the faces go: a hole that comes up in the floor of a groove goes on past the groove's side. One that opens elsewhere in it comes out
+        // past that wall only, not past another across from it: a hole in a step under a boss isn't in the boss over it. (One flat face there, a peg's top, isn't a hollow)
+        bool Opens(List<Face> own, List<(Surface Surface, int Side)> walls, Point3D p) => Array.Exists(open, h => ReferenceEquals(h.Faces, own))
+            || walls is not [{ Surface: PlaneSurface }] && Array.Exists(open, h => h.Walls is not [{ Surface: PlaneSurface }] && h.Faces.Where(f => Beside(f, own)).ToList() is { Count: > 0 } at && (at.Exists(f => against.Contains(f) || Towards(f)) || Walls(at) is { } its && h.Walls.TrueForAll(w => Height(w.Surface, p) * w.Side > 0 || its.Exists(v => SameWall(v, w)))));
+
+        bool Towards(Face face) => PointOf(face) is { } at && Outward(face, at) is { } way && above(at + way * 1e-3) - above(at) > 1e-4;
 
         static bool Between(List<(Surface Surface, int Side)> walls, Point3D p) => walls.TrueForAll(w => Height(w.Surface, p) * w.Side > 0);
 
@@ -3030,11 +3058,20 @@ internal static class MovedThrough
                         // (a floor or ceiling, which lies more across the axis than along it, says nothing of that: along it the plane runs sideways out of the opening)
                         bool Level(Wall w) => w.Now is PlaneSurface && Math.Abs(axis.Dot(Along(w.Now))) > 0.7;
                         Vector3D? a = Level(one.Wall) ? null : Way(one.Wall, one.Place), b = Level(next.Wall) ? null : Way(next.Wall, next.Place);
+                        // (what lies ahead along a floor alone isn't told: a pocket's end that leans by more than half a right angle is level by this and goes on there)
+                        if (!sole && (Level(one.Wall) || Level(next.Wall)))
+                        {
+                            (Vector3D? c, Vector3D? d) = (Way(one.Wall, one.Place), Way(next.Wall, next.Place));
+                            Func<Point3D, bool> told = Ahead(a, b, one.Place, next.Place, mouth), level = Ahead(c, d, one.Place, next.Place, mouth);
+                            other.Add((gap, p => level(p) && !told(p)));
+                        }
                         ends.Add((gap, [one.Place, next.Place]));
                         (gap.All(w => w.Ahead * sign < 0) ? hollow : other).Add((gap, sole && (one.Wall.Now is PlaneSurface || Along(one.Wall.Now).Cross(axis).Magnitude < 0.5) ? static _ => true
-                            : p => a is null && b is null ? new Vector3D(origin + axis * z, p).Dot(mouth) > 0
-                                : a is { } along && Within(new Vector3D(one.Place, p).Dot(along), one.Place, along) || b is { } beside && Within(new Vector3D(next.Place, p).Dot(beside), next.Place, beside)));
+                            : Ahead(a, b, one.Place, next.Place, mouth)));
                     }
+                    // Whether a place lies ahead of a mouth, along one of its walls
+                    Func<Point3D, bool> Ahead(Vector3D? a, Vector3D? b, Point3D one, Point3D next, Vector3D mouth) => p => a is null && b is null ? new Vector3D(origin + axis * z, p).Dot(mouth) > 0
+                        : a is { } along && Within(new Vector3D(one, p).Dot(along), one, along) || b is { } beside && Within(new Vector3D(next, p).Dot(beside), next, beside);
                     // (the floor of a pocket that leans along the axis crosses the plane between its two sides: one opening, met as two, each of them ended by the other's walls
                     // too. A place just past the one side was taken to be in the other's part, and six of 219 ordinary parts right in 0.13.1 were refused, review 9)
                     var joined = new List<(Wall[] Walls, Func<Point3D, bool> Ahead)>();
