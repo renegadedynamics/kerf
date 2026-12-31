@@ -348,7 +348,7 @@ internal static partial class FilletLimits
 
         // A fill in a concave edge changes only the faces beside it, where what it goes on over past the edge's end is of one of them, as a lug
         // flush with the floor, and a cut along a convex one takes from them there: so its own borders are asked whether they pass every face the edge ends at (81124),
-        // or every one that bounds one of the two faces beside it: past those there is no such face for it to lie against, as past a boss's flat end where a step's side turns away (87810)
+        // or every one that bounds one of the two faces beside it: past those there is no such face for it to lie against, as past a boss's flat end where a step's side turns away (87812)
         Diagnostic? FillsPast()
         {
             foreach ((Wedge wedge, Kerf.Topology.Vertex end, FaceSurfaceAdaptor[] faces, int[][] bounds) in ends)

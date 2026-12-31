@@ -19,4 +19,4 @@
 - **New warning: a fillet or chamfer whose end cuts into the part says so** (`fillet.past-edge-end`, decision 87807), as at the
   foot of a round boss that comes to a leaning side at a tangent. The shape is as before, and is wrong at that end.
 - **Fixed: a fillet at the foot of a boss flush with a bar's end ran on over a step with no warning**, where the step's side turns
-  away from the foot's end (decision 87810). It warns now.
+  away from the foot's end (decision 87812). It warns now.

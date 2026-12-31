@@ -572,7 +572,7 @@ public class ChamferEndTests
 
     /// <summary>
     /// A boss flush with a bar's end, by a step whose side turns away from the foot's end by an angle: the fillet goes on over the step past the boss's flat end,
-    /// where there is no boss to round to, and says so (decision 87810). The chamfer stops at the end.
+    /// where there is no boss to round to, and says so (decision 87812). The chamfer stops at the end.
     /// </summary>
     [Theory]
     [InlineData(0.09, true, 0.45)]
