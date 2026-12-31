@@ -1355,6 +1355,20 @@ public class FacesThroughReview6Tests
         Assert.Equal(68708.4249, Volume(made.Value.Shape), 3);
     }
 
+    // A bore with two round flutes that cross just inside the new bore: the cusp between them, 0.035 wide, was left out, 0.036 too little, valid and with nothing said.
+    // Refused, as in 0.13.1. Beside all else that lies in neither flute it is small, and only a place over the flutes' mouth finds it
+    [Fact]
+    public void The_cusp_between_two_flutes_in_a_bore_isnt_left_out()
+    {
+        static Shape Part(double bore) => Cut(Cut(Cut(Cylinder(30, 40, new Point3D(0, 0, -20), Direction3D.UnitZ), Cylinder(bore, 40, new Point3D(0, 0, -20), Direction3D.UnitZ)),
+            Cylinder(1.8, 200, new Point3D(10 * Math.Cos(0.57), 10 * Math.Sin(0.57), -100), Direction3D.UnitZ)), Cylinder(4.32, 200, new Point3D(10 * Math.Cos(0.08), 10 * Math.Sin(0.08), -100), Direction3D.UnitZ));
+        Shape part = Part(10);
+        Face[] bore = [.. part.AllFaces().Where(static f => f.TryGetSurface(out Surface? s) && (s is TrimmedSurface t ? t.BasisSurface : s) is CylindricalSurface c && Math.Abs(c.Radius - 10) < 1e-6)];
+        Assert.Single(bore);
+        Result<ShapeWithHistory<Shape>> made = part.OffsetFaces(bore, 1.76);
+        Assert.True(made.IsFailure || Math.Abs(Volume(made.Value.Shape) - Volume(Part(10 - 1.76))) < 1e-3, made.IsSuccess ? $"{Volume(made.Value.Shape):F5} for {Volume(Part(10 - 1.76)):F5}" : "");
+    }
+
     // A box from a place out along an angle round the z axis, rising by lean along it: wide across, long along the axis
     private static Shape Leaning(double wide, double length, double deep, Point3D at, double angle, double lean)
     {
