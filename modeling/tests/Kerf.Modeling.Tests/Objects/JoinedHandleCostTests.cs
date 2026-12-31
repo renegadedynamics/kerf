@@ -35,8 +35,8 @@ public class JoinedHandleCostTests(ITestOutputHelper output)
         return Sweep(path.PlacementAt(0) * new Rectangle(Wall, 8), path).Value.Shape;
     }
 
-    // The cup's wall is offset, a face nothing proves, so each point the check places takes a second line (decision 78002), and
-    // the points to aim it at are looked for in the cup's narrow round faces
+    // The cup's wall is offset, a face nothing proves, so each point the check places takes a second line (decision 78002). It
+    // was aimed at points looked for in the cup's narrow round faces; now it goes in a fixed direction (98102), which asks few in either order
     private static (Part Joined, int Asked) Join(Part cup, Shape handle, bool edgesFirst)
     {
         SplineHull.s_keptAway = SplineHull.s_extremaAsked = 0;
@@ -63,8 +63,8 @@ public class JoinedHandleCostTests(ITestOutputHelper output)
         Assert.Equal(before.Volume, now.Volume);
         Assert.Equal(before.Area, now.Area);
         Assert.Equal((before.Faces().Count, before.Edges().Count), (now.Faces().Count, now.Edges().Count));
-        // Measured: 32,562 and 1,152
-        Assert.True(few < 3000, $"{few} questions");
-        Assert.True(many > 5 * few, $"{many} questions in OCCT's order and {few} now: the part no longer shows the difference");
+        // Measured: 345 in both, and 32,562 and 1,152 before 98102. What the order saves is counted in the kernel's PointInTheFaceTests
+        Assert.True(few < 1000, $"{few} questions");
+        Assert.True(many < 1000, $"{many} questions in OCCT's order");
     }
 }

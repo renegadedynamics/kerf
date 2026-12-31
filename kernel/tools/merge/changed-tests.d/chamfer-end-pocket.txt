@@ -1,0 +1,1 @@
+Kerf.Kernel.ModelingAlgorithms.Tests/Kerf.Kernel.ModelingAlgorithms.Tests.BRepFilletAPI.ChamferEndTests.A_small_chamfer_there_ends_at_the_facing_wall_or_says_it_runs_on 9+0:56334018d9ce 15+0:4609e519cb9d The nine rows are kept as they were, with a new argument (pocket) that is false for them; six rows of the same edge as an outside one, on a pocket's wall, are added
