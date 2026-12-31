@@ -326,8 +326,8 @@ internal static partial class FilletLimits
     }
 
     // The faces at the ends of a straight edge between two planes that a blend reaching so far from it on each ends at one after another: on both planes the border goes
-    // further and further in from the edge until it is out of the blend's reach, so that each line of the blend along the edge meets one of them only (87808)
-    private static IEnumerable<(Vertex End, Face Wall)> EndingInTurn(Neighbours neighbours, Edge edge, Func<Face, double> reaching)
+    // further and further in from the edge until it is out of the blend's reach, so that each line of the blend along the edge meets one of them only (87808). First is the one the edge itself ends at
+    private static IEnumerable<(Vertex End, Face Wall, bool First)> EndingInTurn(Neighbours neighbours, Edge edge, Func<Face, double> reaching)
     {
         const int places = 32;
         const double least = 1e-6;
@@ -338,7 +338,7 @@ internal static partial class FilletLimits
             return [];
         }
         Vector3D along = new(line.Line().Direction);
-        var found = new List<(Vertex End, Face Wall)>();
+        var found = new List<(Vertex End, Face Wall, bool First)>();
         foreach (Vertex end in edge.AllVertices())
         {
             // On one of the two the border may go off the other way, as up the side of a post that stands on the other and is flush with this one: there what stands on the
@@ -346,7 +346,7 @@ internal static partial class FilletLimits
             (List<Face> Walls, bool Into)[] ways = [.. beside.Select(f => From(f, end)).OfType<(List<Face>, bool)>()];
             if (ways.Length == 2 && ways.Any(static w => w.Into))
             {
-                found.AddRange(ways.SelectMany(static w => w.Walls).Select(w => (end, w)));
+                found.AddRange(ways.SelectMany(way => way.Walls.Select((w, i) => (end, w, i == 0))));
             }
         }
         return found;

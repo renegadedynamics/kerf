@@ -1112,7 +1112,7 @@ internal static partial class FilletLimits
                     bool forward = Off(path[0]) <= Off(path[^1]);
                     ((double Place, double Depth) from, (double Place, double Depth) to) = forward ? (path[0], path[1]) : (path[^1], path[^2]);
                     double along = (to.Place - from.Place) * (start ? 1 : -1), into = to.Depth - from.Depth;
-                    if (into > 0 && (Math.Atan2(into, along) >= LeastTurnAway || (Enumerable.Range(0, own.Length).Any(k => own[k] && RunsOn(k, b, shared)) && TurnsAway(b, shared, start, depth, []))))
+                    if (into > 0 && (Math.Atan2(into, along) >= LeastTurnAway || (new EdgeCurveAdaptor(Chart.Edge).GetType() == CurveKind.Line && Enumerable.Range(0, own.Length).Any(k => own[k] && RunsOn(k, b, shared)) && TurnsAway(b, shared, start, depth, []))))
                     {
                         return b;
                     }
@@ -1125,7 +1125,7 @@ internal static partial class FilletLimits
             && Leaving(_bounds[one].Edge, shared).Dot(Leaving(_bounds[two].Edge, shared)) < -SmoothWays;
 
         // Whether an edge that runs on smoothly from an end's own, by less than enough at first, rounds off a corner: it turns away from the chamfered edge all the way till that is
-        // enough, itself or with those it runs on into. If it turns back again, only where the contact came to it before that; the same where it comes round and down
+        // enough, itself or with those it runs on into. Not beside an arc, which turns away from a straight side by its own bend. If it turns back again, only where the contact came to it before that; the same where it comes round and down
         private bool TurnsAway(int bound, Vertex from, bool start, double depth, HashSet<int> seen)
         {
             const double slack = 1e-3;
