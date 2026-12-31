@@ -120,6 +120,7 @@ internal static partial class FilletLimits
         }
         HashSet<Shape>? gone = null;
         NotchEnds? notches = null;
+        var inTurn = new Dictionary<Shape, HashSet<Shape>>(ShapeHasher.Instance);
         // Two radii build what they did before the laws, and say where something that stood on the part is gone whole
         if (blend.By == Judged.TwoRadii)
         {
@@ -182,7 +183,7 @@ internal static partial class FilletLimits
                     over = Said(face, spot.At, way == 1);
                     return null;
                 }
-                if (taken == Taken.Over && !Notched(face, spot, way))
+                if (taken == Taken.Over && !Notched(face, spot, way) && !(only != 0 && way != -only && EndsInTurn(face, PastTheEndOf(spot, way))))
                 {
                     over ??= RunsOver(face, spot.At, by: PastTheEndOf(spot, way));
                     said = !whole;
@@ -222,6 +223,44 @@ internal static partial class FilletLimits
 
         // Taken from the notch that an arc asked for ends at, which isn't past its end (95009)
         bool Notched(Face face, in Spot spot, int way) => way <= 0 && (blend.Hollowed?.Contains(face) == true || InANotch(notches ??= new NotchEnds(shape, result.History, neighbours, wedges), neighbours, face, spot.At));
+
+        // Whether an edge's blend ends at a face as it should, though that is past the first it comes to at the edge's end: every line of the blend along the edge meets
+        // just one of the faces there, and this is one (87811)
+        bool EndsInTurn(Face face, Wedge[] past) => past.Length > 0 && past.All(w =>
+        {
+            if (!inTurn.TryGetValue(w.Edge, out HashSet<Shape>? own))
+            {
+                inTurn[w.Edge] = own = new HashSet<Shape>(EndingInTurn(neighbours, w.Edge, f => FurthestOn(f, w))
+                    .Select(static f => (Shape)f), ShapeHasher.Instance);
+            }
+            return own.Contains(face);
+        });
+
+        // How far from a straight edge between planes its blend comes to on one of them; no end to it where none of the blend's border is on it
+        double FurthestOn(Face floor, Wedge wedge)
+        {
+            var line = new EdgeCurveAdaptor(wedge.Edge);
+            Point3D from = line.Value(line.FirstParameter());
+            line.D1(line.FirstParameter(), out _, out Vector3D along);
+            Vector3D up = new(neighbours.Normal(floor)!.Value);
+            double furthest = double.NegativeInfinity;
+            foreach (Closer closer in closers.Where(c => c.Wedges.Any(w => w.Edge.IsSame(wedge.Edge))))
+            {
+                foreach (EdgeCurveAdaptor curve in closer.Curves)
+                {
+                    double first = curve.FirstParameter(), length = curve.LastParameter() - first;
+                    foreach (Point3D at in Enumerable.Range(0, 5).Select(i => curve.Value(first + (length * i / 4))))
+                    {
+                        var off = new Vector3D(from, at);
+                        if (Math.Abs(off.Dot(up)) <= Tolerance + closer.Tolerance)
+                        {
+                            furthest = Math.Max(furthest, off.Cross(along).Magnitude / along.Magnitude);
+                        }
+                    }
+                }
+            }
+            return furthest > 0 ? furthest : double.PositiveInfinity;
+        }
 
         HashSet<Shape> Gone() => gone ??= new HashSet<Shape>(changed.Where(f => !beside.Contains(f) && !made.Left(f).Any()).Select(static f => (Shape)f), ShapeHasher.Instance);
 
