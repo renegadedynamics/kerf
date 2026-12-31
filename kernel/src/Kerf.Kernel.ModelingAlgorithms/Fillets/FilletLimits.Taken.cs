@@ -128,6 +128,7 @@ internal static partial class FilletLimits
         }
         HashSet<Shape>? gone = null;
         NotchEnds? notches = null;
+        var inTurn = new Dictionary<Shape, (Kerf.Topology.Vertex End, Face Wall)[]>(ShapeHasher.Instance);
         // Two radii build what they did before the laws, and say where something that stood on the part is gone whole
         if (blend.By == Judged.TwoRadii)
         {
@@ -230,6 +231,43 @@ internal static partial class FilletLimits
 
         // Taken from the notch that an arc asked for ends at, which isn't past its end (95009)
         bool Notched(Face face, in Spot spot, int way) => way <= 0 && (blend.Hollowed?.Contains(face) == true || InANotch(notches ??= new NotchEnds(shape, result.History, neighbours, wedges), neighbours, face, spot.At));
+
+        // The ends of an edge where every line of its blend along the edge meets just one of the faces there, with those faces: what goes on past the first of them ends at the next, as
+        // it should (87808)
+        (Kerf.Topology.Vertex End, Face Wall)[] InTurn(Wedge wedge)
+        {
+            if (!inTurn.TryGetValue(wedge.Edge, out (Kerf.Topology.Vertex End, Face Wall)[]? own))
+            {
+                inTurn[wedge.Edge] = own = [.. EndingInTurn(neighbours, wedge.Edge, f => FurthestOn(f, wedge))];
+            }
+            return own;
+        }
+
+        // How far from a straight edge between planes its blend comes to on one of them; no end to it where none of the blend's border is on it
+        double FurthestOn(Face floor, Wedge wedge)
+        {
+            var line = new EdgeCurveAdaptor(wedge.Edge);
+            Point3D from = line.Value(line.FirstParameter());
+            line.D1(line.FirstParameter(), out _, out Vector3D along);
+            Vector3D up = new(neighbours.Normal(floor)!.Value);
+            double furthest = double.NegativeInfinity;
+            foreach (Closer closer in closers.Where(c => c.Wedges.Any(w => w.Edge.IsSame(wedge.Edge))))
+            {
+                foreach (EdgeCurveAdaptor curve in closer.Curves)
+                {
+                    double first = curve.FirstParameter(), length = curve.LastParameter() - first;
+                    foreach (Point3D at in Enumerable.Range(0, 5).Select(i => curve.Value(first + (length * i / 4))))
+                    {
+                        var off = new Vector3D(from, at);
+                        if (Math.Abs(off.Dot(up)) <= Tolerance + closer.Tolerance)
+                        {
+                            furthest = Math.Max(furthest, off.Cross(along).Magnitude / along.Magnitude);
+                        }
+                    }
+                }
+            }
+            return furthest > 0 ? furthest : double.PositiveInfinity;
+        }
 
         HashSet<Shape> Gone() => gone ??= new HashSet<Shape>(changed.Where(f => !beside.Contains(f) && !made.Left(f).Any()).Select(static f => (Shape)f), ShapeHasher.Instance);
 
@@ -358,7 +396,7 @@ internal static partial class FilletLimits
                         {
                             Point3D at = curve.Value(first + (last - first) * part);
                             if (faces.All(f => SideOf(f, at) is var side && Math.Abs(side) > slack && side * EdgeSide(wedge, f, at, slack) < 0)
-                                && (at - Tool.Pnt(end)).Magnitude <= Distance(at, wedge.Edge) + slack && (wedge.Turn > 0 || StandsPastIt(wedge, end)))
+                                && (at - Tool.Pnt(end)).Magnitude <= Distance(at, wedge.Edge) + slack && (wedge.Turn > 0 || StandsPastIt(wedge, end)) && !InTurn(wedge).Any(t => t.End.IsSame(end)))
                             {
                                 return RunsOver(wedge.Sides.MinBy(s => Math.Abs(SideOf(s.Surface, at))).Face, at, wedge.Turn > 0, GoesOnAt(wedge, end));
                             }
