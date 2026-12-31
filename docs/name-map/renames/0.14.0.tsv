@@ -1,2 +1,2 @@
 kind	old	new	note
-member	Kerf.Modeling.ModelingDiagnostics.TagNotCarried	Kerf.Modeling.ModelingDiagnostics.TagUnknown	[77002] the code modeling.tag-not-carried is modeling.tag-unknown: operations carry tags, and it now says one could not be followed, as a warning too
+member	Kerf.Modeling.ModelingDiagnostics.TagNotCarried	Kerf.Modeling.ModelingDiagnostics.TagUnknown	[3969] the code modeling.tag-not-carried is modeling.tag-unknown: operations carry tags, and it now says one could not be followed, as a warning too
