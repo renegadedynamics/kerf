@@ -128,7 +128,7 @@ internal static partial class FilletLimits
         }
         HashSet<Shape>? gone = null;
         NotchEnds? notches = null;
-        var inTurn = new Dictionary<Shape, HashSet<Shape>>(ShapeHasher.Instance);
+        var inTurn = new Dictionary<Shape, (Kerf.Topology.Vertex End, Face Wall)[]>(ShapeHasher.Instance);
         // Two radii build what they did before the laws, and say where something that stood on the part is gone whole
         if (blend.By == Judged.TwoRadii)
         {
@@ -234,15 +234,18 @@ internal static partial class FilletLimits
 
         // Whether an edge's blend ends at a face as it should, though that is past the first it comes to at the edge's end: every line of the blend along the edge meets
         // just one of the faces there, and this is one (87811)
-        bool EndsInTurn(Face face, Wedge[] past) => past.Length > 0 && past.All(w =>
+        bool EndsInTurn(Face face, Wedge[] past) => past.Length > 0 && past.All(w => InTurn(w).Any(t => t.Wall.IsSame(face)));
+
+        // The ends of an edge where every line of its blend along the edge meets just one of the faces there, with those faces: what goes on past the first of them ends at the next, as
+        // it should (87808)
+        (Kerf.Topology.Vertex End, Face Wall)[] InTurn(Wedge wedge)
         {
-            if (!inTurn.TryGetValue(w.Edge, out HashSet<Shape>? own))
+            if (!inTurn.TryGetValue(wedge.Edge, out (Kerf.Topology.Vertex End, Face Wall)[]? own))
             {
-                inTurn[w.Edge] = own = new HashSet<Shape>(EndingInTurn(neighbours, w.Edge, f => FurthestOn(f, w))
-                    .Select(static f => (Shape)f), ShapeHasher.Instance);
+                inTurn[wedge.Edge] = own = [.. EndingInTurn(neighbours, wedge.Edge, f => FurthestOn(f, wedge))];
             }
-            return own.Contains(face);
-        });
+            return own;
+        }
 
         // How far from a straight edge between planes its blend comes to on one of them; no end to it where none of the blend's border is on it
         double FurthestOn(Face floor, Wedge wedge)
@@ -397,7 +400,7 @@ internal static partial class FilletLimits
                         {
                             Point3D at = curve.Value(first + (last - first) * part);
                             if (faces.All(f => SideOf(f, at) is var side && Math.Abs(side) > slack && side * EdgeSide(wedge, f, at, slack) < 0)
-                                && (at - Tool.Pnt(end)).Magnitude <= Distance(at, wedge.Edge) + slack && (wedge.Turn > 0 || StandsPastIt(wedge, end)))
+                                && (at - Tool.Pnt(end)).Magnitude <= Distance(at, wedge.Edge) + slack && (wedge.Turn > 0 || StandsPastIt(wedge, end)) && !InTurn(wedge).Any(t => t.End.IsSame(end)))
                             {
                                 return RunsOver(wedge.Sides.MinBy(s => Math.Abs(SideOf(s.Surface, at))).Face, at, wedge.Turn > 0, GoesOnAt(wedge, end));
                             }

@@ -164,7 +164,7 @@ public class ChamferNarrowRoundTests
         (Shape body, Edge edge, _) = Plate(heading, 12, (first, 0), (radius, turn), (10, 0));
         Result<ShapeWithHistory<Shape>> made = body.Chamfer([edge], size);
         Assert.False(made.IsSuccess);
-        Assert.Equal(FilletDiagnostics.TooLarge, made.Error.Code);
+        Assert.Equal(FilletDiagnostics.TooLarge, made.Error?.Code);
     }
 
     /// <summary>A strip narrower than the chamfer, with a half-round end, is too narrow still.</summary>
@@ -174,6 +174,6 @@ public class ChamferNarrowRoundTests
         (Shape body, Edge edge, _) = Plate(30, 0, (1, 0), (1, 150));
         Result<ShapeWithHistory<Shape>> made = body.Chamfer([edge], 4);
         Assert.False(made.IsSuccess);
-        Assert.Equal(FilletDiagnostics.TooLarge, made.Error.Code);
+        Assert.Equal(FilletDiagnostics.TooLarge, made.Error?.Code);
     }
 }
