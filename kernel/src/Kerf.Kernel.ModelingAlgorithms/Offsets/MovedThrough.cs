@@ -2084,10 +2084,10 @@ internal static class MovedThrough
                 return Some(inside).Where(p => !Else(p, size, between)).Concat(inside.Count == 0 ? Some(near).Where(Joined) : []).Select(static p => (Point3D?)p).FirstOrDefault();
             }
 
-            // Places just in the layer over the new surface, and half-way from there to the old one: at each, spread over the part of it that is wanted
+            // Places just in the layer over the new surface, and at three levels from there to the old one: at each, spread over the part of it that is wanted
             IEnumerable<Point3D> Places(Point3D middle, double size, Func<Point3D, bool> wanted)
             {
-                const int coarse = 48, fine = 16;
+                const int coarse = 48, fine = 24;
                 Vector3D axis = Along(from), x = axis.Cross(Math.Abs(axis.X) < 0.7 ? new Vector3D(1, 0, 0) : new Vector3D(0, 1, 0)).Normalized(), y = axis.Cross(x);
                 Point3D origin = ((ElementarySurface)from).Origin;
                 double height = new Vector3D(origin, middle).Dot(axis), steep = from is PlaneSurface && to is PlaneSurface ? axis.Dot(Along(to)) : 1, across = from is PlaneSurface ? size : Math.PI;
@@ -2095,7 +2095,7 @@ internal static class MovedThrough
                 {
                     yield break;
                 }
-                foreach (double part in new[] { 1, 0.5 })
+                foreach (double part in new[] { 1, 0.75, 0.5, 0.25 })
                 {
                     double u0 = double.MaxValue, u1 = double.MinValue, v0 = u0, v1 = u1;
                     for (int i = 0; i < coarse * coarse; i++)
@@ -2662,7 +2662,7 @@ internal static class MovedThrough
 
             static double Across(Vector3D normal, double at, Point3D p) => new Vector3D(Point3D.Origin, p).Dot(normal) - at;
             int each = Math.Max(1, plain.Count / 100);
-            foreach (double part in new[] { 1, 0.5 })
+            foreach (double part in new[] { 1, 0.75, 0.5, 0.25 })
             {
                 foreach ((int i, int j) in part == 1 ? others.Concat(plain.Where((_, k) => k % each == 0)) : others)
                 {
