@@ -474,6 +474,11 @@ internal static class MovedThrough
                     continue;
                 }
                 string key = string.Concat(sides.Select(static d => d > 0 ? '1' : '0'));
+                // (of what lies in no hollow, what stands over the mouth of one apart from the rest: a wedge past a leaning wall is small beside all that lies past it)
+                if (all && !hollows.Exists(h => Between(h.Walls, p)) && Foot(from, p) is { } foot)
+                {
+                    key += string.Concat(bounds.Select(b => Height(b.Surface, foot) * b.Side > 0 ? '1' : '0'));
+                }
                 if (!found.TryGetValue(key, out List<(double Wide, Point3D At, bool Empty)>? best))
                 {
                     found.Add(key, best = []);

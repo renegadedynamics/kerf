@@ -2200,7 +2200,10 @@ A face can't be moved through, or onto, any other it isn't beside: a pocket's fl
 refused with `offset.faces-meet`, naming the face reached and, where Kerf can prove it, how far the face can go (the value
 `limit`). Cut the hole instead. It can be moved right past a smaller feature on a face beside it: a boss's wall grown over a
 pin lower than the boss takes the pin in. A moved or drafted face carries on what the solid shows, so a cut that ended in the
-air goes on through the new material, and a tool that never touched the part isn't known. Where Kerf can't tell whether two faces meet (they lie within about their
+air goes on through the new material, and a tool that never touched the part isn't known. A hollow goes on past what the part
+shows of it, between the walls it does show: where a pocket's floor lay wholly inside a groove cut across it, nothing of that floor
+is left on the part, and a side moved out has the pocket going on past where its floor was. To end it there, cut the pocket again after
+the move. Where Kerf can't tell whether two faces meet (they lie within about their
 tolerances, 2e-7 on most parts, of each other), or whether a feature that is gone was passed over whole, the part carries an
 `offset.unverified` warning naming the faces.
 
