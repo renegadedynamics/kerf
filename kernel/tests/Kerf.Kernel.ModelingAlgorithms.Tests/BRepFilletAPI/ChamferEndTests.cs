@@ -778,4 +778,24 @@ public class ChamferEndTests
             Assert.DoesNotContain(made.Diagnostics, static d => d.Code == FilletDiagnostics.PastEdgeEnd);
         }
     }
+
+    /// <summary>
+    /// A slab's edge that ends at a leaning round upright, wide enough to end the whole chamfer: ChFi3d ends it short of the upright, or past it, with a corner in the plane of the
+    /// slab's end. The slab's end begins behind the upright, further in than the chamfer comes, so the corner isn't at a next side, and it says so (decision 87808).
+    /// </summary>
+    [Theory]
+    [InlineData(2, 180, 1.1, 0.7, 15.2272)]
+    [InlineData(12, 90, 0.7, 1.1, 15.2489)]
+    public void A_chamfer_that_misses_a_wide_round_wall_at_its_end_says_so(double radius, double seam, double onTop, double onFront, double expected)
+    {
+        double leaning = 65 * Math.PI / 180, turn = seam * Math.PI / 180;
+        Shape upright = Solid.Cone(radius, radius + 0.8, 8, new Frame3D(new Point3D(40 + (radius * Math.Cos(leaning)), radius * Math.Sin(leaning), 10), Direction3D.UnitZ,
+            new Direction3D(Math.Cos(turn), Math.Sin(turn), 0))).Value.Shape;
+        Shape body = Fused(Solid.Box(new Point3D(0, 0, 0), new Point3D(40, 30, 10)).Value.Shape, upright);
+        Edge edge = EdgeAt(body, new Point3D(0, 0, 10), new Point3D(40, 0, 10));
+        Face top = body.AllFaces().Single(f => f.AllEdges().Any(e => e.IsSame(edge)) && f.AllVertices().All(static v => Math.Abs(v.Point.Z - 10) < 1e-6));
+        Result<ShapeWithHistory<Shape>> made = body.Chamfer([EdgeChamfer.Distances(edge, onTop, onFront, top)]);
+        // Right, or said not to be
+        Assert.True(!made.IsSuccess || Math.Abs(-Changed(body, made) - expected) < 0.01 || made.Diagnostics.Any(static d => d.Code == FilletDiagnostics.PastEdgeEnd));
+    }
 }

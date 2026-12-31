@@ -480,7 +480,7 @@ internal static partial class FilletLimits
                 continue;
             }
             (Edge Foot, Face Wall)[] later = [.. round.Skip(1), .. FaceEndFrom(neighbours, end.Edge, end.End, floor, round) is (var own, true) ? own : []];
-            if (!past.All(p => later.Any(r => Math.Abs(Behind(r.Wall, p)) <= PastWallBy)))
+            if (!past.All(p => later.Any(r => Math.Abs(Behind(r.Wall, p)) <= PastWallBy && ComesTo(floor, r.Foot, p))))
             {
                 continue;
             }
@@ -492,6 +492,20 @@ internal static partial class FilletLimits
             }
         }
         return false;
+
+        // Whether a corner on the floor is as far in from the edge as the foot of a later side begins. Nearer than that the sides before it end the chamfer, and a corner in its
+        // plane carried on is past them
+        bool ComesTo(Face floor, Edge foot, in Point3D corner)
+        {
+            if (neighbours.Normal(floor) is not { } up || Math.Abs(new Vector3D(Tool.Pnt(end.End), corner).Dot(new Vector3D(up))) > PastWallBy)
+            {
+                return true;
+            }
+            Vector3D along = new(new EdgeCurveAdaptor(end.Edge).Line().Direction);
+            Point3D from = Tool.Pnt(end.End);
+            double depth = new Vector3D(from, corner).Cross(along).Magnitude;
+            return foot.AllVertices().Any(v => new Vector3D(from, Tool.Pnt(v)).Cross(along).Magnitude <= depth + PastWallBy);
+        }
 
         // Evenly along an edge, and closer and closer to its ends: a contact that comes out from under a side is off the face just before it
         static IEnumerable<Point3D> Places(Edge edge)

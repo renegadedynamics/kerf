@@ -392,17 +392,25 @@ internal static partial class FilletLimits
             }
         }
 
-        // The flat a round boss ends at, where its foot does: the plane, upright on the floor, that alone bounds the boss's wall there (87812)
+        // The flat a round boss ends at, where its foot does: the plane, upright on the floor, that alone bounds the boss's wall there, by an outside edge. Or for the rim of a hollow of
+        // that shape, by an inside one (87812)
         Face? FlatEnd(Wedge wedge, Kerf.Topology.Vertex end)
         {
-            if (wedge.Turn <= 0 || new EdgeCurveAdaptor(wedge.Edge).GetType() != CurveKind.Circle || wedge.Sides.Length != 2
+            if (new EdgeCurveAdaptor(wedge.Edge).GetType() != CurveKind.Circle || wedge.Sides.Length != 2
                 || wedge.Sides.Where(s => neighbours.Normal(s.Face) is null).ToArray() is not [var wall] || neighbours.Normal(wedge.Sides.First(s => !s.Face.IsSame(wall.Face)).Face) is not { } up)
             {
                 return null;
             }
-            return neighbours.Edges(wall.Face).Where(e => !e.IsSame(wedge.Edge) && e.AllVertices().Any(v => v.IsSame(end))).ToArray() is [var side]
+            return neighbours.Edges(wall.Face).Where(e => !e.IsSame(wedge.Edge) && e.AllVertices().Any(v => v.IsSame(end))).ToArray() is [var side] && neighbours.Turn(side) == -wedge.Turn
                 && neighbours.Faces(side).Where(f => !f.IsSame(wall.Face)).ToArray() is [var flat] && neighbours.Normal(flat) is { } n && Math.Abs(new Vector3D(n).Dot(new Vector3D(up))) <= 1e-9
                 ? flat : default(Face?);
+        }
+
+        // Whether a point is out in front of the flat a boss ends at, and on none of the faces its foot does: one in the plane of a step's top that slopes away is where that is cut, and right
+        bool PastFlat(Wedge wedge, FaceSurfaceAdaptor[] faces, Face? flat, in Point3D at, double slack)
+        {
+            Point3D point = at;
+            return flat is { } boss && wedge.Turn * Behind(boss, point) < -slack && faces.All(f => Math.Abs(SideOf(f, point)) > slack);
         }
 
         // Whether a face at an end lies in the plane of one beside the edge, whichever way it looks, as the underside of a boss that stands on the floor and hangs over its end:
@@ -428,8 +436,8 @@ internal static partial class FilletLimits
                         foreach (double part in AlongAndByEnds)
                         {
                             Point3D at = curve.Value(first + (last - first) * part);
-                            if ((faces.All(f => SideOf(f, at) is var side && Math.Abs(side) > slack && side * EdgeSide(wedge, f, at, slack) < 0) || (flat is { } boss && Behind(boss, at) < -slack))
-                                && (at - Tool.Pnt(end)).Magnitude <= Distance(at, wedge.Edge) + slack && (wedge.Turn > 0 || StandsPastIt(wedge, end)) && !GoesOnTo(wedge, end, at, slack))
+                            if ((faces.All(f => SideOf(f, at) is var side && Math.Abs(side) > slack && side * EdgeSide(wedge, f, at, slack) < 0) || PastFlat(wedge, faces, flat, at, slack))
+                                && (at - Tool.Pnt(end)).Magnitude <= Distance(at, wedge.Edge) + slack && (wedge.Turn > 0 || flat is not null || StandsPastIt(wedge, end)) && !GoesOnTo(wedge, end, at, slack))
                             {
                                 return RunsOver(wedge.Sides.MinBy(s => Math.Abs(SideOf(s.Surface, at))).Face, at, wedge.Turn > 0, GoesOnAt(wedge, end));
                             }
