@@ -608,11 +608,11 @@ internal static partial class FilletLimits
                     region.Walls.Add((other[0], [here[0]]));
 
                     // A wall narrower than the chamfer is wide: on to the next side of what stands there, or to the face's own end beyond, isn't built here
-                    // (87808). Asked of each face: a wall that ends the chamfer's line on one may be passed on the other
+                    // (87808). Asked of each face: a wall that ends the chamfer's line on one may be passed on the other. Not of an arc, whose wall is square to it and ends it
                     Bevel bevel = bevels[here[0]];
                     double? most = null;
                     bool square = Math.Abs(sine[0]) >= 1 - 1e-9; // square to the edge, its plane is where the edge ends
-                    for (int side = 0; side < 2; side++)
+                    for (int side = 0; side < 2 && !bevel.IsArc; side++)
                     {
                         (int? reached, double passes) = SideReached(neighbours, bevel.Corner.Edge, vertex, bevel.Of(side).Face, Beyond(bevel, side), Tolerance, square);
                         if (reached > 0)
