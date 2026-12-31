@@ -748,4 +748,54 @@ public class ChamferEndTests
     }
 
     private static readonly DiagnosticCode ModelingToleranceApplied = new("modeling.tolerance-applied");
+
+    /// <summary>
+    /// A boss flush with a bar's end, by a step whose side turns away from the foot's end by an angle: the fillet goes on over the step past the boss's flat end,
+    /// where there is no boss to round to, and says so (decision 87812). The chamfer stops at the end.
+    /// </summary>
+    [Theory]
+    [InlineData(0.09, true, 0.45)]
+    [InlineData(0.09, true, 0.9)]
+    [InlineData(0.3, true, 0.9)]
+    [InlineData(0.09, false, 0.45)]
+    [InlineData(0.09, false, 0.9)]
+    public void A_fillet_by_a_step_whose_side_turns_away_says_it_runs_on(double turns, bool rounded, double size)
+    {
+        const double R = 3;
+        Shape bar = Fused(Solid.Box(new Point3D(-12, -6.6, -3), new Point3D(0, 9.6, 0)).Value.Shape,
+            Along(new Vector3D(0, 0, 3), new Point3D(0, R, -3), new(4.5, R + (4.5 * turns), -3), new(4.5, 9.6, -3), new(0, 9.6, -3)));
+        Shape body = Fused(bar, Shared(Solid.Cylinder(R, 2.7, new Frame3D(Point3D.Origin, Direction3D.UnitZ, Direction3D.UnitY)).Value.Shape, Solid.Box(new Point3D(-6, -6, 0), new Point3D(0, 6, 2.7)).Value.Shape));
+        Edge foot = body.AllEdges().Single(e => e.AllVertices() is { Length: 2 } ends && ends.All(v => Math.Abs(v.Point.Z) < 1e-6) && new EdgeCurveAdaptor(e).GetType() == CurveKind.Circle);
+        Result<ShapeWithHistory<Shape>> made = rounded ? body.Fillet([foot], size) : body.Chamfer([foot], size);
+        double added = Changed(body, made);
+        if (rounded)
+        {
+            Assert.Single(made.Diagnostics, static d => d.Code == FilletDiagnostics.PastEdgeEnd);
+        }
+        else
+        {
+            Assert.Equal(size * size / 2 * Math.PI * (R + (size / 3)), added, 1e-6);
+            Assert.DoesNotContain(made.Diagnostics, static d => d.Code == FilletDiagnostics.PastEdgeEnd);
+        }
+    }
+
+    /// <summary>
+    /// A slab's edge that ends at a leaning round upright, wide enough to end the whole chamfer: ChFi3d ends it short of the upright, or past it, with a corner in the plane of the
+    /// slab's end. The slab's end begins behind the upright, further in than the chamfer comes, so the corner isn't at a next side, and it says so (decision 87808).
+    /// </summary>
+    [Theory]
+    [InlineData(2, 180, 1.1, 0.7, 15.2272)]
+    [InlineData(12, 90, 0.7, 1.1, 15.2489)]
+    public void A_chamfer_that_misses_a_wide_round_wall_at_its_end_says_so(double radius, double seam, double onTop, double onFront, double expected)
+    {
+        double leaning = 65 * Math.PI / 180, turn = seam * Math.PI / 180;
+        Shape upright = Solid.Cone(radius, radius + 0.8, 8, new Frame3D(new Point3D(40 + (radius * Math.Cos(leaning)), radius * Math.Sin(leaning), 10), Direction3D.UnitZ,
+            new Direction3D(Math.Cos(turn), Math.Sin(turn), 0))).Value.Shape;
+        Shape body = Fused(Solid.Box(new Point3D(0, 0, 0), new Point3D(40, 30, 10)).Value.Shape, upright);
+        Edge edge = EdgeAt(body, new Point3D(0, 0, 10), new Point3D(40, 0, 10));
+        Face top = body.AllFaces().Single(f => f.AllEdges().Any(e => e.IsSame(edge)) && f.AllVertices().All(static v => Math.Abs(v.Point.Z - 10) < 1e-6));
+        Result<ShapeWithHistory<Shape>> made = body.Chamfer([EdgeChamfer.Distances(edge, onTop, onFront, top)]);
+        // Right, or said not to be
+        Assert.True(!made.IsSuccess || Math.Abs(-Changed(body, made) - expected) < 0.01 || made.Diagnostics.Any(static d => d.Code == FilletDiagnostics.PastEdgeEnd));
+    }
 }

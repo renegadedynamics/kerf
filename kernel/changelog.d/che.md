@@ -42,3 +42,5 @@
   at an edge that ends at a short side with a steeper one behind it. The blends are as they were.
 - **New warning: a fillet or chamfer whose end cuts into the part says so** (`fillet.past-edge-end`, decision 87807), as at the
   foot of a round boss that comes to a leaning side at a tangent. The shape is as before, and is wrong at that end.
+- **New warning: a fillet at the foot of a round boss flush with a bar's end says so where it runs on over a step beside it** (`fillet.past-edge-end`, decision 87812), where
+  the step's side turns away from the foot. The shape is as before, and has too much at that end.

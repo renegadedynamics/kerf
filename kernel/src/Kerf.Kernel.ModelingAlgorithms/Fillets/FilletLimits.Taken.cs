@@ -128,7 +128,7 @@ internal static partial class FilletLimits
         }
         HashSet<Shape>? gone = null;
         NotchEnds? notches = null;
-        var inTurn = new Dictionary<Shape, (Kerf.Topology.Vertex End, Face Wall, bool First)[]>(ShapeHasher.Instance);
+        var inTurn = new Dictionary<Shape, (Kerf.Topology.Vertex End, Face Wall, bool First, int Turn)[]>(ShapeHasher.Instance);
         // Two radii build what they did before the laws, and say where something that stood on the part is gone whole
         if (blend.By == Judged.TwoRadii)
         {
@@ -138,7 +138,7 @@ internal static partial class FilletLimits
                 return null;
             }
         }
-        (Wedge Wedge, Kerf.Topology.Vertex End, FaceSurfaceAdaptor[] Faces)[] ends = [.. OpenEnds()];
+        (Wedge Wedge, Kerf.Topology.Vertex End, FaceSurfaceAdaptor[] Faces, Face? Flat)[] ends = [.. OpenEnds()];
         // A face at an edge's end is cut back there and not gone, as a hole's wall is where the hole is filled in
         bool adjoining = changed.All(f => beside.Contains(f) || (f.AllVertices().Any(v => corners.Contains(v)) && made.Left(f).Any()));
         var stops = new Dictionary<Wedge, Stop[]>(ReferenceEqualityComparer.Instance);
@@ -238,13 +238,27 @@ internal static partial class FilletLimits
 
         // The ends of an edge where every line of its blend along the edge meets just one of the faces there, with those faces: what goes on past the first of them ends at the next, as
         // it should (87808)
-        (Kerf.Topology.Vertex End, Face Wall, bool First)[] InTurn(Wedge wedge)
+        (Kerf.Topology.Vertex End, Face Wall, bool First, int Turn)[] InTurn(Wedge wedge)
         {
-            if (!inTurn.TryGetValue(wedge.Edge, out (Kerf.Topology.Vertex End, Face Wall, bool First)[]? own))
+            if (!inTurn.TryGetValue(wedge.Edge, out (Kerf.Topology.Vertex End, Face Wall, bool First, int Turn)[]? own))
             {
                 inTurn[wedge.Edge] = own = [.. EndingInTurn(neighbours, wedge.Edge, f => FurthestOn(f, wedge))];
             }
             return own;
+        }
+
+        // Whether a point past the faces an edge ends at is where the blend goes on to a later one, and not past that too (87808). Where there is no later one, as at a wall that
+        // bends out of the blend's way and back, nothing else ends it
+        bool GoesOnTo(Wedge wedge, Kerf.Topology.Vertex end, in Point3D at, double slack)
+        {
+            foreach ((Kerf.Topology.Vertex its, Face wall, bool first, int turn) in InTurn(wedge))
+            {
+                if (!first && turn != 0 && its.IsSame(end) && turn * Behind(wall, at) <= slack)
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         // How far from a straight edge between planes its blend comes to on one of them; no end to it where none of the blend's border is on it
@@ -360,7 +374,7 @@ internal static partial class FilletLimits
         }
 
         // The ends of the edges, inside and outside ones, where no other blended edge goes on, with the faces the edge ends at
-        IEnumerable<(Wedge, Kerf.Topology.Vertex, FaceSurfaceAdaptor[])> OpenEnds()
+        IEnumerable<(Wedge, Kerf.Topology.Vertex, FaceSurfaceAdaptor[], Face?)> OpenEnds()
         {
             foreach (Wedge wedge in wedges.Where(static w => w.Turn != 0))
             {
@@ -371,11 +385,43 @@ internal static partial class FilletLimits
                         Face[] at = [.. shape.AllFaces().Where(f => !wedge.Sides.Any(s => s.Face.IsSame(f)) && f.AllVertices().Any(v => v.IsSame(end)) && !wedge.Sides.Any(s => Level(s.Face, f)))];
                         if (at.Length > 0)
                         {
-                            yield return (wedge, end, [.. at.Select(SurfaceOf)]);
+                            yield return (wedge, end, [.. at.Select(SurfaceOf)], FlatEnd(wedge, end));
                         }
                     }
                 }
             }
+        }
+
+        // The flat a round boss ends at, where its foot does and the floor goes on past it, as over a step level with it: the plane, upright on the floor, that alone bounds the boss's wall
+        // there, by an outside edge. Or for the rim of a hollow of that shape, by an inside one (87812)
+        Face? FlatEnd(Wedge wedge, Kerf.Topology.Vertex end)
+        {
+            if (new EdgeCurveAdaptor(wedge.Edge).GetType() != CurveKind.Circle || wedge.Sides.Length != 2 || wedge.Sides.Where(s => neighbours.Normal(s.Face) is null).ToArray() is not [var wall])
+            {
+                return null;
+            }
+            Face floor = wedge.Sides.First(s => !s.Face.IsSame(wall.Face)).Face;
+            if (neighbours.Normal(floor) is not { } up || Next(wall.Face) is not [var side] || neighbours.Turn(side) != -wedge.Turn
+                || neighbours.Faces(side).Where(f => !f.IsSame(wall.Face)).ToArray() is not [var flat] || neighbours.Normal(flat) is not { } n || Math.Abs(new Vector3D(n).Dot(new Vector3D(up))) > 1e-9)
+            {
+                return null;
+            }
+            return Next(floor).Any(e => wedge.Turn * Behind(flat, Middle(e)) < -10 * Tolerance) ? flat : null;
+
+            Edge[] Next(Face face) => [.. neighbours.Edges(face).Where(e => !e.IsSame(wedge.Edge) && !Tool.Degenerated(e) && e.AllVertices().Any(v => v.IsSame(end)))];
+
+            static Point3D Middle(Edge edge)
+            {
+                var curve = new EdgeCurveAdaptor(edge);
+                return curve.Value((curve.FirstParameter() + curve.LastParameter()) / 2);
+            }
+        }
+
+        // Whether a point is out in front of the flat a boss ends at, and on none of the faces its foot does: one in the plane of a step's top that slopes away is where that is cut, and right
+        bool PastFlat(Wedge wedge, FaceSurfaceAdaptor[] faces, Face? flat, in Point3D at, double slack)
+        {
+            Point3D point = at;
+            return flat is { } boss && wedge.Turn * Behind(boss, point) < -slack && faces.All(f => Math.Abs(SideOf(f, point)) > slack);
         }
 
         // Whether a face at an end lies in the plane of one beside the edge, whichever way it looks, as the underside of a boss that stands on the floor and hangs over its end:
@@ -384,10 +430,12 @@ internal static partial class FilletLimits
             && Math.Abs(new Vector3D(Tool.Pnt(side.AllVertices()[0]), Tool.Pnt(face.AllVertices()[0])).Dot(new Vector3D(n))) <= 10 * Tolerance;
 
         // A fill in a concave edge changes only the faces beside it, where what it goes on over past the edge's end is of one of them, as a lug
-        // flush with the floor, and a cut along a convex one takes from them there: so its own borders are asked whether they pass every face the edge ends at (81124)
+        // flush with the floor, and a cut along a convex one takes from them there: so its own borders are asked whether they pass every face the edge ends at (81124).
+        // At a round boss's foot, whether they come out in front of the flat the boss ends at: there is no wall there to fill against, whatever else the foot ends at, as a step whose side
+        // turns away (87812)
         Diagnostic? FillsPast()
         {
-            foreach ((Wedge wedge, Kerf.Topology.Vertex end, FaceSurfaceAdaptor[] faces) in ends)
+            foreach ((Wedge wedge, Kerf.Topology.Vertex end, FaceSurfaceAdaptor[] faces, Face? flat) in ends)
             {
                 foreach (Closer closer in closers.Where(c => c.Wedges.Contains(wedge)))
                 {
@@ -399,8 +447,8 @@ internal static partial class FilletLimits
                         foreach (double part in AlongAndByEnds)
                         {
                             Point3D at = curve.Value(first + (last - first) * part);
-                            if (faces.All(f => SideOf(f, at) is var side && Math.Abs(side) > slack && side * EdgeSide(wedge, f, at, slack) < 0)
-                                && (at - Tool.Pnt(end)).Magnitude <= Distance(at, wedge.Edge) + slack && (wedge.Turn > 0 || StandsPastIt(wedge, end)) && !InTurn(wedge).Any(t => t.End.IsSame(end)))
+                            if ((faces.All(f => SideOf(f, at) is var side && Math.Abs(side) > slack && side * EdgeSide(wedge, f, at, slack) < 0) || PastFlat(wedge, faces, flat, at, slack))
+                                && (at - Tool.Pnt(end)).Magnitude <= Distance(at, wedge.Edge) + slack && (wedge.Turn > 0 || flat is not null || StandsPastIt(wedge, end)) && !GoesOnTo(wedge, end, at, slack))
                             {
                                 return RunsOver(wedge.Sides.MinBy(s => Math.Abs(SideOf(s.Surface, at))).Face, at, wedge.Turn > 0, GoesOnAt(wedge, end));
                             }
