@@ -128,7 +128,7 @@ internal static partial class FilletLimits
         }
         HashSet<Shape>? gone = null;
         NotchEnds? notches = null;
-        var inTurn = new Dictionary<Shape, (Kerf.Topology.Vertex End, Face Wall, bool First)[]>(ShapeHasher.Instance);
+        var inTurn = new Dictionary<Shape, (Kerf.Topology.Vertex End, Face Wall, bool First, int Turn)[]>(ShapeHasher.Instance);
         // Two radii build what they did before the laws, and say where something that stood on the part is gone whole
         if (blend.By == Judged.TwoRadii)
         {
@@ -238,13 +238,27 @@ internal static partial class FilletLimits
 
         // The ends of an edge where every line of its blend along the edge meets just one of the faces there, with those faces: what goes on past the first of them ends at the next, as
         // it should (87808)
-        (Kerf.Topology.Vertex End, Face Wall, bool First)[] InTurn(Wedge wedge)
+        (Kerf.Topology.Vertex End, Face Wall, bool First, int Turn)[] InTurn(Wedge wedge)
         {
-            if (!inTurn.TryGetValue(wedge.Edge, out (Kerf.Topology.Vertex End, Face Wall, bool First)[]? own))
+            if (!inTurn.TryGetValue(wedge.Edge, out (Kerf.Topology.Vertex End, Face Wall, bool First, int Turn)[]? own))
             {
                 inTurn[wedge.Edge] = own = [.. EndingInTurn(neighbours, wedge.Edge, f => FurthestOn(f, wedge))];
             }
             return own;
+        }
+
+        // Whether a point past the faces an edge ends at is where the blend goes on to a later one, and not past that too (87808). Where there is no later one, as at a wall that
+        // bends out of the blend's way and back, nothing else ends it
+        bool GoesOnTo(Wedge wedge, Kerf.Topology.Vertex end, in Point3D at, double slack)
+        {
+            foreach ((Kerf.Topology.Vertex its, Face wall, bool first, int turn) in InTurn(wedge))
+            {
+                if (!first && turn != 0 && its.IsSame(end) && turn * Behind(wall, at) <= slack)
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         // How far from a straight edge between planes its blend comes to on one of them; no end to it where none of the blend's border is on it
@@ -400,7 +414,7 @@ internal static partial class FilletLimits
                         {
                             Point3D at = curve.Value(first + (last - first) * part);
                             if (faces.All(f => SideOf(f, at) is var side && Math.Abs(side) > slack && side * EdgeSide(wedge, f, at, slack) < 0)
-                                && (at - Tool.Pnt(end)).Magnitude <= Distance(at, wedge.Edge) + slack && (wedge.Turn > 0 || StandsPastIt(wedge, end)) && !InTurn(wedge).Any(t => t.End.IsSame(end)))
+                                && (at - Tool.Pnt(end)).Magnitude <= Distance(at, wedge.Edge) + slack && (wedge.Turn > 0 || StandsPastIt(wedge, end)) && !GoesOnTo(wedge, end, at, slack))
                             {
                                 return RunsOver(wedge.Sides.MinBy(s => Math.Abs(SideOf(s.Surface, at))).Face, at, wedge.Turn > 0, GoesOnAt(wedge, end));
                             }

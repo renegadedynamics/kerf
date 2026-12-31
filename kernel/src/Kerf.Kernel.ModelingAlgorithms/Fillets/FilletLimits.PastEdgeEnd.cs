@@ -393,8 +393,9 @@ internal static partial class FilletLimits
     }
 
     // The faces at the ends of a straight edge between two planes that a blend reaching so far from it on each ends at one after another: on both planes the border goes
-    // further and further in from the edge until it is out of the blend's reach, so that each line of the blend along the edge meets one of them only (87808). First is the one the edge itself ends at
-    private static IEnumerable<(Vertex End, Face Wall, bool First)> EndingInTurn(Neighbours neighbours, Edge edge, Func<Face, double> reaching)
+    // further and further in from the edge until it is out of the blend's reach, so that each line of the blend along the edge meets one of them only (87808). First is the one the edge itself ends at,
+    // and Turn which way its foot bends (1 where it stands on the plane), 0 on a plane whose border goes off the other way
+    private static IEnumerable<(Vertex End, Face Wall, bool First, int Turn)> EndingInTurn(Neighbours neighbours, Edge edge, Func<Face, double> reaching)
     {
         const int places = 32;
         const double least = 1e-6;
@@ -405,33 +406,33 @@ internal static partial class FilletLimits
             return [];
         }
         Vector3D along = new(line.Line().Direction);
-        var found = new List<(Vertex End, Face Wall, bool First)>();
+        var found = new List<(Vertex End, Face Wall, bool First, int Turn)>();
         foreach (Vertex end in edge.AllVertices())
         {
             // On one of the two the border may go off the other way, as up the side of a post that stands on the other and is flush with this one: there what stands on the
             // other ends every line. Not on both
-            (List<Face> Walls, bool Into)[] ways = [.. beside.Select(f => From(f, end)).OfType<(List<Face>, bool)>()];
+            (List<(Face Wall, int Turn)> Walls, bool Into)[] ways = [.. beside.Select(f => From(f, end)).OfType<(List<(Face, int)>, bool)>()];
             if (ways.Length == 2 && ways.Any(static w => w.Into))
             {
-                found.AddRange(ways.SelectMany(way => way.Walls.Select((w, i) => (end, w, i == 0))));
+                found.AddRange(ways.SelectMany(way => way.Walls.Select((w, i) => (end, w.Wall, i == 0, way.Into ? w.Turn : 0))));
             }
         }
         return found;
 
         // Those along one plane's border from an end of the edge, and whether it goes into the face, on the edge's side of it; null if it isn't out of reach before it comes
         // back or runs beside the edge
-        (List<Face> Walls, bool Into)? From(Face floor, Vertex end)
+        (List<(Face Wall, int Turn)> Walls, bool Into)? From(Face floor, Vertex end)
         {
             double reach = reaching(floor);
             Vector3D inward = new Vector3D(neighbours.Normal(floor)!.Value).Cross(neighbours.Oriented(floor, edge).Orientation == Orientation.Reversed ? along.Reversed() : along);
-            var walls = new List<Face>();
+            var walls = new List<(Face Wall, int Turn)>();
             var passed = new HashSet<Shape>(ShapeHasher.Instance) { edge };
             Point3D from = Tool.Pnt(end);
             (Edge last, Vertex at, double before) = (edge, end, 0);
             while (neighbours.Edges(floor).Where(e => !e.IsSame(last) && !Tool.Degenerated(e) && e.AllVertices().Any(v => v.IsSame(at))).ToArray() is [var next]
                 && passed.Add(next) && neighbours.Faces(next).Where(f => !f.IsSame(floor)).ToArray() is [var wall])
             {
-                walls.Add(wall);
+                walls.Add((wall, neighbours.Turn(next)));
                 var curve = new EdgeCurveAdaptor(next);
                 double first = curve.FirstParameter(), length = curve.LastParameter() - first;
                 bool forward = curve.Value(first).DistanceTo(Tool.Pnt(at)) <= curve.Value(first + length).DistanceTo(Tool.Pnt(at));
